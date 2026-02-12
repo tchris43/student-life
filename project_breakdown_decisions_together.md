@@ -17,3 +17,7 @@ Learning suite is not a SPA and it is more hacky to get the info. However, it is
 
 
 
+MVP for us means a small pilot for 10 users.
+
+Since MVP is only 10 users, we will not do any "cost saving" features like centralized storage or hashing assignments for MVP. We want to first just get the experience working.
+
