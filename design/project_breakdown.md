@@ -214,6 +214,7 @@ Tests need *study time* estimates, not completion time. This is a distinct probl
 13. **Automatic vs. on-demand estimation?** Auto is better UX but costs more.
 14. **User override:** Taylor notes users should adjust AI estimates. What's the UX for that?
 15. **Should time estimates include "buffer" time?** Taylor's pivot mentions unrealistic planning. Should estimates be padded?
+35. **Should the AI break complex assignments into sub-tasks?** Exams need study sessions, research papers need outline/draft/revise steps, group projects need coordination. Should the AI return a single time estimate, or break it into sub-tasks with individual estimates? How does this interact with the weekly plan?
 
 ---
 
@@ -418,6 +419,7 @@ Rather than prescribing a final MVP scope, here's a categorization to discuss:
 13. Automatic vs. on-demand estimation?
 14. User override UX?
 15. Should estimates include buffer time?
+35. Should the AI break complex assignments into sub-tasks (study sessions, paper drafts, etc.)?
 
 ### Priority (Q16-18)
 16. What's the right priority formula? Needs prototyping.
