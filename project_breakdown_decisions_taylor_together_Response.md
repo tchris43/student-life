@@ -164,6 +164,3 @@ Discuss with Michael
 
 -----
 
-THinking for MVP should include late things otherwise it isn't real enough. But stay true to the original UX and be more focused on informing our suggested time estimates. The day breakdowns of large assignments or study sessions is true to the original design (impage.png).
-
-So for MVP just do AI time estimates (including for late items) and subtask breakdowns. Save for future iterations including late policy in priority calculations and building block assignments.
