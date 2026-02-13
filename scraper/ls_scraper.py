@@ -1,0 +1,160 @@
+"""
+LearningSuite Scraper Prototype
+================================
+Fetches assignment data from LearningSuite using provided cookies.
+Extracts the embedded JSON (categories, assignments, scores) from each course.
+
+Usage:  python ls_scraper.py
+
+Put your cookies in scraper/cookies.txt (one line, gitignored).
+"""
+
+import json
+import re
+import sys
+from pathlib import Path
+
+try:
+    import requests
+except ImportError:
+    print("pip install requests")
+    sys.exit(1)
+
+# ── Cookies ─────────────────────────────────────────────────────────────
+COOKIE_FILE = Path(__file__).parent / "cookies.txt"
+if not COOKIE_FILE.exists():
+    print("Missing cookies.txt! Paste your LS cookies into scraper/cookies.txt (one line).")
+    sys.exit(1)
+COOKIES = COOKIE_FILE.read_text().strip()
+
+BASE = "https://learningsuite.byu.edu"
+
+SESSION = requests.Session()
+SESSION.headers.update({
+    "Cookie": COOKIES,
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+})
+
+
+def fetch(url):
+    resp = SESSION.get(url)
+    resp.raise_for_status()
+    return resp.text
+
+
+def extract_json(html, key):
+    m = re.search(rf"datastore\.{key}\.reset\((\[.*?\])\);", html, re.DOTALL)
+    if not m:
+        return []
+    try:
+        return json.loads(m.group(1))
+    except json.JSONDecodeError as e:
+        print(f"  x parse {key}: {e}")
+        return []
+
+
+def extract_var(html, name):
+    m = re.search(rf"{name}\s*=\s*['\"]([^'\"]+)['\"]", html)
+    return m.group(1) if m else None
+
+
+def get_courses():
+    print("Fetching base URL...")
+    html = fetch(BASE)
+
+    if "Central Authentication" in html or "#byuSignInButton" in html:
+        print("Cookies expired - got CAS login. Refresh cookies.")
+        sys.exit(1)
+
+    # Find subsession
+    sub_m = re.search(r"global_subsessionID\s*=\s*\"([^\"]+)\"", html)
+    if not sub_m:
+        sub_m = re.search(r"\.([A-Za-z0-9]{4})/", html)
+    subsession = sub_m.group(1) if sub_m else None
+
+    if subsession:
+        html = fetch(f"{BASE}/.{subsession}/student/top")
+
+    courses = {}
+    for m in re.finditer(
+        r'href="\.([A-Za-z0-9]{4})/cid-([A-Za-z0-9_-]{12})/[^"]*"[^>]*>([\s\S]*?)</a>',
+        html,
+    ):
+        sub, cid, raw = m.group(1), m.group(2), m.group(3)
+        name = re.sub(r"<[^>]+>", "", raw).strip()
+        if len(name) > 2:
+            if cid not in courses or len(name) > len(courses[cid]["name"]):
+                courses[cid] = {"courseID": cid, "subsession": sub, "name": name}
+
+    return list(courses.values())
+
+
+def scrape_course(course):
+    url = f"{BASE}/.{course['subsession']}/cid-{course['courseID']}/student/home/assignments"
+    print(f"  Fetching: {url}")
+    html = fetch(url)
+
+    categories = extract_json(html, "categories")
+    assignments = extract_json(html, "assignments")
+    scores = extract_json(html, "scores")
+
+    cat_map = {c["id"]: c for c in categories}
+    score_map = {s.get("gbAssignmentID", s.get("assignmentID")): s for s in scores}
+
+    print(f"  Found {len(categories)} categories, {len(assignments)} assignments, {len(scores)} scores")
+
+    return {
+        "course": course["name"],
+        "courseID": course["courseID"],
+        "termStart": extract_var(html, "global_firstDayOfPeriod"),
+        "termEnd": extract_var(html, "global_lastDayOfPeriod"),
+        "categories": [
+            {"id": c["id"], "title": c["title"], "weight": c["weight"],
+             "extraCredit": c["extraCredit"], "lowScoresToDrop": c["lowScoresToDrop"]}
+            for c in categories
+        ],
+        "assignments": [
+            {"id": a["id"], "name": a["name"], "dueDate": a["dueDate"],
+             "fullDueTime": a["fullDueTime"], "points": a["points"], "weight": a["weight"],
+             "categoryWeight": (cat_map.get(a["categoryID"]) or {}).get("weight"),
+             "category": (cat_map.get(a["categoryID"]) or {}).get("title", a["categoryID"]),
+             "description": a["description"], "extraCredit": a["extraCredit"],
+             "allowLateSubmission": a["allowLateSubmission"], "latePenalty": a["latePenalty"],
+             "onlineSubmission": a["onlineSubmission"], "type": a["type"],
+             "score": score_map.get(a.get("gbAssignmentID"))}
+            for a in assignments
+        ],
+    }
+
+
+def main():
+    print("=== LearningSuite Scraper ===\n")
+
+    courses = get_courses()
+    print(f"\nFound {len(courses)} course(s):")
+    for c in courses:
+        print(f"  - {c['name']}")
+
+    if not courses:
+        print("No courses found. Check cookies.")
+        sys.exit(1)
+
+    all_data = {"courses": [{"name": c["name"], "courseID": c["courseID"]} for c in courses], "courseData": []}
+
+    for course in courses:
+        print(f"\n== Scraping: {course['name']} ==")
+        try:
+            all_data["courseData"].append(scrape_course(course))
+        except Exception as e:
+            print(f"  x Error: {e}")
+
+    with open("ls_data.json", "w", encoding="utf-8") as f:
+        json.dump(all_data, f, indent=2, ensure_ascii=False)
+
+    total = sum(len(d["assignments"]) for d in all_data["courseData"])
+    print(f"\n=== Done! Saved to ls_data.json ===")
+    print(f"Total: {total} assignments across {len(courses)} course(s)")
+
+
+if __name__ == "__main__":
+    main()
