@@ -111,6 +111,13 @@ May continue to experiment — especially on whether `credit_hours` should carry
 
 ### Q18. Can we detect late work policies?
 *(awaiting discussion — Taylor's notes in `project_breakdown_decisions_taylor.md`)*
+---
+
+### Q38. How should exams/quizzes be scheduled differently from completion assignments (spaced study)?
+*(awaiting discussion)*
+
+### Q39. How should the schedule adjust when a student misses or skips a planned task?
+*(awaiting discussion)*
 
 ---
 
@@ -120,6 +127,18 @@ May continue to experiment — especially on whether `credit_hours` should carry
 *(awaiting discussion)*
 
 ### Q20. Weekly plan distribution algorithm?
+*(awaiting discussion)*
+
+### Q40. What happens when a task's estimated time doesn't fit in the remaining schedule?
+*(awaiting discussion)*
+
+### Q41. What happens when daily allotments fill up and lower-priority tasks miss their deadlines?
+*(awaiting discussion)*
+
+### Q36. What should happen when the student's available time is inadequate to complete their work?
+*(awaiting discussion)*
+
+### Q37. How should sub-tasks be displayed and interacted with in the UI?
 *(awaiting discussion)*
 
 ### Q21. Grade projection in MVP?
