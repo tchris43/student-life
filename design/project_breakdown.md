@@ -425,12 +425,18 @@ Rather than prescribing a final MVP scope, here's a categorization to discuss:
 16. What's the right priority formula? Needs prototyping.
 17. Special treatment for overdue work?
 18. Can we detect late work policies?
+38. How should exams/quizzes be scheduled differently from completion assignments (spaced study)?
+39. How should the schedule adjust when a student misses or skips a planned task?
 
-### UX (Q19-22)
+### UX (Q19-22, Q36)
 19. Popup vs. new tab vs. hybrid?
 20. Weekly plan distribution algorithm?
 21. Grade projection in MVP?
 22. Dark mode?
+36. What should happen when the student's available time is woefully inadequate to complete their assignments?
+37. How should sub-tasks (from AI breakdown) be displayed and interacted with in the UI?
+40. What happens when a task's estimated time doesn't fit in the remaining schedule?
+41. What happens when daily allotments fill up and lower-priority tasks miss their deadlines?
 
 ### Architecture (Q23-25)
 23. Auto-scrape vs. manual sync?
