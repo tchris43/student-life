@@ -21,8 +21,7 @@ fetch("https://byu.instructure.com/api/v1/courses/33212/assignment_groups?exclud
   "credentials": "include"
 });
 
-Cookie:
-_hp2_props.3001039959=%7B%22Base.appName%22%3A%22Canvas%22%7D; _hp2_id.3001039959=%7B%22userId%22%3A%221948396492701139%22%2C%22pageviewId%22%3A%227400445285766828%22%2C%22sessionId%22%3A%227974715212080151%22%2C%22identity%22%3A%22uu-2-86947bfb531f596430f6cdf656fb3595a3b6362f9a94440fb652ac8f21fcfdfd-fQlTirxHq6eKOlO4fnBe4FvX4rROVdpWKBa7hiq6%22%2C%22trackerVersion%22%3A%224.0%22%2C%22identityField%22%3Anull%2C%22isIdentified%22%3A1%2C%22oldIdentity%22%3Anull%7D; log_session_id=83b840106a528b79ab9d6f03d125bf02; canvas_session=i45aFzHjgiA3AtOdCz5OlQ+Akxg0VCBeBuuGsa9MeF-QudQtb2BEo8hFkHf26ShMV7jVoH8bjPSXr45wXmyRnAdruEDPBnXwtIBfLOdRkMCdXjsR-dp1TZoDaUUvtqJfLmAtRxsI0U4lGP2QGJZFGboKVXwynwsZfskcP5JaUCF4N1Hg6iXvnw1LYnoXPT3jYaZRsF8Hi7WWF37M__z-xc5bh2mO3_Na11UHUg5GNTKxjcAhLJ4B4-I7CQWzu90RM6bN8VUOEXoZY2qjL-_zSGlefbhizQfFs1fZ71viIwdHmfRuOr6p6xhd-Qjhx9-PmkS7aFiKEKieeM868xnu-SvH9gSSEtb3l9iflNcvMb9zpjrurIKuUAD85F23IgmxvERc8HzEg1gXBWM8Fw3KaGhFXMhgO7E32uYddgpOgjWsppO3nBNVEgGN14yXjhSTwLbccPvDDGDhXdUThWfYicQA-BoF4TT8cEtIp1KTOKCYiHUF3SoEICNea-bmD2KU0M._2diOYmO8ZladJGwHh0WMLQdeo4.aYy6SQ; _csrf_token=%2BKfk8baZqqYUH3Qk62ZkReuFE8GEDmznBvDYsvTvr%2Fur7pPB57Lszj9pJVacJxMPiLx2h%2B9GCqNrpJnimNrGkA%3D%3D
+Cookie: (see ../cookies.txt)
 
 
 Returned:
