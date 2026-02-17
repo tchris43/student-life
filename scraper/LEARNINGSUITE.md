@@ -16,7 +16,8 @@ maintained by a `PHPSESSID` cookie.
 ```
 https://learningsuite.byu.edu
 ```
-Hitting this URL while authenticated redirects to a **top page** with a
+Hitting this URL while authenticated returns a **loading/splash page** that
+contains a **JavaScript redirect** (not an HTTP 302). The page sets the
 **subsession ID** — a random 4-character code that is part of every LS URL:
 
 ```
@@ -28,6 +29,10 @@ https://learningsuite.byu.edu/.XXXX/student/top
 > **Important:** The subsession ID is different each session. It's embedded in
 > every LS link and must be included in all requests. If you use the wrong one,
 > LS returns an error or redirects to the base URL.
+>
+> **Scraper gotcha:** The base URL does NOT do an HTTP 302 redirect. It returns
+> a 200 with a loading page that uses `location.href` in JS to redirect. The
+> scraper must parse the subsession from this JS, not follow HTTP redirects.
 
 ### Course List (Top Page)
 ```
@@ -133,29 +138,54 @@ This works because:
 - For the Chrome extension, the content script will have access to cookies
   automatically via `credentials: 'include'` — no cookie copying needed
 
+### Getting Cookies for the Scraper
+1. Open **learningsuite.byu.edu** in Chrome (not sa.byu.edu or byu.edu)
+2. Open DevTools (F12) → **Network** tab
+3. Refresh the page
+4. Click any request to `learningsuite.byu.edu`
+5. Copy the `Cookie:` value from **Request Headers**
+6. Paste into `scraper/cookies.txt`
+
+> **Common mistake:** Copying cookies from Chrome's Application tab grabs ALL
+> cookies for all byu.edu subdomains. The Network tab approach gives only the
+> cookies sent to that specific domain.
+
 ---
 
-## Redirect Behavior Summary
+## Redirect & Connection Behavior
 
 ```
 GET learningsuite.byu.edu
-  → 302 to /.XXXX/student/top         (assigns subsession via PHPSESSID)
+  → 200 loading/splash page             (JS redirect via location.href)
+  → parse subsession from: location.href = "\/.\/.XXXX"
 
 GET /.XXXX/student/top
-  → 200 HTML with course list          (links contain cid-YYYYYYY)
+  → 200 HTML with course list            (links contain cid-YYYYYYY)
 
 GET /.XXXX/cid-YYYYYYY/student/home/assignments
-  → 200 HTML with inline JSON          (categories, assignments, scores)
+  → 200 HTML with inline JSON            (categories, assignments, scores)
 ```
 
-When using Node.js `fetch` with `redirect: 'follow'`, the redirect is followed
-but the **new subsession cookie isn't captured** — the server assigns it via
-`Set-Cookie` on the redirect response. This is why the scraper prototype needs
-either: (a) the subsession extracted from `global_subsessionID` in the HTML, or
-(b) to not follow redirects and manually handle the chain.
+### ⚠️ Connection Hanging (Critical for Scraper)
+LS uses chunked transfer encoding and keeps connections open. Both Node.js
+`fetch` and Python `requests` will **hang indefinitely** if you:
+- Use `redirect: 'follow'` (Node) or `allow_redirects=True` (Python)
+- Don't set a timeout
+- Don't send `Connection: close` header
 
-In the Chrome extension, this won't be an issue — the browser handles cookies
-natively.
+**Required settings for the scraper:**
+```python
+# Python
+resp = SESSION.get(url, timeout=(5, 30), allow_redirects=False)
+SESSION.headers['Connection'] = 'close'
+```
+```javascript
+// Node.js
+fetch(url, { headers: { ...HEADERS, Connection: 'close' }, redirect: 'manual' })
+```
+
+In the Chrome extension, this won't be an issue — the browser handles
+connections and cookies natively.
 
 ---
 
@@ -172,5 +202,6 @@ natively.
 
 ## Sample Data
 
-See `design/archive/sample_api/learningsuite_assignements.md` for a full
+See `scraper/sample_api/learningsuite_assignements.md` for a full
 raw HTML response from the assignments page (instructor view, C S 393).
+Cookies have been removed — see `scraper/cookies.txt` (gitignored).

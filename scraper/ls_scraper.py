@@ -33,11 +33,14 @@ SESSION = requests.Session()
 SESSION.headers.update({
     "Cookie": COOKIES,
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+    "Connection": "close",          # prevent LS from keeping connection open
+    "Accept": "text/html",
 })
 
 
 def fetch(url):
-    resp = SESSION.get(url)
+    """Fetch a page from LS. Uses timeout and no auto-redirects to prevent hangs."""
+    resp = SESSION.get(url, timeout=(5, 30), allow_redirects=False)
     resp.raise_for_status()
     return resp.text
 
@@ -66,14 +69,41 @@ def get_courses():
         print("Cookies expired - got CAS login. Refresh cookies.")
         sys.exit(1)
 
-    # Find subsession
-    sub_m = re.search(r"global_subsessionID\s*=\s*\"([^\"]+)\"", html)
-    if not sub_m:
-        sub_m = re.search(r"\.([A-Za-z0-9]{4})/", html)
-    subsession = sub_m.group(1) if sub_m else None
+    # ── Find the subsession ID ──
+    # LS returns a loading/splash page with a JS redirect like:
+    #   window.name = 'learningsuite_tab_'+"uP6t";
+    #   location.href = "\/.\/.uP6t";
+    # The scraper can't execute JS, so we parse the subsession out of it.
+    subsession = None
 
-    if subsession:
-        html = fetch(f"{BASE}/.{subsession}/student/top")
+    # Try 1: location.href in the loading page JS redirect
+    m = re.search(r'location\.href\s*=\s*".*?\.([A-Za-z0-9]{4})"', html)
+    if m:
+        subsession = m.group(1)
+        print(f"  Found subsession from loading page redirect: {subsession}")
+
+    # Try 2: global_subsessionID on a full page (if we skipped the loading page)
+    if not subsession:
+        m = re.search(r'global_subsessionID\s*=\s*"([^"]+)"', html)
+        if m:
+            subsession = m.group(1)
+            print(f"  Found subsession from global var: {subsession}")
+
+    # Try 3: any .XXXX/ or .XXXX" pattern (broadest fallback)
+    if not subsession:
+        m = re.search(r'\.([A-Za-z0-9]{4})[/"]', html)
+        if m:
+            subsession = m.group(1)
+            print(f"  Found subsession from URL pattern: {subsession}")
+
+    if not subsession:
+        print("Could not find subsession. Dumping page to debug_response.html")
+        Path("debug_response.html").write_text(html, encoding="utf-8")
+        sys.exit(1)
+
+    # Now fetch the actual course list page
+    html = fetch(f"{BASE}/.{subsession}/student/top")
+    print(f"  Fetched course list page ({len(html)} bytes)")
 
     courses = {}
     for m in re.finditer(
