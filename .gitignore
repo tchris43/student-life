@@ -1,0 +1,27 @@
+# OS files
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+.venv
+venv/
+env/
+__pycache__/
+node_modules/
+
+# Logs and Debug
+*.log
+debug_*.txt
+debug_*.html
+ls_debug.log
+
+# Scraper Data (Sensitive)
+scraper/cookies.txt
+scraper/canvas_cookies.txt
+scraper/*.json
+!scraper/package.json
+
+# Experiment Data
+experiments/super_scraper/*.json
+experiments/super_scraper/debug_*.html

@@ -1,4 +1,10 @@
 # Sensitive data
 cookies.txt
+canvas_cookies.txt
+*.json
+!package.json
+debug_*.html
 ls_data*.json
-debug_response.html
+canvas_dump.json
+ls_catalog.json
+canvas_catalog.json
