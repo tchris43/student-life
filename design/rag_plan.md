@@ -1,182 +1,233 @@
-# Implementation Plan — AI Context Enrichment & RAG
+# RAG-Powered Study Planner — Snap-shot
 
-## Goal
+## Vision
 
-Enhance AI time estimation by giving it access to **course context** (syllabus, slides, resources) — not just the assignment's title and description. This plan covers three tiers, from MVP-safe to ambitious.
+The mockup ([image with late.png](file:///c:/Users/taych/projects/student-life/design/images/image%20with%20late.png)) is the north star: a Mon–Sat weekly view where the student sees **only the _real work_ they need to do**, not every Canvas checkbox. Each item shows up as a time block (30 min – 3 hrs, in 30-min increments) on the day it should be done.
 
----
+The **core insight** driving this redesign: the Canvas/LS assignment is often _not_ the work. A Canvas quiz might say "how many hours did you spend?" while the _actual_ homework is "spend 3 hours researching RAG." We need AI that understands the _course context_ to:
 
-## Current State
-
-| Platform | Assignments | Syllabus | Slides/Resources |
-|----------|------------|----------|-------------------|
-| **Canvas** | ✅ Scraped | ✅ Scraped (`syllabus_body`) | ❌ Not scraped |
-| **Learning Suite** | ✅ Scraped (inline JSON) | ❌ **Not yet scraped** | ❌ Not scraped |
-
-### What the AI Currently Gets (per `mvp_plan.md` §3)
-```
-title + description + submission_type + points + course_name + credit_hours
-```
-This is blind — it doesn't know what topics the course covers, how heavy the workload is, or what resources are involved.
+1. **Identify the real work** (not the submission artifact)
+2. **Estimate time accurately** (using syllabus, lecture topics, and course materials — not just a title)
+3. **Decompose large items** (research paper → research + draft + edit; test → study sessions after relevant coursework)
+4. **Place work in the right week** (don't get ahead of lectures, don't fall behind)
 
 ---
 
-## Tier 1: MVP — Syllabus-in-Prompt (Do This Now)
+## Why the Old Approach Falls Short
 
-> **Complexity: Low. No new infrastructure. Ship it.**
+Looking at the real scraped data, the problem is clear:
 
-### Idea
-Pass the **cleaned syllabus text** directly into the AI prompt alongside each assignment. The syllabus contains workload expectations, grading policies, late policies, and topic schedules — exactly what the AI needs for better estimates.
+| Assignment (from `ls_data.json`) | Description | Problem |
+|---|---|---|
+| "Study 7" (C S 393) | _(empty)_ | AI has zero context — what should they study? |
+| "Mock Interview 8 Report" | "Who did you do your mock interview with? How did it go?" | The _submission_ is a 5-min form; the _work_ is a 1-hr mock interview |
+| "Topic Exam (OA) - Graphs (Report)" | "Which attempt did you pass on?" | Submission is trivial; real work is hours of LeetCode practice |
 
-### Changes Required
-
-#### Learning Suite Syllabus Scraping
-
-##### [NEW] Syllabus extraction in LS content script
-- **URL**: `/.XXXX/cid-COURSE_ID/student/syllabus`
-- **Method**: Same inline-JSON / HTML extraction as assignments page
-- **Storage**: Add `syllabus_text` field to the course object in `chrome.storage.local`
-- **Trigger**: Scrape when user visits any LS page (same as assignments)
-
-##### [MODIFY] Canvas scraper
-- Already fetching `syllabus_body` via `include[]=syllabus_body` ✅
-- Already cleaning with `cleanHTML()` ✅
-- Just need to pass it through to AI prompt
-
-#### AI Prompt Enhancement
-
-##### [MODIFY] GCP Cloud Function prompt
-```diff
-- Send: title, description, submission_type, points, course_name, credit_hours
-+ Send: title, description, submission_type, points, course_name, credit_hours, syllabus_text
-```
-
-The syllabus gives the AI:
-- **Workload context**: "Labs are 10pts each and take ~2hrs" (from grading breakdown)
-- **Late policy**: "10% per day penalty" (helps prioritization)
-- **Topic schedule**: Knows what week the assignment falls in
-- **Course difficulty signals**: Credit hours, prerequisites, textbook requirements
-
-### Tradeoffs
-| Pro | Con |
-|-----|-----|
-| Zero new infrastructure | Syllabus can be long → token cost ↑ |
-| Works today with existing scraper | Some syllabi are useless boilerplate |
-| Huge accuracy improvement | Doesn't capture slides/resources |
-
-### Token Cost Mitigation
-- Truncate syllabus to ~2000 tokens (keep grading policy + schedule sections)
-- Cache AI responses per course+assignment fingerprint (already planned)
-- Use Gemini Flash (cheap) for the estimation call
+And from Canvas (`canvas_catalog.json`): C S 240 has Chess phases, C S 260 has startup deliverables — multi-week projects that need semester-level decomposition. The AI can't do this from a title alone.
 
 ---
 
-## Tier 2: Post-MVP — Lightweight Vector Search
+## The RAG Approach
 
-> **Complexity: Medium. Requires a vector store + embeddings.**
-
-### Idea
-Instead of stuffing the entire syllabus into every prompt, **embed** course materials into vectors and retrieve only the **relevant chunks** for each assignment (classic RAG).
-
-### Architecture Options
-
-#### Option A: Cloud Vector Store (Recommended)
-```
-Chrome Extension → GCP Cloud Function → {
-  1. Embed assignment text
-  2. Query Pinecone/Weaviate for relevant course chunks
-  3. Build prompt with retrieved context
-  4. Call Gemini for estimation
-}
-```
-- **Pros**: Scales, no client storage limits, shared across users
-- **Cons**: Extra service cost, more infrastructure
-
-#### Option B: Client-Side Vectors (IndexedDB)
-```
-Chrome Extension → {
-  1. Store embeddings in IndexedDB
-  2. Run cosine similarity locally
-  3. Send top-k chunks + assignment to Cloud Function
-}
-```
-- **Pros**: No extra cloud service, works offline
-- **Cons**: Extension size limits, slow on large courses, embeddings need a model
-
-#### Option C: Simple Keyword Matching (No ML)
-```
-For each assignment:
-  1. Extract keywords from title + description
-  2. Search syllabus sections by keyword overlap
-  3. Include matching sections in prompt
-```
-- **Pros**: Dead simple, no embedding model needed
-- **Cons**: Misses semantic connections, fragile
-
-> [!IMPORTANT]
-> **Recommendation**: Start with **Option C** (keyword matching) as a stepping stone. It's free, fast, and gets you 80% of the benefit. Graduate to Option A when you have real users and real feedback about estimate quality.
-
-### What Gets Vectorized (When Ready)
-1. Syllabus (sectioned by headers)
-2. Assignment descriptions (already have these)
-3. Course modules / topic outlines (Canvas API: `GET /courses/:id/modules`)
-4. ~~Linked resources / external sites~~ (see Tier 3)
-
----
-
-## Tier 3: Future — Full RAG with Resource Crawling
-
-> **Complexity: High. Significant infrastructure + legal/ethical considerations.**
-
-### Idea
-Follow links from Canvas/LS pages to index **all** course materials: lecture slides (PDF), external readings, video transcripts, etc.
-
-### Why This Is Hard
-
-| Challenge | Details |
-|-----------|---------|
-| **robots.txt** | Many academic sites block crawlers. BYU's own sites may restrict scraping |
-| **Authentication walls** | Slides often behind LMS login, Google Drive, Box, etc. |
-| **File formats** | PDFs, PPTXs, DOCXs all need different parsers |
-| **Storage** | A single course could have 500MB+ of materials |
-| **Rate limiting** | Crawling too aggressively gets you blocked |
-| **Copyright** | Storing/indexing professor's materials raises IP concerns |
-| **Staleness** | Materials change mid-semester |
-
-### If You Do It Anyway (Simplified)
-1. **Only follow first-party links** (Canvas file attachments, not external URLs)
-2. **Only index text** (skip images, videos)
-3. **Use Canvas Files API**: `GET /courses/:id/files` — returns all uploaded files
-4. **PDF → text**: Use `pdf-parse` (npm) or a cloud service
-5. **Store vectors server-side** (Pinecone free tier = 100k vectors = ~50 courses)
-
-> [!CAUTION]
-> **For MVP: Do NOT build this.** The effort-to-value ratio is extremely high. Tier 1 (syllabus-in-prompt) will get you 90% of the benefit for 5% of the work.
-
----
-
-## Recommended MVP Path
+### How It Works
 
 ```mermaid
-graph LR
-    A["Tier 1: Syllabus-in-Prompt"] -->|Ship MVP| B["Pilot with 10 users"]
-    B -->|"Estimates still bad?"| C["Tier 2: Keyword Matching"]
-    C -->|"Need more context?"| D["Tier 2: Cloud Vectors"]
-    D -->|"Users want slides/PDFs"| E["Tier 3: Resource Crawling"]
-    B -->|"Estimates good enough"| F["Focus on UI/Scheduling"]
+graph TD
+    A["Scrape Course Content"] --> B["Vectorize into DB"]
+    B --> C["For each assignment..."]
+    C --> D["Retrieve relevant context<br/>(syllabus sections, module topics,<br/>nearby assignments, resources)"]
+    D --> E["AI Analysis"]
+    E --> F["Output: Real work description,<br/>time estimate, sub-tasks,<br/>target week"]
+    F --> G["Priority Scheduler"]
+    G --> H["Weekly Plan UI"]
 ```
 
-### Immediate Next Steps (Tier 1)
-1. Add LS syllabus scraping to the LS content script
-2. Pass `syllabus_text` to the AI prompt in the Cloud Function
-3. Truncate long syllabi to keep token costs manageable
-4. Test with real assignments and compare estimate quality
+For each assignment, the AI gets:
+- The assignment itself (title, description, due date, points)
+- **Retrieved context**: relevant syllabus sections, the module/topic it belongs to, surrounding lectures, linked resources
+- The semester timeline (term start/end, current week)
+
+The AI then returns:
+```json
+{
+  "realWork": "Practice graph problems on LeetCode (BFS, DFS, shortest path)",
+  "estimatedHours": 4,
+  "timeBlocks": [
+    { "title": "Graph traversal practice (BFS/DFS)", "hours": 2 },
+    { "title": "Shortest path problems", "hours": 2 }
+  ],
+  "targetWeek": 5,
+  "scheduleAfter": ["Study 6"],
+  "uiCategory": "study",
+  "skipFromUI": false
+}
+```
+
+### What Gets Filtered Out
+
+Some assignments should **not** appear in the weekly plan at all:
+
+| Should Schedule | Should Skip |
+|---|---|
+| "Study 7" → 4 hrs of LeetCode practice | "Mock Interview 8 **Report**" → 5-min form (schedule the _interview_, not the report) |
+| Chess Phase 3 → multi-day project work | "Engagement Report" → 2-min survey |
+| "Religion Paper" → research + draft + edit | "Mid-Course Survey" → 1 click |
+| Biology Test → study sessions spread out | "Student Rating Survey" → end-of-term admin |
+
+The AI decides this via `skipFromUI: true/false` and `uiCategory` (study / completion / admin).
+
+---
+
+## Scraper Evaluation: Are We Ready?
+
+### Canvas — Current State
+
+| What We Scrape | Status | Sufficient for RAG? |
+|---|---|---|
+| Courses (active, enrolled) | ✅ `getCourses()` | ✅ Yes |
+| Assignment groups + assignments + submissions | ✅ `getAssignmentGroups()` | ✅ Yes |
+| Syllabus body (HTML) | ✅ via `include[]=syllabus_body` | ✅ Yes |
+| Modules + items | ✅ `canvas_catalog.mjs` tested | ⚠️ Need to integrate into `canvas_api.js` |
+| Individual page content | ❌ Not scraped | ❌ **Needed** — pages contain lecture notes, instructions |
+| Files | ❌ 403 for most courses | ⚠️ Walk modules instead |
+
+**Canvas Gaps to Fill:**
+1. **Module walker** — fetch each Page item's HTML body from Modules (the content is where the real instructions live)
+2. **Page content scraper** — `GET /courses/:id/pages/:url` returns `body` HTML
+
+### Learning Suite — Current State
+
+| What We Scrape | Status | Sufficient for RAG? |
+|---|---|---|
+| Course list + subsession | ✅ `get_courses()` | ✅ Yes |
+| Assignments + categories + scores | ✅ `scrape_course()` | ✅ Yes |
+| Syllabus HTML | ✅ `scrape_syllabus_html()` | ⚠️ Noisy (includes nav JS) — needs better extraction |
+| Term dates | ✅ `global_firstDayOfPeriod` | ✅ Yes |
+| Content/Pages tab | ❌ Not in main scraper | ❌ **Needed** — LS experiment found files here |
+| Schedule/Calendar | ❌ Not scraped | ❌ **Needed** — topic-by-week mapping |
+
+**LS Gaps to Fill:**
+1. **Content tab scraper** — parse links from `/student/content` or `/student/pages` (tab name varies by course)
+2. **Schedule tab scraper** — `/student/calendar` has the week-by-week topic map
+3. **Syllabus cleanup** — the current syllabus text includes JS code and navigation elements; needs better HTML extraction
+
+### Summary Verdict
+
+> [!IMPORTANT]
+> The scrapers are **~60% ready**. Assignments, syllabi, and course metadata are solid. The critical missing pieces are **module/page content** (Canvas) and **schedule + content tabs** (LS). These are needed to give the AI enough context to identify real work vs. submission artifacts.
+
+---
+
+## Open Questions for You to Decide
+
+### 1. Where to run the vector DB?
+
+| Option | Pro | Con |
+|---|---|---|
+| **A. Cloud (Pinecone/Weaviate)** | Scales, shared across users, persistent | Monthly cost, more infrastructure |
+| **B. Client-side (IndexedDB + local embeddings)** | Free, offline-capable, no server | Extension size limits, slow embedding |
+| **C. Server-side (GCP + in-memory)** | Simple, pairs with existing Cloud Function | Rebuilds from scratch each time, no persistence |
+
+> **My recommendation**: Option A with Pinecone free tier (100k vectors) is plenty for a pilot of 10 users across ~5 courses each. But if you want zero infrastructure, Option B is viable with a small embedding model.
+
+### 2. How deep should the resource crawling go?
+
+Options:
+- **Shallow**: Syllabus + module titles + assignment descriptions only (no page HTML fetching)
+- **Medium**: Above + Canvas page HTML bodies + LS content tab links (this is what I'd recommend)
+- **Deep**: Above + download and parse linked PDFs/PPTs (heavy, copyright concerns)
+
+### 3. When does vectorization happen?
+
+- **On first install/setup**: Scrape everything once, vectorize, done
+- **On each course visit**: Incremental — add new content as student browses
+- **Background periodic sync**: Extension periodically re-scrapes (e.g., daily)
+
+> This matters because LS requires an active browser session (cookies expire in 2 hours). Canvas is more forgiving with longer-lived sessions.
+
+### 4. Should the AI batch-process or process per assignment?
+
+- **Per assignment**: Send one assignment + retrieved context → get one result. Simple, debuggable. ~$0.005/assignment.
+- **Batch per course**: Send all assignments for a course + full context → get all results. Cheaper, more context for cross-referencing. But harder to debug.
+
+### 5. How to handle the "semester spread" for big projects?
+
+For something like Chess Phase 3 (C S 240) due week 10:
+- **Option A**: AI decides the target week and generates sub-tasks. Scheduler spreads sub-tasks across weeks.
+- **Option B**: Use module structure as a pacing guide (e.g., if Module 7 covers the prerequisite topic and Module 7 is week 7, schedule the project work starting week 7).
+- **Option C**: Let the student manually set milestones; AI only estimates hours per milestone.
+
+### 6. What counts as "staying on track"?
+
+This is fundamental to the UI. If a student sees "Mon: Calculus HW1 (3 hrs)", does completing it mean:
+- **A.** They checked it off in Snap-shot (self-reported)
+- **B.** The submission appeared in Canvas/LS (auto-detected)
+- **C.** Either — auto-detect when possible, manual fallback
+
+### 7. How to handle courses with no content?
+
+SWELL 139 (Running) has zero resources and simple schedule items. Some courses are just "show up." Should Snap-shot:
+- **A.** Show them anyway with minimal blocks
+- **B.** Let user hide/ignore courses
+- **C.** Auto-detect and suppress "low-content" courses
+
+---
+
+## Phased Implementation Plan
+
+### Phase 0: Scraper Completion (prerequisite)
+- [ ] **Canvas**: Add `getModules()` and `getPage()` to `canvas_api.js` — fetch module items and page HTML bodies
+- [ ] **Canvas**: Build a "module walker" script that crawls all modules → pages → extracts text + links
+- [ ] **LS**: Add schedule tab scraping (`/student/calendar`) for week-by-week topics
+- [ ] **LS**: Add content tab scraping (`/student/content` or `/student/pages`)
+- [ ] **LS**: Improve syllabus HTML extraction to remove nav/JS boilerplate
+- [ ] **Both**: Normalize output into a unified course content format (JSON)
+
+### Phase 1: Vectorization Pipeline
+- [ ] Choose vector DB (see Open Question #1)
+- [ ] Design the chunking strategy (split by: syllabus sections, module boundaries, individual pages)
+- [ ] Build embedding pipeline: course content → chunks → embeddings → vector store
+- [ ] Build retrieval function: given an assignment, retrieve top-k relevant chunks
+- [ ] Test retrieval quality manually with a few real assignments
+
+### Phase 2: AI Analysis Engine
+- [ ] Design the AI prompt that takes assignment + retrieved context + semester timeline
+- [ ] Implement the "real work identifier" — AI distinguishes submission artifacts from actual work
+- [ ] Implement time estimation with sub-task decomposition
+- [ ] Implement semester-aware scheduling (target week, `scheduleAfter` dependencies)
+- [ ] Implement `skipFromUI` classification (admin tasks, trivial submissions)
+- [ ] **Gemini-powered document reading** — for linked resources discovered by scrapers (Google Drive files, PDFs, web pages, YouTube, Office docs): download → send to Gemini → extract syllabus/course content as text
+- [ ] Test with all real courses and validate output quality
+
+### Phase 3: Priority Scheduler (from `mvp_plan.md`, updated)
+- [ ] Input: AI analysis results for all assignments
+- [ ] Filter: Remove `skipFromUI: true` items
+- [ ] Group sub-tasks by target week
+- [ ] Apply priority formula within each week
+- [ ] Distribute across Mon–Sat with daily time budget
+- [ ] Handle study-type items (spread before exams, after relevant coursework)
+
+### Phase 4: Chrome Extension + UI
+- [ ] Port scrapers into content scripts (Manifest V3)
+- [ ] Trigger vectorization on first visit / periodic refresh
+- [ ] Build the weekly plan popup matching the mockup
+- [ ] Sidebar: Late / This Week / Coming Up
+- [ ] "Hours this week: X" footer
+- [ ] Check-off interactions
 
 ---
 
 ## Verification Plan
 
-### Tier 1 Verification
-1. Run Canvas scraper → confirm `syllabus_text` in `canvas_dump.json` ✅ (already done)
-2. Build LS syllabus scraper → confirm text extraction from LS syllabus page
-3. Mock an AI prompt with syllabus context → compare estimate quality vs. without
+### Automated Tests
+- **Scraper unit tests**: Run `canvas_api.js` and `ls_scraper.py` against real cookies, verify output JSON shape
+  - Canvas: `node scraper/canvas/test_canvas.js`
+  - LS: `python scraper/ls_scraper.py` → verify `ls_data.json` includes syllabus, schedule, content tab data
+- **Module walker test**: Run the new module walker, verify it captures page HTML for at least one course
+- **Retrieval quality test**: For 5 hand-picked assignments, verify the top-3 retrieved chunks are relevant
+
+### Manual Verification
+1. **Real work identification**: Take 10 assignments from `ls_data.json` and `canvas_catalog.json`, send through the AI pipeline, manually verify the "real work" description matches what a student would actually do
+2. **Time estimate sanity check**: Compare AI estimates against Taylor's personal experience with past assignments
+3. **Schedule placement**: Verify that the AI places study tasks _after_ the relevant lecture week, not before
+4. **UI spot check**: Open the popup, verify it matches the mockup's information density — no clutter from admin tasks

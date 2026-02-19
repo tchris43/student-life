@@ -101,6 +101,27 @@ async function getAssignmentGroups(courseId, cookieString = null) {
     return fetchCanvas(`/courses/${courseId}/assignment_groups?${params.toString()}`, {}, cookieString);
 }
 
+/**
+ * Step 3: Get Modules (including nested items)
+ * Returns the full module tree — each module contains its items (Pages, Assignments, Quizzes, etc.)
+ */
+async function getModules(courseId, cookieString = null) {
+    const params = new URLSearchParams();
+    params.append('include[]', 'items');
+    params.append('per_page', '100');
+    return fetchCanvas(`/courses/${courseId}/modules?${params.toString()}`, {}, cookieString);
+}
+
+/**
+ * Step 4: Get a single Page's content
+ * @param {string|number} courseId
+ * @param {string} pageSlug - The page's URL slug (e.g., "module-1-overview-what-is-software-engineering")
+ * @returns {Promise<{title: string, body: string, ...}>} Page object with HTML body
+ */
+async function getPage(courseId, pageSlug, cookieString = null) {
+    return fetchCanvas(`/courses/${courseId}/pages/${pageSlug}`, {}, cookieString);
+}
+
 // Export for Node.js/Testing
 /**
  * Converts messy HTML syllabus/description into readable plain text.
@@ -172,6 +193,8 @@ if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         getCourses,
         getAssignmentGroups,
+        getModules,
+        getPage,
         cleanHTML,
         extractURLs
     };

@@ -1,4 +1,4 @@
-# Super-Scraper Research Log (Tier 3 RAG)
+# "Snap-shot" Super-Scraper Research Log (Tier 3 RAG)
 
 This document tracks technical findings, "gotchas," and architectural patterns discovered while building the super-scrapers for Canvas and Learning Suite.
 

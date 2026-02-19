@@ -1,0 +1,27 @@
+﻿≡ƒÜÇ Canvas Module Walker ΓÇö RAG Content Scraper
+
+≡ƒôÜ Fetching courses...
+node :    Γ¥î Failed: /cou
+rses?enrollment_type=stude
+nt&enrollment_state=active
+&include[]=syllabus_body&i
+nclude[]=term&per_page=50 
+ΓÇö HTTP 401
+At line:1 char:1
++ node experiments/super_s
+craper/canvas_catalog.mjs 
+2>&1 | Out-File -Fi ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~
+    + CategoryInfo        
+      : NotSpecified: (   
+    Γ¥î Failed: ...50 Γ   
+ Çö HTTP 401:String) [    
+], RemoteException
+    + FullyQualifiedError 
+   Id : NativeCommandErr  
+  or
+ 
+Γ¥î No active courses 
+found. Check your cookies.

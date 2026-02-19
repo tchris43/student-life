@@ -1,4 +1,4 @@
-# MVP Plan — Student Life (Working Title)
+# MVP Plan — Snap-shot (Working Title)
 
 > **Goal:** A Chrome extension that helps BYU students see what to work on each day by auto-fetching assignments from Canvas and Learning Suite, estimating time with AI, breaking big items into manageable chunks, and laying it all out in a daily plan.
 >
