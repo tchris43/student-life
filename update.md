@@ -1,10 +1,10 @@
 # Project Update — Feb 18, 2026
 
-## What We Built Today
+## Built Today
 
 ### Phase 0: Scraper Completion ✅
 
-We completed the data collection layer — the scrapers can now pull **all useful content** from both Canvas and Learning Suite.
+Completed the data collection layer — the scrapers can now pull **all useful content** from both Canvas and Learning Suite.
 
 #### Canvas Module Walker
 - Built a module walker in `experiments/super_scraper/canvas_catalog.mjs` that crawls every course's module tree and fetches the actual HTML content of each page
@@ -83,3 +83,5 @@ ls_catalog.py      → ls_content.json ──────┘
    - The scraped content includes course materials, assignment descriptions, and grades.
    - If using a cloud vector DB or cloud AI API, this data leaves the student's machine.
    - **Question**: Are there any BYU/IRB concerns with sending course content to Google's API or a cloud vector DB?
+
+6. Will we get in trouble for scraping professors' content when we scale?
