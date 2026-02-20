@@ -1,4 +1,4 @@
-# Project Update — Feb 18, 2026
+# Project Update — Feb 19, 2026
 
 ## Built Today
 
@@ -32,13 +32,26 @@ canvas_catalog.mjs → canvas_content.json ─┐
 ls_catalog.py      → ls_content.json ──────┘
 ```
 
-## What's Next
+## Phase 1: Vectorization Pipeline (in progress)
 
-### Phase 1: Vectorization Pipeline (up next)
-- Chunk large fragments into ~500-word pieces
-- Embed using Google's `text-embedding-004` model
-- Store in ChromaDB (local vector database)
-- Test retrieval: "given an assignment like 'Study 7', find the most relevant course content"
+### Completed
+- Set up Python virtual environment with `chromadb`, `google-genai`, `langchain-text-splitters`
+- Created `rag/embed_content.py` — loads all 516 fragments from `course_content.json`
+- Secured Google AI API key in `.env`
+
+### Key Design Decisions
+- **Chunk size: ~200 words (800 chars, 100-char overlap)** — Based on CS 301R experiments, smaller chunks yield more precise search results. Searching "Build a Boat" at 50 words returned 5/5 relevant results vs broader misses at larger sizes.
+- **Retrieval: snippet search → full-fragment stitching** — Use small chunks for vector search precision, then pull the full source fragment for LLM context. In 2b experiments, full-document context gave answers with natural voice vs generic ChatGPT tone from snippets alone.
+- **Cost impact**: Negligible. Stitching sends ~3-5x more tokens to Gemini, but at Flash rates ($0.10/1M tokens) that's ~$0.0003/query. Even 1,000 queries = $0.30.
+- **Ingestion speed**: ~20 seconds first run (batched API calls), then ChromaDB persists to disk — zero wait on subsequent runs.
+
+### Up Next
+- Build the chunker and embedding pipeline
+- Implement ChromaDB storage with course metadata
+- Build the snippet→full-fragment retrieval function
+- Test with real queries ("Study 7", "Mock Interview", etc.)
+
+## What's Next (Later Phases)
 
 ### Phase 2: AI Analysis Engine
 - Send assignment + retrieved context to Gemini

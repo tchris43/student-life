@@ -25,3 +25,6 @@ scraper/*.json
 # Experiment Data
 experiments/super_scraper/*.json
 experiments/super_scraper/debug_*.html
+
+# RAG / Vector DB
+rag/chroma_db/
