@@ -15,6 +15,7 @@ import os
 from pathlib import Path
 
 from dotenv import load_dotenv
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 # ── Config ──────────────────────────────────────────────────────────────────
 
@@ -26,8 +27,8 @@ CONTENT_FILE = PROJECT_ROOT / "experiments" / "super_scraper" / "course_content.
 CHROMA_DIR = str(DIR / "chroma_db")             # rag/chroma_db/
 COLLECTION_NAME = "course_content"
 
-CHUNK_SIZE = 2000       # ~500 words (avg 4 chars/word)
-CHUNK_OVERLAP = 200     # ~50 words overlap between chunks
+CHUNK_SIZE = 800        # ~200 words — smaller chunks = more precise search
+CHUNK_OVERLAP = 100     # ~25 words overlap to preserve context at boundaries
 
 
 # ── Step 1: Load Fragments ──────────────────────────────────────────────────
@@ -54,6 +55,72 @@ def load_fragments() -> list[dict]:
     return fragments
 
 
+# ── Step 2: Chunk Fragments ─────────────────────────────────────────────────
+
+def chunk_fragments(fragments: list[dict]) -> tuple[list[str], list[str], list[dict]]:
+    """
+    Split fragment text into smaller chunks for embedding.
+
+    How it works:
+      - Short fragments (< CHUNK_SIZE chars) are kept whole — no point
+        splitting "Week 3: Flexibility and Stretching" into pieces.
+      - Longer fragments get split by RecursiveCharacterTextSplitter,
+        which tries paragraph → sentence → word boundaries (in that order).
+
+    Returns three parallel lists (same pattern as gc_bot.py's ingest_folder):
+      - ids:   unique ID for each chunk, e.g. "CS393::syllabus::chunk_0"
+      - docs:  the actual text of each chunk
+      - metas: metadata dict for each chunk, used for filtering + stitching
+
+    The key metadata field is 'fragment_id' — this lets us stitch all chunks
+    from the same fragment back together at retrieval time (like gc_bot.py's
+    _get_whole_documents uses 'filename' to reassemble docs).
+    """
+    splitter = RecursiveCharacterTextSplitter(
+        chunk_size=CHUNK_SIZE,
+        chunk_overlap=CHUNK_OVERLAP,
+        length_function=len,         # count characters, not tokens
+        is_separator_regex=False,
+    )
+
+    ids: list[str] = []
+    docs: list[str] = []
+    metas: list[dict] = []
+
+    for i, frag in enumerate(fragments):
+        text = frag.get("text", "").strip()
+        if not text:
+            continue  # skip empty fragments
+
+        # Unique ID for this fragment (used to stitch chunks back together)
+        fragment_id = f"{frag['courseId']}::{frag['type']}::{frag.get('title', f'frag_{i}')}"
+
+        # Metadata that every chunk from this fragment shares
+        base_meta = {
+            "fragment_id": fragment_id,    # for stitching chunks back together
+            "courseId":     str(frag["courseId"]),
+            "courseName":  frag["courseName"],
+            "platform":    frag["platform"],
+            "type":        frag["type"],
+            "title":       frag.get("title", ""),
+            "source":      frag.get("source", ""),
+        }
+
+        # Short text? Keep it whole. Long text? Split it.
+        if len(text) <= CHUNK_SIZE:
+            chunks = [text]
+        else:
+            chunks = splitter.split_text(text)
+
+        for j, chunk in enumerate(chunks):
+            chunk_id = f"{fragment_id}::chunk_{j}"
+            ids.append(chunk_id)
+            docs.append(chunk)
+            metas.append({**base_meta, "chunk_index": j, "total_chunks": len(chunks)})
+
+    return ids, docs, metas
+
+
 # ── Main ────────────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":
@@ -72,13 +139,18 @@ if __name__ == "__main__":
         for name, count in by_course.items():
             print(f"   {name}: {count} fragments")
 
-        # TODO: Step 2 — chunk
+        # Step 2: Chunk
+        ids, docs, metas = chunk_fragments(frags)
+        print(f"\n✂️  Chunked into {len(ids)} pieces")
+        print(f"   ({sum(1 for m in metas if m['total_chunks'] == 1)} kept whole, "
+              f"{sum(1 for m in metas if m['total_chunks'] > 1)} from split fragments)")
+
         # TODO: Step 3 — embed + store in ChromaDB
 
     def query(text: str, n: int = 5):
         """Query the vector DB and return top-k matching chunks."""
         print(f"🔍 Querying: {text}")
-        # TODO: Step 5 — retrieve from ChromaDB
+        # TODO: Step 4 — retrieve from ChromaDB
 
     fire.Fire({
         "ingest": ingest,
