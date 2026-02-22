@@ -1,8 +1,8 @@
 """
-embed_content.py — Phase 1: Vectorization Pipeline
+embed_content.py — Phase 1: Vectorization Pipeline (Local Edition)
 
 Reads course_content.json (unified fragments from Canvas + LS),
-chunks the text, embeds with Google AI, and stores in ChromaDB.
+chunks the text, embeds locally using Sentence-Transformers, and stores in ChromaDB.
 
 Usage:
     # Activate venv first: .venv\Scripts\Activate.ps1
@@ -12,14 +12,17 @@ Usage:
 
 import json
 import os
+import time
 from pathlib import Path
 
+import chromadb
+import chromadb.utils.embedding_functions as ef
 from dotenv import load_dotenv
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 # ── Config ──────────────────────────────────────────────────────────────────
 
-load_dotenv()  # loads GOOGLE_API_KEY from .env
+load_dotenv()
 
 DIR = Path(__file__).parent                     # rag/
 PROJECT_ROOT = DIR.parent                       # student-life/
@@ -30,23 +33,44 @@ COLLECTION_NAME = "course_content"
 CHUNK_SIZE = 800        # ~200 words — smaller chunks = more precise search
 CHUNK_OVERLAP = 100     # ~25 words overlap to preserve context at boundaries
 
+# Local Model (Fast, FREE, No Rate Limits)
+LOCAL_MODEL = "all-MiniLM-L6-v2"  # standard high-quality sentence-transformer model
+
+# Global clients to prevent redundant file I/O
+_embedding_function = None
+_chroma_client = None
+_collection = None
+
+def get_embedding_function():
+    global _embedding_function
+    if _embedding_function is None:
+        _embedding_function = ef.SentenceTransformerEmbeddingFunction(model_name=LOCAL_MODEL)
+    return _embedding_function
+
+def get_collection():
+    global _chroma_client, _collection
+    if _chroma_client is None:
+        _chroma_client = chromadb.PersistentClient(path=CHROMA_DIR)
+    if _collection is None:
+        _collection = _chroma_client.get_collection(
+            COLLECTION_NAME, 
+            embedding_function=get_embedding_function()
+        )
+    return _collection
+
 
 # ── Step 1: Load Fragments ──────────────────────────────────────────────────
 
 def load_fragments() -> list[dict]:
-    """
-    Read course_content.json and flatten all fragments into a single list.
-    Each fragment gets its parent course info attached as metadata.
-
-    This is the equivalent of gc_bot.py's iter_files() — but instead of
-    walking a folder of text files, we read pre-structured JSON.
-    """
+    """Read course_content.json and flatten all fragments into a single list."""
+    if not CONTENT_FILE.exists():
+        raise FileNotFoundError(f"Could not find course_content.json at {CONTENT_FILE}")
+        
     raw = json.loads(CONTENT_FILE.read_text(encoding="utf-8"))
 
     fragments = []
     for course in raw:
         for frag in course["fragments"]:
-            # Attach course-level info to each fragment
             frag["courseId"] = course["courseId"]
             frag["courseName"] = course["courseName"]
             frag["platform"] = course["platform"]
@@ -58,29 +82,11 @@ def load_fragments() -> list[dict]:
 # ── Step 2: Chunk Fragments ─────────────────────────────────────────────────
 
 def chunk_fragments(fragments: list[dict]) -> tuple[list[str], list[str], list[dict]]:
-    """
-    Split fragment text into smaller chunks for embedding.
-
-    How it works:
-      - Short fragments (< CHUNK_SIZE chars) are kept whole — no point
-        splitting "Week 3: Flexibility and Stretching" into pieces.
-      - Longer fragments get split by RecursiveCharacterTextSplitter,
-        which tries paragraph → sentence → word boundaries (in that order).
-
-    Returns three parallel lists (same pattern as gc_bot.py's ingest_folder):
-      - ids:   unique ID for each chunk, e.g. "CS393::syllabus::chunk_0"
-      - docs:  the actual text of each chunk
-      - metas: metadata dict for each chunk, used for filtering + stitching
-
-    The key metadata field is 'fragment_id' — this lets us stitch all chunks
-    from the same fragment back together at retrieval time (like gc_bot.py's
-    _get_whole_documents uses 'filename' to reassemble docs).
-    """
+    """Split fragment text into smaller chunks for embedding."""
     splitter = RecursiveCharacterTextSplitter(
         chunk_size=CHUNK_SIZE,
         chunk_overlap=CHUNK_OVERLAP,
-        length_function=len,         # count characters, not tokens
-        is_separator_regex=False,
+        length_function=len,
     )
 
     ids: list[str] = []
@@ -90,14 +96,14 @@ def chunk_fragments(fragments: list[dict]) -> tuple[list[str], list[str], list[d
     for i, frag in enumerate(fragments):
         text = frag.get("text", "").strip()
         if not text:
-            continue  # skip empty fragments
+            continue
 
         # Unique ID for this fragment (used to stitch chunks back together)
-        fragment_id = f"{frag['courseId']}::{frag['type']}::{frag.get('title', f'frag_{i}')}"
-
-        # Metadata that every chunk from this fragment shares
+        # We include 'i' to ensure absolute uniqueness if two fragments share title/type
+        fragment_id = f"{frag['courseId']}-{i}::{frag['type']}::{frag.get('title', 'Untitled')}"
+        
         base_meta = {
-            "fragment_id": fragment_id,    # for stitching chunks back together
+            "fragment_id": fragment_id,
             "courseId":     str(frag["courseId"]),
             "courseName":  frag["courseName"],
             "platform":    frag["platform"],
@@ -106,19 +112,114 @@ def chunk_fragments(fragments: list[dict]) -> tuple[list[str], list[str], list[d
             "source":      frag.get("source", ""),
         }
 
-        # Short text? Keep it whole. Long text? Split it.
         if len(text) <= CHUNK_SIZE:
             chunks = [text]
         else:
             chunks = splitter.split_text(text)
 
+        title = frag.get("title", f"frag_{i}")
         for j, chunk in enumerate(chunks):
+            if j == 0:
+                print(f"   Chunking fragment {i+1}/{len(fragments)}: {title[:40]}... ({len(chunks)} chunks)", end="\r")
+            
             chunk_id = f"{fragment_id}::chunk_{j}"
             ids.append(chunk_id)
             docs.append(chunk)
             metas.append({**base_meta, "chunk_index": j, "total_chunks": len(chunks)})
 
     return ids, docs, metas
+
+
+# ── Step 3: Embed + Store ──────────────────────────────────────────────────
+
+def embed_and_store(ids: list[str], docs: list[str], metas: list[dict]) -> None:
+    """Embed all chunks using a Local SentenceTransformer model and store in ChromaDB."""
+    client = chromadb.PersistentClient(path=CHROMA_DIR)
+    
+    # Define local embedding function
+    emb_fn = get_embedding_function()
+
+    # Clean slate required because vector dimension changed from Gemini (768) to MiniLM (384)
+    if COLLECTION_NAME in [c.name for c in client.list_collections()]:
+        client.delete_collection(COLLECTION_NAME)
+        print(f"🗑️  Deleted existing '{COLLECTION_NAME}' (handling vector dim change)")
+    
+    collection = client.create_collection(COLLECTION_NAME, embedding_function=emb_fn)
+
+    print(f"\n🚀 Embedding {len(ids)} chunks locally with {LOCAL_MODEL}...")
+    print("   (This runs on your machine—no rate limits! Estimated 2-3 mins)")
+
+    # Batch additions for progress reporting only
+    batch_size = 50
+    for start in range(0, len(ids), batch_size):
+        end = min(start + batch_size, len(ids))
+        collection.add(
+            ids=ids[start:end],
+            documents=docs[start:end],
+            metadatas=metas[start:end]
+        )
+        print(f"   ✅ {end}/{len(ids)} chunks stored", end="\r")
+
+    print(f"\n💾 Saved to ChromaDB at {CHROMA_DIR}")
+
+
+# ── Step 4: Retrieve ────────────────────────────────────────────────────────
+
+def query_chunks(query_text: str, n_results: int = 5) -> list[dict]:
+    """Embed query locally and find top-n matches in ChromaDB."""
+    collection = get_collection()
+    
+    results = collection.query(
+        query_texts=[query_text],
+        n_results=n_results,
+        include=["metadatas", "documents", "distances"],
+    )
+
+    hits = []
+    # collection.query returns nested lists matching the input query_texts list
+    for i in range(len(results["ids"][0])):
+        hits.append({
+            "id":    results["ids"][0][i],
+            "doc":   results["documents"][0][i],
+            "meta":  results["metadatas"][0][i],
+            "distance": results["distances"][0][i],
+        })
+    return hits
+
+def stitch_full_fragments(hits: list[dict]) -> list[dict]:
+    """Reassemble full fragments from chunks identified in a similarity search."""
+    collection = get_collection()
+
+    seen_fragment_ids = set()
+    full_fragments = []
+
+    for hit in hits:
+        fragment_id = hit["meta"]["fragment_id"]
+        if fragment_id in seen_fragment_ids:
+            continue
+        seen_fragment_ids.add(fragment_id)
+
+        all_chunks = collection.get(
+            where={"fragment_id": fragment_id},
+            include=["documents", "metadatas"],
+        )
+        
+        chunk_pairs = sorted(
+            zip(all_chunks["documents"], all_chunks["metadatas"]),
+            key=lambda x: x[1]["chunk_index"],
+        )
+
+        full_text = " ".join(doc for doc, _ in chunk_pairs)
+        meta = chunk_pairs[0][1]
+
+        full_fragments.append({
+            "text":   full_text,
+            "title":  meta.get("title", ""),
+            "course": meta.get("courseName", ""),
+            "type":   meta.get("type", ""),
+        })
+
+    return full_fragments
 
 
 # ── Main ────────────────────────────────────────────────────────────────────
@@ -129,30 +230,22 @@ if __name__ == "__main__":
     def ingest():
         """Embed all fragments and store in ChromaDB."""
         frags = load_fragments()
-        print(f"📄 Loaded {len(frags)} fragments from {CONTENT_FILE.name}")
-
-        # Show breakdown by course
-        by_course = {}
-        for f in frags:
-            name = f["courseName"]
-            by_course[name] = by_course.get(name, 0) + 1
-        for name, count in by_course.items():
-            print(f"   {name}: {count} fragments")
-
-        # Step 2: Chunk
+        print(f"📄 Loaded {len(frags)} fragments")
+        
         ids, docs, metas = chunk_fragments(frags)
         print(f"\n✂️  Chunked into {len(ids)} pieces")
-        print(f"   ({sum(1 for m in metas if m['total_chunks'] == 1)} kept whole, "
-              f"{sum(1 for m in metas if m['total_chunks'] > 1)} from split fragments)")
-
-        # TODO: Step 3 — embed + store in ChromaDB
+        
+        embed_and_store(ids, docs, metas)
 
     def query(text: str, n: int = 5):
-        """Query the vector DB and return top-k matching chunks."""
-        print(f"🔍 Querying: {text}")
-        # TODO: Step 4 — retrieve from ChromaDB
+        """Query the vector DB and return the top n full source fragments."""
+        print(f"\n🔍 Query: '{text}'\n")
+        hits = query_chunks(text, n_results=n)
+        fragments = stitch_full_fragments(hits)
 
-    fire.Fire({
-        "ingest": ingest,
-        "query": query,
-    })
+        for i, frag in enumerate(fragments):
+            print(f"── Source {i+1}: [{frag['course']}] {frag['title']} ({frag['type']}) ──")
+            print(frag["text"][:500] + ("..." if len(frag["text"]) > 500 else ""))
+            print()
+
+    fire.Fire({"ingest": ingest, "query": query})

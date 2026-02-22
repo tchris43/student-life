@@ -45,11 +45,23 @@ ls_catalog.py      → ls_content.json ──────┘
 - **Cost impact**: Negligible. Stitching sends ~3-5x more tokens to Gemini, but at Flash rates ($0.10/1M tokens) that's ~$0.0003/query. Even 1,000 queries = $0.30.
 - **Ingestion speed**: ~20 seconds first run (batched API calls), then ChromaDB persists to disk — zero wait on subsequent runs.
 
-### Up Next
-- Build the chunker and embedding pipeline
-- Implement ChromaDB storage with course metadata
-- Build the snippet→full-fragment retrieval function
-- Test with real queries ("Study 7", "Mock Interview", etc.)
+## Feb 20, 2026: Phase 1 Logic Complete & The Great Python Downgrade
+
+### Progress
+- **The Python Shift**: Downgraded the project environment from **Python 3.14 to 3.11.9**. This was necessary to resolve a critical configuration error in ChromaDB (and Pydantic v1) that is currently broken on Python 3.14.
+- **RAG Logic Completed**:
+    - **Chunking**: Implemented `RecursiveCharacterTextSplitter` (800 chars / 100 overlap).
+    - **Retrieval**: Built a two-phase retrieval system: Semantic Search (precise) followed by Fragment Stitching (rich context).
+    - **Stability**: Added a robust retry loop with exponential backoff to handle Google AI's 429 errors based on API `retryDelay`.
+- **Gradio Sandbox**: Built `rag/app.py`, a simple chat UI to test the RAG pipeline by asking questions against the vector database.
+
+### Key Technical Decisions
+- **Fallback Model**: Switched to `models/gemini-embedding-001` as `text-embedding-004` was returning 404s in the current environment/region.
+- **Batching Strategy**: Settled on 20-chunk batches with a 5s sleep to stay under Tokens-Per-Minute (TPM) limits on the free tier.
+
+### Next Steps
+- [ ] Complete full data ingestion (1,833 chunks) once API quota resets.
+- [ ] Start Phase 2: AI Analysis Engine (designing the decomposition prompt).
 
 ## What's Next (Later Phases)
 

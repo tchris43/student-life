@@ -63,12 +63,14 @@ graph TD
 ```
 
 **Key decisions:**
-- **Content scripts** handle all data fetching (session cookies for auth, bypasses CORS)
-- **Auto-scrape on first login** — content scripts detect Canvas/LS pages and fetch automatically
-- **ChromaDB** (local) for vector storage during dev — easy to swap to Pinecone later
-- **Google AI** (Gemini + text-embedding-004) for embeddings and analysis
-- **chrome.storage hybrid** — `sync` for preferences, `local` for assignment data
-- **Retrieval strategy**: Small chunks (~200 words) for precise vector search, then stitch back the full source fragment for LLM context. Based on experiments showing smaller chunks improve search precision while full-document context improves answer quality. Cost impact: negligible (~$0.0003/query vs $0.0001 with Gemini Flash).
+- **Python Environment**: Downgraded from 3.14 to **3.11.9**. Python 3.14 has hard incompatibilities with Pydantic v1, which breaks ChromaDB's configuration system. 3.11 is the stable choice for RAG libraries.
+- **Retrieval Strategy**: "Snippet Search -> Concise Chunks" (Optimized for Local). 
+  - *Current*: Sends specific matching sentences (~1,000 tokens) to the AI to keep local generation under 60 seconds.
+  - *Goal (To Revert)*: Restore "Snippet Search -> Full Stitch" (reassembling entire documents like syllabi) once moving to cloud-hosted APIs (Gemini/GPT-4) which can handle 100k+ tokens easily.
+- **Client Management**: Globalized database and embedding clients. 
+  - *Why*: Opening the ChromaDB files on every query was adding 2-5 seconds of silent Windows file-system lag.
+- **Rate Limit Resilience**: Implemented a robust retry loop with exponential backoff that reads `retryDelay` from the Google AI response to handle strict free tier quotas.
+- **Testing Sandbox**: Built a Gradio UI (`rag/app.py`) for live experimentation with the RAG pipeline.
 
 ---
 
@@ -263,17 +265,16 @@ Weekly plan (Mon–Sat) with tasks under each day, plus sidebar:
 - [x] LS: Syllabus cleanup — strips boilerplate, detects link-only syllabi
 - [x] Both: Unified schema → `unify_content.py` → `course_content.json` (516 fragments)
 
-### Phase 1: Vectorization Pipeline (in progress)
-- [x] Choose vector DB → ChromaDB (local)
-- [x] Set up virtual environment + install dependencies
-- [x] Load 516 fragments from `course_content.json`
-- [ ] Build chunker (~200 words / 800 chars, 100-char overlap)
-- [ ] Embed with Google `text-embedding-004` (batched, ~20s total)
-- [ ] Store in ChromaDB with course metadata (courseId, courseName, type, source)
-- [ ] Build retrieval: small-chunk search → stitch full source fragment
-- [ ] Test retrieval quality with real assignments
+### Phase 1: Vectorization Pipeline [DONE - LOGIC]
+- [x] Set up environment (Python 3.11) and ChromaDB
+- [x] Load assignment/course fragments from `course_content.json`
+- [x] Implement chunking (800/100) and metadata generation
+- [x] Pivot to **Local LLM** (Ollama / Llama 3.2) to bypass all rate limits.
+- [!] **Strategy Note**: Deferred "Snippet -> Stitch" logic. Using concise context chunks to keep local AI instant. (Restore for high-power hardware).
+- [x] Build Gradio Testing Sandbox (`rag/app.py`)
+- [/] Complete full ingestion (~1,833 chunks) — *Ready to run locally*
 
-### Phase 2: AI Analysis Engine
+### Phase 2: AI Analysis Engine [/]
 - [ ] Design prompt: assignment + retrieved context + timeline → analysis
 - [ ] Real work identifier (submission artifact vs. actual work)
 - [ ] Time estimation + sub-task decomposition
@@ -281,6 +282,10 @@ Weekly plan (Mon–Sat) with tasks under each day, plus sidebar:
 - [ ] `skipFromUI` classification
 - [ ] Gemini document reading for linked resources
 - [ ] Test with all real courses
+
+  > **Performance**: Run all ~50 assignment AI calls in parallel (10 concurrent) using `asyncio` or `concurrent.futures`. Sequential = ~2.5 min; parallel = ~15 sec. Cost is ~$0.05 total for one full analysis pass.
+
+  > **Diversity-aware retrieval** (Phase 2 upgrade): Instead of returning pure top-N by similarity, explicitly query for fragments by type — 1 syllabus + 1 assignment + 3 pages. Ensures the AI always has grading context, the real assignment description, AND content-specific material.
 
 ### Phase 3: Scheduling Engine
 - [ ] Priority formula implementation
