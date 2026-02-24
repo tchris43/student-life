@@ -17,6 +17,7 @@ from pathlib import Path
 
 import chromadb
 import chromadb.utils.embedding_functions as ef
+from google import genai
 from dotenv import load_dotenv
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
@@ -33,8 +34,25 @@ COLLECTION_NAME = "course_content"
 CHUNK_SIZE = 800        # ~200 words — smaller chunks = more precise search
 CHUNK_OVERLAP = 100     # ~25 words overlap to preserve context at boundaries
 
-# Local Model (Fast, FREE, No Rate Limits)
-LOCAL_MODEL = "all-MiniLM-L6-v2"  # standard high-quality sentence-transformer model
+# ── Google Cloud Config ─────────────────────────────────────────────────────
+EMBED_MODEL = "models/gemini-embedding-001"
+
+class GoogleAIEmbeddingFunction(chromadb.EmbeddingFunction):
+    """Custom embedding function to bypass ChromaDB sdk constraints."""
+    def __init__(self, api_key: str, model_name: str):
+        self.api_key = api_key
+        self.model_name = model_name
+        self._client = None
+
+    def __call__(self, input: list[str]) -> list[list[float]]:
+        if self._client is None:
+            self._client = genai.Client(api_key=self.api_key)
+        
+        response = self._client.models.embed_content(
+            model=self.model_name,
+            contents=input
+        )
+        return [list(e.values) for e in response.embeddings]
 
 # Global clients to prevent redundant file I/O
 _embedding_function = None
@@ -44,7 +62,14 @@ _collection = None
 def get_embedding_function():
     global _embedding_function
     if _embedding_function is None:
-        _embedding_function = ef.SentenceTransformerEmbeddingFunction(model_name=LOCAL_MODEL)
+        api_key = os.environ.get("GOOGLE_API_KEY")
+        if not api_key:
+            raise ValueError("GOOGLE_API_KEY not found in .env file")
+        # Use our custom class instead of ChromaDB's built-in one
+        _embedding_function = GoogleAIEmbeddingFunction(
+            api_key=api_key,
+            model_name=EMBED_MODEL
+        )
     return _embedding_function
 
 def get_collection():
@@ -52,7 +77,8 @@ def get_collection():
     if _chroma_client is None:
         _chroma_client = chromadb.PersistentClient(path=CHROMA_DIR)
     if _collection is None:
-        _collection = _chroma_client.get_collection(
+        # Use get_or_create to be resilient during parallel access
+        _collection = _chroma_client.get_or_create_collection(
             COLLECTION_NAME, 
             embedding_function=get_embedding_function()
         )
@@ -139,15 +165,15 @@ def embed_and_store(ids: list[str], docs: list[str], metas: list[dict]) -> None:
     # Define local embedding function
     emb_fn = get_embedding_function()
 
-    # Clean slate required because vector dimension changed from Gemini (768) to MiniLM (384)
+    # Clean slate required because vector dimension changed
     if COLLECTION_NAME in [c.name for c in client.list_collections()]:
         client.delete_collection(COLLECTION_NAME)
-        print(f"🗑️  Deleted existing '{COLLECTION_NAME}' (handling vector dim change)")
+        print(f"🗑️  Deleted existing '{COLLECTION_NAME}' (handling dim change)")
     
     collection = client.create_collection(COLLECTION_NAME, embedding_function=emb_fn)
 
-    print(f"\n🚀 Embedding {len(ids)} chunks locally with {LOCAL_MODEL}...")
-    print("   (This runs on your machine—no rate limits! Estimated 2-3 mins)")
+    print(f"\n🚀 Embedding {len(ids)} chunks with Google AI ({EMBED_MODEL})...")
+    print("   (Using your project budget — Estimated cost < $0.05)")
 
     # Batch additions for progress reporting only
     batch_size = 50

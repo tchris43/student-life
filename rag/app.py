@@ -21,12 +21,12 @@ from dotenv import load_dotenv
 load_dotenv()
 
 import gradio as gr
-import ollama
+from google import genai
 
 from embed_content import query_chunks, stitch_full_fragments
 
-# ── Local LLM client (Ollama) ──────────────────────────────────────────────
-LLM_MODEL = "llama3.2"  # Ensure you've run `ollama run llama3.2`
+# Default to high-performance model with large context
+LLM_MODEL = "models/gemini-2.5-flash" 
 
 
 # ── RAG answer function ───────────────────────────────────────────────────────
@@ -49,13 +49,22 @@ def answer(question: str, n_frags: int = 3) -> tuple[str, str]:
         return "No matching content found in the database.", ""
     print(f"   ✅ Found matches in {t_search:.2f}s")
 
-    # Phase 2: Use retrieved chunks directly (Fast & Concise)
-    # We no longer 'stitch' the whole page because Llama 3.2 struggles with 
-    # massive context windows on consumer hardware. Top-5 chunks is enough.
+    # Phase 2: stitch full fragments (High Context Restoration)
+    # Gemini 1.5 Pro has a 1M+ context window; sending 5 full pages is effortless
+    # and vastly superior to sending 5 disconnected snippets.
+    print(f"🧵 Stitching {len(hits)} source fragments...")
+    fragments = stitch_full_fragments(hits)
+    
+    if not fragments:
+        print(f"   ⚠️ Couldn't reconstruct fragments. ({t_search:.2f}s)")
+        return "Couldn't reconstruct source fragments.", ""
+    print(f"   ✅ Stitched {len(fragments)} full documents.")
+
+    # Build context block for the prompt
     context_parts = []
-    for i, hit in enumerate(hits):
-        label = f"[{hit['meta']['courseName']}] {hit['meta']['title']} ({hit['meta']['type']})"
-        context_parts.append(f"--- Source {i+1}: {label} ---\n{hit['doc']}")
+    for i, frag in enumerate(fragments):
+        label = f"[{frag['course']}] {frag['title']} ({frag['type']})"
+        context_parts.append(f"--- Source {i+1}: {label} ---\n{frag['text']}")
     context = "\n\n".join(context_parts)
     
     print(f"📦 Context size: ~{len(context)//4} tokens")
@@ -71,21 +80,27 @@ STUDENT QUESTION: {question}
 
 ANSWER:"""
 
-    # Phase 3: Generate answer with Ollama (Local - NO Rate Limits)
+    # Phase 3: Generate answer with Google Cloud Gemini
     print(f"🤖 Generating answer with {LLM_MODEL}...")
     t1 = time.time()
     try:
-        response = ollama.generate(model=LLM_MODEL, prompt=prompt)
+        api_key = os.environ.get("GOOGLE_API_KEY")
+        client = genai.Client(api_key=api_key)
+        
+        response = client.models.generate_content(
+            model=LLM_MODEL,
+            contents=prompt
+        )
         t_gen = time.time() - t1
-        answer_text = response['response'].strip()
+        answer_text = response.text.strip()
         print(f"   ✅ Done! (Gen: {t_gen:.2f}s, Total: {t_search + t_gen:.2f}s)")
     except Exception as e:
         print(f"   ❌ Error: {e}")
-        answer_text = f"❌ Local LLM Error: {str(e)}\n\n(Make sure Ollama is running and you've run `ollama run {LLM_MODEL}`)"
+        answer_text = f"❌ Gemini API Error: {str(e)}\n\n(Verify your GOOGLE_API_KEY is correct in .env)"
 
     # Build sources summary
     sources = "\n".join(
-        f"• [{h['meta']['courseName']}] {h['meta']['title']} ({h['meta']['type']})" for h in hits
+        f"• [{f['course']}] {f['title']} ({f['type']})" for f in fragments
     )
     return answer_text, sources
 

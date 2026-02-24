@@ -1,0 +1,4360 @@
+[
+  {
+    "realWork": "Read the course syllabus and welcome pages, understand navigation and policies, then complete the open-book Course Overview Quiz.",
+    "estimatedHours": 2.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 1,
+    "dueDate": "2026-01-09",
+    "skipFromUI": false,
+    "originalTitle": "Getting Started Checklist and Course Overview Quiz",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Join the course Discord server, set up your profile, explore channels, understand TA support process, identify your assigned TA, and send an introductory direct message to your TA. Finally, confirm completion in Canvas.",
+    "estimatedHours": 1.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 1,
+    "dueDate": "2026-01-09",
+    "skipFromUI": false,
+    "originalTitle": "Class Discord Setup",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Take Module 2 Quiz: Wireframe and User Flow with Figma",
+    "estimatedHours": 0.08,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": false,
+    "originalTitle": "Module 2 Quiz: Wireframe and User Flow with Figma",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Set up Figma, learn basics, and design wireframes/user flow for Mr. Music Shop (Part 1)",
+    "estimatedHours": 5.75,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Figma Account Setup",
+        "hours": 0.5
+      },
+      {
+        "title": "Figma Basics & Wireframing Prep",
+        "hours": 0.75
+      },
+      {
+        "title": "Plan Wireframes & User Flow for Mr. Music Shop",
+        "hours": 1.5
+      },
+      {
+        "title": "Create Wireframes in Figma",
+        "hours": 2.0
+      },
+      {
+        "title": "Build User Flow & Finalize in Figma",
+        "hours": 1.0
+      }
+    ],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": false,
+    "originalTitle": "Wireframe and User Flow with Figma Lab: Mr. Music Shop (Part 1)",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Summarize engagement with Module 2 content and activities (Figma wireframes and user flow)",
+    "estimatedHours": 0.75,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": false,
+    "originalTitle": "Module 2: Engagement Report",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Prepare for and take the UI Design Basics Quiz",
+    "estimatedHours": 1.3,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 3,
+    "dueDate": "2026-01-23",
+    "skipFromUI": false,
+    "originalTitle": "Module 3 Quiz: UI Design Basics with Figma",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Translate Mr. Music Shop wireframes into a detailed UI in Figma, applying UI design principles from Module 3.",
+    "estimatedHours": 2.5,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 3,
+    "dueDate": "2026-01-27",
+    "skipFromUI": false,
+    "originalTitle": "UI Design Basics Lab: Mr. Music Shop (Part 2)",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Write a reflection summarizing Module 3's UI Design with Figma content",
+    "estimatedHours": 1.0,
+    "type": "completion",
+    "targetWeek": 3,
+    "dueDate": "2026-01-23",
+    "skipFromUI": false,
+    "originalTitle": "Module 3: Engagement Report",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Take Module 4 Quiz on UML Overview and Class Diagrams",
+    "estimatedHours": 2.85,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 4,
+    "dueDate": "2026-01-30",
+    "skipFromUI": false,
+    "originalTitle": "Module 4 Quiz: UML Overview and Class Diagrams ",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Complete UML Overview and Class Diagrams Lab",
+    "estimatedHours": 0.6,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 4,
+    "dueDate": "2026-01-30",
+    "skipFromUI": false,
+    "originalTitle": "Lab: UML Overview and Class Diagrams",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Reflect on Module 4 content, including UML Overview, Class Diagrams, and the associated lab, then prepare a short engagement report.",
+    "estimatedHours": 1.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 4,
+    "dueDate": "2026-01-30",
+    "skipFromUI": false,
+    "originalTitle": "Module 4: Engagement Report",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Take the UML Sequence Diagrams Quiz",
+    "estimatedHours": 0.08,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 5,
+    "dueDate": "2026-02-06",
+    "skipFromUI": false,
+    "originalTitle": "Module 5 Quiz: UML Sequence Diagrams",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Create a UML Sequence Diagram for a program that emails contacts",
+    "estimatedHours": 0.5,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 5,
+    "dueDate": "2026-02-06",
+    "skipFromUI": false,
+    "originalTitle": "Lab: UML Sequence Diagram",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Complete and submit Module 5 Engagement Report",
+    "estimatedHours": 0.03,
+    "type": "admin",
+    "timeBlocks": [],
+    "targetWeek": 5,
+    "dueDate": "2026-02-06",
+    "skipFromUI": false,
+    "originalTitle": "Module 5: Engagement Report",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Take Module 6 Quiz on UML Activity Diagrams",
+    "estimatedHours": 0.1,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 6,
+    "dueDate": "2026-02-13",
+    "skipFromUI": false,
+    "originalTitle": "Module 6 Quiz: UML Activity Diagrams",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Create a UML Activity Diagram for an ATM",
+    "estimatedHours": 0.6,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 6,
+    "dueDate": "2026-02-13",
+    "skipFromUI": false,
+    "originalTitle": "Lab: UML Activity Diagrams",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Complete Lab: UML Activity Diagrams and submit engagement report.",
+    "estimatedHours": 2.5,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 6,
+    "dueDate": "2026-02-14",
+    "skipFromUI": false,
+    "originalTitle": "Module 6: Engagement Report",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Complete Java Overview preparation materials and submit required Canvas item",
+    "estimatedHours": 0.4,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 7,
+    "dueDate": "2026-02-20",
+    "skipFromUI": false,
+    "originalTitle": "Topic Preparation: Java Overview - (Assignment Instead of Quiz)",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Work through the Java Overview Tutorial",
+    "estimatedHours": 0.75,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 7,
+    "dueDate": "2026-02-20",
+    "skipFromUI": false,
+    "originalTitle": "Tutorial: Java Overview",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Write a report summarizing engagement and learning from Module 7 (Java)",
+    "estimatedHours": 0.75,
+    "type": "completion",
+    "targetWeek": 7,
+    "dueDate": "2026-02-20",
+    "skipFromUI": false,
+    "originalTitle": "Module 7: Engagement Report",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Prepare for and take the Code Documentation quiz",
+    "estimatedHours": 1.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 8,
+    "dueDate": "2026-02-27",
+    "skipFromUI": false,
+    "originalTitle": "Module 8 Quiz: Code Documentation",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Follow a guided tutorial to document code using Javadoc and generate API documentation.",
+    "estimatedHours": 0.5,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 8,
+    "dueDate": "2026-02-28",
+    "skipFromUI": false,
+    "originalTitle": "Tutorial: Code Documentation / Javadoc",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Reflect on and report on engagement with Module 8: Code Documentation concepts.",
+    "estimatedHours": 3.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Review Module 8: Code Documentation materials",
+        "hours": 1.0
+      },
+      {
+        "title": "Reflect on learning and formulate key takeaways/challenges",
+        "hours": 1.0
+      },
+      {
+        "title": "Write and submit the Engagement Report",
+        "hours": 1.0
+      }
+    ],
+    "targetWeek": 8,
+    "dueDate": "2026-02-25",
+    "skipFromUI": false,
+    "originalTitle": "Module 8: Engagement Report",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Study Module 9 materials, complete the Git tutorial, and then take the quiz.",
+    "estimatedHours": 1.1,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 9,
+    "dueDate": "2026-03-06",
+    "skipFromUI": false,
+    "originalTitle": "Module 9 Quiz: Source Control with Git",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Complete the Git tutorial, which involves preparatory readings, videos, installing Git, and then performing the guided tutorial steps.",
+    "estimatedHours": 1.7,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Prepare: Watch videos, read, and install/configure Git.",
+        "hours": 1.25
+      },
+      {
+        "title": "Complete the guided Git tutorial.",
+        "hours": 0.45
+      }
+    ],
+    "targetWeek": 9,
+    "dueDate": "2026-03-06",
+    "skipFromUI": false,
+    "originalTitle": "Tutorial: Source Control with Git",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Complete Module 9 Engagement Report",
+    "estimatedHours": 0.5,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 9,
+    "dueDate": "2026-03-06",
+    "originalTitle": "Module 9: Engagement Report",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Study Module 10 materials (e.g., Tutorial: Github and Collaboration) and complete the Module 10 Quiz",
+    "estimatedHours": 2.0,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 10,
+    "dueDate": "2026-03-13",
+    "skipFromUI": false,
+    "originalTitle": "Module 10 Quiz: Git Collaboration Features",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Complete the Git Collaboration Features tutorial in a group, demonstrating collaborative GitHub usage.",
+    "estimatedHours": 5.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Group Coordination, Setup, and Initial Planning",
+        "hours": 1.0
+      },
+      {
+        "title": "Review Collaborative Git Concepts and Tutorial Instructions",
+        "hours": 1.0
+      },
+      {
+        "title": "Execute Collaborative Workflow (Part 1 - Branching, Commits, Pull Requests)",
+        "hours": 1.5
+      },
+      {
+        "title": "Execute Collaborative Workflow (Part 2 - Merge Conflicts, Reviews, Final Submission)",
+        "hours": 1.5
+      }
+    ],
+    "targetWeek": 10,
+    "dueDate": "2026-03-13",
+    "skipFromUI": false,
+    "originalTitle": "Tutorial: Github and Collaboration",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Documenting and reflecting on the module's lab activities and concepts",
+    "estimatedHours": 1.5,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 10,
+    "dueDate": "2026-03-13",
+    "skipFromUI": false,
+    "originalTitle": "Module 10: Engagement Report",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Take Module 11 Quiz: Coding Style",
+    "estimatedHours": 1.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 11,
+    "dueDate": "2026-03-20",
+    "skipFromUI": false,
+    "originalTitle": "Module 11 Quiz: Coding Style ",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Complete the Coding Style tutorial, using Intellij to apply style checks.",
+    "estimatedHours": 0.33,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 11,
+    "dueDate": "2026-03-20",
+    "skipFromUI": false,
+    "originalTitle": "Tutorial: Coding Style",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Complete a weekly engagement report summarizing learning and progress for Module 11: Coding Style.",
+    "estimatedHours": 0.75,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 11,
+    "dueDate": "2026-03-20",
+    "skipFromUI": false,
+    "originalTitle": "Module 11: Engagement Report",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Prepare for and take Checkstyle Quiz",
+    "estimatedHours": 0.75,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 12,
+    "dueDate": "2026-03-27",
+    "skipFromUI": false,
+    "originalTitle": "Module 12 Quiz: Checkstyle Quiz ",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Complete the Checkstyle tutorial and mini-lab to learn and implement Checkstyle with Sunchecks.",
+    "estimatedHours": 0.75,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 12,
+    "dueDate": "2026-03-27",
+    "skipFromUI": false,
+    "originalTitle": "Tutorial & Mini lab: Checkstyle with Sunchecks",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Reflect on and report engagement with Module 12: Checkstyle",
+    "estimatedHours": 0.5,
+    "type": "admin",
+    "timeBlocks": [],
+    "targetWeek": 12,
+    "dueDate": "2026-03-27",
+    "skipFromUI": false,
+    "originalTitle": "Module 12: Engagement Report",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Prepare for and take the Command Line Debugging Quiz",
+    "estimatedHours": 0.67,
+    "type": "completion",
+    "targetWeek": 13,
+    "dueDate": "2026-04-03",
+    "originalTitle": "Module 13 Quiz: Command Line Debugging",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Complete Command Line Debugging Tutorial",
+    "estimatedHours": 0.33,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 13,
+    "dueDate": "2026-04-03",
+    "skipFromUI": false,
+    "originalTitle": "Tutorial: Command Line Debugging",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Complete Module 13: Command Line Debugging Lab/Activities",
+    "estimatedHours": 3.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 13,
+    "dueDate": "2026-04-03",
+    "skipFromUI": false,
+    "originalTitle": "Module 13: Engagement Report",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Complete the Module 14 IDE Debugging tutorial and lab, then take the quiz.",
+    "estimatedHours": 1.75,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 14,
+    "dueDate": "2026-04-10",
+    "skipFromUI": false,
+    "originalTitle": "Module 14 Quiz: IDE Debugging ",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Complete the IDE debugging tutorial and hands-on lab exercises.",
+    "estimatedHours": 1.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 14,
+    "dueDate": "2026-04-10",
+    "skipFromUI": false,
+    "originalTitle": "Tutorial: IDE Debugging",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Participate in Module 14: IDE Debugging lab activity and submit engagement report",
+    "estimatedHours": 1.7,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 14,
+    "dueDate": "2026-04-10",
+    "skipFromUI": false,
+    "originalTitle": "Module 14: Engagement Report ",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Prepare for and take the AI Tools Quiz",
+    "estimatedHours": 0.75,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 15,
+    "dueDate": "2026-04-17",
+    "skipFromUI": false,
+    "originalTitle": "Module 15: AI Tools Quiz",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Complete the AI Tools Tutorial/Lab",
+    "estimatedHours": 0.6,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 15,
+    "dueDate": "2026-04-17",
+    "skipFromUI": false,
+    "originalTitle": "Tutorial: Using AI Tools",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Submit Module 15 Engagement Report",
+    "estimatedHours": 0.05,
+    "type": "admin",
+    "timeBlocks": [],
+    "targetWeek": 15,
+    "dueDate": "2026-04-24",
+    "skipFromUI": false,
+    "originalTitle": "Module 15: Engagement Report",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "id": ""
+  },
+  {
+    "realWork": "Set up Honorlock by installing the browser extension, reviewing proctoring rules and system requirements, and completing the Acknowledgment Quiz and practice room scan.",
+    "estimatedHours": 0.75,
+    "type": "admin",
+    "timeBlocks": [],
+    "targetWeek": 1,
+    "dueDate": "2026-01-09",
+    "skipFromUI": false,
+    "originalTitle": "Honorlock Setup/Acknowledgment Quiz (Proctored)",
+    "courseName": "C S 240: Adv Software Construction",
+    "id": ""
+  },
+  {
+    "realWork": "Practice solving programming exam problems (typically on platforms like LeetCode or GitHub-based labs)",
+    "estimatedHours": 4.0,
+    "type": "study",
+    "timeBlocks": [
+      {
+        "title": "Attempt Practice Problems (Part 1)",
+        "hours": 2.0
+      },
+      {
+        "title": "Attempt Practice Problems (Part 2) & Review Solutions",
+        "hours": 2.0
+      }
+    ],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": true,
+    "originalTitle": "PRACTICE Programming Exam",
+    "courseName": "C S 240: Adv Software Construction",
+    "id": ""
+  },
+  {
+    "realWork": "Prepare for and take the Official Programming Exam",
+    "estimatedHours": 9.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Review relevant course material and concepts (GitHub)",
+        "hours": 3.0
+      },
+      {
+        "title": "Work through the PRACTICE Programming Exam",
+        "hours": 3.0
+      },
+      {
+        "title": "Targeted review of weak areas based on practice exam",
+        "hours": 1.0
+      },
+      {
+        "title": "Take the Official Programming Exam (Proctored)",
+        "hours": 2.0
+      }
+    ],
+    "targetWeek": 8,
+    "dueDate": "2026-02-27",
+    "skipFromUI": false,
+    "originalTitle": "Official Programming Exam (Proctored)",
+    "courseName": "C S 240: Adv Software Construction",
+    "id": ""
+  },
+  {
+    "realWork": "Set up a public GitHub repository named 'startup' from a course template, clone it to your development environment, and practice core Git operations including modifying files, committing, pushing, pulling changes, and making initial notes in notes.md. This is the foundational repository for your Chess project deliverables.",
+    "estimatedHours": 4.5,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Study GitHub Basics & Account Setup",
+        "hours": 1.5
+      },
+      {
+        "title": "Create & Clone Repository; Initial Git Config",
+        "hours": 1.5
+      },
+      {
+        "title": "Practice Git Workflow & Initial Notes",
+        "hours": 1.5
+      }
+    ],
+    "targetWeek": 1,
+    "dueDate": "2026-01-09",
+    "skipFromUI": false,
+    "originalTitle": "Chess GitHub Repository",
+    "courseName": "C S 240: Adv Software Construction",
+    "id": ""
+  },
+  {
+    "realWork": "Implement basic chess piece movement logic and data structures.",
+    "estimatedHours": 18.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Understand Requirements & Design Core Classes",
+        "hours": 4.0
+      },
+      {
+        "title": "Implement ChessBoard and Basic Pieces (Pawn, Rook)",
+        "hours": 6.0
+      },
+      {
+        "title": "Implement Remaining Pieces (Knight, Bishop, Queen, King)",
+        "hours": 6.0
+      },
+      {
+        "title": "Refinement, Testing, and Edge Cases",
+        "hours": 2.0
+      }
+    ],
+    "targetWeek": 2,
+    "dueDate": "2026-01-17",
+    "skipFromUI": false,
+    "originalTitle": "\u2655 Phase 0: Chess Moves",
+    "courseName": "C S 240: Adv Software Construction",
+    "id": ""
+  },
+  {
+    "realWork": "Implement the core Chess game model (board, pieces, basic game state).",
+    "estimatedHours": 10.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Understand requirements and design core classes (Board, Piece, GameState).",
+        "hours": 2.0
+      },
+      {
+        "title": "Implement Piece data structures and basic attributes.",
+        "hours": 3.0
+      },
+      {
+        "title": "Implement Board class (data structure, methods for piece placement/retrieval).",
+        "hours": 3.0
+      },
+      {
+        "title": "Write comprehensive unit tests for implemented components.",
+        "hours": 2.0
+      }
+    ],
+    "targetWeek": 3,
+    "dueDate": "2026-01-24",
+    "skipFromUI": false,
+    "originalTitle": "\u2655 Phase 1: Chess Game",
+    "courseName": "C S 240: Adv Software Construction",
+    "id": ""
+  },
+  {
+    "realWork": "Design and implement the backend server for the Chess application, including API endpoints for game management and basic game state handling.",
+    "estimatedHours": 25.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Review requirements and design API endpoints",
+        "hours": 3.0
+      },
+      {
+        "title": "Set up server framework and basic architecture",
+        "hours": 5.0
+      },
+      {
+        "title": "Implement core game state logic (create, join, list games)",
+        "hours": 8.0
+      },
+      {
+        "title": "Integrate user authentication/authorization (or placeholder)",
+        "hours": 5.0
+      },
+      {
+        "title": "Testing, debugging, and final polish",
+        "hours": 4.0
+      }
+    ],
+    "targetWeek": 7,
+    "dueDate": "2026-02-20",
+    "skipFromUI": false,
+    "originalTitle": "\u2655 Phase 2: Chess Server Design",
+    "courseName": "C S 240: Adv Software Construction",
+    "id": ""
+  },
+  {
+    "error": "Expecting ',' delimiter: line 22 column 4 (char 669)",
+    "originalTitle": "\u2655 Phase 3: Chess Web API"
+  },
+  {
+    "realWork": "Develop and integrate a database system for the Chess application",
+    "estimatedHours": 25.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Understand requirements and design database schema",
+        "hours": 3.0
+      },
+      {
+        "title": "Implement Database Access Layer (DAO)",
+        "hours": 9.0
+      },
+      {
+        "title": "Integrate with Web API and Server",
+        "hours": 7.0
+      },
+      {
+        "title": "Testing, debugging, and refactoring",
+        "hours": 6.0
+      }
+    ],
+    "targetWeek": 9,
+    "dueDate": "2026-03-06",
+    "skipFromUI": false,
+    "originalTitle": "\u2655 Phase 4: Chess Database",
+    "courseName": "C S 240: Adv Software Construction",
+    "id": ""
+  },
+  {
+    "realWork": "Implement the Chess Pregame (lobby, game setup, server communication)",
+    "estimatedHours": 20.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Review requirements and design architecture",
+        "hours": 3.0
+      },
+      {
+        "title": "Implement client-side Pregame UI and logic",
+        "hours": 6.0
+      },
+      {
+        "title": "Implement server-side Pregame logic and endpoints",
+        "hours": 6.0
+      },
+      {
+        "title": "Integrate client-server communication and testing",
+        "hours": 5.0
+      }
+    ],
+    "targetWeek": 11,
+    "dueDate": "2026-03-20",
+    "skipFromUI": false,
+    "originalTitle": "\u2655 Phase 5: Chess Pregame",
+    "courseName": "C S 240: Adv Software Construction",
+    "id": ""
+  },
+  {
+    "realWork": "Implement Chess Gameplay (Phase 6)",
+    "estimatedHours": 20.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Understand Chess Rules & Design Game Logic",
+        "hours": 4.0
+      },
+      {
+        "title": "Implement Core Piece Movements & Basic Turn Logic",
+        "hours": 6.0
+      },
+      {
+        "title": "Implement Special Moves (Castling, En Passant, Promotion)",
+        "hours": 5.0
+      },
+      {
+        "title": "Develop Check, Checkmate, and Stalemate Detection",
+        "hours": 5.0
+      }
+    ],
+    "targetWeek": 12,
+    "dueDate": "2026-03-28",
+    "skipFromUI": false,
+    "originalTitle": "\u2655 Phase 6: Chess Gameplay (Pass Off)",
+    "courseName": "C S 240: Adv Software Construction",
+    "id": ""
+  },
+  {
+    "realWork": "Complete End of Course Survey",
+    "estimatedHours": 0.1,
+    "type": "admin",
+    "timeBlocks": [],
+    "targetWeek": 15,
+    "dueDate": "2026-04-18",
+    "skipFromUI": false,
+    "originalTitle": "Student Rating Survey",
+    "courseName": "C S 240: Adv Software Construction",
+    "id": ""
+  },
+  {
+    "realWork": "Take Final Exam",
+    "estimatedHours": 20.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Review Lecture Material",
+        "hours": 6.0
+      },
+      {
+        "title": "Review Labs & Assignments",
+        "hours": 6.0
+      },
+      {
+        "title": "Practice Problems & Final Review",
+        "hours": 5.0
+      },
+      {
+        "title": "Take Final Exam",
+        "hours": 3.0
+      }
+    ],
+    "targetWeek": 15,
+    "dueDate": "2026-04-18",
+    "skipFromUI": false,
+    "originalTitle": "Final Exam (Proctored)",
+    "courseName": "C S 240: Adv Software Construction",
+    "id": ""
+  },
+  {
+    "realWork": "Design and specify the initial web application idea, outlining features and technology usage in the README.md.",
+    "estimatedHours": 8.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Brainstorming Application Idea, Features & Elevator Pitch",
+        "hours": 2.0
+      },
+      {
+        "title": "Sketching UI/UX & Initial Markdown Setup",
+        "hours": 2.0
+      },
+      {
+        "title": "Specifying HTML, CSS, React & Backend Service Usage (incl. 3rd Party API Research)",
+        "hours": 2.5
+      },
+      {
+        "title": "Specifying Database & WebSocket Usage, Finalizing README",
+        "hours": 1.5
+      }
+    ],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": false,
+    "originalTitle": "Startup specification",
+    "courseName": "C S 260: Web Programming",
+    "id": ""
+  },
+  {
+    "realWork": "Configure an AWS EC2 instance, register a custom domain with Route53, and set up HTTPS using Caddy to deploy your initial web server.",
+    "estimatedHours": 10.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "AWS Account & EC2 Setup",
+        "hours": 3.0
+      },
+      {
+        "title": "Domain & DNS Configuration",
+        "hours": 3.0
+      },
+      {
+        "title": "HTTPS & Caddy Setup",
+        "hours": 3.0
+      },
+      {
+        "title": "Final Verification & Documentation",
+        "hours": 1.0
+      }
+    ],
+    "targetWeek": 2,
+    "dueDate": "2026-01-23",
+    "skipFromUI": false,
+    "originalTitle": "Startup AWS",
+    "courseName": "C S 260: Web Programming",
+    "id": ""
+  },
+  {
+    "realWork": "Build the structural HTML for your startup application, including content placeholders for all future technologies, and deploy it, along with the Simon HTML example, to your production server.",
+    "estimatedHours": 13.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Review and Deploy Simon HTML",
+        "hours": 4.0
+      },
+      {
+        "title": "Design and Structure Startup HTML",
+        "hours": 4.0
+      },
+      {
+        "title": "Implement Placeholders and Links",
+        "hours": 4.0
+      },
+      {
+        "title": "Final Deployment and Submission",
+        "hours": 1.0
+      }
+    ],
+    "targetWeek": 4,
+    "dueDate": "2026-01-30",
+    "skipFromUI": false,
+    "originalTitle": "Startup HTML",
+    "courseName": "C S 260: Web Programming",
+    "id": ""
+  },
+  {
+    "realWork": "Style the startup application using advanced CSS, frameworks, and responsive design, and deploy it to your production environment.",
+    "estimatedHours": 20.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Review Simon CSS & Plan Startup Layout",
+        "hours": 3.0
+      },
+      {
+        "title": "Implement Basic Styles & CSS Framework",
+        "hours": 7.0
+      },
+      {
+        "title": "Develop Responsive Design & Refine CSS",
+        "hours": 7.0
+      },
+      {
+        "title": "Final Debugging, Documentation & Deployment",
+        "hours": 3.0
+      }
+    ],
+    "targetWeek": 5,
+    "dueDate": "2026-02-06",
+    "skipFromUI": false,
+    "originalTitle": "Startup CSS",
+    "courseName": "C S 260: Web Programming",
+    "id": ""
+  },
+  {
+    "realWork": "Port existing HTML/CSS startup application to React with routing, following the Simon React P1 tutorial as a prerequisite.",
+    "estimatedHours": 18.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Simon Port: Setup & Core Components (Vite, React Basics)",
+        "hours": 6.0
+      },
+      {
+        "title": "Simon Port: Routing Implementation & HTML/CSS to React Conversion, Deploy Simon",
+        "hours": 6.0
+      },
+      {
+        "title": "Startup Port: Setup, Reorganization, and Initial React Components",
+        "hours": 3.0
+      },
+      {
+        "title": "Startup Port: Implement React Routing, Migrate HTML/CSS to Components, Deploy Startup",
+        "hours": 3.0
+      }
+    ],
+    "targetWeek": 7,
+    "dueDate": "2026-02-20",
+    "skipFromUI": false,
+    "originalTitle": "Startup React Phase 1: React Routing",
+    "courseName": "C S 260: Web Programming",
+    "id": ""
+  },
+  {
+    "realWork": "Implement reactivity and mock backend functionality in your React startup application",
+    "estimatedHours": 20.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Review Simon React P2, reactivity concepts, and tutorial video",
+        "hours": 3.0
+      },
+      {
+        "title": "Plan reactivity for startup application (state, hooks, mocking strategies)",
+        "hours": 4.0
+      },
+      {
+        "title": "Implement core reactivity using useState, useEffect, and component logic",
+        "hours": 8.0
+      },
+      {
+        "title": "Implement mocking for backend/third-party services (localStorage, setInterval, hard-coded responses)",
+        "hours": 3.0
+      },
+      {
+        "title": "Test, debug, update notes.md, ensure GitHub commits, and deploy to production",
+        "hours": 2.0
+      }
+    ],
+    "targetWeek": 8,
+    "dueDate": "2026-02-28",
+    "skipFromUI": false,
+    "originalTitle": "Startup React Phase 2: Reactivity",
+    "courseName": "C S 260: Web Programming",
+    "id": ""
+  },
+  {
+    "realWork": "Implement a Node.js and Express backend service for your startup application, including authentication and API integration, and deploy it.",
+    "estimatedHours": 30.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Review & Understand Simon Service and Deployment",
+        "hours": 5.0
+      },
+      {
+        "title": "Setup Backend Service Infrastructure",
+        "hours": 4.0
+      },
+      {
+        "title": "Implement Core Backend Endpoints (Auth & App Specific)",
+        "hours": 12.0
+      },
+      {
+        "title": "Integrate Frontend with Backend & Third-Party API",
+        "hours": 6.0
+      },
+      {
+        "title": "Debugging, Documentation, and Production Deployment",
+        "hours": 3.0
+      }
+    ],
+    "targetWeek": 12,
+    "dueDate": "2026-03-27",
+    "skipFromUI": false,
+    "originalTitle": "Startup Service",
+    "courseName": "C S 260: Web Programming",
+    "id": ""
+  },
+  {
+    "realWork": "Integrate MongoDB for data persistence and user authentication into the startup application, building upon the Simon DB example.",
+    "estimatedHours": 18.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Understand & Deploy Simon DB",
+        "hours": 5.0
+      },
+      {
+        "title": "MongoDB Connection & Schema for Startup",
+        "hours": 3.0
+      },
+      {
+        "title": "Implement Data Persistence (Startup)",
+        "hours": 4.0
+      },
+      {
+        "title": "Implement Authentication/Authorization (Startup)",
+        "hours": 4.0
+      },
+      {
+        "title": "Testing, Debugging, Documentation, Deploy",
+        "hours": 2.0
+      }
+    ],
+    "targetWeek": 7,
+    "dueDate": "2026-02-20",
+    "skipFromUI": false,
+    "originalTitle": "Startup DB",
+    "courseName": "C S 260: Web Programming",
+    "id": ""
+  },
+  {
+    "realWork": "Implement WebSocket functionality in your startup application, including reviewing and deploying the Simon WebSocket example, then integrating real-time data communication into your existing project.",
+    "estimatedHours": 24.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Review and Understand Simon WebSocket Clone",
+        "hours": 8.0
+      },
+      {
+        "title": "Backend WebSocket Implementation for Startup",
+        "hours": 6.0
+      },
+      {
+        "title": "Frontend WebSocket Integration and UI Display",
+        "hours": 6.0
+      },
+      {
+        "title": "Debugging, Documentation, and Deployment",
+        "hours": 4.0
+      }
+    ],
+    "targetWeek": 12,
+    "dueDate": "2026-03-27",
+    "skipFromUI": false,
+    "originalTitle": "Startup WebSocket",
+    "courseName": "C S 260: Web Programming",
+    "id": ""
+  },
+  {
+    "realWork": "Finalize and polish Startup Application, then submit URL for Demo Day consideration",
+    "estimatedHours": 4.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Review and polish startup application for presentation quality",
+        "hours": 3.0
+      },
+      {
+        "title": "Ensure deployment is correct, verify URL, and submit to Canvas",
+        "hours": 1.0
+      }
+    ],
+    "targetWeek": 14,
+    "dueDate": "2026-04-10",
+    "skipFromUI": false,
+    "originalTitle": "Demo day submission",
+    "courseName": "C S 260: Web Programming",
+    "id": ""
+  },
+  {
+    "realWork": "Complete the optional university student ratings survey.",
+    "estimatedHours": 0.25,
+    "type": "admin",
+    "timeBlocks": [],
+    "targetWeek": 15,
+    "dueDate": "2026-04-17",
+    "skipFromUI": true,
+    "originalTitle": "Student Rating Survey",
+    "courseName": "C S 260: Web Programming",
+    "id": ""
+  },
+  {
+    "realWork": "Read the Course Syllabus and complete the associated quiz",
+    "estimatedHours": 1.5,
+    "type": "admin",
+    "timeBlocks": [],
+    "targetWeek": 1,
+    "dueDate": "2026-01-09",
+    "skipFromUI": false,
+    "originalTitle": "Syllabus Quiz",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Complete course setup and API key acquisition/acknowledgment",
+    "estimatedHours": 0.5,
+    "type": "admin",
+    "timeBlocks": [],
+    "targetWeek": 1,
+    "dueDate": "2026-01-09",
+    "skipFromUI": false,
+    "originalTitle": "Course Setup Quiz",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Engage with the content of Lecture 1a.",
+    "estimatedHours": 1.25,
+    "type": "study",
+    "timeBlocks": [
+      {
+        "title": "Watch or review Lecture 1a materials (video, slides, notes)",
+        "hours": 1.25
+      }
+    ],
+    "targetWeek": 1,
+    "dueDate": "2026-01-09",
+    "skipFromUI": false,
+    "originalTitle": "Lecture 1a - Introduction to Completion",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend 1a Lecture",
+    "estimatedHours": 1.0,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 1,
+    "dueDate": "2026-01-09",
+    "skipFromUI": false,
+    "originalTitle": "1a Lecture Attendance",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Develop interview questions (prompts) for an AI agent as part of Unit 1 Prompt Engineering",
+    "estimatedHours": 2.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 1,
+    "dueDate": "2026-01-09",
+    "skipFromUI": false,
+    "originalTitle": "1a Interview Questions",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Log hours spent on Unit 1a activities",
+    "estimatedHours": 0.1,
+    "type": "admin",
+    "timeBlocks": [],
+    "targetWeek": 1,
+    "dueDate": "2026-01-09",
+    "skipFromUI": false,
+    "originalTitle": "1a Homework Hours",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Read 1a Homework Instructions",
+    "estimatedHours": 0.25,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 1,
+    "dueDate": "2026-01-09",
+    "skipFromUI": true,
+    "originalTitle": "1a Homework Instructions",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Watch/Attend Lecture 1b on Prompt Engineering",
+    "estimatedHours": 1.25,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 1,
+    "dueDate": "2026-01-09",
+    "skipFromUI": false,
+    "originalTitle": "Lecture 1b - Prompt Engineering",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend Lecture 1b on Prompt Engineering",
+    "estimatedHours": 1.0,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 1,
+    "dueDate": "2026-01-09",
+    "skipFromUI": false,
+    "originalTitle": "1b Lecture Attendance",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Answer Interview Question 1b",
+    "estimatedHours": 0.75,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 1,
+    "dueDate": "2026-01-09",
+    "originalTitle": "1b Interview Questions",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Work on Unit 1 Prompt Engineering assignments",
+    "estimatedHours": 4.5,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Review and apply Unit 1 Prompt Engineering concepts",
+        "hours": 2.0
+      },
+      {
+        "title": "Work on Unit 1 practical assignment components",
+        "hours": 2.0
+      },
+      {
+        "title": "Track and submit accumulated homework hours for 1b",
+        "hours": 0.5
+      }
+    ],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": false,
+    "originalTitle": "1b Homework Hours",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Read the instructions for Homework 1b",
+    "estimatedHours": 0.5,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 1,
+    "dueDate": "2026-01-10",
+    "skipFromUI": false,
+    "originalTitle": "1b Homework Instructions",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Complete homework for Lecture 1c on Chat, including specific prompt engineering tasks, personal exploration, and a reflective write-up.",
+    "estimatedHours": 3.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Review Lecture 1c content and assignment instructions",
+        "hours": 0.5
+      },
+      {
+        "title": "Implement required chat features and experiment with prompt engineering (no AI tools for prompt engineering)",
+        "hours": 1.5
+      },
+      {
+        "title": "Explore chat behaviors, document findings, and write reflection (no AI tools for report writing)",
+        "hours": 1.0
+      }
+    ],
+    "targetWeek": 1,
+    "dueDate": "2026-01-09",
+    "skipFromUI": false,
+    "originalTitle": "Lecture 1c - Chat",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend lecture on Prompt Engineering",
+    "estimatedHours": 1.0,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 1,
+    "dueDate": "2026-01-09",
+    "skipFromUI": false,
+    "originalTitle": "1c Lecture Attendance",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Develop a specific set of interview questions, potentially for user research or requirements gathering related to prompt engineering or agent design.",
+    "estimatedHours": 2.5,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 1,
+    "dueDate": "2026-01-09",
+    "skipFromUI": false,
+    "originalTitle": "1c Interview Questions",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Work on Unit 1 Prompt Engineering Homework",
+    "estimatedHours": 2.5,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 1,
+    "dueDate": "2026-01-09",
+    "skipFromUI": false,
+    "originalTitle": "1c Homework Hours",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Complete Prompt Engineering Homework 1c",
+    "estimatedHours": 1.5,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": false,
+    "originalTitle": "1c Homework Instructions",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend/watch Lecture 1d on Jailbreaking, taking notes and understanding the concepts.",
+    "estimatedHours": 1.5,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 1,
+    "dueDate": "2026-01-10",
+    "skipFromUI": false,
+    "originalTitle": "Lecture 1d - Jailbreaking",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend the 1d lecture on Prompt Engineering",
+    "estimatedHours": 1.25,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": false,
+    "originalTitle": "1d Lecture Attendance",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Prepare and answer Prompt Engineering Interview Questions (Set 1d)",
+    "estimatedHours": 2.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 1,
+    "dueDate": "2026-01-09",
+    "skipFromUI": false,
+    "originalTitle": "1d Interview Questions",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Complete Unit 1 Prompt Engineering Assignment (Part D)",
+    "estimatedHours": 3.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": false,
+    "originalTitle": "1d Homework Hours",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Complete Homework 1d: Prompt Engineering Task",
+    "estimatedHours": 3.5,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Read instructions and design initial prompt",
+        "hours": 1.0
+      },
+      {
+        "title": "Implement prompt and perform initial testing",
+        "hours": 1.5
+      },
+      {
+        "title": "Refine prompt, analyze results, and document findings",
+        "hours": 1.0
+      }
+    ],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": false,
+    "originalTitle": "1d Homework Instructions",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend Lecture 1e and complete associated 3-hour homework and reflection",
+    "estimatedHours": 4.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Attend Lecture 1e",
+        "hours": 1.0
+      },
+      {
+        "title": "Complete Homework 1e tasks, exploration, and reflection",
+        "hours": 3.0
+      }
+    ],
+    "targetWeek": 1,
+    "dueDate": "2026-01-09",
+    "skipFromUI": false,
+    "originalTitle": "Lecture 1e - Reasoning",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend lecture 1e",
+    "estimatedHours": 1.0,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": false,
+    "originalTitle": "1e Lecture Attendance",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Prepare for and participate in an interview regarding Prompt Engineering concepts or an Agent Engineering project.",
+    "estimatedHours": 2.5,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 1,
+    "dueDate": "2026-01-09",
+    "skipFromUI": false,
+    "originalTitle": "1e Interview Questions",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Report hours spent on Unit 1 assignments",
+    "estimatedHours": 0.1,
+    "type": "admin",
+    "timeBlocks": [],
+    "targetWeek": 1,
+    "dueDate": "2026-01-09",
+    "skipFromUI": true,
+    "originalTitle": "1e Homework Hours",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Read 1e Homework Instructions",
+    "estimatedHours": 0.5,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 1,
+    "dueDate": "2026-01-09",
+    "skipFromUI": true,
+    "originalTitle": "1e Homework Instructions",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Complete Homework for Lecture 1f on Discipleship and AI and Chatbots",
+    "estimatedHours": 3.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Complete required tasks (e.g., chatbot implementation, specific ethical reflection)",
+        "hours": 1.5
+      },
+      {
+        "title": "Explore Discipleship and AI / Chatbot concepts (self-directed exploration and experimentation)",
+        "hours": 1.0
+      },
+      {
+        "title": "Write reflection and report hours",
+        "hours": 0.5
+      }
+    ],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": false,
+    "originalTitle": "Lecture 1f - Discipleship and AI - Chatbots",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend Lecture 1f: Prompt Engineering",
+    "estimatedHours": 1.25,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 3,
+    "dueDate": "2026-01-23",
+    "skipFromUI": false,
+    "originalTitle": "1f Lecture Attendance",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Formulate interview questions on Unit 1 Prompt Engineering concepts.",
+    "estimatedHours": 1.5,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 3,
+    "dueDate": "2026-01-23",
+    "skipFromUI": false,
+    "originalTitle": "1f Interview Questions",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Submit form reporting hours spent on Unit 1 assignments",
+    "estimatedHours": 0.1,
+    "type": "admin",
+    "timeBlocks": [],
+    "targetWeek": 1,
+    "dueDate": "2026-01-09",
+    "skipFromUI": false,
+    "originalTitle": "1f Homework Hours",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Complete Part 1f of Prompt Engineering Homework",
+    "estimatedHours": 3.5,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Understand instructions and plan approach",
+        "hours": 0.5
+      },
+      {
+        "title": "Implement/develop solution for 1f",
+        "hours": 2.0
+      },
+      {
+        "title": "Test, debug, and refine solution",
+        "hours": 0.5
+      },
+      {
+        "title": "Document and submit Part 1f",
+        "hours": 0.5
+      }
+    ],
+    "targetWeek": 1,
+    "dueDate": "2026-01-09",
+    "skipFromUI": false,
+    "originalTitle": "1f Homework Instructions",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend Lecture 2a on Retrieval-Augmented Generation (RAG)",
+    "estimatedHours": 1.25,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": false,
+    "originalTitle": "Lecture 2a - RAG",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend Lecture 2a",
+    "estimatedHours": 1.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": false,
+    "originalTitle": "2a Lecture Attendance",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Conduct an interview related to Agent Tools",
+    "estimatedHours": 4.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Prepare interview questions and research topic",
+        "hours": 1.5
+      },
+      {
+        "title": "Schedule and conduct interview",
+        "hours": 1.5
+      },
+      {
+        "title": "Summarize findings/document interview",
+        "hours": 1.0
+      }
+    ],
+    "targetWeek": 3,
+    "dueDate": "2026-01-23",
+    "skipFromUI": false,
+    "originalTitle": "2a Interview Questions",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Work on Unit 2 Agent Tools concepts and initial implementation",
+    "estimatedHours": 6.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Understand core Agent Tools concepts",
+        "hours": 3.0
+      },
+      {
+        "title": "Set up development environment and implement basic components",
+        "hours": 3.0
+      }
+    ],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": false,
+    "originalTitle": "2a Homework Hours",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Begin Homework 2: Agent Tools",
+    "estimatedHours": 4.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Read and understand Homework 2 instructions (2a, 2b, etc.)",
+        "hours": 1.0
+      },
+      {
+        "title": "Set up development environment and initial project structure for Homework 2a",
+        "hours": 1.0
+      },
+      {
+        "title": "Implement first part of Homework 2a",
+        "hours": 2.0
+      }
+    ],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": false,
+    "originalTitle": "2a Homework Instructions",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend Lecture 2c and review content",
+    "estimatedHours": 1.0,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": false,
+    "originalTitle": "Lecture 2c - Ethics and Challenges of Content Representation",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend lecture on Agent Tools topic 'c'",
+    "estimatedHours": 1.0,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": false,
+    "originalTitle": "2c Lecture Attendance",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Write interview questions related to agent tools.",
+    "estimatedHours": 2.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": false,
+    "originalTitle": "2c Interview Questions",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Report hours spent on Unit 2 assignments",
+    "estimatedHours": 0.1,
+    "type": "admin",
+    "timeBlocks": [],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": false,
+    "originalTitle": "2c Homework Hours",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Read instructions for Homework 2c",
+    "estimatedHours": 0.5,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": false,
+    "originalTitle": "2c Homework Instructions",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend Lecture",
+    "estimatedHours": 1.0,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": false,
+    "originalTitle": "Lecture 2b - RAG solutions",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend lecture on Unit 2 topic 'b'",
+    "estimatedHours": 1.0,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": false,
+    "originalTitle": "2b Lecture Attendance",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Prepare for and participate in the 2b segment of the agent engineering interview questions.",
+    "estimatedHours": 1.5,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 3,
+    "dueDate": "2026-01-23",
+    "skipFromUI": false,
+    "originalTitle": "2b Interview Questions",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Complete Homework 2b: Agent Tools Implementation",
+    "estimatedHours": 8.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Understand Homework 2b requirements and plan agent tool approach",
+        "hours": 2.0
+      },
+      {
+        "title": "Implement core agent tools and functionalities",
+        "hours": 3.0
+      },
+      {
+        "title": "Test, debug, and refine agent tool implementation",
+        "hours": 2.0
+      },
+      {
+        "title": "Prepare final submission for Homework 2b",
+        "hours": 1.0
+      }
+    ],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": false,
+    "originalTitle": "2b Homework Hours",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Complete Homework 2b: Agent Tools",
+    "estimatedHours": 3.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": false,
+    "originalTitle": "2b Homework Instructions",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Engage with Lecture 2d - Tool Calling content",
+    "estimatedHours": 1.5,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": false,
+    "originalTitle": "Lecture 2d - Tool Calling",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend Lecture 2d",
+    "estimatedHours": 1.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 4,
+    "dueDate": "2026-01-30",
+    "skipFromUI": false,
+    "originalTitle": "2d Lecture Attendance",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Prepare and answer interview questions related to agent engineering concepts (set 'd')",
+    "estimatedHours": 2.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": false,
+    "originalTitle": "2d Interview Questions",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Complete 2d Homework",
+    "estimatedHours": 8.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Understand instructions & requirements",
+        "hours": 1.5
+      },
+      {
+        "title": "Design agent components & architecture",
+        "hours": 1.5
+      },
+      {
+        "title": "Implement agent logic",
+        "hours": 3.0
+      },
+      {
+        "title": "Test, debug, and refine agent behavior",
+        "hours": 2.0
+      }
+    ],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": true,
+    "originalTitle": "2d Homework Hours",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Implement Agent Tools for Homework 2 Part D",
+    "estimatedHours": 4.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Review instructions and requirements for Part D",
+        "hours": 0.5
+      },
+      {
+        "title": "Design and plan implementation for Part D",
+        "hours": 1.0
+      },
+      {
+        "title": "Code and implement Part D",
+        "hours": 2.0
+      },
+      {
+        "title": "Test and debug Part D",
+        "hours": 0.5
+      }
+    ],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": false,
+    "originalTitle": "2d Homework Instructions",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend Lecture 2e: Tool calling - Real World Impact",
+    "estimatedHours": 1.5,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 4,
+    "dueDate": "2026-01-30",
+    "skipFromUI": false,
+    "originalTitle": "Lecture 2e - Tool calling - Real World Impact",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend lecture 2e",
+    "estimatedHours": 1.25,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 5,
+    "dueDate": "2026-02-06",
+    "skipFromUI": false,
+    "originalTitle": "2e Lecture Attendance",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Conduct Interview (5 of 5) and document findings",
+    "estimatedHours": 2.5,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 6,
+    "dueDate": "2026-02-13",
+    "skipFromUI": false,
+    "originalTitle": "2e Interview Questions",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Report hours spent on Unit 2 assignments",
+    "estimatedHours": 0.1,
+    "type": "admin",
+    "timeBlocks": [],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": false,
+    "originalTitle": "2e Homework Hours",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Read Homework 2e instructions",
+    "estimatedHours": 0.25,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 2,
+    "dueDate": "2026-01-17",
+    "skipFromUI": false,
+    "originalTitle": "2e Homework Instructions",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Complete homework for Lecture 2f: MCP and Alternatives (Code-as-tool)",
+    "estimatedHours": 3.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Complete required tasks for Lecture 2f",
+        "hours": 1.5
+      },
+      {
+        "title": "Explore topic, experiment, and write reflection",
+        "hours": 1.5
+      }
+    ],
+    "targetWeek": 3,
+    "dueDate": "2026-01-23",
+    "skipFromUI": false,
+    "originalTitle": "Lecture 2f - MCP and Alternatives (Code-as-tool)",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend Lecture 2f",
+    "estimatedHours": 1.0,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 4,
+    "dueDate": "2026-01-30",
+    "skipFromUI": false,
+    "originalTitle": "2f Lecture Attendance",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Answer interview questions related to Unit 2 Agent Tools",
+    "estimatedHours": 1.5,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 3,
+    "dueDate": "2026-01-23",
+    "skipFromUI": false,
+    "originalTitle": "2f Interview Questions",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Submit hours spent on Unit 2 assignments/projects",
+    "estimatedHours": 0.05,
+    "type": "admin",
+    "timeBlocks": [],
+    "targetWeek": 4,
+    "dueDate": "2026-01-30",
+    "skipFromUI": true,
+    "originalTitle": "2f Homework Hours",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Complete Homework 2f",
+    "estimatedHours": 7.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Understand instructions and problem, initial planning",
+        "hours": 1.5
+      },
+      {
+        "title": "Develop core solution and implement features",
+        "hours": 3.0
+      },
+      {
+        "title": "Test, debug, and refine solution",
+        "hours": 2.0
+      },
+      {
+        "title": "Final review and submission preparation",
+        "hours": 0.5
+      }
+    ],
+    "targetWeek": 4,
+    "dueDate": "2026-01-30",
+    "skipFromUI": false,
+    "originalTitle": "2f Homework Instructions",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Watch/Attend Lecture 2g and take notes",
+    "estimatedHours": 1.5,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 5,
+    "dueDate": "2026-02-06",
+    "skipFromUI": false,
+    "originalTitle": "Lecture 2g - Ethics and Human-factors of Tool Calling",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend a lecture on Agent Tools",
+    "estimatedHours": 1.25,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 5,
+    "dueDate": "2026-02-06",
+    "skipFromUI": false,
+    "originalTitle": "2g Lecture Attendance",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Study and prepare answers to Unit 2 interview questions (2g set)",
+    "estimatedHours": 2.0,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 4,
+    "dueDate": "2026-01-31",
+    "skipFromUI": false,
+    "originalTitle": "2g Interview Questions",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Report hours spent on Unit 2 homework",
+    "estimatedHours": 0.1,
+    "type": "admin",
+    "timeBlocks": [],
+    "targetWeek": 4,
+    "dueDate": "2026-01-30",
+    "skipFromUI": true,
+    "originalTitle": "2g Homework Hours",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Complete Unit 2 Homework (Part 2g)",
+    "estimatedHours": 4.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Read instructions and plan approach",
+        "hours": 1.0
+      },
+      {
+        "title": "Implement/Code Part 2g",
+        "hours": 2.0
+      },
+      {
+        "title": "Test and review solution",
+        "hours": 1.0
+      }
+    ],
+    "targetWeek": 4,
+    "dueDate": "2026-01-30",
+    "skipFromUI": false,
+    "originalTitle": "2g Homework Instructions",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend the first class session",
+    "estimatedHours": 1.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 1,
+    "dueDate": "2026-01-09",
+    "skipFromUI": false,
+    "originalTitle": "Day 1 Attendance ",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Read the Syllabus and Complete the Syllabus Quiz",
+    "estimatedHours": 1.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 1,
+    "dueDate": "2026-01-10",
+    "skipFromUI": false,
+    "originalTitle": "Syllabus Quiz",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Study assigned readings for Preparation Accountability Quiz 2",
+    "estimatedHours": 2.0,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": false,
+    "originalTitle": "Preparation Accountability Quiz 2",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Prepare for Class 2 by studying the featured sources, specifically the Gospel Topics essay, and creating a detailed Gospel Library notebook. Then, attend Class 2 to participate in small group discussions based on the preparation.",
+    "estimatedHours": 3.25,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Study sources and create Gospel Library notebook for Class 2",
+        "hours": 2.0
+      },
+      {
+        "title": "Attend Class 2 and participate in group work",
+        "hours": 1.25
+      }
+    ],
+    "targetWeek": 2,
+    "dueDate": "2026-01-15",
+    "skipFromUI": false,
+    "originalTitle": "Day 2 Attendance",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Take Preparation Accountability Quiz",
+    "estimatedHours": 2.0,
+    "type": "completion",
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": false,
+    "originalTitle": "Preparation Accountability Quiz 3",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Prepare for Class 3 and attend the class meeting",
+    "estimatedHours": 2.75,
+    "type": "completion",
+    "targetWeek": 2,
+    "dueDate": "2026-01-15",
+    "skipFromUI": false,
+    "originalTitle": "Day 3 Attendance ",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Write Draft 1 of the 'Here's the Deal' essay",
+    "estimatedHours": 4.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Review prompt and outline essay structure",
+        "hours": 1.0
+      },
+      {
+        "title": "Write introduction and first half of the body paragraphs",
+        "hours": 1.5
+      },
+      {
+        "title": "Write second half of the body paragraphs and conclusion",
+        "hours": 1.5
+      }
+    ],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": false,
+    "originalTitle": "Here's the Deal Draft 1",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Complete Peer Review for designated assignment",
+    "estimatedHours": 2.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": false,
+    "originalTitle": "Peer Review Accountability Quiz 1",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Engage in weekly Liken, Live, and Learn process and prepare for the quiz.",
+    "estimatedHours": 2.5,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 2,
+    "dueDate": "2026-01-16",
+    "skipFromUI": false,
+    "originalTitle": "Week 2 Liken, Live, and Learn Discipleship Quiz",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Complete required readings and materials for Quiz 4",
+    "estimatedHours": 1.5,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 3,
+    "dueDate": "2026-01-22",
+    "skipFromUI": false,
+    "originalTitle": "Preparation Accountability Quiz 4",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend the 4th class session",
+    "estimatedHours": 1.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 3,
+    "dueDate": "2026-01-23",
+    "skipFromUI": false,
+    "originalTitle": "Day 4 Attendance",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Develop and submit 'Here's the Deal #1' component",
+    "estimatedHours": 5.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Review Draft 1 feedback and outline #1",
+        "hours": 1.0
+      },
+      {
+        "title": "Research and gather specific information for #1",
+        "hours": 1.5
+      },
+      {
+        "title": "Write main content for 'Here's the Deal #1'",
+        "hours": 2.0
+      },
+      {
+        "title": "Review and polish for submission",
+        "hours": 0.5
+      }
+    ],
+    "targetWeek": 3,
+    "dueDate": "2026-01-22",
+    "skipFromUI": false,
+    "originalTitle": "Here's the Deal #1",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Take Quiz",
+    "estimatedHours": 1.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 3,
+    "dueDate": "2026-01-23",
+    "skipFromUI": false,
+    "originalTitle": "Week 3 Liken, Live, and Learn Discipleship Quiz ",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Review weekly assigned D&C and Church History readings to prepare for Quiz 5",
+    "estimatedHours": 2.0,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 4,
+    "dueDate": "2026-01-30",
+    "skipFromUI": false,
+    "originalTitle": "Preparation Accountability Quiz 5",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend class session",
+    "estimatedHours": 1.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 4,
+    "dueDate": "2026-01-30",
+    "skipFromUI": false,
+    "originalTitle": "Day 5 Attendance",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Complete weekly readings for quiz",
+    "estimatedHours": 2.0,
+    "type": "study",
+    "targetWeek": 4,
+    "dueDate": "2026-01-29",
+    "skipFromUI": false,
+    "originalTitle": "Preparation Accountability Quiz 6",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend the scheduled Day 6 class session for Foundations of the Restoration (REL C 225). This includes traveling to the classroom, participating in the lecture/discussion, and engaging with group activities.",
+    "estimatedHours": 1.1,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 4,
+    "dueDate": "2026-01-29",
+    "skipFromUI": false,
+    "originalTitle": "Day 6 Attendance",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Write/revise 'Here's the Deal' Draft 2 essay",
+    "estimatedHours": 4.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Review feedback from Draft 1 and outline revisions/new content",
+        "hours": 1.0
+      },
+      {
+        "title": "Write/revise essay content for Draft 2",
+        "hours": 2.0
+      },
+      {
+        "title": "Review and proofread Draft 2",
+        "hours": 1.0
+      }
+    ],
+    "targetWeek": 4,
+    "dueDate": "2026-01-29",
+    "skipFromUI": false,
+    "originalTitle": "Here's the Deal Draft 2 ",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Perform Peer Review and complete Accountability Quiz",
+    "estimatedHours": 2.2,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 4,
+    "dueDate": "2026-01-29",
+    "skipFromUI": false,
+    "originalTitle": "Peer Review Accountability Quiz 2",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Complete the weekly Discipleship Quiz",
+    "estimatedHours": 1.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 4,
+    "dueDate": "2026-01-30",
+    "skipFromUI": false,
+    "originalTitle": "Week 4 Liken, Live, and Learn Discipleship Quiz ",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Prepare for and take Preparation Accountability Quiz 7",
+    "estimatedHours": 2.0,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 5,
+    "dueDate": "2026-02-07",
+    "skipFromUI": false,
+    "originalTitle": "Preparation Accountability Quiz 7",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend Day 7 lecture",
+    "estimatedHours": 1.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 5,
+    "dueDate": "2026-02-07",
+    "skipFromUI": false,
+    "originalTitle": "Day 7 Attendance",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Prepare for and take Preparation Accountability Quiz 8 by reading assigned materials.",
+    "estimatedHours": 2.5,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 5,
+    "dueDate": "2026-02-07",
+    "skipFromUI": false,
+    "originalTitle": "Preparation Accountability Quiz 8",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend class",
+    "estimatedHours": 1.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 5,
+    "dueDate": "2026-02-07",
+    "skipFromUI": false,
+    "originalTitle": "Day 8 Attendance",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Complete Here's the Deal #2 reflective writing/discussion",
+    "estimatedHours": 1.5,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 5,
+    "dueDate": "2026-02-06",
+    "skipFromUI": false,
+    "originalTitle": "Here's the Deal #2",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Take Quiz",
+    "estimatedHours": 0.75,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 5,
+    "dueDate": "2026-02-07",
+    "skipFromUI": false,
+    "originalTitle": "Week 5 Liken, Live, and Learn Discipleship Quiz",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Complete assigned readings for Week 6",
+    "estimatedHours": 1.5,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 6,
+    "dueDate": "2026-02-14",
+    "skipFromUI": false,
+    "originalTitle": "Preparation Accountability Quiz 9",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend Day 9 Lecture",
+    "estimatedHours": 1.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 6,
+    "dueDate": "2026-02-14",
+    "skipFromUI": false,
+    "originalTitle": "Day 9 Attendance",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Complete Week 6 Readings to prepare for Quiz 10",
+    "estimatedHours": 3.0,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 6,
+    "dueDate": "2026-02-14",
+    "skipFromUI": false,
+    "originalTitle": "Preparation Accountability Quiz 10",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend Day 10 Class Session",
+    "estimatedHours": 1.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 6,
+    "dueDate": "2026-02-14",
+    "skipFromUI": true,
+    "originalTitle": "Day 10 Attendance",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Write and revise the third draft of the Here's the Deal project",
+    "estimatedHours": 5.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Review feedback and outline revisions",
+        "hours": 1.5
+      },
+      {
+        "title": "Write new content and make major revisions",
+        "hours": 2.0
+      },
+      {
+        "title": "Edit for clarity, flow, and grammar",
+        "hours": 1.5
+      }
+    ],
+    "targetWeek": 6,
+    "dueDate": "2026-02-13",
+    "skipFromUI": false,
+    "originalTitle": "Here's the Deal Draft 3",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Take Peer Review Accountability Quiz",
+    "estimatedHours": 0.25,
+    "type": "admin",
+    "timeBlocks": [],
+    "targetWeek": 6,
+    "dueDate": "2026-02-13",
+    "skipFromUI": false,
+    "originalTitle": "Peer Review Accountability Quiz 3",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Take weekly Discipleship Quiz",
+    "estimatedHours": 1.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 6,
+    "dueDate": "2026-02-13",
+    "skipFromUI": false,
+    "originalTitle": "Week 6 Liken, Live, and Learn Discipleship Quiz",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Complete weekly readings and take Preparation Accountability Quiz 11",
+    "estimatedHours": 2.5,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 7,
+    "dueDate": "2026-02-20",
+    "skipFromUI": false,
+    "originalTitle": "Preparation Accountability Quiz 11",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend Day 11 lecture/discussion",
+    "estimatedHours": 1.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 7,
+    "dueDate": "2026-02-20",
+    "skipFromUI": false,
+    "originalTitle": "Day 11 Attendance",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Take Preparation Accountability Quiz 12",
+    "estimatedHours": 0.3,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 7,
+    "dueDate": "2026-02-20",
+    "skipFromUI": false,
+    "originalTitle": "Preparation Accountability Quiz 12",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend Day 12 lecture",
+    "estimatedHours": 1.0,
+    "type": "admin",
+    "timeBlocks": [],
+    "targetWeek": 7,
+    "dueDate": "2026-02-21",
+    "skipFromUI": false,
+    "originalTitle": "Day 12 Attendance",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Write a reflective response to a prompt based on weekly readings",
+    "estimatedHours": 1.5,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 7,
+    "dueDate": "2026-02-20",
+    "skipFromUI": false,
+    "originalTitle": "Here's the Deal #3",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Take the Liken, Live, and Learn Discipleship Quiz",
+    "estimatedHours": 1.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 7,
+    "dueDate": "2026-02-20",
+    "skipFromUI": false,
+    "originalTitle": "Week 7 Liken, Live, and Learn Discipleship Quiz ",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend Day 13 Class Session",
+    "estimatedHours": 1.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 8,
+    "dueDate": "2026-02-27",
+    "skipFromUI": false,
+    "originalTitle": "Day 13 Attendance",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Review weekly preparation readings and take the Preparation Accountability Quiz.",
+    "estimatedHours": 2.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 8,
+    "dueDate": "2026-02-27",
+    "skipFromUI": false,
+    "originalTitle": "Preparation Accountability Quiz 13",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Study material and complete Preparation Accountability Quiz 14",
+    "estimatedHours": 1.75,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 8,
+    "dueDate": "2026-02-26",
+    "originalTitle": "Preparation Accountability Quiz 14",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend Day 14 Lecture",
+    "estimatedHours": 1.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 8,
+    "dueDate": "2026-02-27",
+    "skipFromUI": false,
+    "originalTitle": "Day 14 Attendance ",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Revise and refine the 'Here's the Deal' essay (Draft 4) based on previous feedback",
+    "estimatedHours": 4.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Review feedback from Draft 3 and outline revisions",
+        "hours": 1.0
+      },
+      {
+        "title": "Implement major revisions and structural changes",
+        "hours": 1.5
+      },
+      {
+        "title": "Refine language, check flow, and proofread",
+        "hours": 1.5
+      }
+    ],
+    "targetWeek": 8,
+    "dueDate": "2026-02-26",
+    "skipFromUI": false,
+    "originalTitle": "Here's the Deal Draft 4",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Participate in Peer Review",
+    "estimatedHours": 2.5,
+    "type": "completion",
+    "targetWeek": 8,
+    "dueDate": "2026-02-26",
+    "skipFromUI": false,
+    "originalTitle": "Peer Review Accountability Quiz 4",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Take Week 8 Liken, Live, and Learn Discipleship Quiz",
+    "estimatedHours": 0.75,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 8,
+    "dueDate": "2026-02-27",
+    "skipFromUI": false,
+    "originalTitle": "Week 8 Liken, Live, and Learn Discipleship Quiz",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Prepare for Preparation Accountability Quiz 15 by completing weekly readings and assigned materials",
+    "estimatedHours": 3.0,
+    "type": "study",
+    "timeBlocks": [
+      {
+        "title": "Read assigned scriptures and related texts",
+        "hours": 1.5
+      },
+      {
+        "title": "Review manual chapters or supplementary readings",
+        "hours": 1.0
+      },
+      {
+        "title": "Review material and take Preparation Accountability Quiz 15",
+        "hours": 0.5
+      }
+    ],
+    "targetWeek": 9,
+    "dueDate": "2026-03-07",
+    "skipFromUI": false,
+    "originalTitle": "Preparation Accountability Quiz 15",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend class lecture for Day 15",
+    "estimatedHours": 1.0,
+    "type": "admin",
+    "timeBlocks": [],
+    "targetWeek": 9,
+    "dueDate": "2026-03-07",
+    "skipFromUI": true,
+    "originalTitle": "Day 15 Attendance  ",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Complete weekly readings/materials for Preparation Accountability Quiz 16 and take the quiz.",
+    "estimatedHours": 2.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 9,
+    "dueDate": "2026-03-06",
+    "skipFromUI": false,
+    "originalTitle": "Preparation Accountability Quiz 16",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend Class",
+    "estimatedHours": 1.0,
+    "type": "completion",
+    "targetWeek": 9,
+    "dueDate": "2026-03-06",
+    "skipFromUI": false,
+    "originalTitle": "Day 16 Attendance  ",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Finalize, proofread, and submit 'Here's the Deal #4' essay/reflection.",
+    "estimatedHours": 1.5,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 9,
+    "dueDate": "2026-03-06",
+    "skipFromUI": false,
+    "originalTitle": "Here's the Deal #4",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Take quiz on weekly Liken, Live, and Learn material",
+    "estimatedHours": 2.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 9,
+    "dueDate": "2026-03-06",
+    "skipFromUI": true,
+    "originalTitle": "Week 9 Liken, Live, and Learn Discipleship Quiz ",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Prepare for quiz by completing weekly readings and materials for Foundations of the Restoration",
+    "estimatedHours": 2.5,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 10,
+    "dueDate": "2026-03-14",
+    "skipFromUI": false,
+    "originalTitle": "Preparation Accountability Quiz 17",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend class session for Day 17",
+    "estimatedHours": 1.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 10,
+    "dueDate": "2026-03-14",
+    "skipFromUI": false,
+    "originalTitle": "Day 17 Attendance ",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Complete weekly readings and materials related to Quiz 18, then take the quiz.",
+    "estimatedHours": 1.75,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 10,
+    "dueDate": "2026-03-14",
+    "skipFromUI": false,
+    "originalTitle": "Preparation Accountability Quiz 18",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend Day 18 class",
+    "estimatedHours": 1.0,
+    "type": "admin",
+    "timeBlocks": [],
+    "targetWeek": 10,
+    "dueDate": "2026-03-13",
+    "skipFromUI": false,
+    "originalTitle": "Day  18 Attendance  ",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Write and revise 'Here's the Deal' Draft 5 essay",
+    "estimatedHours": 6.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Review feedback from Draft 4 and plan revisions",
+        "hours": 1.5
+      },
+      {
+        "title": "Write and integrate revisions for Draft 5",
+        "hours": 3.0
+      },
+      {
+        "title": "Proofread, edit, and format Draft 5",
+        "hours": 1.5
+      }
+    ],
+    "targetWeek": 10,
+    "dueDate": "2026-03-14",
+    "skipFromUI": false,
+    "originalTitle": "Here's the Deal Draft 5",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Complete peer review for assigned classmate's work",
+    "estimatedHours": 1.5,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 10,
+    "dueDate": "2026-03-13",
+    "skipFromUI": false,
+    "originalTitle": "Peer Review Accountability Quiz 5",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Take Quiz",
+    "estimatedHours": 2.5,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 10,
+    "dueDate": "2026-03-13",
+    "skipFromUI": false,
+    "originalTitle": "Week 10 Liken, Live, and Learn Discipleship Quiz",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Complete weekly readings for Quiz 19",
+    "estimatedHours": 2.5,
+    "type": "study",
+    "timeBlocks": [
+      {
+        "title": "Complete assigned readings for Week 11",
+        "hours": 2.5
+      }
+    ],
+    "targetWeek": 11,
+    "dueDate": "2026-03-20",
+    "skipFromUI": false,
+    "originalTitle": "Preparation Accountability Quiz 19",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend Class Lecture",
+    "estimatedHours": 1.0,
+    "type": "admin",
+    "timeBlocks": [],
+    "targetWeek": 11,
+    "dueDate": "2026-03-21",
+    "skipFromUI": false,
+    "originalTitle": "Day 19 Attendance  ",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Take Preparation Accountability Quiz 20",
+    "estimatedHours": 0.25,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 11,
+    "dueDate": "2026-03-20",
+    "skipFromUI": false,
+    "originalTitle": "Preparation Accountability Quiz 20",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend class session",
+    "estimatedHours": 1.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 11,
+    "dueDate": "2026-03-21",
+    "skipFromUI": false,
+    "originalTitle": "Day 20 Attendance  ",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Revise and submit 'Here's the Deal #5'",
+    "estimatedHours": 2.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 11,
+    "dueDate": "2026-03-20",
+    "skipFromUI": false,
+    "originalTitle": "Here's the Deal #5",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Take Discipleship Quiz after reviewing relevant material",
+    "estimatedHours": 1.5,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 11,
+    "dueDate": "2026-03-20",
+    "skipFromUI": false,
+    "originalTitle": "Week 11 Liken, Live, and Learn Discipleship Quiz ",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Take Preparation Accountability Quiz",
+    "estimatedHours": 0.5,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 12,
+    "dueDate": "2026-03-28",
+    "skipFromUI": false,
+    "originalTitle": "Preparation Accountability Quiz 21",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend Day 21 lecture",
+    "estimatedHours": 1.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 12,
+    "dueDate": "2026-03-28",
+    "skipFromUI": false,
+    "originalTitle": "Day 21 Attendance   ",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Complete readings and study for Preparation Accountability Quiz 22",
+    "estimatedHours": 2.0,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 12,
+    "dueDate": "2026-03-28",
+    "skipFromUI": false,
+    "originalTitle": "Preparation Accountability Quiz 22",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend lecture for Day 22",
+    "estimatedHours": 1.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 12,
+    "dueDate": "2026-03-28",
+    "skipFromUI": false,
+    "originalTitle": "Day 22 Attendance  ",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Take Week 12 Liken, Live, and Learn Discipleship Quiz",
+    "estimatedHours": 1.5,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 12,
+    "dueDate": "2026-03-27",
+    "skipFromUI": false,
+    "originalTitle": "Week 12 Liken, Live, and Learn Discipleship Quiz  ",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Prepare for and complete Preparation Accountability Quiz 23 by studying assigned weekly materials (scriptures, student manual, etc.)",
+    "estimatedHours": 1.75,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 13,
+    "dueDate": "2026-04-03",
+    "skipFromUI": false,
+    "originalTitle": "Preparation Accountability Quiz 23",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend class session and participate",
+    "estimatedHours": 1.0,
+    "type": "completion",
+    "targetWeek": 13,
+    "dueDate": "2026-04-04",
+    "skipFromUI": false,
+    "originalTitle": "Day 23 Attendance ",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Complete assigned readings and take Preparation Accountability Quiz 24",
+    "estimatedHours": 1.5,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 13,
+    "dueDate": "2026-04-04",
+    "skipFromUI": false,
+    "originalTitle": "Preparation Accountability Quiz 24",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend class lecture",
+    "estimatedHours": 1.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 13,
+    "dueDate": "2026-04-02",
+    "skipFromUI": false,
+    "originalTitle": "Day 24 Attendance ",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Write a 2-3 page draft of the Capstone Project letter, focusing on advice for coping with hard sayings.",
+    "estimatedHours": 6.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Review notes, outline main points, and select supporting evidence for the letter.",
+        "hours": 1.5
+      },
+      {
+        "title": "Write the introduction and first half of the Capstone Project letter draft.",
+        "hours": 2.5
+      },
+      {
+        "title": "Complete the second half of the letter draft and perform an initial self-review.",
+        "hours": 2.0
+      }
+    ],
+    "targetWeek": 13,
+    "dueDate": "2026-04-04",
+    "skipFromUI": false,
+    "originalTitle": "Capstone Project Draft",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Take Liken, Live, and Learn Discipleship Quiz",
+    "estimatedHours": 2.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 13,
+    "dueDate": "2026-04-04",
+    "skipFromUI": false,
+    "originalTitle": "Week 13 Liken, Live, and Learn Discipleship Quiz",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Prepare for Preparation Accountability Quiz 25 by completing assigned readings and reviewing course material",
+    "estimatedHours": 2.5,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 14,
+    "dueDate": "2026-04-10",
+    "skipFromUI": false,
+    "originalTitle": "Preparation Accountability Quiz 25",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend Day 25 lecture",
+    "estimatedHours": 1.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 14,
+    "dueDate": "2026-04-10",
+    "skipFromUI": false,
+    "originalTitle": "Day 25 Attendance  ",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Take preparation accountability quiz",
+    "estimatedHours": 0.1,
+    "type": "admin",
+    "timeBlocks": [],
+    "targetWeek": 14,
+    "dueDate": "2026-04-10",
+    "skipFromUI": false,
+    "originalTitle": "Preparation Accountability Quiz 26",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend Day 26 class session",
+    "estimatedHours": 1.0,
+    "type": "completion",
+    "targetWeek": 14,
+    "dueDate": "2026-04-10",
+    "skipFromUI": false,
+    "originalTitle": "Day 26 Attendance ",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Revise and finalize the 4-page letter on coping with hard sayings, based on the draft completed in Week 13.",
+    "estimatedHours": 6.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Review Capstone Draft and Feedback",
+        "hours": 1.5
+      },
+      {
+        "title": "Revise and Expand 4-page Letter",
+        "hours": 4.0
+      },
+      {
+        "title": "Final Proofread and Formatting",
+        "hours": 0.5
+      }
+    ],
+    "targetWeek": 14,
+    "dueDate": "2026-04-11",
+    "skipFromUI": false,
+    "originalTitle": "Capstone Project",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Study for and take Discipleship Quiz",
+    "estimatedHours": 2.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 14,
+    "dueDate": "2026-04-09",
+    "skipFromUI": false,
+    "originalTitle": "Week 14 Liken, Live, and Learn Discipleship Quiz ",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Complete weekly preparation activities and report time spent",
+    "estimatedHours": 0.75,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 15,
+    "dueDate": "2026-04-17",
+    "skipFromUI": false,
+    "originalTitle": "Preparation Accountability Quiz 27",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend Class Lecture",
+    "estimatedHours": 1.0,
+    "type": "admin",
+    "timeBlocks": [],
+    "targetWeek": 15,
+    "dueDate": "2026-04-17",
+    "skipFromUI": false,
+    "originalTitle": "Day 27 Attendance",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Review notebooks and reflect on joy in the Restoration",
+    "estimatedHours": 0.7,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 15,
+    "dueDate": "2026-04-17",
+    "skipFromUI": false,
+    "originalTitle": "Preparation Accountability Quiz 28",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Attend class and mark attendance",
+    "estimatedHours": 0.1,
+    "type": "admin",
+    "timeBlocks": [],
+    "targetWeek": 15,
+    "dueDate": "2026-04-17",
+    "skipFromUI": true,
+    "originalTitle": "Day 28 Attendance  ",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Complete Student Rating Survey",
+    "estimatedHours": 0.5,
+    "type": "admin",
+    "timeBlocks": [],
+    "targetWeek": 15,
+    "dueDate": "2026-04-18",
+    "skipFromUI": false,
+    "originalTitle": "Complete Student Evaluation",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "id": ""
+  },
+  {
+    "realWork": "Conduct a mock interview and report on it",
+    "estimatedHours": 3.5,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Find and schedule mock interviewer",
+        "hours": 1.0
+      },
+      {
+        "title": "Prepare for the mock interview",
+        "hours": 1.5
+      },
+      {
+        "title": "Conduct the mock interview",
+        "hours": 0.5
+      },
+      {
+        "title": "Write Mock Interview 6 Report",
+        "hours": 0.5
+      }
+    ],
+    "targetWeek": 6,
+    "dueDate": "2026-02-14",
+    "skipFromUI": false,
+    "originalTitle": "Mock Interview 6 Report",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Participate in a real technical interview and write a report about the experience.",
+    "estimatedHours": 1.5,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 15,
+    "dueDate": "2026-04-13",
+    "skipFromUI": false,
+    "originalTitle": "Real Interview Report 3",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Conduct Mock Interview 9 and write report",
+    "estimatedHours": 3.5,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Find and schedule interviewer",
+        "hours": 0.5
+      },
+      {
+        "title": "Prepare for interview",
+        "hours": 2.0
+      },
+      {
+        "title": "Conduct interview",
+        "hours": 0.5
+      },
+      {
+        "title": "Write report",
+        "hours": 0.5
+      }
+    ],
+    "targetWeek": 9,
+    "dueDate": "2026-03-07",
+    "skipFromUI": false,
+    "originalTitle": "Mock Interview 9 Report",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Prepare for and complete required interview with instructor",
+    "estimatedHours": 3.5,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Prepare for instructor interview",
+        "hours": 3.0
+      },
+      {
+        "title": "Conduct interview and submit report",
+        "hours": 0.5
+      }
+    ],
+    "targetWeek": 15,
+    "dueDate": "2026-04-15",
+    "skipFromUI": false,
+    "originalTitle": "Required Interview with Instructor Report",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Take Topic Exam (OA) - Sorting, Two Pointer, Etc",
+    "estimatedHours": 10.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Review Sorting and Two Pointer Concepts",
+        "hours": 2.0
+      },
+      {
+        "title": "Practice foundational problems (e.g., LeetCode Easy/Medium)",
+        "hours": 3.0
+      },
+      {
+        "title": "Practice advanced problems and related techniques",
+        "hours": 3.0
+      },
+      {
+        "title": "Attempt Topic Exam problems and debug (multiple attempts)",
+        "hours": 2.0
+      }
+    ],
+    "targetWeek": 12,
+    "dueDate": "2026-03-28",
+    "skipFromUI": false,
+    "originalTitle": "Topic Exam (OA) - Sorting, Two Pointer, Etc (Report)",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Write Real Interview Report",
+    "estimatedHours": 1.5,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 14,
+    "dueDate": "2026-04-13",
+    "skipFromUI": false,
+    "originalTitle": "Real Interview Report 1",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Reflect on and document the process of securing a real job offer for extra credit",
+    "estimatedHours": 3.5,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Recall and outline offer journey, preparation, and networking",
+        "hours": 1.0
+      },
+      {
+        "title": "Draft report content: tips, expectations, and helpful information",
+        "hours": 1.5
+      },
+      {
+        "title": "Review, edit, and post the report to the 'Real Offer' channel",
+        "hours": 1.0
+      }
+    ],
+    "targetWeek": 14,
+    "dueDate": "2026-04-14",
+    "skipFromUI": false,
+    "originalTitle": "Real Offer Report 3",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Conduct Mock Interview",
+    "estimatedHours": 3.5,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Schedule Mock Interview",
+        "hours": 0.5
+      },
+      {
+        "title": "Prepare for Interview",
+        "hours": 2.0
+      },
+      {
+        "title": "Conduct Interview",
+        "hours": 0.75
+      },
+      {
+        "title": "Write and Submit Report",
+        "hours": 0.25
+      }
+    ],
+    "targetWeek": 12,
+    "dueDate": "2026-03-28",
+    "skipFromUI": false,
+    "originalTitle": "Mock Interview 12 Report",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Write and post interview report",
+    "estimatedHours": 0.5,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 14,
+    "dueDate": "2026-04-13",
+    "skipFromUI": false,
+    "originalTitle": "Real Interview Report 2",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Take Live Topic Exam: Data Structures",
+    "estimatedHours": 3.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Review Data Structures concepts and practice",
+        "hours": 1.0
+      },
+      {
+        "title": "Take Live Data Structures Exam",
+        "hours": 2.0
+      }
+    ],
+    "targetWeek": 3,
+    "dueDate": "2026-01-24",
+    "skipFromUI": false,
+    "originalTitle": "Topic Exam (Live) - Data Structures (Report)",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Reflect on and write a comprehensive report detailing a real job offer experience",
+    "estimatedHours": 2.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 14,
+    "dueDate": "2026-04-14",
+    "skipFromUI": false,
+    "originalTitle": "Real Offer Report 2",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Document and share a real job/internship offer experience",
+    "estimatedHours": 2.5,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Reflect on offer process and outline key points",
+        "hours": 1.0
+      },
+      {
+        "title": "Draft report content addressing prompts",
+        "hours": 1.0
+      },
+      {
+        "title": "Review, edit, and format for posting",
+        "hours": 0.5
+      }
+    ],
+    "targetWeek": 14,
+    "dueDate": "2026-04-14",
+    "skipFromUI": false,
+    "originalTitle": "Real Offer Report 1",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Participate in a real technical interview and report on it",
+    "estimatedHours": 2.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 14,
+    "dueDate": "2026-04-13",
+    "skipFromUI": false,
+    "originalTitle": "Real Interview Report 4",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Participate in a real interview (OA or Live) and write a summary report",
+    "estimatedHours": 2.5,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 15,
+    "dueDate": "2026-04-13",
+    "skipFromUI": false,
+    "originalTitle": "Real Interview Report 5",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Pass Topic Exam (OA) - Graphs",
+    "estimatedHours": 10.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Review Graph Algorithms & Data Structures",
+        "hours": 4.0
+      },
+      {
+        "title": "Practice Graph Problems (LeetCode, HackerRank, etc.)",
+        "hours": 4.0
+      },
+      {
+        "title": "Attempt/Refine passing submission(s) for OA Exam",
+        "hours": 2.0
+      }
+    ],
+    "targetWeek": 5,
+    "dueDate": "2026-02-07",
+    "skipFromUI": false,
+    "originalTitle": "Topic Exam (OA) - Graphs (Report)",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Complete Mock Interview 11 and write report",
+    "estimatedHours": 2.0,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 11,
+    "dueDate": "2026-03-21",
+    "skipFromUI": false,
+    "originalTitle": "Mock Interview 11 Report",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Take the live topic exam on Sorting, Two Pointer, etc.",
+    "estimatedHours": 10.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Review Sorting & Two Pointer Algorithms",
+        "hours": 3.0
+      },
+      {
+        "title": "Practice Medium LeetCode Problems",
+        "hours": 4.0
+      },
+      {
+        "title": "Simulate Exam Conditions with Harder Problems",
+        "hours": 2.0
+      },
+      {
+        "title": "Take the Live Exam",
+        "hours": 1.0
+      }
+    ],
+    "targetWeek": 13,
+    "dueDate": "2026-04-04",
+    "skipFromUI": false,
+    "originalTitle": "Topic Exam (Live) - Sorting, Two Pointer, Etc (Report)",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Complete Topic Exam (OA) - Dynamic Programming",
+    "estimatedHours": 15.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Review Dynamic Programming concepts",
+        "hours": 3.0
+      },
+      {
+        "title": "Practice LeetCode DP problems",
+        "hours": 6.0
+      },
+      {
+        "title": "Solve Topic Exam (OA) DP problems",
+        "hours": 6.0
+      }
+    ],
+    "targetWeek": 9,
+    "dueDate": "2026-03-07",
+    "skipFromUI": false,
+    "originalTitle": "Topic Exam (OA) - Dynamic Programming (Report)",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Conduct a mock interview",
+    "estimatedHours": 4.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Find and schedule an interviewer",
+        "hours": 0.5
+      },
+      {
+        "title": "Prepare for the mock interview (research, practice answers)",
+        "hours": 2.0
+      },
+      {
+        "title": "Participate in the mock interview",
+        "hours": 1.0
+      },
+      {
+        "title": "Write the mock interview report",
+        "hours": 0.5
+      }
+    ],
+    "targetWeek": 10,
+    "dueDate": "2026-03-14",
+    "skipFromUI": false,
+    "originalTitle": "Mock Interview 10 Report",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Conduct and report on a mock interview with a professional in your desired field",
+    "estimatedHours": 7.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Identify and contact professionals for an interview",
+        "hours": 3.0
+      },
+      {
+        "title": "Research professional/company and prepare for interview",
+        "hours": 1.5
+      },
+      {
+        "title": "Conduct the mock interview",
+        "hours": 1.0
+      },
+      {
+        "title": "Write and submit interview report",
+        "hours": 1.5
+      }
+    ],
+    "targetWeek": 14,
+    "dueDate": "2026-04-11",
+    "skipFromUI": false,
+    "originalTitle": "Real Professional Mock Interview Report",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Conduct Mock Interview and Submit Report",
+    "estimatedHours": 2.5,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 5,
+    "dueDate": "2026-02-07",
+    "skipFromUI": false,
+    "originalTitle": "Mock Interview 5 Report",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Find, schedule, prepare for, conduct, and report on a mock interview",
+    "estimatedHours": 5.5,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Find and schedule a mock interviewer",
+        "hours": 1.0
+      },
+      {
+        "title": "Prepare for the mock interview (research, practice)",
+        "hours": 3.0
+      },
+      {
+        "title": "Conduct the mock interview",
+        "hours": 1.0
+      },
+      {
+        "title": "Write and submit the mock interview report",
+        "hours": 0.5
+      }
+    ],
+    "targetWeek": 13,
+    "dueDate": "2026-04-04",
+    "skipFromUI": false,
+    "originalTitle": "Mock Interview 13 Report",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Conduct Mock Interview 7",
+    "estimatedHours": 3.5,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Schedule and find interviewer",
+        "hours": 0.5
+      },
+      {
+        "title": "Prepare for interview (research company, practice questions)",
+        "hours": 1.5
+      },
+      {
+        "title": "Conduct mock interview",
+        "hours": 1.0
+      },
+      {
+        "title": "Write Mock Interview 7 Report",
+        "hours": 0.5
+      }
+    ],
+    "targetWeek": 7,
+    "dueDate": "2026-02-21",
+    "skipFromUI": false,
+    "originalTitle": "Mock Interview 7 Report",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Conduct Mock Interview",
+    "estimatedHours": 3.5,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Schedule Mock Interview",
+        "hours": 0.5
+      },
+      {
+        "title": "Prepare for Mock Interview",
+        "hours": 2.0
+      },
+      {
+        "title": "Conduct Interview & Write Report",
+        "hours": 1.0
+      }
+    ],
+    "targetWeek": 8,
+    "dueDate": "2026-02-28",
+    "skipFromUI": false,
+    "originalTitle": "Mock Interview 8 Report",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Prepare for and take the Live Topic Exam on Graphs",
+    "estimatedHours": 10.25,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Review Graph Algorithms & Concepts",
+        "hours": 3.0
+      },
+      {
+        "title": "Practice Graph Problems (Easy/Medium)",
+        "hours": 3.0
+      },
+      {
+        "title": "Practice Graph Problems (Medium/Hard)",
+        "hours": 2.0
+      },
+      {
+        "title": "Take Live Topic Exam",
+        "hours": 2.0
+      },
+      {
+        "title": "Submit Topic Exam Report",
+        "hours": 0.25
+      }
+    ],
+    "targetWeek": 6,
+    "dueDate": "2026-02-14",
+    "skipFromUI": false,
+    "originalTitle": "Topic Exam (Live) - Graphs (Report)",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Achieve passing submission for Topic Exam (Live) - Dynamic Programming",
+    "estimatedHours": 25.0,
+    "type": "study",
+    "timeBlocks": [
+      {
+        "title": "Review Dynamic Programming concepts (states, transitions, memoization/tabulation)",
+        "hours": 5.0
+      },
+      {
+        "title": "Practice foundational DP problems (e.g., LeetCode easy/medium, common patterns like Knapsack, LIS, LCS)",
+        "hours": 10.0
+      },
+      {
+        "title": "Practice advanced/contest-style DP problems and mock exam attempts",
+        "hours": 8.0
+      },
+      {
+        "title": "Take the Topic Exam (Live) - Dynamic Programming",
+        "hours": 2.0
+      }
+    ],
+    "targetWeek": 10,
+    "dueDate": "2026-03-14",
+    "skipFromUI": false,
+    "originalTitle": "Topic Exam (Live) - Dynamic Programming (Report)",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Engage with Study 4 content",
+    "estimatedHours": 2.0,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 4,
+    "dueDate": "2026-01-31",
+    "skipFromUI": false,
+    "originalTitle": "Study 4",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Engage with Study 14 materials",
+    "estimatedHours": 2.0,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 14,
+    "dueDate": "2026-04-11",
+    "skipFromUI": false,
+    "originalTitle": "Study 14",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Network and establish connections with classmates for collaboration",
+    "estimatedHours": 1.5,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 1,
+    "dueDate": "2026-01-13",
+    "skipFromUI": false,
+    "originalTitle": "Connect with Class",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Complete Study 9 activities and problems",
+    "estimatedHours": 2.0,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 9,
+    "dueDate": "2026-03-07",
+    "skipFromUI": false,
+    "originalTitle": "Study 9",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Complete Study 7",
+    "estimatedHours": 1.0,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 7,
+    "dueDate": "2026-02-21",
+    "skipFromUI": false,
+    "originalTitle": "Study 7",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Conduct a mock interview with a peer or mentor",
+    "estimatedHours": 2.5,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Prepare for mock interview (research, practice answers)",
+        "hours": 1.5
+      },
+      {
+        "title": "Conduct mock interview",
+        "hours": 1.0
+      }
+    ],
+    "targetWeek": 1,
+    "dueDate": "2026-01-13",
+    "skipFromUI": false,
+    "originalTitle": "Mock Interview 1",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Participate in a mock interview",
+    "estimatedHours": 2.5,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 4,
+    "dueDate": "2026-01-31",
+    "skipFromUI": false,
+    "originalTitle": "Mock Interview 4",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Engage with Study 8 materials (readings, videos, etc.)",
+    "estimatedHours": 1.5,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 8,
+    "dueDate": "2026-02-28",
+    "skipFromUI": false,
+    "originalTitle": "Study 8",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Review course materials and concepts for Study 12",
+    "estimatedHours": 3.0,
+    "type": "study",
+    "timeBlocks": [
+      {
+        "title": "Review new concepts and readings",
+        "hours": 2.0
+      },
+      {
+        "title": "Practice/Apply concepts learned",
+        "hours": 1.0
+      }
+    ],
+    "targetWeek": 12,
+    "dueDate": "2026-03-28",
+    "skipFromUI": false,
+    "originalTitle": "Study 12",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Engage with Study 6 content on collaborative problem solving techniques",
+    "estimatedHours": 2.0,
+    "type": "study",
+    "targetWeek": 6,
+    "dueDate": "2026-02-14",
+    "skipFromUI": false,
+    "originalTitle": "Study 6",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Participate in a mock interview",
+    "estimatedHours": 4.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Review technical topics and algorithms",
+        "hours": 2.0
+      },
+      {
+        "title": "Practice coding problems or behavioral responses",
+        "hours": 1.0
+      },
+      {
+        "title": "Participate in the actual mock interview",
+        "hours": 1.0
+      }
+    ],
+    "targetWeek": 2,
+    "dueDate": "2026-01-17",
+    "skipFromUI": false,
+    "originalTitle": "Mock Interview 2",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Engage with weekly study material",
+    "estimatedHours": 2.5,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 10,
+    "dueDate": "2026-03-14",
+    "skipFromUI": false,
+    "originalTitle": "Study 10",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Engage with study materials related to collaborative problem-solving principles for Study 2",
+    "estimatedHours": 2.0,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 2,
+    "dueDate": "2026-01-17",
+    "skipFromUI": false,
+    "originalTitle": "Study 2",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Conduct Mock Interview 3",
+    "estimatedHours": 3.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Review common interview questions and practice answers (e.g., LeetCode, behavioral)",
+        "hours": 1.5
+      },
+      {
+        "title": "Coordinate and schedule interview with a partner or mentor",
+        "hours": 0.5
+      },
+      {
+        "title": "Conduct the mock interview",
+        "hours": 1.0
+      }
+    ],
+    "targetWeek": 3,
+    "dueDate": "2026-01-24",
+    "skipFromUI": false,
+    "originalTitle": "Mock Interview 3",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Complete Topic Exam (OA) - Data Structures",
+    "estimatedHours": 4.5,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Understand problems, plan solutions & initial coding attempt",
+        "hours": 2.5
+      },
+      {
+        "title": "Debug, test, and refine solution for passing submission",
+        "hours": 2.0
+      }
+    ],
+    "targetWeek": 2,
+    "dueDate": "2026-01-17",
+    "skipFromUI": false,
+    "originalTitle": "Topic Exam (OA) - Data Structures",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Dedicate 4.5 hours to self-directed course study",
+    "estimatedHours": 4.5,
+    "type": "study",
+    "timeBlocks": [
+      {
+        "title": "Study session 1",
+        "hours": 2.5
+      },
+      {
+        "title": "Study session 2",
+        "hours": 2.0
+      }
+    ],
+    "targetWeek": 1,
+    "dueDate": "2026-01-10",
+    "skipFromUI": false,
+    "originalTitle": "Study 1 - (please add 4.5 free hours)",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Study for and take the Final Exam",
+    "estimatedHours": 9.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Review all course quizzes (Part 1)",
+        "hours": 3.5
+      },
+      {
+        "title": "Review all course quizzes (Part 2)",
+        "hours": 3.5
+      },
+      {
+        "title": "Take Final Exam",
+        "hours": 2.0
+      }
+    ],
+    "targetWeek": 15,
+    "dueDate": "2026-04-18",
+    "skipFromUI": false,
+    "originalTitle": "Final Exam (Required to Pass Course)",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Study the week's collaborative problem-solving concepts",
+    "estimatedHours": 1.5,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 13,
+    "dueDate": "2026-04-04",
+    "skipFromUI": false,
+    "originalTitle": "Study 13",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Engage with Study 5 materials (readings, videos, reflections)",
+    "estimatedHours": 1.5,
+    "type": "study",
+    "targetWeek": 5,
+    "dueDate": "2026-02-07",
+    "skipFromUI": false,
+    "originalTitle": "Study 5",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Read and understand material for Study 3",
+    "estimatedHours": 2.0,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 3,
+    "dueDate": "2026-01-24",
+    "skipFromUI": false,
+    "originalTitle": "Study 3",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Participate in a real technical or behavioral interview",
+    "estimatedHours": 10.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Research companies and tailor applications",
+        "hours": 2.0
+      },
+      {
+        "title": "Practice technical problem-solving (LeetCode, etc.)",
+        "hours": 4.0
+      },
+      {
+        "title": "Prepare behavioral answers and complete a mock interview",
+        "hours": 2.0
+      },
+      {
+        "title": "Participate in the actual interview (OA or live)",
+        "hours": 2.0
+      }
+    ],
+    "targetWeek": 13,
+    "dueDate": "2026-04-03",
+    "skipFromUI": false,
+    "originalTitle": "Extra Credit: Interview Ready",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Review materials for Study 11",
+    "estimatedHours": 1.5,
+    "type": "study",
+    "timeBlocks": [],
+    "targetWeek": 11,
+    "dueDate": "2026-03-21",
+    "skipFromUI": false,
+    "originalTitle": "Study 11",
+    "courseName": "C S 393 \u2013 Collaborative Probl Solving",
+    "id": ""
+  },
+  {
+    "realWork": "Attend and participate in running sessions",
+    "estimatedHours": 3.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Attend Day 26 running session",
+        "hours": 1.0
+      },
+      {
+        "title": "Attend Day 27 running session",
+        "hours": 1.0
+      },
+      {
+        "title": "Attend Day 28 running session",
+        "hours": 1.0
+      }
+    ],
+    "targetWeek": 14,
+    "dueDate": "2026-04-15",
+    "skipFromUI": false,
+    "originalTitle": "Attendance",
+    "courseName": "SWELL 139 \u2013 Running",
+    "id": ""
+  },
+  {
+    "realWork": "Complete a timed mile run",
+    "estimatedHours": 1.5,
+    "type": "completion",
+    "timeBlocks": [],
+    "targetWeek": 14,
+    "dueDate": "2026-04-14",
+    "skipFromUI": false,
+    "originalTitle": "Running Exam",
+    "courseName": "SWELL 139 \u2013 Running",
+    "id": ""
+  }
+]

@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Snapshot — Weekly Side-by-Side</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700&display=swap"
+        rel="stylesheet">
+    <style>
+        :root {
+            --bg: #0b1120;
+            --sidebar-bg: #111827;
+            --card-bg: rgba(30, 41, 59, 0.7);
+            --accent: #38bdf8;
+            --text-main: #f1f5f9;
+            --text-dim: #94a3b8;
+            --border: rgba(255, 255, 255, 0.1);
+            --busy: #f43f5e;
+            --study: #818cf8;
+            --completion: #fbbf24;
+            --modal-bg: #1e293b;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg);
+            color: var(--text-main);
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* ── Sidebar (Left for better flow with 6 columns) ───────────────── */
+        aside {
+            width: 340px;
+            background: var(--sidebar-bg);
+            border-right: 1px solid var(--border);
+            padding: 2.5rem 2rem;
+            display: flex;
+            flex-direction: column;
+            gap: 3rem;
+            height: 100vh;
+            overflow-y: auto;
+            flex-shrink: 0;
+        }
+
+        aside h1 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.5rem;
+            color: var(--accent);
+            margin-bottom: 0.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .sidebar-section h2 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            color: var(--text-dim);
+            margin-bottom: 1rem;
+        }
+
+        .summary-item {
+            font-size: 0.8rem;
+            margin-bottom: 0.6rem;
+            color: var(--text-main);
+            line-height: 1.3;
+        }
+
+        .filter-chip {
+            padding: 0.5rem 0.75rem;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 0.75rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            margin-bottom: 0.4rem;
+            color: var(--text-dim);
+        }
+
+        .filter-chip.active {
+            background: var(--accent);
+            color: var(--bg);
+            font-weight: 700;
+            border-color: var(--accent);
+        }
+
+        /* ── Main Canvas (6-Column Spread) ────────────────────────────────── */
+        main {
+            flex: 1;
+            padding: 2.5rem;
+            overflow: auto;
+            /* Allow both horizontal and vertical scrolling */
+            display: flex;
+            flex-direction: column;
+            gap: 2rem;
+            position: relative;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            margin-bottom: 1rem;
+            flex-shrink: 0;
+            position: sticky;
+            top: 0;
+            background: var(--bg);
+            z-index: 50;
+            padding-bottom: 1rem;
+        }
+
+        header h2 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.8rem;
+        }
+
+        .schedule-grid {
+            display: flex;
+            gap: 1.5rem;
+            min-width: max-content;
+            /* Force columns to stay side-by-side */
+            flex: 1;
+            align-items: flex-start;
+        }
+
+        .day-column {
+            background: rgba(30, 41, 59, 0.3);
+            border-radius: 16px;
+            border: 1px solid var(--border);
+            padding: 1.5rem;
+            width: 320px;
+            /* Consistent width for scrolling */
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 1.25rem;
+            max-height: calc(100vh - 15rem);
+            /* Prevents columns from being too tall */
+            overflow-y: auto;
+        }
+
+        .day-column h3 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.1rem;
+            text-decoration: underline;
+            text-underline-offset: 6px;
+            margin-bottom: 0.25rem;
+        }
+
+        .day-total-badge {
+            font-size: 0.75rem;
+            font-weight: 700;
+            color: var(--text-dim);
+        }
+
+        .day-total-badge.busy {
+            color: var(--busy);
+        }
+
+        /* ── Task Cards ──────────────────────────────────────────────────── */
+        .task-card {
+            background: var(--card-bg);
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 1rem;
+            position: relative;
+            cursor: pointer;
+            transition: all 0.2s;
+            overflow: hidden;
+        }
+
+        .task-card:hover {
+            border-color: var(--accent);
+            transform: translateY(-2px);
+            background: rgba(30, 41, 59, 0.9);
+        }
+
+        .ignore-btn {
+            position: absolute;
+            top: 0.5rem;
+            right: 0.5rem;
+            width: 18px;
+            height: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            background: rgba(244, 63, 94, 0.1);
+            color: var(--busy);
+            font-size: 10px;
+            font-weight: 700;
+            cursor: pointer;
+            opacity: 0;
+            transition: all 0.2s;
+            z-index: 10;
+        }
+
+        .task-card:hover .ignore-btn {
+            opacity: 1;
+        }
+
+        .ignore-btn:hover {
+            background: var(--busy);
+            color: white;
+        }
+
+        .course-tag {
+            font-size: 0.6rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            color: var(--accent);
+            margin-bottom: 0.4rem;
+            display: block;
+        }
+
+        .task-name {
+            font-size: 0.8rem;
+            font-weight: 500;
+            line-height: 1.4;
+            margin-bottom: 0.75rem;
+        }
+
+        .progress-container {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 3px;
+            background: rgba(255, 255, 255, 0.05);
+            display: flex;
+            gap: 1px;
+        }
+
+        .progress-segment {
+            flex: 1;
+            height: 100%;
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        .progress-segment.filled {
+            background: var(--accent);
+            box-shadow: 0 0 8px var(--accent);
+        }
+
+        .card-footer {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.65rem;
+            color: var(--text-dim);
+        }
+
+        /* ── Modal ──────────────────────────────────────────────────────── */
+        #modalOverlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+            backdrop-filter: blur(10px);
+        }
+
+        .modal {
+            background: var(--modal-bg);
+            width: 550px;
+            border-radius: 20px;
+            padding: 2.5rem;
+            position: relative;
+            border: 1px solid var(--border);
+        }
+
+        .modal h3 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.4rem;
+            color: var(--accent);
+            margin-bottom: 1.25rem;
+        }
+
+        .modal-section {
+            margin-bottom: 1.25rem;
+        }
+
+        .modal-section label {
+            display: block;
+            font-size: 0.6rem;
+            font-weight: 800;
+            color: var(--text-dim);
+            text-transform: uppercase;
+            margin-bottom: 0.3rem;
+        }
+
+        .modal-section p {
+            font-size: 0.95rem;
+            line-height: 1.5;
+        }
+
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: var(--bg);
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: var(--border);
+            border-radius: 10px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="modalOverlay">
+        <div class="modal">
+            <span style="position:absolute; top:1.5rem; right:2rem; cursor:pointer;" onclick="closeModal()">✕</span>
+            <div id="modalContent"></div>
+        </div>
+    </div>
+
+    <aside>
+        <h1>⚡ Snapshot</h1>
+
+        <div class="sidebar-section">
+            <h2>Filter Courses</h2>
+            <div id="courseFilter" class="filter-group"></div>
+        </div>
+
+        <div class="sidebar-section">
+            <h2>Late Items</h2>
+            <div id="lateList">
+                <div class="summary-item" style="opacity:0.3;">None</div>
+            </div>
+        </div>
+
+        <div class="sidebar-section">
+            <h2>Coming Up</h2>
+            <div id="comingUpList">
+                <div class="summary-item">No upcoming items.</div>
+            </div>
+        </div>
+    </aside>
+
+    <main>
+        <header>
+            <div>
+                <h2>Weekly Blueprint</h2>
+                <div id="footerTotal" style="font-size: 0.9rem; color: var(--text-dim); font-weight: 600;">Total: ...
+                </div>
+            </div>
+            <div style="font-size: 0.75rem; background: var(--border); padding: 0.4rem 0.8rem; border-radius: 20px;">
+                Interactive Prototype
+            </div>
+        </header>
+
+        <div class="schedule-grid" id="grid"></div>
+    </main>
+
+    <script>
+        const blueprint = {
+            "2026-02-28": [
+                { "id": "426807db", "task": "Final Review & React Deployment", "original": "Startup React Phase 2: Reactivity", "reasoning": "Final wrap-up for the React phase.", "hours": 3.0, "course": "C S 260", "blockIndex": 1, "totalBlocks": 5, "type": "completion" },
+                { "id": "426807db", "task": "Plan Reactivity Strategies", "original": "Startup React Phase 2: Reactivity", "reasoning": "", "hours": 4.0, "course": "C S 260", "blockIndex": 2, "totalBlocks": 5, "type": "completion" },
+                { "id": "426807db", "task": "Deploy to Production", "original": "Startup React Phase 2: Reactivity", "reasoning": "", "hours": 2.0, "course": "C S 260", "blockIndex": 5, "totalBlocks": 5, "type": "completion" }
+            ],
+            "2026-02-27": [
+                { "id": "426807db", "task": "Implement Core Reactivity", "original": "Startup React Phase 2: Reactivity", "reasoning": "", "hours": 8.0, "course": "C S 260", "blockIndex": 3, "totalBlocks": 5, "type": "completion" },
+                { "id": "e6cf156f", "task": "Targeted Review of Weak Areas", "original": "Official Programming Exam", "reasoning": "", "hours": 1.0, "course": "C S 240", "blockIndex": 3, "totalBlocks": 4, "type": "completion" }
+            ],
+            "2026-02-26": [
+                { "id": "426807db", "task": "Implement Mocking Services", "original": "Startup React Phase 2: Reactivity", "reasoning": "", "hours": 3.0, "course": "C S 260", "blockIndex": 4, "totalBlocks": 5, "type": "completion" },
+                { "id": "e6cf156f", "task": "Review Course Material (GitHub)", "original": "Official Programming Exam", "reasoning": "", "hours": 3.0, "course": "C S 240", "blockIndex": 1, "totalBlocks": 4, "type": "completion" },
+                { "id": "e6cf156f", "task": "Practice Programming Exam", "original": "Official Programming Exam", "reasoning": "", "hours": 3.0, "course": "C S 240", "blockIndex": 2, "totalBlocks": 4, "type": "completion" }
+            ],
+            "2026-02-25": [
+                { "id": "e6cf156f", "task": "Take Official Programming Exam", "original": "Official Programming Exam", "reasoning": "", "hours": 2.0, "course": "C S 240", "blockIndex": 4, "totalBlocks": 4, "type": "completion" },
+                { "id": "94d9bd88", "task": "Module 8: Review Materials", "original": "Module 8: Engagement Report", "reasoning": "", "hours": 1.0, "course": "C S 202-001", "blockIndex": 1, "totalBlocks": 3, "type": "completion" },
+                { "id": "94d9bd88", "task": "Module 8: Reflect & Takeaways", "original": "Module 8: Engagement Report", "reasoning": "", "hours": 1.0, "course": "C S 202-001", "blockIndex": 2, "totalBlocks": 3, "type": "completion" },
+                { "id": "94d9bd88", "task": "Module 8: Submit Report", "original": "Module 8: Engagement Report", "reasoning": "", "hours": 1.0, "course": "C S 202-001", "blockIndex": 3, "totalBlocks": 3, "type": "completion" },
+                { "id": "ddc6f025", "task": "Deal Essay: Outline Revisions", "original": "Here's the Deal Draft 4", "reasoning": "", "hours": 1.0, "course": "REL C 225", "blockIndex": 1, "totalBlocks": 3, "type": "completion" },
+                { "id": "ddc6f025", "task": "Deal Essay: Structural Changes", "original": "Here's the Deal Draft 4", "reasoning": "", "hours": 1.5, "course": "REL C 225", "blockIndex": 2, "totalBlocks": 3, "type": "completion" },
+                { "id": "ddc6f025", "task": "Deal Essay: Final Proofreading", "original": "Here's the Deal Draft 4", "reasoning": "", "hours": 1.5, "course": "REL C 225", "blockIndex": 3, "totalBlocks": 3, "type": "completion" }
+            ],
+            "2026-02-24": [
+                { "id": "d79b9104", "task": "Participate in Peer Review", "original": "Peer Review Quiz 4", "hours": 2.5, "course": "REL C 225", "blockIndex": 1, "totalBlocks": 1, "type": "completion" },
+                { "id": "13f5fa9e", "task": "Schedule Mock Interview", "original": "Mock Interview 8 Report", "hours": 0.5, "course": "C S 393", "blockIndex": 1, "totalBlocks": 3, "type": "completion" },
+                { "id": "13f5fa9e", "task": "Prepare for Mock Interview", "original": "Mock Interview 8 Report", "hours": 2.0, "course": "C S 393", "blockIndex": 2, "totalBlocks": 3, "type": "completion" },
+                { "id": "13f5fa9e", "task": "Conduct Interview & Report", "original": "Mock Interview 8 Report", "hours": 1.0, "course": "C S 393", "blockIndex": 3, "totalBlocks": 3, "type": "completion" },
+                { "id": "d5c2bac7", "task": "Review Prep Readings", "original": "Prep Quiz 13", "hours": 2.0, "course": "REL C 225", "blockIndex": 1, "totalBlocks": 1, "type": "completion" },
+                { "id": "ba3d799f", "task": "Code Documentation Quiz", "original": "Module 8 Quiz", "hours": 1.0, "course": "C S 202-001", "blockIndex": 1, "totalBlocks": 1, "type": "completion" }
+            ],
+            "2026-02-23": [
+                { "id": "78f1c7de", "task": "Study material & Quiz 14", "original": "Prep Quiz 14", "hours": 1.75, "course": "REL C 225", "blockIndex": 1, "totalBlocks": 1, "type": "study" },
+                { "id": "2ff76309", "task": "Engage Study 8 Materials", "original": "Study 8", "hours": 1.5, "course": "C S 393", "blockIndex": 1, "totalBlocks": 1, "type": "study" },
+                { "id": "770e95c7", "task": "Attend Day 13", "original": "Class Session", "hours": 1.0, "course": "REL C 225", "blockIndex": 1, "totalBlocks": 1, "type": "completion" },
+                { "id": "1af0a182", "task": "Attend Day 1 lecture", "original": "Lecture Series", "hours": 1.0, "course": "REL C 225", "blockIndex": 1, "totalBlocks": 1, "type": "completion" },
+                { "id": "4cd3b2c1", "task": "Discipleship Quiz", "original": "Liken, Live, Learn", "hours": 0.75, "course": "REL C 225", "blockIndex": 1, "totalBlocks": 1, "type": "completion" },
+                { "id": "60ccba91", "task": "Javadoc Tutorial", "original": "API Documentation", "hours": 0.5, "course": "C S 202-001", "blockIndex": 1, "totalBlocks": 1, "type": "completion" }
+            ]
+        };
+
+        const grid = document.getElementById('grid');
+        const filterContainer = document.getElementById('courseFilter');
+        const footerTotal = document.getElementById('footerTotal');
+        const modalOverlay = document.getElementById('modalOverlay');
+        const modalContent = document.getElementById('modalContent');
+        const BUSY_THRESHOLD = 6.0;
+
+        let ignoredIds = new Set();
+        let activeCourses = new Set();
+        const courses = new Set();
+
+        Object.values(blueprint).flat().forEach(t => { courses.add(t.course); activeCourses.add(t.course); });
+
+        function toggleCourse(c) {
+            if (activeCourses.has(c)) activeCourses.delete(c); else activeCourses.add(c);
+            render();
+        }
+
+        function ignoreTask(e, id, blockIdx) {
+            e.stopPropagation();
+            ignoredIds.add(id + "_" + blockIdx);
+            render();
+        }
+
+        function showDetails(task) {
+            modalContent.innerHTML = `
+                <h3>${task.course}: ${task.task}</h3>
+                <div class="modal-section"><label>Source</label><p>${task.original || task.task}</p></div>
+                <div class="modal-section"><label>Reasoning</label><p>${task.reasoning || "Optimized for a balanced 8.6h/day workload."}</p></div>
+                <div class="modal-section"><label>Block Details</label><p>This is part ${task.blockIndex} of a ${task.totalBlocks}-step assignment spreading across the week.</p></div>
+            `;
+            modalOverlay.style.display = 'flex';
+        }
+
+        function closeModal() { modalOverlay.style.display = 'none'; }
+
+        function render() {
+            grid.innerHTML = ''; filterContainer.innerHTML = '';
+            Array.from(courses).sort().forEach(c => {
+                const chip = document.createElement('div');
+                chip.className = `filter-chip ${activeCourses.has(c) ? 'active' : ''}`;
+                chip.innerText = c;
+                chip.onclick = () => toggleCourse(c);
+                filterContainer.appendChild(chip);
+            });
+
+            let totalHoursWeek = 0;
+            const days = Object.keys(blueprint).sort();
+
+            days.forEach(dayStr => {
+                const dayTasks = blueprint[dayStr].filter(t => !ignoredIds.has(t.id + "_" + t.blockIndex) && activeCourses.has(t.course));
+                const totalHours = dayTasks.reduce((s, t) => s + t.hours, 0);
+                totalHoursWeek += totalHours;
+                const date = new Date(dayStr + 'T12:00:00');
+
+                const col = document.createElement('div');
+                col.className = 'day-column';
+                col.innerHTML = `
+                    <h3>${date.toLocaleDateString('en-US', { weekday: 'long' })}</h3>
+                    <div class="day-total-badge ${totalHours >= BUSY_THRESHOLD ? 'busy' : ''}">${totalHours.toFixed(1)}h total</div>
+                `;
+
+                dayTasks.forEach(task => {
+                    const card = document.createElement('div');
+                    card.className = 'task-card';
+                    card.onclick = () => showDetails(task);
+
+                    let progHtml = '';
+                    if (task.totalBlocks > 1) {
+                        progHtml = `<div class="progress-container">`;
+                        for (let i = 1; i <= task.totalBlocks; i++) {
+                            progHtml += `<div class="progress-segment ${i <= task.blockIndex ? 'filled' : ''}"></div>`;
+                        }
+                        progHtml += `</div>`;
+                    }
+
+                    card.innerHTML = `
+                        <div class="ignore-btn" onclick="ignoreTask(event, '${task.id}', ${task.blockIndex})">✕</div>
+                        <span class="course-tag">${task.course}</span>
+                        <div class="task-name">${task.task}</div>
+                        <div class="card-footer"><span>${task.hours} hrs</span><span>${task.totalBlocks > 1 ? 'Step ' + task.blockIndex + '/' + task.totalBlocks : ''}</span></div>
+                        ${progHtml}
+                    `;
+                    col.appendChild(card);
+                });
+                grid.appendChild(col);
+            });
+            footerTotal.innerText = `Total Planned Time: ${totalHoursWeek.toFixed(1)}h`;
+        }
+
+        modalOverlay.onclick = (e) => { if (e.target === modalOverlay) closeModal(); };
+        render();
+    </script>
+</body>
+
+</html>

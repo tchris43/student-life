@@ -59,23 +59,35 @@ ls_catalog.py      → ls_content.json ──────┘
 - **Fallback Model**: Switched to `models/gemini-embedding-001` as `text-embedding-004` was returning 404s in the current environment/region.
 - **Batching Strategy**: Settled on 20-chunk batches with a 5s sleep to stay under Tokens-Per-Minute (TPM) limits on the free tier.
 
-### Next Steps
-- [ ] Complete full data ingestion (1,833 chunks) once API quota resets.
-- [ ] Start Phase 2: AI Analysis Engine (designing the decomposition prompt).
+### Feb 22-23, 2026: Phase 2 Analysis & Phase 3 Scheduling
 
-## What's Next (Later Phases)
+### Completed
 
-### Phase 2: AI Analysis Engine
-- Send assignment + retrieved context to Gemini
-- AI identifies real work, estimates time, creates sub-tasks
-- Gemini-powered document reading for linked resources (Google Drive PDFs, etc.)
+#### Phase 2: AI Analysis Engine ✅
+- **Parallel Processing**: Scaled analysis using `rag/analyze_assignments.py`. Uses Gemini 1.5 Flash to process batches in parallel, reducing analysis time for 516 items from minutes to <30 seconds.
+- **RAG-Infused Reasoning**: AI now reads course fragments/syllabi to determine "Real Work" and "Time Estimates" for ambiguous assignments (e.g., "Study 8" → specific 3-item breakdown).
+- **Due Date Extraction**: Automated extraction of AI-predicted due dates for Canvas items lacking explicit dates.
 
-### Phase 3: Priority Scheduler
-- Take AI analysis → generate weekly study plan (Mon–Sat)
+#### Phase 3: Scheduling Engine & Dashboard ✅
+- **Uniform Smooth Logic**: Implemented a core algorithm in `rag/schedule_engine.py` that balances a heavy 51.5h weekly load into uniform ~8.6h daily sessions.
+- **Deadline-Aware Strategy**:
+    - **Study Blocks**: Placed early in the week to encourage preparation.
+    - **Completion Blocks**: Placed closer to deadlines to keep early-week time available for study.
+- **Task Splitting & Tracking**: Assignments are automatically split into `timeBlocks`. Each block has a stable global ID and tracks `blockIndex/totalBlocks`.
+- **High-Fidelity "Snapshot" Viewer**:
+    - Built `rag/viewer.html` — a premium 6-column side-by-side dashboard.
+    - **Progress Bars**: Segmented bars visually represent the "Step 2 of 5" status of split assignments.
+    - **Interactivity**: Real-time filtering, individual task "Ignore" functionality (red ✕), and detailed AI reasoning modals.
+    - **Responsive Scrolling**: Optimized for desktop with 6 vertical day-columns and sticky headers.
 
-### Phase 4: Chrome Extension + UI
-- Port scrapers into extension content scripts
-- Build the weekly planner view from the mockup
+### Key Technical Decisions
+- **Stable IDs**: Implemented hash-based IDs (`hashlib.md5`) for assignments to ensure that "Ignoring" a task persists correctly through UI re-renders.
+- **Progress Metadata**: Added `blockIndex` and `totalBlocks` to the `blueprint.json` schema to drive the UI progress-bar logic.
+
+## What's Next (Phase 4)
+- [ ] **Chrome Extension Integration**: Port the current Python-based logic into the extension's background script or a lightweight bridge.
+- [ ] **Data Persistence**: Move from `blueprint.json` to local browser storage.
+- [ ] **Final Visual Polish**: Animation refinements for the "Snapshot" UI.
 
 ## Key Design Decisions
 - **RAG approach** over simple title+description parsing — many assignments (e.g., "Study 7") have empty descriptions, so the AI needs surrounding course content to understand what they involve
