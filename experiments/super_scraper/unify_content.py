@@ -175,6 +175,31 @@ def convert_ls(ls_data):
     }
 
 
+# ── Structural Checks ──────────────────────────────────────────────────────
+
+def check_unified(courses):
+    """Verify data quality of the generated fragments."""
+    errors = []
+    for c in courses:
+        # Every course should have at least a syllabus or assignments
+        types = {f["type"] for f in c["fragments"]}
+        if not types.intersection({"syllabus", "assignment"}):
+            errors.append(f'{c["courseName"]}: no syllabus or assignments found')
+
+        # No empty text fragments (these are useless for RAG)
+        empty = [f for f in c["fragments"] if not f.get("text", "").strip()]
+        if empty:
+            errors.append(f'{c["courseName"]}: {len(empty)} fragments with empty text')
+
+        # Assignments should have due dates
+        assignments = [f for f in c["fragments"] if f["type"] == "assignment"]
+        missing_dates = [a for a in assignments if not a["metadata"].get("dueDate")]
+        if missing_dates:
+            errors.append(f'{c["courseName"]}: {len(missing_dates)} assignments missing due dates')
+
+    return errors
+
+
 # ── Main ─────────────────────────────────────────────────────────────────
 
 def main():
@@ -219,6 +244,45 @@ def main():
     OUTPUT_FILE.write_text(json.dumps(courses, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"\n💾 Saved to: {OUTPUT_FILE.name}")
     print(f"{'═' * 50}")
+
+    # --- Verification vs Snapshot ---
+    print("\n🔍 Checking against snapshot (2026-03-03)...")
+    snapshot_path = DIR / "snapshots" / "2026-03-03" / "course_content.json"
+    
+    if snapshot_path.exists():
+        old_data = json.loads(snapshot_path.read_text(encoding="utf-8"))
+        
+        def core_count(c): 
+            return len([f for f in c.get('fragments', []) if f['type'] in ('syllabus', 'schedule_item', 'assignment')])
+            
+        old_map = {c["courseName"]: core_count(c) for c in old_data}
+        
+        for c in courses:
+            name = c["courseName"]
+            n_cnt = core_count(c)
+            if name in old_map:
+                o_cnt = old_map[name]
+                if o_cnt != n_cnt:
+                    print(f"⚠️  {name}: core items {o_cnt} → {n_cnt}")
+                else:
+                    print(f"✅ {name}: core items {n_cnt} (unchanged)")
+            else:
+                print(f"➕ {name}: new course added ({n_cnt} core items)")
+    else:
+        print(f"⚠️  No snapshot found at {snapshot_path}")
+    
+    # --- Structural Checks ---
+    print(f"\n{'-' * 30}")
+    print("\n🏗️  Running structural checks...")
+    errors = check_unified(courses)
+    if errors:
+        print("❌ Found structural issues:")
+        for err in errors:
+            print(f"   - {err}")
+    else:
+        print("✅ All structural checks passed.")
+
+    print(f"\n{'-' * 30}\n")
 
 
 if __name__ == "__main__":

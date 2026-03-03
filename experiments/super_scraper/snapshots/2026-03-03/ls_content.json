@@ -1,0 +1,784 @@
+[
+  {
+    "courseId": "HYCZtyCt7UO9",
+    "courseName": "C S 393 – Collaborative Probl Solving",
+    "tabs": [
+      "calendar",
+      "dashboard",
+      "exam",
+      "gradebook",
+      "home",
+      "syllabus"
+    ],
+    "syllabus": {
+      "text": "Find this content at:\n\n https://drive.google.com/drive/folders/1ruB_XqpyZf7b3A_zmSs_i7uqsozmTPWJ?usp=sharing",
+      "links": [
+        "https://softwaresupport.byu.edu/learning-suite/student",
+        "https://drive.google.com/drive/folders/1ruB_XqpyZf7b3A_zmSs_i7uqsozmTPWJ?usp=sharing",
+        "https://learnanywhere.byu.edu",
+        "https://bf19966hyx.bf.dynatrace.com/bf|app=5c01f50ec8455dbe|cors=1|owasp=1|featureHash=ICA15789NPRTUVXfqrux|rdnt=1|uxrgce=1|cuc=lg366a9h|mel=100000|expw=1|dpvc=1|lastModification=1771258310412|tp=500,50,0|srbbv=2|agentUri=/ruxitagentjs_ICA15789NPRTUVXfqrux_10331260209081424.js",
+        "https://bf19966hyx.bf.dynatrace.com/bf",
+        "https://www.googletagmanager.com/gtag/js?id=G-H686GYWJFJ",
+        "http://www.mathjax.org/help/user/"
+      ],
+      "driveLinks": [
+        "https://drive.google.com/drive/folders/1ruB_XqpyZf7b3A_zmSs_i7uqsozmTPWJ?usp=sharing"
+      ],
+      "isLinkOnly": true
+    },
+    "schedule": {
+      "items": [],
+      "rawText": "window.dataLayer = window.dataLayer || [];\n function gtag(){dataLayer.push(arguments);}\n gtag('js', new Date());\n function lsgtag(p){\n let arg={},pn=\"\";\n if(p){arg={'page_path':p};pn=p;}else{pn=document.location.pathname};\n let r=pn.replace(\"/student,home\", \"/student/home\")\n .replace(/subsessionID=[0-9a-zA-Z_-]{4}/, \"\")\n .replace(/studentid=\\d{9}/, \"studentid=\")\n .replace(/^\\/\\.[0-9a-zA-Z_-]{4}/, \"\")\n .replace(/cid-[0-9a-zA-Z_-]{12}\\//, \"cid-/\")\n .replace(/id-[0-9a-zA-Z_-]{4}/, \"id-\")\n .replace(/groupid=[0-9a-zA-Z_-]{12}/, \"groupid=\")\n .replace(/discussionid=[0-9a-zA-Z_-]{12}/, \"discussionid=\")\n .replace(/[?&]$/, \"\");\n if(r==\"\"){r=\"/\";}\n arg[\"page_title\"]=r;\n arg[\"page_location\"]=r;\n arg[\"cookie_domain\"]='learningsuite.byu.edu';\n gtag('config', 'G-H686GYWJFJ', arg);\n gtag('event', 'ls_page_view', {page:r,host:document.location.host});\n }\n lsgtag();\n\n BYU \n\n var global_appID = 'student',\n global_viewID = 'calendar',\n global_pageID = 'calendar',\n global_courseID = 'HYCZtyCt7UO9',\n global_topUrl = '.uLXq/student/top',\n global_redirectFormKey = 'redirect',\n global_redirectJump = 'redirect-jump',\n global_useDriverBuild = true,\n global_firstDayOfPeriod = '01/07/2026',\n global_lastDayOfPeriod = '04/22/2026',\n global_firstDayOfPeriodUnixMS = 1767769200000,\n global_lastDayOfPeriodUnixMS = 1776923999000,\n global_sessionMaxLifetime = 7200,\n global_sessionTimeoutTime = 1771479647,\n global_sessionWarnTime = 600,\n global_subsessionID = \"uLXq\",\n global_urlDelim = '/',\n global_components = false,\n global_jsversion = '40mT',\n global_base_path = '/',\n global_ckeditor_path = '/plugins/ckeditor/current/',\n global_tinCanAuthToken = \"NjYxMjUxOTgyLDE3NzE0NzI0NDc61eRg6ytehR\\/kUPIZzcJm2KHEpFlgZrB97GL5ySL6kkztmaS10XcZmER7N8maXTVYFd2EcoCNEO6XZx49696RBg==\";\n \nif (!window.name){\n location.href = location.href.replace('.'+global_subsessionID, '');\n window.name = 'learningsuite_tab_'+global_subsessionID;\n}\n require(['core/dark'], function(D) {D.setColorScheme(\"\");});\n MathJax.Hub.Config({config:[],styleSheets:[],styles:{},jax:[\"input/TeX\",\"output/HTML-CSS\"],extensions:[\"tex2jax.js\"],preJax:null,postJax:null,preRemoveClass:\"MathJax_Preview\",showProcessing:true,messageStyle:\"normal\",displayAlign:\"center\",displayIndent:\"0em\",delayStartupUntil:\"none\",skipStartupTypeset:false,tex2jax:{element:null,inlineMath:[['\\\\(','\\\\)']],displayMath:[['$$','$$'],['\\\\[','\\\\]']],skipTags:[\"script\",\"noscript\",\"style\",\"textarea\",\"pre\",\"code\"],ignoreClass:\"tex2jax_ignore\",processClass:\"tex2jax_process\",processEscapes:false,processEnvironments:true,preview:\"TeX\"},mml2jax:{element:null,preview:\"alttext\"},jsMath2jax:{element:null,preview:\"TeX\"},TeX:{TagSide:\"right\",TagIndent:\".8em\",MultLineWidth:\"85%\",Macros:{}},MathML:{useMathMLspacing:false},\"HTML-CSS\":{extensions: [\"handle-floats.js\"],linebreaks:{automatic: true},scale:100,availableFonts:[\"STIX\",\"TeX\"],preferredFont:\"TeX\",webFont:\"TeX\",imageFont:\"TeX\",showMathMenu:true,styles:{},tooltip:{delayPost:600,delayClear:600,offsetX:10,offsetY:5}},NativeMML:{scale:100,showMathMenu:true,showMathMenuMSIE:true,styles:{}},MathMenu:{delay:400,helpURL:\"http://www.mathjax.org/help/user/\",showRenderer:true,showFontMenu:false,showContext:false,windowSettings:{status:\"no\",toolbar:\"no\",locationbar:\"no\",menubar:\"no\",directories:\"no\",personalbar:\"no\",resizable:\"yes\",scrollbars:\"yes\",width:100,height:50},styles:{}},MMLorHTML:{prefer:{MSIE:\"MML\",Firefox:\"MML\",Opera:\"HTML\",other:\"HTML\"}}});\n\n Winter 2026\n\n C S 393 – Collaborative Probl Solving\n\n C S 393\n\n Winter 2026\n\n C S 393 – Collaborative Probl Solving \n\n SWELL 139 – Running \n\n Taylor Christensen\n Taylor C\n\n HomeExamsGradesScheduleSyllabus \n\n require(['app/views/shared/sideNav/sidenav'], function(Sidenav) { \n var sectionList = [{\"current\":false,\"href\":\".uLXq\\/cid-HYCZtyCt7UO9\\/student\\/home\",\"target\":\"\",\"title\":\"Home\",\"subnav\":true,\"beta\":false,\"open\":false,\"navigationArray\":[],\"allowExpand\":true},{\"current\":false,\"href\":\".uLXq\\/cid-HYCZtyCt7UO9\\/student\\/exam\",\"target\":\"\",\"title\":\"Exams\",\"subnav\":false,\"beta\":false,\"open\":false,\"navigationArray\":[],\"allowExpand\":false},{\"current\":false,\"href\":\".uLXq\\/cid-HYCZtyCt7UO9\\/student\\/gradebook\",\"target\":\"\",\"title\":\"Grades\",\"subnav\":true,\"beta\":false,\"open\":false,\"navigationArray\":[],\"allowExpand\":true},{\"current\":true,\"href\":\".uLXq\\/cid-HYCZtyCt7UO9\\/student\\/calendar\",\"target\":\"\",\"title\":\"Schedule\",\"subnav\":false,\"beta\":false,\"open\":true,\"navigationArray\":[{\"title\":\"CalendarPage\",\"navStyle\":\"display:none;\",\"current\":true,\"href\":\".uLXq\\/cid-HYCZtyCt7UO9\\/student\\/calendar\\/calendar\"}],\"allowExpand\":false},{\"current\":false,\"href\":\".uLXq\\/cid-HYCZtyCt7UO9\\/student\\/syllabus\",\"target\":\"\",\"title\":\"Syllabus\",\"subnav\":true,\"beta\":false,\"open\":false,\"navigationArray\":[],\"allowExpand\":true}];\n Sidenav.mount(true, false, sectionList, \"HYCZtyCt7UO9\", null, \"StudentSidebarCalendar\", true, null);\n });\n\n &copy; 2026 BYU. All rights reserved.\n\n require(['app/drivers/student/schedule/drivervue'],\n function(ScheduleDriver) {\n let eventArray = [];\n let columns = [{\"id\":\"cWxaSOm-PiTi\",\"courseID\":\"HYCZtyCt7UO9\",\"title\":\"Practice\",\"displayOrder\":2,\"hidden\":0},{\"id\":\"osxIOut810ZM\",\"courseID\":\"HYCZtyCt7UO9\",\"title\":\"Exams\",\"displayOrder\":1,\"hidden\":0}];\n let categories = [{\"id\":\"-mvjMpwLyNoW\",\"courseID\":\"HYCZtyCt7UO9\",\"headingID\":\"cWxaSOm-PiTi\",\"title\":\"Extra Credit Offer Report\",\"weight\":12,\"equalAssignWeight\":true,\"lowScoresToDrop\":0,\"extraCredit\":true,\"viewPoints\":true,\"viewPercent\":false,\"pointsDecimals\":1,\"percentDecimals\":0,\"viewLetterGrade\":false,\"displayOrder\":7,\"graded\":true,\"calendarOnly\":false,\"gbCategoryID\":\"XW738-0umhVF\"},{\"id\":\"-nN7SuQZrcLe\",\"courseID\":\"HYCZtyCt7UO9\",\"headingID\":\"osxIOut810ZM\",\"title\":\"Final\",\"weight\":20,\"equalAssignWeight\":false,\"lowScoresToDrop\":0,\"extraCredit\":false,\"viewPoints\":true,\"viewPercent\":false,\"pointsDecimals\":1,\"percentDecimals\":0,\"viewLetterGrade\":false,\"displayOrder\":5,\"graded\":true,\"calendarOnly\":false,\"gbCategoryID\":\"f7CBENYmsp9A\"},{\"id\":\"4i0VIpKxWouP\",\"courseID\":\"HYCZtyCt7UO9\",\"headingID\":\"cWxaSOm-PiTi\",\"title\":\"Study\",\"weight\":40,\"equalAssignWeight\":false,\"lowScoresToDrop\":2,\"extraCredit\":false,\"viewPoints\":true,\"viewPercent\":false,\"pointsDecimals\":1,\"percentDecimals\":0,\"viewLetterGrade\":false,\"displayOrder\":3,\"graded\":true,\"calendarOnly\":false,\"gbCategoryID\":\"ANyOjOEfjHXa\"},{\"id\":\"CqxpHRaR43Pn\",\"courseID\":\"HYCZtyCt7UO9\",\"title\":\"__deleted__ASSIGNMENT__category__\",\"equalAssignWeight\":false,\"lowScoresToDrop\":0,\"extraCredit\":false,\"pointsDecimals\":0,\"percentDecimals\":0,\"displayOrder\":999,\"graded\":true,\"calendarOnly\":true,\"gbCategoryID\":\"JcYco-bIzlSH\"},{\"id\":\"Kc8OczZMAisX\",\"courseID\":\"HYCZtyCt7UO9\",\"headingID\":\"osxIOut810ZM\",\"title\":\"Topic Exam\",\"weight\":20,\"equalAssignWeight\":false,\"lowScoresToDrop\":0,\"extraCredit\":false,\"viewPoints\":true,\"viewPercent\":false,\"pointsDecimals\":1,\"percentDecimals\":0,\"viewLetterGrade\":false,\"displayOrder\":4,\"graded\":true,\"calendarOnly\":false,\"gbCategoryID\":\"oU_hKkZPuqw1\"},{\"id\":\"TE2-N5APS706\",\"courseID\":\"HYCZtyCt7UO9\",\"headingID\":\"cWxaSOm-PiTi\",\"title\":\"Devotionals & Forums\",\"weight\":1,\"equalAssignWeight\":false,\"lowScoresToDrop\":0,\"extraCredit\":false,\"viewPoints\":true,\"viewPercent\":false,\"pointsDecimals\":0,\"percentDecimals\":0,\"viewLetterGrade\":false,\"displayOrder\":0,\"graded\":false,\"calendarOnly\":true},{\"id\":\"vLpMMIffUqQP\",\"courseID\":\"HYCZtyCt7UO9\",\"headingID\":\"cWxaSOm-PiTi\",\"title\":\"Extra Credit Real Interview Reports\",\"weight\":5,\"equalAssignWeight\":true,\"lowScoresToDrop\":0,\"extraCredit\":true,\"viewPoints\":true,\"viewPercent\":false,\"pointsDecimals\":1,\"percentDecimals\":0,\"viewLetterGrade\":false,\"displayOrder\":6,\"graded\":true,\"calendarOnly\":false,\"gbCategoryID\":\"U4rHdhL-ZDq4\"},{\"id\":\"W4fe1k2zBdCh\",\"courseID\":\"HYCZtyCt7UO9\",\"headingID\":\"osxIOut810ZM\",\"title\":\"Communication and Networking\",\"weight\":20,\"equalAssignWeight\":false,\"lowScoresToDrop\":0,\"extraCredit\":false,\"viewPoints\":true,\"viewPercent\":false,\"pointsDecimals\":1,\"percentDecimals\":0,\"viewLetterGrade\":false,\"displayOrder\":2,\"graded\":true,\"calendarOnly\":false,\"gbCategoryID\":\"NTcjhPyOmjYZ\"}];\n let assignments = [{\"id\":\"-6SkjdnkhVKu\",\"type\":\"Exam\",\"typeID\":\"nnKQCg2NdDkl\",\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"4i0VIpKxWouP\",\"gradebookID\":null,\"name\":\"Study 1 - (please add 4.5 free hours)\",\"shortName\":null,\"description\":null,\"beginDate\":\"2026-01-07 11:59:00\",\"dueDate\":\"2026-01-10 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"none\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":1,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"AoSn88kw9EFb\"},{\"id\":\"4aSkvicEfczb\",\"type\":\"Exam\",\"typeID\":\"-TXfTDi4xI30\",\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"W4fe1k2zBdCh\",\"gradebookID\":null,\"name\":\"Connect with Class\",\"shortName\":null,\"description\":null,\"beginDate\":\"2026-01-07 11:59:00\",\"dueDate\":\"2026-01-13 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"none\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":3,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"yPcznQeodmes\"},{\"id\":\"kVGjnwKV8KOX\",\"type\":\"Exam\",\"typeID\":\"AXD_d-rqtJx-\",\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"W4fe1k2zBdCh\",\"gradebookID\":null,\"name\":\"Mock Interview 1\",\"shortName\":null,\"description\":null,\"beginDate\":\"2026-01-07 11:59:00\",\"dueDate\":\"2026-01-13 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"none\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":5,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"Bjx_7-xMHbyQ\"},{\"id\":\"j5UFO9nfd3ov\",\"type\":\"Exam\",\"typeID\":\"F5XwzsRcDJ7_\",\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"W4fe1k2zBdCh\",\"gradebookID\":null,\"name\":\"Mock Interview 2\",\"shortName\":null,\"description\":null,\"beginDate\":\"2026-01-07 23:59:00\",\"dueDate\":\"2026-01-17 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"none\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":1,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"u4Ic4tOcaLLV\"},{\"id\":\"TShM6gAVe1lP\",\"type\":\"Exam\",\"typeID\":\"HQPwTdXDRZU8\",\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"4i0VIpKxWouP\",\"gradebookID\":null,\"name\":\"Study 2\",\"shortName\":null,\"description\":null,\"beginDate\":\"2026-01-12 23:59:00\",\"dueDate\":\"2026-01-17 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"none\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":3,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"1nj0s7KLJAmi\"},{\"id\":\"a3TCsQti7m-4\",\"type\":\"Exam\",\"typeID\":\"l7S8YgK34Qj1\",\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"Kc8OczZMAisX\",\"gradebookID\":null,\"name\":\"Topic Exam (OA) - Data Structures\",\"shortName\":null,\"description\":null,\"beginDate\":\"2026-01-05 23:59:00\",\"dueDate\":\"2026-01-17 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"none\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":5,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"jX9aWnD88MPn\"},{\"id\":\"gx155zEeWdXY\",\"type\":\"assignment\",\"typeID\":null,\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"Kc8OczZMAisX\",\"gradebookID\":null,\"name\":\"Topic Exam (Live) - Data Structures (Report)\",\"shortName\":null,\"description\":null,\"beginDate\":null,\"dueDate\":\"2026-01-24 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"file\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":3,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"umV-J81D-k90\"},{\"id\":\"MX7JY1IQ5c60\",\"type\":\"Exam\",\"typeID\":\"kY9y3teK6LsF\",\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"W4fe1k2zBdCh\",\"gradebookID\":null,\"name\":\"Mock Interview 3\",\"shortName\":null,\"description\":null,\"beginDate\":\"2026-01-07 23:59:00\",\"dueDate\":\"2026-01-24 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"none\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":1,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"RBvtPKGzrpKf\"},{\"id\":\"CYfXF4Yuc-jx\",\"type\":\"Exam\",\"typeID\":\"VvVPsXPvB5jo\",\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"4i0VIpKxWouP\",\"gradebookID\":null,\"name\":\"Study 3\",\"shortName\":null,\"description\":null,\"beginDate\":\"2026-01-19 23:59:00\",\"dueDate\":\"2026-01-24 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"none\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":3,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"WnftR_E4uD56\"},{\"id\":\"kgbpeCel6OcX\",\"type\":\"Exam\",\"typeID\":\"-KxBtn6Xsi0s\",\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"4i0VIpKxWouP\",\"gradebookID\":null,\"name\":\"Study 4\",\"shortName\":null,\"description\":null,\"beginDate\":\"2026-01-26 23:59:00\",\"dueDate\":\"2026-01-31 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"none\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":3,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"_YDnJmXPteyE\"},{\"id\":\"ukzvBNfb8INw\",\"type\":\"Exam\",\"typeID\":\"BTrP1eCmzvvT\",\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"W4fe1k2zBdCh\",\"gradebookID\":null,\"name\":\"Mock Interview 4\",\"shortName\":null,\"description\":null,\"beginDate\":\"2026-01-07 23:59:00\",\"dueDate\":\"2026-01-31 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"none\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":1,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"aCD7sJ29MpHX\"},{\"id\":\"LT8v9hnBOiut\",\"type\":\"assignment\",\"typeID\":null,\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"Kc8OczZMAisX\",\"gradebookID\":null,\"name\":\"Topic Exam (OA) - Graphs (Report)\",\"shortName\":null,\"description\":null,\"beginDate\":null,\"dueDate\":\"2026-02-07 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"file\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":3,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"Lk5G_CDnxX9a\"},{\"id\":\"uolH4St8Gxxm\",\"type\":\"assignment\",\"typeID\":null,\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"W4fe1k2zBdCh\",\"gradebookID\":null,\"name\":\"Mock Interview 5 Report\",\"shortName\":null,\"description\":null,\"beginDate\":null,\"dueDate\":\"2026-02-07 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"file\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":1,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"xqhALAh18rIP\"},{\"id\":\"k4CLVsCQCCvM\",\"type\":\"Exam\",\"typeID\":\"R9eY42vWOwfj\",\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"4i0VIpKxWouP\",\"gradebookID\":null,\"name\":\"Study 5\",\"shortName\":null,\"description\":null,\"beginDate\":\"2026-02-02 23:59:00\",\"dueDate\":\"2026-02-07 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"none\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":3,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"Kg67bNeEqL3k\"},{\"id\":\"0b4EH7kdlfxd\",\"type\":\"assignment\",\"typeID\":null,\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"W4fe1k2zBdCh\",\"gradebookID\":null,\"name\":\"Mock Interview 6 Report\",\"shortName\":null,\"description\":null,\"beginDate\":null,\"dueDate\":\"2026-02-14 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"file\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":1,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"Igh954ae4NaW\"},{\"id\":\"y821sRtl9PKN\",\"type\":\"assignment\",\"typeID\":null,\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"Kc8OczZMAisX\",\"gradebookID\":null,\"name\":\"Topic Exam (Live) - Graphs (Report)\",\"shortName\":null,\"description\":null,\"beginDate\":null,\"dueDate\":\"2026-02-14 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"file\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":3,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"kDlENPYi7-CS\"},{\"id\":\"CKTwFSexIyMD\",\"type\":\"Exam\",\"typeID\":\"EGIlnL5JOPd1\",\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"4i0VIpKxWouP\",\"gradebookID\":null,\"name\":\"Study 6\",\"shortName\":null,\"description\":null,\"beginDate\":\"2026-02-09 23:59:00\",\"dueDate\":\"2026-02-14 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"none\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":3,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"Cjf8d7NNvQwO\"},{\"id\":\"YBy_n2aiRB-J\",\"type\":\"assignment\",\"typeID\":null,\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"W4fe1k2zBdCh\",\"gradebookID\":null,\"name\":\"Mock Interview 7 Report\",\"shortName\":null,\"description\":null,\"beginDate\":null,\"dueDate\":\"2026-02-21 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"file\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":1,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"rypvcTQ3GWL9\"},{\"id\":\"yO1RLVFu4oKa\",\"type\":\"Exam\",\"typeID\":\"2vXqdHDLJf39\",\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"4i0VIpKxWouP\",\"gradebookID\":null,\"name\":\"Study 7\",\"shortName\":null,\"description\":null,\"beginDate\":\"2026-02-16 23:59:00\",\"dueDate\":\"2026-02-21 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"none\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":3,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"eiVCYWP7kaRS\"},{\"id\":\"YmlTH1YX2Kwj\",\"type\":\"assignment\",\"typeID\":null,\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"W4fe1k2zBdCh\",\"gradebookID\":null,\"name\":\"Mock Interview 8 Report\",\"shortName\":null,\"description\":null,\"beginDate\":null,\"dueDate\":\"2026-02-28 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"file\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":1,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"0QBMpvBaK3sm\"},{\"id\":\"zu76diNV5uKh\",\"type\":\"Exam\",\"typeID\":\"C7K8-kQjv4mr\",\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"4i0VIpKxWouP\",\"gradebookID\":null,\"name\":\"Study 8\",\"shortName\":null,\"description\":null,\"beginDate\":\"2026-02-23 23:59:00\",\"dueDate\":\"2026-02-28 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"none\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":3,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"h5CgAz5SB8wz\"},{\"id\":\"1pzij2qOgen1\",\"type\":\"assignment\",\"typeID\":null,\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"W4fe1k2zBdCh\",\"gradebookID\":null,\"name\":\"Mock Interview 9 Report\",\"shortName\":null,\"description\":null,\"beginDate\":null,\"dueDate\":\"2026-03-07 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"file\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":1,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"u9B6gFoN9YOc\"},{\"id\":\"SIM1ivCoS-Iv\",\"type\":\"assignment\",\"typeID\":null,\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"Kc8OczZMAisX\",\"gradebookID\":null,\"name\":\"Topic Exam (OA) - Dynamic Programming (Report)\",\"shortName\":null,\"description\":null,\"beginDate\":null,\"dueDate\":\"2026-03-07 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"file\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":3,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"goFaVwzmHKLY\"},{\"id\":\"iYlkRwuSme-F\",\"type\":\"Exam\",\"typeID\":\"-tClh3FuZr8N\",\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"4i0VIpKxWouP\",\"gradebookID\":null,\"name\":\"Study 9\",\"shortName\":null,\"description\":null,\"beginDate\":\"2026-03-02 23:59:00\",\"dueDate\":\"2026-03-07 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"none\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":3,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"Da5TwMlvvb92\"},{\"id\":\"UqleiShFNNZK\",\"type\":\"assignment\",\"typeID\":null,\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"W4fe1k2zBdCh\",\"gradebookID\":null,\"name\":\"Mock Interview 10 Report\",\"shortName\":null,\"description\":null,\"beginDate\":null,\"dueDate\":\"2026-03-14 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"file\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":1,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"LQSABnh_6dFi\"},{\"id\":\"ZWw5oIAApLVy\",\"type\":\"assignment\",\"typeID\":null,\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"Kc8OczZMAisX\",\"gradebookID\":null,\"name\":\"Topic Exam (Live) - Dynamic Programming (Report)\",\"shortName\":null,\"description\":null,\"beginDate\":null,\"dueDate\":\"2026-03-14 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"file\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":3,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"szuhQmDZVT1P\"},{\"id\":\"X0JHUmqtgmdp\",\"type\":\"Exam\",\"typeID\":\"G7Djs-xUyhj3\",\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"4i0VIpKxWouP\",\"gradebookID\":null,\"name\":\"Study 10\",\"shortName\":null,\"description\":null,\"beginDate\":\"2026-03-09 23:59:00\",\"dueDate\":\"2026-03-14 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"none\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":3,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"ijgFysRgYcMF\"},{\"id\":\"NzcpZa8PsnLG\",\"type\":\"assignment\",\"typeID\":null,\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"W4fe1k2zBdCh\",\"gradebookID\":null,\"name\":\"Mock Interview 11 Report\",\"shortName\":null,\"description\":null,\"beginDate\":null,\"dueDate\":\"2026-03-21 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"file\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":1,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"LQQ9_mvt36-9\"},{\"id\":\"xTBFahCc-MDz\",\"type\":\"Exam\",\"typeID\":\"YtOImSnyRuBR\",\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"4i0VIpKxWouP\",\"gradebookID\":null,\"name\":\"Study 11\",\"shortName\":null,\"description\":null,\"beginDate\":\"2026-03-16 23:59:00\",\"dueDate\":\"2026-03-21 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"none\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":3,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"kFWXvT3JJrhL\"},{\"id\":\"761XnWOE1Unn\",\"type\":\"assignment\",\"typeID\":null,\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"Kc8OczZMAisX\",\"gradebookID\":null,\"name\":\"Topic Exam (OA) - Sorting, Two Pointer, Etc (Report)\",\"shortName\":null,\"description\":null,\"beginDate\":null,\"dueDate\":\"2026-03-28 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"file\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":3,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"EMQ4nvyIUb5K\"},{\"id\":\"dSSRB4qpChqc\",\"type\":\"assignment\",\"typeID\":null,\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"W4fe1k2zBdCh\",\"gradebookID\":null,\"name\":\"Mock Interview 12 Report\",\"shortName\":null,\"description\":null,\"beginDate\":null,\"dueDate\":\"2026-03-28 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"file\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":1,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"gDTonJh5J4ew\"},{\"id\":\"0R3eTdGpxj3u\",\"type\":\"Exam\",\"typeID\":\"CmBc127GT50w\",\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"4i0VIpKxWouP\",\"gradebookID\":null,\"name\":\"Study 12\",\"shortName\":null,\"description\":null,\"beginDate\":\"2026-03-23 23:59:00\",\"dueDate\":\"2026-03-28 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"none\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":5,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"O5glwNAlgTpi\"},{\"id\":\"Hb2Em-FBB-dD\",\"type\":\"Exam\",\"typeID\":\"YigA93Fgt9PH\",\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"-nN7SuQZrcLe\",\"gradebookID\":null,\"name\":\"Extra Credit: Interview Ready\",\"shortName\":null,\"description\":null,\"beginDate\":\"2026-01-07 23:59:00\",\"dueDate\":\"2026-04-03 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":40,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"none\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":3,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"D0ywVablptv9\"},{\"id\":\"OvEDvacbEO5s\",\"type\":\"assignment\",\"typeID\":null,\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"Kc8OczZMAisX\",\"gradebookID\":null,\"name\":\"Topic Exam (Live) - Sorting, Two Pointer, Etc (Report)\",\"shortName\":null,\"description\":null,\"beginDate\":null,\"dueDate\":\"2026-04-04 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"file\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":3,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"ecP8vR-8NcQD\"},{\"id\":\"Xj4BMP4Apoll\",\"type\":\"assignment\",\"typeID\":null,\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"W4fe1k2zBdCh\",\"gradebookID\":null,\"name\":\"Mock Interview 13 Report\",\"shortName\":null,\"description\":null,\"beginDate\":null,\"dueDate\":\"2026-04-04 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"file\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":1,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"0Yh9HpuU0NgF\"},{\"id\":\"pwzH49W6jl5t\",\"type\":\"Exam\",\"typeID\":\"R6ze1mv5Ifje\",\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"4i0VIpKxWouP\",\"gradebookID\":null,\"name\":\"Study 13\",\"shortName\":null,\"description\":null,\"beginDate\":\"2026-03-30 23:59:00\",\"dueDate\":\"2026-04-04 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"none\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":3,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"ox8tWuA4hUaj\"},{\"id\":\"u9NMxN4UlbJG\",\"type\":\"assignment\",\"typeID\":null,\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"W4fe1k2zBdCh\",\"gradebookID\":null,\"name\":\"Real Professional Mock Interview Report\",\"shortName\":null,\"description\":null,\"beginDate\":null,\"dueDate\":\"2026-04-11 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":100,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"file\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":1,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"gOMx7MU-i4Jm\"},{\"id\":\"HsSZB1kYtraj\",\"type\":\"Exam\",\"typeID\":\"-SAaNl4qDiYn\",\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"4i0VIpKxWouP\",\"gradebookID\":null,\"name\":\"Study 14\",\"shortName\":null,\"description\":null,\"beginDate\":\"2026-04-06 23:59:00\",\"dueDate\":\"2026-04-11 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":25,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"none\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":3,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"dC_RpinaaA9y\"},{\"id\":\"1KWnxZ-_kS1b\",\"type\":\"assignment\",\"typeID\":null,\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"vLpMMIffUqQP\",\"gradebookID\":null,\"name\":\"Real Interview Report 3\",\"shortName\":null,\"description\":null,\"beginDate\":null,\"dueDate\":\"2026-04-13 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":1,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"file\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":5,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"vUaFcIuF8wcL\"},{\"id\":\"aWHUdFP8UCm-\",\"type\":\"assignment\",\"typeID\":null,\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"vLpMMIffUqQP\",\"gradebookID\":null,\"name\":\"Real Interview Report 1\",\"shortName\":null,\"description\":null,\"beginDate\":null,\"dueDate\":\"2026-04-13 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":1,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"file\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":1,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"oFnP13TlPWhG\"},{\"id\":\"eaBS3t7JQvWk\",\"type\":\"assignment\",\"typeID\":null,\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"vLpMMIffUqQP\",\"gradebookID\":null,\"name\":\"Real Interview Report 2\",\"shortName\":null,\"description\":null,\"beginDate\":null,\"dueDate\":\"2026-04-13 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":1,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"file\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":3,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"eH5KMwMj6Lmc\"},{\"id\":\"iefWg_1EbAYB\",\"type\":\"assignment\",\"typeID\":null,\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"vLpMMIffUqQP\",\"gradebookID\":null,\"name\":\"Real Interview Report 4\",\"shortName\":null,\"description\":null,\"beginDate\":null,\"dueDate\":\"2026-04-13 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":1,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"file\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":7,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"GWADd9cFI_9j\"},{\"id\":\"iNjlq0c5-nPj\",\"type\":\"assignment\",\"typeID\":null,\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"vLpMMIffUqQP\",\"gradebookID\":null,\"name\":\"Real Interview Report 5\",\"shortName\":null,\"description\":null,\"beginDate\":null,\"dueDate\":\"2026-04-13 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":1,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"file\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":9,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"_uj8YGKq2p4Y\"},{\"id\":\"cbDq36gyI5gZ\",\"type\":\"assignment\",\"typeID\":null,\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"-mvjMpwLyNoW\",\"gradebookID\":null,\"name\":\"Real Offer Report 3\",\"shortName\":null,\"description\":null,\"beginDate\":null,\"dueDate\":\"2026-04-14 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":4,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"file\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":7,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"0fvlvh7ZvXWg\"},{\"id\":\"hPZr8XkczNi9\",\"type\":\"assignment\",\"typeID\":null,\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"-mvjMpwLyNoW\",\"gradebookID\":null,\"name\":\"Real Offer Report 2\",\"shortName\":null,\"description\":null,\"beginDate\":null,\"dueDate\":\"2026-04-14 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":4,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"file\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":5,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"4p7HrYJf_5UL\"},{\"id\":\"Io6lBibs895I\",\"type\":\"assignment\",\"typeID\":null,\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"-mvjMpwLyNoW\",\"gradebookID\":null,\"name\":\"Real Offer Report 1\",\"shortName\":null,\"description\":null,\"beginDate\":null,\"dueDate\":\"2026-04-14 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":4,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"file\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":3,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"U58wh5VbDktN\"},{\"id\":\"4K0NMDlgueWa\",\"type\":\"assignment\",\"typeID\":null,\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"Kc8OczZMAisX\",\"gradebookID\":null,\"name\":\"Required Interview with Instructor Report\",\"shortName\":null,\"description\":null,\"beginDate\":null,\"dueDate\":\"2026-04-15 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":50,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"file\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":3,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"dp7XZtcZiHzg\"},{\"id\":\"VgfmhjS_8SaU\",\"type\":\"Exam\",\"typeID\":\"P6ys0sNQT_nX\",\"courseID\":\"HYCZtyCt7UO9\",\"categoryID\":\"-nN7SuQZrcLe\",\"gradebookID\":null,\"name\":\"Final Exam (Required to Pass Course)\",\"shortName\":null,\"description\":null,\"beginDate\":\"2026-04-09 01:59:00\",\"dueDate\":\"2026-04-18 23:59:00\",\"points\":null,\"zeroScoresDate\":null,\"originalPoints\":null,\"weight\":100,\"extraCredit\":null,\"graded\":true,\"gradingScale\":null,\"rubric\":null,\"attachment\":null,\"allowLateSubmission\":null,\"lateSubmissionLimit\":null,\"latePenalty\":null,\"scoreEntry\":null,\"onlineSubmission\":\"none\",\"multipleFileSubmission\":null,\"fullCreditOnSubmission\":null,\"plagiarismCheck\":null,\"plagiarismExcludeBiblio\":null,\"plagiarismExcludeQuoted\":null,\"plagiarismStudViewOrig\":null,\"plagiarismERaterEnabled\":null,\"proctored\":null,\"allowScoreDrop\":null,\"includeScoreInFinalGrade\":true,\"passingScore\":null,\"flagScoresBelowPassing\":null,\"passScoreRequired\":null,\"minScore\":0,\"visibleDate\":null,\"scoreVisibleDate\":null,\"displayOrderCalendar\":1,\"displayOrderCalendarBegin\":9999,\"displayOrder\":null,\"scoreMultiplier\":null,\"url\":null,\"allowScoreOverride\":null,\"pathActivityID\":null,\"pathStatus\":null,\"isPathPublished\":null,\"deleted\":null,\"groupScore\":false,\"exceptions\":null,\"gbAssignmentID\":\"RyIJRLNzJUC3\"}];\n let pathUnits = [];\n let completedItems = [];\n let classDays = [{\"id\":\"30hqPTjhVjl8\",\"courseID\":\"HYCZtyCt7UO9\",\"visible\":true,\"date\":1771052400},{\"id\":\"3hc1Zf_yphWw\",\"courseID\":\"HYCZtyCt7UO9\",\"visible\":true,\"date\":1770447600},{\"id\":\"6WeKEZa-1UnH\",\"courseID\":\"HYCZtyCt7UO9\",\"visible\":true,\"date\":1774072800},{\"id\":\"6wTdKJkMbqRG\",\"courseID\":\"HYCZtyCt7UO9\",\"visible\":true,\"date\":1768633200},{\"id\":\"dV0toXcwqpRB\",\"courseID\":\"HYCZtyCt7UO9\",\"visible\":true,\"date\":1776232800},{\"id\":\"dzbPLopALDpY\",\"courseID\":\"HYCZtyCt7UO9\",\"visible\":true,\"date\":1773468000},{\"id\":\"F86x6l7xb9NF\",\"courseID\":\"HYCZtyCt7UO9\",\"visible\":true,\"date\":1776492000},{\"id\":\"G-ZVBlOUJUW2\",\"courseID\":\"HYCZtyCt7UO9\",\"visible\":true,\"date\":1776060000},{\"id\":\"G0p02GCrnxJM\",\"courseID\":\"HYCZtyCt7UO9\",\"visible\":true,\"date\":1776146400},{\"id\":\"Ghcwtt73U3JH\",\"courseID\":\"HYCZtyCt7UO9\",\"visible\":true,\"date\":1774677600},{\"id\":\"gEeAH7e2jyOI\",\"courseID\":\"HYCZtyCt7UO9\",\"visible\":true,\"date\":1775282400},{\"id\":\"HMgLhcGYUZ1I\",\"courseID\":\"HYCZtyCt7UO9\",\"visible\":true,\"date\":1775196000},{\"id\":\"IM6p6nTYNi84\",\"courseID\":\"HYCZtyCt7UO9\",\"visible\":true,\"date\":1775628000},{\"id\":\"jQiHVfKqTyCs\",\"courseID\":\"HYCZtyCt7UO9\",\"visible\":true,\"date\":1771657200},{\"id\":\"NmchRXgVHc4k\",\"courseID\":\"HYCZtyCt7UO9\",\"visible\":true,\"date\":1769842800},{\"id\":\"PtMGh8YeB9rZ\",\"courseID\":\"HYCZtyCt7UO9\",\"visible\":true,\"date\":1775887200},{\"id\":\"ptZTa2KWnJ3_\",\"courseID\":\"HYCZtyCt7UO9\",\"visible\":true,\"date\":1772262000},{\"id\":\"rUy7nrBD3hHi\",\"courseID\":\"HYCZtyCt7UO9\",\"visible\":true,\"date\":1772866800},{\"id\":\"WoltUCSBQ2WI\",\"courseID\":\"HYCZtyCt7UO9\",\"visible\":true,\"date\":1768028400},{\"id\":\"w15Q54bTtluZ\",\"courseID\":\"HYCZtyCt7UO9\",\"visible\":true,\"date\":1769238000}];\n let teachingDays = [\"2026-01-08\",\"2026-01-13\",\"2026-01-15\",\"2026-01-20\",\"2026-01-22\",\"2026-01-27\",\"2026-01-29\",\"2026-02-03\",\"2026-02-05\",\"2026-02-10\",\"2026-02-12\",\"2026-02-19\",\"2026-02-24\",\"2026-02-26\",\"2026-03-03\",\"2026-03-05\",\"2026-03-10\",\"2026-03-12\",\"2026-03-17\",\"2026-03-19\",\"2026-03-24\",\"2026-03-26\",\"2026-03-31\",\"2026-04-02\",\"2026-04-07\",\"2026-04-09\",\"2026-04-14\"].filter(Boolean); let byuDays = [{\"id\":\"calendar.00000183-8b87-d961-afa7-fb9f51c40000field_event_date.0@calendar.byu.edu\",\"title\":\"Start of Classes\",\"type\":\"Academic\",\"begin\":1767769200,\"end\":1767855600,\"serverDate\":\"2026-01-07\",\"classDayBoundary\":\"first\"},{\"id\":\"calendar.0000019b-1437-d2a8-ad9f-b5f7859c0000field_event_date.0@calendar.byu.edu\",\"title\":\"Devotional: President and Sister Reese\",\"type\":\"Devotional\",\"begin\":1768327500,\"end\":1768330800,\"serverDate\":\"2026-01-13\",\"classDayBoundary\":null},{\"id\":\"calendar.00000183-7b87-d0b2-a7c7-7fc75e700000field_event_date.0@calendar.byu.edu\",\"title\":\"Martin Luther King Jr Day\",\"type\":\"Academic\",\"begin\":1768806000,\"end\":1768892400,\"serverDate\":\"2026-01-19\",\"classDayBoundary\":null},{\"id\":\"calendar.0000019b-143e-d2a8-ad9f-b5ff3cb40000field_event_date.0@calendar.byu.edu\",\"title\":\"Devotional: Elder Matthew S. Holland\",\"type\":\"Devotional\",\"begin\":1768932300,\"end\":1768935600,\"serverDate\":\"2026-01-20\",\"classDayBoundary\":null},{\"id\":\"calendar.0000019b-3285-de44-a39f-b3b588a00001field_event_date.0@calendar.byu.edu\",\"title\":\"Forum: Dr. Francis Collins\",\"type\":\"Devotional\",\"begin\":1769537100,\"end\":1769540400,\"serverDate\":\"2026-01-27\",\"classDayBoundary\":null},{\"id\":\"calendar.0000019b-1447-d613-a59b-16df57870000field_event_date.0@calendar.byu.edu\",\"title\":\"Devotional: Elder Steven D. Shumway\",\"type\":\"Devotional\",\"begin\":1770141900,\"end\":1770145200,\"serverDate\":\"2026-02-03\",\"classDayBoundary\":null},{\"id\":\"calendar.0000019b-37e4-d613-a59b-37fe8bb70000field_event_date.0@calendar.byu.edu\",\"title\":\"Devotional: President Dallin H. Oaks\",\"type\":\"Devotional\",\"begin\":1770746700,\"end\":1770750000,\"serverDate\":\"2026-02-10\",\"classDayBoundary\":null},{\"id\":\"calendar.00000183-7b87-d0b2-a7c7-7fc75ebb0000field_event_date.0@calendar.byu.edu\",\"title\":\"Presidents Day\",\"type\":\"Academic\",\"begin\":1771225200,\"end\":1771311600,\"serverDate\":\"2026-02-16\",\"classDayBoundary\":null},{\"id\":\"calendar.00000183-8b72-da69-a9a3-bf7a8cff0000field_event_date.0@calendar.byu.edu\",\"title\":\"Monday Instruction\",\"type\":\"MondayInstruction\",\"begin\":1771311600,\"end\":1771398000,\"serverDate\":\"2026-02-17\",\"classDayBoundary\":null},{\"id\":\"calendar.0000019b-3293-de44-a39f-b3b7fe870000field_event_date.0@calendar.byu.edu\",\"title\":\"Forum: Ross G. Douthat\",\"type\":\"Devotional\",\"begin\":1771956300,\"end\":1771959600,\"serverDate\":\"2026-02-24\",\"classDayBoundary\":null},{\"id\":\"calendar.0000019b-144e-de44-a39f-b77f0e700000field_event_date.0@calendar.byu.edu\",\"title\":\"Devotional: Elder Quentin L. Cook\",\"type\":\"Devotional\",\"begin\":1772561100,\"end\":1772564400,\"serverDate\":\"2026-03-03\",\"classDayBoundary\":null},{\"id\":\"calendar.0000019b-3275-d613-a59b-36ffaec90000field_event_date.0@calendar.byu.edu\",\"title\":\"Devotional: Shayla Bott\",\"type\":\"Devotional\",\"begin\":1773162300,\"end\":1773165600,\"serverDate\":\"2026-03-10\",\"classDayBoundary\":null},{\"id\":\"calendar.0000019b-1452-d8cf-afbb-9d773a4e0000field_event_date.0@calendar.byu.edu\",\"title\":\"Devotional: Brother Sean R. Dixon\",\"type\":\"Devotional\",\"begin\":1773767100,\"end\":1773770400,\"serverDate\":\"2026-03-17\",\"classDayBoundary\":null},{\"id\":\"calendar.00000183-8b7b-da69-a9a3-bf7b4d260000field_event_date.0@calendar.byu.edu\",\"title\":\"No Classes\",\"type\":\"Academic\",\"begin\":1773986400,\"end\":1774072800,\"serverDate\":\"2026-03-20\",\"classDayBoundary\":null},{\"id\":\"calendar.0000019b-3296-d2ee-a79f-be9e05420000field_event_date.0@calendar.byu.edu\",\"title\":\"Forum: Jean Twenge\",\"type\":\"Devotional\",\"begin\":1774371900,\"end\":1774375200,\"serverDate\":\"2026-03-24\",\"classDayBoundary\":null},{\"id\":\"calendar.0000019b-327a-de44-a39f-b37f1f120000field_event_date.0@calendar.byu.edu\",\"title\":\"Devotional: Trevor Wilson\",\"type\":\"Devotional\",\"begin\":1774976700,\"end\":1774980000,\"serverDate\":\"2026-03-31\",\"classDayBoundary\":null},{\"id\":\"calendar.0000019b-329b-d613-a59b-36dfc0c30000field_event_date.0@calendar.byu.edu\",\"title\":\"Devotional: TBD\",\"type\":\"Devotional\",\"begin\":1775581500,\"end\":1775584800,\"serverDate\":\"2026-04-07\",\"classDayBoundary\":null},{\"id\":\"calendar.0000019b-32a0-de44-a39f-b3b53fa40000field_event_date.0@calendar.byu.edu\",\"title\":\"Devotional: Unforum\",\"type\":\"Devotional\",\"begin\":1776186300,\"end\":1776189600,\"serverDate\":\"2026-04-14\",\"classDayBoundary\":null},{\"id\":\"calendar.00000183-8b7a-d961-afa7-fbfba8580000field_event_date.0@calendar.byu.edu\",\"title\":\"Last Day of Class\",\"type\":\"Academic\",\"begin\":1776232800,\"end\":1776319200,\"serverDate\":\"2026-04-15\",\"classDayBoundary\":\"last\"},{\"id\":\"calendar.00000183-8b7a-da69-a9a3-bf7a11f10000field_event_date.0@calendar.byu.edu\",\"title\":\"Exam Preparation Day\",\"type\":\"ExamPreparation\",\"begin\":1776319200,\"end\":1776405600,\"serverDate\":\"2026-04-16\",\"classDayBoundary\":null},{\"id\":\"calendar.00000183-a5b1-dd28-a9b3-b7f928960001field_event_date.0@calendar.byu.edu\",\"title\":\"Final Exam Day\",\"type\":\"Academic\",\"begin\":1776405600,\"end\":1776492000,\"serverDate\":\"2026-04-17\",\"classDayBoundary\":null}];\n let studentID = \"661251982\";\n let courseType = \"university\";\n let iCalFeedURL = \"https://learningsuite.byu.edu/iCalFeed/ical.php?courseID=HYCZtyCt7UO9\";\n let coursePeriodBegin = 1767769200;\n let linkCombinedSchedule = true;\n let defaultDays = [2,4];\n let pathEnabled = false;\n ScheduleDriver.init(eventArray, columns, categories, assignments, pathUnits, completedItems,\n classDays, teachingDays, byuDays, studentID, courseType, iCalFeedURL, coursePeriodBegin, linkCombinedSchedule, false, defaultDays, 1767769200, 1776923999, pathEnabled);\n });\n\n require([], function() {\n var iTag = document.getElementById(\"dark-toggle-icon\");\n var darkModePref = null;\n if (darkModePref == 'dark') {\n document.getElementById(\"dark-toggle\").classList.remove(\"hidden\");\n }\n iTag.addEventListener('click', event => {\n if (iTag.classList.contains(\"fa-toggle-off\")) {\n iTag.classList.remove(\"fa-toggle-off\");\n iTag.classList.add(\"fa-toggle-on\", \"text-action\");\n require(['core/dark'], function(D) {D.setColorScheme(\"dark\");});\n }\n else {\n iTag.classList.remove(\"fa-toggle-on\", \"text-action\");\n iTag.classList.add(\"fa-toggle-off\");\n require(['core/dark'], function(D) {D.setColorScheme(darkModePref == 'dark'? '' : darkModePref);});\n }\n });\n });"
+    },
+    "content": [],
+    "termStart": "01/07/2026",
+    "termEnd": "04/22/2026",
+    "categories": [
+      {
+        "title": "Extra Credit Offer Report",
+        "weight": 12
+      },
+      {
+        "title": "Final",
+        "weight": 20
+      },
+      {
+        "title": "Study",
+        "weight": 40
+      },
+      {
+        "title": "Topic Exam",
+        "weight": 20
+      },
+      {
+        "title": "Extra Credit Real Interview Reports",
+        "weight": 5
+      },
+      {
+        "title": "Communication and Networking",
+        "weight": 20
+      }
+    ],
+    "assignments": [
+      {
+        "id": "0b4EH7kdlfxd",
+        "name": "Mock Interview 6 Report",
+        "dueDate": "2026-02-14 23:59:00",
+        "points": 1,
+        "category": "Communication and Networking",
+        "description": "Who did you do your mock interview with?\n\nHow did it go?",
+        "type": "assignment"
+      },
+      {
+        "id": "1KWnxZ-_kS1b",
+        "name": "Real Interview Report 3",
+        "dueDate": "2026-04-13 23:59:00",
+        "points": 25,
+        "category": "Extra Credit Real Interview Reports",
+        "description": "Post in for the class to see in the &quot;Real Interview&quot; channel:\n\n1. Where did you interview (OA or Live Interview - not recruiter chats)?\n2. What types of questions were you asked (Graphs, Matrix, Datastructure, DP, etc)? What else can you share about the interview?\n3. How was your experience? Would you recommend them based on your experience?\n\nPost in interview report channel!",
+        "type": "assignment"
+      },
+      {
+        "id": "1pzij2qOgen1",
+        "name": "Mock Interview 9 Report",
+        "dueDate": "2026-03-07 23:59:00",
+        "points": 1,
+        "category": "Communication and Networking",
+        "description": "Who did you do your mock interview with?\n\nHow did it go?",
+        "type": "assignment"
+      },
+      {
+        "id": "4K0NMDlgueWa",
+        "name": "Required Interview with Instructor Report",
+        "dueDate": "2026-04-15 23:59:00",
+        "points": 1,
+        "category": "Topic Exam",
+        "description": "When did you interview (date and time)?\n\nLink to passing submission?\n\nHow did it go?\n\nDid you pass in the required time?",
+        "type": "assignment"
+      },
+      {
+        "id": "761XnWOE1Unn",
+        "name": "Topic Exam (OA) - Sorting, Two Pointer, Etc (Report)",
+        "dueDate": "2026-03-28 23:59:00",
+        "points": 1,
+        "category": "Topic Exam",
+        "description": "Which attempt did you pass on?",
+        "type": "assignment"
+      },
+      {
+        "id": "aWHUdFP8UCm-",
+        "name": "Real Interview Report 1",
+        "dueDate": "2026-04-13 23:59:00",
+        "points": 25,
+        "category": "Extra Credit Real Interview Reports",
+        "description": "Post in for the class to see in the &quot;Real Interview&quot; channel:\n\n1. Where did you interview (OA or Live Interview - not recruiter chats)?\n2. What types of questions were you asked (Graphs, Matrix, Datastructure, DP, etc)? What else can you share about the interview?\n3. How was your experience? Would you recommend them based on your experience?\n\nPost in interview report channel!",
+        "type": "assignment"
+      },
+      {
+        "id": "cbDq36gyI5gZ",
+        "name": "Real Offer Report 3",
+        "dueDate": "2026-04-14 23:59:00",
+        "points": 25,
+        "category": "Extra Credit Offer Report",
+        "description": "Post your experience in the &quot;Real Offer&quot; channel and include all the steps you took to get an offer! \n\nPlease consider including:\n\n1. What did you do to prepare?\n\n2. Who did you network with to get the interview or job?\n\n3. What tips do you have for other people?\n\n4. Did this offer meet your expectations on a scale from 10 YES - PERFECTLY and 1 NO - NOT AT ALL\n\nPlease share anything else you think would be helpful for other students!\n\nPost in &quot;Offer&quot; channel so everyone can learn from you!",
+        "type": "assignment"
+      },
+      {
+        "id": "dSSRB4qpChqc",
+        "name": "Mock Interview 12 Report",
+        "dueDate": "2026-03-28 23:59:00",
+        "points": 1,
+        "category": "Communication and Networking",
+        "description": "Who did you do your mock interview with?\n\nHow did it go?",
+        "type": "assignment"
+      },
+      {
+        "id": "eaBS3t7JQvWk",
+        "name": "Real Interview Report 2",
+        "dueDate": "2026-04-13 23:59:00",
+        "points": 25,
+        "category": "Extra Credit Real Interview Reports",
+        "description": "Post in for the class to see in the &quot;Real Interview&quot; channel:\n\n1. Where did you interview (OA or Live Interview - not recruiter chats)?\n2. What types of questions were you asked (Graphs, Matrix, Datastructure, DP, etc)? What else can you share about the interview?\n3. How was your experience? Would you recommend them based on your experience?\n\nPost in interview report channel!",
+        "type": "assignment"
+      },
+      {
+        "id": "gx155zEeWdXY",
+        "name": "Topic Exam (Live) - Data Structures (Report)",
+        "dueDate": "2026-01-24 23:59:00",
+        "points": 1,
+        "category": "Topic Exam",
+        "description": "Who did you do the exam with?\n\nWhen did you do the exam?\n\nPaste link to passing submission:\n\n(Example: https://leetcode.com/problems/equal-row-and-column-pairs/submissions/970584228/)",
+        "type": "assignment"
+      },
+      {
+        "id": "hPZr8XkczNi9",
+        "name": "Real Offer Report 2",
+        "dueDate": "2026-04-14 23:59:00",
+        "points": 25,
+        "category": "Extra Credit Offer Report",
+        "description": "Post your experience in the &quot;Real Offer&quot; channel and include all the steps you took to get an offer! \n\nPlease consider including:\n\n1. What did you do to prepare?\n\n2. Who did you network with to get the interview or job?\n\n3. What tips do you have for other people?\n\n4. Did this offer meet your expectations on a scale from 10 YES - PERFECTLY and 1 NO - NOT AT ALL\n\nPlease share anything else you think would be helpful for other students!\n\nPost in &quot;Offer&quot; channel so everyone can learn from you!",
+        "type": "assignment"
+      },
+      {
+        "id": "Io6lBibs895I",
+        "name": "Real Offer Report 1",
+        "dueDate": "2026-04-14 23:59:00",
+        "points": 25,
+        "category": "Extra Credit Offer Report",
+        "description": "Post your experience in the &quot;Real Offer&quot; channel and include all the steps you took to get an offer! \n\nPlease consider including:\n\n1. What did you do to prepare?\n\n2. Who did you network with to get the interview or job?\n\n3. What tips do you have for other people?\n\n4. Did this offer meet your expectations on a scale from 10 YES - PERFECTLY and 1 NO - NOT AT ALL\n\nPlease share anything else you think would be helpful for other students!\n\nPost in &quot;Offer&quot; channel so everyone can learn from you!",
+        "type": "assignment"
+      },
+      {
+        "id": "iefWg_1EbAYB",
+        "name": "Real Interview Report 4",
+        "dueDate": "2026-04-13 23:59:00",
+        "points": 25,
+        "category": "Extra Credit Real Interview Reports",
+        "description": "Post in for the class to see in the &quot;Real Interview&quot; channel:\n\n1. Where did you interview (OA or Live Interview - not recruiter chats)?\n2. What types of questions were you asked (Graphs, Matrix, Datastructure, DP, etc)? What else can you share about the interview?\n3. How was your experience? Would you recommend them based on your experience?\n\nPost in interview report channel!",
+        "type": "assignment"
+      },
+      {
+        "id": "iNjlq0c5-nPj",
+        "name": "Real Interview Report 5",
+        "dueDate": "2026-04-13 23:59:00",
+        "points": 25,
+        "category": "Extra Credit Real Interview Reports",
+        "description": "Post in for the class to see in the &quot;Real Interview&quot; channel:\n\n1. Where did you interview (OA or Live Interview - not recruiter chats)?\n2. What types of questions were you asked (Graphs, Matrix, Datastructure, DP, etc)? What else can you share about the interview?\n3. How was your experience? Would you recommend them based on your experience?\n\nPost in interview report channel!",
+        "type": "assignment"
+      },
+      {
+        "id": "LT8v9hnBOiut",
+        "name": "Topic Exam (OA) - Graphs (Report)",
+        "dueDate": "2026-02-07 23:59:00",
+        "points": 1,
+        "category": "Topic Exam",
+        "description": "Which attempt did you pass on?",
+        "type": "assignment"
+      },
+      {
+        "id": "NzcpZa8PsnLG",
+        "name": "Mock Interview 11 Report",
+        "dueDate": "2026-03-21 23:59:00",
+        "points": 1,
+        "category": "Communication and Networking",
+        "description": "Who did you do your mock interview with?\n\nHow did it go?",
+        "type": "assignment"
+      },
+      {
+        "id": "OvEDvacbEO5s",
+        "name": "Topic Exam (Live) - Sorting, Two Pointer, Etc (Report)",
+        "dueDate": "2026-04-04 23:59:00",
+        "points": 1,
+        "category": "Topic Exam",
+        "description": "Who did you do the exam with?\n\nWhen did you do the exam?\n\nPaste link to passing submission:\n\n(Example: https://leetcode.com/problems/equal-row-and-column-pairs/submissions/970584228/)",
+        "type": "assignment"
+      },
+      {
+        "id": "SIM1ivCoS-Iv",
+        "name": "Topic Exam (OA) - Dynamic Programming (Report)",
+        "dueDate": "2026-03-07 23:59:00",
+        "points": 1,
+        "category": "Topic Exam",
+        "description": "Which attempt did you pass on?",
+        "type": "assignment"
+      },
+      {
+        "id": "UqleiShFNNZK",
+        "name": "Mock Interview 10 Report",
+        "dueDate": "2026-03-14 23:59:00",
+        "points": 1,
+        "category": "Communication and Networking",
+        "description": "Who did you do your mock interview with?\n\nHow did it go?",
+        "type": "assignment"
+      },
+      {
+        "id": "u9NMxN4UlbJG",
+        "name": "Real Professional Mock Interview Report",
+        "dueDate": "2026-04-11 23:59:00",
+        "points": 1,
+        "category": "Communication and Networking",
+        "description": "Mock interview with someone paid to do what you would like to be paid to do someday. Ideally this involves a question they would ask a candidate applying to their team.\n\nShow them that you are interested in doing this! Show them that you actually would like to solve or learn to solve the problem!\n\nWho did you interview with?\n\nHow did it go?\n\nHow did you contact this professional?",
+        "type": "assignment"
+      },
+      {
+        "id": "uolH4St8Gxxm",
+        "name": "Mock Interview 5 Report",
+        "dueDate": "2026-02-07 23:59:00",
+        "points": 1,
+        "category": "Communication and Networking",
+        "description": "Who did you do your mock interview with?\n\nHow did it go?",
+        "type": "assignment"
+      },
+      {
+        "id": "Xj4BMP4Apoll",
+        "name": "Mock Interview 13 Report",
+        "dueDate": "2026-04-04 23:59:00",
+        "points": 1,
+        "category": "Communication and Networking",
+        "description": "Who did you do your mock interview with?\n\nHow did it go?",
+        "type": "assignment"
+      },
+      {
+        "id": "YBy_n2aiRB-J",
+        "name": "Mock Interview 7 Report",
+        "dueDate": "2026-02-21 23:59:00",
+        "points": 1,
+        "category": "Communication and Networking",
+        "description": "Who did you do your mock interview with?\n\nHow did it go?",
+        "type": "assignment"
+      },
+      {
+        "id": "YmlTH1YX2Kwj",
+        "name": "Mock Interview 8 Report",
+        "dueDate": "2026-02-28 23:59:00",
+        "points": 1,
+        "category": "Communication and Networking",
+        "description": "Who did you do your mock interview with?\n\nHow did it go?",
+        "type": "assignment"
+      },
+      {
+        "id": "y821sRtl9PKN",
+        "name": "Topic Exam (Live) - Graphs (Report)",
+        "dueDate": "2026-02-14 23:59:00",
+        "points": 1,
+        "category": "Topic Exam",
+        "description": "Who did you do the exam with?\n\nWhen did you do the exam?\n\nPaste link to passing submission:\n\n(Example: https://leetcode.com/problems/equal-row-and-column-pairs/submissions/970584228/)",
+        "type": "assignment"
+      },
+      {
+        "id": "ZWw5oIAApLVy",
+        "name": "Topic Exam (Live) - Dynamic Programming (Report)",
+        "dueDate": "2026-03-14 23:59:00",
+        "points": 1,
+        "category": "Topic Exam",
+        "description": "Who did you do the exam with?\n\nWhen did you do the exam?\n\nPaste link to passing submission:\n\n(Example: https://leetcode.com/problems/equal-row-and-column-pairs/submissions/970584228/)",
+        "type": "assignment"
+      },
+      {
+        "id": "kgbpeCel6OcX",
+        "name": "Study 4",
+        "dueDate": "2026-01-31 23:59:00",
+        "points": 19,
+        "category": "Study",
+        "description": "",
+        "type": "Exam"
+      },
+      {
+        "id": "HsSZB1kYtraj",
+        "name": "Study 14",
+        "dueDate": "2026-04-11 23:59:00",
+        "points": 19,
+        "category": "Study",
+        "description": "",
+        "type": "Exam"
+      },
+      {
+        "id": "4aSkvicEfczb",
+        "name": "Connect with Class",
+        "dueDate": "2026-01-13 23:59:00",
+        "points": 1,
+        "category": "Communication and Networking",
+        "description": "",
+        "type": "Exam"
+      },
+      {
+        "id": "iYlkRwuSme-F",
+        "name": "Study 9",
+        "dueDate": "2026-03-07 23:59:00",
+        "points": 19,
+        "category": "Study",
+        "description": "",
+        "type": "Exam"
+      },
+      {
+        "id": "yO1RLVFu4oKa",
+        "name": "Study 7",
+        "dueDate": "2026-02-21 23:59:00",
+        "points": 19,
+        "category": "Study",
+        "description": "",
+        "type": "Exam"
+      },
+      {
+        "id": "kVGjnwKV8KOX",
+        "name": "Mock Interview 1",
+        "dueDate": "2026-01-13 23:59:00",
+        "points": 1,
+        "category": "Communication and Networking",
+        "description": "",
+        "type": "Exam"
+      },
+      {
+        "id": "ukzvBNfb8INw",
+        "name": "Mock Interview 4",
+        "dueDate": "2026-01-31 23:59:00",
+        "points": 1,
+        "category": "Communication and Networking",
+        "description": "",
+        "type": "Exam"
+      },
+      {
+        "id": "zu76diNV5uKh",
+        "name": "Study 8",
+        "dueDate": "2026-02-28 23:59:00",
+        "points": 19,
+        "category": "Study",
+        "description": "",
+        "type": "Exam"
+      },
+      {
+        "id": "0R3eTdGpxj3u",
+        "name": "Study 12",
+        "dueDate": "2026-03-28 23:59:00",
+        "points": 19,
+        "category": "Study",
+        "description": "",
+        "type": "Exam"
+      },
+      {
+        "id": "CKTwFSexIyMD",
+        "name": "Study 6",
+        "dueDate": "2026-02-14 23:59:00",
+        "points": 19,
+        "category": "Study",
+        "description": "",
+        "type": "Exam"
+      },
+      {
+        "id": "j5UFO9nfd3ov",
+        "name": "Mock Interview 2",
+        "dueDate": "2026-01-17 23:59:00",
+        "points": 1,
+        "category": "Communication and Networking",
+        "description": "",
+        "type": "Exam"
+      },
+      {
+        "id": "X0JHUmqtgmdp",
+        "name": "Study 10",
+        "dueDate": "2026-03-14 23:59:00",
+        "points": 19,
+        "category": "Study",
+        "description": "",
+        "type": "Exam"
+      },
+      {
+        "id": "TShM6gAVe1lP",
+        "name": "Study 2",
+        "dueDate": "2026-01-17 23:59:00",
+        "points": 19,
+        "category": "Study",
+        "description": "",
+        "type": "Exam"
+      },
+      {
+        "id": "MX7JY1IQ5c60",
+        "name": "Mock Interview 3",
+        "dueDate": "2026-01-24 23:59:00",
+        "points": 1,
+        "category": "Communication and Networking",
+        "description": "",
+        "type": "Exam"
+      },
+      {
+        "id": "a3TCsQti7m-4",
+        "name": "Topic Exam (OA) - Data Structures",
+        "dueDate": "2026-01-17 23:59:00",
+        "points": 1,
+        "category": "Topic Exam",
+        "description": "",
+        "type": "Exam"
+      },
+      {
+        "id": "-6SkjdnkhVKu",
+        "name": "Study 1 - (please add 4.5 free hours)",
+        "dueDate": "2026-01-10 23:59:00",
+        "points": 9,
+        "category": "Study",
+        "description": "",
+        "type": "Exam"
+      },
+      {
+        "id": "VgfmhjS_8SaU",
+        "name": "Final Exam (Required to Pass Course)",
+        "dueDate": "2026-04-18 23:59:00",
+        "points": 100,
+        "category": "Final",
+        "description": "",
+        "type": "Exam"
+      },
+      {
+        "id": "pwzH49W6jl5t",
+        "name": "Study 13",
+        "dueDate": "2026-04-04 23:59:00",
+        "points": 19,
+        "category": "Study",
+        "description": "",
+        "type": "Exam"
+      },
+      {
+        "id": "k4CLVsCQCCvM",
+        "name": "Study 5",
+        "dueDate": "2026-02-07 23:59:00",
+        "points": 19,
+        "category": "Study",
+        "description": "",
+        "type": "Exam"
+      },
+      {
+        "id": "CYfXF4Yuc-jx",
+        "name": "Study 3",
+        "dueDate": "2026-01-24 23:59:00",
+        "points": 19,
+        "category": "Study",
+        "description": "",
+        "type": "Exam"
+      },
+      {
+        "id": "Hb2Em-FBB-dD",
+        "name": "Extra Credit: Interview Ready",
+        "dueDate": "2026-04-03 23:59:00",
+        "points": 40,
+        "category": "Final",
+        "description": "",
+        "type": "Exam"
+      },
+      {
+        "id": "xTBFahCc-MDz",
+        "name": "Study 11",
+        "dueDate": "2026-03-21 23:59:00",
+        "points": 19,
+        "category": "Study",
+        "description": "",
+        "type": "Exam"
+      }
+    ],
+    "counts": {
+      "assignments": 48,
+      "scheduleItems": 0,
+      "contentResources": 0
+    }
+  },
+  {
+    "courseId": "bRw-G4fQijql",
+    "courseName": "SWELL 139 – Running",
+    "tabs": [
+      "calendar",
+      "dashboard",
+      "exam",
+      "gradebook",
+      "home",
+      "pages"
+    ],
+    "syllabus": {
+      "text": "",
+      "links": [],
+      "driveLinks": [],
+      "isLinkOnly": false
+    },
+    "schedule": {
+      "items": [
+        {
+          "date": 1773727140,
+          "serverDate": "2026-03-16",
+          "column": "Topic/Workout",
+          "name": "<p>Agility</p>\n\n<p>Ladder circuit, moderate pace run</p>\n",
+          "displayOrder": 999
+        },
+        {
+          "date": 1771397940,
+          "serverDate": "2026-02-17",
+          "column": "Topic/Workout",
+          "name": "<p>Sprinting tips</p>\n\n<p>Pyramid sprints</p>\n",
+          "displayOrder": 3
+        },
+        {
+          "date": 1767855540,
+          "serverDate": "2026-01-07",
+          "column": "Topic/Workout",
+          "name": "<p>Class intro, policies, syllabus</p>\n",
+          "displayOrder": 999
+        },
+        {
+          "date": 1772693940,
+          "serverDate": "2026-03-04",
+          "column": "Topic/Workout",
+          "name": "<p>Apps/resources</p>\n\n<p>30 min run, race pace for middle 10</p>\n",
+          "displayOrder": 1
+        },
+        {
+          "date": 1770706740,
+          "serverDate": "2026-02-09",
+          "column": "Topic/Workout",
+          "name": "<p>Variety</p>\n\n<p>FTL</p>\n",
+          "displayOrder": 999
+        },
+        {
+          "date": 1775714340,
+          "serverDate": "2026-04-08",
+          "column": "Topic/Workout",
+          "name": "<p>Goals, healthy living</p>\n\n<p>Timed mile</p>\n",
+          "displayOrder": 1
+        },
+        {
+          "date": 1769065140,
+          "serverDate": "2026-01-21",
+          "column": "Topic/Workout",
+          "name": "<p>Goals, form</p>\n\n<p>30 min run, easy pace</p>\n",
+          "displayOrder": 1
+        },
+        {
+          "date": 1768460340,
+          "serverDate": "2026-01-14",
+          "column": "Topic/Workout",
+          "name": "<p>Stretching, rolling out, warm-up, cool-down</p>\n\n<p>Timed mile</p>\n",
+          "displayOrder": 999
+        },
+        {
+          "date": 1770274740,
+          "serverDate": "2026-02-04",
+          "column": "Topic/Workout",
+          "name": "<p>Nutrition</p>\n\n<p>30 min run, moderate pace</p>\n",
+          "displayOrder": 999
+        },
+        {
+          "date": 1773122340,
+          "serverDate": "2026-03-09",
+          "column": "Topic/Workout",
+          "name": "<p>Baton passing</p>\n\n<p>Relay race</p>\n",
+          "displayOrder": 1
+        },
+        {
+          "date": 1775109540,
+          "serverDate": "2026-04-01",
+          "column": "Topic/Workout",
+          "name": "<p>FTL</p>\n",
+          "displayOrder": 1
+        },
+        {
+          "date": 1769669940,
+          "serverDate": "2026-01-28",
+          "column": "Topic/Workout",
+          "name": "<p>Progressive overload</p>\n\n<p>Sprinter&#39;s mile</p>\n",
+          "displayOrder": 1
+        },
+        {
+          "date": 1774936740,
+          "serverDate": "2026-03-30",
+          "column": "Topic/Workout",
+          "name": "<p>Moderate pace run</p>\n",
+          "displayOrder": 999
+        },
+        {
+          "date": 1775541540,
+          "serverDate": "2026-04-06",
+          "column": "Topic/Workout",
+          "name": "<p>Relay race</p>\n",
+          "displayOrder": 1
+        },
+        {
+          "date": 1769497140,
+          "serverDate": "2026-01-26",
+          "column": "Topic/Workout",
+          "name": "<p>Traffic and trail safety</p>\n",
+          "displayOrder": 999
+        },
+        {
+          "date": 1772521140,
+          "serverDate": "2026-03-02",
+          "column": "Topic/Workout",
+          "name": "<p>Spiritual</p>\n",
+          "displayOrder": 1
+        },
+        {
+          "date": 1770101940,
+          "serverDate": "2026-02-02",
+          "column": "Topic/Workout",
+          "name": "<p>Hydration</p>\n\n<p>Fartlek</p>\n",
+          "displayOrder": 1
+        },
+        {
+          "date": 1773899940,
+          "serverDate": "2026-03-18",
+          "column": "Topic/Workout",
+          "name": "<p>Health benefits</p>\n\n<p>Fartlek</p>\n",
+          "displayOrder": 999
+        },
+        {
+          "date": 1773295140,
+          "serverDate": "2026-03-11",
+          "column": "Topic/Workout",
+          "name": "<p>Circuits</p>\n\n<p>Circuit</p>\n",
+          "displayOrder": 1
+        },
+        {
+          "date": 1771916340,
+          "serverDate": "2026-02-23",
+          "column": "Topic/Workout",
+          "name": "<p>Cross-training</p>\n\n<p>Sprinter&#39;s mile</p>\n",
+          "displayOrder": 999
+        },
+        {
+          "date": 1771484340,
+          "serverDate": "2026-02-18",
+          "column": "Topic/Workout",
+          "name": "<p>Distance Tips</p>\n\n<p>30 min run, moderate pace&nbsp;</p>\n",
+          "displayOrder": 1
+        },
+        {
+          "date": 1774331940,
+          "serverDate": "2026-03-23",
+          "column": "Topic/Workout",
+          "name": "<p>Health Benefits</p>\n\n<p>circuit</p>\n",
+          "displayOrder": 999
+        },
+        {
+          "date": 1770879540,
+          "serverDate": "2026-02-11",
+          "column": "Topic/Workout",
+          "name": "<p>Training Styles</p>\n\n<p>Fartlek</p>\n",
+          "displayOrder": 1
+        },
+        {
+          "date": 1772089140,
+          "serverDate": "2026-02-25",
+          "column": "Topic/Workout",
+          "name": "<p>Weight/strength&nbsp;Training</p>\n\n<p>1.5-2 mile run, strength training&nbsp;</p>\n",
+          "displayOrder": 1
+        },
+        {
+          "date": 1768287540,
+          "serverDate": "2026-01-12",
+          "column": "Topic/Workout",
+          "name": "<p>Safety, rest &amp; recovery</p>\n\n<p>4x4 fartlek</p>\n",
+          "displayOrder": 1
+        },
+        {
+          "date": 1774504740,
+          "serverDate": "2026-03-25",
+          "column": "Topic/Workout",
+          "name": "<p>Review</p>\n\n<p>pyramid sprints</p>\n",
+          "displayOrder": 1
+        }
+      ],
+      "columns": [
+        {
+          "id": "bY5u76J4IQAe",
+          "courseID": "bRw-G4fQijql",
+          "title": "Assignments",
+          "displayOrder": 2,
+          "hidden": 0
+        },
+        {
+          "id": "NQkXUFvKZLGG",
+          "courseID": "bRw-G4fQijql",
+          "title": "Topic/Workout",
+          "displayOrder": 1,
+          "hidden": 0
+        }
+      ],
+      "rawText": null
+    },
+    "content": [
+      {
+        "title": "Help",
+        "description": "",
+        "type": "link",
+        "links": [
+          "https://softwaresupport.byu.edu/learning-suite/student"
+        ],
+        "source": "html"
+      },
+      {
+        "title": "LS Help",
+        "description": "",
+        "type": "link",
+        "links": [
+          "https://softwaresupport.byu.edu/learning-suite/student"
+        ],
+        "source": "html"
+      }
+    ],
+    "termStart": "01/07/2026",
+    "termEnd": "04/22/2026",
+    "categories": [
+      {
+        "title": "Attendance",
+        "weight": 25
+      },
+      {
+        "title": "Quiz",
+        "weight": 25
+      },
+      {
+        "title": "Exams",
+        "weight": 25
+      }
+    ],
+    "assignments": [
+      {
+        "id": "63VB0Q5M-utA",
+        "name": "Attendance",
+        "dueDate": "2026-04-15 23:59:00",
+        "points": 28,
+        "category": "Attendance",
+        "description": "",
+        "type": "Attendance"
+      },
+      {
+        "id": "-ZTwDlKRMvgS",
+        "name": "Running Exam",
+        "dueDate": "2026-04-14 23:59:00",
+        "points": 50,
+        "category": "Exams",
+        "description": "",
+        "type": "Exam"
+      }
+    ],
+    "counts": {
+      "assignments": 2,
+      "scheduleItems": 26,
+      "contentResources": 2
+    }
+  }
+]

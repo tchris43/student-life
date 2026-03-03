@@ -81,9 +81,10 @@ def analyze_single_assignment(assignment: Dict) -> Dict:
 
     # 2. Design the Prompt
     prompt = f"""You are a former BYU student who has taken these classes. 
-    Your goal is to look at an assignment and determine the ACTUAL WORK 
+    Your goal is to look at each assignment and determine the ACTUAL WORK 
     required in order to help the students this semester understand how 
-    much work they will need to put in and when.
+    much work they will need to put in and when. This will be used to estimate the time 
+    spent on each assignment each week in the semser.
 
 ASSIGNMENT:
 Title: {title}
@@ -97,15 +98,15 @@ RELEVANT COURSE CONTEXT (from syllabus, pages, modules):
 TASK:
 1. Identify the 'realWork': What is the primary physical/mental action? (e.g., "Read Chapter 4" vs "Take Exam")
 2. Estimate 'estimatedHours': Total time for a student of average ability.
-3. IF takes longer than one sitting (3 hours) THEN Break down into 'timeBlocks': 2-5 sub-tasks with their own estimates.
+3. Activities are broken into time blocks that are 1 to 3 hours long usually. Each class would in general have at most one time block per day. Some learning activities need to be broken down across multiple days. Activities ignore reporting attendance, quick quizzes, surveys, or administrative tasks that take a few minutes. Activities focus on the one hour or larger work must be done in a week for a course. Activities help a student be ready for due dates, quizzes, and exams. They are segmented into high level time blocks for larger activities like a term paper, or a requirement to spend "n" hours studying. Activities are the work a successful student will do in the week for their course. Activities are more about learning and working.
 4. Classify 'type': 'study' (preparation), 'completion' (it's the core deliverable), or 'admin' (quick form).
 5. Detect 'targetWeek': Which week does this specific item belong in or start in?
-6. Logic Check: If the context shows this is just a submission placeholder for a multi-hour task (like an interview or exam), the 'realWork' should reflect the task, not the submission.
+6. Logic Check: Some items are a quick quiz or report, but the time is really in the studying, or working and learning. The time-blocks should talk about just the work or learning.
 7. Identify 'dueDate': Based on the explicit due date above or the context, return the due date in YYYY-MM-DD format. If only a week is mentioned, use the Friday of that week (where Week 1 starts Jan 7, 2026).
 
 OUTPUT FORMAT:
-Return ONLY a JSON object exactly like this:
-{{
+Return an array of JSON in this format (one for each realWork activity)
+[{{
   "realWork": "string",
   "estimatedHours": float,
   "type": "study" | "completion" | "admin",
@@ -115,7 +116,7 @@ Return ONLY a JSON object exactly like this:
   "targetWeek": int,
   "dueDate": "YYYY-MM-DD",
   "skipFromUI": boolean
-}}
+}},...]
 
 JSON RESPONSE:"""
 

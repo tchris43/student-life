@@ -37,8 +37,11 @@ const HEADERS = {
 /**
  * Fetch a Canvas API endpoint using Node's https module (avoids Windows Node v24 fetch crash).
  * Returns parsed JSON, or null on 403 (permission denied).
- */
+let totalRequests = 0;
+let forbiddenRequests = 0;
+
 function fetchCanvas(endpoint, cookieString) {
+    totalRequests++;
     return new Promise((resolve) => {
         // Build path directly (don't use new URL — it encodes [] to %5B%5D, breaking Canvas params)
         const options = {
@@ -53,6 +56,7 @@ function fetchCanvas(endpoint, cookieString) {
         };
         const req = https.request(options, (res) => {
             if (res.statusCode === 403) {
+                forbiddenRequests++;
                 console.warn(`   ⚠️  Access Denied (403): ${endpoint}`);
                 res.resume(); // drain the response
                 return resolve(null);
@@ -163,9 +167,14 @@ async function walkModules(courseId, cookieString) {
                     await sleep(150); // be polite — ~6 req/sec max
                     const page = await fetchCanvas(`/courses/${courseId}/pages/${slug}`, cookieString);
                     if (page && page.body) {
-                        enrichedItem.pageText = cleanHTML(page.body);
-                        const preview = enrichedItem.pageText.substring(0, 80).replace(/\n/g, ' ');
-                        console.log(`         ✅ Page "${item.title}": ${enrichedItem.pageText.length} chars — "${preview}..."`);
+                        const cleaned = cleanHTML(page.body);
+                        if (cleaned) {
+                            enrichedItem.pageText = cleaned;
+                            const preview = cleaned.substring(0, 80).replace(/\n/g, ' ');
+                            console.log(`         ✅ Page "${item.title}": ${cleaned.length} chars — "${preview}..."`);
+                        } else {
+                            console.log(`         ⚠️  Page "${item.title}": empty after stripping HTML`);
+                        }
                     } else {
                         console.log(`         ⚠️  Page "${item.title}": no body returned`);
                     }
@@ -251,6 +260,13 @@ async function run() {
                 pagesWithContent: pageItems,
             }
         });
+    }
+
+    // GUARD: Check if we hit too many 403s before saving garbage
+    if (totalRequests > 0 && (forbiddenRequests / totalRequests) > 0.5) {
+        console.error(`\n❌ CRITICAL: ${forbiddenRequests} out of ${totalRequests} API requests returned 403 Forbidden.`);
+        console.error(`   Your Canvas session cookie has likely expired. Aborting save to prevent overwriting with an empty skeleton.`);
+        process.exit(1);
     }
 
     // 4. Save to file

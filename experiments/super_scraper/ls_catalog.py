@@ -51,6 +51,12 @@ SESSION.headers.update({
 def fetch(url):
     """Fetch a page from LS with timeout and no auto-redirects."""
     resp = SESSION.get(url, timeout=(5, 30), allow_redirects=False)
+    
+    # GUARD: If we get a login page or the subsession generator, our session expired
+    if "location.href" in resp.text and "subsessionID" in resp.text:
+        print("\n❌ CRITICAL: LS subsession expired! Aborting to prevent overwriting with empty data.")
+        sys.exit(1)
+        
     resp.raise_for_status()
     return resp.text
 
@@ -451,6 +457,11 @@ def main():
         # Discover available tabs
         tabs = discover_tabs(course)
         print(f"   📋 Available tabs: {', '.join(tabs)}")
+        
+        # GUARD: No tabs means something is wrong (maybe course is unpublished or API changed)
+        if not tabs:
+            print(f"      ❌ No tabs discovered! Skipping course {course['name']} to prevent saving an empty skeleton.")
+            continue
 
         # Scrape syllabus
         syllabus = scrape_syllabus(course)
