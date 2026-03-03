@@ -1,0 +1,35 @@
+Total entries: 33
+
+  0: GET 302 [       0] https://learningsuite.byu.edu/
+  1: GET 302 [       0] https://cas.byu.edu/cas/idp/profile/SAML2/Redirect/SSO?SAMLRequest=fVPfz5owFH33rzC8S0XEuUZJnO6HiVMibA97WS7tZTaBlrVln99%2FvwJ%2Bn27ZaEggt%2Fcczjm9XRmoyppuGnuRZ%2...
+  2: GET 200 [   36027] https://cas.byu.edu/cas/login?service=https%3A%2F%2Fcas.byu.edu%2Fcas%2Fidp%2Fprofile%2FSAML2%2FCallback%3Fsrid%3DONELOGIN_f941358828ffa7c36da5f6a455ab1efc3abba...
+  3: POST 200 [  232973] https://cas.byu.edu/cas/login?service=https%3A%2F%2Fcas.byu.edu%2Fcas%2Fidp%2Fprofile%2FSAML2%2FCallback%3Fsrid%3DONELOGIN_f941358828ffa7c36da5f6a455ab1efc3abba...
+  4: GET 303 [       0] https://api-d3b66583.duosecurity.com/oauth/v1/authorize?scope=openid&response_type=code&redirect_uri=https://cas.byu.edu/cas/login&client_id=DI93F6USV3BV7CCRE5G...
+  5: GET 200 [    3366] https://api-d3b66583.duosecurity.com/frame/frameless/v4/auth?sid=frameless-b0330c00-cabd-4dcf-8f28-60a95e5179e9&tx=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzUxMiJ9.eyJkdW9f...
+  6: POST 302 [       0] https://api-d3b66583.duosecurity.com/frame/frameless/v4/auth?sid=frameless-b0330c00-cabd-4dcf-8f28-60a95e5179e9&tx=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzUxMiJ9.eyJkdW9f...
+  7: GET 200 [    3532] https://api-d3b66583.duosecurity.com/frame/v4/auth/prompt?sid=frameless-b0330c00-cabd-4dcf-8f28-60a95e5179e9
+  8: POST 303 [       0] https://api-d3b66583.duosecurity.com/frame/v4/oidc/exit
+  9: GET 200 [   21478] https://cas.byu.edu/cas/login?state=a120c0474facf8298e3f10069268895cdf34&duo_code=GSJzD3XpavQNihvMXhQyNg73ZPDmAwty
+ 10: POST 302 [       0] https://cas.byu.edu/cas/login?state=a120c0474facf8298e3f10069268895cdf34&duo_code=GSJzD3XpavQNihvMXhQyNg73ZPDmAwty
+ 11: GET 200 [   17497] https://cas.byu.edu/cas/idp/profile/SAML2/Callback?srid=ONELOGIN_f941358828ffa7c36da5f6a455ab1efc3abba4e4&entityId=https%3A%2F%2Flearningsuite.byu.edu&ticket=ST...
+ 12: POST 302 [       0] https://learningsuite.byu.edu/saml/acs.php
+ 13: GET 307 [       0] http://learningsuite.byu.edu/
+ 14: GET 200 [    2456] https://learningsuite.byu.edu/
+ 15: GET 200 [   18286] https://learningsuite.byu.edu/.hsO6
+ 16: GET 200 [   15054] https://learningsuite.byu.edu/.hsO6/student/top
+ 17: GET 200 [   35890] https://learningsuite.byu.edu/.hsO6/cid-HYCZtyCt7UO9/student/home
+ 18: GET 200 [   42486] https://learningsuite.byu.edu/.hsO6/cid-HYCZtyCt7UO9/student/home/info
+ 19: GET 200 [   26326] https://learningsuite.byu.edu/.hsO6/cid-HYCZtyCt7UO9/student/home/groups
+ 20: GET 302 [       0] https://canvas.byu.edu/
+ 21: GET 302 [       0] https://byu.instructure.com/
+ 22: GET 302 [       0] https://byu.instructure.com/login
+ 23: GET 302 [       0] https://byu.instructure.com/login/cas
+ 24: GET 302 [       0] https://cas.byu.edu/cas/login?service=https%3A%2F%2Fbyu.instructure.com%2Flogin%2Fcas
+ 25: GET 302 [       0] https://byu.instructure.com/login/cas?ticket=ST-30826-JKZe7muPQ3fPrcyS2-vSD79-zr4-ip-10-214-39-52
+ 26: GET 302 [       0] https://sso.canvaslms.com/delegated_auth_pass_through?target=https%3A%2F%2Fbyu.instructure.com%2F
+ 27: GET 200 [   41887] https://byu.instructure.com/
+ 28: GET 200 [     375] https://sso.canvaslms.com/post_message_forwarding?rev=e6aca5e55d-de8233d392aa15f4&token=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzUxMiJ9.eyJwYXJlbnRfZG9tYWluIjoiYnl1Lmluc3R...
+ 29: GET 200 [ 1376117] https://byu.instructure.com/courses/33212
+ 30: GET 200 [     375] https://sso.canvaslms.com/post_message_forwarding?rev=e6aca5e55d-de8233d392aa15f4&token=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzUxMiJ9.eyJwYXJlbnRfZG9tYWluIjoiYnl1Lmluc3R...
+ 31: GET 200 [   94121] https://byu.instructure.com/courses/33212/assignments/syllabus
+ 32: GET 200 [     375] https://sso.canvaslms.com/post_message_forwarding?rev=e6aca5e55d-de8233d392aa15f4&token=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzUxMiJ9.eyJwYXJlbnRfZG9tYWluIjoiYnl1Lmluc3R...
