@@ -19,6 +19,7 @@ There are two versions:
 | `canvas_scraper.py` | Python Canvas scraper — uses the REST API |
 | `ls_scraper.py` | Python LS scraper — parses HTML pages |
 | `cookies.secret.json` | Auth cookies for Python scripts (gitignored) |
+| `prompting_history.md` | 📝 How this was built — prompting strategies and conversation flow |
 
 ---
 
