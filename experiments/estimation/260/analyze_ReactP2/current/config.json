@@ -6,5 +6,6 @@
     "syllabus_file": "../../syllabus.md",
     "prompt_file": "prompt.md",
     "week1_start": "2026-01-07",
+    "rubric_file": "../rubric.md",
     "temperature": 0.2
 }

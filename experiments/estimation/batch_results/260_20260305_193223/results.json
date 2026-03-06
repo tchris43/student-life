@@ -1,0 +1,457 @@
+{
+  "timestamp": "2026-03-05T19:35:11.162199",
+  "course": "C S 260",
+  "model": "gemini-2.5-flash",
+  "temperature": 0.2,
+  "total_assignments": 9,
+  "total_estimated_hours": 131.0,
+  "total_tokens": 81627,
+  "results": [
+    {
+      "assignment": "Startup HTML",
+      "due_date": "2026-01-27",
+      "result": {
+        "realWork": "Develop the foundational HTML structure and content for a multi-page web application, including placeholders for future features.",
+        "estimatedHours": 7.5,
+        "type": "completion",
+        "timeBlocks": [
+          {
+            "title": "Review requirements and plan application HTML structure",
+            "hours": 1.5
+          },
+          {
+            "title": "Implement core HTML pages and structural tags (HEADER, NAV, FOOTER)",
+            "hours": 2.5
+          },
+          {
+            "title": "Add textual content, images, and all required placeholders",
+            "hours": 2.0
+          },
+          {
+            "title": "Refine HTML, ensure links work, update README, and commit to Git",
+            "hours": 1.5
+          }
+        ],
+        "dueDate": "2026-01-27",
+        "skipFromUI": false
+      },
+      "checks": {
+        "passed": true,
+        "errors": []
+      },
+      "elapsed_seconds": 12.61,
+      "token_usage": {
+        "prompt_tokens": 6128,
+        "response_tokens": 219,
+        "total_tokens": 8545
+      }
+    },
+    {
+      "assignment": "Startup CSS",
+      "due_date": "2026-02-03",
+      "result": {
+        "realWork": "Develop and apply comprehensive CSS styling, including a framework and responsive design, to the Startup application.",
+        "estimatedHours": 17.5,
+        "type": "completion",
+        "timeBlocks": [
+          {
+            "title": "Research and Learn CSS Frameworks",
+            "hours": 2.0
+          },
+          {
+            "title": "Learn Flexbox and Grid Layouts",
+            "hours": 2.0
+          },
+          {
+            "title": "Review Advanced CSS Selectors and Font Integration",
+            "hours": 1.0
+          },
+          {
+            "title": "Prerequisite Verification and Project Setup",
+            "hours": 1.0
+          },
+          {
+            "title": "Integrate CSS Framework and Initial Styling",
+            "hours": 2.5
+          },
+          {
+            "title": "Detailed Styling of All Visual Elements",
+            "hours": 2.0
+          },
+          {
+            "title": "Implement Responsive Design with Flexbox/Grid - Phase 1",
+            "hours": 3.0
+          },
+          {
+            "title": "Implement Responsive Design with Flexbox/Grid - Phase 2",
+            "hours": 3.0
+          },
+          {
+            "title": "Final Review, Selector Check, and Documentation",
+            "hours": 1.0
+          }
+        ],
+        "dueDate": "2026-02-03",
+        "skipFromUI": false
+      },
+      "checks": {
+        "passed": true,
+        "errors": []
+      },
+      "elapsed_seconds": 19.01,
+      "token_usage": {
+        "prompt_tokens": 6089,
+        "response_tokens": 354,
+        "total_tokens": 10329
+      }
+    },
+    {
+      "assignment": "Startup React Phase 1: React Routing",
+      "due_date": "2026-02-12",
+      "result": {
+        "realWork": "Convert existing HTML/CSS startup application into a React application using Vite, break down the UI into multiple React components, and implement client-side routing with React Router.",
+        "estimatedHours": 14.0,
+        "type": "completion",
+        "timeBlocks": [
+          {
+            "title": "Learn Vite and React Router fundamentals",
+            "hours": 3.0
+          },
+          {
+            "title": "Setup React project with Vite and initial component structure",
+            "hours": 2.0
+          },
+          {
+            "title": "Refactor existing HTML/CSS to React Components - Core UI",
+            "hours": 3.0
+          },
+          {
+            "title": "Refactor existing HTML/CSS to React Components - Remaining sections",
+            "hours": 3.0
+          },
+          {
+            "title": "Implement React Router and navigation",
+            "hours": 2.0
+          },
+          {
+            "title": "Final checks, GitHub link, and README update",
+            "hours": 1.0
+          }
+        ],
+        "dueDate": "2026-02-12",
+        "skipFromUI": false
+      },
+      "checks": {
+        "passed": true,
+        "errors": []
+      },
+      "elapsed_seconds": 15.72,
+      "token_usage": {
+        "prompt_tokens": 6043,
+        "response_tokens": 283,
+        "total_tokens": 9428
+      }
+    },
+    {
+      "assignment": "Startup React Phase 2: Reactivity",
+      "due_date": "2026-02-26",
+      "result": {
+        "realWork": "Implement multiple React components using `useState` and `useEffect` hooks to add interactivity and reactivity to the startup application, ensuring all app functionality (or mock functionality) is covered.",
+        "estimatedHours": 13.0,
+        "type": "completion",
+        "timeBlocks": [
+          {
+            "title": "Learn React `useState` hook and state management patterns",
+            "hours": 1.5
+          },
+          {
+            "title": "Learn React `useEffect` hook and side effect handling",
+            "hours": 2.0
+          },
+          {
+            "title": "Plan component structure and identify state/effect needs",
+            "hours": 1.5
+          },
+          {
+            "title": "Implement core React components (Part 1)",
+            "hours": 3.0
+          },
+          {
+            "title": "Implement core React components (Part 2)",
+            "hours": 2.5
+          },
+          {
+            "title": "Integrate `useState` and `useEffect` for interactivity and reactivity",
+            "hours": 1.5
+          },
+          {
+            "title": "Test, debug, refine application, update README, and ensure deployment",
+            "hours": 1.0
+          }
+        ],
+        "dueDate": "2026-02-26",
+        "skipFromUI": false
+      },
+      "checks": {
+        "passed": true,
+        "errors": []
+      },
+      "elapsed_seconds": 12.54,
+      "token_usage": {
+        "prompt_tokens": 6031,
+        "response_tokens": 325,
+        "total_tokens": 8632
+      }
+    },
+    {
+      "assignment": "Startup Service",
+      "due_date": "2026-03-12",
+      "result": {
+        "realWork": "Develop a full-stack web service using Node.js and Express, implementing backend endpoints, frontend-backend communication, third-party API integration, and a complete user authentication system with registration, login, logout, and restricted access.",
+        "estimatedHours": 34.0,
+        "type": "completion",
+        "timeBlocks": [
+          {
+            "title": "Learn Node.js and Express.js fundamentals",
+            "hours": 3.0
+          },
+          {
+            "title": "Understand HTTP services, REST principles, and backend routing",
+            "hours": 2.0
+          },
+          {
+            "title": "Study authentication patterns, session management, and Bcrypt for password hashing",
+            "hours": 2.5
+          },
+          {
+            "title": "Initialize Node.js/Express project and configure static file serving for frontend",
+            "hours": 2.5
+          },
+          {
+            "title": "Implement initial backend service endpoints (e.g., data retrieval/submission)",
+            "hours": 3.0
+          },
+          {
+            "title": "Develop frontend logic to call your new backend service endpoints",
+            "hours": 3.0
+          },
+          {
+            "title": "Integrate frontend with a third-party service API",
+            "hours": 2.5
+          },
+          {
+            "title": "Implement user registration endpoint with Bcrypt hashing",
+            "hours": 3.0
+          },
+          {
+            "title": "Continue user registration and begin login endpoint development",
+            "hours": 3.0
+          },
+          {
+            "title": "Complete user login endpoint and implement session handling",
+            "hours": 3.0
+          },
+          {
+            "title": "Add logout functionality to frontend and backend",
+            "hours": 1.5
+          },
+          {
+            "title": "Create and secure a restricted backend endpoint",
+            "hours": 2.5
+          },
+          {
+            "title": "Review and refine code, ensure clear Git history, update README and GitHub link",
+            "hours": 2.5
+          }
+        ],
+        "dueDate": "2026-03-12",
+        "skipFromUI": false
+      },
+      "checks": {
+        "passed": true,
+        "errors": []
+      },
+      "elapsed_seconds": 15.09,
+      "token_usage": {
+        "prompt_tokens": 6093,
+        "response_tokens": 530,
+        "total_tokens": 9429
+      }
+    },
+    {
+      "assignment": "Startup DB",
+      "due_date": "2026-03-24",
+      "result": {
+        "realWork": "Integrate MongoDB for application data and user authentication into the existing backend service.",
+        "estimatedHours": 16.5,
+        "type": "completion",
+        "timeBlocks": [
+          {
+            "title": "Learn MongoDB Basics & Data Modeling",
+            "hours": 3.0
+          },
+          {
+            "title": "Understand Secure Credential Storage",
+            "hours": 1.0
+          },
+          {
+            "title": "Set up MongoDB Atlas & Service Connection",
+            "hours": 2.0
+          },
+          {
+            "title": "Implement Application Data CRUD (Part 1)",
+            "hours": 3.0
+          },
+          {
+            "title": "Implement Application Data CRUD (Part 2)",
+            "hours": 2.0
+          },
+          {
+            "title": "Develop User Registration & Hashing Logic",
+            "hours": 3.0
+          },
+          {
+            "title": "Implement User Login & Authentication",
+            "hours": 2.0
+          },
+          {
+            "title": "Final Testing, Debugging & Documentation",
+            "hours": 0.5
+          }
+        ],
+        "dueDate": "2026-03-24",
+        "skipFromUI": false
+      },
+      "checks": {
+        "passed": true,
+        "errors": []
+      },
+      "elapsed_seconds": 13.38,
+      "token_usage": {
+        "prompt_tokens": 6009,
+        "response_tokens": 261,
+        "total_tokens": 8945
+      }
+    },
+    {
+      "assignment": "Demo day submission",
+      "due_date": "2026-04-07",
+      "result": {
+        "realWork": "Finalize, test, and submit the full-stack startup application for Demo Day consideration, ensuring all features (HTML, CSS, React, Service, DB, WebSocket) are integrated, functional, and polished to a high standard for competition.",
+        "estimatedHours": 6.0,
+        "type": "completion",
+        "timeBlocks": [
+          {
+            "title": "Comprehensive review of all startup application features and requirements",
+            "hours": 2.5
+          },
+          {
+            "title": "Debugging, polishing, and optimizing application for demo readiness",
+            "hours": 2.5
+          },
+          {
+            "title": "Final deployment verification and submission process",
+            "hours": 1.0
+          }
+        ],
+        "dueDate": "2026-04-07",
+        "skipFromUI": false
+      },
+      "checks": {
+        "passed": true,
+        "errors": []
+      },
+      "elapsed_seconds": 15.35,
+      "token_usage": {
+        "prompt_tokens": 5866,
+        "response_tokens": 203,
+        "total_tokens": 8941
+      }
+    },
+    {
+      "assignment": "Startup WebSocket",
+      "due_date": "2026-04-07",
+      "result": {
+        "realWork": "Integrate real-time WebSocket communication into the full-stack startup application, including backend listening, frontend connection, data transmission, and UI display.",
+        "estimatedHours": 22.0,
+        "type": "completion",
+        "timeBlocks": [
+          {
+            "title": "Review WebSocket fundamentals and architecture",
+            "hours": 2.0
+          },
+          {
+            "title": "Review server-side WebSocket implementation patterns",
+            "hours": 1.0
+          },
+          {
+            "title": "Implement backend WebSocket listener and connection handling",
+            "hours": 2.5
+          },
+          {
+            "title": "Implement frontend WebSocket client connection",
+            "hours": 2.5
+          },
+          {
+            "title": "Implement server-side logic for sending/broadcasting data over WebSocket",
+            "hours": 3.0
+          },
+          {
+            "title": "Implement client-side logic for sending data over WebSocket",
+            "hours": 2.0
+          },
+          {
+            "title": "Integrate received WebSocket data into React state management",
+            "hours": 3.0
+          },
+          {
+            "title": "Update application UI to display real-time WebSocket data",
+            "hours": 2.0
+          },
+          {
+            "title": "Debugging, testing, and ensuring full application functionality",
+            "hours": 2.0
+          },
+          {
+            "title": "Final testing, README updates, GitHub link, and minor fixes",
+            "hours": 2.0
+          }
+        ],
+        "dueDate": "2026-04-07",
+        "skipFromUI": false
+      },
+      "checks": {
+        "passed": true,
+        "errors": []
+      },
+      "elapsed_seconds": 13.39,
+      "token_usage": {
+        "prompt_tokens": 6060,
+        "response_tokens": 401,
+        "total_tokens": 8886
+      }
+    },
+    {
+      "assignment": "Student Rating Survey",
+      "due_date": "2026-04-16",
+      "result": {
+        "realWork": "Complete the Student Rating Survey",
+        "estimatedHours": 0.5,
+        "type": "admin",
+        "timeBlocks": [],
+        "dueDate": "2026-04-16",
+        "skipFromUI": true
+      },
+      "checks": {
+        "passed": true,
+        "errors": []
+      },
+      "elapsed_seconds": 14.17,
+      "token_usage": {
+        "prompt_tokens": 5802,
+        "response_tokens": 67,
+        "total_tokens": 8492
+      }
+    }
+  ]
+}

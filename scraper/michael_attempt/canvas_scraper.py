@@ -4,7 +4,7 @@ canvas_scraper.py — Canvas Course Enumeration & Detail Scraper
 Enumerates all Canvas courses via the REST API, reports role and term info,
 determines in-scope status, and for in-scope courses fetches:
   - Syllabus text + links
-  - All assignments with category, weight, points, due date
+  - All assignments with category, weight, points, due date, rubrics
 
 Usage:
     from canvas_scraper import enumerate_canvas_courses, scrape_canvas_course
@@ -342,12 +342,92 @@ def scrape_canvas_course(course_info: dict, cookies: str | None = None) -> dict:
         print(f"    ⚠️  Could not fetch assignments: {e}")
         groups = []
 
+    # 3. Fetch rubrics for the course
+    print(f"    📐 Fetching rubrics...")
+    rubric_lookup = {}  # assignment_id -> rubric data
+    try:
+        rubrics = _canvas_fetch_all(
+            f"/courses/{course_id}/rubrics?per_page=100",
+            cookies,
+        )
+        for r in rubrics:
+            # Each rubric has an association linking it to an assignment
+            assoc_id = r.get("rubric_id", r.get("id"))
+            # Fetch full rubric with criteria details
+            try:
+                full_rubric = _canvas_fetch(
+                    f"/courses/{course_id}/rubrics/{assoc_id}?include[]=assignment_associations",
+                    cookies,
+                )
+                criteria = []
+                for c_item in full_rubric.get("data", []):
+                    criterion = {
+                        "description": c_item.get("description", ""),
+                        "points": c_item.get("points", 0),
+                        "ratings": [
+                            {
+                                "description": rt.get("description", ""),
+                                "points": rt.get("points", 0),
+                            }
+                            for rt in c_item.get("ratings", [])
+                        ],
+                    }
+                    criteria.append(criterion)
+
+                rubric_data = {
+                    "title": full_rubric.get("title", ""),
+                    "pointsPossible": full_rubric.get("points_possible", 0),
+                    "criteria": criteria,
+                }
+
+                # Map to associated assignments
+                for assoc in full_rubric.get("associations", []):
+                    aid = assoc.get("association_id")
+                    if aid:
+                        rubric_lookup[str(aid)] = rubric_data
+
+                # Also check if rubric itself has an assignment association
+                if full_rubric.get("assignment_id"):
+                    rubric_lookup[str(full_rubric["assignment_id"])] = rubric_data
+
+                time.sleep(0.15)  # Rate limit
+            except Exception as e:
+                print(f"    ⚠️  Could not fetch rubric {assoc_id}: {e}")
+
+        print(f"    ✅ {len(rubric_lookup)} rubrics mapped to assignments")
+    except Exception as e:
+        print(f"    ⚠️  Could not fetch rubrics: {e}")
+
+    # 4. Build assignment list with rubric data
     assignments = []
     for group in groups:
         category_name = group.get("name", "Uncategorized")
         category_weight = group.get("group_weight", 0)
 
         for a in group.get("assignments", []):
+            aid = str(a.get("id", ""))
+            # Also check if the assignment has inline rubric data
+            inline_rubric = None
+            if a.get("rubric"):
+                inline_rubric = {
+                    "title": a.get("rubric_settings", {}).get("title", ""),
+                    "pointsPossible": a.get("rubric_settings", {}).get("points_possible", 0),
+                    "criteria": [
+                        {
+                            "description": c_item.get("description", ""),
+                            "points": c_item.get("points", 0),
+                            "ratings": [
+                                {
+                                    "description": rt.get("description", ""),
+                                    "points": rt.get("points", 0),
+                                }
+                                for rt in c_item.get("ratings", [])
+                            ],
+                        }
+                        for c_item in a.get("rubric", [])
+                    ],
+                }
+
             assignments.append({
                 "name": a.get("name", ""),
                 "category": category_name,
@@ -360,6 +440,7 @@ def scrape_canvas_course(course_info: dict, cookies: str | None = None) -> dict:
                 "isQuiz": a.get("is_quiz_assignment", False),
                 "gradingType": a.get("grading_type", ""),
                 "published": a.get("published", True),
+                "rubric": rubric_lookup.get(aid) or inline_rubric,
             })
 
     print(f"    ✅ {len(assignments)} assignments across {len(groups)} categories")

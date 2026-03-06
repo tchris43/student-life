@@ -1,8 +1,9 @@
 """
-embed_content.py — Phase 1: Vectorization Pipeline (Local Edition)
+embed_content.py — Phase 1: Vectorization Pipeline
 
-Reads course_content.json (unified fragments from Canvas + LS),
-chunks the text, embeds locally using Sentence-Transformers, and stores in ChromaDB.
+Reads course data from Michael's scraper output (*_canvas.json, *_ls.json),
+creates fragments from syllabi, assignment descriptions, and rubrics,
+chunks the text, embeds using Google AI, and stores in ChromaDB.
 
 Usage:
     # Activate venv first: .venv\Scripts\Activate.ps1
@@ -27,7 +28,8 @@ load_dotenv()
 
 DIR = Path(__file__).parent                     # rag/
 PROJECT_ROOT = DIR.parent                       # student-life/
-CONTENT_FILE = PROJECT_ROOT / "experiments" / "super_scraper" / "course_content.json"
+# Michael's scraper output — use latest output directory
+SCRAPER_DIR = PROJECT_ROOT / "scraper" / "michael_attempt"
 CHROMA_DIR = str(DIR / "chroma_db")             # rag/chroma_db/
 COLLECTION_NAME = "course_content"
 
@@ -85,22 +87,114 @@ def get_collection():
     return _collection
 
 
-# ── Step 1: Load Fragments ──────────────────────────────────────────────────
+def _find_latest_scraper_output() -> Path:
+    """Find the latest output directory from Michael's scraper."""
+    output_dirs = sorted(
+        [d for d in SCRAPER_DIR.iterdir() if d.is_dir() and d.name.startswith("output_")],
+        key=lambda d: d.name,
+        reverse=True,
+    )
+    if not output_dirs:
+        raise FileNotFoundError(
+            f"No scraper output directories found in {SCRAPER_DIR}. "
+            "Run the scraper first: python scraper/michael_attempt/run_scraper.py"
+        )
+    return output_dirs[0]
 
-def load_fragments() -> list[dict]:
-    """Read course_content.json and flatten all fragments into a single list."""
-    if not CONTENT_FILE.exists():
-        raise FileNotFoundError(f"Could not find course_content.json at {CONTENT_FILE}")
-        
-    raw = json.loads(CONTENT_FILE.read_text(encoding="utf-8"))
+
+def _format_rubric(rubric: dict) -> str:
+    """Format a rubric dict into readable text for embedding."""
+    if not rubric:
+        return ""
+    parts = [f"Rubric: {rubric.get('title', 'Untitled')}"]
+    parts.append(f"Total Points: {rubric.get('pointsPossible', 0)}")
+    for crit in rubric.get("criteria", []):
+        desc = crit.get("description", "")
+        pts = crit.get("points", 0)
+        parts.append(f"  - {desc} ({pts} pts)")
+        for rating in crit.get("ratings", []):
+            parts.append(f"      {rating.get('description', '')} ({rating.get('points', 0)} pts)")
+    return "\n".join(parts)
+
+
+def load_fragments(scraper_output_dir: Path = None) -> list[dict]:
+    """Load fragments from Michael's scraper output JSON files."""
+    if scraper_output_dir is None:
+        scraper_output_dir = _find_latest_scraper_output()
+
+    print(f"📂 Loading from: {scraper_output_dir.name}")
+
+    # Find all course JSON files (not enumeration files)
+    course_files = [
+        f for f in scraper_output_dir.glob("*.json")
+        if not f.name.endswith("_enumeration.json")
+    ]
+
+    if not course_files:
+        raise FileNotFoundError(f"No course JSON files found in {scraper_output_dir}")
 
     fragments = []
-    for course in raw:
-        for frag in course["fragments"]:
-            frag["courseId"] = course["courseId"]
-            frag["courseName"] = course["courseName"]
-            frag["platform"] = course["platform"]
-            fragments.append(frag)
+    for course_file in course_files:
+        data = json.loads(course_file.read_text(encoding="utf-8"))
+        course_name = data.get("course", "Unknown")
+        course_id = data.get("courseId", data.get("courseID", ""))
+        platform = data.get("platform", "unknown")
+
+        # 1. Syllabus fragment
+        syllabus = data.get("syllabus", {})
+        syllabus_text = syllabus.get("text", "").strip()
+        if syllabus_text and len(syllabus_text) > 50:
+            fragments.append({
+                "text": syllabus_text,
+                "title": f"{course_name} — Syllabus",
+                "type": "syllabus",
+                "courseId": str(course_id),
+                "courseName": course_name,
+                "platform": platform,
+                "source": str(course_file.name),
+            })
+
+        # 2. Assignment fragments (description + rubric)
+        for a in data.get("assignments", []):
+            name = a.get("name", "")
+            desc = a.get("description", "").strip()
+            rubric = a.get("rubric")
+            rubric_text = _format_rubric(rubric) if rubric else ""
+
+            # Combine description and rubric
+            combined = ""
+            if desc:
+                combined += f"Assignment: {name}\n{desc}"
+            if rubric_text:
+                combined += f"\n\n{rubric_text}"
+
+            if combined.strip() and len(combined.strip()) > 20:
+                fragments.append({
+                    "text": combined.strip(),
+                    "title": name,
+                    "type": "assignment",
+                    "courseId": str(course_id),
+                    "courseName": course_name,
+                    "platform": platform,
+                    "source": str(course_file.name),
+                    "metadata": {
+                        "dueDate": a.get("dueDate"),
+                        "points": a.get("points"),
+                        "category": a.get("category", ""),
+                    },
+                })
+
+            # 3. Standalone rubric fragment (if rubric is substantial)
+            if rubric_text and len(rubric_text) > 100:
+                fragments.append({
+                    "text": rubric_text,
+                    "title": f"{name} — Rubric",
+                    "type": "rubric",
+                    "courseId": str(course_id),
+                    "courseName": course_name,
+                    "platform": platform,
+                    "source": str(course_file.name),
+                })
 
     return fragments
 

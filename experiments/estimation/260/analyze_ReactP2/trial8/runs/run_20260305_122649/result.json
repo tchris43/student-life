@@ -1,0 +1,75 @@
+{
+  "timestamp": "2026-03-05T12:26:49.471364",
+  "config": {
+    "model": "gemini-2.5-flash",
+    "assignment_title": "Startup React Phase 2: Reactivity",
+    "course": "C S 260",
+    "calendar_file": "../../../course_calendars/C_S_260_calendar.md",
+    "syllabus_file": "../../syllabus.md",
+    "prompt_file": "prompt.md",
+    "week1_start": "2026-01-07",
+    "rubric_file": "../rubric.md",
+    "temperature": 0.2
+  },
+  "prompt_diff": "(first run)",
+  "result": {
+    "realWork": "Convert existing application to use React components, useState, and useEffect for reactivity, refactoring previous HTML/CSS/JS into a fully reactive React application.",
+    "estimatedHours": 17.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Study React Hooks (useState, useEffect) Principles",
+        "hours": 2.0
+      },
+      {
+        "title": "Learn React Component Refactoring Strategies",
+        "hours": 2.0
+      },
+      {
+        "title": "Refactor Main Application into React Components (Part 1)",
+        "hours": 3.0
+      },
+      {
+        "title": "Refactor Main Application into React Components (Part 2)",
+        "hours": 3.0
+      },
+      {
+        "title": "Implement useState for Component State Management",
+        "hours": 2.0
+      },
+      {
+        "title": "Implement useEffect for Side Effects and Data Handling",
+        "hours": 2.0
+      },
+      {
+        "title": "Debug, Test, and Ensure Full Application Reactivity",
+        "hours": 2.0
+      },
+      {
+        "title": "Update README.md and Final Git Commits",
+        "hours": 1.0
+      }
+    ],
+    "dueDate": "2026-02-26",
+    "skipFromUI": false
+  },
+  "raw_response": "{\n  \"realWork\": \"Convert existing application to use React components, useState, and useEffect for reactivity, refactoring previous HTML/CSS/JS into a fully reactive React application.\",\n  \"estimatedHours\": 17.0,\n  \"type\": \"completion\",\n  \"timeBlocks\": [\n    {\n      \"title\": \"Study React Hooks (useState, useEffect) Principles\",\n      \"hours\": 2.0\n    },\n    {\n      \"title\": \"Learn React Component Refactoring Strategies\",\n      \"hours\": 2.0\n    },\n    {\n      \"title\": \"Refactor Main Application into React Components (Part 1)\",\n      \"hours\": 3.0\n    },\n    {\n      \"title\": \"Refactor Main Application into React Components (Part 2)\",\n      \"hours\": 3.0\n    },\n    {\n      \"title\": \"Implement useState for Component State Management\",\n      \"hours\": 2.0\n    },\n    {\n      \"title\": \"Implement useEffect for Side Effects and Data Handling\",\n      \"hours\": 2.0\n    },\n    {\n      \"title\": \"Debug, Test, and Ensure Full Application Reactivity\",\n      \"hours\": 2.0\n    },\n    {\n      \"title\": \"Update README.md and Final Git Commits\",\n      \"hours\": 1.0\n    }\n  ],\n  \"dueDate\": \"2026-02-26\",\n  \"skipFromUI\": false\n}",
+  "elapsed_seconds": 12.49,
+  "token_usage": {
+    "prompt_tokens": 5972,
+    "response_tokens": 341,
+    "total_tokens": 8375
+  },
+  "model": "models/gemini-2.5-flash",
+  "temperature": 0.2,
+  "checks": {
+    "passed": false,
+    "structural": [],
+    "sanity": [],
+    "golden": [
+      "Hours drifted from golden: expected 12.0 \u00b13.0, got 17.0",
+      "Too many timeBlocks: 8 (max 5)"
+    ],
+    "total_errors": 2
+  }
+}

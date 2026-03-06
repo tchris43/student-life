@@ -1,0 +1,182 @@
+// ── Configuration ───────────────────────────────────────────────────────
+const DAILY_TARGET_HOURS = 8.0;
+
+// ── Helpers ─────────────────────────────────────────────────────────────
+
+function skipSundaysBackward(date) {
+    const d = new Date(date);
+    while (d.getDay() === 0) d.setDate(d.getDate() - 1);
+    return d;
+}
+
+function previousWorkday(date) {
+    const d = new Date(date);
+    d.setDate(d.getDate() - 1);
+    return skipSundaysBackward(d);
+}
+
+function fmt(date) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
+/**
+ * Generate the day-by-day blueprint using Aggressive Spilling.
+ */
+function generateBlueprint(data) {
+    const assignments = [];
+    const dailyLoad = {}; // dateStr -> total hours scheduled so far
+
+    // Determine the start date (Today)
+    const now = new Date();
+    const todayStr = fmt(now);
+
+    // For today, we might only have a fraction of hours left.
+    // Let's assume a workday ends at 10 PM (22:00). 
+    // If it's 2 PM, we have 8 hours left. If it's 10 PM, 0 hours.
+    const endOfWorkDay = new Date(now);
+    endOfWorkDay.setHours(22, 0, 0, 0);
+    const hoursLeftToday = Math.max(0, (endOfWorkDay - now) / (1000 * 60 * 60));
+    const todayCap = Math.min(DAILY_TARGET_HOURS, hoursLeftToday);
+
+    // 1. Pre-process and Sort
+    for (const item of data) {
+        if (item.error || item.skipFromUI || !item.dueDate) continue;
+
+        const dueDt = new Date(item.dueDate.slice(0, 10) + 'T12:00:00');
+        if (isNaN(dueDt.getTime())) continue;
+
+        const originalTitle = item.originalTitle || item.realWork || 'Unknown';
+        const courseName = item.courseName || 'Unknown';
+        const itemId = item.id || (Math.random().toString(36).substring(7)); // Fallback ID
+
+        let blocks = [];
+        if (item.timeBlocks && item.timeBlocks.length > 0) {
+            blocks = item.timeBlocks.map((b, idx) => ({
+                title: b.title,
+                hours: b.hours,
+                index: idx + 1,
+            }));
+        } else {
+            const totalHours = item.estimatedHours || 1.0;
+            if (totalHours <= 3.0) {
+                blocks = [{ title: item.realWork || originalTitle, hours: totalHours, index: 1 }];
+            } else {
+                let remaining = totalHours;
+                let idx = 1;
+                while (remaining > 0) {
+                    const h = Math.min(3.0, remaining);
+                    blocks.push({
+                        title: `${item.realWork || originalTitle} (Part ${idx})`,
+                        hours: h,
+                        index: idx
+                    });
+                    remaining -= 3.0;
+                    idx++;
+                }
+            }
+        }
+
+        assignments.push({
+            id: itemId,
+            original: originalTitle,
+            course: courseName,
+            due: item.dueDate.slice(0, 10),
+            dueDate: dueDt,
+            blocks: blocks,
+        });
+    }
+
+    // Sort by due date (earliest due first to be processed later? No, backward scheduling means
+    // we should process latest-due first so they can spill into early weeks without blocking early-due tasks.)
+    // Actually, processing Earliest-Due first is better because they have less "slack" to spill backward.
+    assignments.sort((a, b) => a.dueDate - b.dueDate);
+
+    const blueprint = {};
+
+    function getLoadCap(date) {
+        return (fmt(date) === todayStr) ? todayCap : DAILY_TARGET_HOURS;
+    }
+
+    function findSpaceBackward(targetDate, hours, earliestAllowed = null) {
+        let cursor = skipSundaysBackward(targetDate);
+        while (true) {
+            const dateStr = fmt(cursor);
+            const cap = getLoadCap(cursor);
+
+            if ((dailyLoad[dateStr] || 0) + hours <= cap) {
+                return cursor;
+            }
+
+            cursor = previousWorkday(cursor);
+
+            // Safety break: don't go back more than 60 days
+            const dayDiff = (targetDate - cursor) / (1000 * 86400);
+            if (dayDiff > 60) return cursor;
+
+            // Earliest allowed (for dependencies)
+            if (earliestAllowed && cursor < earliestAllowed) return earliestAllowed;
+        }
+    }
+
+    function placeBlock(task, block, date) {
+        const dateStr = fmt(date);
+        if (!blueprint[dateStr]) blueprint[dateStr] = [];
+        blueprint[dateStr].push({
+            id: task.id,
+            task: block.title,
+            original: task.original,
+            hours: block.hours,
+            course: task.course,
+            due: task.due,
+            blockIndex: block.index,
+            totalBlocks: task.blocks.length,
+        });
+        dailyLoad[dateStr] = (dailyLoad[dateStr] || 0) + block.hours;
+    }
+
+    // 2. Process Assignments
+    for (const task of assignments) {
+        const finalDates = [];
+        let lastPlacedDate = previousWorkday(task.dueDate);
+
+        // For multi-block, we go backwards from the end
+        for (let i = task.blocks.length - 1; i >= 0; i--) {
+            const block = task.blocks[i];
+
+            // Ideal start point for this block
+            let searchStart = lastPlacedDate;
+
+            // If it's a project and not the last block, leave a buffer day if possible?
+            // Actually, keep it simple: just find the next available backward slot.
+
+            const placedDate = findSpaceBackward(searchStart, block.hours);
+            finalDates.unshift(placedDate);
+
+            // For the next block (Part i-1), it MUST be at least one workday earlier
+            lastPlacedDate = previousWorkday(placedDate);
+        }
+
+        // Apply Placements
+        finalDates.forEach((date, i) => placeBlock(task, task.blocks[i], date));
+    }
+
+    // Final Sort by Date
+    const sorted = {};
+    Object.keys(blueprint).sort().forEach(k => {
+        sorted[k] = blueprint[k];
+    });
+    return sorted;
+}
+
+// Export for service worker
+if (typeof self !== 'undefined') {
+    self.generateBlueprint = generateBlueprint;
+}
+
+// Export for service worker
+if (typeof self !== 'undefined') {
+    self.generateBlueprint = generateBlueprint;
+}

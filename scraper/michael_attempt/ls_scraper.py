@@ -414,6 +414,35 @@ def scrape_ls_course(
                 "extraCredit": cat.get("extraCredit", False),
             }
 
+        # Try to extract rubric data from the assignments page
+        # LS sometimes embeds rubric data in datastore patterns
+        rubric_lookup = {}
+        raw_rubrics = _extract_datastore(html, "rubrics")
+        raw_rubric_criteria = _extract_datastore(html, "rubricCriteria")
+        if raw_rubrics:
+            print(f"    📐 Found {len(raw_rubrics)} rubrics in datastore")
+            for rub in raw_rubrics:
+                rub_id = rub.get("id", "")
+                assignment_id = rub.get("assignmentID", rub.get("assignmentId", ""))
+                rubric_data = {
+                    "title": rub.get("title", rub.get("name", "")),
+                    "pointsPossible": rub.get("points", rub.get("pointsPossible", 0)),
+                    "criteria": [],
+                }
+                # Match criteria to this rubric
+                if raw_rubric_criteria:
+                    for crit in raw_rubric_criteria:
+                        if crit.get("rubricID", crit.get("rubricId", "")) == rub_id:
+                            rubric_data["criteria"].append({
+                                "description": crit.get("description", crit.get("name", "")),
+                                "points": crit.get("points", 0),
+                                "ratings": [],  # LS may not expose rating levels
+                            })
+                if assignment_id:
+                    rubric_lookup[assignment_id] = rubric_data
+        else:
+            print(f"    ℹ️  No rubric datastore found (LS may not expose rubrics)")
+
         # Extract assignments from datastore.assignments.reset([...])
         raw_assignments = _extract_datastore(html, "assignments")
         if raw_assignments:
@@ -425,6 +454,7 @@ def scrape_ls_course(
                     "extraCredit": False,
                 })
 
+                a_id = a.get("id", "")
                 assignments.append({
                     "name": a.get("name", ""),
                     "category": cat_info["name"],
@@ -440,6 +470,7 @@ def scrape_ls_course(
                     "latePenalty": a.get("latePenalty"),
                     "onlineSubmission": a.get("onlineSubmission", ""),
                     "graded": a.get("graded", True),
+                    "rubric": rubric_lookup.get(a_id),
                 })
 
             print(f"    ✅ {len(assignments)} assignments found")

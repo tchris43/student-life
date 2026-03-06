@@ -72,11 +72,16 @@ def assemble_prompt(config: dict, base_dir: Path) -> str:
     if config.get("syllabus_file"):
         syllabus_content = load_text_file(Path(config["syllabus_file"]), base_dir)
 
+    rubric_content = ""
+    if config.get("rubric_file"):
+        rubric_content = load_text_file(Path(config["rubric_file"]), base_dir)
+
     replacements = {
         "assignment_title": config.get("assignment_title", ""),
         "course": config.get("course", ""),
         "calendar": calendar_content,
         "syllabus": syllabus_content,
+        "rubric": rubric_content if rubric_content else "(No rubric provided)",
         "week1_start": config.get("week1_start", "2026-01-07"),
     }
 
@@ -110,6 +115,7 @@ def call_gemini(prompt: str, config: dict) -> dict:
     response = client.models.generate_content(
         model=model_name,
         contents=prompt,
+        tools=config.get("tools"),
         config={
             "response_mime_type": "application/json",
             "temperature": temperature,
@@ -174,7 +180,7 @@ def compute_prompt_diff(prev_run_dir: Path, current_prompt_text: str) -> str:
     return "".join(diff)
 
 
-def snapshot_and_save(runs_dir: Path, config: dict, result: dict, prompt_diff: str) -> Path:
+def snapshot_and_save(runs_dir: Path, config: dict, result: dict, prompt_diff: str, checks: dict = None) -> Path:
     """Copy current/ into runs/<timestamp>/ and write result.json alongside."""
     runs_dir.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -195,6 +201,9 @@ def snapshot_and_save(runs_dir: Path, config: dict, result: dict, prompt_diff: s
         "model": result.get("model"),
         "temperature": result.get("temperature"),
     }
+
+    if checks is not None:
+        result_data["checks"] = checks
 
     with open(run_dir / "result.json", "w", encoding="utf-8") as f:
         json.dump(result_data, f, indent=2)
@@ -220,6 +229,15 @@ def print_result(result: dict):
         print(f"Tokens -- prompt: {u.get('prompt_tokens')}, "
               f"response: {u.get('response_tokens')}, "
               f"total: {u.get('total_tokens')}")
+
+
+# -- Tools / Skills ----------------------------------------------------
+
+def search_course_material(query: str) -> str:
+    """Skill for the AI to query specific course material. 
+    Currently a scaffold awaiting RAG integration."""
+    print(f"\n[Skill used] search_course_material: '{query}'")
+    return f"Simulated RAG result for query: {query}. RAG integration pending."
 
 
 # -- Main --------------------------------------------------------------
@@ -275,12 +293,59 @@ def main():
         print(f"\nTotal prompt length: {len(prompt):,} characters")
         return
 
-    # Call the API
-    print("\nCalling Gemini API...")
-    result = call_gemini(prompt, config)
+    # Load golden file once
+    golden = None
+    golden_path = SCRIPT_DIR / "golden.json"
+    if golden_path.exists():
+        with open(golden_path) as gf:
+            content = gf.read().strip()
+            if content:
+                golden = json.loads(content)
+
+    from check import check_result, print_report
+
+    MAX_RETRIES = 3
+    attempt = 0
+    checks = None
+    result = None
+
+    # Enable the semantic skill by default
+    config["tools"] = [search_course_material]
+
+    while attempt < MAX_RETRIES:
+        attempt += 1
+        print(f"\nCalling Gemini API (Attempt {attempt}/{MAX_RETRIES})...")
+        
+        result = call_gemini(prompt, config)
+        parsed = result.get("parsed_response")
+
+        if not parsed:
+            print("  Response was not valid JSON. Retrying...")
+            prompt += f"\n\nERROR IN PREVIOUS ATTEMPT:\nYou returned invalid JSON. Please return valid JSON."
+            continue
+
+        checks = check_result(parsed, golden)
+        print_report(checks)
+
+        if checks["passed"]:
+            print("✅ Passed all checks!")
+            break
+        
+        # If failed and we have retries left, append errors and retry
+        if attempt < MAX_RETRIES:
+            errors_flat = []
+            for cat in ["structural", "sanity", "golden"]:
+                errors_flat.extend(checks.get(cat, []))
+            
+            error_msg = "; ".join(errors_flat)
+            print(f"⚠️ Failed {len(errors_flat)} checks: {error_msg}. Auto-retrying...")
+            
+            prompt += f"\n\nERROR IN PREVIOUS ATTEMPT:\nYou failed these checks: {error_msg}. Please fix your output."
+        else:
+            print("❌ Max retries reached. Saving failed result.")
 
     # Snapshot current/ + save results into this trial
-    run_dir = snapshot_and_save(runs_dir, config, result, prompt_diff)
+    run_dir = snapshot_and_save(runs_dir, config, result, prompt_diff, checks)
     print(f"\nRun saved to: {run_dir}")
 
     # Display

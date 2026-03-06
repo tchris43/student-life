@@ -1,0 +1,450 @@
+{
+  "timestamp": "2026-03-05T12:40:22.413488",
+  "course": "C S 260",
+  "model": "gemini-2.5-flash",
+  "temperature": 0.2,
+  "total_assignments": 9,
+  "total_estimated_hours": 113.5,
+  "total_tokens": 72546,
+  "results": [
+    {
+      "assignment": "Startup HTML",
+      "due_date": "2026-01-27",
+      "result": {
+        "realWork": "Develop the foundational HTML structure for the Startup application, including basic page layout and content elements.",
+        "estimatedHours": 6.0,
+        "type": "completion",
+        "timeBlocks": [
+          {
+            "title": "Learn HTML Structure and Syntax",
+            "hours": 2.0
+          },
+          {
+            "title": "Set up Development Environment and Git Basics",
+            "hours": 1.0
+          },
+          {
+            "title": "Implement Initial Startup HTML Layout",
+            "hours": 2.0
+          },
+          {
+            "title": "Review, Debug, and Finalize Git Commits",
+            "hours": 1.0
+          }
+        ],
+        "dueDate": "2026-01-27",
+        "skipFromUI": false
+      },
+      "checks": {
+        "passed": true,
+        "errors": []
+      },
+      "elapsed_seconds": 9.24,
+      "token_usage": {
+        "prompt_tokens": 5800,
+        "response_tokens": 197,
+        "total_tokens": 7487
+      }
+    },
+    {
+      "assignment": "Startup CSS",
+      "due_date": "2026-02-03",
+      "result": {
+        "realWork": "Apply CSS styling to the existing Startup HTML project, implementing core CSS concepts, layout techniques, and basic responsiveness to create a visually appealing and functional web page.",
+        "estimatedHours": 11.0,
+        "type": "completion",
+        "timeBlocks": [
+          {
+            "title": "Learn CSS Core Concepts (Selectors, Properties, Box Model)",
+            "hours": 2.5
+          },
+          {
+            "title": "Learn CSS Layout Techniques (Flexbox/Grid introduction)",
+            "hours": 2.0
+          },
+          {
+            "title": "Learn Responsive Design (Media Queries basics)",
+            "hours": 1.5
+          },
+          {
+            "title": "Implement Initial Styling (global styles, typography, colors)",
+            "hours": 2.0
+          },
+          {
+            "title": "Implement Layout & Component Styling (navigation, forms, buttons)",
+            "hours": 2.0
+          },
+          {
+            "title": "Refine Styles, Ensure Responsiveness & Debugging",
+            "hours": 1.0
+          }
+        ],
+        "dueDate": "2026-02-03",
+        "skipFromUI": false
+      },
+      "checks": {
+        "passed": true,
+        "errors": []
+      },
+      "elapsed_seconds": 18.07,
+      "token_usage": {
+        "prompt_tokens": 5800,
+        "response_tokens": 251,
+        "total_tokens": 9402
+      }
+    },
+    {
+      "assignment": "Startup React Phase 1: React Routing",
+      "due_date": "2026-02-12",
+      "result": {
+        "realWork": "Implement client-side routing in a React application, creating multiple pages and navigation, building upon prior HTML/CSS knowledge.",
+        "estimatedHours": 14.0,
+        "type": "completion",
+        "timeBlocks": [
+          {
+            "title": "Learn React Fundamentals (Components, JSX)",
+            "hours": 2.0
+          },
+          {
+            "title": "Learn React Props & Basic State Management",
+            "hours": 1.0
+          },
+          {
+            "title": "Learn Node.js/npm for React Project Setup",
+            "hours": 1.0
+          },
+          {
+            "title": "Understand Client-Side Routing Concepts & React Router Basics",
+            "hours": 1.0
+          },
+          {
+            "title": "Setup React Project & Initial Component Structure",
+            "hours": 2.0
+          },
+          {
+            "title": "Develop Multiple React Pages/Components",
+            "hours": 2.0
+          },
+          {
+            "title": "Configure React Router & Define Application Routes",
+            "hours": 2.0
+          },
+          {
+            "title": "Implement Navigation Links & Basic Page Styling",
+            "hours": 1.5
+          },
+          {
+            "title": "Refine, Debug, and Review Git History",
+            "hours": 1.5
+          }
+        ],
+        "dueDate": "2026-02-12",
+        "skipFromUI": false
+      },
+      "checks": {
+        "passed": true,
+        "errors": []
+      },
+      "elapsed_seconds": 12.06,
+      "token_usage": {
+        "prompt_tokens": 5812,
+        "response_tokens": 357,
+        "total_tokens": 8246
+      }
+    },
+    {
+      "assignment": "Startup React Phase 2: Reactivity",
+      "due_date": "2026-02-26",
+      "result": {
+        "realWork": "Implement reactivity features in a React application, including state management, event handling, and dynamic UI updates, integrating them into the existing project.",
+        "estimatedHours": 7.0,
+        "type": "completion",
+        "timeBlocks": [
+          {
+            "title": "Learn/Review Reactivity Concepts (State, Events, Hooks)",
+            "hours": 2.0
+          },
+          {
+            "title": "Implement Core Reactive Components and Logic (Part 1)",
+            "hours": 3.0
+          },
+          {
+            "title": "Implement Core Reactive Components and Logic (Part 2) & Refinement",
+            "hours": 2.0
+          }
+        ],
+        "dueDate": "2026-02-26",
+        "skipFromUI": false
+      },
+      "checks": {
+        "passed": true,
+        "errors": []
+      },
+      "elapsed_seconds": 7.01,
+      "token_usage": {
+        "prompt_tokens": 5812,
+        "response_tokens": 193,
+        "total_tokens": 7191
+      }
+    },
+    {
+      "assignment": "Startup Service",
+      "due_date": "2026-03-12",
+      "result": {
+        "realWork": "Design, implement, and deploy a backend web service with API endpoints and authentication for the startup application.",
+        "estimatedHours": 23.0,
+        "type": "completion",
+        "timeBlocks": [
+          {
+            "title": "Learn Backend Fundamentals (Node.js/Express)",
+            "hours": 2.0
+          },
+          {
+            "title": "Understand RESTful API Design Principles",
+            "hours": 1.5
+          },
+          {
+            "title": "Study Authentication Mechanisms (e.g., JWT, Sessions)",
+            "hours": 2.0
+          },
+          {
+            "title": "Learn Backend Data Handling Concepts",
+            "hours": 1.0
+          },
+          {
+            "title": "Understand Backend Deployment Considerations",
+            "hours": 1.0
+          },
+          {
+            "title": "Setup Backend Project (Node.js/Express)",
+            "hours": 1.5
+          },
+          {
+            "title": "Implement Core Service Endpoints (Part 1)",
+            "hours": 2.5
+          },
+          {
+            "title": "Implement Core Service Endpoints (Part 2)",
+            "hours": 2.5
+          },
+          {
+            "title": "Integrate Authentication (Login/Register)",
+            "hours": 2.5
+          },
+          {
+            "title": "Protecting Routes and User Sessions",
+            "hours": 2.0
+          },
+          {
+            "title": "Connect Frontend to Backend (API Calls)",
+            "hours": 2.0
+          },
+          {
+            "title": "Implement Basic Error Handling and Validation",
+            "hours": 1.5
+          },
+          {
+            "title": "Deploy and Test Backend Service on AWS",
+            "hours": 1.0
+          }
+        ],
+        "dueDate": "2026-03-12",
+        "skipFromUI": false
+      },
+      "checks": {
+        "passed": true,
+        "errors": []
+      },
+      "elapsed_seconds": 12.69,
+      "token_usage": {
+        "prompt_tokens": 5800,
+        "response_tokens": 466,
+        "total_tokens": 8358
+      }
+    },
+    {
+      "assignment": "Startup DB",
+      "due_date": "2026-03-24",
+      "result": {
+        "realWork": "Integrate a database into the existing web application's backend service, implementing data persistence and updating the frontend to interact with the new data layer.",
+        "estimatedHours": 26.5,
+        "type": "completion",
+        "timeBlocks": [
+          {
+            "title": "Learn Database Fundamentals (concepts, types, SQL/NoSQL basics)",
+            "hours": 2.0
+          },
+          {
+            "title": "Learn Specific DB Technology (e.g., MongoDB or PostgreSQL basics)",
+            "hours": 3.0
+          },
+          {
+            "title": "Learn Node.js DB Driver/ORM & Basic Usage",
+            "hours": 2.5
+          },
+          {
+            "title": "Design Database Schema & Setup Local Database Instance",
+            "hours": 3.0
+          },
+          {
+            "title": "Integrate Database Connection into Existing Backend Service",
+            "hours": 2.5
+          },
+          {
+            "title": "Implement CRUD Endpoints (Create & Read Operations) in Service",
+            "hours": 3.0
+          },
+          {
+            "title": "Implement CRUD Endpoints (Update & Delete Operations) in Service",
+            "hours": 2.5
+          },
+          {
+            "title": "Update React Frontend for Data Display from Service",
+            "hours": 2.0
+          },
+          {
+            "title": "Update React Frontend for Data Input/Forms to Service",
+            "hours": 2.0
+          },
+          {
+            "title": "Testing, Debugging, and Error Handling for DB Integration",
+            "hours": 2.0
+          },
+          {
+            "title": "Deploy Database and Connect Service on AWS",
+            "hours": 2.0
+          }
+        ],
+        "dueDate": "2026-03-24",
+        "skipFromUI": false
+      },
+      "checks": {
+        "passed": true,
+        "errors": []
+      },
+      "elapsed_seconds": 16.11,
+      "token_usage": {
+        "prompt_tokens": 5800,
+        "response_tokens": 449,
+        "total_tokens": 9137
+      }
+    },
+    {
+      "assignment": "Demo day submission",
+      "due_date": "2026-04-07",
+      "result": {
+        "realWork": "Prepare and submit the final Startup application for Demo Day consideration, including thorough review and polish.",
+        "estimatedHours": 5.0,
+        "type": "completion",
+        "timeBlocks": [
+          {
+            "title": "Final review and polish of Startup application",
+            "hours": 3.0
+          },
+          {
+            "title": "Final review and polish of Startup application",
+            "hours": 2.0
+          }
+        ],
+        "dueDate": "2026-04-07",
+        "skipFromUI": false
+      },
+      "checks": {
+        "passed": true,
+        "errors": []
+      },
+      "elapsed_seconds": 9.06,
+      "token_usage": {
+        "prompt_tokens": 5802,
+        "response_tokens": 140,
+        "total_tokens": 7513
+      }
+    },
+    {
+      "assignment": "Startup WebSocket",
+      "due_date": "2026-04-07",
+      "result": {
+        "realWork": "Implement real-time functionality using WebSockets in the full-stack application, including backend server and frontend client integration, and deployment.",
+        "estimatedHours": 20.5,
+        "type": "completion",
+        "timeBlocks": [
+          {
+            "title": "Learn WebSocket Protocol Fundamentals",
+            "hours": 2.0
+          },
+          {
+            "title": "Learn Backend WebSocket Implementation (e.g., Node.js ws)",
+            "hours": 1.5
+          },
+          {
+            "title": "Learn Frontend WebSocket API/Client Integration",
+            "hours": 1.5
+          },
+          {
+            "title": "Implement Backend WebSocket Server Setup",
+            "hours": 2.5
+          },
+          {
+            "title": "Implement Frontend WebSocket Client Connection",
+            "hours": 2.5
+          },
+          {
+            "title": "Develop Real-time Feature Logic - Part 1",
+            "hours": 3.0
+          },
+          {
+            "title": "Develop Real-time Feature Logic - Part 2",
+            "hours": 3.0
+          },
+          {
+            "title": "Test & Debug WebSocket Communication",
+            "hours": 2.5
+          },
+          {
+            "title": "Deploy & Configure WebSocket Application on AWS",
+            "hours": 2.0
+          }
+        ],
+        "dueDate": "2026-04-07",
+        "skipFromUI": false
+      },
+      "checks": {
+        "passed": true,
+        "errors": []
+      },
+      "elapsed_seconds": 12.51,
+      "token_usage": {
+        "prompt_tokens": 5800,
+        "response_tokens": 355,
+        "total_tokens": 8093
+      }
+    },
+    {
+      "assignment": "Student Rating Survey",
+      "due_date": "2026-04-16",
+      "result": {
+        "realWork": "Complete the course evaluation survey.",
+        "estimatedHours": 0.5,
+        "type": "admin",
+        "timeBlocks": [
+          {
+            "title": "Complete Student Rating Survey",
+            "hours": 0.5
+          }
+        ],
+        "dueDate": "2026-04-16",
+        "skipFromUI": false
+      },
+      "checks": {
+        "passed": true,
+        "errors": []
+      },
+      "elapsed_seconds": 6.91,
+      "token_usage": {
+        "prompt_tokens": 5802,
+        "response_tokens": 96,
+        "total_tokens": 7119
+      }
+    }
+  ]
+}

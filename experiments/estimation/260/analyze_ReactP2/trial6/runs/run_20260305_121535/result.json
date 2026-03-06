@@ -1,0 +1,57 @@
+{
+  "timestamp": "2026-03-05T12:15:35.189855",
+  "config": {
+    "model": "gemini-2.5-flash",
+    "assignment_title": "Startup React Phase 2: Reactivity",
+    "course": "C S 260",
+    "calendar_file": "../../../course_calendars/C_S_260_calendar.md",
+    "syllabus_file": "../../syllabus.md",
+    "prompt_file": "prompt.md",
+    "week1_start": "2026-01-07",
+    "temperature": 0.2
+  },
+  "prompt_diff": "(first run)",
+  "result": {
+    "realWork": "Implement reactivity in a React application using state and effects",
+    "estimatedHours": 7.0,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "Review React useState and event handling",
+        "hours": 1.0
+      },
+      {
+        "title": "Learn and understand React useEffect hook",
+        "hours": 2.0
+      },
+      {
+        "title": "Implement core reactivity with useState and event handlers",
+        "hours": 2.0
+      },
+      {
+        "title": "Integrate useEffect for side effects (e.g., data fetching, cleanup)",
+        "hours": 2.0
+      }
+    ],
+    "dueDate": "2026-02-26",
+    "skipFromUI": false
+  },
+  "raw_response": "{\n  \"realWork\": \"Implement reactivity in a React application using state and effects\",\n  \"estimatedHours\": 7.0,\n  \"type\": \"completion\",\n  \"timeBlocks\": [\n    {\n      \"title\": \"Review React useState and event handling\",\n      \"hours\": 1.0\n    },\n    {\n      \"title\": \"Learn and understand React useEffect hook\",\n      \"hours\": 2.0\n    },\n    {\n      \"title\": \"Implement core reactivity with useState and event handlers\",\n      \"hours\": 2.0\n    },\n    {\n      \"title\": \"Integrate useEffect for side effects (e.g., data fetching, cleanup)\",\n      \"hours\": 2.0\n    }\n  ],\n  \"dueDate\": \"2026-02-26\",\n  \"skipFromUI\": false\n}",
+  "elapsed_seconds": 12.13,
+  "token_usage": {
+    "prompt_tokens": 1441,
+    "response_tokens": 198,
+    "total_tokens": 3664
+  },
+  "model": "models/gemini-2.5-flash",
+  "temperature": 0.2,
+  "checks": {
+    "passed": false,
+    "structural": [],
+    "sanity": [],
+    "golden": [
+      "Hours drifted from golden: expected 12.0 \u00b13.0, got 7.0"
+    ],
+    "total_errors": 1
+  }
+}

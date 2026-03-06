@@ -47,7 +47,7 @@ You do NOT need to wait for perfect scraping, perfect prompts, or full course co
 
 ---
 
-## Upgrade 1: Add Example Outputs (Golden Files)
+## Upgrade 1: Add Example Outputs (Golden Files) 🚩 `[DO NOW FOR MVP]`
 
 **Why**: Right now you look at a result and mentally decide "is this good?" That doesn't scale across 5+ trials and multiple assignments. Golden files turn your judgment into something automated.
 
@@ -71,7 +71,7 @@ You do NOT need to wait for perfect scraping, perfect prompts, or full course co
 
 ---
 
-## Upgrade 2: Write Lightweight Tests
+## Upgrade 2: Write Lightweight Tests 🚩 `[DO NOW FOR MVP]`
 
 **Why**: Tests let the AI verify itself. You stop reading every JSON blob. This is the single most impactful Stage 3 upgrade from your notes — *"tests might be the differentiator to just let the AI make sure it's doing what you want."*
 
@@ -111,7 +111,7 @@ def check_result(result, golden):
 
 ---
 
-## Upgrade 3: Auto-Run Checks Inside `run.py`
+## Upgrade 3: Auto-Run Checks Inside `run.py` 🚩 `[DO NOW FOR MVP]`
 
 Wire the checks directly into the experiment pipeline so they run automatically after every API call.
 
@@ -362,6 +362,35 @@ def launch_tutor_session(topic: str, prerequisite_knowledge: list) -> str:
 
 **Why this matters**: As a junior/mid-level dev using AI, the biggest trap is having the AI solve things you don't understand, leading to unmaintainable bugs later. This hook acts as your guardrail, forcing you to slow down on the architectures that actually matter, while letting the AI do the grunt work (like styling buttons) untouched.
 
+### 8d. Building a "Post-Edit Comprehension Check" Hook
+
+While the AI Tutor hook interrupts *before* the AI generates code, the **Post-Edit Comprehension Check** hook fires *after* major AI-assisted edits to ensure you still own the codebase.
+
+**When to trigger vs. skip:**
+
+| Trigger ✅ | Skip 🚫 |
+|---|---|
+| New file with non-trivial logic | Renaming / moving files |
+| New architectural pattern (new abstraction layer, new module boundary) | Bug fixes under ~10 lines |
+| Multi-file refactor that changes data flow | Styling / formatting / boilerplate |
+| Algorithm or design the AI chose independently | Changes you explicitly asked for step-by-step and already understand |
+
+**The Check (The Quality Gate):**
+After a triggering change, the AI pauses and asks **one** targeted question before offering next steps. If you can't answer, it walks you through the code first.
+
+Example questions:
+- *"If X broke, where would you look first?"*
+- *"What would you change if requirement Y changed?"*
+- *"Can you explain what this function does in your own words?"*
+
+**Global Rule — paste this into Settings → Custom Rules to apply to every conversation:**
+
+```
+After making a significant code change (new file with non-trivial logic, new architectural pattern, or multi-file refactor that changes data flow), pause before offering next steps. Ask me ONE targeted comprehension question about the code you just wrote — e.g. "If this broke, where would you look first?" or "What would you change if requirement X changed?" If I can't answer, walk me through the code before moving on. Skip this for: minor edits (<10 lines), bug fixes, renaming/moving, styling/formatting, boilerplate, and changes I explicitly asked for step-by-step.
+```
+
+**Why this matters**: It prevents your codebase from becoming a black box. If you blindly accept a 50-line AI change, you will be helpless when a bug occurs there next week. This hook forces you to ingest the knowledge immediately while context is fresh.
+
 ---
 
 ## Priority Order
@@ -375,7 +404,17 @@ def launch_tutor_session(topic: str, prerequisite_knowledge: list) -> str:
 | 5 | AI Auto-Retry Hooks | 45 min | Fixes simple AI mistakes automatically |
 | 6 | AI Skills (Tool Calling) | 2 hours | Massive context reduction, allows cross-course queries |
 | 7 | AI Tutor Skill/Hook | 1 hour | Prevents you from outsourcing core learning to AI |
-| 8 | Trial comparison dashboard | 45 min | See trends across experiments |
-| 9 | Spec-driven pseudo-code workflow | Ongoing | Better AI output quality |
+| 8 | Post-Edit Comprehension Check | 30 min | Ensures you still own the code after major changes |
+| 9 | Trial comparison dashboard | 45 min | See trends across experiments |
+| 10 | Spec-driven pseudo-code workflow | Ongoing | Better AI output quality |
 
 **The answer to your core question**: Yes — write example outputs (golden files) and yes — write tests. Together they are the single gate that moves you from Stage 2 (you review everything) to Stage 3 (verification is automated).
+
+---
+
+### Stage 3 Complete: Global AI Protocol
+
+All custom hooks (Tutor, Comprehension, Debugging, Design, Burnout) have been consolidated into the [Global AI Protocol](file:///c:/Users/taych/projects/student-life/design/aiSystem/GLOBAL_PROTOCOL.md). 
+
+**Automatic Activation**: Any agent that respects the `.agents/skills` folder will trigger these behaviors automatically.
+**Manual Activation**: For external agents, add this one line to their system prompt: *"Follow the protocols in `design/aiSystem/GLOBAL_PROTOCOL.md`."*
