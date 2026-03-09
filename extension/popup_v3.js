@@ -129,6 +129,7 @@ function transformBlueprint(blueprint) {
                     title: task.original || task.task,
                     course: task.course,
                     totalHours: 0,
+                    hoursThisWeek: 0,
                     dueDate: task.due,
                     id: task.id,
                 };
@@ -136,11 +137,14 @@ function transformBlueprint(blueprint) {
             assignmentTotals[key].totalHours += task.hours;
 
             if (date >= targetMonday && date <= targetSaturday) {
+                assignmentTotals[key].hoursThisWeek += task.hours;
+
                 const dayName = DAY_NAMES[date.getDay()];
                 items.push({
                     id: `${task.id}-${dateStr}-${task.blockIndex || 0}`,
                     assignmentId: task.id,
                     title: task.task.includes(':') ? task.task.split(':').pop().trim() : task.task,
+                    originalTitle: task.original || task.task,
                     course: task.course,
                     estimate: task.hours,
                     day: dayName,
@@ -155,9 +159,11 @@ function transformBlueprint(blueprint) {
     // Sidebar items
     for (const [key, info] of Object.entries(assignmentTotals)) {
         if (!info.dueDate) continue;
-        const due = new Date(info.dueDate + 'T23:59:59');
 
-        if (due >= targetMonday && due <= targetSaturday) {
+        // Only display tasks in the 'This Week' sidebar if they actually have real work hours 
+        // scheduled to be executed *within* this visible week. 
+        if (info.hoursThisWeek > 0) {
+            const due = new Date(info.dueDate + 'T23:59:59');
             items.push({
                 id: `sidebar-tw-${info.id}`,
                 assignmentId: info.id,
@@ -182,11 +188,12 @@ function renderFilters(data, colorMap) {
     const courses = Object.keys(colorMap).sort();
 
     filterContainer.innerHTML = courses.map(course => {
-        const cIndex = colorMap[course];
+        const cProps = colorMap[course];
         const isHidden = hiddenCourses.has(course);
         return `
-            <div class="course-chip c-${cIndex} ${isHidden ? 'inactive' : ''}" data-course="${course}">
-                ${course}
+            <div class="course-chip c-${cProps.colorIndex} ${isHidden ? 'inactive' : ''}" data-course="${course}" title="${course}">
+                <div class="chip-checkbox"></div>
+                ${cProps.symbol}
             </div>
         `;
     }).join('');
@@ -254,27 +261,35 @@ function renderPlanner(data, colorMap, fragments) {
                 }
             }
 
-            // Derive subtitle (e.g. "Part 1 of 3") if applicable. If it's a part, we strip it from the main title
-            let mainTitle = task.title;
+            // Force MAIN title to be the parent assignment name. 
+            // Subtitle should be the specific sub-task or break-down block name.
+            let mainTitle = task.originalTitle || task.title;
+            // Strip any leftover "(Part X)" directly from the parent task name just in case
+            mainTitle = mainTitle.replace(/\s*\(Part \d+\)$/, '');
+
             let subTitle = '';
 
-            // Typical format from scheduler is "Assignment Name (Part 2)"
-            const partMatch = mainTitle.match(/\(Part (\d+)\)$/);
-            if (partMatch) {
-                mainTitle = mainTitle.replace(/\s*\(Part \d+\)$/, '');
-                // The task object has totalBlocks and blockIndex if generated directly
-                // If not, we fall back to just 'Part X'
-                if (task.totalBlocks && task.blockIndex) {
+            // If the specific task or block name is different from the parent assignment name
+            if (task.title && task.title !== task.originalTitle) {
+                subTitle = task.title.replace(/\s*\(Part \d+\)$/, ''); // Strip "(Part X)" from subtitle if we handle numbering below
+            }
+
+            const partMatch = task.title.match(/\(Part (\d+)\)$/);
+            if (task.totalBlocks && task.blockIndex) {
+                // Formatting: "Read Chapter 1 (Part 1 of 3)" or just "Part 1 of 3"
+                if (subTitle && subTitle !== `Part ${task.blockIndex}`) {
+                    subTitle = `${subTitle} (Part ${task.blockIndex} of ${task.totalBlocks})`;
+                } else {
                     subTitle = `Part ${task.blockIndex} of ${task.totalBlocks}`;
-                    taskNumHtml = `<span class="task-number">${task.blockIndex}.</span>`;
+                }
+                taskNumHtml = `<span class="task-number">${task.blockIndex}.</span>`;
+            } else if (partMatch) {
+                if (subTitle && subTitle !== `Part ${partMatch[1]}`) {
+                    subTitle = `${subTitle} (Part ${partMatch[1]})`;
                 } else {
                     subTitle = `Part ${partMatch[1]}`;
-                    taskNumHtml = `<span class="task-number">${partMatch[1]}.</span>`;
                 }
-            } else if (task.totalBlocks > 1 && task.blockIndex) {
-                // In case the title didn't have "(Part X)" but it is a block
-                subTitle = `Part ${task.blockIndex} of ${task.totalBlocks}`;
-                taskNumHtml = `<span class="task-number">${task.blockIndex}.</span>`;
+                taskNumHtml = `<span class="task-number">${partMatch[1]}.</span>`;
             }
 
             // If it's linked to an assignment, color the text differently
@@ -286,8 +301,6 @@ function renderPlanner(data, colorMap, fragments) {
              data-assignment-id="${task.assignmentId}"
              data-fragment="${isLinked ? task.fragmentId : ''}">
              
-          <div class="task-card-icon" title="${task.course}">${cProps.symbol}</div>
-
           <div class="task-header">
              <div class="task-header-main">
                ${taskNumHtml} 
@@ -296,8 +309,8 @@ function renderPlanner(data, colorMap, fragments) {
                </div>
              </div>
              <div class="task-header-right">
+               <span class="task-course-badge" title="${task.course}">${cProps.symbol}</span>
                <span class="task-time-inline">${task.estimate}h</span>
-               <button class="expand-btn" aria-label="Expand details">▼</button>
              </div>
           </div>
 
@@ -406,6 +419,7 @@ function setupFragmentListeners() {
 
         card.addEventListener('mouseenter', () => {
             document.querySelectorAll(`.task-card[data-fragment="${fragmentId}"]`).forEach(s => {
+                s.classList.add('expanded');
                 s.style.transform = 'scale(1.05)';
                 s.style.boxShadow = '0 0 15px rgba(255, 255, 255, 0.2)';
                 s.style.zIndex = '10';
@@ -414,6 +428,7 @@ function setupFragmentListeners() {
 
         card.addEventListener('mouseleave', () => {
             document.querySelectorAll(`.task-card[data-fragment="${fragmentId}"]`).forEach(s => {
+                s.classList.remove('expanded');
                 s.style.transform = '';
                 s.style.boxShadow = '';
                 s.style.zIndex = '';
@@ -460,16 +475,6 @@ function setupNavListeners() {
 
     // ── Task Clicks (Delegated) ──────────────────────────────────────
     document.addEventListener('click', (e) => {
-        // Handle expand button click (don't propogate to modal)
-        const expandBtn = e.target.closest('.expand-btn');
-        if (expandBtn) {
-            e.stopPropagation();
-            const card = expandBtn.closest('.task-card');
-            card.classList.toggle('expanded');
-            expandBtn.textContent = card.classList.contains('expanded') ? '▲' : '▼';
-            return;
-        }
-
         // Course Toggle Chips
         const chip = e.target.closest('.course-chip');
         if (chip) {
@@ -691,20 +696,20 @@ function hashString(str) {
 
 function getCourseAbbreviation(name) {
     if (!name) return '??';
+    // Look anywhere in the string for a course-code like pattern (e.g., "CS 240", "REL C 225")
+    const match = name.trim().match(/\b([A-Za-z]{2,4})\s*([A-Za-z]?)\s*(\d{3,4})\b/);
+    if (match) {
+        let abbr = match[1].toUpperCase();
+        if (match[2]) abbr += ' ' + match[2].toUpperCase();
+        abbr += ' ' + match[3];
+        return abbr;
+    }
+
+    // Fallback acronym generator
     const parts = name.trim().split(/[\s-]+/);
-
-    // Look for a distinct numbering sequence (e.g., "260" in "CS 260" or "CS240")
-    for (const p of parts) {
-        const numMatch = p.match(/\d{2,4}/);
-        if (numMatch) return numMatch[0];
-    }
-
-    // If it's a single word with no numbers, grab the first 2 letters
     if (parts.length === 1) {
-        return parts[0].substring(0, 2).toUpperCase();
+        return parts[0].substring(0, 3).toUpperCase();
     }
-
-    // Otherwise, grab the first letter of the first two words ("American Heritage" -> "AH")
     return (parts[0][0] + parts[1][0]).toUpperCase();
 }
 

@@ -37,13 +37,11 @@ function hashString(str) {
 }
 
 function getAssignmentHash(courseName, assignment) {
-    // Hash title + description + rubric + course
-    const content = [
-        courseName,
-        assignment.name || assignment.title,
-        assignment.description || '',
-        JSON.stringify(assignment.rubric || {})
-    ].join('|');
+    // Hash title + course ONLY. 
+    // Do NOT hash description or rubric, because the cached result from Gemini 
+    // does not contain those fields, which causes a 100% cache miss rate on reload.
+    const title = assignment.name || assignment.title || assignment.originalTitle || 'Unknown';
+    const content = [courseName, title].join('|');
     return hashString(content);
 }
 

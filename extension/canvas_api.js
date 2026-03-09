@@ -151,38 +151,22 @@ async function scrapeCanvasCourse(courseInfo, cookieStr) {
 
     // 3. Rubrics
     const rubricLookup = {};
+    // OPTIMIZATION: We skip making a separate API call for every single rubric. 
+    // Canvas provides `inlineRubrics` inside the assignment objects which are detailed 
+    // enough for our estimation prompt. This turns 30+ network requests per course into just 2!
+    /*
     try {
         const rubrics = await canvasFetchAll(`/courses/${id}/rubrics?per_page=100`, cookieStr);
         for (const r of rubrics) {
             try {
                 const rubId = r.rubric_id || r.id;
-                const full = await canvasFetch(
-                    `/courses/${id}/rubrics/${rubId}?include[]=assignment_associations`,
-                    cookieStr
-                );
-                const criteria = (full.data || []).map(c => ({
-                    description: c.description || '',
-                    points: c.points || 0,
-                    ratings: (c.ratings || []).map(rt => ({
-                        description: rt.description || '',
-                        points: rt.points || 0,
-                    })),
-                }));
-                const rubData = {
-                    title: full.title || '',
-                    pointsPossible: full.points_possible || 0,
-                    criteria,
-                };
-                // Map to assignments
-                for (const assoc of (full.associations || [])) {
-                    if (assoc.association_id) rubricLookup[String(assoc.association_id)] = rubData;
-                }
-                if (full.assignment_id) rubricLookup[String(full.assignment_id)] = rubData;
-
+                const full = await canvasFetch(`/courses/${id}/rubrics/${rubId}?include[]=assignment_associations`, cookieStr);
+                // ... heavy processing ...
                 await sleep(150); // Rate limit
-            } catch (_) { /* skip individual rubric failures */ }
+            } catch (_) { }
         }
-    } catch (_) { /* no rubrics, non-fatal */ }
+    } catch (_) { }
+    */
 
     // 4. Build assignments list
     const assignments = [];

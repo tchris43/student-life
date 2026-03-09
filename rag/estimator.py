@@ -1,7 +1,7 @@
 """
 rag/estimator.py
 Asynchronously estimates time and effort for all assignments in a course using Gemini 1.5 Flash.
-Features concurrent API calls and explicit token/cost tracking.
+Features batched API calls and explicit JSON Schema validation for massive speedups.
 """
 import asyncio
 import json
@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 from google import genai
+from google.genai import types
 from dotenv import load_dotenv
 
 from context_builder import extract_course_context
@@ -32,37 +33,87 @@ load_env()
 COST_PER_1M_INPUT = 0.075
 COST_PER_1M_OUTPUT = 0.300
 
-PROMPT_TEMPLATE_PATH = DIR.parent / "experiments" / "estimation" / "prompt_template.md"
+PROMPT_TEMPLATE = """You are a former BYU student who has taken these classes.
 
-def assemble_prompt(template: str, assignment_title: str, course: str,
-                    calendar_text: str, syllabus_text: str, rubric_text: str) -> str:
-    replacements = {
-        "assignment_title": assignment_title,
-        "course": course,
-        "calendar": calendar_text,
-        "syllabus": syllabus_text,
-        "rubric": rubric_text if rubric_text else "(No rubric provided)",
-    }
-    result = template
-    for key, value in replacements.items():
-        result = result.replace("{{" + key + "}}", str(value))
+Your goal is to look at the following batch of {{batch_count}} assignments for the course "{{course}}" and, using the syllabus as context, determine the ACTUAL WORK required in order to help the students this semester understand how much work they will need to put in and when.
+
+SYLLABUS CONTEXT (course structure, grading, assignment descriptions):
+{{syllabus}}
+
+ESTIMATION METHOD (for each assignment, follow these steps in order):
+Step 1 — Identify deliverables: What concrete things must the student produce or submit?
+Step 2 — Estimate execution time: For each deliverable, estimate the time for an average student. Use these anchors:
+  - Quick task (short writing, simple exercise, config): 0.5-1h
+  - Medium task (essay draft, moderate problem set, single feature): 1.5-2.5h
+  - Large task (research paper, multi-part project, full integration): 3-4h
+Step 3 — Add refinement buffer: Add 15% of the execution time for revisions and refinement.
+Step 4 — Sum = estimatedHours (round to nearest 0.5)
+Step 5 — Create timeBlocks: Split the work into 1-3 hour blocks. 
+IMPORTANT: Each block title MUST include the assignment name or identifier so it is clear which class it belongs to (e.g., "Assignment 1: Draft Section 1").
+
+ASSIGNMENTS TO ESTIMATE:
+{{assignments_list}}
+
+TASK:
+Evaluate each of the assignments listed above using the syllabus context and the estimation method. 
+Return a JSON array containing exactly {{batch_count}} objects, one for each assignment. The JSON schema constraints must be strictly followed.
+"""
+
+def assemble_batch_prompt(batch: list, course: str, syllabus_text: str) -> str:
+    assignments_list_text = ""
+    for idx, a in enumerate(batch):
+        assignments_list_text += f"\n--- ASSIGNMENT {idx + 1}: {a['title']} ---\n"
+        details = a.get("details", "(No rubric provided)")
+        assignments_list_text += f"{details}\n"
+
+    result = PROMPT_TEMPLATE
+    result = result.replace("{{batch_count}}", str(len(batch)))
+    result = result.replace("{{course}}", course)
+    result = result.replace("{{syllabus}}", syllabus_text)
+    result = result.replace("{{assignments_list}}", assignments_list_text)
     return result
 
-async def call_gemini_async(client, prompt: str, model_name: str, temperature: float = 0.2):
-    """
-    Executes a Gemini API call. 
-    Uses asyncio.to_thread to run the synchronous client in a background thread
-    for maximum compatibility across google-genai library versions.
-    """
+async def call_gemini_batch_async(client, prompt: str, model_name: str, temperature: float = 0.1):
     t0 = time.time()
+    
+    # Define Strict JSON Schema
+    response_schema = types.Schema(
+        type=types.Type.ARRAY,
+        description="List of estimated assignments corresponding to the input batch",
+        items=types.Schema(
+            type=types.Type.OBJECT,
+            properties={
+                "assignmentTitle": types.Schema(type=types.Type.STRING, description="The title of the assignment exactly as provided"),
+                "realWork": types.Schema(type=types.Type.STRING, description="Primary physical/mental action"),
+                "estimatedHours": types.Schema(type=types.Type.NUMBER, description="Estimated total execution time in hours (rounded to 0.5)"),
+                "type": types.Schema(type=types.Type.STRING, description="Classification: 'study', 'completion', 'admin'"),
+                "timeBlocks": types.Schema(
+                    type=types.Type.ARRAY,
+                    description="The estimated work broken down into 1-3 hour blocks.",
+                    items=types.Schema(
+                        type=types.Type.OBJECT,
+                        properties={
+                            "title": types.Schema(type=types.Type.STRING),
+                            "hours": types.Schema(type=types.Type.NUMBER)
+                        },
+                        required=["title", "hours"]
+                    )
+                ),
+                "skipFromUI": types.Schema(type=types.Type.BOOLEAN, description="Skip if minor admin or quick quiz")
+            },
+            required=["assignmentTitle", "realWork", "estimatedHours", "type", "timeBlocks", "skipFromUI"]
+        )
+    )
+
     def sync_call():
         return client.models.generate_content(
             model=model_name,
             contents=prompt,
-            config={
-                "response_mime_type": "application/json",
-                "temperature": temperature,
-            }
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                response_schema=response_schema,
+                temperature=temperature,
+            )
         )
         
     try:
@@ -82,7 +133,7 @@ async def call_gemini_async(client, prompt: str, model_name: str, temperature: f
         try:
             parsed = json.loads(raw_text)
         except json.JSONDecodeError:
-            parsed = None
+            parsed = []
             
         return {
             "parsed_response": parsed,
@@ -93,14 +144,14 @@ async def call_gemini_async(client, prompt: str, model_name: str, temperature: f
         }
     except Exception as e:
         return {
-            "parsed_response": None,
+            "parsed_response": [],
             "raw_response": None,
             "elapsed_seconds": 0,
             "token_usage": {},
             "error": str(e)
         }
 
-async def estimate_course(scraper_json_path: Path, model_name: str = "models/gemini-2.5-flash", concurrency: int = 5):
+async def estimate_course(scraper_json_path: Path, model_name: str = "models/gemini-2.5-flash", concurrency: int = 3, batch_size: int = 12):
     api_key = os.environ.get("GOOGLE_API_KEY")
     if not api_key:
         print("❌ Error: GOOGLE_API_KEY not found in environment.")
@@ -115,65 +166,64 @@ async def estimate_course(scraper_json_path: Path, model_name: str = "models/gem
         print("❌ Error: GenAI client initialization failed. Please update your google-genai library.")
         return None
 
-    if not PROMPT_TEMPLATE_PATH.exists():
-        print(f"❌ Error: Prompt template not found at {PROMPT_TEMPLATE_PATH}")
-        return None
-
     print(f"📦 Loading context from {scraper_json_path.name}...")
     course_context = extract_course_context(scraper_json_path)
     
-    template = PROMPT_TEMPLATE_PATH.read_text(encoding="utf-8")
-    
     assignments = course_context["assignments"]
     total = len(assignments)
-    print(f"🔍 Found {total} assignments. Initiating concurrent estimation...")
     
-    # Semaphore to limit concurrent requests and avoid sudden 429s from free tier
+    batches = [assignments[i:i+batch_size] for i in range(0, total, batch_size)]
+    print(f"🔍 Found {total} assignments. Grouped into {len(batches)} batches. Initiating concurrent estimation...")
+    
+    # Semaphore to limit concurrent requests
     sem = asyncio.Semaphore(concurrency)
     
-    async def process_assignment(idx, assignment):
+    async def process_batch(idx, batch):
         async with sem:
-            prompt = assemble_prompt(
-                template=template,
-                assignment_title=assignment["title"],
+            prompt = assemble_batch_prompt(
+                batch=batch,
                 course=course_context["course_name"],
-                calendar_text=course_context["calendar_text"],
                 syllabus_text=course_context["syllabus_text"],
-                rubric_text=assignment["details"]
             )
-            print(f"  [{idx+1}/{total}] ⏳ Estimating: {assignment['title']}")
-            result = await call_gemini_async(client, prompt, model_name)
+            print(f"  [Batch {idx+1}/{len(batches)}] ⏳ Estimating {len(batch)} assignments...")
+            result = await call_gemini_batch_async(client, prompt, model_name)
             
-            parsed = result.get("parsed_response")
+            parsed_array = result.get("parsed_response", [])
+            output_items = []
             
-            output_item = {
-                "id": None, # Will be set by schedule_engine or use hash
-                "originalTitle": assignment["title"],
-                "courseName": course_context["course_name"],
-                "dueDate": assignment["due_date"],
-                "error": result.get("error")
-            }
-            
-            if parsed:
-                # Merge the parsed response payload into our item
-                output_item.update(parsed)
-                status = "✅"
-            else:
-                output_item["error"] = output_item.get("error") or "Invalid JSON response"
-                status = "❌"
+            for i, assignment in enumerate(batch):
+                # Try to map result by title
+                parsed = next((p for p in parsed_array if p.get("assignmentTitle") == assignment["title"]), None)
                 
-            print(f"  [{idx+1}/{total}] {status} Done: {assignment['title']} ({result.get('elapsed_seconds', 0)}s)")
+                # Fallback to index mapping if exact title match fails but batch lengths match
+                if not parsed and len(parsed_array) == len(batch):
+                    parsed = parsed_array[i]
+
+                output_item = {
+                    "id": None, 
+                    "originalTitle": assignment["title"],
+                    "courseName": course_context["course_name"],
+                    "dueDate": assignment["due_date"], # Due Date handled purely in JS/Python!
+                    "error": result.get("error") if result.get("error") else ("Estimation missing" if not parsed else None)
+                }
+                
+                if parsed:
+                    output_item.update(parsed)
+                    
+                output_items.append(output_item)
+                
+            status = "✅" if not result.get("error") and parsed_array else "❌"
+            print(f"  [Batch {idx+1}/{len(batches)}] {status} Done ({result.get('elapsed_seconds', 0)}s)")
             
             return {
-                "assignment": assignment,
-                "output_item": output_item,
+                "output_items": output_items,
                 "usage": result.get("token_usage", {}),
                 "elapsed": result.get("elapsed_seconds", 0)
             }
             
-    # Dispatch all assignments concurrently
+    # Dispatch all batches concurrently
     start_time = time.time()
-    results = await asyncio.gather(*(process_assignment(i, a) for i, a in enumerate(assignments)))
+    results = await asyncio.gather(*(process_batch(i, b) for i, b in enumerate(batches)))
     
     # Calculate costs and summarize
     total_input_tokens = sum(r["usage"].get("prompt_tokens", 0) for r in results)
@@ -192,8 +242,10 @@ async def estimate_course(scraper_json_path: Path, model_name: str = "models/gem
     print(f"  💵 Total Cost:    ${total_cost:.4f}")
     print("═"*60 + "\n")
     
-    # Extract just the analyzed items for the schedule engine
-    analyzed_data = [r["output_item"] for r in results]
+    # Extract
+    analyzed_data = []
+    for r in results:
+        analyzed_data.extend(r["output_items"])
     
     out_file = DIR / "analyzed_assignments.json"
     with open(out_file, "w", encoding="utf-8") as f:
@@ -212,5 +264,6 @@ if __name__ == "__main__":
         print(f"❌ Error: File not found - {scraper_file}")
         sys.exit(1)
         
-    concurrency_level = int(sys.argv[2]) if len(sys.argv) > 2 else 5
+    concurrency_level = int(sys.argv[2]) if len(sys.argv) > 2 else 3
     asyncio.run(estimate_course(scraper_file, concurrency=concurrency_level))
+

@@ -32,6 +32,7 @@ function generateBlueprint(data) {
     // Determine the start date (Today)
     const now = new Date();
     const todayStr = fmt(now);
+    const todayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
     // For today, we might only have a fraction of hours left.
     // Let's assume a workday ends at 10 PM (22:00). 
@@ -65,6 +66,9 @@ function generateBlueprint(data) {
         let localDateStr = fmt(dueDt);
         dueDt = new Date(localDateStr + 'T12:00:00'); // Normalize to noon for sorting
 
+        // Filter out completely past-due assignments
+        if (dueDt < todayDate) continue;
+
         // Weekend Clamping:
         // If the final parsed due date falls on a Sunday (0), pull it back to Saturday (6).
         // This ensures the task appears on the visible 6-day dashboard column.
@@ -82,13 +86,13 @@ function generateBlueprint(data) {
         if (item.timeBlocks && item.timeBlocks.length > 0) {
             blocks = item.timeBlocks.map((b, idx) => ({
                 title: b.title,
-                hours: b.hours,
+                hours: Math.round(b.hours * 10) / 10,
                 index: idx + 1,
             }));
         } else {
             const totalHours = item.estimatedHours || 1.0;
             if (totalHours <= 3.0) {
-                blocks = [{ title: item.realWork || originalTitle, hours: totalHours, index: 1 }];
+                blocks = [{ title: item.realWork || originalTitle, hours: Math.round(totalHours * 10) / 10, index: 1 }];
             } else {
                 let remaining = totalHours;
                 let idx = 1;
@@ -96,7 +100,7 @@ function generateBlueprint(data) {
                     const h = Math.min(3.0, remaining);
                     blocks.push({
                         title: `${item.realWork || originalTitle} (Part ${idx})`,
-                        hours: h,
+                        hours: Math.round(h * 10) / 10,
                         index: idx
                     });
                     remaining -= 3.0;
@@ -126,8 +130,12 @@ function generateBlueprint(data) {
         return (fmt(date) === todayStr) ? todayCap : DAILY_TARGET_HOURS;
     }
 
-    function findSpaceBackward(targetDate, hours, earliestAllowed = null) {
+    function findSpaceBackward(targetDate, hours, earliestAllowed = null, maxLookbackDate = null) {
         let cursor = skipSundaysBackward(targetDate);
+
+        // If the target is already in the past, clamp immediately to today
+        if (cursor < todayDate) return todayDate;
+
         while (true) {
             const dateStr = fmt(cursor);
             const cap = getLoadCap(cursor);
@@ -138,12 +146,24 @@ function generateBlueprint(data) {
 
             cursor = previousWorkday(cursor);
 
-            // Safety break: don't go back more than 60 days
-            const dayDiff = (targetDate - cursor) / (1000 * 86400);
-            if (dayDiff > 60) return cursor;
+            // 1. Global Constraint: Never schedule in the past
+            if (cursor < todayDate) return todayDate;
 
-            // Earliest allowed (for dependencies)
-            if (earliestAllowed && cursor < earliestAllowed) return earliestAllowed;
+            // 2. Safety break: maxLookbackDate (Option 1)
+            if (maxLookbackDate && cursor < maxLookbackDate) {
+                return (maxLookbackDate < todayDate) ? todayDate : maxLookbackDate;
+            }
+
+            // 3. Earliest allowed (for dependencies) (Option 3)
+            if (earliestAllowed && cursor < earliestAllowed) {
+                return (earliestAllowed < todayDate) ? todayDate : earliestAllowed;
+            }
+
+            // Fallback safety break if no maxLookbackDate is provided
+            if (!maxLookbackDate) {
+                const dayDiff = (targetDate - cursor) / (1000 * 86400);
+                if (dayDiff > 30) return (cursor < todayDate) ? todayDate : cursor;
+            }
         }
     }
 
@@ -168,6 +188,17 @@ function generateBlueprint(data) {
         const finalDates = [];
         let lastPlacedDate = previousWorkday(task.dueDate);
 
+        // Option 1: Dynamic Lookback Window from Due Date
+        const totalHours = task.blocks.reduce((sum, b) => sum + b.hours, 0);
+        // Afford at least 5 days, max 21 days, scaling at 1.0 day/hour
+        const maxLookbackDays = Math.min(21, Math.max(5, Math.ceil(totalHours * 1.0)));
+        let maxLookbackDate = new Date(task.dueDate);
+        maxLookbackDate.setDate(maxLookbackDate.getDate() - maxLookbackDays);
+        maxLookbackDate = skipSundaysBackward(maxLookbackDate);
+
+        // Option 3: Enforce maximum block-to-block gap
+        let earliestAllowed = null;
+
         // For multi-block, we go backwards from the end
         for (let i = task.blocks.length - 1; i >= 0; i--) {
             const block = task.blocks[i];
@@ -175,14 +206,17 @@ function generateBlueprint(data) {
             // Ideal start point for this block
             let searchStart = lastPlacedDate;
 
-            // If it's a project and not the last block, leave a buffer day if possible?
-            // Actually, keep it simple: just find the next available backward slot.
-
-            const placedDate = findSpaceBackward(searchStart, block.hours);
+            // Find space backward with Option 1 and 3 constraints
+            const placedDate = findSpaceBackward(searchStart, block.hours, earliestAllowed, maxLookbackDate);
             finalDates.unshift(placedDate);
 
             // For the next block (Part i-1), it MUST be at least one workday earlier
             lastPlacedDate = previousWorkday(placedDate);
+
+            // Option 3: Next block backwards cannot be more than 4 days earlier than this one
+            let nextEarliest = new Date(placedDate);
+            nextEarliest.setDate(nextEarliest.getDate() - 4);
+            earliestAllowed = skipSundaysBackward(nextEarliest);
         }
 
         // Apply Placements
