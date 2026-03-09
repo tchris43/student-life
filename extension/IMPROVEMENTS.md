@@ -1,22 +1,12 @@
-# UpShift — Improvement Notes
+# UX Improvements
 
-## Estimation Accuracy (High Priority)
-- **Estimates are inflated** — rubric context causes the model to over-estimate. Schedule looks like 8+ hrs/day.
-- Try lower temperature (0.1 instead of 0.2)
-- Add calibration prompt: "Assume moderately experienced student. Most assignments take 30-60% of max time."
-- Post-estimation 0.7x global scaling factor
-- Daily hour cap in scheduler (~4-5 hrs/day, spread overflow to earlier days)
-- User-adjustable difficulty slider: "How fast do you work?" (1x, 1.5x, 2x)
-
-## UI Polish
-- Show course names in sidebar items
-- Color-code sidebar items by course
-- Handle courses with 0 assignments gracefully
-- Week nav should show date range in header ("Mar 3 – Mar 8")
-- Week nav arrows could use keyboard shortcuts (← →)
-
-## Future Features
-- Completion tracking (mark tasks done, persist in storage)
-- Export schedule to Google Calendar / .ics
-- Multi-week overview / semester heatmap
-- Dark/light theme toggle
+1. **Class Visibility**: Assignments need to clearly display which class they belong to within the planner grid.
+2. **Consistent Course Colors**: Color theming must be strictly by class, not assignment, and stay consistent across weeks (e.g., using a hash of the course name instead of order of appearance).
+3. **Time Block Grouping**: Time blocks that belong to the same assignment should have an identical main title, with a specific subtitle indicating the block (e.g., "Part 1 of 3").
+4. **Midnight Due Date Fix**: Assignments due at 11:59 PM or exactly at midnight should correctly display as due on the prior day at 11:59 PM rather than rolling over to the next day due to timezone or exact midnight parsing.
+5. **Task Numbering**: Each task within a day should be clearly numbered to provide an easy reference.
+6. **Cross-Week Block Visibility (Popup)**: Clicking on a task should open a small popup or modal displaying a quick schedule of all time blocks for that specific assignment, making it easy to see if earlier/later blocks are scheduled in different weeks.
+7. **Course Toggles**: A sidebar section with minimalist toggle chips allows users to filter/hide specific courses from the active calendar view to reduce clutter.
+8. **Condensed Task Cards**: Task cards should prioritize a tight, single-line format for Name, Subname, and Time. A dropdown expand button reveals extra metadata (Course, Due Date, Fragment paths).
+9. **Course Icons:** Each unique course corresponds deterministically to a particular emoji icon to differentiate similar visual accent colors.
+10. **Sidebar Organization**: Reduced padding on the Classes filter box. Removed the 'Coming Up' section entirely. The 'This Week' list is now compartmentalized and grouped distinctly by Course Name rather than a flat chronological list.

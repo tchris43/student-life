@@ -45,7 +45,33 @@ function generateBlueprint(data) {
     for (const item of data) {
         if (item.error || item.skipFromUI || !item.dueDate) continue;
 
-        const dueDt = new Date(item.dueDate.slice(0, 10) + 'T12:00:00');
+        let dueStr = item.dueDate; // e.g., '2026-03-10T23:59:00Z'
+        let dueDt = new Date(dueStr);
+
+        // Midnight/11:59PM Fix:
+        // If the date includes a time component that is 11:59 PM or exactly midnight
+        // then we should consider it due on the day before the rollover.
+        // Even simpler: Since the user just wants the date visually correct, and date math handles
+        // 23:59 as late in the day, we just parse using T12:00:00 to avoid timezone rollovers.
+        // However, if the scraper gives "2026-03-10T00:00:00Z" (midnight), that actually means due on 3-09 at 11:59 PM.
+        if (dueStr.includes('T00:00') || dueStr.includes('T23:59') || dueStr.includes('T06:59:00.000Z') || dueStr.includes('T05:59:00.000Z')) {
+            // For midnight or late night GMT times that generally equal 11:59 PM local, 
+            // Just drop the time and use the previous day if it's 00:00.
+            if (dueStr.includes('T00:00')) {
+                dueDt.setDate(dueDt.getDate() - 1); // Shift back 1 day
+            }
+        }
+
+        let localDateStr = fmt(dueDt);
+        dueDt = new Date(localDateStr + 'T12:00:00'); // Normalize to noon for sorting
+
+        // Weekend Clamping:
+        // If the final parsed due date falls on a Sunday (0), pull it back to Saturday (6).
+        // This ensures the task appears on the visible 6-day dashboard column.
+        if (dueDt.getDay() === 0) {
+            dueDt.setDate(dueDt.getDate() - 1);
+        }
+
         if (isNaN(dueDt.getTime())) continue;
 
         const originalTitle = item.originalTitle || item.realWork || 'Unknown';

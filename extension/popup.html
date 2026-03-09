@@ -73,20 +73,38 @@
 
       <aside class="sidebar">
         <section class="sidebar-group">
-          <h2 class="sidebar-header">This Week</h2>
-          <div id="this-week-list" class="sidebar-list">
-            <!-- Items due this week -->
+          <h2 class="sidebar-header">Classes</h2>
+          <div id="course-filters" class="course-filters">
+            <!-- Course toggle chips injected here -->
           </div>
         </section>
 
         <section class="sidebar-group">
-          <h2 class="sidebar-header">Coming Up</h2>
-          <div id="coming-up-list" class="sidebar-list">
-            <!-- Items due soon -->
+          <h2 class="sidebar-header">This Week</h2>
+          <div id="this-week-list" class="sidebar-list">
+            <!-- Items due this week arrayed by course -->
           </div>
         </section>
       </aside>
     </main>
+  </div>
+
+  <!-- Assignment Details Modal -->
+  <div id="assignment-modal" class="modal-overlay">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="modal-title">Assignment Link</h2>
+        <button id="modal-close" class="icon-btn" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-meta" id="modal-meta">
+          <!-- Course and Due Date -->
+        </div>
+        <div class="modal-timeline" id="modal-timeline">
+          <!-- Timeline blocks injected here -->
+        </div>
+      </div>
+    </div>
   </div>
 
   <script src="popup_v3.js"></script>

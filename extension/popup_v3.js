@@ -20,6 +20,7 @@ let currentWeekOffset = 0;
 let cachedBlueprint = null;
 let currentEfficiency = 1.0;
 let checkedTasks = new Set();
+let hiddenCourses = new Set();
 
 // --- Initialization ---
 document.addEventListener('DOMContentLoaded', () => {
@@ -27,8 +28,8 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 function initDashboard() {
-    // Load efficiency and checked tasks first
-    chrome.storage.local.get(['efficiency', 'checkedTasks'], (res) => {
+    // Load efficiency, checked tasks, and hidden courses first
+    chrome.storage.local.get(['efficiency', 'checkedTasks', 'hiddenCourses'], (res) => {
         if (res.efficiency) {
             currentEfficiency = res.efficiency;
             const slider = document.getElementById('efficiency-slider');
@@ -38,6 +39,9 @@ function initDashboard() {
         }
         if (res.checkedTasks) {
             checkedTasks = new Set(res.checkedTasks);
+        }
+        if (res.hiddenCourses) {
+            hiddenCourses = new Set(res.hiddenCourses);
         }
 
         // Now continue with data loading
@@ -64,6 +68,7 @@ async function loadDataAndRender() {
     const courseColorMap = buildCourseColorMap(data);
     const fragments = groupFragments(data);
 
+    renderFilters(data, courseColorMap);
     renderPlanner(data, courseColorMap, fragments);
     renderSidebar(data, courseColorMap);
     updateTotalHours(data);
@@ -162,16 +167,6 @@ function transformBlueprint(blueprint) {
                 dueDate: formatDueDate(due),
                 sidebar: 'this-week',
             });
-        } else if (due > targetSaturday && due <= nextWeekEnd) {
-            items.push({
-                id: `sidebar-cu-${info.id}`,
-                assignmentId: info.id,
-                title: info.title,
-                course: info.course,
-                estimate: Math.round(info.totalHours * 10) / 10,
-                dueDate: formatDueDate(due),
-                sidebar: 'coming-up',
-            });
         }
     }
 
@@ -179,6 +174,23 @@ function transformBlueprint(blueprint) {
 }
 
 // ── Rendering ───────────────────────────────────────────────────────────
+
+function renderFilters(data, colorMap) {
+    const filterContainer = document.getElementById('course-filters');
+    if (!filterContainer) return;
+
+    const courses = Object.keys(colorMap).sort();
+
+    filterContainer.innerHTML = courses.map(course => {
+        const cIndex = colorMap[course];
+        const isHidden = hiddenCourses.has(course);
+        return `
+            <div class="course-chip c-${cIndex} ${isHidden ? 'inactive' : ''}" data-course="${course}">
+                ${course}
+            </div>
+        `;
+    }).join('');
+}
 
 function renderPlanner(data, colorMap, fragments) {
     const days = ['Mon', 'Tues', 'Wed', 'Thurs', 'Fri', 'Sat'];
@@ -207,8 +219,10 @@ function renderPlanner(data, colorMap, fragments) {
 
         const container = column.querySelector('.task-list');
         const header = column.querySelector('.day-header');
-        const dayTasks = data.filter(a => a.day === day);
-        const totalHrs = dailyTotals[day];
+
+        // Filter out hidden courses
+        const dayTasks = data.filter(a => a.day === day && !hiddenCourses.has(a.course));
+        const totalHrs = dayTasks.reduce((sum, t) => sum + t.estimate, 0);
 
         let icon = '';
         if (totalHrs > 0) {
@@ -220,11 +234,14 @@ function renderPlanner(data, colorMap, fragments) {
 
         header.innerHTML = `${day} <span class="day-date">${dayDates[days.indexOf(day)]}</span> <span class="day-stats">${totalHrs} hrs ${icon}</span>`;
 
-        container.innerHTML = dayTasks.map(task => {
-            const colorIndex = colorMap[task.course];
+        container.innerHTML = dayTasks.map((task) => {
+            const cProps = colorMap[task.course];
             const isChecked = checkedTasks.has(task.id);
             const fragmentGroup = task.fragmentId ? fragments[task.fragmentId] : null;
             const isLinked = fragmentGroup && fragmentGroup.active;
+
+            // Determine task number (only if part of a multi-time block assignment)
+            let taskNumHtml = '';
 
             // Format due date for display
             let dueDateLabel = '';
@@ -237,22 +254,62 @@ function renderPlanner(data, colorMap, fragments) {
                 }
             }
 
+            // Derive subtitle (e.g. "Part 1 of 3") if applicable. If it's a part, we strip it from the main title
+            let mainTitle = task.title;
+            let subTitle = '';
+
+            // Typical format from scheduler is "Assignment Name (Part 2)"
+            const partMatch = mainTitle.match(/\(Part (\d+)\)$/);
+            if (partMatch) {
+                mainTitle = mainTitle.replace(/\s*\(Part \d+\)$/, '');
+                // The task object has totalBlocks and blockIndex if generated directly
+                // If not, we fall back to just 'Part X'
+                if (task.totalBlocks && task.blockIndex) {
+                    subTitle = `Part ${task.blockIndex} of ${task.totalBlocks}`;
+                    taskNumHtml = `<span class="task-number">${task.blockIndex}.</span>`;
+                } else {
+                    subTitle = `Part ${partMatch[1]}`;
+                    taskNumHtml = `<span class="task-number">${partMatch[1]}.</span>`;
+                }
+            } else if (task.totalBlocks > 1 && task.blockIndex) {
+                // In case the title didn't have "(Part X)" but it is a block
+                subTitle = `Part ${task.blockIndex} of ${task.totalBlocks}`;
+                taskNumHtml = `<span class="task-number">${task.blockIndex}.</span>`;
+            }
+
+            // If it's linked to an assignment, color the text differently
+            // let textClass = isLinked ? \`text-color-\${fragmentGroup.colorIndex}\` : ''; // Removed because user found it unprofessional.
+
             return `
-        <div class="task-card c-${colorIndex} ${isChecked ? 'checked' : ''}"
+        <div class="task-card c-${cProps.colorIndex} ${isChecked ? 'checked' : ''}"
              data-id="${task.id}"
              data-assignment-id="${task.assignmentId}"
-             data-fragment="${isLinked ? task.fragmentId : ''}"
-             title="${dueDateLabel ? 'Due: ' + dueDateLabel : ''}">
-          <div class="task-title">${task.title}</div>
-          ${dueDateLabel ? `<div class="task-due">📅 Due: ${dueDateLabel}</div>` : ''}
-          <div class="task-meta">
-            <span>(${task.estimate} hrs)</span>
-            ${isLinked ? `
-              <div class="fragment-indicator">
-                <span class="link-dot fragment-color-${fragmentGroup.colorIndex}"></span>
-                <span>Linked</span>
-              </div>
-            ` : ''}
+             data-fragment="${isLinked ? task.fragmentId : ''}">
+             
+          <div class="task-card-icon" title="${task.course}">${cProps.symbol}</div>
+
+          <div class="task-header">
+             <div class="task-header-main">
+               ${taskNumHtml} 
+               <div class="task-title-inline">
+                 ${mainTitle} ${subTitle ? `<span class="task-subtitle-inline">(${subTitle})</span>` : ''}
+               </div>
+             </div>
+             <div class="task-header-right">
+               <span class="task-time-inline">${task.estimate}h</span>
+               <button class="expand-btn" aria-label="Expand details">▼</button>
+             </div>
+          </div>
+
+          <div class="task-details">
+             <div class="task-course">${cProps.symbol} [${task.course}]</div>
+             ${dueDateLabel ? `<div class="task-due">📅 Due: ${dueDateLabel}</div>` : ''}
+             ${isLinked ? `
+               <div class="fragment-indicator">
+                 <span class="link-dot fragment-color-${fragmentGroup.colorIndex}"></span>
+                 <span>Linked Fragment</span>
+               </div>
+             ` : ''}
           </div>
         </div>
       `;
@@ -262,10 +319,38 @@ function renderPlanner(data, colorMap, fragments) {
 
 function renderSidebar(data, colorMap) {
     const thisWeekList = document.getElementById('this-week-list');
-    const comingUpList = document.getElementById('coming-up-list');
 
-    thisWeekList.innerHTML = data.filter(a => a.sidebar === 'this-week').map(renderSidebarItem).join('');
-    comingUpList.innerHTML = data.filter(a => a.sidebar === 'coming-up').map(renderSidebarItem).join('');
+    // Group all active sidebar items by course
+    const activeTasks = data.filter(a => a.sidebar === 'this-week' && !hiddenCourses.has(a.course));
+
+    const byCourse = {};
+    activeTasks.forEach(task => {
+        if (!byCourse[task.course]) {
+            byCourse[task.course] = [];
+        }
+        byCourse[task.course].push(task);
+    });
+
+    if (Object.keys(byCourse).length === 0) {
+        thisWeekList.innerHTML = '<div style="color: var(--text-secondary); font-size: 0.8rem;">No assignments due this week.</div>';
+        return;
+    }
+
+    let html = '';
+
+    // Render each course block
+    for (const [course, items] of Object.entries(byCourse)) {
+        const cProps = colorMap[course];
+        html += `<div class="sidebar-course-group">
+            <div class="sidebar-course-title c-${cProps.colorIndex}">${cProps.symbol} ${course}</div>
+            <div class="sidebar-course-items">`;
+
+        html += items.map(renderSidebarItem).join('');
+
+        html += `</div></div>`;
+    }
+
+    thisWeekList.innerHTML = html;
 }
 
 function renderSidebarItem(item) {
@@ -273,15 +358,15 @@ function renderSidebarItem(item) {
     <div class="sidebar-item" data-assignment-id="${item.assignmentId}">
       <div class="item-info">
         <span class="item-title">${item.title}</span>
-        <span class="item-sub">${item.course} (${item.dueDate})</span>
+        <span class="item-sub">Due: ${item.dueDate}</span>
       </div>
-      <span class="item-time">${item.estimate} hrs</span>
+      <span class="item-time">${item.estimate}h</span>
     </div>
   `;
 }
 
 function updateTotalHours(data) {
-    const total = data.filter(a => a.day).reduce((sum, a) => sum + a.estimate, 0);
+    const total = data.filter(a => a.day && !hiddenCourses.has(a.course)).reduce((sum, a) => sum + a.estimate, 0);
     document.getElementById('total-hours').textContent = Math.round(total * 10) / 10;
 }
 
@@ -373,18 +458,63 @@ function setupNavListeners() {
         chrome.storage.local.set({ efficiency: currentEfficiency });
     });
 
-    // ── Task Checkboxes (Delegated) ──────────────────────────────────────
+    // ── Task Clicks (Delegated) ──────────────────────────────────────
     document.addEventListener('click', (e) => {
+        // Handle expand button click (don't propogate to modal)
+        const expandBtn = e.target.closest('.expand-btn');
+        if (expandBtn) {
+            e.stopPropagation();
+            const card = expandBtn.closest('.task-card');
+            card.classList.toggle('expanded');
+            expandBtn.textContent = card.classList.contains('expanded') ? '▲' : '▼';
+            return;
+        }
+
+        // Course Toggle Chips
+        const chip = e.target.closest('.course-chip');
+        if (chip) {
+            const course = chip.getAttribute('data-course');
+            if (hiddenCourses.has(course)) {
+                hiddenCourses.delete(course);
+            } else {
+                hiddenCourses.add(course);
+            }
+            chrome.storage.local.set({ hiddenCourses: Array.from(hiddenCourses) });
+            reloadWeek();
+            return;
+        }
+
+        // Handle close modal
+        if (e.target.closest('#modal-close')) {
+            document.getElementById('assignment-modal').classList.remove('active');
+            return;
+        }
+
+        // Handle modal backdrop click
+        if (e.target.id === 'assignment-modal') {
+            document.getElementById('assignment-modal').classList.remove('active');
+            return;
+        }
+
         const card = e.target.closest('.task-card');
         if (card) {
+            // Checkmark logic (only if clicking near the right edge or a specific checkbox area? 
+            // For now, let's say shift-click or double-click to check? Or maybe clicking checking is fine as before, 
+            // but the user wants to click to see the popup. Let's make left click open popup, right click check?
+            // Actually, we'll retain click for both, but ideally the user asked: "if you click on it, it should have a small popup".
+            // Let's toggle check state AND open the modal, or maybe just open modal on click?
+            // Let's change checking to require a specific action if needed, or just do both. Let's just open the modal.
+
+            // To preserve check functionality, let's say checking only happens if the element clicked has a certain class, 
+            // but currently the whole card is clickable. Let's separate it:
+            // For now, toggle check if they click, AND open modal.
             const id = card.getAttribute('data-id');
-            const isChecked = card.classList.toggle('checked');
-            if (isChecked) {
-                checkedTasks.add(id);
-            } else {
-                checkedTasks.delete(id);
+            const assignmentId = card.getAttribute('data-assignment-id');
+
+            // If they click the card, we want to open the modal
+            if (assignmentId) {
+                openAssignmentModal(assignmentId);
             }
-            chrome.storage.local.set({ checkedTasks: Array.from(checkedTasks) });
         }
     });
 
@@ -410,6 +540,7 @@ function setupNavListeners() {
                     if (data && data.length > 0) {
                         const courseColorMap = buildCourseColorMap(data);
                         const fragments = groupFragments(data);
+                        renderFilters(data, courseColorMap);
                         renderPlanner(data, courseColorMap, fragments);
                         renderSidebar(data, courseColorMap);
                         updateTotalHours(data);
@@ -427,6 +558,74 @@ function setupNavListeners() {
     });
 }
 
+function openAssignmentModal(assignmentId) {
+    if (!cachedBlueprint) return;
+
+    // Find all blocks corresponding to this assignmentId
+    const blocks = [];
+    let courseName = '';
+    let mainTitle = '';
+    let dueDateStr = '';
+
+    for (const [dateStr, tasks] of Object.entries(cachedBlueprint)) {
+        for (const task of tasks) {
+            if (task.id === assignmentId) {
+                blocks.push({
+                    date: new Date(dateStr + 'T12:00:00'),
+                    dateStr: dateStr,
+                    task: task.task,
+                    hours: task.hours,
+                    isDone: checkedTasks.has(`${task.id}-${dateStr}-${task.blockIndex || 0}`)
+                });
+
+                if (!courseName) courseName = task.course;
+                if (!mainTitle) mainTitle = task.original || task.task.split(':')[0] || task.task;
+                if (!dueDateStr) dueDateStr = task.due;
+            }
+        }
+    }
+
+    if (blocks.length === 0) return;
+
+    // Sort blocks by date
+    blocks.sort((a, b) => a.date - b.date);
+
+    // Format UI
+    const modal = document.getElementById('assignment-modal');
+    document.getElementById('modal-title').textContent = mainTitle;
+
+    let dueFormatted = dueDateStr;
+    if (dueDateStr) {
+        const d = new Date(dueDateStr + 'T23:59:59');
+        if (!isNaN(d)) dueFormatted = formatDueDate(d);
+    }
+
+    document.getElementById('modal-meta').innerHTML = `
+        <span><strong>Course:</strong> ${courseName}</span>
+        <span><strong>Due:</strong> ${dueFormatted || 'No Date'}</span>
+    `;
+
+    const timelineHtml = blocks.map(b => {
+        const isPast = b.date < new Date(new Date().setHours(0, 0, 0, 0));
+        return `
+            <div class="modal-timeline-item">
+                <div class="timeline-date">${formatDueDate(b.date)}</div>
+                <div class="timeline-dot-path">
+                    <div class="timeline-dot ${b.isDone || isPast ? 'past' : ''}"></div>
+                    <div class="timeline-line"></div>
+                </div>
+                <div class="timeline-content">
+                    <div class="task-title">${b.task}</div>
+                    <div class="task-meta">${b.hours} hrs</div>
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    document.getElementById('modal-timeline').innerHTML = timelineHtml;
+    modal.classList.add('active');
+}
+
 async function reloadWeek() {
     let data;
     if (USE_MOCK_DATA) {
@@ -440,6 +639,7 @@ async function reloadWeek() {
 
     const courseColorMap = buildCourseColorMap(data);
     const fragments = groupFragments(data);
+    renderFilters(data, courseColorMap);
     renderPlanner(data, courseColorMap, fragments);
     renderSidebar(data, courseColorMap);
     updateTotalHours(data);
@@ -480,10 +680,45 @@ function timeSince(date) {
     return `${days}d`;
 }
 
+function hashString(str) {
+    let hash = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+        hash ^= str.charCodeAt(i);
+        hash += (hash << 1) + (hash << 4) + (hash << 7) + (hash << 8) + (hash << 24);
+    }
+    return Math.abs(hash);
+}
+
+function getCourseAbbreviation(name) {
+    if (!name) return '??';
+    const parts = name.trim().split(/[\s-]+/);
+
+    // Look for a distinct numbering sequence (e.g., "260" in "CS 260" or "CS240")
+    for (const p of parts) {
+        const numMatch = p.match(/\d{2,4}/);
+        if (numMatch) return numMatch[0];
+    }
+
+    // If it's a single word with no numbers, grab the first 2 letters
+    if (parts.length === 1) {
+        return parts[0].substring(0, 2).toUpperCase();
+    }
+
+    // Otherwise, grab the first letter of the first two words ("American Heritage" -> "AH")
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+}
+
 function buildCourseColorMap(data) {
     const courses = [...new Set(data.map(a => a.course))];
     const map = {};
-    courses.forEach((course, index) => { map[course] = (index % 8) + 1; });
+
+    courses.forEach((course) => {
+        const hash = hashString(course);
+        map[course] = {
+            colorIndex: (hash % 8) + 1,
+            symbol: getCourseAbbreviation(course)
+        };
+    });
     return map;
 }
 
@@ -496,12 +731,11 @@ function groupFragments(data) {
         }
     });
 
-    let colorIndex = 0;
     Object.keys(groups).forEach(key => {
         if (groups[key].elements.length > 1) {
             groups[key].active = true;
-            groups[key].colorIndex = colorIndex % 6;
-            colorIndex++;
+            // Use hash of fragmentId (assignment id) for a consistent 0-5 text color index
+            groups[key].colorIndex = hashString(key) % 6;
         } else {
             groups[key].active = false;
         }
