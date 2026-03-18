@@ -1,0 +1,44 @@
+[
+  {
+    "originalTitle": "React Quiz",
+    "courseName": "CS 260 - Web Programming",
+    "dueDate": "2026-03-12T23:59:00Z",
+    "error": null,
+    "assignmentTitle": "React Quiz",
+    "realWork": "Take quiz on React concepts",
+    "estimatedHours": 0.5,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "React Quiz: Complete Quiz",
+        "hours": 0.5
+      }
+    ],
+    "skipFromUI": false
+  },
+  {
+    "originalTitle": "React Project: Startup Login",
+    "courseName": "CS 260 - Web Programming",
+    "dueDate": "2026-03-13T23:59:00Z",
+    "error": null,
+    "assignmentTitle": "React Project: Startup Login",
+    "realWork": "Build a login page with JWT and Bcrypt",
+    "estimatedHours": 5,
+    "type": "completion",
+    "timeBlocks": [
+      {
+        "title": "React Project: Startup Login: Implement UI",
+        "hours": 2
+      },
+      {
+        "title": "React Project: Startup Login: Implement JWT/Bcrypt",
+        "hours": 2
+      },
+      {
+        "title": "React Project: Startup Login: Testing and Debugging",
+        "hours": 1
+      }
+    ],
+    "skipFromUI": false
+  }
+]

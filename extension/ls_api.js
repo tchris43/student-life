@@ -11,22 +11,36 @@ const LS_BASE = 'https://learningsuite.byu.edu';
  * Fetch an LS page with proper headers.
  */
 async function lsFetch(url, cookieStr) {
-    const resp = await fetch(url, {
-        headers: {
-            'Cookie': cookieStr,
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-            'Connection': 'close',
-            'Accept': 'text/html',
-        },
-        credentials: 'include',
-        redirect: 'follow',
-    });
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
 
-    if (!resp.ok && resp.status !== 302 && resp.status !== 301) {
-        throw new Error(`LS ${resp.status}: ${resp.statusText}`);
+    try {
+        const resp = await fetch(url, {
+            headers: {
+                'Cookie': cookieStr,
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+                'Connection': 'close',
+                'Accept': 'text/html',
+            },
+            credentials: 'include',
+            redirect: 'follow',
+            signal: controller.signal
+        });
+
+        clearTimeout(timeoutId);
+
+        if (!resp.ok && resp.status !== 302 && resp.status !== 301) {
+            throw new Error(`LS ${resp.status}: ${resp.statusText}`);
+        }
+
+        return await resp.text();
+    } catch (e) {
+        clearTimeout(timeoutId);
+        if (e.name === 'AbortError') {
+            throw new Error('Learning Suite network timeout (stalled response).');
+        }
+        throw e;
     }
-
-    return await resp.text();
 }
 
 /**
@@ -71,6 +85,19 @@ function lsCleanHtml(html) {
         .replace(/[ \t]+/g, ' ')
         .replace(/\n\s*\n\s*\n/g, '\n\n')
         .trim();
+}
+
+async function getLSCourseFingerprint(courseInfo, cookieStr) {
+    const { courseID, subsession } = courseInfo;
+    const url = `${LS_BASE}/.${subsession}/cid-${courseID}/student/home/assignments`;
+    const html = await lsFetch(url, cookieStr);
+
+    // We can use the raw length or hash of the categories/assignments datastore as a fingerprint
+    const rawAssignments = extractDatastore(html, 'assignments') || [];
+    return rawAssignments
+        .sort((a, b) => String(a.id).localeCompare(String(b.id)))
+        .map(a => `${a.id}:${a.title}:${a.dueDate}`)
+        .join('|');
 }
 
 /**
@@ -194,4 +221,5 @@ async function scrapeLSCourse(courseInfo, cookieStr) {
 if (typeof self !== 'undefined') {
     self.enumerateLSCourses = enumerateLSCourses;
     self.scrapeLSCourse = scrapeLSCourse;
+    self.getLSCourseFingerprint = getLSCourseFingerprint;
 }

@@ -1,7 +1,7 @@
 {
     "manifest_version": 3,
-    "name": "UpShift",
-    "version": "1.0.0",
+    "name": "UpShift (Test)",
+    "version": "1.0.1",
     "description": "AI-powered weekly scheduler that helps you tackle your work week with intention.",
     "permissions": [
         "storage",

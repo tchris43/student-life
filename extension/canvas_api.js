@@ -12,23 +12,35 @@ const CANVAS_BASE = 'https://byu.instructure.com/api/v1';
  */
 async function canvasFetch(endpoint, cookieStr) {
     const url = `${CANVAS_BASE}${endpoint}`;
-    const resp = await fetch(url, {
-        headers: {
-            'accept': 'application/json+canvas-string-ids, application/json',
-            'x-requested-with': 'XMLHttpRequest',
-            'Cookie': cookieStr,
-        },
-        credentials: 'include',
-    });
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
 
-    if (resp.status === 401) {
-        throw new Error('Canvas 401 — session expired. Please log into Canvas and try again.');
+    try {
+        const resp = await fetch(url, {
+            headers: {
+                'accept': 'application/json+canvas-string-ids, application/json',
+                'x-requested-with': 'XMLHttpRequest',
+                'Cookie': cookieStr,
+            },
+            credentials: 'include',
+            signal: controller.signal
+        });
+
+        clearTimeout(timeoutId);
+
+        if (resp.status === 401) {
+            throw new Error('Canvas 401 — session expired. Please log into Canvas and try again.');
+        }
+        if (!resp.ok) throw new Error(`Canvas ${resp.status}: ${resp.statusText}`);
+
+        let text = await resp.text();
+        text = text.replace(/^while\(1\);/, '').trim();
+        return JSON.parse(text);
+    } catch (e) {
+        clearTimeout(timeoutId);
+        if (e.name === 'AbortError') throw new Error('Canvas network timeout.');
+        throw e;
     }
-    if (!resp.ok) throw new Error(`Canvas ${resp.status}: ${resp.statusText}`);
-
-    let text = await resp.text();
-    text = text.replace(/^while\(1\);/, '').trim();
-    return JSON.parse(text);
 }
 
 /**
@@ -37,29 +49,50 @@ async function canvasFetch(endpoint, cookieStr) {
 async function canvasFetchAll(endpoint, cookieStr) {
     let results = [];
     let url = `${CANVAS_BASE}${endpoint}`;
+    let loopGuard = 0;
 
     while (url) {
-        const resp = await fetch(url, {
-            headers: {
-                'accept': 'application/json+canvas-string-ids, application/json',
-                'x-requested-with': 'XMLHttpRequest',
-                'Cookie': cookieStr,
-            },
-            credentials: 'include',
-        });
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 10000);
 
-        if (resp.status === 401) throw new Error('Canvas 401 — session expired.');
-        if (!resp.ok) throw new Error(`Canvas ${resp.status}`);
+        try {
+            const resp = await fetch(url, {
+                headers: {
+                    'accept': 'application/json+canvas-string-ids, application/json',
+                    'x-requested-with': 'XMLHttpRequest',
+                    'Cookie': cookieStr,
+                },
+                credentials: 'include',
+                signal: controller.signal
+            });
 
-        let text = await resp.text();
-        text = text.replace(/^while\(1\);/, '').trim();
-        const data = JSON.parse(text);
-        results = results.concat(data);
+            clearTimeout(timeoutId);
 
-        // Parse Link header for next page
-        const link = resp.headers.get('Link') || '';
-        const nextMatch = link.match(/<([^>]+)>;\s*rel="next"/);
-        url = nextMatch ? nextMatch[1] : null;
+            if (resp.status === 401) throw new Error('Canvas 401 — session expired.');
+            if (!resp.ok) throw new Error(`Canvas ${resp.status}`);
+
+            let text = await resp.text();
+            text = text.replace(/^while\(1\);/, '').trim();
+            const data = JSON.parse(text);
+            results = results.concat(data);
+
+            // Parse Link header for next page
+            const link = resp.headers.get('Link') || '';
+            const nextMatch = link.match(/<([^>]+)>;\s*rel="next"/);
+
+            const nextUrl = nextMatch ? nextMatch[1] : null;
+            if (nextUrl === url) {
+                console.warn('Canvas pagination loop detected, breaking.');
+                break;
+            }
+            url = nextUrl;
+
+            if (loopGuard++ > 50) throw new Error('Canvas infinite pagination loop triggered.');
+        } catch (e) {
+            clearTimeout(timeoutId);
+            if (e.name === 'AbortError') throw new Error('Canvas network timeout.');
+            throw e;
+        }
     }
 
     return results;
@@ -124,6 +157,16 @@ async function enumerateCanvasCourses(cookieStr) {
             };
         })
         .filter(c => c.inScope);
+}
+
+async function getCanvasCourseFingerprint(courseId, cookieStr) {
+    const endpoint = `/courses/${courseId}/assignments?per_page=100&include[]=submission&fields[]=id&fields[]=updated_at&fields[]=due_at&fields[]=name`;
+    const assignments = await canvasFetchAll(endpoint, cookieStr);
+    // Create a stable string of IDs and timestamps
+    return assignments
+        .sort((a, b) => String(a.id).localeCompare(String(b.id)))
+        .map(a => `${a.id}:${a.updated_at}:${a.due_at}:${a.name}`)
+        .join('|');
 }
 
 /**
@@ -225,4 +268,5 @@ function sleep(ms) {
 if (typeof self !== 'undefined') {
     self.enumerateCanvasCourses = enumerateCanvasCourses;
     self.scrapeCanvasCourse = scrapeCanvasCourse;
+    self.getCanvasCourseFingerprint = getCanvasCourseFingerprint;
 }

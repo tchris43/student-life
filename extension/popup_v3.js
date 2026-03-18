@@ -18,9 +18,66 @@ const DAY_NAMES = ['Sun', 'Mon', 'Tues', 'Wed', 'Thurs', 'Fri', 'Sat'];
 // --- State ---
 let currentWeekOffset = 0;
 let cachedBlueprint = null;
-let currentEfficiency = 1.0;
 let checkedTasks = new Set();
 let hiddenCourses = new Set();
+let currentQuickSyncCourse = null;
+
+function toCourseTag(courseName) {
+    const name = String(courseName || 'course').toLowerCase();
+    const match = name.match(/[a-z]{2,}\s*\d{2,4}[a-z]?/i);
+    if (match) return match[0].replace(/\s+/g, '');
+    return name.split('-')[0].trim().replace(/\s+/g, '').slice(0, 10) || 'course';
+}
+
+async function loadLastCourses() {
+    return new Promise((resolve) => {
+        chrome.storage.local.get(['lastCourses'], (res) => {
+            resolve(Array.isArray(res.lastCourses) ? res.lastCourses : []);
+        });
+    });
+}
+
+async function renderQuickSyncButtons() {
+    const container = document.getElementById('quick-sync-list');
+    if (!container) return;
+
+    const courses = await loadLastCourses();
+    if (!courses.length) {
+        container.innerHTML = '<span class="item-sub">Run full sync once to load course buttons.</span>';
+        return;
+    }
+
+    container.innerHTML = courses.map(c => {
+        const label = `Sync ${toCourseTag(c.name)}`;
+        const safeId = String(c.id || '').replace(/"/g, '&quot;');
+        const safeName = String(c.name || '').replace(/"/g, '&quot;');
+        return `<button class="sync-btn quick-sync-btn" data-course-id="${safeId}" data-course-name="${safeName}">${label}</button>`;
+    }).join('');
+
+    container.querySelectorAll('.quick-sync-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const courseId = btn.getAttribute('data-course-id');
+            const courseName = btn.getAttribute('data-course-name');
+            const syncBtn = document.getElementById('sync-btn');
+            const statusDot = document.querySelector('.status-dot');
+
+            currentQuickSyncCourse = {
+                id: courseId,
+                name: courseName
+            };
+
+            syncBtn && (syncBtn.disabled = true);
+            statusDot?.classList.add('syncing');
+            statusDot?.classList.remove('error');
+
+            container.querySelectorAll('.quick-sync-btn').forEach(b => b.disabled = true);
+            btn.textContent = `⟳ ${toCourseTag(courseName)}...`;
+            updateStatusText(`Starting sync for ${courseName}...`);
+
+            chrome.runtime.sendMessage({ action: 'sync', targetCourse: courseId || courseName });
+        });
+    });
+}
 
 // --- Initialization ---
 document.addEventListener('DOMContentLoaded', () => {
@@ -28,15 +85,8 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 function initDashboard() {
-    // Load efficiency, checked tasks, and hidden courses first
-    chrome.storage.local.get(['efficiency', 'checkedTasks', 'hiddenCourses'], (res) => {
-        if (res.efficiency) {
-            currentEfficiency = res.efficiency;
-            const slider = document.getElementById('efficiency-slider');
-            const label = document.getElementById('efficiency-val');
-            if (slider) slider.value = currentEfficiency;
-            if (label) label.textContent = `${currentEfficiency}x`;
-        }
+    // Load checked tasks and hidden courses first
+    chrome.storage.local.get(['checkedTasks', 'hiddenCourses'], (res) => {
         if (res.checkedTasks) {
             checkedTasks = new Set(res.checkedTasks);
         }
@@ -46,6 +96,7 @@ function initDashboard() {
 
         // Now continue with data loading
         loadDataAndRender();
+        renderQuickSyncButtons();
     });
 }
 
@@ -60,6 +111,7 @@ async function loadDataAndRender() {
     }
 
     if (!data || data.length === 0) {
+        clearRenderedScheduleUI();
         updateStatusText('No schedule yet — click Sync Now');
         setupNavListeners();
         return;
@@ -75,6 +127,27 @@ async function loadDataAndRender() {
     setupFragmentListeners();
     setupHighlightListeners();
     setupNavListeners();
+}
+
+function clearRenderedScheduleUI() {
+    document.querySelectorAll('.day-column .task-list').forEach((container) => {
+        container.innerHTML = '';
+    });
+
+    const thisWeekList = document.getElementById('this-week-list');
+    if (thisWeekList) {
+        thisWeekList.innerHTML = '<div style="color: var(--text-secondary); font-size: 0.8rem;">No assignments due this week.</div>';
+    }
+
+    const filterContainer = document.getElementById('course-filters');
+    if (filterContainer) {
+        filterContainer.innerHTML = '';
+    }
+
+    const totalHours = document.getElementById('total-hours');
+    if (totalHours) {
+        totalHours.textContent = '0';
+    }
 }
 
 /**
@@ -132,29 +205,64 @@ function transformBlueprint(blueprint) {
                     hoursThisWeek: 0,
                     dueDate: task.due,
                     id: task.id,
+                    squeezedHours: 0 // Track unscheduled hours at the assignment level
                 };
             }
             assignmentTotals[key].totalHours += task.hours;
 
+            // If any part of this assignment triggered a squeeze warning, track it globally for the assignment
+            if (task.squeezedHours > 0) {
+                assignmentTotals[key].squeezedHours += task.squeezedHours;
+            }
+
             if (date >= targetMonday && date <= targetSaturday) {
                 assignmentTotals[key].hoursThisWeek += task.hours;
 
+                const rawTaskName = task.task || '';
+                // The user wants to strip the redundant class prefix (anything before the first colon)
+                // because it's already in the course badge.
+                let extractedTitle = rawTaskName;
+                const colonIndex = rawTaskName.indexOf(':');
+                if (colonIndex > 0) {
+                    extractedTitle = rawTaskName.substring(colonIndex + 1).trim();
+                }
+
+                // Store the original title for the hover tooltip
+                const originalFullTitle = rawTaskName;
+
                 const dayName = DAY_NAMES[date.getDay()];
+
                 items.push({
                     id: `${task.id}-${dateStr}-${task.blockIndex || 0}`,
                     assignmentId: task.id,
-                    title: task.task.includes(':') ? task.task.split(':').pop().trim() : task.task,
+                    title: extractedTitle,
                     originalTitle: task.original || task.task,
                     course: task.course,
-                    estimate: task.hours,
+                    estimate: Math.round(task.hours * 10) / 10,
                     day: dayName,
                     status: 'upcoming',
                     fragmentId: task.totalBlocks > 1 ? task.id : undefined,
                     dueDate: task.due || undefined,
+                    squeezedHours: task.squeezedHours || 0,
                 });
             }
         }
     }
+
+    // Pass the global assignment-level squeezedHours down to the visible blocks 
+    // so the warning icon ALWAYS displays on screen if they are behind, even if Part 1 (the original flag holder) 
+    // was scheduled last week and isn't visible right now.
+    items.forEach(item => {
+        const key = item.originalTitle || item.title;
+        if (assignmentTotals[key] && assignmentTotals[key].squeezedHours > 0) {
+            // Only attach the warning to block index 1, OR if block index 1 isn't visible, attach it to whatever block is on screen
+            // For simplicity, let's just ensure if it has squeezedHours globally, the block we render shows it 
+            // to guarantee the user sees the warning.
+            item.squeezedHours = assignmentTotals[key].squeezedHours;
+        }
+    });
+
+    console.log('✅ Transform complete. Items with squeezed hours:', items.filter(i => i.squeezedHours > 0));
 
     // Sidebar items
     for (const [key, info] of Object.entries(assignmentTotals)) {
@@ -229,7 +337,7 @@ function renderPlanner(data, colorMap, fragments) {
 
         // Filter out hidden courses
         const dayTasks = data.filter(a => a.day === day && !hiddenCourses.has(a.course));
-        const totalHrs = dayTasks.reduce((sum, t) => sum + t.estimate, 0);
+        const totalHrs = Math.round(dayTasks.reduce((sum, t) => sum + t.estimate, 0) * 10) / 10;
 
         let icon = '';
         if (totalHrs > 0) {
@@ -240,6 +348,12 @@ function renderPlanner(data, colorMap, fragments) {
         }
 
         header.innerHTML = `${day} <span class="day-date">${dayDates[days.indexOf(day)]}</span> <span class="day-stats">${totalHrs} hrs ${icon}</span>`;
+
+        // Extract keyword from parentheses for compact display
+        function extractKeyword(title) {
+            const match = title.match(/\(([^)]+)\)\s*$/);
+            return match ? match[1] : title;
+        }
 
         container.innerHTML = dayTasks.map((task) => {
             const cProps = colorMap[task.course];
@@ -262,20 +376,18 @@ function renderPlanner(data, colorMap, fragments) {
             }
 
             // Force MAIN title to be the parent assignment name. 
-            // Subtitle should be the specific sub-task or break-down block name.
-            let mainTitle = task.originalTitle || task.title;
             // Strip any leftover "(Part X)" directly from the parent task name just in case
+            let mainTitle = task.originalTitle || task.title;
             mainTitle = mainTitle.replace(/\s*\(Part \d+\)$/, '');
 
             let subTitle = '';
-
-            // If the specific task or block name is different from the parent assignment name
+            // If the extracted task description is different from the parent assignment name
             if (task.title && task.title !== task.originalTitle) {
-                subTitle = task.title.replace(/\s*\(Part \d+\)$/, ''); // Strip "(Part X)" from subtitle if we handle numbering below
+                subTitle = task.title.replace(/\s*\(Part \d+\)$/, '');
             }
 
-            const partMatch = task.title.match(/\(Part (\d+)\)$/);
-            if (task.totalBlocks && task.blockIndex) {
+            // Only format the part tags if this is a multi-block assignment
+            if (task.totalBlocks && task.totalBlocks > 1 && task.blockIndex) {
                 // Formatting: "Read Chapter 1 (Part 1 of 3)" or just "Part 1 of 3"
                 if (subTitle && subTitle !== `Part ${task.blockIndex}`) {
                     subTitle = `${subTitle} (Part ${task.blockIndex} of ${task.totalBlocks})`;
@@ -283,17 +395,24 @@ function renderPlanner(data, colorMap, fragments) {
                     subTitle = `Part ${task.blockIndex} of ${task.totalBlocks}`;
                 }
                 taskNumHtml = `<span class="task-number">${task.blockIndex}.</span>`;
-            } else if (partMatch) {
-                if (subTitle && subTitle !== `Part ${partMatch[1]}`) {
-                    subTitle = `${subTitle} (Part ${partMatch[1]})`;
-                } else {
-                    subTitle = `Part ${partMatch[1]}`;
+            } else {
+                // Fallback for older data that natively embedded "(Part X)" in the string,
+                // but only if it's considered part of a larger whole. 
+                // We'll trust the totalBlocks > 1 check primarily now.
+                const partMatch = task.title.match(/\(Part (\d+)\)$/);
+                if (partMatch) {
+                    if (subTitle && subTitle !== `Part ${partMatch[1]}`) {
+                        subTitle = `${subTitle} (Part ${partMatch[1]})`;
+                    } else {
+                        subTitle = `Part ${partMatch[1]}`;
+                    }
+                    taskNumHtml = `<span class="task-number">${partMatch[1]}.</span>`;
                 }
-                taskNumHtml = `<span class="task-number">${partMatch[1]}.</span>`;
             }
 
-            // If it's linked to an assignment, color the text differently
-            // let textClass = isLinked ? \`text-color-\${fragmentGroup.colorIndex}\` : ''; // Removed because user found it unprofessional.
+            const squeezedHtml = task.squeezedHours > 0
+                ? `<div class="squeezed-warning" title="Warning: ${task.squeezedHours}h could not be scheduled because your daily 8-hour limit is full.">⚠️ +${task.squeezedHours}h unscheduled</div>`
+                : '';
 
             return `
         <div class="task-card c-${cProps.colorIndex} ${isChecked ? 'checked' : ''}"
@@ -304,8 +423,8 @@ function renderPlanner(data, colorMap, fragments) {
           <div class="task-header">
              <div class="task-header-main">
                ${taskNumHtml} 
-               <div class="task-title-inline">
-                 ${mainTitle} ${subTitle ? `<span class="task-subtitle-inline">(${subTitle})</span>` : ''}
+               <div class="task-title-inline" title="${task.originalTitle || task.title || ''}">
+                 ${extractKeyword(mainTitle)} ${subTitle ? `<span class="task-subtitle-inline">(${subTitle})</span>` : ''}
                </div>
              </div>
              <div class="task-header-right">
@@ -315,6 +434,7 @@ function renderPlanner(data, colorMap, fragments) {
           </div>
 
           <div class="task-details">
+             ${squeezedHtml}
              <div class="task-course">${cProps.symbol} [${task.course}]</div>
              ${dueDateLabel ? `<div class="task-due">📅 Due: ${dueDateLabel}</div>` : ''}
              ${isLinked ? `
@@ -419,19 +539,12 @@ function setupFragmentListeners() {
 
         card.addEventListener('mouseenter', () => {
             document.querySelectorAll(`.task-card[data-fragment="${fragmentId}"]`).forEach(s => {
-                s.classList.add('expanded');
-                s.style.transform = 'scale(1.05)';
-                s.style.boxShadow = '0 0 15px rgba(255, 255, 255, 0.2)';
-                s.style.zIndex = '10';
+                s.classList.add('link-active');
             });
         });
-
         card.addEventListener('mouseleave', () => {
             document.querySelectorAll(`.task-card[data-fragment="${fragmentId}"]`).forEach(s => {
-                s.classList.remove('expanded');
-                s.style.transform = '';
-                s.style.boxShadow = '';
-                s.style.zIndex = '';
+                s.classList.remove('link-active');
             });
         });
     });
@@ -457,20 +570,44 @@ function setupNavListeners() {
         syncBtn.textContent = '⟳ Syncing...';
         statusDot?.classList.add('syncing');
         statusDot?.classList.remove('error');
+        document.querySelectorAll('.quick-sync-btn').forEach(b => b.disabled = true);
         updateStatusText('Starting pipeline...');
 
-        chrome.runtime.sendMessage({ action: 'sync', efficiency: currentEfficiency });
+        chrome.runtime.sendMessage({ action: 'sync' });
     });
 
-    // ── Efficiency Slider ──────────────────────────────────────────────
-    const slider = document.getElementById('efficiency-slider');
-    const sliderVal = document.getElementById('efficiency-val');
-    slider?.addEventListener('input', (e) => {
-        currentEfficiency = parseFloat(e.target.value);
-        if (sliderVal) sliderVal.textContent = `${currentEfficiency}x`;
-    });
-    slider?.addEventListener('change', () => {
-        chrome.storage.local.set({ efficiency: currentEfficiency });
+    // ── Clear Cache button ───────────────────────────────────────────
+    const clearCacheBtn = document.getElementById('clear-cache-btn');
+    clearCacheBtn?.addEventListener('click', () => {
+        if (!currentQuickSyncCourse || (!currentQuickSyncCourse.id && !currentQuickSyncCourse.name)) {
+            updateStatusText('Select a quick-sync course first, then clear its estimation cache.');
+            return;
+        }
+
+        clearCacheBtn.disabled = true;
+        clearCacheBtn.textContent = '⏳ Clearing Course Estimation...';
+
+        chrome.runtime.sendMessage({
+            action: 'clearEstimationCacheForCourse',
+            targetCourse: currentQuickSyncCourse.id || currentQuickSyncCourse.name
+        }, (response) => {
+            clearCacheBtn.textContent = '🗑️ Clear Course Estimation';
+            clearCacheBtn.disabled = false;
+
+            if (chrome.runtime.lastError) {
+                updateStatusText(`Error: ${chrome.runtime.lastError.message}`);
+                return;
+            }
+
+            if (!response || !response.ok) {
+                updateStatusText(`Error: ${(response && response.error) || 'Failed to clear course estimation cache'}`);
+                return;
+            }
+
+            cachedBlueprint = null;
+            updateStatusText(`Cleared estimation cache for ${response.courseName}. Click its Sync button to re-estimate quickly.`);
+            loadDataAndRender();
+        });
     });
 
     // ── Task Clicks (Delegated) ──────────────────────────────────────
@@ -553,12 +690,18 @@ function setupNavListeners() {
                         setupHighlightListeners();
                     }
                 });
+                renderQuickSyncButtons();
             }
 
             if (syncBtn) {
                 syncBtn.disabled = false;
                 syncBtn.textContent = '⟳ Sync Now';
             }
+            document.querySelectorAll('.quick-sync-btn').forEach(b => {
+                b.disabled = false;
+                const courseName = b.getAttribute('data-course-name');
+                b.textContent = `Sync ${toCourseTag(courseName)}`;
+            });
         }
     });
 }
@@ -696,8 +839,8 @@ function hashString(str) {
 
 function getCourseAbbreviation(name) {
     if (!name) return '??';
-    // Look anywhere in the string for a course-code like pattern (e.g., "CS 240", "REL C 225")
-    const match = name.trim().match(/\b([A-Za-z]{2,4})\s*([A-Za-z]?)\s*(\d{3,4})\b/);
+    // Look anywhere in the string for a course-code like pattern (e.g., "CS 240", "REL C 225", "M COM 320", "C S 240")
+    const match = name.trim().match(/\b([A-Za-z]{1,4})\s*([A-Za-z]{0,4})\s*(\d{3,4})\b/);
     if (match) {
         let abbr = match[1].toUpperCase();
         if (match[2]) abbr += ' ' + match[2].toUpperCase();

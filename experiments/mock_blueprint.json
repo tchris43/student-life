@@ -1,0 +1,95 @@
+{
+    "2026-03-11": [
+        {
+            "id": "a1",
+            "task": "REL C 225: Here's the Deal Draft 5 (Research & Write)",
+            "course": "REL C 225",
+            "hours": 2.5
+        },
+        {
+            "id": "a2",
+            "task": "WINTER 2026: Lecture 3b - Agents-as-tools (Explore Topics & Research)",
+            "course": "WINTER 2026",
+            "hours": 2
+        },
+        {
+            "id": "a3",
+            "task": "C S 240: Phase 4: Chess Database (Test and Refine)",
+            "course": "C S 240",
+            "hours": 2
+        },
+        {
+            "id": "a4",
+            "task": "WINTER 2026: 3b Homework Instructions",
+            "course": "WINTER 2026",
+            "hours": 3
+        },
+        {
+            "id": "a5",
+            "task": "WINTER 2026: 3b Homework Hours",
+            "course": "WINTER 2026",
+            "hours": 3
+        },
+        {
+            "id": "a6",
+            "task": "WINTER 2026: 3b Interview Questions (Review and Quiz)",
+            "course": "WINTER 2026",
+            "hours": 1
+        }
+    ],
+    "2026-03-12": [
+        {
+            "id": "b1",
+            "task": "C S 260: Startup Service (Implement third-party and custom API endpoints)",
+            "course": "C S 260",
+            "hours": 3
+        },
+        {
+            "id": "b2",
+            "task": "C S 260: Startup Service (Develop user authentication (login, logout, registration))",
+            "course": "C S 260",
+            "hours": 3
+        },
+        {
+            "id": "b3",
+            "task": "C S 260: Startup Service (Integrate Bcrypt and restricted endpoints)",
+            "course": "C S 260",
+            "hours": 0.5
+        },
+        {
+            "id": "b4",
+            "task": "WINTER 2026: Lecture 3c - Class Project and Discussion (Project Development Part 1)",
+            "course": "WINTER 2026",
+            "hours": 3
+        }
+    ],
+    "2026-03-13": [
+        {
+            "id": "c1",
+            "task": "CS 301R: Module 10 Quiz: Git Collaboration Features",
+            "course": "CS 301R",
+            "hours": 1
+        },
+        {
+            "id": "c2",
+            "task": "CS 301R: Tutorial: Github and Collaboration (Setup Git)",
+            "course": "CS 301R",
+            "hours": 2
+        },
+        {
+            "id": "c3",
+            "task": "CS 301R: Tutorial: Github and Collaboration (Collaborate)",
+            "course": "CS 301R",
+            "hours": 2
+        },
+        {
+            "id": "c4",
+            "task": "CS 301R: Mentoring Connections (Mentor Search & Outreach)",
+            "course": "CS 301R",
+            "hours": 1
+        }
+    ],
+    "2026-03-14": [],
+    "2026-03-15": [],
+    "2026-03-16": []
+}

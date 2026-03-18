@@ -1,0 +1,31 @@
+{
+    "manifest_version": 3,
+    "name": "UpShift",
+    "version": "1.0.0",
+    "description": "AI-powered weekly scheduler that helps you tackle your work week with intention.",
+    "permissions": [
+        "storage",
+        "activeTab",
+        "cookies"
+    ],
+    "host_permissions": [
+        "*://*.instructure.com/*",
+        "*://learningsuite.byu.edu/*",
+        "https://generativelanguage.googleapis.com/*"
+    ],
+    "action": {
+        "default_icon": {
+            "16": "icons/icon16.png",
+            "48": "icons/icon48.png",
+            "128": "icons/icon128.png"
+        }
+    },
+    "background": {
+        "service_worker": "background.js"
+    },
+    "icons": {
+        "16": "icons/icon16.png",
+        "48": "icons/icon48.png",
+        "128": "icons/icon128.png"
+    }
+}
