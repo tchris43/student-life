@@ -1,0 +1,8 @@
+{
+  "testCaseId": "agentic_engineering_cluster",
+  "model": "gemini-2.5-flash",
+  "promptVersion": "v2.0",
+  "promptHash": "b1a2b1db4ef585e0",
+  "timestamp": "2026-03-19T20:32:08.771Z",
+  "rawResponse": "[\n  {\n    \"assignmentTitle\": \"3b Homework Instructions\",\n    \"realWork\": \"Implement the agent as per the instructions. This is the core task of the homework, requiring significant effort in coding and problem-solving.\",\n    \"estimatedHours\": 3.0,\n    \"type\": \"completion\",\n    \"timeBlocks\": [\n      {\n        \"title\": \"3b Homework Instructions: Implement Agent Part 1\",\n        \"hours\": 1.5\n      },\n      {\n        \"title\": \"3b Homework Instructions: Implement Agent Part 2\",\n        \"hours\": 1.5\n      }\n    ],\n    \"skipFromUI\": false\n  },\n  {\n    \"assignmentTitle\": \"3b Homework Hours\",\n    \"realWork\": \"Report the total hours spent on the homework assignment. This is a quick administrative task.\",\n    \"estimatedHours\": 0.0,\n    \"type\": \"admin\",\n    \"timeBlocks\": [],\n    \"skipFromUI\": true\n  },\n  {\n    \"assignmentTitle\": \"3b Interview Questions\",\n    \"realWork\": \"Answer 3 reflection questions about your agent implementation. This involves critical thinking and concise writing.\",\n    \"estimatedHours\": 1.0,\n    \"type\": \"completion\",\n    \"timeBlocks\": [\n      {\n        \"title\": \"3b Interview Questions: Answer Reflection Questions\",\n        \"hours\": 1.0\n      }\n    ],\n    \"skipFromUI\": false\n  }\n]"
+}

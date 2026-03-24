@@ -1,0 +1,100 @@
+[
+  {
+    "id": "30472",
+    "name": "C S 111: Intro to Computer Science (F 25)",
+    "courseCode": "C S 111 (F25)",
+    "role": "ta",
+    "allRoles": [
+      "ta"
+    ],
+    "term": "2025 Fall",
+    "termStart": null,
+    "termEnd": "2025-12-23",
+    "inScope": false,
+    "icsLink": null
+  },
+  {
+    "id": "32193",
+    "name": "C S 202-001: Software Engineering Lab 1",
+    "courseCode": "C S 202-001",
+    "role": "student",
+    "allRoles": [
+      "student"
+    ],
+    "term": "2026 Winter",
+    "termStart": "2025-12-24",
+    "termEnd": "2026-04-23",
+    "inScope": true,
+    "icsLink": null
+  },
+  {
+    "id": "32013",
+    "name": "C S 240: Adv Software Construction",
+    "courseCode": "C S 240",
+    "role": "student",
+    "allRoles": [
+      "student"
+    ],
+    "term": "2026 Winter",
+    "termStart": "2025-12-24",
+    "termEnd": "2026-04-23",
+    "inScope": true,
+    "icsLink": null
+  },
+  {
+    "id": "32210",
+    "name": "C S 260: Web Programming",
+    "courseCode": "C S 260",
+    "role": "student",
+    "allRoles": [
+      "student"
+    ],
+    "term": "2026 Winter",
+    "termStart": "2025-12-24",
+    "termEnd": "2026-04-23",
+    "inScope": true,
+    "icsLink": null
+  },
+  {
+    "id": "34623",
+    "name": "C S 291-001: Careers in CS",
+    "courseCode": "C S 291-001",
+    "role": "student",
+    "allRoles": [
+      "student"
+    ],
+    "term": "2026 Winter",
+    "termStart": "2025-12-24",
+    "termEnd": "2026-04-23",
+    "inScope": true,
+    "icsLink": null
+  },
+  {
+    "id": "33181",
+    "name": "CS 301R - Agent Engineering (Winter 2026)",
+    "courseCode": "CS 301R - Bean/Jones (W26)",
+    "role": "student",
+    "allRoles": [
+      "student"
+    ],
+    "term": "2026 Winter",
+    "termStart": "2025-12-24",
+    "termEnd": "2026-04-23",
+    "inScope": true,
+    "icsLink": null
+  },
+  {
+    "id": "33229",
+    "name": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "courseCode": "REL C 225-012, 016, 037, 040",
+    "role": "student",
+    "allRoles": [
+      "student"
+    ],
+    "term": "2026 Winter",
+    "termStart": "2025-12-24",
+    "termEnd": "2026-04-23",
+    "inScope": true,
+    "icsLink": null
+  }
+]

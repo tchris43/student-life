@@ -1,0 +1,189 @@
+{
+  "course": "C S 291-001: Careers in CS",
+  "courseId": "34623",
+  "courseCode": "C S 291-001",
+  "platform": "canvas",
+  "syllabus": {
+    "text": "CS 291 Careers in Computer Science\nThis course is designed to help you begin preparing for a career in computer science. Speakers will give you advice on resumes, applications, networking, and interviews for internships and full-time jobs. You will have opportunities to practice in each of these areas with other students and with mentors. \n\nInstructors\nDuane Dougal\n\nLearning Outcomes\nThe learning outcomes for this course are:\n\nCareer Exploration: Students will understand the different career options for Computer Science graduates.\n\nCareer Preparation: Students will take meaningful steps to improve their career preparation, following best practices given in the course.\nWorkplace Preparation: Students will understand duties, skills, and roles in the workplace.\n\nThis course is required for all CS majors except for those enrolled in the Machine Learning emphasis.\n\nSee here for the full syllabus.",
+    "links": [],
+    "isLinkOnly": false
+  },
+  "assignments": [
+    {
+      "name": "Attendance Tracking",
+      "category": "Homework",
+      "categoryWeight": 0.0,
+      "points": 10.0,
+      "dueDate": "2026-04-11T05:59:59Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Fill this out by the end of the term to indicate which days you attended",
+      "htmlUrl": "https://byu.instructure.com/courses/34623/assignments/1317123",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Career Fair",
+      "category": "Homework",
+      "categoryWeight": 0.0,
+      "points": 10.0,
+      "dueDate": "2026-03-21T05:59:59Z",
+      "type": [
+        "online_text_entry"
+      ],
+      "description": "The purpose of this assignment is to practice doing research on companies.\n\nGo to the BYU Career Services page and find the Upcoming Fairs and Events list. Look up which companies will be at the next career or job fair:\n\nSTEM Career Fair\nUniversity Career Fair\nSummer Job Fair\n\nDo research on the companies you are interested in. Identify what their goals are, what products they currently have, what their values are, and what roles they have available, if any.\nVisit those companies at the fair to discuss the types of roles CS students can fill and how you can prepare for a role there.\n\nTurn In: A one-page report on your what you learned at the career/job fair.\n\nIf you can't attend the career/job fair: Write your report about the companies you researched, why you may (or may not) be interested in working for them, and how their values and goals match (or don't match) yours.",
+      "htmlUrl": "https://byu.instructure.com/courses/34623/assignments/1317124",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Computing Roles",
+      "category": "Homework",
+      "categoryWeight": 0.0,
+      "points": 10.0,
+      "dueDate": "2026-03-28T05:59:59Z",
+      "type": [
+        "online_text_entry"
+      ],
+      "description": "The purpose of this assignment is learn about different roles that are available in computing.\n\nLocate and watch several videos of people in different roles, talking about their jobs in computing. Hint: search YouTube for \"role of a software developer\" or \"technical project manager role\".\nSearch job and company websites and find roles interesting to you. Identify how many jobs in that role are available.\nShare videos and roles with your group.\n\nTurn In: A paragraph explaining what you learned from this exercise.",
+      "htmlUrl": "https://byu.instructure.com/courses/34623/assignments/1317125",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Mentoring Connections",
+      "category": "Homework",
+      "categoryWeight": 0.0,
+      "points": 10.0,
+      "dueDate": "2026-03-14T05:59:59Z",
+      "type": [
+        "online_text_entry"
+      ],
+      "description": "The purpose of this assignment is to help you establish a mentoring relationship. Be sure to start early! It may take some time to identify a good match.\n\nUse LinkedIn to identify potential mentors. You may also look at BYU Connect.\nSend a direct message to check if they are available to provide mentoring. Be clear about what you are looking for.\nIdentify one mentor who is willing to have an informational interview with you.\nSchedule and conduct the informational interview. \nDiscuss the outcomes of the interview with your networking group.\n\nTurn In:\n\nA paragraph describing who your mentor is.\nA paragraph describing what you learned from the informational interview.\nA paragraph explaining what you learned from your group members and their interviews.",
+      "htmlUrl": "https://byu.instructure.com/courses/34623/assignments/1317126",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Mock Interview",
+      "category": "Homework",
+      "categoryWeight": 0.0,
+      "points": 10.0,
+      "dueDate": "2026-04-11T05:59:59Z",
+      "type": [
+        "online_text_entry"
+      ],
+      "description": "The purpose of this assignment is to help you practice a mock interview. Be sure to start early! It may take some time to get this set up.\n\nHave your mentor conduct a mock interview with you.\nIf you have trouble scheduling with a mentor, arrange a time for someone in your cohort to do a mock interview that you can watch.\nDiscuss your experiences with your group.\n\nTurn In:\n\nA paragraph describing who was interviewed, who conducted the interview, and what the interview included.\nA paragraph describing what you learned from the experience.\nA paragraph describing what you learned from your group members and their interviews.",
+      "htmlUrl": "https://byu.instructure.com/courses/34623/assignments/1317127",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Networking Advice",
+      "category": "Homework",
+      "categoryWeight": 0.0,
+      "points": 10.0,
+      "dueDate": "2026-04-11T05:59:59Z",
+      "type": [
+        "online_text_entry"
+      ],
+      "description": "The purpose of this assignment is to receive some advice on how to become better at networking. \n\nMessage your mentor to ask for advice on how to network effectively. Be sure to ask about both in college and while holding a full-time job. Networking will continue to be helpful to identify new opportunties throughout your career. Ask your mentor to share a story about when networking has helped them.\nShare lessons learned with your group\n\nTurn In:\n\nA paragraph explaining what you learned from your experiences.\nA paragraph explaining what you learned from your group's experiences.",
+      "htmlUrl": "https://byu.instructure.com/courses/34623/assignments/1317128",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Networking Kickoff",
+      "category": "Homework",
+      "categoryWeight": 0.0,
+      "points": 10.0,
+      "dueDate": "2026-03-14T05:59:59Z",
+      "type": [
+        "online_text_entry"
+      ],
+      "description": "The purpose of this assignment is to begin developing networking skills, which are crucial for all stages of your career. You will be participating regularly in a networking group throughout this class.\n\nForm a group of 5 to 6 students from this class (we will do this in class).\nMeet as a group for lunch.\nCreate an account on LinkedIn if you don't have one.\nAdd each other on LinkedIn.\nCreate a group chat so you can communicate throughout the semester.\n\nTurn In: A list of your group members (full names), including you, with links to LinkedIn profiles.",
+      "htmlUrl": "https://byu.instructure.com/courses/34623/assignments/1317129",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Personal Project",
+      "category": "Homework",
+      "categoryWeight": 0.0,
+      "points": 10.0,
+      "dueDate": "2026-04-11T05:59:59Z",
+      "type": [
+        "online_upload"
+      ],
+      "description": "The purpose of this assignment is to help you develop a plan for a personal project.\n\nDevelop a plan for a personal project. This can be solo but ideally would be with a small team of 2-3 students. It should be something you are passionate about and are excited to build.\nDocument your plan by writing a report that includes:\n\nVision. What do you want to build? Why? Who will use it? What need does it fill?\nInitial Requirements. Create a bulleted list of features your project will support.\nArchitecture. Explain the major pieces of the project. For example, is it a mobile app? Will it need a back end server? A database?\nTeam. Who is your team? What are their current skills?\n\nTurn In:\n\nYour design document.\n\nAdvice: Before you implement your design, you should plan to regularly incorporate feedback from potential users of your project, a process known as human-centered design. You may consider taking CS 256 to learn more about this.",
+      "htmlUrl": "https://byu.instructure.com/courses/34623/assignments/1317130",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Personal website",
+      "category": "Homework",
+      "categoryWeight": 0.0,
+      "points": 10.0,
+      "dueDate": "2026-04-11T05:59:59Z",
+      "type": [
+        "online_upload"
+      ],
+      "description": "The purpose of this assignment is to help you develop a personal website that you can share with employers.\n\nDevelop a personal website, preferably hosted on GitHub pages. See below for details and options.\nAdd some details about projects you have worked on, ideally with links to git repos.\nGet feedback from your group to improve it.\n\nInstructions\n\nOne of the easiest ways to create a personal website is to use GitHub Pages. If you follow this quickstart, you will have a simple one-page site that reads from a markdown file in README.md.\n\nGitHub Pages is integrated with Jekyll, a static site generator. The link above has additional instructions on how to continue if you prefer to use Jekyll.\n\nIf you prefer to use just HTML and CSS for a simple site, find a template and customize it. I used this one, then customized the CSS and content to produce this demo site. If you want to see the source for this, visit the repo. If you remove the README.md you created following the quickstart above, and instead use index.html, you'll get a single page site.\nThere are a lot of other static site generators you can try out. These include Hugo, Gatsby, Next, Eleventy, Astro, and many others. Some of these are based on JavaScript, so if you've taken CS 260, and want to provide your own customizations, these provide a great path.\nYou can also host static sites using Netlify, which supports a wide variety of frameworks.\n\nTurn In:\n\n2 or 3 screenshots of your website (whatever it takes to show what you have)",
+      "htmlUrl": "https://byu.instructure.com/courses/34623/assignments/1317131",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Reading Essay",
+      "category": "Homework",
+      "categoryWeight": 0.0,
+      "points": 10.0,
+      "dueDate": "2026-04-11T05:59:59Z",
+      "type": [
+        "online_upload"
+      ],
+      "description": "The purpose of this assignment is gain advice about careers in computing from a book on the topic.\n\nPurchase, rent, or borrow a book that gives advice on careers in computing. Use a book from the list below. If you would like to add a book to this list, contact Dr. Zappala with your suggestion.\nRead at least 3 chapters of the book. Skim any parts of it that you don't read, so you can get the main lessons. Usually the introduction will have a good summary of the main points.\nDiscuss what you have learned with your cohort for this class. \nWrite a 1 page summary of what you learned from the book and how you plan to implement this advice. You may incorporate lessons learned from books your cohort read as well.\n\nTurn In: A 1 page paper, single space, 1 inch margins, PDF format.\n\nApproved Books\n\nmore may be added by request, contact Dr. Zappala if you have a suggestion.\n\nGood Work: How to Build a Career that Makes a Difference in the World\nNever Search Alone: The Job Seeker\u2019s Playbook\nWhat Color Is Your Parachute?: Your Guide to a Lifetime of Meaningful Work and Career Success\nReverse the Search: How to Turn Job Seeking into Job Shopping\nThe AI-Savvy Job Seeker: Transform Your LinkedIn Profile and Outshine the Competition\nTaking the Work Out of Networking: Your Guide to Making and Keeping Great Connections\nEthics 101: What Every Leader Needs To Know\n\nBooks for Juniors or Seniors Only \n\nThese have more advanced technical content and you should only choose these if (1) you are certain you have mastered concepts from the above books, which will matter more in term and (2) you feel like your technical skills are the primary thing you need to work on.\n\nCracking the Coding Interview: 189 Programming Questions and Solutions\nSystem Design Interview \u2013 An insider's guide",
+      "htmlUrl": "https://byu.instructure.com/courses/34623/assignments/1317132",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Resume Practice",
+      "category": "Homework",
+      "categoryWeight": 0.0,
+      "points": 10.0,
+      "dueDate": "2026-03-14T05:59:59Z",
+      "type": [
+        "online_text_entry"
+      ],
+      "description": "The purpose of this assignment is to begin developing a strong resume, regardless of your current experience.\n\nWrite a resume following best practices we discussed in class.\nUse a chatbot to get targeted feedback on your resume. See this article for potential prompts.\nIf you are Junior or Senior, email Wagner, our career advisor, (1) your resume in PDF or Word format, and (2) one or two job postings you are interested in (this will be used to assess tailoring). He will get you some automated feedback.\nShare your resume with your networking group.\nMeet as a group and share feedback on resumes.\n\nTurn in:\n\nSeveral sentences describing how the chatbot helped you improve your resume\nSeveral sentences describing how your group members helped you improve your resume\n\nResources:\n\nDeveloping a Strong Resume.pptx",
+      "htmlUrl": "https://byu.instructure.com/courses/34623/assignments/1317133",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    }
+  ]
+}

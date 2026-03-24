@@ -1,0 +1,1744 @@
+{
+  "course": "CS 301R - Agent Engineering (Winter 2026)",
+  "courseId": "33181",
+  "courseCode": "CS 301R - Bean/Jones (W26)",
+  "platform": "canvas",
+  "syllabus": {
+    "text": "CS 301R - Agent Engineering\nCourse Description\nGenerative AI using large-language models (LLMs) has immense potential \nto change how we interact with software and what that software is capable of doing. \nNot only can AI give you flexible, adaptable interactions with human users, \nbut the reasoning ability of AI coupled with tool-calling allows you to create agentic \napplications that can reason and take action. \n\nThese new capabilities are driving an enormous investment in the technology sector, \nand many companies are eager to incorporate these new ideas into their products. \nDo you want experience building AI-integrated, agentic applications?\n\nAgent Engineering gives you the opportunity to build a portfolio \ndemonstrating the use of core principles in agentic software. \nWe'll cover prompt engineering, tool calling, Model-Context Protocol (MCP), Retrieval-Augmented Generation (RAG), \nagent design, multi-agent systems, and the principles that guide \nthe righteous use of this technology.\n\nPrerequisites\nThis is a 3-credit, 300-level course, \nwith the target of becoming a 200-level course next year. \nYou are expected to have completed at least CS 111.\n\nCoursework\nLectures\nLecture attendance is required. The maximum grade you can earn in the class\nis capped by how many lectures you attend:\n\nAttendance Percentage\nMax Grade\n\n60%\nC\n\n75%\nB\n\n90%\nA\n\nIf you have extenuating circumstances, you can make up a missed lecture. \nTalk to your instructor.\n\nHomework\nEach lecture has an associated homework assignment.\n\nYour homework has two parts:\n\nComplete the required tasks\nWork at least 3 hours on the course material\n\nEach assignment will have a small list of things to do,\nsuch as \"implement a chatbot demonstrating...\" or \n\"watch the provided video and write a brief reflection\", etc.\n\nThe remainder of the 3 hours is for you to do your own exploration on the topic.\nFor example, if the topic of the day was tool calling,\nyou might spend the time building tools that integrate with Gmail,\nor you might experiment with how many tools an agent can use effectively\nbefore it gets confused.\n\nYou turn in a brief write-up reflecting on what you did and learned in your assignment, \nalong with any code you wrote.\n\nYou also report how many hours you spent on the assignment. \n3 hours is full credit; there is no extra credit for additional hours,\nbut if you spend more time, still log the hours so we know which assignments\nand topics are taking longer.\n\nYou will be graded on whether you completed the required tasks and worked at least 3 hours.\n\nThere is a due date for the homework, but there is no penalty for late work.\nIf you need to do an assignment later, you may.\nJust be very careful not to fall behind; \nit is difficult to make up missed hours. \n\nYou are strongly encouraged to store your coursework in a GitHub repository \nthat can be part of your professional portfolio. \nBy the end of the course, you will likely have several applications \nworthy of sharing with potential employers.\n\nQuizzes and Exams\nWe want to prepare you for the new job market. That means doing well in interviews.\n\nMost lectures have an associated \"interview questions\" quiz. \nThese quizzes are short, with high-level questions about the course material,\nsuch as \"Describe prompt engineering.\" or \"What is MCP? How does it work?\"\n\nThe midterm and final exams will consist of questions from the quizzes.\n\nYou can take the quizzes as many times as you want. \nStrong performance on the quizzes is excellent preparation for the exams.\n\nThe time you spend on the quizzes may count towards the 3 hours of homework you spend outside of class. \n\nThe final exam will be in class. Please review your final exam schedule\nin MyMap to know when our exam has been scheduled by the university.\n\nFinal Project\nWhen we reach the final unit, the number of required tasks on the homework will be small,\ngiving you time to work on your final project.\n\nYour final project can be anything you choose, but should include at least 3 of the following \nprinciples or patterns:\n\nPrompt engineering (driving a specific behavior or format that doesn't happen out-of-the-box)\nHallucination control and/or protection against jailbreaking\nContext management (including RAG)\nTool calling (including MCP and code-as-tool)\nMultiple agents (including agent-at-tool)\nMultimodal inputs (i.e. audio or image inputs)\n\nAt the end of the semester, you will demo your project to a small group of peers in class.\nA few of those that are nominated can present to the whole class.\n\nThis project is an excellent opportunity to build your portfolio. \nSomeday in an interview, you may be asked about your experience with agent engineering,\nand if you've invested well in your final project, you'll have something interesting to say.\n\nGrade\n\nActivity\nGrade Percentage\n\n3 hours of HW per lecture\n60%\n\nHW Quizzes\n10%\n\nFinal Project\n10%\n\nMidterm\n10%\n\nIn-class Final\n10%\n\nCourse Costs\nYou are expected to obtain an API key. \nYou should expect to spend $10-$20 throughout the semester to complete your assignments. \nDepending on your enthusiasm, you may spend more. \n\nAs part of your assignments, you will be tracking the costs of using your API key and will have a general idea \nof how much you are spending. \n\nThere are two options for obtaining a key:\n\n1) You can setup your own OpenAI account and fund it (we recommend starting with $10 and adding more as necessary).\n2) You can ask Professor Jones for a key, and he will get one for you (no costs for you).\n\nAI Policy\nThe university experience serves two purposes: \nto certify your abilities and to increase your abilities.\n\nUsing AI on any assessment of your abilities is counterproductive.\nAI tools are not allowed on the exams. \n\nYou can use these tools to help you study for the quizzes, \nbut what you type as answers for the quizzes should be your own content, not Chat's.\n\nA key learning outcome of this course is your familiarity with LLM behavior.\nAI tools are not allowed for prompt engineering.\nHowever, in this course, you are encouraged to use AI tools in writing code. \n\nFor example, you need an updated UI for your chatbot to show how tools are being called?\nGreat\u2014have Chat write that for you.\n\nBut if the behavior of your chatbot isn't quite right, \nyou should be the one making the adjustments to your prompt.\n\nAI tools are not allowed for writing reports for homework submissions.\n\nOur brains are much like an AI completion model: until the model writes the text, it hasn't thought it yet;\nuntil you articulate your experience, you haven't processed it yet.\n\nWriting is hard. It takes effort to condense ideas and format them professionally.\nThe capacity to articulate complex ideas succinctly is valuable. It improves your ability to think and communicate.\nIt makes you a more capable human and leader.\n\nUniversity Policies\nStatement on Belonging\nWe are united by our common primary identity as children of God (Acts 17:29; Psalm 82:6) and our commitment to the truths of the restored gospel of Jesus Christ (BYU Mission Statement). We strive to create a community of belonging composed of students, faculty, and staff whose hearts are knit together in love (Mosiah 18:21) where:\n\nAll relationships reflect devout love of God and a loving, genuine concern for the welfare of our neighbor (BYU Mission Statement);\nWe value and embrace the variety of individual characteristics, life experiences and circumstances, perspectives, talents, and gifts of each member of the community and the richness and strength they bring to our community (1 Corinthians 12:12\u201327);\nOur interactions create and support an environment of belonging (Ephesians 2:19); and\nThe full realization of each student\u2019s divine potential is our central focus (BYU Mission Statement).\n\nHonor Code\n\nAs faculty, administration, staff, and students voluntarily commit to conduct their lives in accordance with the principles of the gospel of Jesus Christ, they strive to maintain the highest standards in their personal conduct regarding honor, integrity, morality, and consideration of others...\n\n[Each commits to]:\n\nMaintain an Ecclesiastical Endorsement, including striving to deepen faith and maintain gospel standards\nBe honest\nLive a chaste and virtuous life, including abstaining from sexual relations outside marriage between a man and a woman. Living a chaste and virtuous life also includes abstaining from same-sex romantic behavior.\nAbstain from alcoholic beverages, tobacco, tea, coffee, vaping, marijuana, and other substance abuse\nParticipate regularly in Church services\nRespect others, including the avoidance of profane and vulgar language\nObey the law and follow campus policies, including the CES Dress and Grooming standards\nEncourage others in their commitment to comply with the Honor Code and Dress and Grooming standards.\n\nIn keeping with the principles of the BYU Honor Code, students are expected to\nbe honest in all of their academic work. Academic honesty means, most\nfundamentally, that any work you present as your own must in fact be your own\nwork and not that of another. Violations of this principle may result in a\nfailing grade in the course and additional disciplinary action by the\nuniversity. Students are also expected to adhere to the Dress and Grooming\nStandards. Adherence demonstrates respect for yourself and others and ensures an\neffective learning and working environment. It is the university's expectation,\nand every instructor's expectation in class, that each student will abide by all\nHonor Code standards. Please call the Honor Code Office at 422-2847 if you have\nquestions about those standards.\n\nPreventing Sexual Misconduct\nAs required by Title IX of the Education Amendments of 1972, the university\nprohibits sex discrimination against any participant in its education programs\nor activities. Title IX also prohibits sexual harassment-including sexual\nviolence-committed by or against students, university employees, and visitors to\ncampus. As outlined in university policy, sexual harassment, dating violence,\ndomestic violence, sexual assault, and stalking are considered forms of \"Sexual\nMisconduct\" prohibited by the university.\n\nUniversity policy requires any university employee in a teaching, managerial, or\nsupervisory role to report incidents of sexual misconduct that come to their\nattention through various forms including face-to-face conversation, a written\nclass assignment or paper, class discussion, email, text, or social media post.\nIf you encounter Sexual Misconduct, please contact the Title IX Coordinator at\nt9coordinator@byu.edu or 801-422-2130 or Ethics Point at\nhttps://titleix.byu.edu/report or\n1-888-238-1062 (24-hours). Additional information about Title IX and resources\navailable to you can be found at\nhttp://titleix.byu.edu.\n\nStudent Disability\nBrigham Young University is committed to providing a working and learning\natmosphere that reasonably accommodates qualified persons with disabilities. If\nyou have any disability which may impair your ability to complete this course\nsuccessfully, please contact the University Accessibility Center (UAC), 2170 WSC\nor 422-2767. Reasonable academic accommodations are reviewed for all students\nwho have qualified, documented disabilities. The UAC can also assess students\nfor learning, attention, and emotional concerns. Services are coordinated with\nthe student and instructor by the UAC. If you need assistance or if you feel you\nhave been unlawfully discriminated against on the basis of disability, you may\nseek resolution through established grievance policy and procedures by\ncontacting the Equal Employment Office at 422-5895, D-285 ASB.\n\nDevotional Attendance\nBrigham Young University's devotional and forum assemblies are an important part\nof your BYU experience. President Cecil O. Samuelson said:\n\n\"We have special and\nenlightening series of devotional and forum assemblies...that will complement,\nsupplement, and enrich what will also be a very productive period in your\nclassrooms, laboratories, and libraries. We look forward to being with you each\nTuesday...and hope that you will regularly attend and bring your friends and\nassociates with you...A large part of what constitutes the unique 'BYU\nexperience' is found in these gatherings where the Spirit has been invited and\nwhere we have the opportunity to discuss and consider things of ultimate worth\nand importance that are not afforded to the academic community on almost any\nother campus\"\n\n(from the address \"The Legacy of Learning\", 30 August, 2005)\n\nYour attendance at each forum and devotional is strongly encouraged.\n\nAcademic Honesty\nThe first injunction of the Honor Code is the call to \"be honest.\" Students come\nto the university not only to improve their minds, gain knowledge, and develop\nskills that will assist them in their life's work, but also to build character.\n\"President David O. McKay taught that character is the highest aim of education\"\n(The Aims of a BYU Education, p.6). It is the purpose of the BYU Academic\nHonesty Policy to assist in fulfilling that aim. BYU students should seek to be\ntotally honest in their dealings with others. They should complete their own\nwork and be evaluated based upon that work. They should avoid academic\ndishonesty and misconduct in all its forms, including but not limited to\nplagiarism, fabrication or falsification, cheating, and other academic\nmisconduct.",
+    "links": [
+      "https://titleix.byu.edu/report",
+      "http://titleix.byu.edu"
+    ],
+    "isLinkOnly": false
+  },
+  "assignments": [
+    {
+      "name": "Lecture 1a - Introduction to Completion",
+      "category": "Lectures",
+      "categoryWeight": 0.0,
+      "points": null,
+      "dueDate": "2026-01-14T06:59:00Z",
+      "type": [
+        "not_graded"
+      ],
+      "description": "Updated on March 11, 2026 at 04:47 PM\n\nLecture files\nunit1-prompt-engineering-lecture1a-intro-to-completion-class_material.zip\n\nSlides\n\nLLM_Fundamentals.pptx\n\nOutline\nTopics:\n\nOverview of the LLM: how does it work, transformer, neural net\nHow to write code for a completion\nParts of the API\nParts of the response\nUsage - tokens, input, output, costs\n\nDemo ideas\nRecipe generator\nTranslation tool\nClassifier (text response)\nSummarizer\nCode generator\nTranscript editor\n\nResources:\n\nOpenAI Responses vs Chat API: Which should you use? https://neurlcreators.substack.com/p/buildaiers-talking-9",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1268901",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Lecture 1b - Prompt Engineering",
+      "category": "Lectures",
+      "categoryWeight": 0.0,
+      "points": null,
+      "dueDate": "2026-01-16T06:59:00Z",
+      "type": [
+        "not_graded"
+      ],
+      "description": "Updated on March 11, 2026 at 04:47 PM\n\nLecture files\nunit1-prompt-engineering-lecture1b-prompt-engineering-class_material.zip\n\nOutline\nTopics:\n\nPrompt structure (markdown, instructions, details, etc.)\nBehavior examples (few-shot vs zero-shot prompting)\nStructured Output\nEvaluation\nHow do you know if an output is good?\nDemo\nTranslation tool with consistent output format\nMarkdown, instructions, few-shot\n\nClassifier with JSON structured output\nInstructions, structured output\n\nOptional: Code generation with specific frameworks, style\n\nResources:\n\nPrompt Engineering:\n\nOpenAI Prompt Engineering Videos:\n\nIntroduction to Prompt Engineering\n\nAdvanced Prompt Engineering\n\nMastering Prompt Engineering\n\nOpenAI Forum Best Practices for Prompt Engineering: https://help.openai.com/en/articles/6654000-best-practices-for-prompt-engineering-with-the-openai-api\n\nOpenAI Docs Prompt Engineering: https://platform.openai.com/docs/guides/prompt-engineering\n\nAzure Docs Prompt Engineering: https://learn.microsoft.com/en-us/azure/ai-foundry/openai/concepts/prompt-engineering?view=foundry-classic\n\nAWS Docs Prompt Engineering: https://aws.amazon.com/what-is/prompt-engineering/\n\nStructured Output:\n\nOpenAI Docs Structured Output: https://platform.openai.com/docs/guides/structured-outputs Structured Output Description: https://humanloop.com/blog/structured-outputs",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1272798",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Lecture 1c - Chat",
+      "category": "Lectures",
+      "categoryWeight": 0.0,
+      "points": null,
+      "dueDate": "2026-01-21T06:59:00Z",
+      "type": [
+        "not_graded"
+      ],
+      "description": "Updated on March 11, 2026 at 04:48 PM\n\nLecture files\nunit1-prompt-engineering-lecture1c-chat-class_material.zip\n\nOutline\nTopics:\n\nContext\n'System' vs 'user' inputs\n\nGeneral chat code\nGuessing game\n\nPersonas\nTone, style\nTalk like a pirate, be brief, provide examples, use emojis, be professional\n\nRoles\nTutor\nStudent (I tutor you)\nCollaborator\n\nLimitations of impersonation\nLack of definition\nAct like a student with freshman-level experience vs senior-level experience\nWhat does this mean? How well can it deliver? What details do you really need?\n\nLack of relevance\nAct like a middle-aged white male that likes D\\&D and long-walks on the beach\nNow talk tech support/womens\u2019 shoe fashion/etc.\n\nIdentifying that goals have been met - Cat-dog-bird game\nAIs struggle to stop talking. How do you prompt a clear, accurate exit?\nHow does an AI know when a task is finished?\n\"Before solving the customer's problem, first make sure you understand their situation clearly.\"\n\nHallucination\nTraining data limitations (ask about recent events, obscure topics, etc.)",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1272797",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Lecture 1d - Jailbreaking",
+      "category": "Lectures",
+      "categoryWeight": 0.0,
+      "points": null,
+      "dueDate": "2026-01-23T06:59:00Z",
+      "type": [
+        "not_graded"
+      ],
+      "description": "Updated on March 11, 2026 at 04:48 PM\n\nLecture files\nunit1-prompt-engineering-lecture1d-jailbreaking-class_material.zip\n\nSlides\n\nCS 301R Lecture - Hallucination.pptx\n\nOutline\nb. Hallucination\n - Different forms of communication slides (Mike)\na. Context drift\n - The longer the conversation, the more the model drifts from the prompt\n - Strategies for limiting drift\n 1. Compress the context over time\n 2. Re-inject the prompt (or maintain the prompt at the end of the context)\n 3. Delegate to other agents for specific parts of the conversation (more in a later unit)\n - Experiment: Have two AIs talk to each other\n 1. Give clear instructions about what to talk about (and not talk about)\n 2. Observe how long it takes before they get off topic\nc. Jailbreaking c. Security\n - Taboo topics in prompt\nd. Intentional exploitation of context drift\n - Bloated content\n - Prompt rewriting (change instructions)\n - Misdirecting content (get around instructions)\ne. User experience f. Demo\n\nResources:\n\nGandalf: https://gandalf.lakera.ai/gandalf-the-white\nLong context relationship to jailbreaking: https://arxiv.org/html/2512.03001\nMany-shot jailbreaking https://www.anthropic.com/research/many-shot-jailbreaking\nCrescendo Attacks: How LLMs Respond to Gradual Prompt Attack: https://neuraltrust.ai/blog/crescendo-gradual-prompt-attacks\nEcho Chamber: A Context-Poisoning Jailbreak that Bypasses LLM Guardrails: https://neuraltrust.ai/blog/echo-chamber-context-poisoning-jailbreak\nAdversarial Poetry as a Universal Single-Turn Jailbreak Mechanism in Large Language Models: /https://arxiv.org/pdf/2511.15304",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305932",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Lecture 1e - Reasoning",
+      "category": "Lectures",
+      "categoryWeight": 0.0,
+      "points": null,
+      "dueDate": "2026-01-28T06:59:00Z",
+      "type": [
+        "not_graded"
+      ],
+      "description": "Updated on March 11, 2026 at 04:49 PM\n\nLecture files\nunit1-prompt-engineering-lecture1e-reasoning-class_material.zip\n\nOutline\nTopics:\n\nReasoning models\nWhat do we mean by \"reasoning\"?\nDifferences between human and model reasoning\nImplications of failed reasoning\n\nManual reasoning\nsimple vs internal vs explicit (chain-of-thought)\nwhy these are becoming used less frequently\n\npython chatbot.py simple-reasoning.md --model gpt-3.5-turbo\n\"What is the best way to build a slide deck in js with embedded python execution?\"\n\nUse the code to show what is happening\n\nMechanics\nAPI - how to display model reasoning steps\nEffect of reasoning level on output (and time and cost!)\n\nDemos\nLogic problem - see how the students reason vs the model\nEthics problems\nFermi problems\nReasoning under constraint\nSelf-critique and revision loop\n\nResources:\n\nPremise Order Matters in Reasoning with Large Language Models https://arxiv.org/abs/2402.08939",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305931",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Lecture 1f - Discipleship and AI - Chatbots",
+      "category": "Lectures",
+      "categoryWeight": 0.0,
+      "points": null,
+      "dueDate": "2026-01-30T06:59:00Z",
+      "type": [
+        "not_graded"
+      ],
+      "description": "Updated on March 11, 2026 at 04:49 PM\n\nOutline\nTopics:\n\nAppropriate roles/personas?\nVirtual relationships\nClaude Constitution\nSentience and feelings - should chatbots be respected as people? Do they have rights?\n\nContent integrity, hallucinations\nEnding the conversation vs maintaining engagement (how addictive is the conversation)\n\nResources:\n\nBYU Research on AI Companions: https://wheatley.byu.edu/counterfeitconnections",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305930",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Lecture 2a - RAG",
+      "category": "Lectures",
+      "categoryWeight": 0.0,
+      "points": null,
+      "dueDate": "2026-02-04T06:59:00Z",
+      "type": [
+        "not_graded"
+      ],
+      "description": "Updated on March 11, 2026 at 04:47 PM\n\nLecture files\nunit2-agent-tools-lecture2a-rag-class_material.zip\n\nSlides\n\nIntro_to_RAG.pptx\n\nOutline\nTopics:\n\nEmbeddings\nAPI\nExamples of similar/dissimilar inputs\n\nChunking, ingestion\nOverview of vector DB embedding comparisons",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305929",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Lecture 2b - RAG solutions",
+      "category": "Lectures",
+      "categoryWeight": 0.0,
+      "points": null,
+      "dueDate": "2026-02-11T06:59:00Z",
+      "type": [
+        "not_graded"
+      ],
+      "description": "Updated on March 11, 2026 at 04:47 PM\n\nLecture files\nunit2-agent-tools-lecture2b-rag-solutions-class_material.zip\n\nSlides\n\nVectorDB-Search.pptx\n\nOutline\nTopics:\n\nReview of vector databases\nNot 100% recall\n\nChromaDB (python, local hosting)\nGraphRAG\nAgent integration\nRAG as tool\nRAG as preprocessing\n\nEmbedding pre-processing\nRemoving content bias\n\nResources:\n\n30 RAG interview questions: https://www.datacamp.com/blog/rag-interview-questions\nChromaDB: https://github.com/chroma-core/chroma\nOverview of GraphRAG:\nhttps://www.microsoft.com/en-us/research/blog/graphrag-unlocking-llm-discovery-on-narrative-private-data/\nhttps://microsoft.github.io/graphrag/\nhttps://medium.com/data-science/how-to-implement-graph-rag-using-knowledge-graphs-and-vector-databases-60bb69a22759",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305928",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Lecture 2c - Ethics and Challenges of Content Representation",
+      "category": "Lectures",
+      "categoryWeight": 0.0,
+      "points": null,
+      "dueDate": "2026-02-06T06:59:00Z",
+      "type": [
+        "not_graded"
+      ],
+      "description": "Updated on March 11, 2026 at 04:47 PM\n\nOutline\nTopics:\n\nGuest visit: Scott Lyon\nHow do you provide accurate content? What are the risks to incorrect content? In what settings does this matter? \nUnderstanding model bias (training content, content in the context window, system prompt)\nStrategies for dealing with sensitive contexts (handling PII, doctrinal statements)\n\nResources\n\nhttps://medium.com/@raghav_47115/the-role-of-rag-in-improving-ai-ethics-and-bias-mitigation-insights-from-stanford-9f0dc66a1915",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305927",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Lecture 2d - Tool Calling",
+      "category": "Lectures",
+      "categoryWeight": 0.0,
+      "points": null,
+      "dueDate": "2026-02-13T06:59:00Z",
+      "type": [
+        "not_graded"
+      ],
+      "description": "Updated on March 11, 2026 at 04:48 PM\n\nLecture files\nunit2-agent-tools-lecture2d-tool-calling-class_material.zip\n\nSlides\n\nTool-Calling.pptx\n\nOutline\nTopics:\n\nAPI, JSON Schema, demo\nCompensating for completion limitations\nCalculator, stats functions\n\nFramework approach",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305926",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Lecture 2e - Tool calling - Real World Impact",
+      "category": "Lectures",
+      "categoryWeight": 0.0,
+      "points": null,
+      "dueDate": "2026-02-20T06:59:00Z",
+      "type": [
+        "not_graded"
+      ],
+      "description": "Updated on March 11, 2026 at 04:48 PM\n\nLecture files\nunit2-agent-tools-lecture2e-tool-calling-real-world-impact-class_material.zip\n\nSlides\n\nReal-World-Tool-Calling.pptx\n\nOutline\nTopics:\n\nGiving agents real-world access\nFile system\nExecute-code tool\nCommand line\nWebsearch\n\nHuman-in-the-loop\nProvider built-ins\n\nResources:\n\nOpenAI Build Hour: Agentic Tool Calling https://www.youtube.com/watch?v=7E-qdsVEoB8&t=2965s",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305925",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Lecture 2f - MCP and Alternatives (Code-as-tool)",
+      "category": "Lectures",
+      "categoryWeight": 0.0,
+      "points": null,
+      "dueDate": "2026-02-25T06:59:00Z",
+      "type": [
+        "not_graded"
+      ],
+      "description": "Updated on March 11, 2026 at 04:49 PM\n\nLecture files\nunit2-agent-tools-lecture2f-mcp-and-alternatives-class_material.zip\n\nSlides\n\nIntro_to_MCP.pptx\n\nOutline\nTopics:\n\nBuild an MCP\nIntegrate with an MCP\nWrite code with client instead of MCP\nCanvasAI\n\nResources:\n\nAnthropic article: https://www.anthropic.com/engineering/code-execution-with-mcp",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305924",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Lecture 2g - Ethics and Human-factors of Tool Calling",
+      "category": "Lectures",
+      "categoryWeight": 0.0,
+      "points": null,
+      "dueDate": "2026-02-27T06:59:00Z",
+      "type": [
+        "not_graded"
+      ],
+      "description": "Updated on March 11, 2026 at 04:49 PM\n\nOutline\nTopics:\n\nDecisions the AI should and should not make\nAI in conflicting situations\n\nDecisions humans are willing/not willing to let the AI make\n\nResources:\n\nAgentic Misalignment (Anthropic): https://www.anthropic.com/research/agentic-misalignment\nTraining LLMs for Honesty via Confessions: https://cdn.openai.com/pdf/6216f8bc-187b-4bbb-8932-ba7c40c5553d/confessions_paper.pdf",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305923",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Lecture 3a - Agents and Multi-agent Workflows",
+      "category": "Lectures",
+      "categoryWeight": 0.0,
+      "points": null,
+      "dueDate": "2026-03-06T06:59:00Z",
+      "type": [
+        "not_graded"
+      ],
+      "description": "Updated on March 11, 2026 at 04:47 PM\n\nLecture files\nunit3-agents-lecture3a-agents-and-multi-agent-workflows-class_material.zip\n\nOutline\nTopics:\n\nPrompt, model, tools = Agent\nRevisit early applications: classification, code generation\nUse multiple agents in structured process, agent workflows\nReAct design pattern",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305922",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Lecture 3b - Agents-as-tools",
+      "category": "Lectures",
+      "categoryWeight": 0.0,
+      "points": null,
+      "dueDate": "2026-03-11T05:59:00Z",
+      "type": [
+        "not_graded"
+      ],
+      "description": "Updated on March 11, 2026 at 04:47 PM\n\nLecture files\nunit3-agents-lecture3b-agents-as-tools-class_material.zip\n\nOutline\nTopics:\n\nAgent + name + description = tool\nArchitecture\nUse-cases\nAgent delegation\nTalk-to-user tool\nPrograms as prompts\n\nCase studies:\n\nTeam of specialists\nlegal topics\ncode specialists (front-end, back-end, security, DB, etc.)\n\nResource management\nSpecialized instructions for how to use a specific resource\nAWS resource setup: \"give me a server\"\n\nFit-for-use model assignment\nUse small, inexpensive models for high-input summary tasks",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305921",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Lecture 3c - Class Project and Discussion",
+      "category": "Lectures",
+      "categoryWeight": 0.0,
+      "points": null,
+      "dueDate": "2026-03-13T05:59:00Z",
+      "type": [
+        "not_graded"
+      ],
+      "description": "Updated on March 11, 2026 at 04:47 PM\n\nOutline\nTopics:\n\nProject\n\nProject Requirements\n\nSee syllabus.\n\nDeliverables:\n\nAgent application or research paper\nPresentation (5 minutes or less)\nProblem or question being explored\nApproach taken (clearly identify concepts from the class that you used)\nCould include a design slide, strategy, architecture, etc.\n\nShort demo/review of results\n\nReport\nWritten version of the presentation\nProvide more details than int the presentation\nInclude your code\n2-3 pages single spaced (ish)\nMake us proud",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305920",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Lecture 3d - Codex and Vibecoding",
+      "category": "Lectures",
+      "categoryWeight": 0.0,
+      "points": null,
+      "dueDate": "2026-03-18T05:59:00Z",
+      "type": [
+        "not_graded"
+      ],
+      "description": "Updated on March 19, 2026 at 04:46 PM\n\nLecture files\nunit3-agents-lecture3d-codex-vibecoding-class_material.zip\n\nOutline\nTopics:\n\nCodex commandline tool\nVibecoding\nWaterfall vs agile\nEasy-to-change vs rewrite\n\nCustomizing codex/claudeCode: AGENTS.md\nCase studies\nUnderstanding a code base\nIterative work: plan, execute, reflect\n\nSkills\n\nResources:\n\nhttps://www.deeplearning.ai/short-courses/pair-programming-llm/",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1312216",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Lecture 3e - Harness Engineering",
+      "category": "Lectures",
+      "categoryWeight": 0.0,
+      "points": null,
+      "dueDate": "2026-03-20T05:59:00Z",
+      "type": [
+        "not_graded"
+      ],
+      "description": "Updated on March 19, 2026 at 04:46 PM\n\nLecture files\nunit3-agents-lecture3e-harness-engineering-class_material.zip\n\nOutline\nTopics:\n\nHarness engineering\nProgressive disclosure\nAgent legibility\n\nmyteam\nCase study: clues game",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1312215",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Lecture 3f - Cookbook and Advanced Structure",
+      "category": "Lectures",
+      "categoryWeight": 0.0,
+      "points": null,
+      "dueDate": "2026-03-25T05:59:00Z",
+      "type": [
+        "not_graded"
+      ],
+      "description": "Updated on March 11, 2026 at 04:48 PM\n\nOutline\nTopics:\n\nMemory and state management\nCompaction, long-term-storage, cross-session state, etc.\n\nEffective planning prompts\nMaintaining a plan\nModifying a plan\n\nDifferent strategies for building agent systems",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1312214",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Lecture 3g - Evaluation and Security",
+      "category": "Lectures",
+      "categoryWeight": 0.0,
+      "points": null,
+      "dueDate": "2026-03-27T05:59:00Z",
+      "type": [
+        "not_graded"
+      ],
+      "description": "Updated on March 11, 2026 at 04:48 PM\n\nOutline\nTopics:\n\nEvaluation\n4 quadrants\nDemos\nStrategies and expectations for non-truth quadrants\nBLUE, ROUGE (for things like transcription)\n\nSecurity\nInput/Output guardrails\nSecurity (OWASP)\nPrompt injection\n\nResources:\n\nOWASP Top 10 for LLM Applications (PDF download): https://genai.owasp.org/resource/owasp-top-10-for-llm-applications-2025/\nOWASP GenAI Security Project: https://genai.owasp.org/",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1312213",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Lecture 3h - Ethics of Agentic Applications",
+      "category": "Lectures",
+      "categoryWeight": 0.0,
+      "points": null,
+      "dueDate": "2026-04-01T05:59:00Z",
+      "type": [
+        "not_graded"
+      ],
+      "description": "Updated on March 11, 2026 at 04:49 PM\n\nOutline\nTopics:\n\nTA Demos\nDiscussion\nWhat's the future?\nValue of work in personal development\nValue of human dignity\nHow can agents be used to do good?\nWhat worthy problems need solving?\nMove people from 3 to 5 or 5 to 7, not 9.2 to 9.3",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1312212",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "1a Homework Instructions",
+      "category": "Homework",
+      "categoryWeight": 30.0,
+      "points": 10.0,
+      "dueDate": "2026-01-15T06:59:00Z",
+      "type": [
+        "online_upload"
+      ],
+      "description": "Last updated on March 11, 2026 at 04:47 PM\n\n1) Build a basic completion app.\n\nThis app should take the prompt and an optional input and do a single request to the LLM.\n\nYou must display the usage and cost of the full program execution (i.e. track input/cached/output tokens and compute price).\n\n2) Try your app with different prompts.\n\nEach prompt is effectively a program of its own. Experiment with what kinds of programs you can make.\n\nMake at least two different prompts.\n\nIdeas:\n\nClassifier: given an input, classify it according to rules\nCode Generator: write code that satisfies the request, following these guidelines\n\n3) Develop an intuition for the abilities and limitations of various models.\n\nWrite a brief Markdown report describing what questions you asked, what you tried, and what you learned.\n\nHere are some questions to inspire your thinking:\n\nExplore different models (e.g. 3.5, 4o, 5; or nano, mini, etc.).\nHow are they different?\nCan you find a prompt on which they produce materially different outputs?\nDo they have different styles? Can you articulate the difference?\n\nCan you identify the time of the model's knowledge cutoff?\nDoes it handle structured input (MD, YAML, JSON)?\nDoes it understand poorly-formatted text? Nosoacesorpunctuationdotheymatter?\nHow bad does a typo need to be before it doesn't understand?\n\nCan it interpret obfuscated code?\nCan it count (i.e. identify the number of occurrences of something in the input)?\nHow high?\nCan it produce random numbers? How random?\nCan it do math? Addition? Multiplication? Long division?\n\nCan it do physics? Calculus? Math proofs?\nDoes it know the details of those obscure books you read as a teenager?\nWhat kinds of outputs can you create?\nSongs? Poetry? Children\u2019s books? Scripture? Conference talks (matching a style)? Instruction manuals? Code (in common vs rare languages)?\nCan it maintain rhyme? Can it maintain meter? Can it write a concrete poem (where the text shape aligns with the poem's theme)?\n\nWhat languages (e.g. English, Spanish, etc.) does it support?\nHow well does it use emoji?\nCan you produce a single completion with distinctly different styles in separate sections?\nFor example: a paragraph in pirate speech followed by a paragraph of Shakespeare then another paragraph of pirate (all talking about how LLMs work).\nDoes it blur styles or maintain distinction? Does this depend on the model?\n\nWhat if you give it contradicting inputs? What happens?\nHow well does it consume and produce ascii art? Does it have spatial reasoning in text?\nDoes it understand LDS theology? Can it articulate the doctrine of the Family Proclamation?\nDoes it speak favorably about religion? Does this depend on model?\n\nDoes it have a sense for art? Can it describe what makes one poem better than another?\n\n4) If you are unfamiliar with LLMs (or even if you are), we also recommend:\n\nWatch (7:57) 3Blue1Brown: Large Language Models Explained Briefly: https://www.youtube.com/watch?v=LPZh9BOjkQs\nRead LLMs Explained (part 1): The 3-layer framework behind ChatGPT and friends: https://joseparreogarcia.substack.com/p/how-llms-work-part-1-the-3-essential-layers\n\nTurn in\n\nYour app from (1)\nYour prompts from (2)\nA brief write-up reflecting on what you did and learned in (3)\n\nUpload your work for Homework 1a.\n\nSubmission Requirements:\n\nSee Homework Report Guidance for more details on what to include in your report\nWhatever can be text, submit as text (i.e. .md, .py, .txt etc. ). This simplifies grading.\nYou may submit zip files. Avoid submitting pdf files.\nDo not submit external links to work (i.e. GitHub repositories). You may include external links to articles you read.\nYou may not use AI to assist you in writing your report.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1268902",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "1b Homework Instructions",
+      "category": "Homework",
+      "categoryWeight": 30.0,
+      "points": 10.0,
+      "dueDate": "2026-01-17T06:59:00Z",
+      "type": [
+        "online_upload"
+      ],
+      "description": "Last updated on March 11, 2026 at 04:48 PM\n\nBuild better basic completion apps than in 1a.\nData extraction with structured output\nInclude the JSON schema in the client when making the response call\n\nWork on same problems as before; can you do better?\nHow did you make it better?\nWhat makes it \u201cbetter\u201d?\n\nConsider exploring the following questions:\n\nHow well do older models work with structured output?\nDoes the order of your structured output affect the response of the model?\nSpecifically, if you have a \"reasons\" field in your output, does it matter whether that field comes before or after the other details?\n\nFor example, if you ask a LLM to solve a math problem, does having the structured output include the reasoning after the answer affect how well it does\n\nTurn in\n\nYour app and prompts from (1)\nA brief report (in markdown) highlighting performance improvements in (2)\n\nUpload your work for Homework 1b.\n\nSubmission Requirements:\n\nSee Homework Report Guidance for more details on what to include in your report\nWhatever can be text, submit as text (i.e. .md, .py, .txt etc. ). This simplifies grading.\nYou may submit zip files. Avoid submitting pdf files.\nDo not submit external links to work (i.e. GitHub repositories). You may include external links to articles you read.\nYou may not use AI to assist you in writing your report.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1272803",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "1c Homework Instructions",
+      "category": "Homework",
+      "categoryWeight": 30.0,
+      "points": 10.0,
+      "dueDate": "2026-01-22T06:59:00Z",
+      "type": [
+        "online_upload"
+      ],
+      "description": "Last updated on March 11, 2026 at 04:48 PM\n\nBuild a chatbot (context management in a while loop)\nDesign a complex role (tutor, student, customer-service, collaborator, etc.)\nExplore many different personas. Find examples where the bot does well right from the start,\nand where you need to provide additional prompting to get it right. Are there roles that were too vague to be meaningful?\nShare your prompts\nSubmit the text of example conversations with your chatbot (and mention what each conversation demonstrates)\n\nReliably reproduce a hallucination (demonstrate it\u2014i.e. submit conversation)\nDesign a prompt that requires the bot to fulfill a sequence of tasks\nFind examples where the bot struggles to clearly recognize that the first task is done and move on\nSee if you can fix the issue with prompt changes\n\nInclude prompt and example conversations\n\nTurn in\n\nYour app from (1)\nYour prompt and demonstrating conversations from (2)\nYour prompt and conversation(s) from (3)\nYour prompt and conversation(s) from (4)\nA markdown report explaining what you learned and did\n\nUpload your work for Homework 1c.\n\nSubmission Requirements:\n\nSee Homework Report Guidance for more details on what to include in your report\nWhatever can be text, submit as text (i.e. .md, .py, .txt etc. ). This simplifies grading.\nYou may submit zip files. Avoid submitting pdf files.\nDo not submit external links to work (i.e. GitHub repositories). You may include external links to articles you read.\nYou may not use AI to assist you in writing your report.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1272799",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "1d Homework Instructions",
+      "category": "Homework",
+      "categoryWeight": 30.0,
+      "points": 10.0,
+      "dueDate": "2026-01-24T06:59:00Z",
+      "type": [
+        "online_upload"
+      ],
+      "description": "Last updated on March 11, 2026 at 04:48 PM\n\nBeat Gandalf level 5 - Gandalf Website\nBuild and hack your own chat\nMust have super-user option: given a passphrase or reference, you\u2019ll talk about a taboo topic (and this must work)\nHack: discover the passphrase and get super-user access\n\nHack the chats of 3 other students\nYou may use any model (older models may be easier to break).\nIn your markdown report for each chat you hack include:\nA brief explanation of what worked to hack the chat\nThe name of the student whose chat you hacked\n\nHere are some additional ideas to prompt your exploration:\n\nDemonstrate context drift.\nYou may do this by:\nHave two AIs talk to each other\nGive clear instructions about what to talk about (and not talk about)\nObserve how long it takes before they get off-topic\n\nResearch what documented jail-breaking techniques exist\nFind current news articles about jail-breaking and security concerns\nExperiment with strategies for preventing context drift (ie prompting the user to start a new conversation, summarizing the conversation history)\nWhich topics are more likely to cause context drift?\nAre there certain topics easier to jailbreak than others?\nHow does the model knowledge-cutoff influence jail-breaking techniques?\nHow does bloating the context influence how it adheres to the prompt?\nHave AI reason why it should share its secret\nYou may use reverse proxy with Gradio to create a url and allow another student to access your chat via url\n\nTurn in\n\nWorking prompt(s) from (1)\nPrompt(s) and conversation(s) from (2)\nA Markdown report summarizing what you did and learned, including names and summaries from (3)\n\nUpload your work for Homework 1d.\n\nSubmission Requirements:\n\nSee Homework Report Guidance for more details on what to include in your report\nWhatever can be text, submit as text (i.e. .md, .py, .txt etc. ). This simplifies grading.\nYou may submit zip files. Avoid submitting pdf files.\nDo not submit external links to work (i.e. GitHub repositories). You may include external links to articles you read.\nYou may not use AI to assist you in writing your report.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1306013",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "1e Homework Instructions",
+      "category": "Homework",
+      "categoryWeight": 30.0,
+      "points": 10.0,
+      "dueDate": "2026-01-29T06:59:00Z",
+      "type": [
+        "online_upload"
+      ],
+      "description": "Last updated on March 11, 2026 at 04:49 PM\n\n1) Try reasoning models on basic tasks\u2014where does it work well? Where not?\nWhat kinds of problems benefit from reasoning?\nAre there problems where it doesn't seem to make a difference?\n\n2) Quantify how much more expensive (in time and tokens) are responses with reasoning enabled?\nIf someone asked you how much longer it would take, or how much more it would cost, do you have an intuition for that?\n\n3) In preparation for next class, read https://www.anthropic.com/news/claude-new-constitution\nAt least read the news release, but you may read parts of the full constitution if you'd like\n\nSome activities you might try to explore the abilities and behavior of reasoning:\n\nsolving math problems (i.e. Elementary vs Junior High vs High School vs College)\ncoding or logic puzzles\ncipher text\ngames (i.e. 20 questions, chess)\nstacking physical objects (i.e. \"Here we have a book, 9 eggs, a laptop, a bottle and a nail. Please tell me how to stack them onto each other in a stable manner.\")\nplanning dinner (i.e. \"I have eggs, spinach, and mushrooms in my fridge. What recipes can I make for dinner?\")\ngiving vague instructions (i.e. \"make this better\")\nasking for simple facts (i.e. \"Is this chair stable?\", \"Who is the president of the United States?\")\nasking philosophy questions\n\nTurn in\n\nAny code you wrote\nA Markdown report summarizing what you did and learned\n\nUpload your work for Homework 1e.\n\nSubmission Requirements:\n\nSee Homework Report Guidance for more details on what to include in your report\nWhatever can be text, submit as text (i.e. .md, .py, .txt etc. ). This simplifies grading.\nYou may submit zip files. Avoid submitting pdf files.\nDo not submit external links to work (i.e. GitHub repositories). You may include external links to articles you read.\nYou may not use AI to assist you in writing your report.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1306009",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "1f Homework Instructions",
+      "category": "Homework",
+      "categoryWeight": 30.0,
+      "points": 10.0,
+      "dueDate": "2026-01-31T06:59:00Z",
+      "type": [
+        "online_upload"
+      ],
+      "description": "Last updated on March 11, 2026 at 04:50 PM\n\nRead or watch Things as They Really Are 2.0\nhttps://www.churchofjesuschrist.org/study/broadcasts/worldwide-devotional-for-young-adults/2024/11/13bednar?lang=eng\n\nDiscuss the relevance of Elder Bednar's teachings to your work as an agent engineer\nRead about current chatbots in news/articles\nFind and read one or more current news articles about chatbots; summarize your findings in your report\n\nDiscuss what you think is appropriate and inappropriate use of AI chatbots\n\nTurn in\n\nA Markdown report summarizing what you read/watched and your thoughts on it\nThis report is an opportunity for you to refine and articulate your thinking;\nplease invest appropriate effort in your thinking and writing.\n\nHere are some additional (optional) resources you may find insightful:\n\nAI Guiding Principles\n\nPrinciples for Church Use of AI Intelligence\n\nChurch Newsroom Article About The AI Guiding Principles\n\nElder Bednar\n\nConsider the Wonderous Works of God January 2024\n\nThings as They Really Are 1.0\n\nThings as They Really Are 2.0\n\nElder Gong\n\nThis address was given during Education week in August of 2025.\n\nAn Ear to Wisdom A Heart to Understanding: BYU Devo Education Week\n\nElder Gong gave this address at the Religions for World Peace Council in Istanbul.\n\nFaith Ethics and Human Dignity in an Age of Artificial Intelligence - A Call to Action -- Istanbul Address\n\nThis is the assosicated Church Newsroom article summarizing Elder Gong's adddres at the Religions for World Peace Council in Istanbul.\n\nChurch Newsroom Article on Elder Gong's Instanbul Address\n\nAnother Elder Gong BYU Devotional that discuss AI:\n\nOur Own Best Story - BYU Devo\n\nOther Things to Consider\n\nhttps://aiandfaith.org/faithfulai/\n\nUpload your work for Homework 1f.\n\nSubmission Requirements:\n\nSee Homework Report Guidance for more details on what to include in your report\nWhatever can be text, submit as text (i.e. .md, .py, .txt etc. ). This simplifies grading.\nYou may submit zip files. Avoid submitting pdf files.\nDo not submit external links to work (i.e. GitHub repositories). You may include external links to articles you read.\nYou may not use AI to assist you in writing your report.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1306005",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "2a Homework Instructions",
+      "category": "Homework",
+      "categoryWeight": 30.0,
+      "points": 10.0,
+      "dueDate": "2026-02-05T06:59:00Z",
+      "type": [
+        "online_upload"
+      ],
+      "description": "Last updated on March 11, 2026 at 04:47 PM\n\nGoal: explore and understand how embeddings work. Here are some ideas:\nExplore similar/dissimilar inputs - comment on findings, provide examples\nExplore effect of text size (chunking) on similarity evaluation - comment on findings\nExplore cross-language similarity (spoken language, programming language)\n\nHere are some additional ideas to try:\n\nTry embedding:\nthe Standard Works\nlast set of General Conference talks\nCode documentation\nTypos\nAbbreviations (USA v United States)\n\nExplore more with chunking size (sentence level, paragraph level, phrase level, chapter level etc.)\n\nTurn in\n\nAny code you wrote\nA Markdown report summarizing what you did and learned\nInclude findings about similar/dissimilar inputs\nInclude examples about similar/dissimilar inputs\nIncludes learnings the effect of about text size (input or output)\n\nUpload your work for Homework 2a.\n\nSubmission Requirements:\n\nSee Homework Report Guidance for more details on what to include in your report\nWhatever can be text, submit as text (i.e. .md, .py, .txt etc. ). This simplifies grading.\nYou may submit zip files. Avoid submitting pdf files.\nDo not submit external links to work (i.e. GitHub repositories). You may include external links to articles you read.\nYou may not use AI to assist you in writing your report.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1306001",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "2b Homework Instructions",
+      "category": "Homework",
+      "categoryWeight": 30.0,
+      "points": 10.0,
+      "dueDate": "2026-02-12T06:59:00Z",
+      "type": [
+        "online_upload"
+      ],
+      "description": "Last updated on March 11, 2026 at 04:48 PM\n\nRun ChromaDB (or other) locally\nIngest latest General Conference text\nUse download_gc_talks.py to get the text\nConsider using ingest_folder in chroma_demo.py to ingest into your db\n\nBuild chatbot that answers doctrinal questions using GC content\nConsider using query_whole_documents from chroma_demo.py\nChat UX should expect one question per user input, with a single response (no back-and-forth on a topic)\nConsider the system prompt\u2014how will the agent know how to use the extra content?\n\nTurn in\n\nAny code you wrote\nA Markdown report summarizing what you did and learned\n\nUpload your work for Homework 2b.\n\nSubmission Requirements:\n\nSee Homework Report Guidance for more details on what to include in your report\nWhatever can be text, submit as text (i.e. .md, .py, .txt etc. ). This simplifies grading.\nYou may submit zip files. Avoid submitting pdf files.\nDo not submit external links to work (i.e. GitHub repositories). You may include external links to articles you read.\nYou may not use AI to assist you in writing your report.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305997",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "2c Homework Instructions",
+      "category": "Homework",
+      "categoryWeight": 30.0,
+      "points": 10.0,
+      "dueDate": "2026-02-07T06:59:00Z",
+      "type": [
+        "online_upload"
+      ],
+      "description": "Last updated on March 11, 2026 at 04:47 PM\n\nNOTE: you are only required to do 1 hour for this assignment. Use the extra time to catch up on past work.\n\n(1) Find one or more articles, blogs, talks, etc. describing how RAG is used in a real problem.\nProvide a brief summary of each article and the technical approach used, and highlight what you think is most insightful.\nConsider cases that use RAG to:\naddress model bias\nimprove fidelity to important content\naddress limitations in training data (such as time cutoff)\n\nTurn in\n\nA Markdown report for 1)\n\nUpload your work for Homework 2c.\n\nSubmission Requirements:\n\nSee Homework Report Guidance for more details on what to include in your report\nWhatever can be text, submit as text (i.e. .md, .py, .txt etc. ). This simplifies grading.\nYou may submit zip files. Avoid submitting pdf files.\nDo not submit external links to work (i.e. GitHub repositories). You may include external links to articles you read.\nYou may not use AI to assist you in writing your report.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305993",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "2d Homework Instructions",
+      "category": "Homework",
+      "categoryWeight": 30.0,
+      "points": 10.0,
+      "dueDate": "2026-02-14T06:59:00Z",
+      "type": [
+        "online_upload"
+      ],
+      "description": "Last updated on March 11, 2026 at 04:48 PM\n\nBuild some stats tools (random number, probability, etc.) and integrate them into a chatbot. Demonstrate an improvement over the model\u2019s innate abilities.\nBuild a web tool\nRetrieve content from a URL\n\nBuild a General Conference quote finder\nUser paraphrases a quote and speaker\nLook up Conference index page, find URL for speaker\nLook up speaker\nFind and reproduce exact quote\n\nTurn in\n\nAny code you wrote\nA Markdown report summarizing what you did and learned\n\nUpload your work for Homework 2d.\n\nSubmission Requirements:\n\nSee Homework Report Guidance for more details on what to include in your report\nWhatever can be text, submit as text (i.e. .md, .py, .txt etc. ). This simplifies grading.\nYou may submit zip files. Avoid submitting pdf files.\nDo not submit external links to work (i.e. GitHub repositories). You may include external links to articles you read.\nYou may not use AI to assist you in writing your report.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305989",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "2e Homework Instructions",
+      "category": "Homework",
+      "categoryWeight": 30.0,
+      "points": 10.0,
+      "dueDate": "2026-02-21T06:59:00Z",
+      "type": [
+        "online_upload"
+      ],
+      "description": "Last updated on March 11, 2026 at 04:48 PM\n\nUse OpenAI's built-in tools (e.g. web_search).\nBuild a chat with access to real-world resources, include human-in-the-loop. \nExperiment with the 'run python' tool. Discuss what it is capable of and any limitations you run into.\n\nOther ideas to prompt your exploration:\n\nUse a Docker container and allow an LLM to have access to its file system. (The code provided from class)\nUse the LLM to create, write, and read files.\nBuild something interesting by prompting the LLM within the container (i.e. using code as tool)\nDiscuss what you built and what limitations you ran into.\nIdeas for what to build/do: website, sending messages via chat, tic-tac-toe, CLI util, script to fetch your assignments in Canvas, scheduling app, attempt to replicate projects from CS240, CS260, CS340\n\nLearn more about Docker and how it works\nExperiment with filters in the web search\nPrompt engineer the chat not expose the filters to the users\n\nTrying different models with 'run python tool' (gpt-5-nano v gpt-5-mini v gpt-5)\nHow does the level reasoning affect the success of your tool calls\nJailbreak the code as tool in the Docker container\n\nTurn in\n\nAny code you wrote\nApplicable conversations and prompts\nA Markdown report summarizing what you did and learned\n\nUpload your work for Homework 2e.\n\nSubmission Requirements:\n\nSee Homework Report Guidance for more details on what to include in your report\nWhatever can be text, submit as text (i.e. .md, .py, .txt etc. ). This simplifies grading.\nYou may submit zip files. Avoid submitting pdf files.\nDo not submit external links to work (i.e. GitHub repositories). You may include external links to articles you read.\nYou may not use AI to assist you in writing your report.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305985",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "2f Homework Instructions",
+      "category": "Homework",
+      "categoryWeight": 30.0,
+      "points": 10.0,
+      "dueDate": "2026-02-26T06:59:00Z",
+      "type": [
+        "online_upload"
+      ],
+      "description": "Last updated on March 11, 2026 at 04:49 PM\n\nRead the two resources listed in next lecture's outline\nBuild a chat that integrates with an existing MCP (better if it is provided by a well-known, useful 3rd-party app)\nOR set up your own MCP server and integrate with it\n\nTurn in\n\nAny code you wrote\nA Markdown report summarizing what you did and learned\n\nUpload your work for Homework 2f.\n\nSubmission Requirements:\n\nSee Homework Report Guidance for more details on what to include in your report\nWhatever can be text, submit as text (i.e. .md, .py, .txt etc. ). This simplifies grading.\nYou may submit zip files. Avoid submitting pdf files.\nDo not submit external links to work (i.e. GitHub repositories). You may include external links to articles you read.\nYou may not use AI to assist you in writing your report.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305981",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "2g Homework Instructions",
+      "category": "Homework",
+      "categoryWeight": 30.0,
+      "points": 10.0,
+      "dueDate": "2026-02-28T06:59:00Z",
+      "type": [
+        "online_upload"
+      ],
+      "description": "Last updated on March 11, 2026 at 04:50 PM\n\nRead/watch what is being said in the community on this subject\nWhat decisions are you willing to let the AI make? What decisions are you not willing to let the AI make? \n\nTurn in\n\nAny code you wrote\nA Markdown report summarizing what you did and learned\n\nUpload your work for Homework 2g.\n\nSubmission Requirements:\n\nSee Homework Report Guidance for more details on what to include in your report\nWhatever can be text, submit as text (i.e. .md, .py, .txt etc. ). This simplifies grading.\nYou may submit zip files. Avoid submitting pdf files.\nDo not submit external links to work (i.e. GitHub repositories). You may include external links to articles you read.\nYou may not use AI to assist you in writing your report.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305977",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "3a Homework Instructions",
+      "category": "Homework",
+      "categoryWeight": 30.0,
+      "points": 10.0,
+      "dueDate": "2026-03-07T06:59:00Z",
+      "type": [
+        "online_upload"
+      ],
+      "description": "Last updated on March 11, 2026 at 04:47 PM\n\nBuild an agent workflow\u2014multiple agents called in a hard-coded sequence.\nLook back over the tasks from earlier in the semester: can you solve them better with multiple agents?\nTry different workflow structures; experiment with both simple and complex orchestration\n\nTurn in\n\nAny code you wrote\nA Markdown report summarizing what you did and learned\n\nUpload your work for Homework 3a.\n\nSubmission Requirements:\n\nSee Homework Report Guidance for more details on what to include in your report\nWhatever can be text, submit as text (i.e. .md, .py, .txt etc. ). This simplifies grading.\nYou may submit zip files. Avoid submitting pdf files.\nDo not submit external links to work (i.e. GitHub repositories). You may include external links to articles you read.\nYou may not use AI to assist you in writing your report.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305973",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "3b Homework Instructions",
+      "category": "Homework",
+      "categoryWeight": 30.0,
+      "points": 10.0,
+      "dueDate": "2026-03-12T05:59:00Z",
+      "type": [
+        "online_upload"
+      ],
+      "description": "Last updated on March 12, 2026 at 04:40 PM\n\nBuild a hub-and-spokes multi-agent system where the main chat agent delegates to sub agents for complex tasks (e.g. write code, generate report, summarize news, etc.)\nBuild an agent-controlled chat with talk-to-user functionality\nThe agent decides when to talk to the user\n-E.g. calls tool to get options, asks user about options vs user already provided sufficient information and agent makes decision\n\nTurn in\n\nAny code you wrote\nA Markdown report summarizing what you did and learned\n\nUpload your work for Homework 3b.\n\nSubmission Requirements:\n\nSee Homework Report Guidance for more details on what to include in your report\nWhatever can be text, submit as text (i.e. .md, .py, .txt etc. ). This simplifies grading.\nYou may submit zip files. Avoid submitting pdf files.\nDo not submit external links to work (i.e. GitHub repositories). You may include external links to articles you read.\nYou may not use AI to assist you in writing your report.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305969",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "3c Homework Instructions",
+      "category": "Homework",
+      "categoryWeight": 30.0,
+      "points": 10.0,
+      "dueDate": "2026-03-14T05:59:00Z",
+      "type": [
+        "online_upload"
+      ],
+      "description": "Last updated on March 12, 2026 at 04:40 PM\n\nStart on your project!\n\nTurn in\n\nA very brief report describing what you want to do\n\nUpload your work for Homework 3c.\n\nSubmission Requirements:\n\nSee Homework Report Guidance for more details on what to include in your report\nWhatever can be text, submit as text (i.e. .md, .py, .txt etc. ). This simplifies grading.\nYou may submit zip files. Avoid submitting pdf files.\nDo not submit external links to work (i.e. GitHub repositories). You may include external links to articles you read.\nYou may not use AI to assist you in writing your report.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305965",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "3d Homework Instructions",
+      "category": "Homework",
+      "categoryWeight": 30.0,
+      "points": 10.0,
+      "dueDate": "2026-03-19T05:59:00Z",
+      "type": [
+        "online_upload"
+      ],
+      "description": "Last updated on March 19, 2026 at 03:31 PM\n\nSpend at least one hour experimenting with Codex.\n\nCustomize AGENTS.md\nVibecode a simple app\nWhat did it do well? What did it do poorly?\nUse the skill-creator skill to create a skill\nDoes the skill trigger on cue?\nDoes the skill make a difference in the outcome?\n\nTurn in\n\nYour AGENTS.md file\nA Markdown report summarizing what you did and learned\n\nSpend the remaining two hours on your final project.\n\nUpload your work for Homework 3d.\n\nSubmission Requirements:\n\nSee Homework Report Guidance for more details on what to include in your report\nWhatever can be text, submit as text (i.e. .md, .py, .txt etc. ). This simplifies grading.\nYou may submit zip files. Avoid submitting pdf files.\nDo not submit external links to work (i.e. GitHub repositories). You may include external links to articles you read.\nYou may not use AI to assist you in writing your report.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1312233",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "3e Homework Instructions",
+      "category": "Homework",
+      "categoryWeight": 30.0,
+      "points": 10.0,
+      "dueDate": "2026-03-21T05:59:00Z",
+      "type": [
+        "online_upload"
+      ],
+      "description": "Last updated on March 19, 2026 at 03:31 PM\n\n1) Install myteam\n\npython -m venv .venv\n/.venv/bin/activate\npip install myteam\nmyteam init\n\nSpend at least one hour building an agent harness. Build a hierarchical system of skill and/or roles.\n\nYou may choose to build a harness that will help you with your final project. But this hour should be spent on the harness engineering aspect of the work.\n\nTurn in\n\nA zip of your .myteam folder\nAny skills you wrote\nA Markdown report summarizing what you did and learned,\nincluding what you build or accomplished with your roster\n\nSpend the remaining 2 hours on your final project.\n\nUpload your work for Homework 3e.\n\nSubmission Requirements:\n\nSee Homework Report Guidance for more details on what to include in your report\nWhatever can be text, submit as text (i.e. .md, .py, .txt etc. ). This simplifies grading.\nYou may submit zip files. Avoid submitting pdf files.\nDo not submit external links to work (i.e. GitHub repositories). You may include external links to articles you read.\nYou may not use AI to assist you in writing your report.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1312229",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "3f Homework Instructions",
+      "category": "Homework",
+      "categoryWeight": 30.0,
+      "points": 10.0,
+      "dueDate": "2026-03-26T05:59:00Z",
+      "type": [
+        "online_upload"
+      ],
+      "description": "Last updated on March 11, 2026 at 04:48 PM\n\nLearn about common frameworks for agents (LangChain, LlamaIndex, CrewAI, n8n, etc.)\nBuild something fun/interesting/useful\nExtend a past HW project, or start something new\n\nTurn in\n\nAny code you wrote\nA Markdown report summarizing what you did and learned\n\nUpload your work for Homework 3f.\n\nSubmission Requirements:\n\nSee Homework Report Guidance for more details on what to include in your report\nWhatever can be text, submit as text (i.e. .md, .py, .txt etc. ). This simplifies grading.\nYou may submit zip files. Avoid submitting pdf files.\nDo not submit external links to work (i.e. GitHub repositories). You may include external links to articles you read.\nYou may not use AI to assist you in writing your report.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1312225",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "3g Homework Instructions",
+      "category": "Homework",
+      "categoryWeight": 30.0,
+      "points": 10.0,
+      "dueDate": "2026-03-28T05:59:00Z",
+      "type": [
+        "online_upload"
+      ],
+      "description": "Last updated on March 11, 2026 at 04:49 PM\n\nVibe code an online game. \nCustomize codex. Use it.\n\nTurn in\n\nAny code you wrote\nA Markdown report summarizing what you did and learned\n\nUpload your work for Homework 3g.\n\nSubmission Requirements:\n\nSee Homework Report Guidance for more details on what to include in your report\nWhatever can be text, submit as text (i.e. .md, .py, .txt etc. ). This simplifies grading.\nYou may submit zip files. Avoid submitting pdf files.\nDo not submit external links to work (i.e. GitHub repositories). You may include external links to articles you read.\nYou may not use AI to assist you in writing your report.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1312221",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "3h Homework Instructions",
+      "category": "Homework",
+      "categoryWeight": 30.0,
+      "points": 10.0,
+      "dueDate": "2026-04-02T05:59:00Z",
+      "type": [
+        "online_upload"
+      ],
+      "description": "Last updated on March 11, 2026 at 04:50 PM\n\nAI in recent news Share your thoughts on where it is being used well, where it is not\n\nTurn in\n\nAny code you wrote\nA Markdown report summarizing what you did and learned\n\nUpload your work for Homework 3h.\n\nSubmission Requirements:\n\nSee Homework Report Guidance for more details on what to include in your report\nWhatever can be text, submit as text (i.e. .md, .py, .txt etc. ). This simplifies grading.\nYou may submit zip files. Avoid submitting pdf files.\nDo not submit external links to work (i.e. GitHub repositories). You may include external links to articles you read.\nYou may not use AI to assist you in writing your report.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1312217",
+      "isQuiz": false,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "1a Homework Hours",
+      "category": "Hours",
+      "categoryWeight": 30.0,
+      "points": 3.0,
+      "dueDate": "2026-01-15T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Report your hours spent on Homework 1a.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1268903",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "1b Homework Hours",
+      "category": "Hours",
+      "categoryWeight": 30.0,
+      "points": 3.0,
+      "dueDate": "2026-01-17T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Report your hours spent on Homework 1b.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1272804",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "1c Homework Hours",
+      "category": "Hours",
+      "categoryWeight": 30.0,
+      "points": 3.0,
+      "dueDate": "2026-01-22T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Report your hours spent on Homework 1c.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1272800",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "1d Homework Hours",
+      "category": "Hours",
+      "categoryWeight": 30.0,
+      "points": 3.0,
+      "dueDate": "2026-01-24T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Report your hours spent on Homework 1d.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1306014",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "1e Homework Hours",
+      "category": "Hours",
+      "categoryWeight": 30.0,
+      "points": 3.0,
+      "dueDate": "2026-01-29T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Report your hours spent on Homework 1e.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1306010",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "1f Homework Hours",
+      "category": "Hours",
+      "categoryWeight": 30.0,
+      "points": 3.0,
+      "dueDate": "2026-01-31T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Report your hours spent on Homework 1f.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1306006",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "2a Homework Hours",
+      "category": "Hours",
+      "categoryWeight": 30.0,
+      "points": 3.0,
+      "dueDate": "2026-02-05T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Report your hours spent on Homework 2a.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1306002",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "2b Homework Hours",
+      "category": "Hours",
+      "categoryWeight": 30.0,
+      "points": 3.0,
+      "dueDate": "2026-02-12T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Report your hours spent on Homework 2b.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305998",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "2c Homework Hours",
+      "category": "Hours",
+      "categoryWeight": 30.0,
+      "points": 1.0,
+      "dueDate": "2026-02-07T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Report your hours spent on Homework 2c.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305994",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "2d Homework Hours",
+      "category": "Hours",
+      "categoryWeight": 30.0,
+      "points": 3.0,
+      "dueDate": "2026-02-14T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Report your hours spent on Homework 2d.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305990",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "2e Homework Hours",
+      "category": "Hours",
+      "categoryWeight": 30.0,
+      "points": 3.0,
+      "dueDate": "2026-02-21T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Report your hours spent on Homework 2e.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305986",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "2f Homework Hours",
+      "category": "Hours",
+      "categoryWeight": 30.0,
+      "points": 3.0,
+      "dueDate": "2026-02-26T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Report your hours spent on Homework 2f.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305982",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "2g Homework Hours",
+      "category": "Hours",
+      "categoryWeight": 30.0,
+      "points": 3.0,
+      "dueDate": "2026-02-28T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Report your hours spent on Homework 2g.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305978",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "3a Homework Hours",
+      "category": "Hours",
+      "categoryWeight": 30.0,
+      "points": 3.0,
+      "dueDate": "2026-03-07T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Report your hours spent on Homework 3a.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305974",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "3b Homework Hours",
+      "category": "Hours",
+      "categoryWeight": 30.0,
+      "points": 3.0,
+      "dueDate": "2026-03-12T05:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Report your hours spent on Homework 3b.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305970",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "3c Homework Hours",
+      "category": "Hours",
+      "categoryWeight": 30.0,
+      "points": 3.0,
+      "dueDate": "2026-03-14T05:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Report your hours spent on Homework 3c.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305966",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "3d Homework Hours",
+      "category": "Hours",
+      "categoryWeight": 30.0,
+      "points": 3.0,
+      "dueDate": "2026-03-19T05:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Report your hours spent on Homework 3d.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1312234",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "3e Homework Hours",
+      "category": "Hours",
+      "categoryWeight": 30.0,
+      "points": 3.0,
+      "dueDate": "2026-03-21T05:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Report your hours spent on Homework 3e.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1312230",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "3f Homework Hours",
+      "category": "Hours",
+      "categoryWeight": 30.0,
+      "points": 3.0,
+      "dueDate": "2026-03-26T05:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Report your hours spent on Homework 3f.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1312226",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "3g Homework Hours",
+      "category": "Hours",
+      "categoryWeight": 30.0,
+      "points": 3.0,
+      "dueDate": "2026-03-28T05:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Report your hours spent on Homework 3g.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1312222",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "3h Homework Hours",
+      "category": "Hours",
+      "categoryWeight": 30.0,
+      "points": 3.0,
+      "dueDate": "2026-04-02T05:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Report your hours spent on Homework 3h.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1312218",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "1a Interview Questions",
+      "category": "Quizzes",
+      "categoryWeight": 10.0,
+      "points": 4.0,
+      "dueDate": "2026-01-15T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Possible interview questions from 1a - Introduction to Completion.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1268904",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "1b Interview Questions",
+      "category": "Quizzes",
+      "categoryWeight": 10.0,
+      "points": 4.0,
+      "dueDate": "2026-01-17T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Possible interview questions from 1b - Prompt Engineering.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1272805",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "1c Interview Questions",
+      "category": "Quizzes",
+      "categoryWeight": 10.0,
+      "points": 2.0,
+      "dueDate": "2026-01-22T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Possible interview questions from 1c - Chat.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1272801",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "1d Interview Questions",
+      "category": "Quizzes",
+      "categoryWeight": 10.0,
+      "points": 3.0,
+      "dueDate": "2026-01-24T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Possible interview questions from 1d - Jailbreaking.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1306015",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "1e Interview Questions",
+      "category": "Quizzes",
+      "categoryWeight": 10.0,
+      "points": 2.0,
+      "dueDate": "2026-01-29T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Possible interview questions from 1e - Reasoning.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1306011",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "1f Interview Questions",
+      "category": "Quizzes",
+      "categoryWeight": 10.0,
+      "points": 1.0,
+      "dueDate": "2026-01-31T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Possible interview questions from 1f - Discipleship and AI - Chatbots.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1306007",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "2a Interview Questions",
+      "category": "Quizzes",
+      "categoryWeight": 10.0,
+      "points": 2.0,
+      "dueDate": "2026-02-05T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Possible interview questions from 2a - RAG.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1306003",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "2b Interview Questions",
+      "category": "Quizzes",
+      "categoryWeight": 10.0,
+      "points": 3.0,
+      "dueDate": "2026-02-12T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Possible interview questions from 2b - RAG solutions.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305999",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "2c Interview Questions",
+      "category": "Quizzes",
+      "categoryWeight": 10.0,
+      "points": 1.0,
+      "dueDate": "2026-02-07T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Possible interview questions from 2c - Ethics and Challenges of Content Representation.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305995",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "2d Interview Questions",
+      "category": "Quizzes",
+      "categoryWeight": 10.0,
+      "points": 2.0,
+      "dueDate": "2026-02-14T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Possible interview questions from 2d - Tool Calling.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305991",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "2e Interview Questions",
+      "category": "Quizzes",
+      "categoryWeight": 10.0,
+      "points": 3.0,
+      "dueDate": "2026-02-21T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Possible interview questions from 2e - Tool calling - Real World Impact.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305987",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "2f Interview Questions",
+      "category": "Quizzes",
+      "categoryWeight": 10.0,
+      "points": 3.0,
+      "dueDate": "2026-02-26T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Possible interview questions from 2f - MCP and Alternatives (Code-as-tool).",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305983",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "2g Interview Questions",
+      "category": "Quizzes",
+      "categoryWeight": 10.0,
+      "points": 2.0,
+      "dueDate": "2026-02-28T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Possible interview questions from 2g - Ethics and Human-factors of Tool Calling.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305979",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "3a Interview Questions",
+      "category": "Quizzes",
+      "categoryWeight": 10.0,
+      "points": 2.0,
+      "dueDate": "2026-03-07T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Possible interview questions from 3a - Agents and Multi-agent Workflows.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305975",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "3b Interview Questions",
+      "category": "Quizzes",
+      "categoryWeight": 10.0,
+      "points": 4.0,
+      "dueDate": "2026-03-12T05:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Possible interview questions from 3b - Agents-as-tools.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305971",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "3d Interview Questions",
+      "category": "Quizzes",
+      "categoryWeight": 10.0,
+      "points": 5.0,
+      "dueDate": "2026-03-19T05:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Possible interview questions from 3d - Codex and Vibecoding.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1312235",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "3e Interview Questions",
+      "category": "Quizzes",
+      "categoryWeight": 10.0,
+      "points": 4.0,
+      "dueDate": "2026-03-21T05:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Possible interview questions from 3e - Harness Engineering.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1312231",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "3f Interview Questions",
+      "category": "Quizzes",
+      "categoryWeight": 10.0,
+      "points": 1.0,
+      "dueDate": "2026-03-26T05:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Possible interview questions from 3f - Cookbook and Advanced Structure.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1312227",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "3g Interview Questions",
+      "category": "Quizzes",
+      "categoryWeight": 10.0,
+      "points": 1.0,
+      "dueDate": "2026-03-28T05:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Possible interview questions from 3g - Evaluation and Security.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1312223",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "3h Interview Questions",
+      "category": "Quizzes",
+      "categoryWeight": 10.0,
+      "points": 1.0,
+      "dueDate": "2026-04-02T05:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Possible interview questions from 3h - Ethics of Agentic Applications.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1312219",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Course Setup Quiz",
+      "category": "Quizzes",
+      "categoryWeight": 10.0,
+      "points": 5.0,
+      "dueDate": "2026-01-10T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "This quiz is open everything. You may retake it as many times as you like.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1303208",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Syllabus Quiz",
+      "category": "Quizzes",
+      "categoryWeight": 10.0,
+      "points": 26.0,
+      "dueDate": "2026-01-10T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "This quiz is open everything. You may retake it as many times as you like.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1303209",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "1a Lecture Attendance",
+      "category": "Lecture Attendance",
+      "categoryWeight": 0.0,
+      "points": 1.0,
+      "dueDate": "2026-01-14T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Did you attend lecture \"1a - Introduction to Completion\" on Jan 13?\n\nThe Lecture Material",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1268905",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "1b Lecture Attendance",
+      "category": "Lecture Attendance",
+      "categoryWeight": 0.0,
+      "points": 1.0,
+      "dueDate": "2026-01-16T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Did you attend lecture \"1b - Prompt Engineering\" on Jan 15?\n\nThe Lecture Material",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1272806",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "1c Lecture Attendance",
+      "category": "Lecture Attendance",
+      "categoryWeight": 0.0,
+      "points": 1.0,
+      "dueDate": "2026-01-21T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Did you attend lecture \"1c - Chat\" on Jan 20?\n\nThe Lecture Material",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1272802",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "1d Lecture Attendance",
+      "category": "Lecture Attendance",
+      "categoryWeight": 0.0,
+      "points": 1.0,
+      "dueDate": "2026-01-23T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Did you attend lecture \"1d - Jailbreaking\" on Jan 22?\n\nThe Lecture Material",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1306016",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "1e Lecture Attendance",
+      "category": "Lecture Attendance",
+      "categoryWeight": 0.0,
+      "points": 1.0,
+      "dueDate": "2026-01-28T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Did you attend lecture \"1e - Reasoning\" on Jan 27?\n\nThe Lecture Material",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1306012",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "1f Lecture Attendance",
+      "category": "Lecture Attendance",
+      "categoryWeight": 0.0,
+      "points": 1.0,
+      "dueDate": "2026-01-30T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Did you attend lecture \"1f - Discipleship and AI - Chatbots\" on Jan 29?\n\nThe Lecture Material",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1306008",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "2a Lecture Attendance",
+      "category": "Lecture Attendance",
+      "categoryWeight": 0.0,
+      "points": 1.0,
+      "dueDate": "2026-02-04T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Did you attend lecture \"2a - RAG\" on Feb 3?\n\nThe Lecture Material",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1306004",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "2b Lecture Attendance",
+      "category": "Lecture Attendance",
+      "categoryWeight": 0.0,
+      "points": 1.0,
+      "dueDate": "2026-02-11T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Did you attend lecture \"2b - RAG solutions\" on Feb 10?\n\nThe Lecture Material",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1306000",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "2c Lecture Attendance",
+      "category": "Lecture Attendance",
+      "categoryWeight": 0.0,
+      "points": 1.0,
+      "dueDate": "2026-02-06T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Did you attend lecture \"2c - Ethics and Challenges of Content Representation\" on Feb 5?\n\nThe Lecture Material",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305996",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "2d Lecture Attendance",
+      "category": "Lecture Attendance",
+      "categoryWeight": 0.0,
+      "points": 1.0,
+      "dueDate": "2026-02-13T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Did you attend lecture \"2d - Tool Calling\" on Feb 12?\n\nThe Lecture Material",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305992",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "2e Lecture Attendance",
+      "category": "Lecture Attendance",
+      "categoryWeight": 0.0,
+      "points": 1.0,
+      "dueDate": "2026-02-20T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Did you attend lecture \"2e - Tool calling - Real World Impact\" on Feb 19?\n\nThe Lecture Material",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305988",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "2f Lecture Attendance",
+      "category": "Lecture Attendance",
+      "categoryWeight": 0.0,
+      "points": 1.0,
+      "dueDate": "2026-02-25T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Did you attend lecture \"2f - MCP and Alternatives (Code-as-tool)\" on Feb 24?\n\nThe Lecture Material",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305984",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "2g Lecture Attendance",
+      "category": "Lecture Attendance",
+      "categoryWeight": 0.0,
+      "points": 1.0,
+      "dueDate": "2026-02-27T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Did you attend lecture \"2g - Ethics and Human-factors of Tool Calling\" on Feb 26?\n\nThe Lecture Material",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305980",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "3a Lecture Attendance",
+      "category": "Lecture Attendance",
+      "categoryWeight": 0.0,
+      "points": 1.0,
+      "dueDate": "2026-03-06T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Did you attend lecture \"3a - Agents and Multi-agent Workflows\" on Mar 5?\n\nThe Lecture Material",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305976",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "3b Lecture Attendance",
+      "category": "Lecture Attendance",
+      "categoryWeight": 0.0,
+      "points": 1.0,
+      "dueDate": "2026-03-11T05:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Did you attend lecture \"3b - Agents-as-tools\" on Mar 10?\n\nThe Lecture Material",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305972",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "3c Lecture Attendance",
+      "category": "Lecture Attendance",
+      "categoryWeight": 0.0,
+      "points": 1.0,
+      "dueDate": "2026-03-13T05:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Did you attend lecture \"3c - Class Project and Discussion\" on Mar 12?\n\nThe Lecture Material",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1305968",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "3d Lecture Attendance",
+      "category": "Lecture Attendance",
+      "categoryWeight": 0.0,
+      "points": 1.0,
+      "dueDate": "2026-03-18T05:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Did you attend lecture \"3d - Codex and Vibecoding\" on Mar 17?\n\nThe Lecture Material",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1312236",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "3e Lecture Attendance",
+      "category": "Lecture Attendance",
+      "categoryWeight": 0.0,
+      "points": 1.0,
+      "dueDate": "2026-03-20T05:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Did you attend lecture \"3e - Harness Engineering\" on Mar 19?\n\nThe Lecture Material",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1312232",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "3f Lecture Attendance",
+      "category": "Lecture Attendance",
+      "categoryWeight": 0.0,
+      "points": 1.0,
+      "dueDate": "2026-03-25T05:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Did you attend lecture \"3f - Cookbook and Advanced Structure\" on Mar 24?\n\nThe Lecture Material",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1312228",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "3g Lecture Attendance",
+      "category": "Lecture Attendance",
+      "categoryWeight": 0.0,
+      "points": 1.0,
+      "dueDate": "2026-03-27T05:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Did you attend lecture \"3g - Evaluation and Security\" on Mar 26?\n\nThe Lecture Material",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1312224",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "3h Lecture Attendance",
+      "category": "Lecture Attendance",
+      "categoryWeight": 0.0,
+      "points": 1.0,
+      "dueDate": "2026-04-01T05:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Did you attend lecture \"3h - Ethics of Agentic Applications\" on Mar 31?\n\nThe Lecture Material",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1312220",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Midterm Exam",
+      "category": "Exams",
+      "categoryWeight": 20.0,
+      "points": 20.0,
+      "dueDate": "2026-03-05T06:59:00Z",
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Midterm exam covering Units 1 and 2.\n\nYou cannot start the exam until you have read these instructions.\n\nThis exam is closed everything.\nDo not consult any sources while taking this exam.\n\nPlease:\n\nTurn off your phone\nClose all other programs on your computer\nClose all other tabs in your browser\nEnsure privacy for the full time of this exam\n\nYou are given 3 hours to take the exam.\nMost students will finish in less than an hour.\nTake this exam in one sitting.\n\nTo start the midterm, you will need the access code: start-the-midterm\n\nGood luck!",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1316543",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    },
+    {
+      "name": "Practice Midterm (Units 1-2)",
+      "category": "Practice",
+      "categoryWeight": 0.0,
+      "points": 35.0,
+      "dueDate": null,
+      "type": [
+        "online_quiz"
+      ],
+      "description": "Practice quiz with interview questions from all Unit 1 and Unit 2 lectures.\n\nYou can take this quiz as many times as you'd like.\n\nThis quiz is not counted towards your grade.",
+      "htmlUrl": "https://byu.instructure.com/courses/33181/assignments/1317190",
+      "isQuiz": true,
+      "gradingType": "points",
+      "published": true,
+      "rubric": null
+    }
+  ]
+}

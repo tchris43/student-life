@@ -1,0 +1,8 @@
+{
+  "testCaseId": "agentic_engineering_hour_log",
+  "model": "gemini-2.5-flash",
+  "promptVersion": "v2.0",
+  "promptHash": "c4d416a3b386e726",
+  "timestamp": "2026-03-19T20:31:58.575Z",
+  "rawResponse": "[\n  {\n    \"assignmentTitle\": \"Log Hours: Lecture 5\",\n    \"realWork\": \"Dedicate 3 hours to engaging with the CS 301R course material, as required for full credit on the lecture's associated homework.\",\n    \"estimatedHours\": 3,\n    \"type\": \"study\",\n    \"timeBlocks\": [\n      {\n        \"title\": \"Lecture 5: Course Material Engagement\",\n        \"hours\": 3\n      }\n    ],\n    \"skipFromUI\": false\n  }\n]"
+}

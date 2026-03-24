@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Pipeline Report</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0d1117; color: #c9d1d9; padding: 24px; }
+  h1 { font-size: 1.4em; margin-bottom: 4px; color: #f0f6fc; }
+  .subtitle { color: #8b949e; font-size: 0.9em; margin-bottom: 20px; }
+  .stats { display: flex; gap: 12px; margin-bottom: 24px; flex-wrap: wrap; }
+  .stat { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 14px 18px; min-width: 140px; }
+  .stat .num { font-size: 1.8em; font-weight: 700; color: #58a6ff; }
+  .stat .label { font-size: 0.8em; color: #8b949e; margin-top: 2px; }
+  .stat.green .num { color: #3fb950; }
+  .stat.orange .num { color: #d29922; }
+  .stat.red .num { color: #f85149; }
+
+  .section { margin-bottom: 28px; }
+  .section h2 { font-size: 1.1em; color: #f0f6fc; margin-bottom: 10px; border-bottom: 1px solid #21262d; padding-bottom: 6px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 0.85em; }
+  th { text-align: left; padding: 8px 10px; background: #161b22; color: #8b949e; font-weight: 600; border-bottom: 2px solid #30363d; }
+  td { padding: 7px 10px; border-bottom: 1px solid #21262d; }
+  tr:hover td { background: #161b22; }
+
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 0.75em; font-weight: 600; }
+  .badge-skip { background: #1f2d1f; color: #3fb950; }
+  .badge-estimate { background: #1c2333; color: #58a6ff; }
+  .badge-clone { background: #2d1f1f; color: #d29922; }
+  .badge-type { background: #21262d; color: #c9d1d9; }
+  .skip-tag { color: #f85149; font-weight: 600; }
+
+  .bar-container { display: flex; height: 28px; border-radius: 6px; overflow: hidden; margin-bottom: 6px; }
+  .bar-segment { display: flex; align-items: center; justify-content: center; font-size: 0.75em; font-weight: 600; color: #fff; min-width: 30px; }
+  .bar-skipped { background: #238636; }
+  .bar-estimated { background: #1f6feb; }
+  .bar-cloned { background: #9e6a03; }
+
+  .legend { display: flex; gap: 16px; font-size: 0.8em; color: #8b949e; margin-bottom: 16px; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 4px; vertical-align: middle; }
+
+  .blocks { display: flex; gap: 4px; flex-wrap: wrap; }
+  .block { background: #1c2333; border: 1px solid #30363d; border-radius: 4px; padding: 2px 6px; font-size: 0.75em; color: #79c0ff; }
+
+  .drop-zone { border: 2px dashed #30363d; border-radius: 12px; padding: 40px; text-align: center; color: #484f58; cursor: pointer; transition: all 0.2s; margin-bottom: 20px; }
+  .drop-zone:hover, .drop-zone.dragover { border-color: #58a6ff; color: #58a6ff; }
+  .drop-zone input { display: none; }
+
+  .hours-bar { background: #1c2333; border-radius: 4px; height: 18px; position: relative; overflow: hidden; min-width: 40px; max-width: 200px; }
+  .hours-fill { height: 100%; border-radius: 4px; background: #1f6feb; display: flex; align-items: center; padding-left: 6px; font-size: 0.7em; color: #fff; font-weight: 600; }
+
+  .week-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+  .week-day { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 10px; min-height: 120px; display: flex; flex-direction: column; }
+  .week-day.today { border-color: #58a6ff; }
+  .week-day-header { font-size: 0.8em; font-weight: 600; color: #8b949e; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+  .week-day-header .day-name { color: #f0f6fc; }
+  .week-day-header .day-hours { font-size: 0.85em; font-weight: 700; padding: 1px 6px; border-radius: 8px; }
+  .week-day-header .hours-green { background: #1f2d1f; color: #3fb950; }
+  .week-day-header .hours-blue { background: #1c2333; color: #58a6ff; }
+  .week-day-header .hours-orange { background: #2d1f1f; color: #d29922; }
+  .week-day-header .hours-red { background: #3d1f1f; color: #f85149; }
+  .week-task { background: #1c2333; border: 1px solid #30363d; border-radius: 6px; padding: 6px 8px; margin-bottom: 4px; font-size: 0.78em; }
+  .week-task .task-title { color: #c9d1d9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .week-task .task-hours { color: #58a6ff; font-weight: 600; font-size: 0.9em; margin-top: 2px; }
+  .week-empty { color: #484f58; font-size: 0.8em; font-style: italic; margin-top: auto; }
+  .week-summary { font-size: 0.8em; color: #8b949e; margin-top: 8px; }
+</style>
+</head>
+<body>
+
+<div class="drop-zone" id="dropZone">
+  <strong>Drop a pipeline JSON here</strong> or click to browse
+  <input type="file" id="fileInput" accept=".json">
+</div>
+
+<div id="report" style="display:none">
+  <h1 id="courseName"></h1>
+  <div class="subtitle" id="meta"></div>
+
+  <div class="stats" id="statsRow"></div>
+
+  <!-- This Week calendar -->
+  <div class="section" id="weekSection" style="display:none">
+    <h2>This Week</h2>
+    <div class="week-grid" id="weekGrid"></div>
+    <div class="week-summary" id="weekSummary"></div>
+  </div>
+
+  <!-- Coverage bar -->
+  <div class="section">
+    <h2>Assignment Coverage</h2>
+    <div class="legend">
+      <span><span class="legend-dot" style="background:#238636"></span> Auto-skipped</span>
+      <span><span class="legend-dot" style="background:#1f6feb"></span> Sent to LLM</span>
+      <span><span class="legend-dot" style="background:#9e6a03"></span> Cloned from series</span>
+    </div>
+    <div class="bar-container" id="coverageBar"></div>
+    <div id="coverageLabel" style="font-size:0.8em;color:#8b949e"></div>
+  </div>
+
+  <!-- Skipped table -->
+  <div class="section">
+    <h2>Auto-Skipped <span id="skipCount" style="color:#8b949e;font-weight:400"></span></h2>
+    <table id="skipTable">
+      <thead><tr><th>Assignment</th><th>Reason</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <!-- LLM Estimates table -->
+  <div class="section">
+    <h2>LLM Estimates <span id="estCount" style="color:#8b949e;font-weight:400"></span></h2>
+    <table id="estTable">
+      <thead><tr><th>Assignment</th><th>Hours</th><th>Type</th><th>Time Blocks</th><th>Skip UI</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <!-- Expanded / cloned -->
+  <div class="section">
+    <h2>Series Clones <span id="cloneCount" style="color:#8b949e;font-weight:400"></span></h2>
+    <table id="cloneTable">
+      <thead><tr><th>Assignment</th><th>Hours</th><th>Type</th><th>Time Blocks</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('dragover'); loadFile(e.dataTransfer.files[0]); });
+fileInput.addEventListener('change', e => { if (e.target.files[0]) loadFile(e.target.files[0]); });
+
+function loadFile(file) {
+  const reader = new FileReader();
+  reader.onload = e => {
+    try { render(JSON.parse(e.target.result)); }
+    catch(err) { alert('Invalid JSON: ' + err.message); }
+  };
+  reader.readAsText(file);
+}
+
+// Auto-load latest run (written by run_full_pipeline.js)
+const latestScript = document.createElement('script');
+latestScript.src = 'pipeline_runs/latest.js';
+latestScript.onload = () => { if (window.__PIPELINE_LATEST) render(window.__PIPELINE_LATEST); };
+latestScript.onerror = () => {}; // no latest yet, user can drag-drop
+document.head.appendChild(latestScript);
+
+// Also support ?file= param
+const params = new URLSearchParams(location.search);
+if (params.get('file')) {
+  fetch(params.get('file')).then(r => r.json()).then(render).catch(() => {});
+}
+
+function render(data) {
+  document.getElementById('report').style.display = 'block';
+  dropZone.style.display = 'none';
+
+  const pp = data.preprocessing;
+  document.getElementById('courseName').textContent = data.course;
+  document.getElementById('meta').textContent = `${data.rawAssignmentCount} raw assignments · Archetype: ${pp.archetype} · ${new Date(data.timestamp).toLocaleString()}`;
+
+  // Stats
+  const totalHours = data.llmResponse.reduce((s, r) => s + (r.skipFromUI ? 0 : r.estimatedHours), 0);
+  const clonedCount = data.expandedResults.filter(r => r.cloned).length;
+  const weeklyHoursPerClone = data.llmResponse.find(r => !r.skipFromUI)?.estimatedHours || 0;
+
+  const stats = [
+    { num: data.rawAssignmentCount, label: 'Raw Assignments', cls: '' },
+    { num: pp.skippedCount, label: 'Auto-Skipped', cls: 'green' },
+    { num: pp.sentToLLMCount, label: 'Sent to LLM', cls: '' },
+    { num: clonedCount, label: 'Series Clones', cls: 'orange' },
+    { num: totalHours.toFixed(1) + 'h', label: 'Est. Hours (unique)', cls: '' },
+  ];
+  document.getElementById('statsRow').innerHTML = stats.map(s =>
+    `<div class="stat ${s.cls}"><div class="num">${s.num}</div><div class="label">${s.label}</div></div>`
+  ).join('');
+
+  // This Week calendar
+  renderWeek(data);
+
+  // Coverage bar
+  const total = data.rawAssignmentCount;
+  const pctSkip = (pp.skippedCount / total * 100).toFixed(1);
+  const pctEst = (pp.sentToLLMCount / total * 100).toFixed(1);
+  const pctClone = (clonedCount / total * 100).toFixed(1);
+  document.getElementById('coverageBar').innerHTML =
+    `<div class="bar-segment bar-skipped" style="width:${pctSkip}%">${pp.skippedCount}</div>` +
+    `<div class="bar-segment bar-estimated" style="width:${pctEst}%">${pp.sentToLLMCount}</div>` +
+    `<div class="bar-segment bar-cloned" style="width:${pctClone}%">${clonedCount}</div>`;
+  document.getElementById('coverageLabel').textContent =
+    `${pctSkip}% skipped · ${pctEst}% estimated · ${pctClone}% cloned`;
+
+  // Skip table
+  document.getElementById('skipCount').textContent = `(${pp.autoSkipped.length})`;
+  const skipBody = document.querySelector('#skipTable tbody');
+  skipBody.innerHTML = pp.autoSkipped.map(s =>
+    `<tr><td>${esc(s.title)}</td><td style="color:#8b949e">${esc(s.reason)}</td></tr>`
+  ).join('');
+
+  // Estimates table
+  document.getElementById('estCount').textContent = `(${data.llmResponse.length})`;
+  const estBody = document.querySelector('#estTable tbody');
+  const maxH = Math.max(...data.llmResponse.map(r => r.estimatedHours), 1);
+  estBody.innerHTML = data.llmResponse.map(r => {
+    const pct = (r.estimatedHours / maxH * 100);
+    const blocks = (r.timeBlocks || []).map(b =>
+      `<div class="block">${esc(b.title)} (${b.hours}h)</div>`
+    ).join('');
+    return `<tr>
+      <td><strong>${esc(r.assignmentTitle)}</strong></td>
+      <td><div class="hours-bar"><div class="hours-fill" style="width:${Math.max(pct,15)}%">${r.estimatedHours}h</div></div></td>
+      <td><span class="badge badge-type">${r.type}</span></td>
+      <td><div class="blocks">${blocks}</div></td>
+      <td>${r.skipFromUI ? '<span class="skip-tag">SKIP</span>' : '—'}</td>
+    </tr>`;
+  }).join('');
+
+  // Clones table
+  const clones = data.expandedResults.filter(r => r.cloned);
+  document.getElementById('cloneCount').textContent = `(${clones.length})`;
+  const cloneBody = document.querySelector('#cloneTable tbody');
+  cloneBody.innerHTML = clones.map(r => {
+    const blocks = (r.timeBlocks || []).map(b =>
+      `<div class="block">${esc(b.title)} (${b.hours}h)</div>`
+    ).join('');
+    return `<tr>
+      <td>${esc(r.title)}</td>
+      <td>${r.estimatedHours}h</td>
+      <td><span class="badge badge-type">${r.type}</span></td>
+      <td><div class="blocks">${blocks}</div></td>
+    </tr>`;
+  }).join('');
+}
+
+function renderWeek(data) {
+  const section = document.getElementById('weekSection');
+  const grid = document.getElementById('weekGrid');
+  const summary = document.getElementById('weekSummary');
+
+  // Find Monday of the week containing the pipeline timestamp
+  const ref = new Date(data.timestamp);
+  const dayOfWeek = ref.getDay(); // 0=Sun
+  const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+  const monday = new Date(ref);
+  monday.setDate(monday.getDate() + mondayOffset);
+  monday.setHours(0, 0, 0, 0);
+
+  // Build Mon-Sat date slots
+  const days = [];
+  const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  for (let i = 0; i < 6; i++) {
+    const d = new Date(monday);
+    d.setDate(d.getDate() + i);
+    days.push({ date: d, name: dayNames[i], tasks: [] });
+  }
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  // Bin assignments by due date
+  const results = data.expandedResults.filter(r => !r.skipFromUI && r.dueDate);
+  for (const r of results) {
+    const due = new Date(r.dueDate);
+    // Fix UTC midnight → treat as local date
+    const dueLocal = new Date(due.getFullYear(), due.getMonth(), due.getDate());
+    // Clamp Sunday to Saturday
+    if (dueLocal.getDay() === 0) dueLocal.setDate(dueLocal.getDate() - 1);
+
+    for (const day of days) {
+      if (dueLocal.getFullYear() === day.date.getFullYear() &&
+          dueLocal.getMonth() === day.date.getMonth() &&
+          dueLocal.getDate() === day.date.getDate()) {
+        day.tasks.push(r);
+        break;
+      }
+    }
+  }
+
+  // Check if any tasks exist in the week
+  const totalTasks = days.reduce((s, d) => s + d.tasks.length, 0);
+  if (totalTasks === 0 && results.length > 0) {
+    // No tasks this week but there are dated tasks — show the week they fall in
+    // Find earliest due date and recalculate
+    const earliest = results.reduce((min, r) => {
+      const d = new Date(r.dueDate);
+      return d < min ? d : min;
+    }, new Date('2099-01-01'));
+    const eDow = earliest.getDay();
+    const eMondayOff = eDow === 0 ? -6 : 1 - eDow;
+    const eMonday = new Date(earliest);
+    eMonday.setDate(eMonday.getDate() + eMondayOff);
+    eMonday.setHours(0, 0, 0, 0);
+    for (let i = 0; i < 6; i++) {
+      days[i].date = new Date(eMonday);
+      days[i].date.setDate(eMonday.getDate() + i);
+      days[i].tasks = [];
+    }
+    // Re-bin
+    for (const r of results) {
+      const due = new Date(r.dueDate);
+      const dueLocal = new Date(due.getFullYear(), due.getMonth(), due.getDate());
+      if (dueLocal.getDay() === 0) dueLocal.setDate(dueLocal.getDate() - 1);
+      for (const day of days) {
+        if (dueLocal.getFullYear() === day.date.getFullYear() &&
+            dueLocal.getMonth() === day.date.getMonth() &&
+            dueLocal.getDate() === day.date.getDate()) {
+          day.tasks.push(r);
+          break;
+        }
+      }
+    }
+  }
+
+  const weekHasData = days.some(d => d.tasks.length > 0);
+  if (!weekHasData) { section.style.display = 'none'; return; }
+
+  section.style.display = '';
+
+  function hoursClass(h) {
+    if (h < 2) return 'hours-green';
+    if (h <= 5) return 'hours-blue';
+    if (h <= 8) return 'hours-orange';
+    return 'hours-red';
+  }
+
+  const fmt = d => `${d.getMonth() + 1}/${d.getDate()}`;
+
+  grid.innerHTML = days.map(day => {
+    const isToday = day.date.getTime() === today.getTime();
+    const dayHours = day.tasks.reduce((s, t) => s + t.estimatedHours, 0);
+    const hoursLabel = dayHours > 0 ? `<span class="day-hours ${hoursClass(dayHours)}">${dayHours}h</span>` : '';
+    const tasksHtml = day.tasks.length > 0
+      ? day.tasks.map(t => `<div class="week-task">
+          <div class="task-title" title="${esc(t.title)}">${esc(t.title)}</div>
+          <div class="task-hours">${t.estimatedHours}h · ${t.type}</div>
+        </div>`).join('')
+      : '<div class="week-empty">No tasks</div>';
+    return `<div class="week-day${isToday ? ' today' : ''}">
+      <div class="week-day-header">
+        <span class="day-name">${day.name} ${fmt(day.date)}</span>
+        ${hoursLabel}
+      </div>
+      ${tasksHtml}
+    </div>`;
+  }).join('');
+
+  const weekTotal = days.reduce((s, d) => s + d.tasks.reduce((s2, t) => s2 + t.estimatedHours, 0), 0);
+  const weekTaskCount = days.reduce((s, d) => s + d.tasks.length, 0);
+  summary.textContent = `${weekTaskCount} assignments · ${weekTotal.toFixed(1)}h total this week`;
+}
+
+function esc(s) { const d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
+</script>
+</body>
+</html>

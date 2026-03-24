@@ -1,0 +1,8 @@
+{
+  "testCaseId": "agentic_engineering_lecture",
+  "model": "gemini-2.5-flash",
+  "promptVersion": "v2.0",
+  "promptHash": "e98337ee9fab72da",
+  "timestamp": "2026-03-19T20:31:50.754Z",
+  "rawResponse": "[\n  {\n    \"assignmentTitle\": \"Lecture 5\",\n    \"realWork\": \"Engage with Lecture 5 course material for at least 3 hours, as required for each lecture's associated homework.\",\n    \"estimatedHours\": 3.0,\n    \"type\": \"study\",\n    \"timeBlocks\": [\n      {\n        \"title\": \"Lecture 5: Course Material Study\",\n        \"hours\": 3.0\n      }\n    ],\n    \"skipFromUI\": false\n  }\n]"
+}

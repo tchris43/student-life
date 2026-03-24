@@ -1,0 +1,8 @@
+{
+  "testCaseId": "admin_universal_cross_course",
+  "model": "gemini-2.5-flash",
+  "promptVersion": "v2.0",
+  "promptHash": "b4c4b817db489a07",
+  "timestamp": "2026-03-19T20:32:16.250Z",
+  "rawResponse": "[\n  {\n    \"assignmentTitle\": \"Week 5 Participation\",\n    \"realWork\": \"Review weekly readings and lecture notes to prepare for active participation in class discussion.\",\n    \"estimatedHours\": 1.5,\n    \"type\": \"study\",\n    \"timeBlocks\": [\n      {\n        \"title\": \"Week 5 Participation: Prepare for Discussion\",\n        \"hours\": 1.5\n      }\n    ],\n    \"skipFromUI\": false\n  }\n]"
+}

@@ -1,0 +1,8 @@
+{
+  "testCaseId": "admin_misleading_quiz_suffix",
+  "model": "gemini-2.5-flash",
+  "promptVersion": "v2.0",
+  "promptHash": "128f43eae2009097",
+  "timestamp": "2026-03-19T20:32:12.465Z",
+  "rawResponse": "[\n  {\n    \"assignmentTitle\": \"3b Interview Questions (Review and Quiz)\",\n    \"realWork\": \"Review previously prepared interview answers and then complete the associated quiz to assess understanding.\",\n    \"estimatedHours\": 1.5,\n    \"type\": \"completion\",\n    \"timeBlocks\": [\n      {\n        \"title\": \"3b Interview Questions (Review and Quiz): Review and Quiz Completion\",\n        \"hours\": 1.5\n      }\n    ],\n    \"skipFromUI\": false\n  }\n]"
+}

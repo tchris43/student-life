@@ -1,0 +1,27 @@
+{
+  "testCaseId": "agentic_engineering_homework",
+  "model": "gemini-2.5-flash",
+  "promptVersion": "v2.0",
+  "timestamp": "2026-03-19T20:49:12.090Z",
+  "promptHash": "1c908215d04c8453",
+  "preprocessing": {
+    "rawInput": [
+      {
+        "name": "Homework: Lecture 5",
+        "category": "Assignments",
+        "points": 10,
+        "type": [
+          "online_upload"
+        ]
+      }
+    ],
+    "toEstimate": [
+      "Homework: Lecture 5"
+    ],
+    "autoSkipped": [],
+    "seriesGroups": [],
+    "archetype": "balanced"
+  },
+  "prompt": "You are an Expert Academic Assistant who has helped many students succeed in these classes.\n\nYour goal is to look at the following batch of 1 assignments for the course \"CS 301R - Agent Engineering\" and, using the syllabus as context, determine the ACTUAL WORK required in order to help the students understand how much work they will need to put in and when.\n\nCOURSE TYPE: \"project-based\"\n\nSYLLABUS CONTEXT (course structure, grading, assignment descriptions):\nLecture attendance is required. The maximum grade you can earn in the class is capped by how many lectures you attend... Homework: Each lecture has an associated homework assignment. Your homework has two parts: Complete the required tasks. Work at least 3 hours on the course material.\n\nNOTE: Administrative items (attendance, time logging, lecture placeholders) have already been filtered out. Every assignment below requires real student work.\n\nESTIMATION METHOD (for each assignment, follow these steps in order):\nStep 1 — Identify deliverables: What concrete things must the student produce or submit?\nStep 2 — Estimate time for an average student. Use these anchors:\n  - Micro task (reading check, weekly quiz, simple survey): 0-0.5h. If under 30 minutes, set 'skipFromUI' to true. DO NOT set to true if it's a high-stakes quiz.\n  - Quick task (short writing, simple homework): 0.5-1.5h\n  - Medium task (essay draft, moderate problem set, weekly reading block): 1.5-3h\n  - Large task (research paper, major exam study, large project): 3-5h+ (For exams, cap at 4-5 hours total. For large projects, cap at 10 hours unless the syllabus explicitly requires more.)\nStep 3 — Sum = estimatedHours (round to nearest 0.5)\nStep 4 — Create timeBlocks: Split the work into logical 1-3 hour chunks.\n  Each block title MUST include the assignment name or identifier (e.g., \"Assignment 1: Draft Section 1\").\n  If the syllabus specifies a fixed duration for this type of work, use that exact duration as a SINGLE block (do not split it).\n\nASSIGNMENTS TO ESTIMATE:\n\n--- ASSIGNMENT 1: Homework: Lecture 5 ---\nDescription:\nComplete the required tasks and work at least 3 hours.\n\n\nTASK:\nEvaluate each assignment above. Return a JSON array of exactly 1 objects.\n",
+  "rawResponse": "[\n  {\n    \"assignmentTitle\": \"Homework: Lecture 5\",\n    \"realWork\": \"Complete the required tasks for Lecture 5 and dedicate at least 3 hours to working on the course material, as per the homework policy.\",\n    \"estimatedHours\": 3.0,\n    \"type\": \"completion\",\n    \"timeBlocks\": [\n      {\n        \"title\": \"Homework: Lecture 5: Complete tasks and work on material\",\n        \"hours\": 3.0\n      }\n    ],\n    \"skipFromUI\": false\n  }\n]"
+}

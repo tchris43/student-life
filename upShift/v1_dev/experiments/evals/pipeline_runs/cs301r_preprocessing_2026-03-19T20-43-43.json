@@ -1,0 +1,437 @@
+{
+  "course": "CS 301R - Agent Engineering (Winter 2026)",
+  "rawAssignmentCount": 109,
+  "preprocessing": {
+    "archetype": "exam-centric",
+    "autoSkipped": [
+      {
+        "title": "Lecture 1a - Introduction to Completion",
+        "reason": "Not graded, 0 points (lecture/info page)",
+        "category": "Lectures"
+      },
+      {
+        "title": "Lecture 1b - Prompt Engineering",
+        "reason": "Not graded, 0 points (lecture/info page)",
+        "category": "Lectures"
+      },
+      {
+        "title": "Lecture 1c - Chat",
+        "reason": "Not graded, 0 points (lecture/info page)",
+        "category": "Lectures"
+      },
+      {
+        "title": "Lecture 1d - Jailbreaking",
+        "reason": "Not graded, 0 points (lecture/info page)",
+        "category": "Lectures"
+      },
+      {
+        "title": "Lecture 1e - Reasoning",
+        "reason": "Not graded, 0 points (lecture/info page)",
+        "category": "Lectures"
+      },
+      {
+        "title": "Lecture 1f - Discipleship and AI - Chatbots",
+        "reason": "Not graded, 0 points (lecture/info page)",
+        "category": "Lectures"
+      },
+      {
+        "title": "Lecture 2a - RAG",
+        "reason": "Not graded, 0 points (lecture/info page)",
+        "category": "Lectures"
+      },
+      {
+        "title": "Lecture 2b - RAG solutions",
+        "reason": "Not graded, 0 points (lecture/info page)",
+        "category": "Lectures"
+      },
+      {
+        "title": "Lecture 2c - Ethics and Challenges of Content Representation",
+        "reason": "Not graded, 0 points (lecture/info page)",
+        "category": "Lectures"
+      },
+      {
+        "title": "Lecture 2d - Tool Calling",
+        "reason": "Not graded, 0 points (lecture/info page)",
+        "category": "Lectures"
+      },
+      {
+        "title": "Lecture 2e - Tool calling - Real World Impact",
+        "reason": "Not graded, 0 points (lecture/info page)",
+        "category": "Lectures"
+      },
+      {
+        "title": "Lecture 2f - MCP and Alternatives (Code-as-tool)",
+        "reason": "Not graded, 0 points (lecture/info page)",
+        "category": "Lectures"
+      },
+      {
+        "title": "Lecture 2g - Ethics and Human-factors of Tool Calling",
+        "reason": "Not graded, 0 points (lecture/info page)",
+        "category": "Lectures"
+      },
+      {
+        "title": "Lecture 3a - Agents and Multi-agent Workflows",
+        "reason": "Not graded, 0 points (lecture/info page)",
+        "category": "Lectures"
+      },
+      {
+        "title": "Lecture 3b - Agents-as-tools",
+        "reason": "Not graded, 0 points (lecture/info page)",
+        "category": "Lectures"
+      },
+      {
+        "title": "Lecture 3c - Class Project and Discussion",
+        "reason": "Not graded, 0 points (lecture/info page)",
+        "category": "Lectures"
+      },
+      {
+        "title": "Lecture 3d - Codex and Vibecoding",
+        "reason": "Not graded, 0 points (lecture/info page)",
+        "category": "Lectures"
+      },
+      {
+        "title": "Lecture 3e - Skills",
+        "reason": "Not graded, 0 points (lecture/info page)",
+        "category": "Lectures"
+      },
+      {
+        "title": "Lecture 3f - Cookbook and Advanced Structure",
+        "reason": "Not graded, 0 points (lecture/info page)",
+        "category": "Lectures"
+      },
+      {
+        "title": "Lecture 3g - Evaluation and Security",
+        "reason": "Not graded, 0 points (lecture/info page)",
+        "category": "Lectures"
+      },
+      {
+        "title": "Lecture 3h - Ethics of Agentic Applications",
+        "reason": "Not graded, 0 points (lecture/info page)",
+        "category": "Lectures"
+      },
+      {
+        "title": "1a Homework Hours",
+        "reason": "Category \"Hours\" is admin/time tracking",
+        "category": "Hours"
+      },
+      {
+        "title": "1b Homework Hours",
+        "reason": "Category \"Hours\" is admin/time tracking",
+        "category": "Hours"
+      },
+      {
+        "title": "1c Homework Hours",
+        "reason": "Category \"Hours\" is admin/time tracking",
+        "category": "Hours"
+      },
+      {
+        "title": "1d Homework Hours",
+        "reason": "Category \"Hours\" is admin/time tracking",
+        "category": "Hours"
+      },
+      {
+        "title": "1e Homework Hours",
+        "reason": "Category \"Hours\" is admin/time tracking",
+        "category": "Hours"
+      },
+      {
+        "title": "1f Homework Hours",
+        "reason": "Category \"Hours\" is admin/time tracking",
+        "category": "Hours"
+      },
+      {
+        "title": "2a Homework Hours",
+        "reason": "Category \"Hours\" is admin/time tracking",
+        "category": "Hours"
+      },
+      {
+        "title": "2b Homework Hours",
+        "reason": "Category \"Hours\" is admin/time tracking",
+        "category": "Hours"
+      },
+      {
+        "title": "2c Homework Hours",
+        "reason": "Category \"Hours\" is admin/time tracking",
+        "category": "Hours"
+      },
+      {
+        "title": "2d Homework Hours",
+        "reason": "Category \"Hours\" is admin/time tracking",
+        "category": "Hours"
+      },
+      {
+        "title": "2e Homework Hours",
+        "reason": "Category \"Hours\" is admin/time tracking",
+        "category": "Hours"
+      },
+      {
+        "title": "2f Homework Hours",
+        "reason": "Category \"Hours\" is admin/time tracking",
+        "category": "Hours"
+      },
+      {
+        "title": "2g Homework Hours",
+        "reason": "Category \"Hours\" is admin/time tracking",
+        "category": "Hours"
+      },
+      {
+        "title": "3a Homework Hours",
+        "reason": "Category \"Hours\" is admin/time tracking",
+        "category": "Hours"
+      },
+      {
+        "title": "3b Homework Hours",
+        "reason": "Category \"Hours\" is admin/time tracking",
+        "category": "Hours"
+      },
+      {
+        "title": "3c Homework Hours",
+        "reason": "Category \"Hours\" is admin/time tracking",
+        "category": "Hours"
+      },
+      {
+        "title": "3d Homework Hours",
+        "reason": "Category \"Hours\" is admin/time tracking",
+        "category": "Hours"
+      },
+      {
+        "title": "3e Homework Hours",
+        "reason": "Category \"Hours\" is admin/time tracking",
+        "category": "Hours"
+      },
+      {
+        "title": "3f Homework Hours",
+        "reason": "Category \"Hours\" is admin/time tracking",
+        "category": "Hours"
+      },
+      {
+        "title": "3g Homework Hours",
+        "reason": "Category \"Hours\" is admin/time tracking",
+        "category": "Hours"
+      },
+      {
+        "title": "3h Homework Hours",
+        "reason": "Category \"Hours\" is admin/time tracking",
+        "category": "Hours"
+      },
+      {
+        "title": "1a Lecture Attendance",
+        "reason": "Category \"Lecture Attendance\" is attendance/participation tracking",
+        "category": "Lecture Attendance"
+      },
+      {
+        "title": "1b Lecture Attendance",
+        "reason": "Category \"Lecture Attendance\" is attendance/participation tracking",
+        "category": "Lecture Attendance"
+      },
+      {
+        "title": "1c Lecture Attendance",
+        "reason": "Category \"Lecture Attendance\" is attendance/participation tracking",
+        "category": "Lecture Attendance"
+      },
+      {
+        "title": "1d Lecture Attendance",
+        "reason": "Category \"Lecture Attendance\" is attendance/participation tracking",
+        "category": "Lecture Attendance"
+      },
+      {
+        "title": "1e Lecture Attendance",
+        "reason": "Category \"Lecture Attendance\" is attendance/participation tracking",
+        "category": "Lecture Attendance"
+      },
+      {
+        "title": "1f Lecture Attendance",
+        "reason": "Category \"Lecture Attendance\" is attendance/participation tracking",
+        "category": "Lecture Attendance"
+      },
+      {
+        "title": "2a Lecture Attendance",
+        "reason": "Category \"Lecture Attendance\" is attendance/participation tracking",
+        "category": "Lecture Attendance"
+      },
+      {
+        "title": "2b Lecture Attendance",
+        "reason": "Category \"Lecture Attendance\" is attendance/participation tracking",
+        "category": "Lecture Attendance"
+      },
+      {
+        "title": "2c Lecture Attendance",
+        "reason": "Category \"Lecture Attendance\" is attendance/participation tracking",
+        "category": "Lecture Attendance"
+      },
+      {
+        "title": "2d Lecture Attendance",
+        "reason": "Category \"Lecture Attendance\" is attendance/participation tracking",
+        "category": "Lecture Attendance"
+      },
+      {
+        "title": "2e Lecture Attendance",
+        "reason": "Category \"Lecture Attendance\" is attendance/participation tracking",
+        "category": "Lecture Attendance"
+      },
+      {
+        "title": "2f Lecture Attendance",
+        "reason": "Category \"Lecture Attendance\" is attendance/participation tracking",
+        "category": "Lecture Attendance"
+      },
+      {
+        "title": "2g Lecture Attendance",
+        "reason": "Category \"Lecture Attendance\" is attendance/participation tracking",
+        "category": "Lecture Attendance"
+      },
+      {
+        "title": "3a Lecture Attendance",
+        "reason": "Category \"Lecture Attendance\" is attendance/participation tracking",
+        "category": "Lecture Attendance"
+      },
+      {
+        "title": "3b Lecture Attendance",
+        "reason": "Category \"Lecture Attendance\" is attendance/participation tracking",
+        "category": "Lecture Attendance"
+      },
+      {
+        "title": "3c Lecture Attendance",
+        "reason": "Category \"Lecture Attendance\" is attendance/participation tracking",
+        "category": "Lecture Attendance"
+      },
+      {
+        "title": "3d Lecture Attendance",
+        "reason": "Category \"Lecture Attendance\" is attendance/participation tracking",
+        "category": "Lecture Attendance"
+      },
+      {
+        "title": "3e Lecture Attendance",
+        "reason": "Category \"Lecture Attendance\" is attendance/participation tracking",
+        "category": "Lecture Attendance"
+      },
+      {
+        "title": "3f Lecture Attendance",
+        "reason": "Category \"Lecture Attendance\" is attendance/participation tracking",
+        "category": "Lecture Attendance"
+      },
+      {
+        "title": "3g Lecture Attendance",
+        "reason": "Category \"Lecture Attendance\" is attendance/participation tracking",
+        "category": "Lecture Attendance"
+      },
+      {
+        "title": "3h Lecture Attendance",
+        "reason": "Category \"Lecture Attendance\" is attendance/participation tracking",
+        "category": "Lecture Attendance"
+      }
+    ],
+    "toEstimate": [
+      {
+        "name": "1a Homework Instructions",
+        "category": "Homework",
+        "points": 10,
+        "type": [
+          "online_upload"
+        ]
+      },
+      {
+        "name": "1a Interview Questions",
+        "category": "Quizzes",
+        "points": 4,
+        "type": [
+          "online_quiz"
+        ]
+      },
+      {
+        "name": "Course Setup Quiz",
+        "category": "Quizzes",
+        "points": 5,
+        "type": [
+          "online_quiz"
+        ]
+      },
+      {
+        "name": "Syllabus Quiz",
+        "category": "Quizzes",
+        "points": 26,
+        "type": [
+          "online_quiz"
+        ]
+      },
+      {
+        "name": "Midterm Exam",
+        "category": "Exams",
+        "points": 20,
+        "type": [
+          "online_quiz"
+        ]
+      },
+      {
+        "name": "Practice Midterm (Units 1-2)",
+        "category": "Practice",
+        "points": 35,
+        "type": [
+          "online_quiz"
+        ]
+      }
+    ],
+    "seriesGroups": [
+      {
+        "key": "series:homework",
+        "count": 21,
+        "representative": "1a Homework Instructions",
+        "members": [
+          "1a Homework Instructions",
+          "1b Homework Instructions",
+          "1c Homework Instructions",
+          "1d Homework Instructions",
+          "1e Homework Instructions",
+          "1f Homework Instructions",
+          "2a Homework Instructions",
+          "2b Homework Instructions",
+          "2c Homework Instructions",
+          "2d Homework Instructions",
+          "2e Homework Instructions",
+          "2f Homework Instructions",
+          "2g Homework Instructions",
+          "3a Homework Instructions",
+          "3b Homework Instructions",
+          "3c Homework Instructions",
+          "3d Homework Instructions",
+          "3e Homework Instructions",
+          "3f Homework Instructions",
+          "3g Homework Instructions",
+          "3h Homework Instructions"
+        ]
+      },
+      {
+        "key": "series:quizzes",
+        "count": 21,
+        "representative": "1a Interview Questions",
+        "members": [
+          "1a Interview Questions",
+          "1b Interview Questions",
+          "1c Interview Questions",
+          "1d Interview Questions",
+          "1e Interview Questions",
+          "1f Interview Questions",
+          "2a Interview Questions",
+          "2b Interview Questions",
+          "2c Interview Questions",
+          "2d Interview Questions",
+          "2e Interview Questions",
+          "2f Interview Questions",
+          "2g Interview Questions",
+          "3a Interview Questions",
+          "3b Interview Questions",
+          "3c Interview Questions",
+          "3d Interview Questions",
+          "3e Interview Questions",
+          "3f Interview Questions",
+          "3g Interview Questions",
+          "3h Interview Questions"
+        ]
+      }
+    ],
+    "summary": {
+      "skipped": 63,
+      "sentToLLM": 6,
+      "inSeries": 42
+    }
+  }
+}
