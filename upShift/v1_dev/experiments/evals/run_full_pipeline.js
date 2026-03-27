@@ -15,34 +15,51 @@ const GEMINI_API_KEY = 'AIzaSyAkJd-FWKvA2utk1xPcVLnZydHBc8FktmM';
 const GEMINI_MODEL = 'gemini-2.5-flash';
 const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_API_KEY}`;
 
-const PROMPT_TEMPLATE = `You are an Expert Academic Assistant who has helped many students succeed in these classes.
+const PROMPT_TEMPLATE = `You are an expert at estimating student workload for university courses.
 
 Your goal is to look at the following batch of {{batch_count}} assignments for the course "{{course}}" and, using the syllabus as context, determine the ACTUAL WORK required in order to help the students understand how much work they will need to put in and when.
 
-COURSE TYPE: "{{archetype}}"
-
-SYLLABUS CONTEXT (course structure, grading, assignment descriptions):
-{{syllabus}}
-
 NOTE: Administrative items (attendance, time logging, lecture placeholders) have already been filtered out. Every assignment below requires real student work.
+
+OUTPUT SCHEMA:
+Return a JSON array of exactly {{batch_count}} objects matching this schema:
+{
+  "assignmentTitle": "exact assignment name",
+  "realWork": "brief description of the actual deliverables",
+  "estimatedHours": 3.0,
+  "type": "completion | study | admin",
+  "timeBlocks": [{ "title": "Assignment 1: Build the app", "hours": 1.5 }],
+  "skipFromUI": false
+}
+
+Type definitions:
+  - "completion": Student must produce and submit a deliverable (code, essay, project, homework).
+  - "study": Preparation with no graded deliverable (exam review, practice quiz, reading).
+  - "admin": Course logistics (setup, surveys, enrollment tasks).
 
 ESTIMATION METHOD (for each assignment, follow these steps in order):
 Step 1 — Identify deliverables: What concrete things must the student produce or submit?
-Step 2 — Estimate time for an average student. Use these anchors:
+Step 2a — Check for syllabus-stated hours FIRST. If the syllabus explicitly states how long a category of work should take (e.g., "3 hours per homework", "expect 2 hours of reading per week"), use that number as the estimate. Do not override it with the anchors below.
+Step 2b — Otherwise, estimate using these anchors for a prepared student — not the fastest possible, not the struggling case:
   - Micro task (reading check, weekly quiz, simple survey): 0-0.5h. If under 30 minutes, set 'skipFromUI' to true. DO NOT set to true if it's a high-stakes quiz.
   - Quick task (short writing, simple homework): 0.5-1.5h
   - Medium task (essay draft, moderate problem set, weekly reading block): 1.5-3h
   - Large task (research paper, major exam study, large project): 3-5h+ (For exams, cap at 4-5 hours total. For large projects, cap at 10 hours unless the syllabus explicitly requires more.)
+  - Retakeable quizzes: If a quiz is retakeable/unlimited attempts AND its content overlaps with an exam, treat it as "study" type (0.5-1h). These function as self-assessment tools, not just a checkbox.
 Step 3 — Sum = estimatedHours (round to nearest 0.5)
 Step 4 — Create timeBlocks: Split the work into logical 1-3 hour chunks.
   Each block title MUST include the assignment name or identifier (e.g., "Assignment 1: Draft Section 1").
   If the syllabus specifies a fixed duration for this type of work, use that exact duration as a SINGLE block (do not split it).
+  IMPORTANT: The sum of all timeBlock hours MUST equal estimatedHours exactly.
+
+SYLLABUS CONTEXT (course structure, grading, assignment descriptions):
+{{syllabus}}
 
 ASSIGNMENTS TO ESTIMATE:
 {{assignments_list}}
 
 TASK:
-Evaluate each assignment above. Return a JSON array of exactly {{batch_count}} objects.
+Evaluate each assignment above using the estimation method and return the JSON array described in the output schema.
 `;
 
 const responseSchema = {
@@ -67,6 +84,23 @@ const responseSchema = {
         required: ["assignmentTitle", "realWork", "estimatedHours", "type", "timeBlocks", "skipFromUI"]
     }
 };
+
+/** Strip university boilerplate from syllabus (Honor Code, Title IX, etc.) */
+function trimSyllabusBoilerplate(text) {
+    // Cut at the earliest boilerplate section
+    const markers = [
+        'University Policies', 'Honor Code', 'Title IX',
+        'Disability Accommodation', 'Campus Resources',
+        'Student Resources', 'Academic Integrity',
+        'Accessibility Services', 'Mental Health',
+    ];
+    let earliest = text.length;
+    for (const marker of markers) {
+        const idx = text.indexOf(marker);
+        if (idx !== -1 && idx < earliest) earliest = idx;
+    }
+    return text.slice(0, earliest).trimEnd();
+}
 
 async function callGemini(prompt) {
     const body = {
@@ -116,7 +150,7 @@ async function run() {
 
     const courseData = JSON.parse(fs.readFileSync(inputPath, 'utf-8'));
     const courseName = courseData.course || 'Unknown';
-    const syllabusText = courseData.syllabus?.text || '';
+    const syllabusText = trimSyllabusBoilerplate(courseData.syllabus?.text || '');
 
     console.log(`\n  Course: ${courseName}`);
     console.log(`  Raw assignments: ${courseData.assignments?.length || 0}`);
@@ -138,7 +172,6 @@ async function run() {
     const prompt = PROMPT_TEMPLATE
         .replaceAll('{{batch_count}}', pp.toEstimate.length.toString())
         .replaceAll('{{course}}', courseName)
-        .replaceAll('{{archetype}}', pp.archetype)
         .replaceAll('{{syllabus}}', syllabusText)
         .replaceAll('{{assignments_list}}', assignmentsList);
 
@@ -200,6 +233,9 @@ async function run() {
     };
 
     fs.writeFileSync(outPath, JSON.stringify(output, null, 2));
+
+    // Save the full prompt as input.txt for easy inspection
+    fs.writeFileSync(path.join(outDir, 'input.txt'), prompt);
 
     // Write latest.js for auto-load in pipeline_viewer.html
     const latestJs = `window.__PIPELINE_LATEST = ${JSON.stringify(output, null, 2)};`;

@@ -43,6 +43,23 @@
   .blocks { display: flex; gap: 4px; flex-wrap: wrap; }
   .block { background: #1c2333; border: 1px solid #30363d; border-radius: 4px; padding: 2px 6px; font-size: 0.75em; color: #79c0ff; }
 
+  .fb-card { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 10px 14px; margin-bottom: 6px; display: flex; align-items: center; gap: 12px; }
+  .fb-card .fb-name { flex: 1; font-size: 0.85em; color: #c9d1d9; font-weight: 600; }
+  .fb-card .fb-est { font-size: 0.85em; color: #58a6ff; font-weight: 600; min-width: 40px; }
+  .fb-card .fb-type { font-size: 0.75em; color: #8b949e; }
+  .thumb-btn { background: none; border: 1px solid #30363d; border-radius: 4px; padding: 3px 8px; cursor: pointer; font-size: 1em; opacity: 0.4; transition: opacity 0.15s, border-color 0.15s; }
+  .thumb-btn:hover { opacity: 0.7; }
+  .thumb-btn.active { opacity: 1; border-color: #58a6ff; }
+  .thumb-btn.active.down { border-color: #f85149; }
+  .expected-input { background: #0d1117; border: 1px solid #30363d; border-radius: 4px; padding: 3px 6px; color: #c9d1d9; width: 50px; font-size: 0.85em; text-align: center; }
+  .expected-input::placeholder { color: #484f58; }
+  .fb-note-input { background: #0d1117; border: 1px solid #30363d; border-radius: 4px; padding: 3px 6px; color: #c9d1d9; font-size: 0.85em; width: 160px; }
+  .feedback-label { color: #8b949e; font-size: 0.8em; }
+  .download-bar { display: flex; gap: 10px; align-items: center; }
+  .download-btn { background: #238636; border: none; color: #fff; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 0.85em; font-weight: 600; }
+  .download-btn:hover { background: #2ea043; }
+  .download-status { font-size: 0.8em; color: #8b949e; }
+
   .drop-zone { border: 2px dashed #30363d; border-radius: 12px; padding: 40px; text-align: center; color: #484f58; cursor: pointer; transition: all 0.2s; margin-bottom: 20px; }
   .drop-zone:hover, .drop-zone.dragover { border-color: #58a6ff; color: #58a6ff; }
   .drop-zone input { display: none; }
@@ -87,6 +104,16 @@
     <div class="week-summary" id="weekSummary"></div>
   </div>
 
+  <!-- Feedback panel (right below week view) -->
+  <div class="section" id="feedbackSection" style="display:none">
+    <h2>Evaluate Estimates</h2>
+    <div id="feedbackList"></div>
+    <div class="download-bar" style="margin-top: 12px;">
+      <button class="download-btn" id="downloadFeedbackBtn">Download Annotated JSON</button>
+      <span class="download-status" id="downloadStatus"></span>
+    </div>
+  </div>
+
   <!-- Coverage bar -->
   <div class="section">
     <h2>Assignment Coverage</h2>
@@ -106,6 +133,21 @@
       <thead><tr><th>Assignment</th><th>Reason</th></tr></thead>
       <tbody></tbody>
     </table>
+  </div>
+
+  <!-- Full Prompt (input to LLM) — editable with rerun -->
+  <div class="section" id="promptSection" style="display:none">
+    <h2>Full Prompt Sent to LLM
+      <button id="promptToggle" style="background:#21262d;border:1px solid #30363d;color:#8b949e;padding:2px 10px;border-radius:4px;cursor:pointer;font-size:0.8em;margin-left:8px">Show / Edit</button>
+    </h2>
+    <div id="promptEditor" style="display:none">
+      <textarea id="promptText" style="width:100%;min-height:400px;background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:14px;font-size:0.8em;color:#c9d1d9;font-family:monospace;line-height:1.5;resize:vertical"></textarea>
+      <div style="display:flex;align-items:center;gap:12px;margin-top:8px">
+        <button id="rerunBtn" style="background:#238636;border:none;color:#fff;padding:8px 20px;border-radius:6px;cursor:pointer;font-size:0.9em;font-weight:600">Re-run with Gemini</button>
+        <button id="resetPromptBtn" style="background:#21262d;border:1px solid #30363d;color:#8b949e;padding:8px 14px;border-radius:6px;cursor:pointer;font-size:0.85em">Reset to original</button>
+        <span id="rerunStatus" style="font-size:0.85em;color:#8b949e"></span>
+      </div>
+    </div>
   </div>
 
   <!-- LLM Estimates table -->
@@ -205,7 +247,37 @@ function render(data) {
     `<tr><td>${esc(s.title)}</td><td style="color:#8b949e">${esc(s.reason)}</td></tr>`
   ).join('');
 
+  // Full prompt — editable with rerun
+  if (data.prompt) {
+    const promptSection = document.getElementById('promptSection');
+    const promptEditor = document.getElementById('promptEditor');
+    const promptText = document.getElementById('promptText');
+    const promptToggle = document.getElementById('promptToggle');
+    const rerunBtn = document.getElementById('rerunBtn');
+    const resetPromptBtn = document.getElementById('resetPromptBtn');
+    const rerunStatus = document.getElementById('rerunStatus');
+
+    promptSection.style.display = '';
+    promptText.value = data.prompt;
+    window._originalPrompt = data.prompt;
+    window._currentData = data;
+
+    promptToggle.onclick = () => {
+      const visible = promptEditor.style.display !== 'none';
+      promptEditor.style.display = visible ? 'none' : 'block';
+      promptToggle.textContent = visible ? 'Show / Edit' : 'Hide';
+    };
+
+    resetPromptBtn.onclick = () => {
+      promptText.value = window._originalPrompt;
+      rerunStatus.textContent = 'Reset to original.';
+    };
+
+    rerunBtn.onclick = () => rerunWithGemini(promptText.value, data);
+  }
+
   // Estimates table
+  window._feedback = {};
   document.getElementById('estCount').textContent = `(${data.llmResponse.length})`;
   const estBody = document.querySelector('#estTable tbody');
   const maxH = Math.max(...data.llmResponse.map(r => r.estimatedHours), 1);
@@ -222,6 +294,9 @@ function render(data) {
       <td>${r.skipFromUI ? '<span class="skip-tag">SKIP</span>' : '—'}</td>
     </tr>`;
   }).join('');
+
+  // Feedback panel (below week view)
+  renderFeedbackPanel(data);
 
   // Clones table
   const clones = data.expandedResults.filter(r => r.cloned);
@@ -355,6 +430,169 @@ function renderWeek(data) {
   const weekTotal = days.reduce((s, d) => s + d.tasks.reduce((s2, t) => s2 + t.estimatedHours, 0), 0);
   const weekTaskCount = days.reduce((s, d) => s + d.tasks.length, 0);
   summary.textContent = `${weekTaskCount} assignments · ${weekTotal.toFixed(1)}h total this week`;
+}
+
+// ── Gemini rerun from browser ──
+const GEMINI_API_KEY = 'AIzaSyAkJd-FWKvA2utk1xPcVLnZydHBc8FktmM';
+const GEMINI_MODEL = 'gemini-2.5-flash';
+const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_API_KEY}`;
+const GEMINI_SCHEMA = {
+  type: "ARRAY",
+  items: {
+    type: "OBJECT",
+    properties: {
+      "assignmentTitle": { type: "STRING" },
+      "realWork": { type: "STRING" },
+      "estimatedHours": { type: "NUMBER" },
+      "type": { type: "STRING", enum: ["study", "completion", "admin"] },
+      "timeBlocks": {
+        type: "ARRAY",
+        items: {
+          type: "OBJECT",
+          properties: { "title": { type: "STRING" }, "hours": { type: "NUMBER" } },
+          required: ["title", "hours"]
+        }
+      },
+      "skipFromUI": { type: "BOOLEAN" }
+    },
+    required: ["assignmentTitle", "realWork", "estimatedHours", "type", "timeBlocks", "skipFromUI"]
+  }
+};
+
+async function rerunWithGemini(prompt, originalData) {
+  const status = document.getElementById('rerunStatus');
+  const btn = document.getElementById('rerunBtn');
+  btn.disabled = true;
+  btn.textContent = 'Calling Gemini...';
+  status.textContent = '';
+  status.style.color = '#8b949e';
+
+  try {
+    const t0 = Date.now();
+    const resp = await fetch(GEMINI_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: GEMINI_SCHEMA,
+          temperature: 0.1,
+        },
+      }),
+    });
+
+    if (!resp.ok) {
+      const errText = await resp.text();
+      throw new Error(`Gemini ${resp.status}: ${errText.slice(0, 200)}`);
+    }
+
+    const json = await resp.json();
+    const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+    const newResults = JSON.parse(rawText);
+    const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
+
+    status.textContent = `Done in ${elapsed}s — ${newResults.length} results`;
+    status.style.color = '#3fb950';
+
+    // Re-render estimates table with new results
+    renderEstimates(newResults);
+
+  } catch (err) {
+    status.textContent = 'Error: ' + err.message;
+    status.style.color = '#f85149';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Re-run with Gemini';
+  }
+}
+
+function renderEstimates(results) {
+  window._feedback = {};
+  window._currentData.llmResponse = results;
+  document.getElementById('estCount').textContent = `(${results.length})`;
+  const estBody = document.querySelector('#estTable tbody');
+  const maxH = Math.max(...results.map(r => r.estimatedHours), 1);
+  estBody.innerHTML = results.map(r => {
+    const pct = (r.estimatedHours / maxH * 100);
+    const blocks = (r.timeBlocks || []).map(b =>
+      `<div class="block">${esc(b.title)} (${b.hours}h)</div>`
+    ).join('');
+    return `<tr>
+      <td><strong>${esc(r.assignmentTitle)}</strong></td>
+      <td><div class="hours-bar"><div class="hours-fill" style="width:${Math.max(pct,15)}%">${r.estimatedHours}h</div></div></td>
+      <td><span class="badge badge-type">${r.type}</span></td>
+      <td><div class="blocks">${blocks}</div></td>
+      <td>${r.skipFromUI ? '<span class="skip-tag">SKIP</span>' : '—'}</td>
+    </tr>`;
+  }).join('');
+  renderFeedbackPanel(window._currentData);
+}
+
+// ── Feedback helpers ──
+function setThumb(btn) {
+  const idx = btn.dataset.idx;
+  const val = btn.dataset.val;
+  if (!window._feedback[idx]) window._feedback[idx] = {};
+  // Toggle off if already active
+  if (window._feedback[idx].rating === val) {
+    window._feedback[idx].rating = null;
+    btn.classList.remove('active');
+    return;
+  }
+  window._feedback[idx].rating = val;
+  // Deactivate sibling
+  const row = btn.closest('.feedback-cell');
+  row.querySelectorAll('.thumb-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+function setExpected(input) {
+  const idx = input.dataset.idx;
+  if (!window._feedback[idx]) window._feedback[idx] = {};
+  window._feedback[idx].expectedHours = parseFloat(input.value) || null;
+}
+
+function setNote(input) {
+  const idx = input.dataset.idx;
+  if (!window._feedback[idx]) window._feedback[idx] = {};
+  window._feedback[idx].note = input.value || null;
+}
+
+function downloadFeedback(data) {
+  const results = data.llmResponse || [];
+  const annotated = results.map((r, i) => {
+    const fb = window._feedback[i] || {};
+    return {
+      assignmentTitle: r.assignmentTitle,
+      estimatedHours: r.estimatedHours,
+      type: r.type,
+      skipFromUI: r.skipFromUI,
+      timeBlocks: r.timeBlocks,
+      feedback: {
+        rating: fb.rating || null,
+        expectedHours: fb.expectedHours || null,
+        note: fb.note || null,
+      }
+    };
+  });
+
+  const output = {
+    course: data.course,
+    timestamp: data.timestamp,
+    evaluatedAt: new Date().toISOString(),
+    results: annotated,
+  };
+
+  const blob = new Blob([JSON.stringify(output, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `feedback_${(data.course || 'unknown').replace(/[^a-zA-Z0-9]/g, '_').toLowerCase().slice(0, 30)}_${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  document.getElementById('downloadStatus').textContent = 'Downloaded!';
+  setTimeout(() => document.getElementById('downloadStatus').textContent = '', 2000);
 }
 
 function esc(s) { const d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
