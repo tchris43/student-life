@@ -1,0 +1,3035 @@
+[
+  {
+    "courseId": "32193",
+    "courseName": "C S 202-001: Software Engineering Lab 1",
+    "counts": {
+      "files": 0,
+      "modules": 19,
+      "pages": 0
+    },
+    "files": [],
+    "modules": [
+      {
+        "id": "360111",
+        "name": "Getting Started",
+        "items": [
+          {
+            "id": "2748711",
+            "title": "▶ Welcome to C S 202!",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/%3E-welcome-to-c-s-202"
+          },
+          {
+            "id": "2748712",
+            "title": "Welcome to BYU Online",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/welcome-to-byu-online"
+          },
+          {
+            "id": "2748714",
+            "title": "TA Schedule and Information",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/ta-schedule-and-information"
+          },
+          {
+            "id": "2748715",
+            "title": "TA Help Session Information",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/ta-help-session-information"
+          },
+          {
+            "id": "2748716",
+            "title": "Accessing Your Textbook",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/accessing-your-textbook"
+          },
+          {
+            "id": "2748717",
+            "title": "Configure Your Course Settings",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/configure-your-course-settings"
+          },
+          {
+            "id": "2748718",
+            "title": "Engagement Report Expectation",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/engagement-report-expectation"
+          },
+          {
+            "id": "2748719",
+            "title": "Getting Started Checklist and Course Overview Quiz",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/quizzes/576557"
+          },
+          {
+            "id": "2748720",
+            "title": "Learner Readiness Survey",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/learner-readiness-survey"
+          },
+          {
+            "id": "2748721",
+            "title": "Class Discord Setup",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/assignments/1250371"
+          }
+        ]
+      },
+      {
+        "id": "360112",
+        "name": "Module 1: Software Engineering",
+        "items": [
+          {
+            "id": "2748722",
+            "title": "Module 1 Overview: What is Software Engineering?",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/module-1-overview-what-is-software-engineering"
+          },
+          {
+            "id": "2748723",
+            "title": "Module 1: What is Software Engineering?",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/module-1-what-is-software-engineering"
+          }
+        ]
+      },
+      {
+        "id": "360113",
+        "name": "Module 2: Wireframes and User Flow with Figma",
+        "items": [
+          {
+            "id": "2748724",
+            "title": "Module 2 Overview: Wireframes and User Flow with Figma",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/module-2-overview-wireframes-and-user-flow-with-figma"
+          },
+          {
+            "id": "2748725",
+            "title": "Topic Preparation: Wireframes and User Flow with Figma",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/topic-preparation-wireframes-and-user-flow-with-figma"
+          },
+          {
+            "id": "2748726",
+            "title": "Module 2 Quiz: Wireframe and User Flow with Figma",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/quizzes/576554"
+          },
+          {
+            "id": "2748727",
+            "title": "Wireframe and User Flow with Figma Lab: Mr. Music Shop (Part 1)",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/assignments/1250387"
+          },
+          {
+            "id": "2748728",
+            "title": "Module 2: Engagement Report",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/quizzes/576566"
+          }
+        ]
+      },
+      {
+        "id": "360114",
+        "name": "Module 3: UI Design with Figma",
+        "items": [
+          {
+            "id": "2748729",
+            "title": "Module 3 Overview: UI Design Basics with Figma",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/module-3-overview-ui-design-basics-with-figma"
+          },
+          {
+            "id": "2748730",
+            "title": "Topic Preparation: UI Design Basics with Figma",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/topic-preparation-ui-design-basics-with-figma"
+          },
+          {
+            "id": "2748731",
+            "title": "Module 3 Quiz: UI Design Basics with Figma",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/quizzes/576581"
+          },
+          {
+            "id": "2748732",
+            "title": "UI Design Basics Lab: Mr. Music Shop (Part 2)",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/assignments/1250386"
+          },
+          {
+            "id": "2748733",
+            "title": "Module 3: Engagement Report",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/quizzes/576577"
+          }
+        ]
+      },
+      {
+        "id": "360115",
+        "name": "Module 4: UML Overview and Class Diagrams",
+        "items": [
+          {
+            "id": "2748734",
+            "title": "Module 4 Overview: UML Overview and Class Diagrams",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/module-4-overview-uml-overview-and-class-diagrams"
+          },
+          {
+            "id": "2748735",
+            "title": "Topic Preparation: UML Overview and Class Diagrams",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/topic-preparation-uml-overview-and-class-diagrams"
+          },
+          {
+            "id": "2748736",
+            "title": "Module 4 Quiz: UML Overview and Class Diagrams ",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/quizzes/576578"
+          },
+          {
+            "id": "2748737",
+            "title": "Lab: UML Overview and Class Diagrams",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/assignments/1250374"
+          },
+          {
+            "id": "2748738",
+            "title": "Module 4: Engagement Report",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/quizzes/576561"
+          }
+        ]
+      },
+      {
+        "id": "360116",
+        "name": "Module 5: UML Sequence Diagrams",
+        "items": [
+          {
+            "id": "2748739",
+            "title": "Module 5 Overview: UML Sequence Diagrams",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/module-5-overview-uml-sequence-diagrams"
+          },
+          {
+            "id": "2748740",
+            "title": "Topic Preparation: UML Sequence Diagrams",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/topic-preparation-uml-sequence-diagrams"
+          },
+          {
+            "id": "2748741",
+            "title": "Module 5 Quiz: UML Sequence Diagrams",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/quizzes/576559"
+          },
+          {
+            "id": "2748742",
+            "title": "Lab: UML Sequence Diagram",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/assignments/1250375"
+          },
+          {
+            "id": "2748743",
+            "title": "Module 5: Engagement Report",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/quizzes/576573"
+          }
+        ]
+      },
+      {
+        "id": "360117",
+        "name": "Module 6: UML Activity Diagrams",
+        "items": [
+          {
+            "id": "2748744",
+            "title": "Module 6 Overview: UML Activity Diagrams",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/module-6-overview-uml-activity-diagrams"
+          },
+          {
+            "id": "2748745",
+            "title": "Topic Preparation: UML Activity Diagrams",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/topic-preparation-uml-activity-diagrams"
+          },
+          {
+            "id": "2748746",
+            "title": "Module 6 Quiz: UML Activity Diagrams",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/quizzes/576571"
+          },
+          {
+            "id": "2748747",
+            "title": "Lab: UML Activity Diagrams",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/assignments/1250373"
+          },
+          {
+            "id": "2748748",
+            "title": "Module 6: Engagement Report",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/quizzes/576564"
+          }
+        ]
+      },
+      {
+        "id": "360118",
+        "name": "Module 7: Java",
+        "items": [
+          {
+            "id": "2748749",
+            "title": "Module 7 Overview: Java",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/module-7-overview-java"
+          },
+          {
+            "id": "2748750",
+            "title": "Topic Preparation: Java Overview - (Assignment Instead of Quiz)",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/assignments/1250376"
+          },
+          {
+            "id": "2748751",
+            "title": "Tutorial: Java Overview",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/assignments/1250383"
+          },
+          {
+            "id": "2748752",
+            "title": "Module 7: Engagement Report",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/quizzes/576553"
+          }
+        ]
+      },
+      {
+        "id": "360119",
+        "name": "Mid-Course Survey - Before moving on to Module 8, first take the mid-course survey",
+        "items": [
+          {
+            "id": "2748753",
+            "title": "Mid-Course Survey",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/mid-course-survey"
+          }
+        ]
+      },
+      {
+        "id": "360120",
+        "name": "Module 8 Code Documentation",
+        "items": [
+          {
+            "id": "2748754",
+            "title": "Module 8 Overview: Code Documentation",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/module-8-overview-code-documentation"
+          },
+          {
+            "id": "2748755",
+            "title": "Topic Preparation: Code Documentation",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/topic-preparation-code-documentation"
+          },
+          {
+            "id": "2748756",
+            "title": "Module 8 Quiz: Code Documentation",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/quizzes/576552"
+          },
+          {
+            "id": "2748757",
+            "title": "Tutorial: Code Documentation / Javadoc",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/assignments/1250378"
+          },
+          {
+            "id": "2748758",
+            "title": "Module 8: Engagement Report",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/quizzes/576568"
+          }
+        ]
+      },
+      {
+        "id": "360121",
+        "name": "Module 9: Source Control with Git",
+        "items": [
+          {
+            "id": "2748759",
+            "title": "Module 9 Overview: Source Control with Git",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/module-9-overview-source-control-with-git"
+          },
+          {
+            "id": "2748760",
+            "title": "Topic Preparation: Source Control with Git",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/topic-preparation-source-control-with-git"
+          },
+          {
+            "id": "2748761",
+            "title": "Module 9 Quiz: Source Control with Git",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/quizzes/576551"
+          },
+          {
+            "id": "2748762",
+            "title": "Tutorial: Source Control with Git",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/assignments/1250384"
+          },
+          {
+            "id": "2748763",
+            "title": "Module 9: Engagement Report",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/quizzes/576565"
+          }
+        ]
+      },
+      {
+        "id": "360122",
+        "name": "Module 10: Git Collaboration Features",
+        "items": [
+          {
+            "id": "2748764",
+            "title": "Module 10 Overview: Git Collaboration Features",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/module-10-overview-git-collaboration-features"
+          },
+          {
+            "id": "2748765",
+            "title": "Topic Preparation: Git Collaboration Features",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/topic-preparation-git-collaboration-features"
+          },
+          {
+            "id": "2748766",
+            "title": "Module 10 Quiz: Git Collaboration Features",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/quizzes/576572"
+          },
+          {
+            "id": "2748767",
+            "title": "Tutorial: Github and Collaboration",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/assignments/1250381"
+          },
+          {
+            "id": "2748768",
+            "title": "Module 10: Engagement Report",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/quizzes/576575"
+          }
+        ]
+      },
+      {
+        "id": "360123",
+        "name": "Module 11: Coding Style",
+        "items": [
+          {
+            "id": "2748769",
+            "title": "Module 11 Overview: Coding Style",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/module-11-overview-coding-style"
+          },
+          {
+            "id": "2748770",
+            "title": "Topic Preparation: Coding Style",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/topic-preparation-coding-style"
+          },
+          {
+            "id": "2748771",
+            "title": "Module 11 Quiz: Coding Style ",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/quizzes/576567"
+          },
+          {
+            "id": "2748772",
+            "title": "Tutorial: Coding Style",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/assignments/1250379"
+          },
+          {
+            "id": "2748773",
+            "title": "Module 11: Engagement Report",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/quizzes/576576"
+          }
+        ]
+      },
+      {
+        "id": "360124",
+        "name": "Module 12: Checkstyle",
+        "items": [
+          {
+            "id": "2748774",
+            "title": "Module 12 Overview: Checkstyle",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/module-12-overview-checkstyle"
+          },
+          {
+            "id": "2748775",
+            "title": "Topic Preparation: Checkstyle",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/topic-preparation-checkstyle"
+          },
+          {
+            "id": "2748776",
+            "title": "Module 12 Quiz: Checkstyle Quiz ",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/quizzes/576580"
+          },
+          {
+            "id": "2748777",
+            "title": "Tutorial & Mini lab: Checkstyle with Sunchecks",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/assignments/1250377"
+          },
+          {
+            "id": "2748778",
+            "title": "Module 12: Engagement Report",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/quizzes/576558"
+          }
+        ]
+      },
+      {
+        "id": "360125",
+        "name": "Module 13: Command Line Debugging",
+        "items": [
+          {
+            "id": "2748779",
+            "title": "Module 13 Overview: Command Line Debugging",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/module-13-overview-command-line-debugging"
+          },
+          {
+            "id": "2748780",
+            "title": "Topic Preparation: Command Line Debugging",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/topic-preparation-command-line-debugging"
+          },
+          {
+            "id": "2748781",
+            "title": "Module 13 Quiz: Command Line Debugging",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/quizzes/576555"
+          },
+          {
+            "id": "2748782",
+            "title": "Tutorial: Command Line Debugging",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/assignments/1250380"
+          },
+          {
+            "id": "2748783",
+            "title": "Module 13: Engagement Report",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/quizzes/576574"
+          }
+        ]
+      },
+      {
+        "id": "360126",
+        "name": "Module 14: IDE Debugging",
+        "items": [
+          {
+            "id": "2748784",
+            "title": "Module 14 Overview: IDE Debugging",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/module-14-overview-ide-debugging"
+          },
+          {
+            "id": "2748785",
+            "title": "Topic Preparation: IDE Debugging",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/topic-preparation-ide-debugging"
+          },
+          {
+            "id": "2748786",
+            "title": "Module 14 Quiz: IDE Debugging ",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/quizzes/576563"
+          },
+          {
+            "id": "2748787",
+            "title": "Tutorial: IDE Debugging",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/assignments/1250382"
+          },
+          {
+            "id": "2748788",
+            "title": "Module 14: Engagement Report ",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/quizzes/576569"
+          }
+        ]
+      },
+      {
+        "id": "360127",
+        "name": "Module 15: AI Programming Tools",
+        "items": [
+          {
+            "id": "2748789",
+            "title": "Module 15 Overview: AI Tools",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/module-15-overview-ai-tools"
+          },
+          {
+            "id": "2748790",
+            "title": "Topic Preparation: AI Tools",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/topic-preparation-ai-tools"
+          },
+          {
+            "id": "2748791",
+            "title": "Module 15: AI Tools Quiz",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/quizzes/576562"
+          },
+          {
+            "id": "2748792",
+            "title": "Tutorial: Using AI Tools",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/assignments/1250385"
+          },
+          {
+            "id": "2748793",
+            "title": "Module 15: Engagement Report",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/quizzes/576570"
+          }
+        ]
+      },
+      {
+        "id": "360128",
+        "name": "End of Course Survey - Submit the survey before you go to Module 16",
+        "items": [
+          {
+            "id": "2748794",
+            "title": "End of Course Survey",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/end-of-course-survey"
+          }
+        ]
+      },
+      {
+        "id": "360129",
+        "name": "Module 16: End of Course",
+        "items": [
+          {
+            "id": "2748795",
+            "title": "Concluding Remarks",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32193/pages/concluding-remarks"
+          }
+        ]
+      }
+    ],
+    "pages": []
+  },
+  {
+    "courseId": "32013",
+    "courseName": "C S 240: Adv Software Construction",
+    "counts": {
+      "files": 0,
+      "modules": 4,
+      "pages": 0
+    },
+    "files": [],
+    "modules": [
+      {
+        "id": "360155",
+        "name": "Getting Started",
+        "items": [
+          {
+            "id": "2749008",
+            "title": "Meet Your Instructors & TAs",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32013/pages/meet-your-instructors-and-tas"
+          },
+          {
+            "id": "2749009",
+            "title": "Read the Syllabus",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32013/pages/read-the-syllabus"
+          },
+          {
+            "id": "2749010",
+            "title": "Configure Your Course Settings",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32013/pages/configure-your-course-settings"
+          }
+        ]
+      },
+      {
+        "id": "360156",
+        "name": "Programming Exam",
+        "items": [
+          {
+            "id": "2749012",
+            "title": "Programming Exam Instructions ",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32013/pages/programming-exam-instructions"
+          },
+          {
+            "id": "2749013",
+            "title": "Honorlock Instructions",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32013/pages/honorlock-instructions"
+          },
+          {
+            "id": "2749014",
+            "title": "Honorlock Student Walkthrough",
+            "type": "ExternalUrl",
+            "url": "https://byu.instructure.com/api/v1/courses/32013/module_item_redirect/2749014"
+          },
+          {
+            "id": "2749015",
+            "title": "Honorlock Setup/Acknowledgment Quiz (Proctored)",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/32013/quizzes/576642"
+          },
+          {
+            "id": "2749016",
+            "title": "PRACTICE Programming Exam",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/32013/quizzes/576640"
+          },
+          {
+            "id": "2749017",
+            "title": "Official Programming Exam (Proctored)",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/32013/quizzes/576641"
+          }
+        ]
+      },
+      {
+        "id": "360157",
+        "name": "Chess Deliverables",
+        "items": [
+          {
+            "id": "2749018",
+            "title": "Chess GitHub Repository",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32013/assignments/1250530"
+          },
+          {
+            "id": "2749019",
+            "title": "♕ Phase 0: Chess Moves",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32013/assignments/1250534"
+          },
+          {
+            "id": "2749020",
+            "title": "♕ Phase 1: Chess Game",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32013/assignments/1250536"
+          },
+          {
+            "id": "2749022",
+            "title": "♕ Phase 2: Chess Server Design",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32013/assignments/1250537"
+          },
+          {
+            "id": "2749023",
+            "title": "♕ Phase 3: Chess Web API",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32013/assignments/1250540"
+          },
+          {
+            "id": "2749024",
+            "title": "♕ Phase 4: Chess Database",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32013/assignments/1250542"
+          },
+          {
+            "id": "2749025",
+            "title": "♕ Phase 5: Chess Pregame",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32013/assignments/1250543"
+          },
+          {
+            "id": "2749026",
+            "title": "♕ Phase 6: Chess Gameplay (Pass Off)",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32013/assignments/1250547"
+          }
+        ]
+      },
+      {
+        "id": "360158",
+        "name": "Final Exam",
+        "items": [
+          {
+            "id": "2749027",
+            "title": "Student Rating Survey",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32013/assignments/1250532"
+          },
+          {
+            "id": "2749028",
+            "title": "Final Exam (Proctored)",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/32013/quizzes/576643"
+          }
+        ]
+      }
+    ],
+    "pages": []
+  },
+  {
+    "courseId": "32210",
+    "courseName": "C S 260: Web Programming",
+    "counts": {
+      "files": 0,
+      "modules": 12,
+      "pages": 0
+    },
+    "files": [],
+    "modules": [
+      {
+        "id": "360240",
+        "name": "Deliverables",
+        "items": [
+          {
+            "id": "2749510",
+            "title": "Startup specification",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/assignments/1250676"
+          },
+          {
+            "id": "2771735",
+            "title": "Startup AWS",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/assignments/1250668"
+          },
+          {
+            "id": "2749516",
+            "title": "Startup HTML",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/assignments/1250671"
+          },
+          {
+            "id": "2749520",
+            "title": "Startup CSS",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/assignments/1250669"
+          },
+          {
+            "id": "2749532",
+            "title": "Startup React Phase 1: React Routing",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/assignments/1250672"
+          },
+          {
+            "id": "2771734",
+            "title": "Startup React Phase 2: Reactivity",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/assignments/1250673"
+          },
+          {
+            "id": "2749535",
+            "title": "Startup Service",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/assignments/1250674"
+          },
+          {
+            "id": "2749538",
+            "title": "Startup DB",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/assignments/1250670"
+          },
+          {
+            "id": "2749539",
+            "title": "Startup WebSocket",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/assignments/1250675"
+          },
+          {
+            "id": "2749540",
+            "title": "Demo day submission",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/assignments/1250653"
+          },
+          {
+            "id": "2772746",
+            "title": "Student Rating Survey",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/assignments/1258880"
+          }
+        ]
+      },
+      {
+        "id": "369782",
+        "name": "Course info",
+        "items": [
+          {
+            "id": "2817767",
+            "title": "Home",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/home"
+          },
+          {
+            "id": "2817769",
+            "title": "Syllabus",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/syllabus"
+          },
+          {
+            "id": "2817770",
+            "title": "Instruction topics",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/instruction-topics"
+          }
+        ]
+      },
+      {
+        "id": "369783",
+        "name": "Development essentials",
+        "items": [
+          {
+            "id": "2817771",
+            "title": "☑ Course Introduction",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/course-introduction"
+          },
+          {
+            "id": "2817772",
+            "title": "Why am I here?",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/why-am-i-here"
+          },
+          {
+            "id": "2817773",
+            "title": "☑ AWS account",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/aws-account"
+          },
+          {
+            "id": "2817774",
+            "title": "Late policy",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/late-policy"
+          },
+          {
+            "id": "2817775",
+            "title": "Startup application",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/startup-application"
+          },
+          {
+            "id": "2817776",
+            "title": "☑ Demo day submission",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/demo-day-submission"
+          },
+          {
+            "id": "2817777",
+            "title": "Let's play Simon",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/lets-play-simon"
+          },
+          {
+            "id": "2817778",
+            "title": "Git",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/git"
+          },
+          {
+            "id": "2817779",
+            "title": "☑ GitHub",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/github"
+          },
+          {
+            "id": "2817780",
+            "title": "🚀 Startup Specification",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/startup-specification"
+          },
+          {
+            "id": "2817781",
+            "title": "Asking questions",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/asking-questions"
+          },
+          {
+            "id": "2817782",
+            "title": "☑ Discord",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/discord"
+          },
+          {
+            "id": "2817783",
+            "title": "☑ The Console",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/the-console"
+          },
+          {
+            "id": "2817784",
+            "title": "Editors",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/editors"
+          },
+          {
+            "id": "2817785",
+            "title": "History of the web",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/history-of-the-web"
+          },
+          {
+            "id": "2817786",
+            "title": "Demonstration",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/demonstration"
+          }
+        ]
+      },
+      {
+        "id": "369784",
+        "name": "Web server setup",
+        "items": [
+          {
+            "id": "2817788",
+            "title": "Technology stack",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/technology-stack"
+          },
+          {
+            "id": "2817789",
+            "title": "The internet",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/the-internet"
+          },
+          {
+            "id": "2817790",
+            "title": "☑ Amazon Web Services - EC2",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/amazon-web-services-ec2"
+          },
+          {
+            "id": "2817791",
+            "title": "Domain names",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/domain-names"
+          },
+          {
+            "id": "2817793",
+            "title": "☑ Amazon Web Services - Route 53",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/amazon-web-services-route-53"
+          },
+          {
+            "id": "2817794",
+            "title": "Caddy",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/caddy"
+          },
+          {
+            "id": "2817800",
+            "title": "☑ HTTPS, TLS, and certificates",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/https-tls-and-certificates"
+          },
+          {
+            "id": "2817802",
+            "title": "🚀 Startup AWS",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/startup-aws"
+          }
+        ]
+      },
+      {
+        "id": "369785",
+        "name": "HTML",
+        "items": [
+          {
+            "id": "2817803",
+            "title": "☑ CodePen",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/codepen"
+          },
+          {
+            "id": "2817805",
+            "title": "HTML introduction",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/html-introduction"
+          },
+          {
+            "id": "2817806",
+            "title": "☑ Structure",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/structure"
+          },
+          {
+            "id": "2817807",
+            "title": "☑ Input",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/input"
+          },
+          {
+            "id": "2817809",
+            "title": "☑ Media",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/media"
+          },
+          {
+            "id": "2817810",
+            "title": "Simon HTML",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/simon-html"
+          },
+          {
+            "id": "2817812",
+            "title": "🚀 Startup HTML",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/startup-html"
+          }
+        ]
+      },
+      {
+        "id": "369786",
+        "name": "CSS",
+        "items": [
+          {
+            "id": "2817814",
+            "title": "CSS introduction",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/css-introduction"
+          },
+          {
+            "id": "2817815",
+            "title": "Selectors",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/selectors"
+          },
+          {
+            "id": "2817816",
+            "title": "Declarations",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/declarations"
+          },
+          {
+            "id": "2817817",
+            "title": "Fonts",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/fonts"
+          },
+          {
+            "id": "2817821",
+            "title": "Animation",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/animation"
+          },
+          {
+            "id": "2817845",
+            "title": "Debugging CSS",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/debugging-css"
+          },
+          {
+            "id": "2817854",
+            "title": "☑ CSS practice",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/css-practice"
+          },
+          {
+            "id": "2817855",
+            "title": "Responsive design",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/responsive-design"
+          },
+          {
+            "id": "2817856",
+            "title": "Grid",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/grid"
+          },
+          {
+            "id": "2817857",
+            "title": "☑ Flex",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/flex"
+          },
+          {
+            "id": "2817859",
+            "title": "☑ CSS frameworks",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/css-frameworks"
+          },
+          {
+            "id": "2817860",
+            "title": "Tailwind",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/tailwind"
+          },
+          {
+            "id": "2817861",
+            "title": "Simon CSS",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/simon-css"
+          },
+          {
+            "id": "2817862",
+            "title": "🚀 Startup CSS",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/startup-css"
+          }
+        ]
+      },
+      {
+        "id": "369802",
+        "name": "JavaScript & Web frameworks",
+        "items": [
+          {
+            "id": "2817863",
+            "title": "JavaScript introduction",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/javascript-introduction"
+          },
+          {
+            "id": "2817864",
+            "title": "Adding JavaScript to HTML",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/adding-javascript-to-html"
+          },
+          {
+            "id": "2817865",
+            "title": "Node.js",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/node-dot-js"
+          },
+          {
+            "id": "2817866",
+            "title": "Debugging JavaScript",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/debugging-javascript"
+          },
+          {
+            "id": "2817868",
+            "title": "Debugging Node.js",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/debugging-node-dot-js"
+          },
+          {
+            "id": "2817869",
+            "title": "Web frameworks",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/web-frameworks"
+          },
+          {
+            "id": "2817870",
+            "title": "Toolchains",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/toolchains"
+          },
+          {
+            "id": "2817871",
+            "title": "☑ Vite",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/vite"
+          },
+          {
+            "id": "2817872",
+            "title": "React",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/react"
+          },
+          {
+            "id": "2817873",
+            "title": "☑ Components",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/components"
+          },
+          {
+            "id": "2817874",
+            "title": "☑ Router",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/router"
+          },
+          {
+            "id": "2817875",
+            "title": "☑ Simon React P1: Routing",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/simon-react-p1-routing"
+          },
+          {
+            "id": "2817876",
+            "title": "🚀 Startup React P1: Routing",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/startup-react-p1-routing"
+          },
+          {
+            "id": "2817877",
+            "title": "JavaScript Console",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/javascript-console"
+          },
+          {
+            "id": "2817878",
+            "title": "Functions",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/functions"
+          },
+          {
+            "id": "2817879",
+            "title": "Arrow functions",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/arrow-functions"
+          },
+          {
+            "id": "2817880",
+            "title": "☑ Arrays",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/arrays"
+          },
+          {
+            "id": "2817881",
+            "title": "Objects and classes",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/objects-and-classes"
+          },
+          {
+            "id": "2817882",
+            "title": "Destructuring",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/destructuring"
+          },
+          {
+            "id": "2817883",
+            "title": "Time and interval",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/time-and-interval"
+          },
+          {
+            "id": "2817884",
+            "title": "Hooks",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/hooks"
+          },
+          {
+            "id": "2817885",
+            "title": "☑ Reactivity",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/reactivity"
+          },
+          {
+            "id": "2817886",
+            "title": "JSON",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/json"
+          },
+          {
+            "id": "2817887",
+            "title": "LocalStorage",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/localstorage"
+          },
+          {
+            "id": "2817889",
+            "title": "Simon React P2: Reactivity",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/simon-react-p2-reactivity"
+          },
+          {
+            "id": "2817890",
+            "title": "🚀 Startup React P2: Reactivity",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/startup-react-p2-reactivity"
+          },
+          {
+            "id": "2817891",
+            "title": "☑ Promises",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/promises"
+          },
+          {
+            "id": "2817892",
+            "title": "☑ Async/await",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/async-slash-await"
+          },
+          {
+            "id": "2817893",
+            "title": "String",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/string"
+          },
+          {
+            "id": "2817894",
+            "title": "Types, operators, conditionals, and loops",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/types-operators-conditionals-and-loops"
+          },
+          {
+            "id": "2817895",
+            "title": "☑ Document object model (DOM)",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/document-object-model-dom"
+          },
+          {
+            "id": "2817896",
+            "title": "Regular expressions",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/regular-expressions"
+          },
+          {
+            "id": "2817897",
+            "title": "Rest and spread",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/rest-and-spread"
+          },
+          {
+            "id": "2817898",
+            "title": "Exceptions",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/exceptions"
+          },
+          {
+            "id": "2817899",
+            "title": "Scope",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/scope"
+          },
+          {
+            "id": "2817900",
+            "title": "☑ Tic-tac-toe tutorial",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/tic-tac-toe-tutorial"
+          }
+        ]
+      },
+      {
+        "id": "369803",
+        "name": "HTTP service",
+        "items": [
+          {
+            "id": "2817901",
+            "title": "Web servers",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/web-servers"
+          },
+          {
+            "id": "2817902",
+            "title": "Web Services Introduction",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/web-services-introduction"
+          },
+          {
+            "id": "2817903",
+            "title": "URL",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/url"
+          },
+          {
+            "id": "2817904",
+            "title": "Ports",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/ports"
+          },
+          {
+            "id": "2817905",
+            "title": "HTTP",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/http"
+          },
+          {
+            "id": "2817906",
+            "title": "☑ Fetch",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/fetch"
+          },
+          {
+            "id": "2817907",
+            "title": "Service design",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/service-design"
+          },
+          {
+            "id": "2817908",
+            "title": "Node web service",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/node-web-service"
+          },
+          {
+            "id": "2817909",
+            "title": "☑ Express",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/express"
+          },
+          {
+            "id": "2817910",
+            "title": "Modules",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/modules"
+          },
+          {
+            "id": "2817911",
+            "title": "Service daemons - PM2",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/service-daemons-pm2"
+          },
+          {
+            "id": "2817912",
+            "title": "Troubleshoot 502",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/troubleshoot-502"
+          },
+          {
+            "id": "2817913",
+            "title": "SOP and CORS",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/sop-and-cors"
+          },
+          {
+            "id": "2817914",
+            "title": "Authorization services",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/authorization-services"
+          },
+          {
+            "id": "2817915",
+            "title": "Account creation and login",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/account-creation-and-login"
+          },
+          {
+            "id": "2817916",
+            "title": "Simon service",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/simon-service"
+          },
+          {
+            "id": "2817917",
+            "title": "🚀 Startup Service",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/startup-service"
+          }
+        ]
+      },
+      {
+        "id": "369804",
+        "name": "Data and authentication services",
+        "items": [
+          {
+            "id": "2817918",
+            "title": "Deployment",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/deployment"
+          },
+          {
+            "id": "2817919",
+            "title": "Storage services",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/storage-services-2"
+          },
+          {
+            "id": "2817920",
+            "title": "Uploading files",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/uploading-files"
+          },
+          {
+            "id": "2817921",
+            "title": "☑ Data services",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/data-services"
+          },
+          {
+            "id": "2817922",
+            "title": "Simon DB",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/simon-db"
+          },
+          {
+            "id": "2817923",
+            "title": "🚀 Startup DB",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/startup-db"
+          },
+          {
+            "id": "2817924",
+            "title": "Backend testing",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/backend-testing"
+          },
+          {
+            "id": "2817926",
+            "title": "Frontend testing",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/frontend-testing"
+          }
+        ]
+      },
+      {
+        "id": "369805",
+        "name": "WebSocket",
+        "items": [
+          {
+            "id": "2817927",
+            "title": "WebSocket",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/websocket"
+          },
+          {
+            "id": "2817928",
+            "title": "Debugging WebSocket",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/debugging-websocket"
+          },
+          {
+            "id": "2817930",
+            "title": "WebSocket chat",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/websocket-chat"
+          },
+          {
+            "id": "2817931",
+            "title": "Simon WebSocket",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/simon-websocket"
+          },
+          {
+            "id": "2817932",
+            "title": "🚀 Startup WebSocket",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/startup-websocket"
+          }
+        ]
+      },
+      {
+        "id": "369806",
+        "name": "Security",
+        "items": [
+          {
+            "id": "2817933",
+            "title": "Security",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/security"
+          },
+          {
+            "id": "2817934",
+            "title": "OWASP top 10",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/owasp-top-10"
+          },
+          {
+            "id": "2817936",
+            "title": "Security practice",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/security-practice"
+          }
+        ]
+      },
+      {
+        "id": "369807",
+        "name": "Assorted topics",
+        "items": [
+          {
+            "id": "2817938",
+            "title": "TypeScript",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/typescript"
+          },
+          {
+            "id": "2817939",
+            "title": "Performance monitoring",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/performance-monitoring"
+          },
+          {
+            "id": "2817940",
+            "title": "UX design",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/ux-design"
+          },
+          {
+            "id": "2817941",
+            "title": "Search Engine Optimization",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/search-engine-optimization"
+          },
+          {
+            "id": "2817942",
+            "title": "Device APIs",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/device-apis"
+          },
+          {
+            "id": "2817943",
+            "title": "Progressive web applications",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/progressive-web-applications"
+          },
+          {
+            "id": "2817944",
+            "title": "Simon PWA",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/simon-pwa"
+          },
+          {
+            "id": "2817945",
+            "title": "☑ Wrap up",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/32210/pages/wrap-up"
+          }
+        ]
+      }
+    ],
+    "pages": []
+  },
+  {
+    "courseId": "33181",
+    "courseName": "CS 301R - Agent Engineering (Winter 2026)",
+    "counts": {
+      "files": 0,
+      "modules": 3,
+      "pages": 3
+    },
+    "files": [],
+    "modules": [
+      {
+        "id": "365534",
+        "name": "Unit 0 - Getting started",
+        "items": [
+          {
+            "id": "2849061",
+            "title": "CS 301R Discord Server",
+            "type": "ExternalUrl",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/module_item_redirect/2849061"
+          },
+          {
+            "id": "2849060",
+            "title": "Instructor and TA Information",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/pages/instructor-and-ta-information"
+          },
+          {
+            "id": "2860748",
+            "title": "Homework Report Guidance",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/pages/homework-report-guidance"
+          },
+          {
+            "id": "2849059",
+            "title": "Syllabus Quiz",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/596433"
+          },
+          {
+            "id": "2849058",
+            "title": "Course Setup Quiz",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/596432"
+          }
+        ]
+      },
+      {
+        "id": "365535",
+        "name": "Unit 1 - Prompt Engineering",
+        "items": [
+          {
+            "id": "2791627",
+            "title": "Lecture 1a - Introduction to Completion",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/assignments/1268901"
+          },
+          {
+            "id": "2791626",
+            "title": "1a Lecture Attendance",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/584175"
+          },
+          {
+            "id": "2791625",
+            "title": "1a Interview Questions",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/584174"
+          },
+          {
+            "id": "2791624",
+            "title": "1a Homework Hours",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/584173"
+          },
+          {
+            "id": "2791623",
+            "title": "1a Homework Instructions",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/assignments/1268902"
+          },
+          {
+            "id": "2808873",
+            "title": "Lecture 1b - Prompt Engineering",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/assignments/1272798"
+          },
+          {
+            "id": "2808872",
+            "title": "1b Lecture Attendance",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/585527"
+          },
+          {
+            "id": "2808871",
+            "title": "1b Interview Questions",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/585526"
+          },
+          {
+            "id": "2808870",
+            "title": "1b Homework Hours",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/585525"
+          },
+          {
+            "id": "2808869",
+            "title": "1b Homework Instructions",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/assignments/1272803"
+          },
+          {
+            "id": "2808868",
+            "title": "Lecture 1c - Chat",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/assignments/1272797"
+          },
+          {
+            "id": "2808867",
+            "title": "1c Lecture Attendance",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/585524"
+          },
+          {
+            "id": "2808866",
+            "title": "1c Interview Questions",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/585523"
+          },
+          {
+            "id": "2808865",
+            "title": "1c Homework Hours",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/585522"
+          },
+          {
+            "id": "2808864",
+            "title": "1c Homework Instructions",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/assignments/1272799"
+          },
+          {
+            "id": "2858782",
+            "title": "Lecture 1d - Jailbreaking",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/assignments/1305932"
+          },
+          {
+            "id": "2858781",
+            "title": "1d Lecture Attendance",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/597412"
+          },
+          {
+            "id": "2858780",
+            "title": "1d Interview Questions",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/597411"
+          },
+          {
+            "id": "2858779",
+            "title": "1d Homework Hours",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/597410"
+          },
+          {
+            "id": "2858778",
+            "title": "1d Homework Instructions",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/assignments/1306013"
+          },
+          {
+            "id": "2860492",
+            "title": "Lecture 1e - Reasoning",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/assignments/1305931"
+          },
+          {
+            "id": "2860491",
+            "title": "1e Lecture Attendance",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/597409"
+          },
+          {
+            "id": "2860490",
+            "title": "1e Interview Questions",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/597408"
+          },
+          {
+            "id": "2860489",
+            "title": "1e Homework Hours",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/597407"
+          },
+          {
+            "id": "2860488",
+            "title": "1e Homework Instructions",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/assignments/1306009"
+          },
+          {
+            "id": "2860487",
+            "title": "Lecture 1f - Discipleship and AI - Chatbots",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/assignments/1305930"
+          },
+          {
+            "id": "2860486",
+            "title": "1f Lecture Attendance",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/597406"
+          },
+          {
+            "id": "2860485",
+            "title": "1f Interview Questions",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/597405"
+          },
+          {
+            "id": "2860484",
+            "title": "1f Homework Hours",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/597404"
+          },
+          {
+            "id": "2860483",
+            "title": "1f Homework Instructions",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/assignments/1306005"
+          }
+        ]
+      },
+      {
+        "id": "376002",
+        "name": "Unit 2 - Agent Tools",
+        "items": [
+          {
+            "id": "2865576",
+            "title": "Lecture 2a - RAG",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/assignments/1305929"
+          },
+          {
+            "id": "2865575",
+            "title": "2a Lecture Attendance",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/597403"
+          },
+          {
+            "id": "2865574",
+            "title": "2a Interview Questions",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/597402"
+          },
+          {
+            "id": "2865573",
+            "title": "2a Homework Hours",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/597401"
+          },
+          {
+            "id": "2865572",
+            "title": "2a Homework Instructions",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/assignments/1306001"
+          },
+          {
+            "id": "2865571",
+            "title": "Lecture 2c - Ethics and Challenges of Content Representation",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/assignments/1305927"
+          },
+          {
+            "id": "2865570",
+            "title": "2c Lecture Attendance",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/597397"
+          },
+          {
+            "id": "2865569",
+            "title": "2c Interview Questions",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/597396"
+          },
+          {
+            "id": "2865568",
+            "title": "2c Homework Hours",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/597395"
+          },
+          {
+            "id": "2865567",
+            "title": "2c Homework Instructions",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/assignments/1305993"
+          },
+          {
+            "id": "2865566",
+            "title": "Lecture 2b - RAG solutions",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/assignments/1305928"
+          },
+          {
+            "id": "2865565",
+            "title": "2b Lecture Attendance",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/597400"
+          },
+          {
+            "id": "2865564",
+            "title": "2b Interview Questions",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/597399"
+          },
+          {
+            "id": "2865563",
+            "title": "2b Homework Hours",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/597398"
+          },
+          {
+            "id": "2865562",
+            "title": "2b Homework Instructions",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/assignments/1305997"
+          },
+          {
+            "id": "2865561",
+            "title": "Lecture 2d - Tool Calling",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/assignments/1305926"
+          },
+          {
+            "id": "2865560",
+            "title": "2d Lecture Attendance",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/597394"
+          },
+          {
+            "id": "2865559",
+            "title": "2d Interview Questions",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/597393"
+          },
+          {
+            "id": "2865558",
+            "title": "2d Homework Hours",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/597392"
+          },
+          {
+            "id": "2865557",
+            "title": "2d Homework Instructions",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/assignments/1305989"
+          },
+          {
+            "id": "2865556",
+            "title": "Lecture 2e - Tool calling - Real World Impact",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/assignments/1305925"
+          },
+          {
+            "id": "2865555",
+            "title": "2e Lecture Attendance",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/597391"
+          },
+          {
+            "id": "2865554",
+            "title": "2e Interview Questions",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/597390"
+          },
+          {
+            "id": "2865553",
+            "title": "2e Homework Hours",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/597389"
+          },
+          {
+            "id": "2865552",
+            "title": "2e Homework Instructions",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/assignments/1305985"
+          },
+          {
+            "id": "2865551",
+            "title": "Lecture 2f - MCP and Alternatives (Code-as-tool)",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/assignments/1305924"
+          },
+          {
+            "id": "2865550",
+            "title": "2f Lecture Attendance",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/597388"
+          },
+          {
+            "id": "2865549",
+            "title": "2f Interview Questions",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/597387"
+          },
+          {
+            "id": "2865548",
+            "title": "2f Homework Hours",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/597386"
+          },
+          {
+            "id": "2865547",
+            "title": "2f Homework Instructions",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/assignments/1305981"
+          },
+          {
+            "id": "2865546",
+            "title": "Lecture 2g - Ethics and Human-factors of Tool Calling",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/assignments/1305923"
+          },
+          {
+            "id": "2865545",
+            "title": "2g Lecture Attendance",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/597385"
+          },
+          {
+            "id": "2865544",
+            "title": "2g Interview Questions",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/597384"
+          },
+          {
+            "id": "2865543",
+            "title": "2g Homework Hours",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/quizzes/597383"
+          },
+          {
+            "id": "2865542",
+            "title": "2g Homework Instructions",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33181/assignments/1305977"
+          }
+        ]
+      }
+    ],
+    "pages": [
+      {
+        "id": "1510791",
+        "title": "Discord",
+        "url": "https://byu.instructure.com/courses/33181/pages/discord-2"
+      },
+      {
+        "id": "1510792",
+        "title": "Instructor and TA Information",
+        "url": "https://byu.instructure.com/courses/33181/pages/instructor-and-ta-information"
+      },
+      {
+        "id": "1514524",
+        "title": "Homework Report Guidance",
+        "url": "https://byu.instructure.com/courses/33181/pages/homework-report-guidance"
+      }
+    ]
+  },
+  {
+    "courseId": "33229",
+    "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+    "counts": {
+      "files": 0,
+      "modules": 16,
+      "pages": 0
+    },
+    "files": [],
+    "modules": [
+      {
+        "id": "363847",
+        "name": "Course Slides and Syllabus",
+        "items": [
+          {
+            "id": "2778821",
+            "title": "Slides",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/slides"
+          },
+          {
+            "id": "2778822",
+            "title": "current 225 syllabus.pdf",
+            "type": "File",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/files/12211389"
+          }
+        ]
+      },
+      {
+        "id": "363848",
+        "name": "Week 1: Jan. 7 - 10",
+        "items": [
+          {
+            "id": "2778823",
+            "title": "What to Do the First Week!",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/what-to-do-the-first-week"
+          },
+          {
+            "id": "2778824",
+            "title": "Class Prep 1: Vision for the Course",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/class-prep-1-vision-for-the-course"
+          },
+          {
+            "id": "2778825",
+            "title": "Day 1 Attendance ",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262245"
+          },
+          {
+            "id": "2778826",
+            "title": "A Heads Up",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/a-heads-up"
+          },
+          {
+            "id": "2778827",
+            "title": "Syllabus Quiz",
+            "type": "Quiz",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/quizzes/581708"
+          },
+          {
+            "id": "2778828",
+            "title": "Heads up about extra cost of submitting the draft late",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/heads-up-about-extra-cost-of-submitting-the-draft-late"
+          }
+        ]
+      },
+      {
+        "id": "363849",
+        "name": "Week 2: Jan. 11 - 17",
+        "items": [
+          {
+            "id": "2778829",
+            "title": "Class Prep 2: God's Perfect Love and Our Divine Potential",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/class-prep-2-gods-perfect-love-and-our-divine-potential"
+          },
+          {
+            "id": "2778830",
+            "title": "Preparation Accountability Quiz 2",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262299"
+          },
+          {
+            "id": "2778831",
+            "title": "Day 2 Attendance",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262255"
+          },
+          {
+            "id": "2778832",
+            "title": "Class Prep 3: The Central Role of Jesus Christ",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/class-prep-3-the-central-role-of-jesus-christ"
+          },
+          {
+            "id": "2778833",
+            "title": "Preparation Accountability Quiz 3",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262313"
+          },
+          {
+            "id": "2778834",
+            "title": "Day 3 Attendance ",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262267"
+          },
+          {
+            "id": "2778835",
+            "title": "Here's the Deal Draft 1",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262279"
+          },
+          {
+            "id": "2778836",
+            "title": "Instructions for Peer Review Assignment",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/instructions-for-peer-review-assignment"
+          },
+          {
+            "id": "2778837",
+            "title": "Peer Review Accountability Quiz 1",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262284"
+          },
+          {
+            "id": "2778838",
+            "title": "Week 2 Liken, Live, and Learn Discipleship Quiz",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262325"
+          }
+        ]
+      },
+      {
+        "id": "363850",
+        "name": "Week 3: Jan. 18 - 24",
+        "items": [
+          {
+            "id": "2837239",
+            "title": "No class",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/no-class"
+          },
+          {
+            "id": "2778839",
+            "title": "Class Prep 4: The First Vision, Part 1",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/class-prep-4-the-first-vision-part-1"
+          },
+          {
+            "id": "2778840",
+            "title": "Preparation Accountability Quiz 4",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262314"
+          },
+          {
+            "id": "2778841",
+            "title": "Day 4 Attendance",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262268"
+          },
+          {
+            "id": "2778845",
+            "title": "Here's the Deal #1",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262274"
+          },
+          {
+            "id": "2778846",
+            "title": "Week 3 Liken, Live, and Learn Discipleship Quiz ",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262326"
+          }
+        ]
+      },
+      {
+        "id": "363851",
+        "name": "Week 4: Jan. 25 - 31",
+        "items": [
+          {
+            "id": "2778842",
+            "title": "Class Prep 5: First Vision, Part 2",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/class-prep-5-first-vision-part-2"
+          },
+          {
+            "id": "2778843",
+            "title": "Preparation Accountability Quiz 5",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262315"
+          },
+          {
+            "id": "2778844",
+            "title": "Day 5 Attendance",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262269"
+          },
+          {
+            "id": "2778847",
+            "title": "Class Prep 6: The Apostasy",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/class-prep-6-the-apostasy"
+          },
+          {
+            "id": "2778848",
+            "title": "Preparation Accountability Quiz 6",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262316"
+          },
+          {
+            "id": "2778849",
+            "title": "Day 6 Attendance",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262270"
+          },
+          {
+            "id": "2778853",
+            "title": "Here's the Deal Draft 2 ",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262280"
+          },
+          {
+            "id": "2778854",
+            "title": "Instructions for Peer Review Assignment",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/instructions-for-peer-review-assignment"
+          },
+          {
+            "id": "2778855",
+            "title": "Peer Review Accountability Quiz 2",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262285"
+          },
+          {
+            "id": "2778856",
+            "title": "Week 4 Liken, Live, and Learn Discipleship Quiz ",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262327"
+          }
+        ]
+      },
+      {
+        "id": "363852",
+        "name": "Week 5: Feb. 1 - 7",
+        "items": [
+          {
+            "id": "2778850",
+            "title": "Class Prep 7: Priesthood Restored",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/class-prep-7-priesthood-restored"
+          },
+          {
+            "id": "2778851",
+            "title": "Preparation Accountability Quiz 7",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262317"
+          },
+          {
+            "id": "2778852",
+            "title": "Day 7 Attendance",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262271"
+          },
+          {
+            "id": "2778857",
+            "title": "Class Prep 8: Elijah and Uniting Families Eternally",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/class-prep-8-elijah-and-uniting-families-eternally"
+          },
+          {
+            "id": "2778858",
+            "title": "Preparation Accountability Quiz 8",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262318"
+          },
+          {
+            "id": "2778859",
+            "title": "Day 8 Attendance",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262272"
+          },
+          {
+            "id": "2778863",
+            "title": "Here's the Deal #2",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262275"
+          },
+          {
+            "id": "2778864",
+            "title": "Week 5 Liken, Live, and Learn Discipleship Quiz",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262328"
+          },
+          {
+            "id": "2778865",
+            "title": "Capstone Project Reminder",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/capstone-project-reminder"
+          }
+        ]
+      },
+      {
+        "id": "363853",
+        "name": "Week 6: Feb. 8 - 14",
+        "items": [
+          {
+            "id": "2778860",
+            "title": "Class Prep 9: Opposition, Apostasy, and Expulsion--Dark Days in Kirtland and Missouri",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/class-prep-9-opposition-apostasy-and-expulsion-dark-days-in-kirtland-and-missouri"
+          },
+          {
+            "id": "2778861",
+            "title": "Preparation Accountability Quiz 9",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262319"
+          },
+          {
+            "id": "2778862",
+            "title": "Day 9 Attendance",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262273"
+          },
+          {
+            "id": "2778866",
+            "title": "Class Prep 10: The Critical Role of the Book of Mormon in the Restoration",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/class-prep-10-the-critical-role-of-the-book-of-mormon-in-the-restoration"
+          },
+          {
+            "id": "2778867",
+            "title": "Preparation Accountability Quiz 10",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262289"
+          },
+          {
+            "id": "2778868",
+            "title": "Day 10 Attendance",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262246"
+          },
+          {
+            "id": "2778872",
+            "title": "Here's the Deal Draft 3",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262281"
+          },
+          {
+            "id": "2778873",
+            "title": "Instructions for Peer Review Assignment",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/instructions-for-peer-review-assignment"
+          },
+          {
+            "id": "2778874",
+            "title": "Peer Review Accountability Quiz 3",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262286"
+          },
+          {
+            "id": "2778875",
+            "title": "Week 6 Liken, Live, and Learn Discipleship Quiz",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262329"
+          }
+        ]
+      },
+      {
+        "id": "363854",
+        "name": "Week 7: Feb. 15 - 21",
+        "items": [
+          {
+            "id": "2778869",
+            "title": "Class Prep 11: The Doctrine of Christ",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/class-prep-11-the-doctrine-of-christ"
+          },
+          {
+            "id": "2778870",
+            "title": "Preparation Accountability Quiz 11",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262290"
+          },
+          {
+            "id": "2778871",
+            "title": "Day 11 Attendance",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262247"
+          },
+          {
+            "id": "2778876",
+            "title": "Class Prep 12: The Divine Plan",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/class-prep-12-the-divine-plan"
+          },
+          {
+            "id": "2778877",
+            "title": "Preparation Accountability Quiz 12",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262291"
+          },
+          {
+            "id": "2778878",
+            "title": "Day 12 Attendance",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262248"
+          },
+          {
+            "id": "2778882",
+            "title": "Here's the Deal #3",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262276"
+          },
+          {
+            "id": "2778883",
+            "title": "Week 7 Liken, Live, and Learn Discipleship Quiz ",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262330"
+          }
+        ]
+      },
+      {
+        "id": "363855",
+        "name": "Week 8: Feb. 22 - 28",
+        "items": [
+          {
+            "id": "2778879",
+            "title": "Class Prep 13: The Power to Translate Ancient Records--The Book of Abraham and the Joseph Smith Translation",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/class-prep-13-the-power-to-translate-ancient-records-the-book-of-abraham-and-the-joseph-smith-translation"
+          },
+          {
+            "id": "2778881",
+            "title": "Day 13 Attendance",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262249"
+          },
+          {
+            "id": "2778880",
+            "title": "Preparation Accountability Quiz 13",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262292"
+          },
+          {
+            "id": "2778884",
+            "title": "Class Prep 14: Church Restored",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/class-prep-14-church-restored"
+          },
+          {
+            "id": "2778885",
+            "title": "Preparation Accountability Quiz 14",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262293"
+          },
+          {
+            "id": "2778886",
+            "title": "Day 14 Attendance ",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262250"
+          },
+          {
+            "id": "2778890",
+            "title": "Here's the Deal Draft 4",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262282"
+          },
+          {
+            "id": "2778891",
+            "title": "Instructions for Peer Review Assignment",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/instructions-for-peer-review-assignment"
+          },
+          {
+            "id": "2778892",
+            "title": "Peer Review Accountability Quiz 4",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262287"
+          },
+          {
+            "id": "2778893",
+            "title": "Week 8 Liken, Live, and Learn Discipleship Quiz",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262331"
+          }
+        ]
+      },
+      {
+        "id": "363856",
+        "name": "Week 9: March 1 - 7",
+        "items": [
+          {
+            "id": "2778887",
+            "title": "Class Prep 15: The Doctrine and Covenants",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/class-prep-15-the-doctrine-and-covenants"
+          },
+          {
+            "id": "2778888",
+            "title": "Preparation Accountability Quiz 15",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262294"
+          },
+          {
+            "id": "2778889",
+            "title": "Day 15 Attendance  ",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262251"
+          },
+          {
+            "id": "2778894",
+            "title": "Class Prep 16: Educating Zion: The School of the Prophets and the Reason for BYU",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/class-prep-16-educating-zion-the-school-of-the-prophets-and-the-reason-for-byu"
+          },
+          {
+            "id": "2778895",
+            "title": "Preparation Accountability Quiz 16",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262295"
+          },
+          {
+            "id": "2778896",
+            "title": "Day 16 Attendance  ",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262252"
+          },
+          {
+            "id": "2778900",
+            "title": "Here's the Deal #4",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262277"
+          },
+          {
+            "id": "2778901",
+            "title": "Week 9 Liken, Live, and Learn Discipleship Quiz ",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262332"
+          },
+          {
+            "id": "2778912",
+            "title": "Serve for an hour instead of doing Here's the Deal 5",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/serve-for-an-hour-instead-of-doing-heres-the-deal-5"
+          }
+        ]
+      },
+      {
+        "id": "363857",
+        "name": "Week 10: March 8 - 14",
+        "items": [
+          {
+            "id": "2778897",
+            "title": "Class Prep 17: Following Prophets in Patience and Faith",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/class-prep-17-following-prophets-in-patience-and-faith"
+          },
+          {
+            "id": "2778898",
+            "title": "Preparation Accountability Quiz 17",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262296"
+          },
+          {
+            "id": "2778899",
+            "title": "Day 17 Attendance ",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262253"
+          },
+          {
+            "id": "2778902",
+            "title": "Class Prep 18: Gathering Israel--A Missionary Church",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/class-prep-18-gathering-israel-a-missionary-church"
+          },
+          {
+            "id": "2778903",
+            "title": "Preparation Accountability Quiz 18",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262297"
+          },
+          {
+            "id": "2778904",
+            "title": "Day  18 Attendance  ",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262244"
+          },
+          {
+            "id": "2778908",
+            "title": "Here's the Deal Draft 5",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262283"
+          },
+          {
+            "id": "2778909",
+            "title": "Instructions for Peer Review Assignment",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/instructions-for-peer-review-assignment"
+          },
+          {
+            "id": "2778910",
+            "title": "Peer Review Accountability Quiz 5",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262288"
+          },
+          {
+            "id": "2778911",
+            "title": "Week 10 Liken, Live, and Learn Discipleship Quiz",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262320"
+          }
+        ]
+      },
+      {
+        "id": "363858",
+        "name": "Week 11: March 15 - 21",
+        "items": [
+          {
+            "id": "2778905",
+            "title": "Class Prep 19: The Law of Consecration and Building Zion",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/class-prep-19-the-law-of-consecration-and-building-zion"
+          },
+          {
+            "id": "2778906",
+            "title": "Preparation Accountability Quiz 19",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262298"
+          },
+          {
+            "id": "2778907",
+            "title": "Day 19 Attendance  ",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262254"
+          },
+          {
+            "id": "2778914",
+            "title": "Class Prep 20: Bound to the Savior Through Ordinances and Covenants--Nauvoo",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/class-prep-20-bound-to-the-savior-through-ordinances-and-covenants-nauvoo"
+          },
+          {
+            "id": "2778915",
+            "title": "Preparation Accountability Quiz 20",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262300"
+          },
+          {
+            "id": "2778916",
+            "title": "Day 20 Attendance  ",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262256"
+          },
+          {
+            "id": "2778920",
+            "title": "Here's the Deal #5",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262278"
+          },
+          {
+            "id": "2778921",
+            "title": "Week 11 Liken, Live, and Learn Discipleship Quiz ",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262321"
+          }
+        ]
+      },
+      {
+        "id": "363859",
+        "name": "Week 12: March 22 - 28",
+        "items": [
+          {
+            "id": "2778917",
+            "title": "Class Prep 21: Joseph Smith in Life and Death",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/class-prep-21-joseph-smith-in-life-and-death"
+          },
+          {
+            "id": "2778918",
+            "title": "Preparation Accountability Quiz 21",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262301"
+          },
+          {
+            "id": "2778919",
+            "title": "Day 21 Attendance   ",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262257"
+          },
+          {
+            "id": "2778922",
+            "title": "Class Prep 22: Pioneers Throughout the World",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/class-prep-22-pioneers-throughout-the-world"
+          },
+          {
+            "id": "2778923",
+            "title": "Preparation Accountability Quiz 22",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262303"
+          },
+          {
+            "id": "2778924",
+            "title": "Day 22 Attendance  ",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262258"
+          },
+          {
+            "id": "2778928",
+            "title": "Week 12 Liken, Live, and Learn Discipleship Quiz  ",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262322"
+          }
+        ]
+      },
+      {
+        "id": "363860",
+        "name": "Week 13: March 29 - April 4",
+        "items": [
+          {
+            "id": "2778925",
+            "title": "Class Prep 23: Gaining a Personal Witness and Coping with Hard Sayings",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/class-prep-23-gaining-a-personal-witness-and-coping-with-hard-sayings"
+          },
+          {
+            "id": "2778926",
+            "title": "Preparation Accountability Quiz 23",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262304"
+          },
+          {
+            "id": "2778927",
+            "title": "Day 23 Attendance ",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262259"
+          },
+          {
+            "id": "2778929",
+            "title": "Class Prep 24: The Ongoing Restoration, Part 1 (Word of Wisdom, Name of the Church)",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/class-prep-24-the-ongoing-restoration-part-1-word-of-wisdom-name-of-the-church-2"
+          },
+          {
+            "id": "2778930",
+            "title": "Preparation Accountability Quiz 24",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262307"
+          },
+          {
+            "id": "2778931",
+            "title": "Day 24 Attendance ",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262260"
+          },
+          {
+            "id": "2778934",
+            "title": "Capstone Project Draft",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262242"
+          },
+          {
+            "id": "2778932",
+            "title": "Week 13 Liken, Live, and Learn Discipleship Quiz",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262323"
+          }
+        ]
+      },
+      {
+        "id": "363861",
+        "name": "Week 14: April 5 - 11",
+        "items": [
+          {
+            "id": "2778935",
+            "title": "Class Prep 25: The Ongoing Restoration, Part 2 (Relief Society, Race, Women, and the Priesthood) ",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/class-prep-25-the-ongoing-restoration-part-2-relief-society-race-women-and-the-priesthood"
+          },
+          {
+            "id": "2778936",
+            "title": "Preparation Accountability Quiz 25",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262308"
+          },
+          {
+            "id": "2778937",
+            "title": "Day 25 Attendance  ",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262261"
+          },
+          {
+            "id": "2778938",
+            "title": "Class Prep 26: The Ongoing Restoration, Part 3 (Plural Marriage)",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/class-prep-26-the-ongoing-restoration-part-3-plural-marriage-2"
+          },
+          {
+            "id": "2778939",
+            "title": "Preparation Accountability Quiz 26",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262309"
+          },
+          {
+            "id": "2778940",
+            "title": "Day 26 Attendance ",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262262"
+          },
+          {
+            "id": "2778941",
+            "title": "Capstone Project",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262241"
+          },
+          {
+            "id": "2778942",
+            "title": "Week 14 Liken, Live, and Learn Discipleship Quiz ",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262324"
+          }
+        ]
+      },
+      {
+        "id": "363862",
+        "name": "Week 15: April 12 - 18",
+        "items": [
+          {
+            "id": "2778943",
+            "title": "Class Prep 27: Preparing for the Second Coming",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/class-prep-27-preparing-for-the-second-coming"
+          },
+          {
+            "id": "2778944",
+            "title": "Preparation Accountability Quiz 27",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262311"
+          },
+          {
+            "id": "2778945",
+            "title": "Day 27 Attendance",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262264"
+          },
+          {
+            "id": "2778948",
+            "title": "Class Prep 28: Synthesis and Reflection",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/class-prep-28-synthesis-and-reflection"
+          },
+          {
+            "id": "2778949",
+            "title": "Preparation Accountability Quiz 28",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262312"
+          },
+          {
+            "id": "2778950",
+            "title": "Day 28 Attendance  ",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262266"
+          },
+          {
+            "id": "2778946",
+            "title": "Complete Student Evaluation",
+            "type": "Assignment",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/assignments/1262243"
+          },
+          {
+            "id": "2778947",
+            "title": "Review role plays",
+            "type": "Page",
+            "url": "https://byu.instructure.com/api/v1/courses/33229/pages/review-role-plays"
+          }
+        ]
+      }
+    ],
+    "pages": []
+  }
+]

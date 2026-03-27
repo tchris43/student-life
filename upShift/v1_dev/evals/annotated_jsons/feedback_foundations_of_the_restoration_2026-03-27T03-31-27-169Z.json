@@ -1,0 +1,59 @@
+{
+  "course": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+  "timestamp": "2026-03-27T03:29:45.864Z",
+  "evaluatedAt": "2026-03-27T03:31:27.169Z",
+  "results": [
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 21",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 21: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "feedback": {
+        "rating": "down",
+        "expectedHours": 1,
+        "note": "The real work is actually the 45 min reading associated with this"
+      }
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 22",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 22: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "feedback": {
+        "rating": "down",
+        "expectedHours": 1,
+        "note": "The real work is actually the 45 min reading associated with this"
+      }
+    },
+    {
+      "assignmentTitle": "Week 12 Liken, Live, and Learn Discipleship Quiz  ",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Week 12 Liken, Live, and Learn Discipleship Quiz: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "feedback": {
+        "rating": "down",
+        "expectedHours": 0.2,
+        "expectedSkipFromUI": true,
+        "note": "This won't take long. May just be admin task"
+      }
+    }
+  ]
+}

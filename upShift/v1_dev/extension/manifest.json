@@ -1,8 +1,8 @@
 {
     "manifest_version": 3,
-    "name": "UpShift (Test)",
-    "version": "1.0.1",
-    "description": "AI-powered weekly scheduler that helps you tackle your work week with intention.",
+    "name": "Momentum",
+    "version": "0.1.0",
+    "description": "AI-powered weekly planner for students. See your real workload at a glance and plan your week with confidence.",
     "permissions": [
         "storage",
         "activeTab",

@@ -1,0 +1,468 @@
+{
+  "course": "C S 291-001: Careers in CS",
+  "timestamp": "2026-03-27T03:28:22.760Z",
+  "rawAssignmentCount": 11,
+  "preprocessing": {
+    "archetype": "math/problem-sets",
+    "skippedCount": 0,
+    "sentToLLMCount": 11,
+    "seriesCount": 0,
+    "autoSkipped": [],
+    "toEstimate": [
+      {
+        "name": "Attendance Tracking",
+        "category": "Homework",
+        "points": 10
+      },
+      {
+        "name": "Career Fair",
+        "category": "Homework",
+        "points": 10
+      },
+      {
+        "name": "Computing Roles",
+        "category": "Homework",
+        "points": 10
+      },
+      {
+        "name": "Mentoring Connections",
+        "category": "Homework",
+        "points": 10
+      },
+      {
+        "name": "Mock Interview",
+        "category": "Homework",
+        "points": 10
+      },
+      {
+        "name": "Networking Advice",
+        "category": "Homework",
+        "points": 10
+      },
+      {
+        "name": "Networking Kickoff",
+        "category": "Homework",
+        "points": 10
+      },
+      {
+        "name": "Personal Project",
+        "category": "Homework",
+        "points": 10
+      },
+      {
+        "name": "Personal website",
+        "category": "Homework",
+        "points": 10
+      },
+      {
+        "name": "Reading Essay",
+        "category": "Homework",
+        "points": 10
+      },
+      {
+        "name": "Resume Practice",
+        "category": "Homework",
+        "points": 10
+      }
+    ],
+    "seriesGroups": []
+  },
+  "prompt": "You are an expert at estimating student workload for university courses.\n\nYour goal is to look at the following batch of 11 assignments for the course \"C S 291-001: Careers in CS\" and, using the syllabus as context, determine the ACTUAL WORK required in order to help the students understand how much work they will need to put in and when.\n\nNOTE: Administrative items (attendance, time logging, lecture placeholders) have already been filtered out. Every assignment below requires real student work.\n\nOUTPUT SCHEMA:\nReturn a JSON array of exactly 11 objects matching this schema:\n{\n  \"assignmentTitle\": \"exact assignment name\",\n  \"realWork\": \"brief description of the actual deliverables\",\n  \"estimatedHours\": 3.0,\n  \"type\": \"completion | study | admin\",\n  \"timeBlocks\": [{ \"title\": \"Assignment 1: Build the app\", \"hours\": 1.5 }],\n  \"skipFromUI\": false\n}\n\nType definitions:\n  - \"completion\": Student must produce and submit a deliverable (code, essay, project, homework).\n  - \"study\": Preparation with no graded deliverable (exam review, practice quiz, reading).\n  - \"admin\": Course logistics (setup, surveys, enrollment tasks).\n\nESTIMATION METHOD (for each assignment, follow these steps in order):\nStep 1 — Identify deliverables: What concrete things must the student produce or submit?\nStep 2a — Check for syllabus-stated hours FIRST. If the syllabus explicitly states how long a category of work should take (e.g., \"3 hours per homework\", \"expect 2 hours of reading per week\"), use that number as the estimate. Do not override it with the anchors below.\nStep 2b — Otherwise, estimate using these anchors for a prepared student — not the fastest possible, not the struggling case:\n  - Micro task (reading check, weekly quiz, simple survey): 0-0.5h. If under 30 minutes, set 'skipFromUI' to true. DO NOT set to true if it's a high-stakes quiz.\n  - Quick task (short writing, simple homework): 0.5-1.5h\n  - Medium task (essay draft, moderate problem set, weekly reading block): 1.5-3h\n  - Large task (research paper, major exam study, large project): 3-5h+ (For exams, cap at 4-5 hours total. For large projects, cap at 10 hours unless the syllabus explicitly requires more.)\n  - Retakeable quizzes: If a quiz is retakeable/unlimited attempts AND its content overlaps with an exam, treat it as \"study\" type (0.5-1h). These function as self-assessment tools, not just a checkbox.\nStep 3 — Sum = estimatedHours (round to nearest 0.5)\nStep 4 — Create timeBlocks: Split the work into logical 1-3 hour chunks.\n  Each block title MUST include the assignment name or identifier (e.g., \"Assignment 1: Draft Section 1\").\n  If the syllabus specifies a fixed duration for this type of work, use that exact duration as a SINGLE block (do not split it).\n  IMPORTANT: The sum of all timeBlock hours MUST equal estimatedHours exactly.\n\nSYLLABUS CONTEXT (course structure, grading, assignment descriptions):\nCS 291 Careers in Computer Science\nThis course is designed to help you begin preparing for a career in computer science. Speakers will give you advice on resumes, applications, networking, and interviews for internships and full-time jobs. You will have opportunities to practice in each of these areas with other students and with mentors. \n\nInstructors\nDuane Dougal\n\nLearning Outcomes\nThe learning outcomes for this course are:\n\nCareer Exploration: Students will understand the different career options for Computer Science graduates.\n\nCareer Preparation: Students will take meaningful steps to improve their career preparation, following best practices given in the course.\nWorkplace Preparation: Students will understand duties, skills, and roles in the workplace.\n\nThis course is required for all CS majors except for those enrolled in the Machine Learning emphasis.\n\nSee here for the full syllabus.\n\nASSIGNMENTS TO ESTIMATE:\n\n--- ASSIGNMENT 1: Attendance Tracking ---\nDescription:\nFill this out by the end of the term to indicate which days you attended\n\n\n--- ASSIGNMENT 2: Career Fair ---\nDescription:\nThe purpose of this assignment is to practice doing research on companies.\n\nGo to the BYU Career Services page and find the Upcoming Fairs and Events list. Look up which companies will be at the next career or job fair:\n\nSTEM Career Fair\nUniversity Career Fair\nSummer Job Fair\n\nDo research on the companies you are interested in. Identify what their goals are, what products they currently have, what their values are, and what roles they have available, if any.\nVisit those companies at the fair to discuss the types of roles CS students can fill and how you can prepare for a role there.\n\nTurn In: A one-page report on your what you learned at the career/job fair.\n\nIf you can't attend the career/job fair: Write your report about the companies you researched, why you may (or may not) be interested in working for them, and how their values and goals match (or don't match) yours.\n\n\n--- ASSIGNMENT 3: Computing Roles ---\nDescription:\nThe purpose of this assignment is learn about different roles that are available in computing.\n\nLocate and watch several videos of people in different roles, talking about their jobs in computing. Hint: search YouTube for \"role of a software developer\" or \"technical project manager role\".\nSearch job and company websites and find roles interesting to you. Identify how many jobs in that role are available.\nShare videos and roles with your group.\n\nTurn In: A paragraph explaining what you learned from this exercise.\n\n\n--- ASSIGNMENT 4: Mentoring Connections ---\nDescription:\nThe purpose of this assignment is to help you establish a mentoring relationship. Be sure to start early! It may take some time to identify a good match.\n\nUse LinkedIn to identify potential mentors. You may also look at BYU Connect.\nSend a direct message to check if they are available to provide mentoring. Be clear about what you are looking for.\nIdentify one mentor who is willing to have an informational interview with you.\nSchedule and conduct the informational interview. \nDiscuss the outcomes of the interview with your networking group.\n\nTurn In:\n\nA paragraph describing who your mentor is.\nA paragraph describing what you learned from the informational interview.\nA paragraph explaining what you learned from your group members and their interviews.\n\n\n--- ASSIGNMENT 5: Mock Interview ---\nDescription:\nThe purpose of this assignment is to help you practice a mock interview. Be sure to start early! It may take some time to get this set up.\n\nHave your mentor conduct a mock interview with you.\nIf you have trouble scheduling with a mentor, arrange a time for someone in your cohort to do a mock interview that you can watch.\nDiscuss your experiences with your group.\n\nTurn In:\n\nA paragraph describing who was interviewed, who conducted the interview, and what the interview included.\nA paragraph describing what you learned from the experience.\nA paragraph describing what you learned from your group members and their interviews.\n\n\n--- ASSIGNMENT 6: Networking Advice ---\nDescription:\nThe purpose of this assignment is to receive some advice on how to become better at networking. \n\nMessage your mentor to ask for advice on how to network effectively. Be sure to ask about both in college and while holding a full-time job. Networking will continue to be helpful to identify new opportunties throughout your career. Ask your mentor to share a story about when networking has helped them.\nShare lessons learned with your group\n\nTurn In:\n\nA paragraph explaining what you learned from your experiences.\nA paragraph explaining what you learned from your group's experiences.\n\n\n--- ASSIGNMENT 7: Networking Kickoff ---\nDescription:\nThe purpose of this assignment is to begin developing networking skills, which are crucial for all stages of your career. You will be participating regularly in a networking group throughout this class.\n\nForm a group of 5 to 6 students from this class (we will do this in class).\nMeet as a group for lunch.\nCreate an account on LinkedIn if you don't have one.\nAdd each other on LinkedIn.\nCreate a group chat so you can communicate throughout the semester.\n\nTurn In: A list of your group members (full names), including you, with links to LinkedIn profiles.\n\n\n--- ASSIGNMENT 8: Personal Project ---\nDescription:\nThe purpose of this assignment is to help you develop a plan for a personal project.\n\nDevelop a plan for a personal project. This can be solo but ideally would be with a small team of 2-3 students. It should be something you are passionate about and are excited to build.\nDocument your plan by writing a report that includes:\n\nVision. What do you want to build? Why? Who will use it? What need does it fill?\nInitial Requirements. Create a bulleted list of features your project will support.\nArchitecture. Explain the major pieces of the project. For example, is it a mobile app? Will it need a back end server? A database?\nTeam. Who is your team? What are their current skills?\n\nTurn In:\n\nYour design document.\n\nAdvice: Before you implement your design, you should plan to regularly incorporate feedback from potential users of your project, a process known as human-centered design. You may consider taking CS 256 to learn more about this.\n\n\n--- ASSIGNMENT 9: Personal website ---\nDescription:\nThe purpose of this assignment is to help you develop a personal website that you can share with employers.\n\nDevelop a personal website, preferably hosted on GitHub pages. See below for details and options.\nAdd some details about projects you have worked on, ideally with links to git repos.\nGet feedback from your group to improve it.\n\nInstructions\n\nOne of the easiest ways to create a personal website is to use GitHub Pages. If you follow this quickstart, you will have a simple one-page site that reads from a markdown file in README.md.\n\nGitHub Pages is integrated with Jekyll, a static site generator. The link above has additional instructions on how to continue if you prefer to use Jekyll.\n\nIf you prefer to use just HTML and CSS for a simple site, find a template and customize it. I used this one, then customized the CSS and content to produce this demo site. If you want to see the source for this, visit the repo. If you remove the README.md you created following the quickstart above, and instead use index.html, you'll get a single page site.\nThere are a lot of other static site generators you can try out. These include Hugo, Gatsby, Next, Eleventy, Astro, and many others. Some of these are based on JavaScript, so if you've taken CS 260, and want to provide your own customizations, these provide a great path.\nYou can also host static sites using Netlify, which supports a wide variety of frameworks.\n\nTurn In:\n\n2 or 3 screenshots of your website (whatever it takes to show what you have)\n\n\n--- ASSIGNMENT 10: Reading Essay ---\nDescription:\nThe purpose of this assignment is gain advice about careers in computing from a book on the topic.\n\nPurchase, rent, or borrow a book that gives advice on careers in computing. Use a book from the list below. If you would like to add a book to this list, contact Dr. Zappala with your suggestion.\nRead at least 3 chapters of the book. Skim any parts of it that you don't read, so you can get the main lessons. Usually the introduction will have a good summary of the main points.\nDiscuss what you have learned with your cohort for this class. \nWrite a 1 page summary of what you learned from the book and how you plan to implement this advice. You may incorporate lessons learned from books your cohort read as well.\n\nTurn In: A 1 page paper, single space, 1 inch margins, PDF format.\n\nApproved Books\n\nmore may be added by request, contact Dr. Zappala if you have a suggestion.\n\nGood Work: How to Build a Career that Makes a Difference in the World\nNever Search Alone: The Job Seeker’s Playbook\nWhat Color Is Your Parachute?: Your Guide to a Lifetime of Meaningful Work and Career Success\nReverse the Search: How to Turn Job Seeking into Job Shopping\nThe AI-Savvy Job Seeker: Transform Your LinkedIn Profile and Outshine the Competition\nTaking the Work Out of Networking: Your Guide to Making and Keeping Great Connections\nEthics 101: What Every Leader Needs To Know\n\nBooks for Juniors or Seniors Only \n\nThese have more advanced technical content and you should only choose these if (1) you are certain you have mastered concepts from the above books, which will matter more in term and (2) you feel like your technical skills are the primary thing you need to work on.\n\nCracking the Coding Interview: 189 Programming Questions and Solutions\nSystem Design Interview – An insider's guide\n\n\n--- ASSIGNMENT 11: Resume Practice ---\nDescription:\nThe purpose of this assignment is to begin developing a strong resume, regardless of your current experience.\n\nWrite a resume following best practices we discussed in class.\nUse a chatbot to get targeted feedback on your resume. See this article for potential prompts.\nIf you are Junior or Senior, email Wagner, our career advisor, (1) your resume in PDF or Word format, and (2) one or two job postings you are interested in (this will be used to assess tailoring). He will get you some automated feedback.\nShare your resume with your networking group.\nMeet as a group and share feedback on resumes.\n\nTurn in:\n\nSeveral sentences describing how the chatbot helped you improve your resume\nSeveral sentences describing how your group members helped you improve your resume\n\nResources:\n\nDeveloping a Strong Resume.pptx\n\n\nTASK:\nEvaluate each assignment above using the estimation method and return the JSON array described in the output schema.\n",
+  "llmResponse": [
+    {
+      "assignmentTitle": "Attendance Tracking",
+      "realWork": "Fill out a form to indicate attended days.",
+      "estimatedHours": 0.1,
+      "type": "admin",
+      "timeBlocks": [
+        {
+          "title": "Attendance Tracking: Mark attendance",
+          "hours": 0.1
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Career Fair",
+      "realWork": "Research companies, attend a career fair (or simulate research), and write a one-page report on findings.",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Career Fair: Research companies",
+          "hours": 1
+        },
+        {
+          "title": "Career Fair: Attend fair / Deep research",
+          "hours": 1
+        },
+        {
+          "title": "Career Fair: Write report",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Computing Roles",
+      "realWork": "Watch videos about computing roles, search job sites, identify interesting roles, share with a group, and write a paragraph summarizing what was learned.",
+      "estimatedHours": 1.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Computing Roles: Research and identify roles",
+          "hours": 1
+        },
+        {
+          "title": "Computing Roles: Group discussion and summary",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Mentoring Connections",
+      "realWork": "Identify potential mentors, send messages, schedule and conduct an informational interview, discuss outcomes with a group, and write three paragraphs reflecting on the experience.",
+      "estimatedHours": 3,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Mentoring Connections: Identify and outreach",
+          "hours": 1
+        },
+        {
+          "title": "Mentoring Connections: Conduct informational interview",
+          "hours": 1
+        },
+        {
+          "title": "Mentoring Connections: Group discussion and reflection",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Mock Interview",
+      "realWork": "Arrange and conduct (or watch) a mock interview, discuss experiences with a group, and write three paragraphs reflecting on the experience.",
+      "estimatedHours": 2,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Mock Interview: Arrange and conduct/watch",
+          "hours": 1
+        },
+        {
+          "title": "Mock Interview: Group discussion and reflection",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Networking Advice",
+      "realWork": "Message a mentor for networking advice, share lessons learned with a group, and write two paragraphs summarizing the experiences.",
+      "estimatedHours": 1,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Networking Advice: Mentor interaction and group share",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Networking Kickoff",
+      "realWork": "Form a networking group, meet for lunch, create/update LinkedIn profiles, add group members, create a group chat, and submit a list of group members with LinkedIn links.",
+      "estimatedHours": 1,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Networking Kickoff: Group setup and LinkedIn connections",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Personal Project",
+      "realWork": "Develop a plan for a personal project (vision, requirements, architecture, team) and document it in a design document.",
+      "estimatedHours": 4,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Personal Project: Brainstorm and vision",
+          "hours": 1
+        },
+        {
+          "title": "Personal Project: Requirements and architecture design",
+          "hours": 2
+        },
+        {
+          "title": "Personal Project: Document writing",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Personal website",
+      "realWork": "Develop a personal website, add project details, get feedback from a group, and submit screenshots.",
+      "estimatedHours": 3.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Personal website: Setup and initial customization",
+          "hours": 1.5
+        },
+        {
+          "title": "Personal website: Add content and links",
+          "hours": 1
+        },
+        {
+          "title": "Personal website: Feedback and refinement",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Reading Essay",
+      "realWork": "Read at least 3 chapters of an approved career book, skim other parts, discuss with a cohort, and write a one-page summary paper.",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Reading Essay: Read and skim book",
+          "hours": 1.5
+        },
+        {
+          "title": "Reading Essay: Cohort discussion and essay writing",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Resume Practice",
+      "realWork": "Write a resume, use a chatbot for feedback, potentially email a career advisor, share with a networking group for feedback, and submit sentences describing improvements from chatbot and group feedback.",
+      "estimatedHours": 2,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Resume Practice: Draft/update resume and chatbot feedback",
+          "hours": 1.5
+        },
+        {
+          "title": "Resume Practice: Group feedback and reflection",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    }
+  ],
+  "expandedResults": [
+    {
+      "title": "Attendance Tracking",
+      "estimatedHours": 0.1,
+      "type": "admin",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Attendance Tracking: Mark attendance",
+          "hours": 0.1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-11T05:59:59Z"
+    },
+    {
+      "title": "Career Fair",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Career Fair: Research companies",
+          "hours": 1
+        },
+        {
+          "title": "Career Fair: Attend fair / Deep research",
+          "hours": 1
+        },
+        {
+          "title": "Career Fair: Write report",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-21T05:59:59Z"
+    },
+    {
+      "title": "Computing Roles",
+      "estimatedHours": 1.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Computing Roles: Research and identify roles",
+          "hours": 1
+        },
+        {
+          "title": "Computing Roles: Group discussion and summary",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-28T05:59:59Z"
+    },
+    {
+      "title": "Mentoring Connections",
+      "estimatedHours": 3,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Mentoring Connections: Identify and outreach",
+          "hours": 1
+        },
+        {
+          "title": "Mentoring Connections: Conduct informational interview",
+          "hours": 1
+        },
+        {
+          "title": "Mentoring Connections: Group discussion and reflection",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-14T05:59:59Z"
+    },
+    {
+      "title": "Mock Interview",
+      "estimatedHours": 2,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Mock Interview: Arrange and conduct/watch",
+          "hours": 1
+        },
+        {
+          "title": "Mock Interview: Group discussion and reflection",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-11T05:59:59Z"
+    },
+    {
+      "title": "Networking Advice",
+      "estimatedHours": 1,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Networking Advice: Mentor interaction and group share",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-11T05:59:59Z"
+    },
+    {
+      "title": "Networking Kickoff",
+      "estimatedHours": 1,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Networking Kickoff: Group setup and LinkedIn connections",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-14T05:59:59Z"
+    },
+    {
+      "title": "Personal Project",
+      "estimatedHours": 4,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Personal Project: Brainstorm and vision",
+          "hours": 1
+        },
+        {
+          "title": "Personal Project: Requirements and architecture design",
+          "hours": 2
+        },
+        {
+          "title": "Personal Project: Document writing",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-11T05:59:59Z"
+    },
+    {
+      "title": "Personal website",
+      "estimatedHours": 3.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Personal website: Setup and initial customization",
+          "hours": 1.5
+        },
+        {
+          "title": "Personal website: Add content and links",
+          "hours": 1
+        },
+        {
+          "title": "Personal website: Feedback and refinement",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-11T05:59:59Z"
+    },
+    {
+      "title": "Reading Essay",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Reading Essay: Read and skim book",
+          "hours": 1.5
+        },
+        {
+          "title": "Reading Essay: Cohort discussion and essay writing",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-11T05:59:59Z"
+    },
+    {
+      "title": "Resume Practice",
+      "estimatedHours": 2,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Resume Practice: Draft/update resume and chatbot feedback",
+          "hours": 1.5
+        },
+        {
+          "title": "Resume Practice: Group feedback and reflection",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-14T05:59:59Z"
+    }
+  ]
+}

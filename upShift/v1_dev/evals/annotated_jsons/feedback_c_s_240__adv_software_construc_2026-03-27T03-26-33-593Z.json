@@ -1,0 +1,28 @@
+{
+  "course": "C S 240: Adv Software Construction",
+  "timestamp": "2026-03-27T03:25:38.683Z",
+  "evaluatedAt": "2026-03-27T03:26:33.593Z",
+  "results": [
+    {
+      "assignmentTitle": "♕ Phase 5: Chess Pregame",
+      "estimatedHours": 5.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Chess Pregame: Implement Pregame Functionality",
+          "hours": 3
+        },
+        {
+          "title": "Chess Pregame: Test and Refine",
+          "hours": 2.5
+        }
+      ],
+      "feedback": {
+        "rating": "down",
+        "expectedHours": 5.5,
+        "note": "Good estimate, but should be broken into 2 or 3 time blocks accross multiple days"
+      }
+    }
+  ]
+}

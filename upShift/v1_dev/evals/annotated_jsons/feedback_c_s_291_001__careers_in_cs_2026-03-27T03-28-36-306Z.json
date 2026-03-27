@@ -1,0 +1,28 @@
+{
+  "course": "C S 291-001: Careers in CS",
+  "timestamp": "2026-03-27T03:28:22.760Z",
+  "evaluatedAt": "2026-03-27T03:28:36.305Z",
+  "results": [
+    {
+      "assignmentTitle": "Computing Roles",
+      "estimatedHours": 1.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Computing Roles: Research and identify roles",
+          "hours": 1
+        },
+        {
+          "title": "Computing Roles: Group discussion and summary",
+          "hours": 0.5
+        }
+      ],
+      "feedback": {
+        "rating": "up",
+        "expectedHours": 2,
+        "note": "LLM varies 1.5-2.5h — 2h is a reasonable midpoint"
+      }
+    }
+  ]
+}

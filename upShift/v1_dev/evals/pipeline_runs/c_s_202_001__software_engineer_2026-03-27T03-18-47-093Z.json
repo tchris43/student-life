@@ -1,0 +1,1253 @@
+{
+  "course": "C S 202-001: Software Engineering Lab 1",
+  "timestamp": "2026-03-27T03:18:47.100Z",
+  "rawAssignmentCount": 44,
+  "preprocessing": {
+    "archetype": "exam-centric",
+    "skippedCount": 1,
+    "sentToLLMCount": 30,
+    "seriesCount": 1,
+    "autoSkipped": [
+      {
+        "title": "Course Evaluation",
+        "reason": "No submission type, 0 points (admin placeholder)"
+      }
+    ],
+    "toEstimate": [
+      {
+        "name": "Module 10 Quiz: Git Collaboration Features",
+        "category": "Quizzes",
+        "points": 5
+      },
+      {
+        "name": "Module 11 Quiz: Coding Style ",
+        "category": "Quizzes",
+        "points": 5
+      },
+      {
+        "name": "Module 12 Quiz: Checkstyle Quiz ",
+        "category": "Quizzes",
+        "points": 5
+      },
+      {
+        "name": "Module 13 Quiz: Command Line Debugging",
+        "category": "Quizzes",
+        "points": 5
+      },
+      {
+        "name": "Module 14 Quiz: IDE Debugging ",
+        "category": "Quizzes",
+        "points": 5
+      },
+      {
+        "name": "Module 15: AI Tools Quiz",
+        "category": "Quizzes",
+        "points": 5
+      },
+      {
+        "name": "Module 2 Quiz: Wireframe and User Flow with Figma",
+        "category": "Quizzes",
+        "points": 5
+      },
+      {
+        "name": "Module 3 Quiz: UI Design Basics with Figma",
+        "category": "Quizzes",
+        "points": 5
+      },
+      {
+        "name": "Module 4 Quiz: UML Overview and Class Diagrams ",
+        "category": "Quizzes",
+        "points": 5
+      },
+      {
+        "name": "Module 5 Quiz: UML Sequence Diagrams",
+        "category": "Quizzes",
+        "points": 5
+      },
+      {
+        "name": "Module 6 Quiz: UML Activity Diagrams",
+        "category": "Quizzes",
+        "points": 5
+      },
+      {
+        "name": "Module 8 Quiz: Code Documentation",
+        "category": "Quizzes",
+        "points": 5
+      },
+      {
+        "name": "Module 9 Quiz: Source Control with Git",
+        "category": "Quizzes",
+        "points": 5
+      },
+      {
+        "name": "Topic Preparation: Java Overview - (Assignment Instead of Quiz)",
+        "category": "Quizzes",
+        "points": 5
+      },
+      {
+        "name": "Class Discord Setup",
+        "category": "Assignments",
+        "points": 1
+      },
+      {
+        "name": "Lab: UML Activity Diagrams",
+        "category": "Assignments",
+        "points": 10
+      },
+      {
+        "name": "Lab: UML Overview and Class Diagrams",
+        "category": "Assignments",
+        "points": 10
+      },
+      {
+        "name": "Lab: UML Sequence Diagram",
+        "category": "Assignments",
+        "points": 10
+      },
+      {
+        "name": "Tutorial & Mini lab: Checkstyle with Sunchecks",
+        "category": "Assignments",
+        "points": 10
+      },
+      {
+        "name": "Tutorial: Code Documentation / Javadoc",
+        "category": "Assignments",
+        "points": 10
+      },
+      {
+        "name": "Tutorial: Coding Style",
+        "category": "Assignments",
+        "points": 10
+      },
+      {
+        "name": "Tutorial: Command Line Debugging",
+        "category": "Assignments",
+        "points": 10
+      },
+      {
+        "name": "Tutorial: Github and Collaboration",
+        "category": "Assignments",
+        "points": 10
+      },
+      {
+        "name": "Tutorial: IDE Debugging",
+        "category": "Assignments",
+        "points": 10
+      },
+      {
+        "name": "Tutorial: Java Overview",
+        "category": "Assignments",
+        "points": 10
+      },
+      {
+        "name": "Tutorial: Source Control with Git",
+        "category": "Assignments",
+        "points": 10
+      },
+      {
+        "name": "Tutorial: Using AI Tools",
+        "category": "Assignments",
+        "points": 10
+      },
+      {
+        "name": "UI Design Basics Lab: Mr. Music Shop (Part 2)",
+        "category": "Assignments",
+        "points": 10
+      },
+      {
+        "name": "Wireframe and User Flow with Figma Lab: Mr. Music Shop (Part 1)",
+        "category": "Assignments",
+        "points": 10
+      },
+      {
+        "name": "Module 10: Engagement Report",
+        "category": "Engagement Reports",
+        "points": 2
+      }
+    ],
+    "seriesGroups": [
+      {
+        "key": "series:engagement reports",
+        "count": 14,
+        "representative": "Module 10: Engagement Report"
+      }
+    ]
+  },
+  "prompt": "You are an expert at estimating student workload for university courses.\n\nYour goal is to look at the following batch of 30 assignments for the course \"C S 202-001: Software Engineering Lab 1\" and, using the syllabus as context, determine the ACTUAL WORK required in order to help the students understand how much work they will need to put in and when.\n\nNOTE: Administrative items (attendance, time logging, lecture placeholders) have already been filtered out. Every assignment below requires real student work.\n\nOUTPUT SCHEMA:\nReturn a JSON array of exactly 30 objects matching this schema:\n{\n  \"assignmentTitle\": \"exact assignment name\",\n  \"realWork\": \"brief description of the actual deliverables\",\n  \"estimatedHours\": 3.0,\n  \"type\": \"completion | study | admin\",\n  \"timeBlocks\": [{ \"title\": \"Assignment 1: Build the app\", \"hours\": 1.5 }],\n  \"skipFromUI\": false\n}\n\nType definitions:\n  - \"completion\": Student must produce and submit a deliverable (code, essay, project, homework).\n  - \"study\": Preparation with no graded deliverable (exam review, practice quiz, reading).\n  - \"admin\": Course logistics (setup, surveys, enrollment tasks).\n\nESTIMATION METHOD (for each assignment, follow these steps in order):\nStep 1 — Identify deliverables: What concrete things must the student produce or submit?\nStep 2a — Check for syllabus-stated hours FIRST. If the syllabus explicitly states how long a category of work should take (e.g., \"3 hours per homework\", \"expect 2 hours of reading per week\"), use that number as the estimate. Do not override it with the anchors below.\nStep 2b — Otherwise, estimate using these anchors for a prepared student — not the fastest possible, not the struggling case:\n  - Micro task (reading check, weekly quiz, simple survey): 0-0.5h. If under 30 minutes, set 'skipFromUI' to true. DO NOT set to true if it's a high-stakes quiz.\n  - Quick task (short writing, simple homework): 0.5-1.5h\n  - Medium task (essay draft, moderate problem set, weekly reading block): 1.5-3h\n  - Large task (research paper, major exam study, large project): 3-5h+ (For exams, cap at 4-5 hours total. For large projects, cap at 10 hours unless the syllabus explicitly requires more.)\n  - Retakeable quizzes: If a quiz is retakeable/unlimited attempts AND its content overlaps with an exam, treat it as \"study\" type (0.5-1h). These function as self-assessment tools, not just a checkbox.\nStep 3 — Sum = estimatedHours (round to nearest 0.5)\nStep 4 — Create timeBlocks: Split the work into logical 1-3 hour chunks.\n  Each block title MUST include the assignment name or identifier (e.g., \"Assignment 1: Draft Section 1\").\n  If the syllabus specifies a fixed duration for this type of work, use that exact duration as a SINGLE block (do not split it).\n  IMPORTANT: The sum of all timeBlock hours MUST equal estimatedHours exactly.\n\nSYLLABUS CONTEXT (course structure, grading, assignment descriptions):\nC S 202 Syllabus\n\nSoftware Engineering Lab 1\n\nCourse Description | Prerequisites | Course Learning Outcomes | Materials | Technology Needs | Assignments | Grading Policies | Grade Scheme | BYU Online Policies\n\n Course Description\nCS 202 is the first of three one-credit lab courses designed to give students knowledge of and hands-on experience with several tools, technologies, and techniques used by software engineers. This knowledge will benefit students pursuing a career as a software engineer and will also benefit students in later CS courses.\n\nBack to Top\n\n Prerequisites\nCS 142\n\nBack to Top\n\n Course Learning Outcomes\n\nKnow what software engineering is.\nKnow the different roles within a software engineering career.\nUse a modeling tool to create wireframe and screenflow diagrams to represent a UI design.\nUnderstand what code reviews are and why they are useful.\nUse a bug management system to track software bugs.\nUnderstand the importance of software documentation and use a tool to generate code level documentation.\nKnow the principles of effective teamwork.\nUnderstand why source control is needed and gain experience using a source control tool.\nKnow how to use tools to enforce coding style decisions.\nBe able to debug software programs, both from the command line and from an IDE using a debugger.\n\nBack to Top\n\n Course Materials\n\n Text - Accessible through the library\n\nTextbook Information\n\nTitle:\nUML Distilled: A Brief Guide to the Standard Object Modeling Language\n\nAuthor(s):\nMartin Fowler\n\nPublisher:\nAddison-Wesley Professional\n\nApproved Editions:\n3rd Edition\n\nPrint ISBN:\n9780321193681\n\nAccess Options:\n\nGo to https://www.oreilly.com/library-access/\n\nOn the O'Reilly site - Select Your Institution, select \"Not listed? Click Here.\"\nEnter your BYU email address.\nFollow this link: Textbook\n\nAccess through the BYU Library: \n\nCopy and paste the exact book title into the search bar: UML Distilled: A Brief Guide to the Standard Object Modeling Language, Third Edition.\nIt should be the first option in the search results. Be sure it's the 3rd edition.\nClick \"oreilly.com, Safari Books Online\" under the title of the book.\nOn the O'Reilly site - Select Your Institution, select \"Not listed? Click Here.\"\nEnter your BYU email address.\n\nBack to Top\n\n Technology Needs\nThis class is based heavily on computer-based labs and tutorials. As a result, you must have unrestricted access to a laptop or desktop computer. Some labs will use tools installed in previous labs, so you must be able to use the same computer throughout the course. You may use a Mac, Linux, or Windows computer. If you do not own a laptop, you can access information about student rentals from BYU's Office of Information Technology - Rentals page.\n\nBack to Top\n\n Assignments\nCS 202 is a fully online course. Most topics consist of pre-class readings and/or assignments, an open-book quiz on the reading, a discussion on the topic, a lab or tutorial, and an engagement report. All quizzes and assignments are available now, so you can work ahead. Quizzes may not be taken late, but the lowest quiz score will be dropped. Labs and tutorials may be submitted late for reduced credit (see the late submission policy below).\n\nThe Git Collaboration Features tutorial (to be completed near the end of the course) will be completed in groups of 2 - 3 students. You may identify your own group when you are ready to work on this tutorial. We have created a thread in the Discord server to help you find a partner for this tutorial when you are ready to work on it. If you cannot find a partner, reach out to a TA for help.\n\nBack to Top\n\n Grading Policies\n Late Policy\nQuizzes and engagement reports may not be submitted late (see Exam and Quizzes below).\n\nOther work may be submitted late for reduced credit. The penalty for late work is 10% off per school day (school day = Monday through Friday except for holidays).\n\nThe maximum late penalty is 50% (i.e., you will never lose more than 50% for being late on an assignment).\n\nNote: No assignment may be submitted after the last day of class. For example, an assignment that is due on the last day of class may not be submitted late for reduced credit.\n\nExams and Quizzes\nThere are quizzes for most topics but there are no mid-term or final exams. Quizzes are open-book. Missed quizzes may not be made up, however, we will drop your lowest quiz score.\n\nGrade Breakdown\n\nGrading Breakdown by Assignment Type\n\nAssignment\n\nPoints\n\nTotal\n\nApproximate Weight\n\nTotal\n\n229\n\n100%\n\nQuizzes (One is an assignment instead of a quiz) \n(Includes course overview)\n\n5\n\n77\n\n30%\n\nLabs/Tutorials\n\n10\n\n130\n\n60%\n\nEngagement Reports. Two lowest are dropped. \n\n2\n\n22\n\n10%\n\nBack to Top\n\n Grade Scheme\nThe following grading standards will be used in this class:\n\nGrade Scheme\n\nGrade\nRange\n\nA\n100% to 93.0%\n\nA−\n< 93.0% to 90.0%\n\nB+\n< 90.0% to 87.0%\n\nB\n< 87.0% to 83.0%\n\nB−\n< 83.0% to 80.0%\n\nC+\n< 80.0% to 77.0%\n\nC\n< 77.0% to 73.0%\n\nC−\n< 73.0% to 70.0%\n\nD+\n< 70.0% to 67.0%\n\nD\n< 67.0% to 63.0%\n\nD−\n< 63.0% to 60.0%\n\nE\n< 60.0% to 0.0%\n\nBack to Top\n\n BYU Online Policies\nStatement on Belonging\nWe are united by our common primary identity as children of God (Acts 17:29; Psalm 82:6) and our commitment to the truths of the restored gospel of Jesus Christ (BYU Mission Statement). We strive to create a community of belonging composed of students, faculty, and staff whose hearts are knit together in love (Mosiah 18:21) where\n\nall relationships reflect devout love of God and a loving, genuine concern for the welfare of our neighbor (BYU Mission Statement);\nwe value and embrace the variety of individual characteristics, life experiences and circumstances, perspectives, talents, and gifts of each member of the community and the richness and strength they bring to our community (1 Corinthians 12:12–27);\nour interactions create and support an environment of belonging (Ephesians 2:19); and\nthe full realization of each student’s divine potential is our central focus (BYU Mission Statement).\n\nASSIGNMENTS TO ESTIMATE:\n\n--- ASSIGNMENT 1: Module 10 Quiz: Git Collaboration Features ---\nDescription:\n- Git Collaboration Features Quiz\n\nBefore starting this quiz, you should have thoroughly reviewed the preceding content in the module. Quizzes are open book, open note, closed neighbor. \nThe last question of every quiz is as follows:\n\"I completed all topic preparation assignments for this topic before completing this quiz, including watching the topic introduction video (if any) and reading/watching everything that was assigned.\"\n\nWhen you are ready to begin, hit \"Take Quiz.\"\n\nModule Item Completion (built in browser, hidden in app)\n\n\n--- ASSIGNMENT 2: Module 11 Quiz: Coding Style  ---\nDescription:\n- Coding Style Quiz\n\nBefore starting this quiz, you should have thoroughly reviewed the preceding content in the module. Quizzes are open book, open note, closed neighbor. \nThe last question of every quiz is as follows:\n\"I completed all topic preparation assignments for this topic before completing this quiz, including watching the topic introduction video (if any) and reading/watching everything that was assigned.\"\n\nWhen you are ready to begin, hit \"Take Quiz.\"\n\nModule Item Completion (built in browser, hidden in app)\n\n\n--- ASSIGNMENT 3: Module 12 Quiz: Checkstyle Quiz  ---\nDescription:\n- Checkstyle Quiz\n\nBefore starting this quiz, you should have thoroughly reviewed the preceding content in the module. Quizzes are open book, open note, closed neighbor. \nThe last question of every quiz is as follows:\n\"I completed all topic preparation assignments for this topic before completing this quiz, including watching the topic introduction video (if any) and reading/watching everything that was assigned.\"\n\nWhen you are ready to begin, hit \"Take Quiz.\"\n\nModule Item Completion (built in browser, hidden in app)\n\n\n--- ASSIGNMENT 4: Module 13 Quiz: Command Line Debugging ---\nDescription:\n- Command Line Debugging Quiz\n\nBefore starting this quiz, you should have thoroughly reviewed the preceding content in the module. Quizzes are open book, open note, closed neighbor. \nThe last question of every quiz is as follows:\n\"I completed all topic preparation assignments for this topic before completing this quiz, including watching the topic introduction video (if any) and reading/watching everything that was assigned.\"\n\nWhen you are ready to begin, hit \"Take Quiz.\"\n\nModule Item Completion (built in browser, hidden in app)\n\n\n--- ASSIGNMENT 5: Module 14 Quiz: IDE Debugging  ---\nDescription:\n- IDE Debugging Quiz\n\nBefore starting this quiz, you should have thoroughly reviewed the preceding content in the module. Quizzes are open book, open note, closed neighbor. \nThe last question of every quiz is as follows:\n\"I completed all topic preparation assignments for this topic before completing this quiz, including watching the topic introduction video (if any) and reading/watching everything that was assigned.\"\n\nWhen you are ready to begin, hit \"Take Quiz.\"\n\nModule Item Completion (built in browser, hidden in app)\n\n\n--- ASSIGNMENT 6: Module 15: AI Tools Quiz ---\n\n\n--- ASSIGNMENT 7: Module 2 Quiz: Wireframe and User Flow with Figma ---\nDescription:\n- Wireframe and Screenflow Diagrams Quiz\n\nBefore starting this quiz, you should have thoroughly reviewed the preceding content in the module. Quizzes are open book, open note, closed neighbor. \nThe last question of every quiz is as follows:\n\"I completed all topic preparation assignments for this topic before completing this quiz, including watching the topic introduction video (if any) and reading/watching everything that was assigned.\"\n\nWhen you are ready to begin, hit \"Take Quiz.\"\n\nModule Item Completion (built in browser, hidden in app)\n\n\n--- ASSIGNMENT 8: Module 3 Quiz: UI Design Basics with Figma ---\nDescription:\n- UI Design Basics Quiz\n\nBefore starting this quiz, you should have thoroughly reviewed the preceding content in the module. Quizzes are open book, open note, closed neighbor. \nThe last question of every quiz is as follows:\n\"I completed all topic preparation assignments for this topic before completing this quiz, including watching the topic introduction video (if any) and reading/watching everything that was assigned.\"\n\nWhen you are ready to begin, hit \"Take Quiz.\"\n\nModule Item Completion (built in browser, hidden in app)\n\n\n--- ASSIGNMENT 9: Module 4 Quiz: UML Overview and Class Diagrams  ---\nDescription:\n- UML Overview and Class Diagrams Quiz\n\nBefore starting this quiz, you should have thoroughly reviewed the preceding content in the module. Quizzes are open book, open note, closed neighbor. \nThe last question of every quiz is as follows:\n\"I completed all topic preparation assignments for this topic before completing this quiz, including watching the topic introduction video (if any) and reading/watching everything that was assigned.\"\n\nWhen you are ready to begin, hit \"Take Quiz.\"\n\nModule Item Completion (built in browser, hidden in app)\n\n\n--- ASSIGNMENT 10: Module 5 Quiz: UML Sequence Diagrams ---\nDescription:\n- UML Sequence Diagrams Quiz\n\nBefore starting this quiz, you should have thoroughly reviewed the preceding content in the module. Quizzes are open book, open note, closed neighbor. \nThe last question of every quiz is as follows:\n\"I completed all topic preparation assignments for this topic before completing this quiz, including watching the topic introduction video (if any) and reading/watching everything that was assigned.\"\n\nWhen you are ready to begin, hit \"Take Quiz.\"\n\nModule Item Completion (built in browser, hidden in app)\n\n\n--- ASSIGNMENT 11: Module 6 Quiz: UML Activity Diagrams ---\nDescription:\n- UML Activity Diagrams Quiz\n\nBefore starting this quiz, you should have thoroughly reviewed the preceding content in the module. Quizzes are open book, open note, closed neighbor. \nThe last question of every quiz is as follows:\n\"I completed all topic preparation assignments for this topic before completing this quiz, including watching the topic introduction video (if any) and reading/watching everything that was assigned.\"\n\nWhen you are ready to begin, hit \"Take Quiz.\"\n\nModule Item Completion (built in browser, hidden in app)\n\n\n--- ASSIGNMENT 12: Module 8 Quiz: Code Documentation ---\nDescription:\n- Code Documentation Quiz\n\nBefore starting this quiz, you should have thoroughly reviewed the preceding content in the module. Quizzes are open book, open note, closed neighbor. \nThe last question of every quiz is as follows:\n\"I completed all topic preparation assignments for this topic before completing this quiz, including watching the topic introduction video (if any) and reading/watching everything that was assigned.\"\n\nWhen you are ready to begin, hit \"Take Quiz.\"\n\nModule Item Completion (built in browser, hidden in app)\n\n\n--- ASSIGNMENT 13: Module 9 Quiz: Source Control with Git ---\nDescription:\n- Source Control with Git Quiz\n\nBefore starting this quiz, you should have thoroughly reviewed the preceding content in the module. Quizzes are open book, open note, closed neighbor. \nThe last question of every quiz is as follows:\n\"I completed all topic preparation assignments for this topic before completing this quiz, including watching the topic introduction video (if any) and reading/watching everything that was assigned.\"\n\nWhen you are ready to begin, hit \"Take Quiz.\"\n\nModule Item Completion (built in browser, hidden in app)\n\n\n--- ASSIGNMENT 14: Topic Preparation: Java Overview - (Assignment Instead of Quiz) ---\nDescription:\n- Java Overview - Topic Preparation (Assignment Instead of Quiz))\n\nYour assignment is to watch and follow the Pluralsight video, then follow the instructions for after the videos.\n\nJava Fundamentals: The Java Language\n Click the button to open the Pluralsight Course in a new tab:\n\nPluralsight: Getting Started With Programming in Java (Links to an external site.)\n\nNote: The course is free. You do not need to sign up for a trial.\n\nWatch section 1.0 (Course Overview) to 2.5 (Locating the Java Command)\n\nBy the end of the video you should:\n\nHave the current JRE and JDK installed on your computer\nHave IntelliJ installed (download and install the free Community Edition)\n\nHave created a Simple App that displays the text:\n\n“First line from app\"\n\"Second line from app\"\n\"Third line from app”\n\nHave set the Path environment variable\n\nNote 1: Some menu options may differ between your version of Intellij and that shown in the video, but you should still be able to find the functionality they reference.\n\nNote 2: Some students using windows have trouble compiling from the command line. That's because in Windows you have to separately set your path variables, but in Mac or Linux downloading IntelliJ automatically sets them. Here are some links that may help.\n\nHow to set any path variable on Windows 10\nHow to set the JAVA_HOME variable\nHow to use JAVA_HOME in PATH\n\nHow to Install Java JDK 17 on Windows 11 (How to Install Java JDK 17 on Windows 11 Transcript)\n\nAdditional Resources (Optional):\n\nGet Started With Java (LinkedIn Learning Java 11+)\nGetting Started With Java (LinkedIn Learning Java 17)\n\n*To sign into Linked-in Learning go to the login page and use your BYU Email Address to log in.\n\nSubmission\nSubmit your code as a .java file on Canvas. This submission is in place of the quiz this week. Make sure you followed the tutorial to get full credit.\n\nModule Item Completion (built in browser, hidden in app)\n\n\n--- ASSIGNMENT 15: Class Discord Setup ---\nDescription:\nGetting Started Class Discord Setup\n\n Instructions\n\nCreate an account. If you don't already have one, create an account. Otherwise, log into your account.\n\nAdd a server. Select the plus icon on the left side of the page. When you hover over it, it should say \"Add a Server.\" If you have trouble, see Discord's article \"How do I join a server?\"\n\nJoin a server. Find the \"Join a server\" button and select it.\n\nInsert the server link. In the invite link field, paste the following link: https://discord.gg/673xZyk8wz\n\nFamiliarize yourself with Discord. If you haven't used Discord before, you may want to explore some of its features. View the Beginner's Guide to Discord.\n\nSubmit this assignment. To submit this assignment, in the text box, state that you have joined the server.\n\nModule Item Completion (built in browser, hidden in app)\n\n\n--- ASSIGNMENT 16: Lab: UML Activity Diagrams ---\nDescription:\n-Lab\n\nView the lab below, or access the UML Activity Diagram Lab file from Google Docs\n\nYou will also need the UML Activity Diagram Starting Point file to get started.\n\nFor the best experience, we recommend opening links within the embedded document below in a new tab. If you see an error message, right-click 'back' to return to the original tutorial document.\n\nSubmission\nSubmit a PDF of your completed diagram to Canvas. \n\nThis link has some guides for Creating a PDF.\n\nRequirements\nYou must produce the diagram using an appropriate UML diagramming tool such as Lucidchart.\n\nModule Item Completion (built in browser, hidden in app)\n\nGrading Rubric:\nTitle: Activity Diagram Rubric (Total Points: 10)\n- Steps (5 pts)\n- Notation (5 pts)\n\n--- ASSIGNMENT 17: Lab: UML Overview and Class Diagrams ---\nDescription:\n-Lab\n\n View the UML Class Diagram lab below, or access the Lab: UML Class Diagram file from Google Docs.\n\nSubmission\n Submit a PDF of your completed class diagram to Canvas.\n\nThis link has some guides for Creating a PDF.\n\nRequirements\n\nCorrectly uses correct UML arrows and boxes (1 point)\nShows all the required relationships (7 points)\nShows multiplicity constraints and relationship names (1 point)\n\nIf multiplicity on inheritance (-.5 points)\n\nHave appropriate attributes for each class (1 point)\n\nModule Item Completion (built in browser, hidden in app)\n\nGrading Rubric:\nTitle: Class Diagram Rubric (Total Points: 10)\n- Student correctly uses correct UML arrows and boxes (1 pts)\n- Student shows all the required relationships (7 pts)\n- Student shows multiplicity constraints and relationship names for associations (1 pts)\n- Students have appropriate attributes for each class (1 pts)\n\n--- ASSIGNMENT 18: Lab: UML Sequence Diagram ---\nDescription:\n-Lab\n\nView the UML sequence diagram lab below, or access the Lab: UML Sequence Diagrams file from Google Docs\n\nYou will also need the UML Sequence Lab Starting Point file to get started.\n\nFor the best experience, we recommend opening links within the embedded document below in a new tab. If you see an error message, right-click 'back' to return to the original tutorial document.\n\nSubmission\nSubmit a PDF of your completed diagram to Canvas.\n\nThis link has some guides for Creating a PDF\n\nRequirements\n\nAccurately represents the correct steps (8 points)\nUses correct notation (2 points)\n\nModule Item Completion (built in browser, hidden in app)\n\nGrading Rubric:\nTitle: Sequence Diagram Rubric (Total Points: 10)\n- Student accurately represents the correct steps (8 pts)\n- Correct Boxes and Classes (1 pts)\n- Correct Arrows and Lines (1 pts)\n\n--- ASSIGNMENT 19: Tutorial & Mini lab: Checkstyle with Sunchecks ---\nDescription:\n-Tutorial\n\nView the tutorial below or access the Checkstyle Tutorial and Mini Lab file from Google Docs\n\nTo get started, download Checkstyle from Github and the CheckstyleExample.java file to use during the tutorial.\n\nYou may also need the following:\n\nSun style guide configuration file\n\nGoogle style guide configuration file.\n\nFor the best experience, we recommend opening links within the embedded document below in a new tab. If you see an error message, right-click 'back' to return to the original tutorial document.\n\nSubmission\nSubmit the following: \n\nA screenshot of the new checkstyle results\nYour corrected CheckstyleExample.java to Canvas.\n\nRequirements\nThe submitted CheckstyleExample.java file includes changes that conform to the checkstyle criteria.\n\nModule Item Completion (built in browser, hidden in app)\n\nGrading Rubric:\nTitle: Some Rubric (Total Points: 10)\n- Submission includes screenshot of check style results (5 pts)\n- Submission includes corrected Java file (5 pts)\n\n--- ASSIGNMENT 20: Tutorial: Code Documentation / Javadoc ---\nDescription:\n-Tutorial\n\nView the tutorial below or access the Tutorial: JavaDoc file from Google Docs\n\n You will also need the Student.java file to get started.\n\nFor the best experience, we recommend opening links within the embedded document below in a new tab. If you see an error message, right-click 'back' to return to the original tutorial document.\n\nSubmission\nSubmit the following\n\nThe contents of Student.java (Including your comments!)\n\nA single screenshot of your javadoc (to prove that you created it)\n\nThis link has some guides for Creating a PDF if you want to submit the materials that way.\n\nRequirements\nAll specified items are included in the submission. The Javadoc screenshot is a screenshot of your code documentation displayed in a web-browser such as Google Chrome, Safari, Firefox, or any other browser.\n\nModule Item Completion (built in browser, hidden in app)\n\nGrading Rubric:\nTitle: Javadoc Rubric (Total Points: 10)\n- Student.java (5 pts)\n- Javadoc Screenshot (5 pts)\n\n--- ASSIGNMENT 21: Tutorial: Coding Style ---\nDescription:\n-Tutorial\n\nView the tutorial below, or access the Intellij IDEA Style Checking Tutorial file from Google Docs \n\nYou will also need the CheckstyleExample.java file to get started\n\nFor the best experience, we recommend opening links within the embedded document below in a new tab. If you see an error message, right-click 'back' to return to the original tutorial document.\n\n Additional Resources\nHere are some more lengthy style guides you might want to consult to gain additional insight on how to write quality code.\n\nOracle Java Style Guide (Java Style Guide accessible PDF)\n\nEditorConfig Information\n\nSubmission\nCopy your .editorconfig file and submit it as a PDF to Canvas\n\nor\n\nSubmit 1 screenshot of the file to Canvas\n\nRequirements\nThe .editorconfig file includes all specifications from the code style tutorial\n\nModule Item Completion (built in browser, hidden in app)\n\nGrading Rubric:\nTitle: Coding Style Rubric (Total Points: 10)\n- Submission includes contents of .editorconfig file (10 pts)\n\n--- ASSIGNMENT 22: Tutorial: Command Line Debugging ---\nDescription:\n- Tutorial\n\nView the tutorial below, or access the Tutorial: Command Line Debugging file from Google Docs.\n\nYou will also need the SquareRoot.java file to get started.\n\n For the best experience, we recommend opening links within the embedded document below in a new tab. If you see an error message, right-click 'back' to return to the original tutorial document.\n\nSubmission\nTurn in a copy of your SquareRoot.java file to Canvas.\n\nBe sure to keep your println statements as comments in the code.\n\nRequirements\n Make sure the file contains all of the changes made to it and includes all of the debugging print statements.\n\nModule Item Completion (built in browser, hidden in app)\n\nGrading Rubric:\nTitle: Command Line Debugging Rubric (Total Points: 10)\n- Submission includes corrected SquareRoot.java file (10 pts)\n\n--- ASSIGNMENT 23: Tutorial: Github and Collaboration ---\nDescription:\n-Tutorial\n\nView the tutorial below or access the Tutorial: Git Collaboration Features file from Google Docs \n\nYou will need to follow the instructions for Caching Your Github Credentials in Git as part of the tutorial.\n\n** Accessing Github repositories from the command line now requires a personal access token instead of a password. Set up personal access tokens\n\nFor the best experience, we recommend opening links within the embedded document below in a new tab. If you see an error message, right-click 'back' to return to the original tutorial document.\n\nSubmission\n Each group member should submit a PDF of their own screenshots.\n\nCopy both:\n\nThe last page from the git log terminal output (screenshot)\nA screenshot of the GitHub repository \n\nThis link has some guides for Creating a PDF\n\nRequirements\nThe git log should show history of git commands performed during the tutorial. The GitHub screenshot should also show that you and your lab partner are both contributors to that repository. (You should see a \"Contributors\" section on the right side of the GitHub page)\n\nModule Item Completion (built in browser, hidden in app)\n\nGrading Rubric:\nTitle: Git Collaboration Rubric (1) (Total Points: 10)\n- Screenshot of git log (5 pts)\n- Screenshot of Github repository (5 pts)\n\n--- ASSIGNMENT 24: Tutorial: IDE Debugging ---\nDescription:\n- Tutorial\n\nView the IDE Debugging tutorial below, or access the IDE Debugging Tutorial through Google Docs\n\nYou will also need the BuggyClass.java file to get started.\n\nFor the best experience, we recommend opening links within the embedded document below in a new tab. If you see an error message, right-click 'back' to return to the original tutorial document.\n\nSubmission\nRun your program and take a screenshot of the new output (it should no longer print negative numbers) along with the rest of your IntelliJ window to receive credit for this tutorial.\n\nRequirements\nThe screenshot should show that the program runs correctly (It should no longer print negative numbers)\n\nModule Item Completion (built in browser, hidden in app)\n\nGrading Rubric:\nTitle: IDE Debugging Rubric (Total Points: 10)\n- Submission includes screenshot of final output (10 pts)\n\n--- ASSIGNMENT 25: Tutorial: Java Overview ---\nDescription:\n- Tutorial\n\nView the tutorial below, or access the Tutorial: Java App file from Google Docs \n\nYou may also need the following links:\n\nJava Modifier Types Tutorial\n\nWindows 10 - How to Take a Screenshot\n\nMacOS - How to Take Screenshot\n\nLinux - How to Take a Screenshot\n\nFor the best experience, we recommend opening links within the embedded document below in a new tab. If you see an error message, right-click 'back' to return to the original tutorial document.\n\nSubmission\nSubmit a PDF with the following screenshots:\n\nMain.java\nDice.java\nTerminal output\n\nThis link has some guides for Creating a PDF\n\nRequirements\nScreenshot(s) that include your Main.java, Dice.java, and the terminal output screen. These screenshots must clearly show that you followed the Java tutorial (Shown best by having the terminal output of the program included).\n\nModule Item Completion (built in browser, hidden in app)\n\nGrading Rubric:\nTitle: Java Tutorial Rubric (Total Points: 10)\n- Main.java included in screenshot (3 pts)\n- Dice.java included in screenshot (3 pts)\n- Terminal output included in screenshot (4 pts)\n\n--- ASSIGNMENT 26: Tutorial: Source Control with Git ---\nDescription:\n- Tutorial\n\nView the tutorial below or access the Tutorial: Version Control, Intro to Git, Simple Git Commands file from Google Docs\n\n** Accessing GitHub repositories from the command line now requires a personal access token instead of a password. Please follow the instructions here to set up a personal access token: Github Personal Access Token\n\nIf you need a quick reference sheet you can check this file out: Git Reference Sheet\n\nSubmission\nBefore you’re done, we want you to see how git is valuable in software engineering. Read \"Git in Software Engineering\" below, and then screenshot or copy the output from:\n\ngit reset --hard to the last git log command \n\nand submit it to Canvas as a screenshot or PDF.\n\nGit in Software Engineering\nWhen developers create big projects, they will often use a version control system (like git) to create “checkpoints” of their progress.\n\nFor example, these are some of the commits you might see in a project.\n\nAdded main.cpp\nCreated user menu\nCreated Item class\nImplemented the “add item” option on the user menu\netc.\n\nSometimes changes that a developer makes will break the existing code. In the worse cases, the developers might not even remember how to get the project back to a working state. Fortunately, with git, developers have the option of resetting their project back to a working state if they need to. This also allows developers to experiment with different potential changes and revert back to a state from before the changes were made.\n\nGit has many more features that were not covered in this tutorial, including features that support group collaboration on file changes. These features are essential for development teams working on the same code base, where multiple developers may edit the same files. These group collaboration features will be explored in the next tutorial.\n\nRequirements\nScreenshot must include correct git log information from git commands performed from the tutorial\n\nModule Item Completion (built in browser, hidden in app)\n\nGrading Rubric:\nTitle: Git Tutorial Rubric (Total Points: 10)\n- Includes screenshot of git log information (10 pts)\n\n--- ASSIGNMENT 27: Tutorial: Using AI Tools ---\nDescription:\nView the AI Programming Tutorial below, or access it through Google Docs.\n\nSubmission\n Upload the three modified Java files along with a text file of prompts. PLEASE DO NOT SUBMIT A ZIP FILE.\n\nNote: Because this assignment is due on the last day of class, it may NOT be submitted late for reduced credit.\n\nGrading Rubric:\nTitle: AI Tools Rubric (Total Points: 10)\n- All 3 files updated correctly (9 pts)\n- Included text file of prompts (1 pts)\n\n--- ASSIGNMENT 28: UI Design Basics Lab: Mr. Music Shop (Part 2) ---\nDescription:\n- Lab: Mr. Music Shop (Part 2)\n\nView the UI design basics lab below, or access the Lab: Mr. Music Shop (Part 2) file from Google Docs\n\nSubmission\n Upload a screenshot of each page as well as a PDF with statements on how your design follows the principles.\n\nRequirements\nWebsite wire-frame contains the following elements: (8 points)\n\nA home page with information on “Mr. Music Shop”\n\nA product detail page\n\nYour designs must incorporate the use of Color, Alignment, Text, Images, Icons, and Grouping in the final designs.\n\n(Your goal is to design a UI that is easy for users to understand and navigate quickly.)\n\n1–2 sentences are included for each of the following shown in the design as a whole (2 points):\n\nContrast\nRepetition\nAlignment\nProximity\n\nNote: Please make sure your diagram is clean so that it's easy to read and grade.\n\nModule Item Completion (built in browser, hidden in app)\n\nGrading Rubric:\nTitle: UI Design with Figma (Total Points: 10)\n- Home Page (4 pts)\n- Product Detail Page (4 pts)\n- Written Explanation (2 pts)\n\n--- ASSIGNMENT 29: Wireframe and User Flow with Figma Lab: Mr. Music Shop (Part 1) ---\nDescription:\n- Lab: Mr. Music Shop (Part 1)\n\nView the wireframe and user flow lab below, or access the Lab: Mr. Music Shop (Part 1) file on Google Docs.\n\nSubmission\nSubmit file(s) to Canvas as screenshots.\n\nScreenshot(s) of all five separate web pages with screenflow arrows between them\n\nRequirements\n\nWireframe/Screen Flow Diagram\n\nThere are good wireframes for each page of the website. (50%)\n\nWireframes are simplistic and don't include color, specific formatting, or overly informative text.\n\nScreenflow/User flow is properly implemented and can be seen clearly. (50%)\n\nYour user flow should allow access to each of the five pages and properly account for buttons on each page.\n\nGrading Rubric:\nTitle: Wireframe and User Flow Diagrams Rubric (2) (Total Points: 10)\n- There are good wireframes for each page of the website (5 pts)\n- Screenflow/User flow is properly shown in screenshot(s) (5 pts)\n\n--- ASSIGNMENT 30: Module 10: Engagement Report ---\nDescription:\n- Engagement Report\n\n When you have completed the lesson, report which engagement activity/activities you completed. Please provide honest answers.\n\n As a reminder, options for your engagement activities include the following:\n\n Lesson Discussion \n\n asking a question\n answering a question\n posting a relevant insight\n \n Other Course Activities\n\n getting help from a TA\n attending a TA help session\n\n TA Help Session Information\n \n TA Help Session Information\n\n Grading Criteria\n You will automatically receive points based on your answer to the first question. Your score may be revised based on TA evaluation of your answer to the second question. The two lowest engagement report scores will be dropped from your final grade.\n\n Designers: Edit the <ul> class attribute from the default \"dce-pulse --byuo101\". Replace \"byuo101\" with your course name and number. You should also add a class identifier for the specific instance of the pulse survey you are creating. For example: \"dce-pulse --wrtg150 --module01\"\n\n I didn't understand the concept.\n I couldn't apply the concepts.\n I needed to see more examples.\n Message the instructor\n Message the TAs\n\n Module Item Completion (built in browser, hidden in app)\n\n\nTASK:\nEvaluate each assignment above using the estimation method and return the JSON array described in the output schema.\n",
+  "llmResponse": [
+    {
+      "assignmentTitle": "Module 10 Quiz: Git Collaboration Features",
+      "realWork": "Complete an open-book quiz on Git collaboration features.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Module 10 Quiz: Git Collaboration Features",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Module 11 Quiz: Coding Style",
+      "realWork": "Complete an open-book quiz on coding style.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Module 11 Quiz: Coding Style",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Module 12 Quiz: Checkstyle Quiz",
+      "realWork": "Complete an open-book quiz on Checkstyle.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Module 12 Quiz: Checkstyle Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Module 13 Quiz: Command Line Debugging",
+      "realWork": "Complete an open-book quiz on command line debugging.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Module 13 Quiz: Command Line Debugging",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Module 14 Quiz: IDE Debugging",
+      "realWork": "Complete an open-book quiz on IDE debugging.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Module 14 Quiz: IDE Debugging",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Module 15: AI Tools Quiz",
+      "realWork": "Complete a quiz on AI tools.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Module 15: AI Tools Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Module 2 Quiz: Wireframe and User Flow with Figma",
+      "realWork": "Complete an open-book quiz on wireframe and screenflow diagrams with Figma.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Module 2 Quiz: Wireframe and User Flow with Figma",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Module 3 Quiz: UI Design Basics with Figma",
+      "realWork": "Complete an open-book quiz on UI design basics with Figma.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Module 3 Quiz: UI Design Basics with Figma",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Module 4 Quiz: UML Overview and Class Diagrams",
+      "realWork": "Complete an open-book quiz on UML overview and class diagrams.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Module 4 Quiz: UML Overview and Class Diagrams",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Module 5 Quiz: UML Sequence Diagrams",
+      "realWork": "Complete an open-book quiz on UML sequence diagrams.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Module 5 Quiz: UML Sequence Diagrams",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Module 6 Quiz: UML Activity Diagrams",
+      "realWork": "Complete an open-book quiz on UML activity diagrams.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Module 6 Quiz: UML Activity Diagrams",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Module 8 Quiz: Code Documentation",
+      "realWork": "Complete an open-book quiz on code documentation.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Module 8 Quiz: Code Documentation",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Module 9 Quiz: Source Control with Git",
+      "realWork": "Complete an open-book quiz on source control with Git.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Module 9 Quiz: Source Control with Git",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Topic Preparation: Java Overview - (Assignment Instead of Quiz)",
+      "realWork": "Watch Pluralsight videos, install JRE/JDK/IntelliJ, create a simple Java app, set Path environment variable, and submit the Java file.",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Java Overview: Watch videos and install tools",
+          "hours": 1.5
+        },
+        {
+          "title": "Java Overview: Create app and configure environment",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Class Discord Setup",
+      "realWork": "Create a Discord account (if needed), join the class server, and submit a confirmation.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Class Discord Setup",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Lab: UML Activity Diagrams",
+      "realWork": "Produce a UML Activity Diagram using an appropriate tool and submit it as a PDF.",
+      "estimatedHours": 2,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "UML Activity Diagrams Lab: Create diagram",
+          "hours": 1.5
+        },
+        {
+          "title": "UML Activity Diagrams Lab: Review and submit",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Lab: UML Overview and Class Diagrams",
+      "realWork": "Produce a UML Class Diagram using an appropriate tool and submit it as a PDF.",
+      "estimatedHours": 2,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "UML Class Diagrams Lab: Create diagram",
+          "hours": 1.5
+        },
+        {
+          "title": "UML Class Diagrams Lab: Review and submit",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Lab: UML Sequence Diagram",
+      "realWork": "Produce a UML Sequence Diagram using an appropriate tool and submit it as a PDF.",
+      "estimatedHours": 2,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "UML Sequence Diagram Lab: Create diagram",
+          "hours": 1.5
+        },
+        {
+          "title": "UML Sequence Diagram Lab: Review and submit",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Tutorial & Mini lab: Checkstyle with Sunchecks",
+      "realWork": "Follow the tutorial to set up Checkstyle, run it on a Java file, correct the file to conform to style criteria, and submit a screenshot of results and the corrected Java file.",
+      "estimatedHours": 2,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Checkstyle Tutorial: Setup and initial run",
+          "hours": 1
+        },
+        {
+          "title": "Checkstyle Mini Lab: Correct Java file and submit",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Tutorial: Code Documentation / Javadoc",
+      "realWork": "Follow the tutorial to add Javadoc comments to a Java file, generate documentation, and submit the modified Java file and a screenshot of the generated Javadoc.",
+      "estimatedHours": 1.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Javadoc Tutorial: Add comments and generate documentation",
+          "hours": 1.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Tutorial: Coding Style",
+      "realWork": "Follow the tutorial to understand and configure coding style settings, then submit the .editorconfig file as a PDF or screenshot.",
+      "estimatedHours": 1,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Coding Style Tutorial: Configure .editorconfig",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Tutorial: Command Line Debugging",
+      "realWork": "Follow the tutorial to debug a Java program using the command line, make necessary changes, and submit the corrected Java file.",
+      "estimatedHours": 1.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Command Line Debugging Tutorial: Debug and modify SquareRoot.java",
+          "hours": 1.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Tutorial: Github and Collaboration",
+      "realWork": "Follow the tutorial to set up GitHub personal access tokens, perform collaborative Git commands in a group, and submit screenshots of the git log and GitHub repository.",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Github Collaboration Tutorial: Setup and initial commands",
+          "hours": 1.5
+        },
+        {
+          "title": "Github Collaboration Tutorial: Group work and submission",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Tutorial: IDE Debugging",
+      "realWork": "Follow the tutorial to debug a Java program using an IDE, fix the bug, and submit a screenshot of the corrected program's output within the IDE.",
+      "estimatedHours": 1.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "IDE Debugging Tutorial: Debug BuggyClass.java",
+          "hours": 1.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Tutorial: Java Overview",
+      "realWork": "Follow the tutorial to create and run simple Java files (Main.java, Dice.java) and submit a PDF with screenshots of the code and terminal output.",
+      "estimatedHours": 1.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Java Overview Tutorial: Create and run Java files",
+          "hours": 1.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Tutorial: Source Control with Git",
+      "realWork": "Follow the tutorial to set up Git personal access tokens, perform Git commands, read about Git in software engineering, and submit a screenshot of specific git log output.",
+      "estimatedHours": 2,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Source Control with Git Tutorial: Setup and basic commands",
+          "hours": 1
+        },
+        {
+          "title": "Source Control with Git Tutorial: Advanced commands and submission",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Tutorial: Using AI Tools",
+      "realWork": "Follow the tutorial to use AI tools for programming, modify three Java files, and submit the modified files along with a text file of prompts used.",
+      "estimatedHours": 2,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "AI Tools Tutorial: Modify Java files with AI",
+          "hours": 1
+        },
+        {
+          "title": "AI Tools Tutorial: Document prompts and submit",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "UI Design Basics Lab: Mr. Music Shop (Part 2)",
+      "realWork": "Design a home page and product detail page wireframe for 'Mr. Music Shop' incorporating UI principles, and submit screenshots of each page along with a PDF explaining how the design follows specific principles.",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "UI Design Basics Lab Part 2: Design Home Page",
+          "hours": 1.5
+        },
+        {
+          "title": "UI Design Basics Lab Part 2: Design Product Page and write explanation",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Wireframe and User Flow with Figma Lab: Mr. Music Shop (Part 1)",
+      "realWork": "Create simplistic wireframes for five web pages and implement screenflow/user flow between them using Figma, then submit screenshots.",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Wireframe and User Flow Lab Part 1: Design wireframes",
+          "hours": 1.5
+        },
+        {
+          "title": "Wireframe and User Flow Lab Part 1: Implement user flow and submit",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Module 10: Engagement Report",
+      "realWork": "Report on completed engagement activities for the module.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Module 10: Engagement Report",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    }
+  ],
+  "expandedResults": [
+    {
+      "title": "Module 10 Quiz: Git Collaboration Features",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 10 Quiz: Git Collaboration Features",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-15T05:59:00Z"
+    },
+    {
+      "title": "Module 11 Quiz: Coding Style",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 11 Quiz: Coding Style",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-22T05:59:59Z"
+    },
+    {
+      "title": "Module 12 Quiz: Checkstyle Quiz",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 12 Quiz: Checkstyle Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-29T05:59:00Z"
+    },
+    {
+      "title": "Module 13 Quiz: Command Line Debugging",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 13 Quiz: Command Line Debugging",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-07T05:59:59Z"
+    },
+    {
+      "title": "Module 14 Quiz: IDE Debugging",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 14 Quiz: IDE Debugging",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-12T05:59:00Z"
+    },
+    {
+      "title": "Module 15: AI Tools Quiz",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 15: AI Tools Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-17T05:59:00Z"
+    },
+    {
+      "title": "Module 2 Quiz: Wireframe and User Flow with Figma",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 2 Quiz: Wireframe and User Flow with Figma",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-19T06:59:00Z"
+    },
+    {
+      "title": "Module 3 Quiz: UI Design Basics with Figma",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 3 Quiz: UI Design Basics with Figma",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-25T06:59:00Z"
+    },
+    {
+      "title": "Module 4 Quiz: UML Overview and Class Diagrams",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 4 Quiz: UML Overview and Class Diagrams",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-01T06:59:00Z"
+    },
+    {
+      "title": "Module 5 Quiz: UML Sequence Diagrams",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 5 Quiz: UML Sequence Diagrams",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-08T06:59:00Z"
+    },
+    {
+      "title": "Module 6 Quiz: UML Activity Diagrams",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 6 Quiz: UML Activity Diagrams",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-15T06:59:00Z"
+    },
+    {
+      "title": "Module 8 Quiz: Code Documentation",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 8 Quiz: Code Documentation",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-01T06:59:00Z"
+    },
+    {
+      "title": "Module 9 Quiz: Source Control with Git",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 9 Quiz: Source Control with Git",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-08T06:59:00Z"
+    },
+    {
+      "title": "Topic Preparation: Java Overview - (Assignment Instead of Quiz)",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Java Overview: Watch videos and install tools",
+          "hours": 1.5
+        },
+        {
+          "title": "Java Overview: Create app and configure environment",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-22T06:59:00Z"
+    },
+    {
+      "title": "Class Discord Setup",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Class Discord Setup",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": null
+    },
+    {
+      "title": "Lab: UML Activity Diagrams",
+      "estimatedHours": 2,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "UML Activity Diagrams Lab: Create diagram",
+          "hours": 1.5
+        },
+        {
+          "title": "UML Activity Diagrams Lab: Review and submit",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-15T06:59:00Z"
+    },
+    {
+      "title": "Lab: UML Overview and Class Diagrams",
+      "estimatedHours": 2,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "UML Class Diagrams Lab: Create diagram",
+          "hours": 1.5
+        },
+        {
+          "title": "UML Class Diagrams Lab: Review and submit",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-01T06:59:00Z"
+    },
+    {
+      "title": "Lab: UML Sequence Diagram",
+      "estimatedHours": 2,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "UML Sequence Diagram Lab: Create diagram",
+          "hours": 1.5
+        },
+        {
+          "title": "UML Sequence Diagram Lab: Review and submit",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-08T06:59:00Z"
+    },
+    {
+      "title": "Tutorial & Mini lab: Checkstyle with Sunchecks",
+      "estimatedHours": 2,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Checkstyle Tutorial: Setup and initial run",
+          "hours": 1
+        },
+        {
+          "title": "Checkstyle Mini Lab: Correct Java file and submit",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-29T05:59:00Z"
+    },
+    {
+      "title": "Tutorial: Code Documentation / Javadoc",
+      "estimatedHours": 1.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Javadoc Tutorial: Add comments and generate documentation",
+          "hours": 1.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-01T06:59:00Z"
+    },
+    {
+      "title": "Tutorial: Coding Style",
+      "estimatedHours": 1,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Coding Style Tutorial: Configure .editorconfig",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-22T05:59:59Z"
+    },
+    {
+      "title": "Tutorial: Command Line Debugging",
+      "estimatedHours": 1.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Command Line Debugging Tutorial: Debug and modify SquareRoot.java",
+          "hours": 1.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-07T05:59:59Z"
+    },
+    {
+      "title": "Tutorial: Github and Collaboration",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Github Collaboration Tutorial: Setup and initial commands",
+          "hours": 1.5
+        },
+        {
+          "title": "Github Collaboration Tutorial: Group work and submission",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-15T05:59:00Z"
+    },
+    {
+      "title": "Tutorial: IDE Debugging",
+      "estimatedHours": 1.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "IDE Debugging Tutorial: Debug BuggyClass.java",
+          "hours": 1.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-12T05:59:00Z"
+    },
+    {
+      "title": "Tutorial: Java Overview",
+      "estimatedHours": 1.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Java Overview Tutorial: Create and run Java files",
+          "hours": 1.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-22T06:59:00Z"
+    },
+    {
+      "title": "Tutorial: Source Control with Git",
+      "estimatedHours": 2,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Source Control with Git Tutorial: Setup and basic commands",
+          "hours": 1
+        },
+        {
+          "title": "Source Control with Git Tutorial: Advanced commands and submission",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-08T06:59:00Z"
+    },
+    {
+      "title": "Tutorial: Using AI Tools",
+      "estimatedHours": 2,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "AI Tools Tutorial: Modify Java files with AI",
+          "hours": 1
+        },
+        {
+          "title": "AI Tools Tutorial: Document prompts and submit",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-17T05:59:00Z"
+    },
+    {
+      "title": "UI Design Basics Lab: Mr. Music Shop (Part 2)",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "UI Design Basics Lab Part 2: Design Home Page",
+          "hours": 1.5
+        },
+        {
+          "title": "UI Design Basics Lab Part 2: Design Product Page and write explanation",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-25T06:59:00Z"
+    },
+    {
+      "title": "Wireframe and User Flow with Figma Lab: Mr. Music Shop (Part 1)",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Wireframe and User Flow Lab Part 1: Design wireframes",
+          "hours": 1.5
+        },
+        {
+          "title": "Wireframe and User Flow Lab Part 1: Implement user flow and submit",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-18T06:59:00Z"
+    },
+    {
+      "title": "Module 10: Engagement Report",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 10: Engagement Report",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-15T05:59:00Z"
+    },
+    {
+      "title": "Module 11: Engagement Report",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 11: Engagement Report",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-03-22"
+    },
+    {
+      "title": "Module 12: Engagement Report",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 12: Engagement Report",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-03-29"
+    },
+    {
+      "title": "Module 13: Engagement Report",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 13: Engagement Report",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-04-07"
+    },
+    {
+      "title": "Module 14: Engagement Report ",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 14: Engagement Report",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-04-12"
+    },
+    {
+      "title": "Module 15: Engagement Report",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 15: Engagement Report",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-04-17"
+    },
+    {
+      "title": "Module 2: Engagement Report",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 2: Engagement Report",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-01-18"
+    },
+    {
+      "title": "Module 3: Engagement Report",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 3: Engagement Report",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-01-25"
+    },
+    {
+      "title": "Module 4: Engagement Report",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 4: Engagement Report",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-02-01"
+    },
+    {
+      "title": "Module 5: Engagement Report",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 5: Engagement Report",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-02-08"
+    },
+    {
+      "title": "Module 6: Engagement Report",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 6: Engagement Report",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-02-15"
+    },
+    {
+      "title": "Module 7: Engagement Report",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 7: Engagement Report",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-02-22"
+    },
+    {
+      "title": "Module 8: Engagement Report",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 8: Engagement Report",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-03-01"
+    },
+    {
+      "title": "Module 9: Engagement Report",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 9: Engagement Report",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-03-08"
+    }
+  ]
+}

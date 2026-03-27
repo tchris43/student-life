@@ -1,0 +1,1827 @@
+{
+  "course": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+  "timestamp": "2026-03-27T03:29:45.864Z",
+  "rawAssignmentCount": 87,
+  "preprocessing": {
+    "archetype": "reading-heavy",
+    "skippedCount": 28,
+    "sentToLLMCount": 47,
+    "seriesCount": 1,
+    "autoSkipped": [
+      {
+        "title": "Day  18 Attendance  ",
+        "reason": "Category \"Attendance\" is attendance/participation tracking"
+      },
+      {
+        "title": "Day 1 Attendance ",
+        "reason": "Category \"Attendance\" is attendance/participation tracking"
+      },
+      {
+        "title": "Day 10 Attendance",
+        "reason": "Category \"Attendance\" is attendance/participation tracking"
+      },
+      {
+        "title": "Day 11 Attendance",
+        "reason": "Category \"Attendance\" is attendance/participation tracking"
+      },
+      {
+        "title": "Day 12 Attendance",
+        "reason": "Category \"Attendance\" is attendance/participation tracking"
+      },
+      {
+        "title": "Day 13 Attendance",
+        "reason": "Category \"Attendance\" is attendance/participation tracking"
+      },
+      {
+        "title": "Day 14 Attendance ",
+        "reason": "Category \"Attendance\" is attendance/participation tracking"
+      },
+      {
+        "title": "Day 15 Attendance  ",
+        "reason": "Category \"Attendance\" is attendance/participation tracking"
+      },
+      {
+        "title": "Day 16 Attendance  ",
+        "reason": "Category \"Attendance\" is attendance/participation tracking"
+      },
+      {
+        "title": "Day 17 Attendance ",
+        "reason": "Category \"Attendance\" is attendance/participation tracking"
+      },
+      {
+        "title": "Day 19 Attendance  ",
+        "reason": "Category \"Attendance\" is attendance/participation tracking"
+      },
+      {
+        "title": "Day 2 Attendance",
+        "reason": "Category \"Attendance\" is attendance/participation tracking"
+      },
+      {
+        "title": "Day 20 Attendance  ",
+        "reason": "Category \"Attendance\" is attendance/participation tracking"
+      },
+      {
+        "title": "Day 21 Attendance   ",
+        "reason": "Category \"Attendance\" is attendance/participation tracking"
+      },
+      {
+        "title": "Day 22 Attendance  ",
+        "reason": "Category \"Attendance\" is attendance/participation tracking"
+      },
+      {
+        "title": "Day 23 Attendance ",
+        "reason": "Category \"Attendance\" is attendance/participation tracking"
+      },
+      {
+        "title": "Day 24 Attendance ",
+        "reason": "Category \"Attendance\" is attendance/participation tracking"
+      },
+      {
+        "title": "Day 25 Attendance  ",
+        "reason": "Category \"Attendance\" is attendance/participation tracking"
+      },
+      {
+        "title": "Day 26 Attendance ",
+        "reason": "Category \"Attendance\" is attendance/participation tracking"
+      },
+      {
+        "title": "Day 27 Attendance",
+        "reason": "Category \"Attendance\" is attendance/participation tracking"
+      },
+      {
+        "title": "Day 28 Attendance  ",
+        "reason": "Category \"Attendance\" is attendance/participation tracking"
+      },
+      {
+        "title": "Day 3 Attendance ",
+        "reason": "Category \"Attendance\" is attendance/participation tracking"
+      },
+      {
+        "title": "Day 4 Attendance",
+        "reason": "Category \"Attendance\" is attendance/participation tracking"
+      },
+      {
+        "title": "Day 5 Attendance",
+        "reason": "Category \"Attendance\" is attendance/participation tracking"
+      },
+      {
+        "title": "Day 6 Attendance",
+        "reason": "Category \"Attendance\" is attendance/participation tracking"
+      },
+      {
+        "title": "Day 7 Attendance",
+        "reason": "Category \"Attendance\" is attendance/participation tracking"
+      },
+      {
+        "title": "Day 8 Attendance",
+        "reason": "Category \"Attendance\" is attendance/participation tracking"
+      },
+      {
+        "title": "Day 9 Attendance",
+        "reason": "Category \"Attendance\" is attendance/participation tracking"
+      }
+    ],
+    "toEstimate": [
+      {
+        "name": "Capstone Project Draft",
+        "category": "Assignments",
+        "points": 0
+      },
+      {
+        "name": "Syllabus Quiz",
+        "category": "Syllabus Quiz",
+        "points": 22
+      },
+      {
+        "name": "Here's the Deal Draft 1",
+        "category": "Here's The Deal Drafts and Peer Review",
+        "points": 0
+      },
+      {
+        "name": "Here's the Deal Draft 2 ",
+        "category": "Here's The Deal Drafts and Peer Review",
+        "points": 0
+      },
+      {
+        "name": "Here's the Deal Draft 3",
+        "category": "Here's The Deal Drafts and Peer Review",
+        "points": 0
+      },
+      {
+        "name": "Here's the Deal Draft 4",
+        "category": "Here's The Deal Drafts and Peer Review",
+        "points": 0
+      },
+      {
+        "name": "Here's the Deal Draft 5",
+        "category": "Here's The Deal Drafts and Peer Review",
+        "points": 0
+      },
+      {
+        "name": "Peer Review Accountability Quiz 1",
+        "category": "Here's The Deal Drafts and Peer Review",
+        "points": 100
+      },
+      {
+        "name": "Peer Review Accountability Quiz 2",
+        "category": "Here's The Deal Drafts and Peer Review",
+        "points": 100
+      },
+      {
+        "name": "Peer Review Accountability Quiz 3",
+        "category": "Here's The Deal Drafts and Peer Review",
+        "points": 100
+      },
+      {
+        "name": "Peer Review Accountability Quiz 4",
+        "category": "Here's The Deal Drafts and Peer Review",
+        "points": 100
+      },
+      {
+        "name": "Peer Review Accountability Quiz 5",
+        "category": "Here's The Deal Drafts and Peer Review",
+        "points": 100
+      },
+      {
+        "name": "Here's the Deal #1",
+        "category": "Here's the Deal Letters",
+        "points": 100
+      },
+      {
+        "name": "Here's the Deal #2",
+        "category": "Here's the Deal Letters",
+        "points": 100
+      },
+      {
+        "name": "Here's the Deal #3",
+        "category": "Here's the Deal Letters",
+        "points": 100
+      },
+      {
+        "name": "Here's the Deal #4",
+        "category": "Here's the Deal Letters",
+        "points": 100
+      },
+      {
+        "name": "Here's the Deal #5",
+        "category": "Here's the Deal Letters",
+        "points": 100
+      },
+      {
+        "name": "Preparation Accountability Quiz 10",
+        "category": "Prep Quizzes",
+        "points": 100
+      },
+      {
+        "name": "Preparation Accountability Quiz 11",
+        "category": "Prep Quizzes",
+        "points": 100
+      },
+      {
+        "name": "Preparation Accountability Quiz 12",
+        "category": "Prep Quizzes",
+        "points": 100
+      },
+      {
+        "name": "Preparation Accountability Quiz 13",
+        "category": "Prep Quizzes",
+        "points": 100
+      },
+      {
+        "name": "Preparation Accountability Quiz 14",
+        "category": "Prep Quizzes",
+        "points": 100
+      },
+      {
+        "name": "Preparation Accountability Quiz 15",
+        "category": "Prep Quizzes",
+        "points": 100
+      },
+      {
+        "name": "Preparation Accountability Quiz 16",
+        "category": "Prep Quizzes",
+        "points": 100
+      },
+      {
+        "name": "Preparation Accountability Quiz 17",
+        "category": "Prep Quizzes",
+        "points": 100
+      },
+      {
+        "name": "Preparation Accountability Quiz 18",
+        "category": "Prep Quizzes",
+        "points": 100
+      },
+      {
+        "name": "Preparation Accountability Quiz 19",
+        "category": "Prep Quizzes",
+        "points": 100
+      },
+      {
+        "name": "Preparation Accountability Quiz 2",
+        "category": "Prep Quizzes",
+        "points": 100
+      },
+      {
+        "name": "Preparation Accountability Quiz 20",
+        "category": "Prep Quizzes",
+        "points": 100
+      },
+      {
+        "name": "Preparation Accountability Quiz 21",
+        "category": "Prep Quizzes",
+        "points": 100
+      },
+      {
+        "name": "Preparation Accountability Quiz 22",
+        "category": "Prep Quizzes",
+        "points": 100
+      },
+      {
+        "name": "Preparation Accountability Quiz 23",
+        "category": "Prep Quizzes",
+        "points": 100
+      },
+      {
+        "name": "Preparation Accountability Quiz 24",
+        "category": "Prep Quizzes",
+        "points": 100
+      },
+      {
+        "name": "Preparation Accountability Quiz 25",
+        "category": "Prep Quizzes",
+        "points": 100
+      },
+      {
+        "name": "Preparation Accountability Quiz 26",
+        "category": "Prep Quizzes",
+        "points": 100
+      },
+      {
+        "name": "Preparation Accountability Quiz 27",
+        "category": "Prep Quizzes",
+        "points": 100
+      },
+      {
+        "name": "Preparation Accountability Quiz 28",
+        "category": "Prep Quizzes",
+        "points": 100
+      },
+      {
+        "name": "Preparation Accountability Quiz 3",
+        "category": "Prep Quizzes",
+        "points": 100
+      },
+      {
+        "name": "Preparation Accountability Quiz 4",
+        "category": "Prep Quizzes",
+        "points": 100
+      },
+      {
+        "name": "Preparation Accountability Quiz 5",
+        "category": "Prep Quizzes",
+        "points": 100
+      },
+      {
+        "name": "Preparation Accountability Quiz 6",
+        "category": "Prep Quizzes",
+        "points": 100
+      },
+      {
+        "name": "Preparation Accountability Quiz 7",
+        "category": "Prep Quizzes",
+        "points": 100
+      },
+      {
+        "name": "Preparation Accountability Quiz 8",
+        "category": "Prep Quizzes",
+        "points": 100
+      },
+      {
+        "name": "Preparation Accountability Quiz 9",
+        "category": "Prep Quizzes",
+        "points": 100
+      },
+      {
+        "name": "Capstone Project",
+        "category": "Capstone Project",
+        "points": 100
+      },
+      {
+        "name": "Complete Student Evaluation",
+        "category": "Student Evaluation",
+        "points": 100
+      },
+      {
+        "name": "Week 10 Liken, Live, and Learn Discipleship Quiz",
+        "category": "Liken, Live, Learn Projects",
+        "points": 100
+      }
+    ],
+    "seriesGroups": [
+      {
+        "key": "series:liken, live, learn projects",
+        "count": 13,
+        "representative": "Week 10 Liken, Live, and Learn Discipleship Quiz"
+      }
+    ]
+  },
+  "prompt": "You are an expert at estimating student workload for university courses.\n\nYour goal is to look at the following batch of 47 assignments for the course \"Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)\" and, using the syllabus as context, determine the ACTUAL WORK required in order to help the students understand how much work they will need to put in and when.\n\nNOTE: Administrative items (attendance, time logging, lecture placeholders) have already been filtered out. Every assignment below requires real student work.\n\nOUTPUT SCHEMA:\nReturn a JSON array of exactly 47 objects matching this schema:\n{\n  \"assignmentTitle\": \"exact assignment name\",\n  \"realWork\": \"brief description of the actual deliverables\",\n  \"estimatedHours\": 3.0,\n  \"type\": \"completion | study | admin\",\n  \"timeBlocks\": [{ \"title\": \"Assignment 1: Build the app\", \"hours\": 1.5 }],\n  \"skipFromUI\": false\n}\n\nType definitions:\n  - \"completion\": Student must produce and submit a deliverable (code, essay, project, homework).\n  - \"study\": Preparation with no graded deliverable (exam review, practice quiz, reading).\n  - \"admin\": Course logistics (setup, surveys, enrollment tasks).\n\nESTIMATION METHOD (for each assignment, follow these steps in order):\nStep 1 — Identify deliverables: What concrete things must the student produce or submit?\nStep 2a — Check for syllabus-stated hours FIRST. If the syllabus explicitly states how long a category of work should take (e.g., \"3 hours per homework\", \"expect 2 hours of reading per week\"), use that number as the estimate. Do not override it with the anchors below.\nStep 2b — Otherwise, estimate using these anchors for a prepared student — not the fastest possible, not the struggling case:\n  - Micro task (reading check, weekly quiz, simple survey): 0-0.5h. If under 30 minutes, set 'skipFromUI' to true. DO NOT set to true if it's a high-stakes quiz.\n  - Quick task (short writing, simple homework): 0.5-1.5h\n  - Medium task (essay draft, moderate problem set, weekly reading block): 1.5-3h\n  - Large task (research paper, major exam study, large project): 3-5h+ (For exams, cap at 4-5 hours total. For large projects, cap at 10 hours unless the syllabus explicitly requires more.)\n  - Retakeable quizzes: If a quiz is retakeable/unlimited attempts AND its content overlaps with an exam, treat it as \"study\" type (0.5-1h). These function as self-assessment tools, not just a checkbox.\nStep 3 — Sum = estimatedHours (round to nearest 0.5)\nStep 4 — Create timeBlocks: Split the work into logical 1-3 hour chunks.\n  Each block title MUST include the assignment name or identifier (e.g., \"Assignment 1: Draft Section 1\").\n  If the syllabus specifies a fixed duration for this type of work, use that exact duration as a SINGLE block (do not split it).\n  IMPORTANT: The sum of all timeBlock hours MUST equal estimatedHours exactly.\n\nSYLLABUS CONTEXT (course structure, grading, assignment descriptions):\nI actually prefer to call this document \"Vision and Hopes for This Course,\" because it is so much more than just the rules of the game. But it does include ground rules, too.\n\nClick here to read it !\n\nASSIGNMENTS TO ESTIMATE:\n\n--- ASSIGNMENT 1: Capstone Project Draft ---\nDescription:\nThis assignment is not required. But if you'd like to get some feedback from peers--and you're willing to provide feedback to a couple of peers--just submit a draft of your capstone project by this date. (Sorry, but this is a hard deadline. If you'd like feedback from others but don't get this submitted in time, just reach out to others in your group.)\n\nYou can submit a completed draft, or you could even submit a partial draft, if you just want to make sure you're taking the right approach.\n\n\n--- ASSIGNMENT 2: Syllabus Quiz ---\nDescription:\nThis quiz is open book, but you'll want to know everything in the syllabus. Also, you can retake this quiz multiple times before the deadline, and only the highest grade will count. My hope is that everyone will earn full credit on this quiz--and understand my vision for the course, how you can get the most out of it, and the reasoning behind the assignments and policies.\n\nOh, and here's the vision for the course (or syllabus).\n\n\n--- ASSIGNMENT 3: Here's the Deal Draft 1 ---\nDescription:\nOne of the main purposes of this course is to help you be better able to help others who are struggling to understand the doctrine of the Restoration and their significance. Every week you’ll read about a real-life situation that relates to doctrine we’ve been studying. You’ll submit a draft version of your response by Wednesday at 10:30 PM. Then, you’ll provide some feedback to a couple of classmates whose draft letters are assigned to you, and you should get some feedback yourself. Finally, you’ll revise and polish your Here’s the Deal letter and submit it by 10:30 PM on Saturday.\n\nHere’s the situation for the first letter: Your friend is a member of the Church, but lately you can tell she hasn't been keeping her covenants. In one email exchange, she seems to acknowledge this but excuses her behavior. \"I know that I'm not perfect, but who is? Anyway, I'm so grateful that God loves us unconditionally, so it doesn't really matter. It's not like God would ever judge me.\" In your response to her, teach her more about the complete nature of God—both the merciful and just aspects of His character—and why having a correct understanding of His true nature matters.\n\nTo be clear, in this letter, your task is not to condemn your friend’s behavior or call her to repentance. Instead, knowing that what she believes about the nature of God can influence her behavior, you want to lovingly help her better understand the true and complete nature of God.\n\nYour letter responding to your friend’s concern should consist of two robust paragraphs. In the first one, you’ll describe exactly what we believe. In the second, describe why that belief matters. You should begin by looking up several relevant scriptures and quotes you might use to illustrate your point, before settling on two or three you actually use.\n\nWhat if you’re not a member of the Church or don’t yet personally believe the doctrine your friend is asking about? Simply pretend that a friend who knows you personally don’t believe these things is asking you what most members of the Church believe about this and how it affects the way they live, as a practical matter. If a fair-minded reporter who is an atheist were asked the same question, if she paid the price to understand what we actually believe and how that belief affects our lives, she could describe it accurately and kindly, even without believing it. Do that.\n\nHere are some things to keep in mind as you write your letters:\n\nThe tone can be casual like you’d use with a friend. But for full credit, your writing will need to be grammatically correct and mechanically clean. \nEven in one paragraph, see if you can go beyond a cookie-cutter summary of these beliefs you’re describing. Try to capture something you’ve learned that’s deepened your understanding of the doctrine.\nQuote at least one scripture and one Conference talk. But this assignment is just two paragraphs long, so we don’t want you using quotes for the whole thing. So please do not use quotes that are unduly lengthy. That means most of the writing will be yours, with just some key concepts or phrases that you quote.\nYou should provide information that your fictional friend or your actual TA could find the scripture or quotes you use. For scriptures, it's simplest just to include the reference right after the quote. For example, you might write, as Lehi taught, if Adam and Eve had not partaken of the fruit and fallen, they \"remained in a state of innocence, having no joy, for they knew no misery; doing no good, for they knew no sin\" (2 Nephi 2:23). And when quoting from a Church leader, please include a hyperlink to the talk or at least a parenthetical following the quote with the name of the talk. If you prefer to use footnotes or endnotes, that works, too, but it's not required.\nWe’re going to assume you’ve already shared your testimony of this concept with this friend, which may be the most important thing you can do. But it’s not what you’ll be doing in this assignment, except perhaps woven into the second paragraph. Instead, in this response to your friend, you’re giving the best explanation you can create of what we believe and why that matters (or even how it blesses your life). Be specific.\nOverall, this won’t be very long. But just as you should if you’re writing a letter to a real friend, you’ll want to take a few minutes to craft a thoughtful response and polish it.\nFor your draft, it’s OK if it’s your first draft, as long as it’s long enough. But for the final submission, you’ll want to polish what you’ve written, incorporating suggestions from classmates, to make it the most compelling answer you can.\n\nHere's an example download of a Here's the Deal letter, but on a different topic. And to see how your final version of the letter will be graded, check out the rubric!\n\nGrading Rubric:\nTitle: Rubric for Here's the Deal letter (2) (Total Points: 100)\n- Doctrinal accuracy (25 pts)\n- Persuasiveness (20 pts)\n- Quotes (15 pts)\n- Writing (15 pts)\n- Depth (25 pts)\n\n--- ASSIGNMENT 4: Here's the Deal Draft 2  ---\nDescription:\nOne of the main purposes of this course is to help you be better able to help others who are struggling to understand the doctrine of the Restoration and their significance. Every week, you’ll read about a real-life situation that relates to doctrine we’ve been studying. You’ll submit a draft version of your response by Wednesday at 10:30 PM. Then, you’ll provide some feedback to a couple of classmates whose draft letters are assigned to you, and you should get some feedback yourself. Finally, you’ll revise and polish your Here’s the Deal letter and submit it by 10:30 PM on Saturday.\n\nHere’s the situation for this week's letter. A friend who is a member says, “I’ve heard we just adopted an apostasy narrative we inherited from Renaissance thinkers and Reformers and that the reality is that since the death of Christ, we’ve just seen an evolution in organized religion that has resulted in many different churches—including ours—each with its own strengths to contribute. But I’m not sure whether to believe that. What do you think? And why does it matter?”\n\nYour letter responding to your friend’s concern should consist of two robust paragraphs. In the first one, you’ll describe exactly what we believe. In the second, describe why that belief matters. You should begin by looking up several relevant scriptures and quotes you might use to illustrate your point, before settling on two or three you actually use.\n\nWhat if you’re not a member of the Church or don’t yet personally believe the doctrine your friend is asking about? Simply pretend that a friend who knows you personally don’t believe these things is asking you what most members of the Church believe about this and how it affects the way they live, as a practical matter. If a fair-minded reporter who is an atheist were asked the same question, if she paid the price to understand what we actually believe and how that belief affects our lives, she could describe it accurately and kindly, even without believing it.\n\nHere are some things to keep in mind as you write your letters:\n\nThe tone can be casual, like you’d use with a friend. But for full credit, your writing will need to be grammatically correct and mechanically clean. \nEven in one paragraph, see if you can go beyond a cookie-cutter summary of these beliefs you’re describing. Try to capture something you’ve learned that’s deepened your understanding of the doctrine.\nQuote at least one scripture and one Conference talk. But this assignment is just two paragraphs long, so we don’t want you using quotes for the whole thing. So please do not use quotes that are unduly lengthy. That means most of the writing will be yours, with just some key concepts or phrases that you quote.\nYou should provide information that your fictional friend or your actual TA could find the scripture or quotes you use. For scriptures, it's simplest just to include the reference right after the quote. For example, you might write, as Lehi taught, if Adam and Eve had not partaken of the fruit and fallen, they \"remained in a state of innocence, having no joy, for they knew no misery; doing no good, for they knew no sin\" (2 Nephi 2:23). And when quoting from a Church leader, please include a hyperlink to the talk or at least a parenthetical following the quote with the name of the talk. If you prefer to use footnotes or endnotes, that works, too, but it's not required.\nWe’re going to assume you’ve already shared your testimony of this concept with this friend, which may be the most important thing you can do. But it’s not what you’ll be doing in this assignment, except perhaps woven into the second paragraph. Instead, in this response to your friend, you’re giving the best explanation you can create of what we believe and why that matters (or even how it blesses your life). Be specific.\nOverall, this won’t be very long. But just as you should if you’re writing a letter to a real friend, you’ll want to take a few minutes to craft a thoughtful response and polish it.\nFor your draft, it’s OK if it’s your first draft, as long as it’s long enough. But for the final submission, you’ll want to polish what you’ve written, incorporating suggestions from classmates, to make it the most compelling answer you can.\n\nHere's an example download of a Here's the Deal letter, but on a different topic. And to see how your final version of the letter will be graded, check out the rubric!\n\nGrading Rubric:\nTitle: Here's the Deal Final Rubric (1) (4) (Total Points: 100)\n- Doctrinal Accuracy (25 pts)\n- Persuasiveness (20 pts)\n- Quotes (15 pts)\n- Writing (15 pts)\n- Depth (25 pts)\n\n--- ASSIGNMENT 5: Here's the Deal Draft 3 ---\nDescription:\nOne of the main purposes of this course is to help you be better able to help others who are struggling to understand the doctrine of the Restoration and their significance. Every week you’ll read about a real-life situation that relates to doctrine we’ve been studying. You’ll submit a draft version of your response by Tuesday at 10:30 PM. Then, you’ll provide some feedback to a couple of classmates whose draft letters are assigned to you, and you should get some feedback yourself. Finally, you’ll revise and polish your Here’s the Deal letter and submit it by 10:30 PM on Saturday.\n\nHere’s the situation for this week's letter: \n\nYou’ve got a good friend who is Christian-ish. During a break at work you are hanging out together and kind of discussing your mission and people getting baptized, and your friend confides: “To be honest, I struggle with the notion that only those who believe in Christ can go to heaven. If you pile on top of that a requirement that they have to be baptized, that just seems so narrow-minded for a God who loves all His children. And if you add to that your Church’s notion that you guys are the only one whose baptism counts in heaven, then—no offense—that just sounds nutty. Why wouldn’t a loving God just bless people for being good, regardless of exactly what they believe or what rituals some priest performs?” How could you best articulate and defend the doctrine of Christ?\n\nYour letter responding to your friend’s concern should consist of two robust paragraphs. In the first one, you’ll describe exactly what we believe. In the second, describe why that belief matters. You should begin by looking up several relevant scriptures and quotes you might use to illustrate your point, before settling on two or three you actually use.\n\nWhat if you’re not a member of the Church or don’t yet personally believe the doctrine your friend is asking about? Simply pretend that a friend who knows you personally don’t believe these things is asking you what most members of the Church believe about this and how it affects the way they live, as a practical matter. If a fair-minded reporter who is an atheist were asked the same question, if she paid the price to understand what we actually believe and how that belief affects our lives, she could describe it accurately and kindly, even without believing it.\n\nHere are some things to keep in mind as you write your letters:\n\nThe tone can be casual like you’d use with a friend. But for full credit, your writing will need to be grammatically correct and mechanically clean. \nEven in one paragraph, see if you can go beyond a cookie-cutter summary of these beliefs you’re describing. Try to capture something you’ve learned that’s deepened your understanding of the doctrine.\nQuote at least one scripture and one Conference talk. But this assignment is just two paragraphs long, so we don’t want you using quotes for the whole thing. So please do not use quotes that are unduly lengthy. That means most of the writing will be yours, with just some key concepts or phrases that you quote.\nYou should provide information that your fictional friend or your actual TA could find the scripture or quotes you use. For scriptures, it's simplest just to include the reference right after the quote. For example, you might write, as Lehi taught, if Adam and Eve had not partaken of the fruit and fallen, they \"remained in a state of innocence, having no joy, for they knew no misery; doing no good, for they knew no sin\" (2 Nephi 2:23). And when quoting from a Church leader, please include a hyperlink to the talk or at least a parenthetical following the quote with the name of the talk. If you prefer to use footnotes or endnotes, that works, too, but it's not required.\nWe’re going to assume you’ve already shared your testimony of this concept with this friend, which may be the most important thing you can do. But it’s not what you’ll be doing in this assignment, except perhaps woven into the second paragraph. Instead, in this response to your friend, you’re giving the best explanation you can create of what we believe and why that matters (or even how it blesses your life). Be specific.\nOverall, this won’t be very long. But just as you should if you’re writing a letter to a real friend, you’ll want to take a few minutes to craft a thoughtful response and polish it.\nFor your draft, it’s OK if it’s your first draft, as long as it’s long enough. But for the final submission, you’ll want to polish what you’ve written, incorporating suggestions from classmates, to make it the most compelling answer you can.\n\nHere's an example download of a Here's the Deal letter, but on a different topic. And to see how your final version of the letter will be graded, check out the rubric!\n\nGrading Rubric:\nTitle: Here's the Deal Final Rubric (1) (1) (Total Points: 100)\n- Doctrinal Accuracy (25 pts)\n- Persuasiveness (20 pts)\n- Quotes (15 pts)\n- Writing (15 pts)\n- Depth (25 pts)\n\n--- ASSIGNMENT 6: Here's the Deal Draft 4 ---\nDescription:\nOne of the main purposes of this course is to help you be better able to help others who are struggling to understand the doctrine of the Restoration and their significance. Every week you’ll read about a real-life situation that relates to doctrine we’ve been studying. You’ll submit a draft version of your response by Tuesday at 10:30 PM. Then, you’ll provide some feedback to a couple of classmates whose draft letters are assigned to you, and you should get some feedback yourself. Finally, you’ll revise and polish your Here’s the Deal letter and submit it by 10:30 PM on Saturday.\n\nHere’s the situation for this week's letter: \n\nA roommate says he or she can't really support a position taken by the First Presidency. \"I think I'm just going to ride this one out,\" they say. \"Once President Oaks dies or we get some younger people in the First Presidency, I'm sure they'll change that policy.\" How can you help them understand the danger of selectively following prophetic counsel?\n\nYour letter responding to your friend’s concern should consist of two robust paragraphs. In the first one, you’ll describe exactly what we believe. In the second, describe why that belief matters. You should begin by looking up several relevant scriptures and quotes you might use to illustrate your point, before settling on two or three you actually use.\n\nHere are some things to keep in mind as you write your letters:\n\nThe tone can be casual like you’d use with a friend. But for full credit, your writing will need to be grammatically correct and mechanically clean. \nEven in one paragraph, see if you can go beyond a cookie-cutter summary of these beliefs you’re describing. Try to capture something you’ve learned that’s deepened your understanding of the doctrine.\nQuote at least one scripture and one Conference talk. But this assignment is just two paragraphs long, so we don’t want you using quotes for the whole thing. So please do not use quotes that are unduly lengthy. That means most of the writing will be yours, with just some key concepts or phrases that you quote.\nYou should provide information that your fictional friend or your actual TA could find the scripture or quotes you use. For scriptures, it's simplest just to include the reference right after the quote. For example, you might write, as Lehi taught, if Adam and Eve had not partaken of the fruit and fallen, they \"remained in a state of innocence, having no joy, for they knew no misery; doing no good, for they knew no sin\" (2 Nephi 2:23). And when quoting from a Church leader, please include a hyperlink to the talk or at least a parenthetical following the quote with the name of the talk. If you prefer to use footnotes or endnotes, that works, too, but it's not required.\nWe’re going to assume you’ve already shared your testimony of this concept with this friend, which may be the most important thing you can do. But it’s not what you’ll be doing in this assignment, except perhaps woven into the second paragraph. Instead, in this response to your friend, you’re giving the best explanation you can create of what we believe and why that matters (or even how it blesses your life). Be specific.\nOverall, this won’t be very long. But just as you should if you’re writing a letter to a real friend, you’ll want to take a few minutes to craft a thoughtful response and polish it.\nFor your draft, it’s OK if it’s your first draft, as long as it’s long enough. But for the final submission, you’ll want to polish what you’ve written, incorporating suggestions from classmates, to make it the most compelling answer you can.\n\nHere's an example download of a Here's the Deal letter, but on a different topic. And to see how your final version of the letter will be graded, check out the rubric!\n\nGrading Rubric:\nTitle: Here's the Deal Final Rubric (1) (2) (Total Points: 100)\n- Doctrinal Accuracy (25 pts)\n- Persuasiveness (20 pts)\n- Quotes (15 pts)\n- Writing (15 pts)\n- Depth (25 pts)\n\n--- ASSIGNMENT 7: Here's the Deal Draft 5 ---\nDescription:\nOne of the main purposes of this course is to help you be better able to help others who are struggling to understand the doctrine of the Restoration and their significance. Every week you’ll read about a real-life situation that relates to doctrine we’ve been studying. You’ll submit a draft version of your response by Tuesday at 10:30 PM. Then, you’ll provide some feedback to a couple of classmates whose draft letters are assigned to you, and you should get some feedback yourself. Finally, you’ll revise and polish your Here’s the Deal letter and submit it by 10:30 PM on Saturday.\n\nHere’s the situation for this week's letter: \n\nA friend from work whose not a member says, \"You're great, but organized religion just isn't for me. I'm not all about rites and rituals and junk like that. I'm just about finding joy in life.\" Help your friend understand what we teach about how ordinances and covenants and help us find enduring joy we can obtain no other way--and how that plays out in your life, as a practical matter.\n\nOr tackle this prompt.\n\nYour roommate is a first-semester student and is a bit baffled by all the talk of learning by faith and BYU being a Christ-centered university. \"I don't get it. Why do they talk about that all the time? This is college. Apart from our religion classes and devotionals, shouldn't this be just like any other college--especially if we want the world to take us seriously? I'm not sure I even know what it means to 'seek learning by faith' in subjects other than religion.\" Drawing on Section 88, the history of BYU, and President Reese's inaugural talk or other resources, how can you help your roommate know why BYU is different and what it means to seek learning by faith?\n\nYour letter responding to your friend’s concern should consist of two robust paragraphs. In the first one, you’ll describe exactly what we believe. In the second, describe why that belief matters. You should begin by looking up several relevant scriptures and quotes you might use to illustrate your point, before settling on two or three you actually use.\n\nWhat if you’re not a member of the Church or don’t yet personally believe the doctrine your friend is asking about? Simply pretend that a friend who knows you personally don’t believe these things is asking you what most members of the Church believe about this and how it affects the way they live, as a practical matter. If a fair-minded reporter who is an atheist were asked the same question, if she paid the price to understand what we actually believe and how that belief affects our lives, she could describe it accurately and kindly, even without believing it.\n\nHere are some things to keep in mind as you write your letters:\n\nThe tone can be casual like you’d use with a friend. But for full credit, your writing will need to be grammatically correct and mechanically clean. \nEven in one paragraph, see if you can go beyond a cookie-cutter summary of these beliefs you’re describing. Try to capture something you’ve learned that’s deepened your understanding of the doctrine.\nQuote at least one scripture and one Conference talk. But this assignment is just two paragraphs long, so we don’t want you using quotes for the whole thing. So please do not use quotes that are unduly lengthy. That means most of the writing will be yours, with just some key concepts or phrases that you quote.\nYou should provide information that your fictional friend or your actual TA could find the scripture or quotes you use. For scriptures, it's simplest just to include the reference right after the quote. For example, you might write, as Lehi taught, if Adam and Eve had not partaken of the fruit and fallen, they \"remained in a state of innocence, having no joy, for they knew no misery; doing no good, for they knew no sin\" (2 Nephi 2:23). And when quoting from a Church leader, please include a hyperlink to the talk or at least a parenthetical following the quote with the name of the talk. If you prefer to use footnotes or endnotes, that works, too, but it's not required.\nWe’re going to assume you’ve already shared your testimony of this concept with this friend, which may be the most important thing you can do. But it’s not what you’ll be doing in this assignment, except perhaps woven into the second paragraph. Instead, in this response to your friend, you’re giving the best explanation you can create of what we believe and why that matters (or even how it blesses your life). Be specific.\nOverall, this won’t be very long. But just as you should if you’re writing a letter to a real friend, you’ll want to take a few minutes to craft a thoughtful response and polish it.\nFor your draft, it’s OK if it’s your first draft, as long as it’s long enough. But for the final submission, you’ll want to polish what you’ve written, incorporating suggestions from classmates, to make it the most compelling answer you can.\n\nHere's an example download of a Here's the Deal letter, but on a different topic. And to see how your final version of the letter will be graded, check out the rubric!\n\nGrading Rubric:\nTitle: Here's the Deal Final Rubric (1) (3) (Total Points: 100)\n- Doctrinal Accuracy (25 pts)\n- Persuasiveness (20 pts)\n- Quotes (15 pts)\n- Writing (15 pts)\n- Depth (25 pts)\n\n--- ASSIGNMENT 8: Peer Review Accountability Quiz 1 ---\n\n\n--- ASSIGNMENT 9: Peer Review Accountability Quiz 2 ---\n\n\n--- ASSIGNMENT 10: Peer Review Accountability Quiz 3 ---\n\n\n--- ASSIGNMENT 11: Peer Review Accountability Quiz 4 ---\n\n\n--- ASSIGNMENT 12: Peer Review Accountability Quiz 5 ---\n\n\n--- ASSIGNMENT 13: Here's the Deal #1 ---\nDescription:\nThis is the final version of the \"Here's the Deal\" letter you submitted as a draft on Tuesday. Hopefully, you've received some helpful feedback from a couple of classmates. For the best result, even though this is short, write multiple drafts to polish your writing and your explanations as well as you can. It's due Saturday at 10:30 PM. \n\nYou should have become familiar with the rubric for this assignment by giving feedback to your classmates. But if you somehow didn't get that done but are submitting the final version, please be sure to check out the rubric so that you can see what's expected.\n\nOne of the main purposes of this course is to help you be better able to help others who are struggling to understand the doctrine of the Restoration and their significance. Every week you’ll read about a real-life situation that relates to doctrine we’ve been studying. You’ll submit a draft version of your response by Wednesday at 10:30 PM. Then, you’ll provide some feedback to a couple of classmates whose draft letters are assigned to you, and you should get some feedback yourself. Finally, you’ll revise and polish your Here’s the Deal letter and submit it by 10:30 PM on Saturday.\n\nHere’s the situation for the first letter: Your friend is a member of the Church, but lately you can tell she hasn't been keeping her covenants. In one email exchange, she seems to acknowledge this but excuses her behavior. \"I know that I'm not perfect, but who is? Anyway, I'm so grateful that God loves us unconditionally, so it doesn't really matter. It's not like God would ever judge me.\" In your response to her, teach her more about the complete nature of God—both the merciful and just aspects of His character—and why having a correct understanding of His true nature matters.\n\nTo be clear, in this letter, your task is not to condemn your friend’s behavior or call her to repentance. Instead, knowing that what she believes about the nature of God can influence her behavior, you want to lovingly help her better understand the true and complete nature of God.\n\nYour letter responding to your friend’s concern should consist of two robust paragraphs. In the first one, you’ll describe exactly what we believe. In the second, describe why that belief matters. You should begin by looking up several relevant scriptures and quotes you might use to illustrate your point, before settling on two or three you actually use.\n\nWhat if you’re not a member of the Church or don’t yet personally believe the doctrine your friend is asking about? Simply pretend that a friend who knows you personally don’t believe these things is asking you what most members of the Church believe about this and how it affects the way they live, as a practical matter. If a fair-minded reporter who is an atheist were asked the same question, if she paid the price to understand what we actually believe and how that belief affects our lives, she could describe it accurately and kindly, even without believing it. Do that.\n\nHere are some things to keep in mind as you write your letters:\n\nThe tone can be casual like you’d use with a friend. But for full credit, your writing will need to be grammatically correct and mechanically clean. \nEven in one paragraph, see if you can go beyond a cookie-cutter summary of these beliefs you’re describing. Try to capture something you’ve learned that’s deepened your understanding of the doctrine.\nQuote at least one scripture and one Conference talk. But this assignment is just two paragraphs long, so we don’t want you using quotes for the whole thing. So please do not use quotes that are unduly lengthy. That means most of the writing will be yours, with just some key concepts or phrases that you quote.\nYou should provide information that your fictional friend or your actual TA could find the scripture or quotes you use. For scriptures, it's simplest just to include the reference right after the quote. For example, you might write, as Lehi taught, if Adam and Eve had not partaken of the fruit and fallen, they \"remained in a state of innocence, having no joy, for they knew no misery; doing no good, for they knew no sin\" (2 Nephi 2:23). And when quoting from a Church leader, please include a hyperlink to the talk or at least a parenthetical following the quote with the name of the talk. If you prefer to use footnotes or endnotes, that works, too, but it's not required.\nWe’re going to assume you’ve already shared your testimony of this concept with this friend, which may be the most important thing you can do. But it’s not what you’ll be doing in this assignment, except perhaps woven into the second paragraph. Instead, in this response to your friend, you’re giving the best explanation you can create of what we believe and why that matters (or even how it blesses your life). Be specific.\nOverall, this won’t be very long. But just as you should if you’re writing a letter to a real friend, you’ll want to take a few minutes to craft a thoughtful response and polish it.\nFor your draft, it’s OK if it’s your first draft, as long as it’s long enough. But for the final submission, you’ll want to polish what you’ve written, incorporating suggestions from classmates, to make it the most compelling answer you can.\n\nHere's an example download of a Here's the Deal letter, but on a different topic. And to see how your final version of the letter will be graded, check out the rubric!\n\nGrading Rubric:\nTitle: Here's the Deal Final Rubric (1) (5) (Total Points: 100)\n- Doctrinal Accuracy (25 pts)\n- Persuasiveness (20 pts)\n- Quotes (15 pts)\n- Writing (15 pts)\n- Depth (25 pts)\n\n--- ASSIGNMENT 14: Here's the Deal #2 ---\nDescription:\nThis is the final version of the \"Here's the Deal\" letter you submitted as a draft from last week. Hopefully, you've received some helpful feedback from a couple of classmates. For the best result, even though this is short, write multiple drafts to polish your writing and your explanations as well as you can. It's due Saturday at 10:30 PM. \n\nYou should have become familiar with the rubric for this assignment by giving feedback to your classmates. But if you somehow didn't get that done but are submitting the final version, please be sure to check out the rubric so that you can see what's expected.\n\nOne of the main purposes of this course is to help you be better able to help others who are struggling to understand the doctrine of the Restoration and their significance. Every week, you’ll read about a real-life situation that relates to doctrine we’ve been studying. You’ll submit a draft version of your response by Wednesday at 10:30 PM. Then, you’ll provide some feedback to a couple of classmates whose draft letters are assigned to you, and you should get some feedback yourself. Finally, you’ll revise and polish your Here’s the Deal letter and submit it by 10:30 PM on Saturday.\n\nHere’s the situation for this week's letter. A friend who is a member says, “I’ve heard we just adopted an apostasy narrative we inherited from Renaissance thinkers and Reformers and that the reality is that since the death of Christ, we’ve just seen an evolution in organized religion that has resulted in many different churches—including ours—each with its own strengths to contribute. But I’m not sure whether to believe that. What do you think? And why does it matter?”\n\nYour letter responding to your friend’s concern should consist of two robust paragraphs. In the first one, you’ll describe exactly what we believe. In the second, describe why that belief matters. You should begin by looking up several relevant scriptures and quotes you might use to illustrate your point, before settling on two or three you actually use.\n\nWhat if you’re not a member of the Church or don’t yet personally believe the doctrine your friend is asking about? Simply pretend that a friend who knows you personally don’t believe these things is asking you what most members of the Church believe about this and how it affects the way they live, as a practical matter. If a fair-minded reporter who is an atheist were asked the same question, if she paid the price to understand what we actually believe and how that belief affects our lives, she could describe it accurately and kindly, even without believing it.\n\nHere are some things to keep in mind as you write your letters:\n\nThe tone can be casual, like you’d use with a friend. But for full credit, your writing will need to be grammatically correct and mechanically clean. \nEven in one paragraph, see if you can go beyond a cookie-cutter summary of these beliefs you’re describing. Try to capture something you’ve learned that’s deepened your understanding of the doctrine.\nQuote at least one scripture and one Conference talk. But this assignment is just two paragraphs long, so we don’t want you using quotes for the whole thing. So please do not use quotes that are unduly lengthy. That means most of the writing will be yours, with just some key concepts or phrases that you quote.\nYou should provide information that your fictional friend or your actual TA could find the scripture or quotes you use. For scriptures, it's simplest just to include the reference right after the quote. For example, you might write, as Lehi taught, if Adam and Eve had not partaken of the fruit and fallen, they \"remained in a state of innocence, having no joy, for they knew no misery; doing no good, for they knew no sin\" (2 Nephi 2:23). And when quoting from a Church leader, please include a hyperlink to the talk or at least a parenthetical following the quote with the name of the talk. If you prefer to use footnotes or endnotes, that works, too, but it's not required.\nWe’re going to assume you’ve already shared your testimony of this concept with this friend, which may be the most important thing you can do. But it’s not what you’ll be doing in this assignment, except perhaps woven into the second paragraph. Instead, in this response to your friend, you’re giving the best explanation you can create of what we believe and why that matters (or even how it blesses your life). Be specific.\nOverall, this won’t be very long. But just as you should if you’re writing a letter to a real friend, you’ll want to take a few minutes to craft a thoughtful response and polish it.\nFor your draft, it’s OK if it’s your first draft, as long as it’s long enough. But for the final submission, you’ll want to polish what you’ve written, incorporating suggestions from classmates, to make it the most compelling answer you can.\n\nHere's an example download of a Here's the Deal letter, but on a different topic. And to see how your final version of the letter will be graded, check out the rubric!\n\nGrading Rubric:\nTitle: Here's the Deal Final Rubric (1) (6) (Total Points: 100)\n- Doctrinal Accuracy (25 pts)\n- Persuasiveness (20 pts)\n- Quotes (15 pts)\n- Writing (15 pts)\n- Depth (25 pts)\n\n--- ASSIGNMENT 15: Here's the Deal #3 ---\nDescription:\nThis is the final version of the \"Here's the Deal\" letter you submitted as a draft from last week. Hopefully, you've received some helpful feedback from a couple of classmates. For the best result, even though this is short, write multiple drafts to polish your writing and your explanations as well as you can. It's due Saturday at 10:30 PM. \n\nYou should have become familiar with the rubric for this assignment by giving feedback to your classmates. But if you somehow didn't get that done but are submitting the final version, please be sure to check out the rubric so that you can see what's expected.\n\nOne of the main purposes of this course is to help you be better able to help others who are struggling to understand the doctrine of the Restoration and their significance. Every week you’ll read about a real-life situation that relates to doctrine we’ve been studying. You’ll submit a draft version of your response by Tuesday at 10:30 PM. Then, you’ll provide some feedback to a couple of classmates whose draft letters are assigned to you, and you should get some feedback yourself. Finally, you’ll revise and polish your Here’s the Deal letter and submit it by 10:30 PM on Saturday.\n\nHere’s the situation for this week's letter: \n\nYou’ve got a good friend who is Christian-ish. During a break at work you are hanging out together and kind of discussing your mission and people getting baptized, and your friend confides: “To be honest, I struggle with the notion that only those who believe in Christ can go to heaven. If you pile on top of that a requirement that they have to be baptized, that just seems so narrow-minded for a God who loves all His children. And if you add to that your Church’s notion that you guys are the only one whose baptism counts in heaven, then—no offense—that just sounds nutty. Why wouldn’t a loving God just bless people for being good, regardless of exactly what they believe or what rituals some priest performs?” How could you best articulate and defend the doctrine of Christ?\n\nYour letter responding to your friend’s concern should consist of two robust paragraphs. In the first one, you’ll describe exactly what we believe. In the second, describe why that belief matters. You should begin by looking up several relevant scriptures and quotes you might use to illustrate your point, before settling on two or three you actually use.\n\nWhat if you’re not a member of the Church or don’t yet personally believe the doctrine your friend is asking about? Simply pretend that a friend who knows you personally don’t believe these things is asking you what most members of the Church believe about this and how it affects the way they live, as a practical matter. If a fair-minded reporter who is an atheist were asked the same question, if she paid the price to understand what we actually believe and how that belief affects our lives, she could describe it accurately and kindly, even without believing it.\n\nHere are some things to keep in mind as you write your letters:\n\nThe tone can be casual like you’d use with a friend. But for full credit, your writing will need to be grammatically correct and mechanically clean. \nEven in one paragraph, see if you can go beyond a cookie-cutter summary of these beliefs you’re describing. Try to capture something you’ve learned that’s deepened your understanding of the doctrine.\nQuote at least one scripture and one Conference talk. But this assignment is just two paragraphs long, so we don’t want you using quotes for the whole thing. So please do not use quotes that are unduly lengthy. That means most of the writing will be yours, with just some key concepts or phrases that you quote.\nYou should provide information that your fictional friend or your actual TA could find the scripture or quotes you use. For scriptures, it's simplest just to include the reference right after the quote. For example, you might write, as Lehi taught, if Adam and Eve had not partaken of the fruit and fallen, they \"remained in a state of innocence, having no joy, for they knew no misery; doing no good, for they knew no sin\" (2 Nephi 2:23). And when quoting from a Church leader, please include a hyperlink to the talk or at least a parenthetical following the quote with the name of the talk. If you prefer to use footnotes or endnotes, that works, too, but it's not required.\nWe’re going to assume you’ve already shared your testimony of this concept with this friend, which may be the most important thing you can do. But it’s not what you’ll be doing in this assignment, except perhaps woven into the second paragraph. Instead, in this response to your friend, you’re giving the best explanation you can create of what we believe and why that matters (or even how it blesses your life). Be specific.\nOverall, this won’t be very long. But just as you should if you’re writing a letter to a real friend, you’ll want to take a few minutes to craft a thoughtful response and polish it.\nFor your draft, it’s OK if it’s your first draft, as long as it’s long enough. But for the final submission, you’ll want to polish what you’ve written, incorporating suggestions from classmates, to make it the most compelling answer you can.\n\nHere's an example download of a Here's the Deal letter, but on a different topic. And to see how your final version of the letter will be graded, check out the rubric!\n\nGrading Rubric:\nTitle: Here's the Deal Final Rubric (1) (7) (Total Points: 100)\n- Doctrinal Accuracy (25 pts)\n- Persuasiveness (20 pts)\n- Quotes (15 pts)\n- Writing (15 pts)\n- Depth (25 pts)\n\n--- ASSIGNMENT 16: Here's the Deal #4 ---\nDescription:\nThis is the final version of the \"Here's the Deal\" letter you submitted as a draft from last week. Hopefully, you've received some helpful feedback from a couple of classmates. For the best result, even though this is short, write multiple drafts to polish your writing and your explanations as well as you can. It's due Saturday at 10:30 PM. \n\nYou should have become familiar with the rubric for this assignment by giving feedback to your classmates. But if you somehow didn't get that done but are submitting the final version, please be sure to check out the rubric so that you can see what's expected. \n\nOne of the main purposes of this course is to help you be better able to help others who are struggling to understand the doctrine of the Restoration and their significance. Every week you’ll read about a real-life situation that relates to doctrine we’ve been studying. You’ll submit a draft version of your response by Tuesday at 10:30 PM. Then, you’ll provide some feedback to a couple of classmates whose draft letters are assigned to you, and you should get some feedback yourself. Finally, you’ll revise and polish your Here’s the Deal letter and submit it by 10:30 PM on Saturday.\n\nHere’s the situation for this week's letter: A roommate says he or she can't really support a position taken by the First Presidency. \"I think I'm just going to ride this one out,\" they say. \"Once President Oaks dies or we get some younger people in the First Presidency, I'm sure they'll change that policy.\" How can you help them understand the danger of selectively following prophetic counsel?\n\nYour letter responding to your friend’s concern should consist of two robust paragraphs. In the first one, you’ll describe exactly what we believe. In the second, describe why that belief matters. You should begin by looking up several relevant scriptures and quotes you might use to illustrate your point, before settling on two or three you actually use.\n\nHere are some things to keep in mind as you write your letters:\n\nThe tone can be casual like you’d use with a friend. But for full credit, your writing will need to be grammatically correct and mechanically clean. \nEven in one paragraph, see if you can go beyond a cookie-cutter summary of these beliefs you’re describing. Try to capture something you’ve learned that’s deepened your understanding of the doctrine.\nQuote at least one scripture and one Conference talk. But this assignment is just two paragraphs long, so we don’t want you using quotes for the whole thing. So please do not use quotes that are unduly lengthy. That means most of the writing will be yours, with just some key concepts or phrases that you quote.\nYou should provide information that your fictional friend or your actual TA could find the scripture or quotes you use. For scriptures, it's simplest just to include the reference right after the quote. For example, you might write, as Lehi taught, if Adam and Eve had not partaken of the fruit and fallen, they \"remained in a state of innocence, having no joy, for they knew no misery; doing no good, for they knew no sin\" (2 Nephi 2:23). And when quoting from a Church leader, please include a hyperlink to the talk or at least a parenthetical following the quote with the name of the talk. If you prefer to use footnotes or endnotes, that works, too, but it's not required.\nWe’re going to assume you’ve already shared your testimony of this concept with this friend, which may be the most important thing you can do. But it’s not what you’ll be doing in this assignment, except perhaps woven into the second paragraph. Instead, in this response to your friend, you’re giving the best explanation you can create of what we believe and why that matters (or even how it blesses your life). Be specific.\nOverall, this won’t be very long. But just as you should if you’re writing a letter to a real friend, you’ll want to take a few minutes to craft a thoughtful response and polish it.\nFor your draft, it’s OK if it’s your first draft, as long as it’s long enough. But for the final submission, you’ll want to polish what you’ve written, incorporating suggestions from classmates, to make it the most compelling answer you can.\n\nHere's an example download of a Here's the Deal letter, but on a different topic. And to see how your final version of the letter will be graded, check out the rubric!\n\nGrading Rubric:\nTitle: Here's the Deal Final Rubric (1) (8) (Total Points: 100)\n- Doctrinal Accuracy (25 pts)\n- Persuasiveness (20 pts)\n- Quotes (15 pts)\n- Writing (15 pts)\n- Depth (25 pts)\n\n--- ASSIGNMENT 17: Here's the Deal #5 ---\nDescription:\nThis is the final version of the \"Here's the Deal\" letter you submitted as a draft from last week. Hopefully, you've received some helpful feedback from a couple of classmates. For the best result, even though this is short, write multiple drafts to polish your writing and your explanations as well as you can. It's due Saturday at 10:30 PM. \n\nYou should have become familiar with the rubric for this assignment by giving feedback to your classmates. But if you somehow didn't get that done but are submitting the final version, please be sure to check out the rubric so that you can see what's expected.\n\nOne of the main purposes of this course is to help you be better able to help others who are struggling to understand the doctrine of the Restoration and their significance. Every week you’ll read about a real-life situation that relates to doctrine we’ve been studying. You’ll submit a draft version of your response by Tuesday at 10:30 PM. Then, you’ll provide some feedback to a couple of classmates whose draft letters are assigned to you, and you should get some feedback yourself. Finally, you’ll revise and polish your Here’s the Deal letter and submit it by 10:30 PM on Saturday.\n\nHere’s the situation for this week's letter: \n\nA friend from work whose not a member says, \"You're great, but organized religion just isn't for me. I'm not all about rites and rituals and junk like that. I'm just about finding joy in life.\" Help your friend understand what we teach about how ordinances and covenants and help us find enduring joy we can obtain no other way--and how that plays out in your life, as a practical matter.\n\nOr tackle this prompt.\n\nYour roommate is a first-semester student and is a bit baffled by all the talk of learning by faith and BYU being a Christ-centered university. \"I don't get it. Why do they talk about that all the time? This is college. Apart from our religion classes and devotionals, shouldn't this be just like any other college--especially if we want the world to take us seriously? I'm not sure I even know what it means to 'seek learning by faith' in subjects other than religion.\" Drawing on Section 88, the history of BYU, and President Reese's inaugural talk or other resources, how can you help your roommate know why BYU is different and what it means to seek learning by faith?\n\nYour letter responding to your friend’s concern should consist of two robust paragraphs. In the first one, you’ll describe exactly what we believe. In the second, describe why that belief matters. You should begin by looking up several relevant scriptures and quotes you might use to illustrate your point, before settling on two or three you actually use.\n\nWhat if you’re not a member of the Church or don’t yet personally believe the doctrine your friend is asking about? Simply pretend that a friend who knows you personally doesn’t believe these things is asking you what most members of the Church believe about this and how it affects the way they live, as a practical matter. If a fair-minded reporter who is an atheist were asked the same question, if she paid the price to understand what we actually believe and how that belief affects our lives, she could describe it accurately and kindly, even without believing it.\n\nHere are some things to keep in mind as you write your letters:\n\nThe tone can be casual like you’d use with a friend. But for full credit, your writing will need to be grammatically correct and mechanically clean. \nEven in one paragraph, see if you can go beyond a cookie-cutter summary of these beliefs you’re describing. Try to capture something you’ve learned that’s deepened your understanding of the doctrine.\nQuote at least one scripture and one Conference talk. But this assignment is just two paragraphs long, so we don’t want you using quotes for the whole thing. So please do not use quotes that are unduly lengthy. That means most of the writing will be yours, with just some key concepts or phrases that you quote.\nYou should provide information that your fictional friend or your actual TA could find the scripture or quotes you use. For scriptures, it's simplest just to include the reference right after the quote. For example, you might write, as Lehi taught, if Adam and Eve had not partaken of the fruit and fallen, they \"remained in a state of innocence, having no joy, for they knew no misery; doing no good, for they knew no sin\" (2 Nephi 2:23). And when quoting from a Church leader, please include a hyperlink to the talk or at least a parenthetical following the quote with the name of the talk. If you prefer to use footnotes or endnotes, that works, too, but it's not required.\nWe’re going to assume you’ve already shared your testimony of this concept with this friend, which may be the most important thing you can do. But it’s not what you’ll be doing in this assignment, except perhaps woven into the second paragraph. Instead, in this response to your friend, you’re giving the best explanation you can create of what we believe and why that matters (or even how it blesses your life). Be specific.\nOverall, this won’t be very long. But just as you should if you’re writing a letter to a real friend, you’ll want to take a few minutes to craft a thoughtful response and polish it.\nFor your draft, it’s OK if it’s your first draft, as long as it’s long enough. But for the final submission, you’ll want to polish what you’ve written, incorporating suggestions from classmates, to make it the most compelling answer you can.\n\nHere's an example download of a Here's the Deal letter, but on a different topic. And to see how your final version of the letter will be graded, check out the rubric!\n\nGrading Rubric:\nTitle: Here's the Deal Final Rubric (1) (9) (Total Points: 100)\n- Doctrinal Accuracy (25 pts)\n- Persuasiveness (20 pts)\n- Quotes (15 pts)\n- Writing (15 pts)\n- Depth (25 pts)\n\n--- ASSIGNMENT 18: Preparation Accountability Quiz 10 ---\n\n\n--- ASSIGNMENT 19: Preparation Accountability Quiz 11 ---\n\n\n--- ASSIGNMENT 20: Preparation Accountability Quiz 12 ---\n\n\n--- ASSIGNMENT 21: Preparation Accountability Quiz 13 ---\n\n\n--- ASSIGNMENT 22: Preparation Accountability Quiz 14 ---\n\n\n--- ASSIGNMENT 23: Preparation Accountability Quiz 15 ---\n\n\n--- ASSIGNMENT 24: Preparation Accountability Quiz 16 ---\n\n\n--- ASSIGNMENT 25: Preparation Accountability Quiz 17 ---\n\n\n--- ASSIGNMENT 26: Preparation Accountability Quiz 18 ---\n\n\n--- ASSIGNMENT 27: Preparation Accountability Quiz 19 ---\n\n\n--- ASSIGNMENT 28: Preparation Accountability Quiz 2 ---\n\n\n--- ASSIGNMENT 29: Preparation Accountability Quiz 20 ---\n\n\n--- ASSIGNMENT 30: Preparation Accountability Quiz 21 ---\n\n\n--- ASSIGNMENT 31: Preparation Accountability Quiz 22 ---\n\n\n--- ASSIGNMENT 32: Preparation Accountability Quiz 23 ---\n\n\n--- ASSIGNMENT 33: Preparation Accountability Quiz 24 ---\n\n\n--- ASSIGNMENT 34: Preparation Accountability Quiz 25 ---\n\n\n--- ASSIGNMENT 35: Preparation Accountability Quiz 26 ---\n\n\n--- ASSIGNMENT 36: Preparation Accountability Quiz 27 ---\n\n\n--- ASSIGNMENT 37: Preparation Accountability Quiz 28 ---\n\n\n--- ASSIGNMENT 38: Preparation Accountability Quiz 3 ---\n\n\n--- ASSIGNMENT 39: Preparation Accountability Quiz 4 ---\n\n\n--- ASSIGNMENT 40: Preparation Accountability Quiz 5 ---\n\n\n--- ASSIGNMENT 41: Preparation Accountability Quiz 6 ---\n\n\n--- ASSIGNMENT 42: Preparation Accountability Quiz 7 ---\n\n\n--- ASSIGNMENT 43: Preparation Accountability Quiz 8 ---\n\n\n--- ASSIGNMENT 44: Preparation Accountability Quiz 9 ---\n\n\n--- ASSIGNMENT 45: Capstone Project ---\nDescription:\nClick here for detailed instructions for this assignment. (By the way, instead of just opening it, download this document after you open it, and the fonts and style will look much more normal!) It's worth 15% of the overall grade. More importantly, it will help you synthesize some of the most important principles you've learned so that you can use them to help others and even yourself in the future.\n\nIn terms of citations for this paper, for scriptures, please simply cite the scripture in parentheses following the quote, as in this example.\n\nAs the Lord instructed Oliver Cowdery, “you must study it out in your mind; then you must ask me if it be right, and if it is right I will cause that your bosom shall burn within you; therefore, you shall feel that it is right” (D&C 9:8).\n\nFor quotes for other sources, I’m suggesting you simply include a hyperlink to the source as you share it, as in this example:\n\nAs President Jeffrey R. Holland has taught, “In moments of fear or doubt or troubling times, hold the ground you have already won, even if that ground is limited.”\n\nThat means you don’t even have to name the talk or use any footnotes, endnotes, or bibliography, as long as you’ve included the hyperlink. To create a hyperlink in Microsoft Word, just highlight the phrase you want to use, then click on Insert (control N, if you’re a keystroke person like me), then Link (control I), then Insert Link (control I). Then just paste the URL of your source and click OK. \n\nIn the instructions, you will also find the requirement for an AI disclosure statement. Remember that while you may use AI to find sources that you then validate as well as to suggest revisions, you may not use AI to write your paper or make it over so substantially that it is no longer written in your voice.\n\nGrading Rubric:\nTitle: Capstone Rubric (Total Points: 100)\n- Thoughtfulness and usefulness of the content (50 pts)\n- Following directions (20 pts)\n- Grammar and mechanics (15 pts)\n- Clarity and persuasiveness of writing (15 pts)\n\n--- ASSIGNMENT 46: Complete Student Evaluation ---\n\n\n--- ASSIGNMENT 47: Week 10 Liken, Live, and Learn Discipleship Quiz ---\n\n\nTASK:\nEvaluate each assignment above using the estimation method and return the JSON array described in the output schema.\n",
+  "llmResponse": [
+    {
+      "assignmentTitle": "Capstone Project Draft",
+      "realWork": "Submit a draft (partial or complete) of the capstone project to receive peer feedback.",
+      "estimatedHours": 2,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Capstone Project Draft: Prepare draft",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Syllabus Quiz",
+      "realWork": "Complete an open-book, retakeable quiz on the syllabus content to understand course vision and policies.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Syllabus Quiz: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Here's the Deal Draft 1",
+      "realWork": "Write a two-paragraph draft letter explaining the complete nature of God (merciful and just) and its importance, including scriptures and conference talk quotes, for peer feedback.",
+      "estimatedHours": 2,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal Draft 1: Research and write",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Here's the Deal Draft 2",
+      "realWork": "Write a two-paragraph draft letter explaining the Church's belief on the apostasy narrative and its importance, including scriptures and conference talk quotes, for peer feedback.",
+      "estimatedHours": 2,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal Draft 2: Research and write",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Here's the Deal Draft 3",
+      "realWork": "Write a two-paragraph draft letter articulating and defending the doctrine of Christ regarding salvation and baptism, including scriptures and conference talk quotes, for peer feedback.",
+      "estimatedHours": 2,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal Draft 3: Research and write",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Here's the Deal Draft 4",
+      "realWork": "Write a two-paragraph draft letter explaining the danger of selectively following prophetic counsel, including scriptures and conference talk quotes, for peer feedback.",
+      "estimatedHours": 2,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal Draft 4: Research and write",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Here's the Deal Draft 5",
+      "realWork": "Write a two-paragraph draft letter explaining the role of ordinances and covenants in finding joy OR what it means to seek learning by faith at BYU, including scriptures and conference talk quotes, for peer feedback.",
+      "estimatedHours": 2,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal Draft 5: Research and write",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Peer Review Accountability Quiz 1",
+      "realWork": "Provide feedback to classmates on their 'Here's the Deal Draft 1' letters and complete a quiz to confirm completion.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Peer Review Accountability Quiz 1: Provide feedback and complete quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Peer Review Accountability Quiz 2",
+      "realWork": "Provide feedback to classmates on their 'Here's the Deal Draft 2' letters and complete a quiz to confirm completion.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Peer Review Accountability Quiz 2: Provide feedback and complete quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Peer Review Accountability Quiz 3",
+      "realWork": "Provide feedback to classmates on their 'Here's the Deal Draft 3' letters and complete a quiz to confirm completion.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Peer Review Accountability Quiz 3: Provide feedback and complete quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Peer Review Accountability Quiz 4",
+      "realWork": "Provide feedback to classmates on their 'Here's the Deal Draft 4' letters and complete a quiz to confirm completion.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Peer Review Accountability Quiz 4: Provide feedback and complete quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Peer Review Accountability Quiz 5",
+      "realWork": "Provide feedback to classmates on their 'Here's the Deal Draft 5' letters and complete a quiz to confirm completion.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Peer Review Accountability Quiz 5: Provide feedback and complete quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Here's the Deal #1",
+      "realWork": "Revise and polish the 'Here's the Deal Draft 1' letter based on peer feedback and submit the final version.",
+      "estimatedHours": 1,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal #1: Revise and polish",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Here's the Deal #2",
+      "realWork": "Revise and polish the 'Here's the Deal Draft 2' letter based on peer feedback and submit the final version.",
+      "estimatedHours": 1,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal #2: Revise and polish",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Here's the Deal #3",
+      "realWork": "Revise and polish the 'Here's the Deal Draft 3' letter based on peer feedback and submit the final version.",
+      "estimatedHours": 1,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal #3: Revise and polish",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Here's the Deal #4",
+      "realWork": "Revise and polish the 'Here's the Deal Draft 4' letter based on peer feedback and submit the final version.",
+      "estimatedHours": 1,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal #4: Revise and polish",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Here's the Deal #5",
+      "realWork": "Revise and polish the 'Here's the Deal Draft 5' letter based on peer feedback and submit the final version.",
+      "estimatedHours": 1,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal #5: Revise and polish",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 10",
+      "realWork": "Complete a short quiz to demonstrate preparation and understanding of weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 10: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 11",
+      "realWork": "Complete a short quiz to demonstrate preparation and understanding of weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 11: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 12",
+      "realWork": "Complete a short quiz to demonstrate preparation and understanding of weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 12: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 13",
+      "realWork": "Complete a short quiz to demonstrate preparation and understanding of weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 13: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 14",
+      "realWork": "Complete a short quiz to demonstrate preparation and understanding of weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 14: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 15",
+      "realWork": "Complete a short quiz to demonstrate preparation and understanding of weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 15: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 16",
+      "realWork": "Complete a short quiz to demonstrate preparation and understanding of weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 16: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 17",
+      "realWork": "Complete a short quiz to demonstrate preparation and understanding of weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 17: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 18",
+      "realWork": "Complete a short quiz to demonstrate preparation and understanding of weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 18: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 19",
+      "realWork": "Complete a short quiz to demonstrate preparation and understanding of weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 19: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 2",
+      "realWork": "Complete a short quiz to demonstrate preparation and understanding of weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 2: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 20",
+      "realWork": "Complete a short quiz to demonstrate preparation and understanding of weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 20: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 21",
+      "realWork": "Complete a short quiz to demonstrate preparation and understanding of weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 21: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 22",
+      "realWork": "Complete a short quiz to demonstrate preparation and understanding of weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 22: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 23",
+      "realWork": "Complete a short quiz to demonstrate preparation and understanding of weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 23: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 24",
+      "realWork": "Complete a short quiz to demonstrate preparation and understanding of weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 24: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 25",
+      "realWork": "Complete a short quiz to demonstrate preparation and understanding of weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 25: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 26",
+      "realWork": "Complete a short quiz to demonstrate preparation and understanding of weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 26: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 27",
+      "realWork": "Complete a short quiz to demonstrate preparation and understanding of weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 27: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 28",
+      "realWork": "Complete a short quiz to demonstrate preparation and understanding of weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 28: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 3",
+      "realWork": "Complete a short quiz to demonstrate preparation and understanding of weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 3: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 4",
+      "realWork": "Complete a short quiz to demonstrate preparation and understanding of weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 4: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 5",
+      "realWork": "Complete a short quiz to demonstrate preparation and understanding of weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 5: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 6",
+      "realWork": "Complete a short quiz to demonstrate preparation and understanding of weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 6: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 7",
+      "realWork": "Complete a short quiz to demonstrate preparation and understanding of weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 7: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 8",
+      "realWork": "Complete a short quiz to demonstrate preparation and understanding of weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 8: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 9",
+      "realWork": "Complete a short quiz to demonstrate preparation and understanding of weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 9: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Capstone Project",
+      "realWork": "Write a research paper synthesizing course principles to help others, including scriptural and other source citations, worth 15% of the overall grade.",
+      "estimatedHours": 8,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Capstone Project: Research and outline",
+          "hours": 2
+        },
+        {
+          "title": "Capstone Project: Draft content",
+          "hours": 3
+        },
+        {
+          "title": "Capstone Project: Refine and cite",
+          "hours": 3
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Complete Student Evaluation",
+      "realWork": "Complete the official student evaluation for the course.",
+      "estimatedHours": 0.5,
+      "type": "admin",
+      "timeBlocks": [
+        {
+          "title": "Complete Student Evaluation",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Week 10 Liken, Live, and Learn Discipleship Quiz",
+      "realWork": "Complete a quiz related to the 'Liken, Live, and Learn' discipleship framework for Week 10.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Week 10 Liken, Live, and Learn Discipleship Quiz: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    }
+  ],
+  "expandedResults": [
+    {
+      "title": "Capstone Project Draft",
+      "estimatedHours": 2,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Capstone Project Draft: Prepare draft",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-02T05:59:00Z"
+    },
+    {
+      "title": "Syllabus Quiz",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Syllabus Quiz: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-11T05:30:00Z"
+    },
+    {
+      "title": "Here's the Deal Draft 1",
+      "estimatedHours": 2,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal Draft 1: Research and write",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-15T05:30:00Z"
+    },
+    {
+      "title": "Here's the Deal Draft 2",
+      "estimatedHours": 2,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal Draft 2: Research and write",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-29T05:30:00Z"
+    },
+    {
+      "title": "Here's the Deal Draft 3",
+      "estimatedHours": 2,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal Draft 3: Research and write",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-12T05:30:00Z"
+    },
+    {
+      "title": "Here's the Deal Draft 4",
+      "estimatedHours": 2,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal Draft 4: Research and write",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-26T05:30:00Z"
+    },
+    {
+      "title": "Here's the Deal Draft 5",
+      "estimatedHours": 2,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal Draft 5: Research and write",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-12T04:30:00Z"
+    },
+    {
+      "title": "Peer Review Accountability Quiz 1",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Peer Review Accountability Quiz 1: Provide feedback and complete quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-18T05:30:00Z"
+    },
+    {
+      "title": "Peer Review Accountability Quiz 2",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Peer Review Accountability Quiz 2: Provide feedback and complete quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-01T05:30:00Z"
+    },
+    {
+      "title": "Peer Review Accountability Quiz 3",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Peer Review Accountability Quiz 3: Provide feedback and complete quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-15T05:30:00Z"
+    },
+    {
+      "title": "Peer Review Accountability Quiz 4",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Peer Review Accountability Quiz 4: Provide feedback and complete quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-01T05:30:00Z"
+    },
+    {
+      "title": "Peer Review Accountability Quiz 5",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Peer Review Accountability Quiz 5: Provide feedback and complete quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-15T04:30:00Z"
+    },
+    {
+      "title": "Here's the Deal #1",
+      "estimatedHours": 1,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal #1: Revise and polish",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-25T05:30:00Z"
+    },
+    {
+      "title": "Here's the Deal #2",
+      "estimatedHours": 1,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal #2: Revise and polish",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-08T05:30:00Z"
+    },
+    {
+      "title": "Here's the Deal #3",
+      "estimatedHours": 1,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal #3: Revise and polish",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-22T05:30:00Z"
+    },
+    {
+      "title": "Here's the Deal #4",
+      "estimatedHours": 1,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal #4: Revise and polish",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-08T05:30:00Z"
+    },
+    {
+      "title": "Here's the Deal #5",
+      "estimatedHours": 1,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal #5: Revise and polish",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-22T04:30:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 10",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 10: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-11T15:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 11",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 11: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-17T15:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 12",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 12: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-18T15:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 13",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 13: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-23T15:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 14",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 14: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-25T15:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 15",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 15: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-02T15:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 16",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 16: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-04T15:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 17",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 17: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-09T14:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 18",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 18: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-11T14:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 19",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 19: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-16T14:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 2",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 2: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-12T15:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 20",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 20: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-18T14:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 21",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 21: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-23T14:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 22",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 22: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-25T14:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 23",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 23: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-30T14:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 24",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 24: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-01T14:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 25",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 25: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-06T14:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 26",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 26: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-08T14:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 27",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 27: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-13T14:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 28",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 28: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-15T14:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 3",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 3: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-14T15:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 4",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 4: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-21T15:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 5",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 5: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-26T15:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 6",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 6: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-28T15:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 7",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 7: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-02T15:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 8",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 8: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-04T15:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 9",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 9: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-09T15:00:00Z"
+    },
+    {
+      "title": "Capstone Project",
+      "estimatedHours": 8,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Capstone Project: Research and outline",
+          "hours": 2
+        },
+        {
+          "title": "Capstone Project: Draft content",
+          "hours": 3
+        },
+        {
+          "title": "Capstone Project: Refine and cite",
+          "hours": 3
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-12T04:30:00Z"
+    },
+    {
+      "title": "Complete Student Evaluation",
+      "estimatedHours": 0.5,
+      "type": "admin",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Complete Student Evaluation",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-16T04:30:00Z"
+    },
+    {
+      "title": "Week 10 Liken, Live, and Learn Discipleship Quiz",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Week 10 Liken, Live, and Learn Discipleship Quiz: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-15T04:30:00Z"
+    },
+    {
+      "title": "Week 11 Liken, Live, and Learn Discipleship Quiz ",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Week 11 Liken, Live, and Learn Discipleship Quiz: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-03-22"
+    },
+    {
+      "title": "Week 12 Liken, Live, and Learn Discipleship Quiz  ",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Week 12 Liken, Live, and Learn Discipleship Quiz: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-03-29"
+    },
+    {
+      "title": "Week 13 Liken, Live, and Learn Discipleship Quiz",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Week 13 Liken, Live, and Learn Discipleship Quiz: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-04-05"
+    },
+    {
+      "title": "Week 14 Liken, Live, and Learn Discipleship Quiz ",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Week 14 Liken, Live, and Learn Discipleship Quiz: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-04-12"
+    },
+    {
+      "title": "Week 2 Liken, Live, and Learn Discipleship Quiz",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Week 2 Liken, Live, and Learn Discipleship Quiz: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-01-18"
+    },
+    {
+      "title": "Week 3 Liken, Live, and Learn Discipleship Quiz ",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Week 3 Liken, Live, and Learn Discipleship Quiz: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-01-25"
+    },
+    {
+      "title": "Week 4 Liken, Live, and Learn Discipleship Quiz ",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Week 4 Liken, Live, and Learn Discipleship Quiz: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-02-01"
+    },
+    {
+      "title": "Week 5 Liken, Live, and Learn Discipleship Quiz",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Week 5 Liken, Live, and Learn Discipleship Quiz: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-02-08"
+    },
+    {
+      "title": "Week 6 Liken, Live, and Learn Discipleship Quiz",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Week 6 Liken, Live, and Learn Discipleship Quiz: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-02-15"
+    },
+    {
+      "title": "Week 7 Liken, Live, and Learn Discipleship Quiz ",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Week 7 Liken, Live, and Learn Discipleship Quiz: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-02-22"
+    },
+    {
+      "title": "Week 8 Liken, Live, and Learn Discipleship Quiz",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Week 8 Liken, Live, and Learn Discipleship Quiz: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-03-01"
+    },
+    {
+      "title": "Week 9 Liken, Live, and Learn Discipleship Quiz ",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Week 9 Liken, Live, and Learn Discipleship Quiz: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-03-08"
+    }
+  ]
+}

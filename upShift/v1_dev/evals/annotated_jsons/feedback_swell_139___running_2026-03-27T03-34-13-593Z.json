@@ -1,0 +1,46 @@
+{
+  "course": "SWELL 139 – Running",
+  "timestamp": "2026-03-27T03:33:38.463Z",
+  "evaluatedAt": "2026-03-27T03:34:13.592Z",
+  "results": [
+    {
+      "assignmentTitle": "Running Exam",
+      "estimatedHours": 4,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Running Exam: Study Session 1",
+          "hours": 2
+        },
+        {
+          "title": "Running Exam: Study Session 2",
+          "hours": 2
+        }
+      ],
+      "feedback": {
+        "rating": "up",
+        "expectedHours": null,
+        "note": null
+      }
+    },
+    {
+      "assignmentTitle": "Attendance",
+      "estimatedHours": 1.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Attendance: Running Session",
+          "hours": 1.5
+        }
+      ],
+      "feedback": {
+        "rating": "down",
+        "expectedHours": 0,
+        "expectedSkipFromUI": true,
+        "note": "admin task"
+      }
+    }
+  ]
+}

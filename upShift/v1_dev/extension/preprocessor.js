@@ -34,6 +34,11 @@ const ADMIN_TITLE_KEYWORDS = [
     'hour submission', 'reflection survey'
 ];
 
+// Title-level keywords that trigger a SKIP (high-confidence non-work items).
+// Only applied when points are low (≤ ADMIN_TITLE_SKIP_POINTS_CAP).
+const ADMIN_TITLE_SKIP_KEYWORDS = ['attendance', 'engagement report'];
+const ADMIN_TITLE_SKIP_POINTS_CAP = 15;
+
 // ── Helpers ──────────────────────────────────────────────────────────────
 
 function normalizeType(type) {
@@ -180,6 +185,13 @@ function preprocessCourse(courseData) {
             continue;
         }
 
+        // Rule 2.3: Title-level admin skip (e.g., "Attendance", "Engagement Report")
+        const titleLower = getTitleLower(a);
+        if (ADMIN_TITLE_SKIP_KEYWORDS.some(kw => titleLower === kw || titleLower.includes(kw)) && (points === null || points <= ADMIN_TITLE_SKIP_POINTS_CAP)) {
+            autoSkipped.push(makeSkipResult(a, courseName, `Title "${a.name || a.title}" matches admin pattern`));
+            continue;
+        }
+
         afterTier2.push(a);
     }
 
@@ -230,8 +242,36 @@ function preprocessCourse(courseData) {
         }
     }
 
-    // Final pass: classify remaining items
+    // ── Tier 3b: Series-sibling skip ──────────────────────────────
+    // If a quiz/interview assignment shares a numbered prefix with a homework
+    // assignment (e.g., "1a Interview Questions" + "1a Homework Instructions"),
+    // skip the quiz since homework hours already include it.
+    const SIBLING_QUIZ_KEYWORDS = ['interview questions', 'interview quiz'];
+    const SIBLING_HW_KEYWORDS = ['homework', 'hw '];
+
+    // Build a set of series prefixes that have a homework sibling
+    const hwPrefixes = new Set();
     for (const a of afterTier2) {
+        const titleLower = getTitleLower(a);
+        const key = extractSeriesKey(titleLower);
+        if (key && SIBLING_HW_KEYWORDS.some(kw => titleLower.includes(kw))) {
+            hwPrefixes.add(key);
+        }
+    }
+
+    const afterTier3b = [];
+    for (const a of afterTier2) {
+        const titleLower = getTitleLower(a);
+        const key = extractSeriesKey(titleLower);
+        if (key && hwPrefixes.has(key) && SIBLING_QUIZ_KEYWORDS.some(kw => titleLower.includes(kw))) {
+            autoSkipped.push(makeSkipResult(a, courseName, `Quiz "${a.name || a.title}" bundled into sibling homework (${key})`));
+            continue;
+        }
+        afterTier3b.push(a);
+    }
+
+    // Final pass: classify remaining items
+    for (const a of afterTier3b) {
         const titleLower = getTitleLower(a);
 
         // Title-level admin annotations (ANNOTATE, not skip)

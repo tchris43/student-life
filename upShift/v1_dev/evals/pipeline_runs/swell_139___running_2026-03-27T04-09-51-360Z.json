@@ -1,0 +1,77 @@
+{
+  "course": "SWELL 139 – Running",
+  "timestamp": "2026-03-27T04:09:51.360Z",
+  "rawAssignmentCount": 2,
+  "preprocessing": {
+    "archetype": "balanced",
+    "skippedCount": 0,
+    "sentToLLMCount": 2,
+    "seriesCount": 0
+  },
+  "llmResponse": [
+    {
+      "assignmentTitle": "Attendance",
+      "realWork": "Engaging actively in class discussions and activities.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Attendance: Active Engagement",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Running Exam",
+      "realWork": "Reviewing course material and practicing concepts for the Running Exam.",
+      "estimatedHours": 4,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Running Exam: Study Session 1",
+          "hours": 2
+        },
+        {
+          "title": "Running Exam: Study Session 2",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    }
+  ],
+  "expandedResults": [
+    {
+      "title": "Attendance",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Attendance: Active Engagement",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-15 23:59:00"
+    },
+    {
+      "title": "Running Exam",
+      "estimatedHours": 4,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Running Exam: Study Session 1",
+          "hours": 2
+        },
+        {
+          "title": "Running Exam: Study Session 2",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-14 23:59:00"
+    }
+  ]
+}

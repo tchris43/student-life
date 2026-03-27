@@ -1,0 +1,28 @@
+{
+  "course": "C S 260: Web Programming",
+  "timestamp": "2026-03-27T03:27:09.953Z",
+  "evaluatedAt": "2026-03-27T03:27:44.413Z",
+  "results": [
+    {
+      "assignmentTitle": "Startup DB",
+      "estimatedHours": 4,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Startup DB: Integrate MongoDB for application data",
+          "hours": 2
+        },
+        {
+          "title": "Startup DB: Implement credential storage and prerequisites",
+          "hours": 2
+        }
+      ],
+      "feedback": {
+        "rating": "down",
+        "expectedHours": 4,
+        "note": "Good estimate again, but should be probably broken into two blocks accross multiple days"
+      }
+    }
+  ]
+}

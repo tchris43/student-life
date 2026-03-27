@@ -18,7 +18,7 @@ const { preprocessCourse, expandSeriesResults, detectArchetype, extractSeriesKey
 
 // ── Fixture loader ───────────────────────────────────────────────────────
 
-const FIXTURES_DIR = join(__dirname, '..', 'scraper', 'michael_attempt', 'output_2026-03-05_205314');
+const FIXTURES_DIR = join(__dirname, '..', 'test_data');
 
 function loadFixture(filename) {
     return JSON.parse(readFileSync(join(FIXTURES_DIR, filename), 'utf-8'));

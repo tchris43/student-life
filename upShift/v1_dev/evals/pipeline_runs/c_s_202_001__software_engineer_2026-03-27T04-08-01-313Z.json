@@ -1,0 +1,822 @@
+{
+  "course": "C S 202-001: Software Engineering Lab 1",
+  "timestamp": "2026-03-27T04:08:01.314Z",
+  "rawAssignmentCount": 44,
+  "preprocessing": {
+    "archetype": "exam-centric",
+    "skippedCount": 15,
+    "sentToLLMCount": 29,
+    "seriesCount": 0
+  },
+  "llmResponse": [
+    {
+      "assignmentTitle": "Module 10 Quiz: Git Collaboration Features",
+      "realWork": "Complete an open-book quiz on Git collaboration features.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Module 10 Quiz: Git Collaboration Features",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Module 11 Quiz: Coding Style",
+      "realWork": "Complete an open-book quiz on coding style principles.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Module 11 Quiz: Coding Style",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Module 12 Quiz: Checkstyle Quiz",
+      "realWork": "Complete an open-book quiz on Checkstyle.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Module 12 Quiz: Checkstyle Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Module 13 Quiz: Command Line Debugging",
+      "realWork": "Complete an open-book quiz on command line debugging techniques.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Module 13 Quiz: Command Line Debugging",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Module 14 Quiz: IDE Debugging",
+      "realWork": "Complete an open-book quiz on IDE debugging techniques.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Module 14 Quiz: IDE Debugging",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Module 15: AI Tools Quiz",
+      "realWork": "Complete an open-book quiz on AI tools.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Module 15: AI Tools Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Module 2 Quiz: Wireframe and User Flow with Figma",
+      "realWork": "Complete an open-book quiz on wireframe and user flow diagrams using Figma.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Module 2 Quiz: Wireframe and User Flow with Figma",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Module 3 Quiz: UI Design Basics with Figma",
+      "realWork": "Complete an open-book quiz on UI design basics using Figma.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Module 3 Quiz: UI Design Basics with Figma",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Module 4 Quiz: UML Overview and Class Diagrams",
+      "realWork": "Complete an open-book quiz on UML overview and class diagrams.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Module 4 Quiz: UML Overview and Class Diagrams",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Module 5 Quiz: UML Sequence Diagrams",
+      "realWork": "Complete an open-book quiz on UML sequence diagrams.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Module 5 Quiz: UML Sequence Diagrams",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Module 6 Quiz: UML Activity Diagrams",
+      "realWork": "Complete an open-book quiz on UML activity diagrams.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Module 6 Quiz: UML Activity Diagrams",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Module 8 Quiz: Code Documentation",
+      "realWork": "Complete an open-book quiz on code documentation.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Module 8 Quiz: Code Documentation",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Module 9 Quiz: Source Control with Git",
+      "realWork": "Complete an open-book quiz on source control with Git.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Module 9 Quiz: Source Control with Git",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Topic Preparation: Java Overview - (Assignment Instead of Quiz)",
+      "realWork": "Watch Pluralsight videos, install JRE/JDK/IntelliJ, create a simple Java application, set environment variables, and submit the Java file.",
+      "estimatedHours": 3,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Java Overview: Watch videos & install tools",
+          "hours": 2
+        },
+        {
+          "title": "Java Overview: Create simple app & submit",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Class Discord Setup",
+      "realWork": "Create a Discord account, join the class server, and confirm participation.",
+      "estimatedHours": 0.5,
+      "type": "admin",
+      "timeBlocks": [
+        {
+          "title": "Class Discord Setup",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Lab: UML Activity Diagrams",
+      "realWork": "Produce a UML Activity Diagram using an appropriate tool and submit it as a PDF.",
+      "estimatedHours": 2,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "UML Activity Diagrams Lab: Create diagram",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Lab: UML Overview and Class Diagrams",
+      "realWork": "Produce a UML Class Diagram using an appropriate tool, ensuring correct notation and relationships, and submit it as a PDF.",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "UML Class Diagrams Lab: Design & create diagram",
+          "hours": 2.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Lab: UML Sequence Diagram",
+      "realWork": "Produce a UML Sequence Diagram using an appropriate tool, accurately representing steps and notation, and submit it as a PDF.",
+      "estimatedHours": 2,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "UML Sequence Diagram Lab: Create diagram",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Tutorial & Mini lab: Checkstyle with Sunchecks",
+      "realWork": "Set up Checkstyle, apply Sun style guide to a Java file, and submit a screenshot of results and the corrected Java file.",
+      "estimatedHours": 2,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Checkstyle Tutorial: Setup & apply style",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Tutorial: Code Documentation / Javadoc",
+      "realWork": "Add Javadoc comments to a Java file and submit the commented code along with a screenshot of the generated Javadoc documentation.",
+      "estimatedHours": 1.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Javadoc Tutorial: Add comments & generate docs",
+          "hours": 1.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Tutorial: Coding Style",
+      "realWork": "Configure IntelliJ IDEA for style checking and create an .editorconfig file based on the tutorial, then submit a screenshot or PDF of the file.",
+      "estimatedHours": 1.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Coding Style Tutorial: Configure IDE & .editorconfig",
+          "hours": 1.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Tutorial: Command Line Debugging",
+      "realWork": "Debug a Java program using command line tools, add print statements for debugging, and submit the modified Java file.",
+      "estimatedHours": 2,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Command Line Debugging Tutorial: Debug & submit code",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Tutorial: Github and Collaboration",
+      "realWork": "Follow a tutorial on Git collaboration features, set up GitHub credentials, work in a group, and submit screenshots of git log and the GitHub repository.",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Github Collaboration Tutorial: Setup & group work",
+          "hours": 2.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Tutorial: IDE Debugging",
+      "realWork": "Debug a Java program using an IDE debugger to fix errors and submit a screenshot of the corrected program's output and the IDE window.",
+      "estimatedHours": 1.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "IDE Debugging Tutorial: Debug & screenshot output",
+          "hours": 1.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Tutorial: Java Overview",
+      "realWork": "Follow a Java tutorial, create and run a simple Java program, and submit screenshots of the code files and terminal output.",
+      "estimatedHours": 1.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Java Overview Tutorial: Code & screenshot output",
+          "hours": 1.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Tutorial: Source Control with Git",
+      "realWork": "Follow a tutorial on Git version control, set up a personal access token, and submit a screenshot or PDF of the git log output.",
+      "estimatedHours": 2,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Source Control with Git Tutorial: Commands & screenshot",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Tutorial: Using AI Tools",
+      "realWork": "Modify three Java files using AI programming tools and submit the modified files along with a text file containing the prompts used.",
+      "estimatedHours": 2,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "AI Tools Tutorial: Modify files & document prompts",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "UI Design Basics Lab: Mr. Music Shop (Part 2)",
+      "realWork": "Design UI pages (home and product detail) for 'Mr. Music Shop' incorporating design principles, and submit screenshots with a written explanation of design choices.",
+      "estimatedHours": 3,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Mr. Music Shop Part 2: Design UI pages",
+          "hours": 2
+        },
+        {
+          "title": "Mr. Music Shop Part 2: Explain design principles",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Wireframe and User Flow with Figma Lab: Mr. Music Shop (Part 1)",
+      "realWork": "Create wireframes for five web pages and implement a screenflow/user flow using Figma, then submit screenshots of the diagrams.",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Mr. Music Shop Part 1: Create wireframes",
+          "hours": 1.5
+        },
+        {
+          "title": "Mr. Music Shop Part 1: Implement user flow",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    }
+  ],
+  "expandedResults": [
+    {
+      "title": "Module 10 Quiz: Git Collaboration Features",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 10 Quiz: Git Collaboration Features",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-15T05:59:00Z"
+    },
+    {
+      "title": "Module 11 Quiz: Coding Style",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 11 Quiz: Coding Style",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-22T05:59:59Z"
+    },
+    {
+      "title": "Module 12 Quiz: Checkstyle Quiz",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 12 Quiz: Checkstyle Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-29T05:59:00Z"
+    },
+    {
+      "title": "Module 13 Quiz: Command Line Debugging",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 13 Quiz: Command Line Debugging",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-07T05:59:59Z"
+    },
+    {
+      "title": "Module 14 Quiz: IDE Debugging",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 14 Quiz: IDE Debugging",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-12T05:59:00Z"
+    },
+    {
+      "title": "Module 15: AI Tools Quiz",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 15: AI Tools Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-17T05:59:00Z"
+    },
+    {
+      "title": "Module 2 Quiz: Wireframe and User Flow with Figma",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 2 Quiz: Wireframe and User Flow with Figma",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-19T06:59:00Z"
+    },
+    {
+      "title": "Module 3 Quiz: UI Design Basics with Figma",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 3 Quiz: UI Design Basics with Figma",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-25T06:59:00Z"
+    },
+    {
+      "title": "Module 4 Quiz: UML Overview and Class Diagrams",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 4 Quiz: UML Overview and Class Diagrams",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-01T06:59:00Z"
+    },
+    {
+      "title": "Module 5 Quiz: UML Sequence Diagrams",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 5 Quiz: UML Sequence Diagrams",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-08T06:59:00Z"
+    },
+    {
+      "title": "Module 6 Quiz: UML Activity Diagrams",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 6 Quiz: UML Activity Diagrams",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-15T06:59:00Z"
+    },
+    {
+      "title": "Module 8 Quiz: Code Documentation",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 8 Quiz: Code Documentation",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-01T06:59:00Z"
+    },
+    {
+      "title": "Module 9 Quiz: Source Control with Git",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Module 9 Quiz: Source Control with Git",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-08T06:59:00Z"
+    },
+    {
+      "title": "Topic Preparation: Java Overview - (Assignment Instead of Quiz)",
+      "estimatedHours": 3,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Java Overview: Watch videos & install tools",
+          "hours": 2
+        },
+        {
+          "title": "Java Overview: Create simple app & submit",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-22T06:59:00Z"
+    },
+    {
+      "title": "Class Discord Setup",
+      "estimatedHours": 0.5,
+      "type": "admin",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Class Discord Setup",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": null
+    },
+    {
+      "title": "Lab: UML Activity Diagrams",
+      "estimatedHours": 2,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "UML Activity Diagrams Lab: Create diagram",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-15T06:59:00Z"
+    },
+    {
+      "title": "Lab: UML Overview and Class Diagrams",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "UML Class Diagrams Lab: Design & create diagram",
+          "hours": 2.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-01T06:59:00Z"
+    },
+    {
+      "title": "Lab: UML Sequence Diagram",
+      "estimatedHours": 2,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "UML Sequence Diagram Lab: Create diagram",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-08T06:59:00Z"
+    },
+    {
+      "title": "Tutorial & Mini lab: Checkstyle with Sunchecks",
+      "estimatedHours": 2,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Checkstyle Tutorial: Setup & apply style",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-29T05:59:00Z"
+    },
+    {
+      "title": "Tutorial: Code Documentation / Javadoc",
+      "estimatedHours": 1.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Javadoc Tutorial: Add comments & generate docs",
+          "hours": 1.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-01T06:59:00Z"
+    },
+    {
+      "title": "Tutorial: Coding Style",
+      "estimatedHours": 1.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Coding Style Tutorial: Configure IDE & .editorconfig",
+          "hours": 1.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-22T05:59:59Z"
+    },
+    {
+      "title": "Tutorial: Command Line Debugging",
+      "estimatedHours": 2,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Command Line Debugging Tutorial: Debug & submit code",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-07T05:59:59Z"
+    },
+    {
+      "title": "Tutorial: Github and Collaboration",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Github Collaboration Tutorial: Setup & group work",
+          "hours": 2.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-15T05:59:00Z"
+    },
+    {
+      "title": "Tutorial: IDE Debugging",
+      "estimatedHours": 1.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "IDE Debugging Tutorial: Debug & screenshot output",
+          "hours": 1.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-12T05:59:00Z"
+    },
+    {
+      "title": "Tutorial: Java Overview",
+      "estimatedHours": 1.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Java Overview Tutorial: Code & screenshot output",
+          "hours": 1.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-22T06:59:00Z"
+    },
+    {
+      "title": "Tutorial: Source Control with Git",
+      "estimatedHours": 2,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Source Control with Git Tutorial: Commands & screenshot",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-08T06:59:00Z"
+    },
+    {
+      "title": "Tutorial: Using AI Tools",
+      "estimatedHours": 2,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "AI Tools Tutorial: Modify files & document prompts",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-17T05:59:00Z"
+    },
+    {
+      "title": "UI Design Basics Lab: Mr. Music Shop (Part 2)",
+      "estimatedHours": 3,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Mr. Music Shop Part 2: Design UI pages",
+          "hours": 2
+        },
+        {
+          "title": "Mr. Music Shop Part 2: Explain design principles",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-25T06:59:00Z"
+    },
+    {
+      "title": "Wireframe and User Flow with Figma Lab: Mr. Music Shop (Part 1)",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Mr. Music Shop Part 1: Create wireframes",
+          "hours": 1.5
+        },
+        {
+          "title": "Mr. Music Shop Part 1: Implement user flow",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-18T06:59:00Z"
+    }
+  ]
+}

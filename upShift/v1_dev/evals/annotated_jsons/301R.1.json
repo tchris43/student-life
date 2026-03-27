@@ -1,0 +1,117 @@
+{
+  "course": "CS 301R - Agent Engineering (Winter 2026)",
+  "timestamp": "2026-03-27T02:42:25.245Z",
+  "evaluatedAt": "2026-03-27T03:16:51.609Z",
+  "results": [
+    {
+      "assignmentTitle": "1a Homework Instructions",
+      "estimatedHours": 3,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Homework 1a: Build app, experiment, and report",
+          "hours": 3
+        }
+      ],
+      "feedback": {
+        "rating": "up",
+        "expectedHours": null,
+        "note": null
+      }
+    },
+    {
+      "assignmentTitle": "1a Interview Questions",
+      "estimatedHours": 1,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "1a Interview Questions: Self-assessment and review",
+          "hours": 1
+        }
+      ],
+      "feedback": {
+        "rating": "down",
+        "expectedHours": 0,
+        "expectedSkipFromUI": true,
+        "note": "Should be included in the three hours for homework"
+      }
+    },
+    {
+      "assignmentTitle": "Course Setup Quiz",
+      "estimatedHours": 0.5,
+      "type": "admin",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Course Setup Quiz: Complete quiz",
+          "hours": 0.5
+        }
+      ],
+      "feedback": {
+        "rating": "up",
+        "expectedHours": null,
+        "acceptableTypes": ["admin", "study"],
+        "note": "LLM sometimes says admin, sometimes study — both OK for a setup quiz"
+      }
+    },
+    {
+      "assignmentTitle": "Syllabus Quiz",
+      "estimatedHours": 0.5,
+      "type": "admin",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Syllabus Quiz: Complete quiz",
+          "hours": 0.5
+        }
+      ],
+      "feedback": {
+        "rating": "up",
+        "expectedHours": null,
+        "acceptableTypes": ["admin", "study"],
+        "note": "LLM sometimes says admin, sometimes study — both OK for a syllabus quiz"
+      }
+    },
+    {
+      "assignmentTitle": "Midterm Exam",
+      "estimatedHours": 4,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Midterm Exam: Study Session 1",
+          "hours": 2
+        },
+        {
+          "title": "Midterm Exam: Study Session 2",
+          "hours": 2
+        }
+      ],
+      "feedback": {
+        "rating": "up",
+        "expectedHours": 3.5,
+        "acceptableTypes": ["study", "completion"],
+        "note": "LLM varies 3-4h and between study/completion — both reasonable for an exam"
+      }
+    },
+    {
+      "assignmentTitle": "Practice Midterm (Units 1-2)",
+      "estimatedHours": 1,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Practice Midterm: Review and practice questions",
+          "hours": 1
+        }
+      ],
+      "feedback": {
+        "rating": "up",
+        "expectedHours": null,
+        "note": null
+      }
+    }
+  ]
+}

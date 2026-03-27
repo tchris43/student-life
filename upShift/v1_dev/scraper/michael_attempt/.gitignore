@@ -1,9 +1,0 @@
-# Secrets
-cookies.secret.json
-
-# Debug dumps
-debug_*.html
-
-# Un-ignore output JSON files (parent scraper/.gitignore blocks *.json)
-!output_*/**/*.json
-!output_*/

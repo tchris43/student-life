@@ -1,0 +1,1604 @@
+{
+  "course": "C S 393 – Collaborative Probl Solving",
+  "timestamp": "2026-03-27T03:32:39.481Z",
+  "rawAssignmentCount": 48,
+  "preprocessing": {
+    "archetype": "balanced",
+    "skippedCount": 0,
+    "sentToLLMCount": 48,
+    "seriesCount": 0,
+    "autoSkipped": [],
+    "toEstimate": [
+      {
+        "name": "Mock Interview 6 Report",
+        "category": "Communication and Networking",
+        "points": 1
+      },
+      {
+        "name": "Real Interview Report 3",
+        "category": "Extra Credit Real Interview Reports",
+        "points": 25
+      },
+      {
+        "name": "Mock Interview 9 Report",
+        "category": "Communication and Networking",
+        "points": 1
+      },
+      {
+        "name": "Required Interview with Instructor Report",
+        "category": "Topic Exam",
+        "points": 1
+      },
+      {
+        "name": "Topic Exam (OA) - Sorting, Two Pointer, Etc (Report)",
+        "category": "Topic Exam",
+        "points": 1
+      },
+      {
+        "name": "Real Interview Report 1",
+        "category": "Extra Credit Real Interview Reports",
+        "points": 25
+      },
+      {
+        "name": "Real Offer Report 3",
+        "category": "Extra Credit Offer Report",
+        "points": 25
+      },
+      {
+        "name": "Mock Interview 12 Report",
+        "category": "Communication and Networking",
+        "points": 1
+      },
+      {
+        "name": "Real Interview Report 2",
+        "category": "Extra Credit Real Interview Reports",
+        "points": 25
+      },
+      {
+        "name": "Topic Exam (Live) - Data Structures (Report)",
+        "category": "Topic Exam",
+        "points": 1
+      },
+      {
+        "name": "Real Offer Report 2",
+        "category": "Extra Credit Offer Report",
+        "points": 25
+      },
+      {
+        "name": "Real Offer Report 1",
+        "category": "Extra Credit Offer Report",
+        "points": 25
+      },
+      {
+        "name": "Real Interview Report 4",
+        "category": "Extra Credit Real Interview Reports",
+        "points": 25
+      },
+      {
+        "name": "Real Interview Report 5",
+        "category": "Extra Credit Real Interview Reports",
+        "points": 25
+      },
+      {
+        "name": "Topic Exam (OA) - Graphs (Report)",
+        "category": "Topic Exam",
+        "points": 1
+      },
+      {
+        "name": "Mock Interview 11 Report",
+        "category": "Communication and Networking",
+        "points": 1
+      },
+      {
+        "name": "Topic Exam (Live) - Sorting, Two Pointer, Etc (Report)",
+        "category": "Topic Exam",
+        "points": 1
+      },
+      {
+        "name": "Topic Exam (OA) - Dynamic Programming (Report)",
+        "category": "Topic Exam",
+        "points": 1
+      },
+      {
+        "name": "Mock Interview 10 Report",
+        "category": "Communication and Networking",
+        "points": 1
+      },
+      {
+        "name": "Real Professional Mock Interview Report",
+        "category": "Communication and Networking",
+        "points": 1
+      },
+      {
+        "name": "Mock Interview 5 Report",
+        "category": "Communication and Networking",
+        "points": 1
+      },
+      {
+        "name": "Mock Interview 13 Report",
+        "category": "Communication and Networking",
+        "points": 1
+      },
+      {
+        "name": "Mock Interview 7 Report",
+        "category": "Communication and Networking",
+        "points": 1
+      },
+      {
+        "name": "Mock Interview 8 Report",
+        "category": "Communication and Networking",
+        "points": 1
+      },
+      {
+        "name": "Topic Exam (Live) - Graphs (Report)",
+        "category": "Topic Exam",
+        "points": 1
+      },
+      {
+        "name": "Topic Exam (Live) - Dynamic Programming (Report)",
+        "category": "Topic Exam",
+        "points": 1
+      },
+      {
+        "name": "Study 4",
+        "category": "Study",
+        "points": 19
+      },
+      {
+        "name": "Study 14",
+        "category": "Study",
+        "points": 19
+      },
+      {
+        "name": "Connect with Class",
+        "category": "Communication and Networking",
+        "points": 1
+      },
+      {
+        "name": "Study 9",
+        "category": "Study",
+        "points": 19
+      },
+      {
+        "name": "Study 7 (4.5 free hours)",
+        "category": "Study",
+        "points": 19
+      },
+      {
+        "name": "Mock Interview 1",
+        "category": "Communication and Networking",
+        "points": 1
+      },
+      {
+        "name": "Mock Interview 4",
+        "category": "Communication and Networking",
+        "points": 1
+      },
+      {
+        "name": "Study 8",
+        "category": "Study",
+        "points": 19
+      },
+      {
+        "name": "Study 12",
+        "category": "Study",
+        "points": 19
+      },
+      {
+        "name": "Study 6",
+        "category": "Study",
+        "points": 19
+      },
+      {
+        "name": "Mock Interview 2",
+        "category": "Communication and Networking",
+        "points": 1
+      },
+      {
+        "name": "Study 10",
+        "category": "Study",
+        "points": 19
+      },
+      {
+        "name": "Study 2",
+        "category": "Study",
+        "points": 19
+      },
+      {
+        "name": "Mock Interview 3",
+        "category": "Communication and Networking",
+        "points": 1
+      },
+      {
+        "name": "Topic Exam (OA) - Data Structures",
+        "category": "Topic Exam",
+        "points": 1
+      },
+      {
+        "name": "Study 1 - (please add 4.5 free hours)",
+        "category": "Study",
+        "points": 9
+      },
+      {
+        "name": "Final Exam (Required to Pass Course)",
+        "category": "Final",
+        "points": 100
+      },
+      {
+        "name": "Study 13",
+        "category": "Study",
+        "points": 19
+      },
+      {
+        "name": "Study 5",
+        "category": "Study",
+        "points": 19
+      },
+      {
+        "name": "Study 3",
+        "category": "Study",
+        "points": 19
+      },
+      {
+        "name": "Extra Credit: Interview Ready",
+        "category": "Final",
+        "points": 40
+      },
+      {
+        "name": "Study 11",
+        "category": "Study",
+        "points": 19
+      }
+    ],
+    "seriesGroups": []
+  },
+  "prompt": "You are an expert at estimating student workload for university courses.\n\nYour goal is to look at the following batch of 48 assignments for the course \"C S 393 – Collaborative Probl Solving\" and, using the syllabus as context, determine the ACTUAL WORK required in order to help the students understand how much work they will need to put in and when.\n\nNOTE: Administrative items (attendance, time logging, lecture placeholders) have already been filtered out. Every assignment below requires real student work.\n\nOUTPUT SCHEMA:\nReturn a JSON array of exactly 48 objects matching this schema:\n{\n  \"assignmentTitle\": \"exact assignment name\",\n  \"realWork\": \"brief description of the actual deliverables\",\n  \"estimatedHours\": 3.0,\n  \"type\": \"completion | study | admin\",\n  \"timeBlocks\": [{ \"title\": \"Assignment 1: Build the app\", \"hours\": 1.5 }],\n  \"skipFromUI\": false\n}\n\nType definitions:\n  - \"completion\": Student must produce and submit a deliverable (code, essay, project, homework).\n  - \"study\": Preparation with no graded deliverable (exam review, practice quiz, reading).\n  - \"admin\": Course logistics (setup, surveys, enrollment tasks).\n\nESTIMATION METHOD (for each assignment, follow these steps in order):\nStep 1 — Identify deliverables: What concrete things must the student produce or submit?\nStep 2a — Check for syllabus-stated hours FIRST. If the syllabus explicitly states how long a category of work should take (e.g., \"3 hours per homework\", \"expect 2 hours of reading per week\"), use that number as the estimate. Do not override it with the anchors below.\nStep 2b — Otherwise, estimate using these anchors for a prepared student — not the fastest possible, not the struggling case:\n  - Micro task (reading check, weekly quiz, simple survey): 0-0.5h. If under 30 minutes, set 'skipFromUI' to true. DO NOT set to true if it's a high-stakes quiz.\n  - Quick task (short writing, simple homework): 0.5-1.5h\n  - Medium task (essay draft, moderate problem set, weekly reading block): 1.5-3h\n  - Large task (research paper, major exam study, large project): 3-5h+ (For exams, cap at 4-5 hours total. For large projects, cap at 10 hours unless the syllabus explicitly requires more.)\n  - Retakeable quizzes: If a quiz is retakeable/unlimited attempts AND its content overlaps with an exam, treat it as \"study\" type (0.5-1h). These function as self-assessment tools, not just a checkbox.\nStep 3 — Sum = estimatedHours (round to nearest 0.5)\nStep 4 — Create timeBlocks: Split the work into logical 1-3 hour chunks.\n  Each block title MUST include the assignment name or identifier (e.g., \"Assignment 1: Draft Section 1\").\n  If the syllabus specifies a fixed duration for this type of work, use that exact duration as a SINGLE block (do not split it).\n  IMPORTANT: The sum of all timeBlock hours MUST equal estimatedHours exactly.\n\nSYLLABUS CONTEXT (course structure, grading, assignment descriptions):\nSyllabus\n\n Find this content at:\n\n https://drive.google.com/drive/folders/1ruB_XqpyZf7b3A_zmSs_i7uqsozmTPWJ?usp=sharing\n\nASSIGNMENTS TO ESTIMATE:\n\n--- ASSIGNMENT 1: Mock Interview 6 Report ---\nDescription:\nWho did you do your mock interview with?\n\nHow did it go?\n\n\n--- ASSIGNMENT 2: Real Interview Report 3 ---\nDescription:\nPost in for the class to see in the \"Real Interview\" channel:\n\n1. Where did you interview (OA or Live Interview - not recruiter chats)?\n2. What types of questions were you asked (Graphs, Matrix, Datastructure, DP, etc)? What else can you share about the interview?\n3. How was your experience? Would you recommend them based on your experience?\n\nPost in interview report channel!\n\n\n--- ASSIGNMENT 3: Mock Interview 9 Report ---\nDescription:\nWho did you do your mock interview with?\n\nHow did it go?\n\n\n--- ASSIGNMENT 4: Required Interview with Instructor Report ---\nDescription:\nWhen did you interview (date and time)?\n\nLink to passing submission?\n\nHow did it go?\n\nDid you pass in the required time?\n\n\n--- ASSIGNMENT 5: Topic Exam (OA) - Sorting, Two Pointer, Etc (Report) ---\nDescription:\nWhich attempt did you pass on?\n\n\n--- ASSIGNMENT 6: Real Interview Report 1 ---\nDescription:\nPost in for the class to see in the \"Real Interview\" channel:\n\n1. Where did you interview (OA or Live Interview - not recruiter chats)?\n2. What types of questions were you asked (Graphs, Matrix, Datastructure, DP, etc)? What else can you share about the interview?\n3. How was your experience? Would you recommend them based on your experience?\n\nPost in interview report channel!\n\n\n--- ASSIGNMENT 7: Real Offer Report 3 ---\nDescription:\nPost your experience in the \"Real Offer\" channel and include all the steps you took to get an offer! \n\nPlease consider including:\n\n1. What did you do to prepare?\n\n2. Who did you network with to get the interview or job?\n\n3. What tips do you have for other people?\n\n4. Did this offer meet your expectations on a scale from 10 YES - PERFECTLY and 1 NO - NOT AT ALL\n\nPlease share anything else you think would be helpful for other students!\n\nPost in \"Offer\" channel so everyone can learn from you!\n\n\n--- ASSIGNMENT 8: Mock Interview 12 Report ---\nDescription:\nWho did you do your mock interview with?\n\nHow did it go?\n\n\n--- ASSIGNMENT 9: Real Interview Report 2 ---\nDescription:\nPost in for the class to see in the \"Real Interview\" channel:\n\n1. Where did you interview (OA or Live Interview - not recruiter chats)?\n2. What types of questions were you asked (Graphs, Matrix, Datastructure, DP, etc)? What else can you share about the interview?\n3. How was your experience? Would you recommend them based on your experience?\n\nPost in interview report channel!\n\n\n--- ASSIGNMENT 10: Topic Exam (Live) - Data Structures (Report) ---\nDescription:\nWho did you do the exam with?\n\nWhen did you do the exam?\n\nPaste link to passing submission:\n\n(Example: https://leetcode.com/problems/equal-row-and-column-pairs/submissions/970584228/)\n\n\n--- ASSIGNMENT 11: Real Offer Report 2 ---\nDescription:\nPost your experience in the \"Real Offer\" channel and include all the steps you took to get an offer! \n\nPlease consider including:\n\n1. What did you do to prepare?\n\n2. Who did you network with to get the interview or job?\n\n3. What tips do you have for other people?\n\n4. Did this offer meet your expectations on a scale from 10 YES - PERFECTLY and 1 NO - NOT AT ALL\n\nPlease share anything else you think would be helpful for other students!\n\nPost in \"Offer\" channel so everyone can learn from you!\n\n\n--- ASSIGNMENT 12: Real Offer Report 1 ---\nDescription:\nPost your experience in the \"Real Offer\" channel and include all the steps you took to get an offer! \n\nPlease consider including:\n\n1. What did you do to prepare?\n\n2. Who did you network with to get the interview or job?\n\n3. What tips do you have for other people?\n\n4. Did this offer meet your expectations on a scale from 10 YES - PERFECTLY and 1 NO - NOT AT ALL\n\nPlease share anything else you think would be helpful for other students!\n\nPost in \"Offer\" channel so everyone can learn from you!\n\n\n--- ASSIGNMENT 13: Real Interview Report 4 ---\nDescription:\nPost in for the class to see in the \"Real Interview\" channel:\n\n1. Where did you interview (OA or Live Interview - not recruiter chats)?\n2. What types of questions were you asked (Graphs, Matrix, Datastructure, DP, etc)? What else can you share about the interview?\n3. How was your experience? Would you recommend them based on your experience?\n\nPost in interview report channel!\n\n\n--- ASSIGNMENT 14: Real Interview Report 5 ---\nDescription:\nPost in for the class to see in the \"Real Interview\" channel:\n\n1. Where did you interview (OA or Live Interview - not recruiter chats)?\n2. What types of questions were you asked (Graphs, Matrix, Datastructure, DP, etc)? What else can you share about the interview?\n3. How was your experience? Would you recommend them based on your experience?\n\nPost in interview report channel!\n\n\n--- ASSIGNMENT 15: Topic Exam (OA) - Graphs (Report) ---\nDescription:\nWhich attempt did you pass on?\n\n\n--- ASSIGNMENT 16: Mock Interview 11 Report ---\nDescription:\nWho did you do your mock interview with?\n\nHow did it go?\n\n\n--- ASSIGNMENT 17: Topic Exam (Live) - Sorting, Two Pointer, Etc (Report) ---\nDescription:\nWho did you do the exam with?\n\nWhen did you do the exam?\n\nPaste link to passing submission:\n\n(Example: https://leetcode.com/problems/equal-row-and-column-pairs/submissions/970584228/)\n\n\n--- ASSIGNMENT 18: Topic Exam (OA) - Dynamic Programming (Report) ---\nDescription:\nWhich attempt did you pass on?\n\n\n--- ASSIGNMENT 19: Mock Interview 10 Report ---\nDescription:\nWho did you do your mock interview with?\n\nHow did it go?\n\n\n--- ASSIGNMENT 20: Real Professional Mock Interview Report ---\nDescription:\nMock interview with someone paid to do what you would like to be paid to do someday. Ideally this involves a question they would ask a candidate applying to their team.\n\nShow them that you are interested in doing this! Show them that you actually would like to solve or learn to solve the problem!\n\nWho did you interview with?\n\nHow did it go?\n\nHow did you contact this professional?\n\n\n--- ASSIGNMENT 21: Mock Interview 5 Report ---\nDescription:\nWho did you do your mock interview with?\n\nHow did it go?\n\n\n--- ASSIGNMENT 22: Mock Interview 13 Report ---\nDescription:\nWho did you do your mock interview with?\n\nHow did it go?\n\n\n--- ASSIGNMENT 23: Mock Interview 7 Report ---\nDescription:\nWho did you do your mock interview with?\n\nHow did it go?\n\n\n--- ASSIGNMENT 24: Mock Interview 8 Report ---\nDescription:\nWho did you do your mock interview with?\n\nHow did it go?\n\n\n--- ASSIGNMENT 25: Topic Exam (Live) - Graphs (Report) ---\nDescription:\nWho did you do the exam with?\n\nWhen did you do the exam?\n\nPaste link to passing submission:\n\n(Example: https://leetcode.com/problems/equal-row-and-column-pairs/submissions/970584228/)\n\n\n--- ASSIGNMENT 26: Topic Exam (Live) - Dynamic Programming (Report) ---\nDescription:\nWho did you do the exam with?\n\nWhen did you do the exam?\n\nPaste link to passing submission:\n\n(Example: https://leetcode.com/problems/equal-row-and-column-pairs/submissions/970584228/)\n\n\n--- ASSIGNMENT 27: Study 4 ---\n\n\n--- ASSIGNMENT 28: Study 14 ---\n\n\n--- ASSIGNMENT 29: Connect with Class ---\n\n\n--- ASSIGNMENT 30: Study 9 ---\n\n\n--- ASSIGNMENT 31: Study 7 (4.5 free hours) ---\n\n\n--- ASSIGNMENT 32: Mock Interview 1 ---\n\n\n--- ASSIGNMENT 33: Mock Interview 4 ---\n\n\n--- ASSIGNMENT 34: Study 8 ---\n\n\n--- ASSIGNMENT 35: Study 12 ---\n\n\n--- ASSIGNMENT 36: Study 6 ---\n\n\n--- ASSIGNMENT 37: Mock Interview 2 ---\n\n\n--- ASSIGNMENT 38: Study 10 ---\n\n\n--- ASSIGNMENT 39: Study 2 ---\n\n\n--- ASSIGNMENT 40: Mock Interview 3 ---\n\n\n--- ASSIGNMENT 41: Topic Exam (OA) - Data Structures ---\n\n\n--- ASSIGNMENT 42: Study 1 - (please add 4.5 free hours) ---\n\n\n--- ASSIGNMENT 43: Final Exam (Required to Pass Course) ---\n\n\n--- ASSIGNMENT 44: Study 13 ---\n\n\n--- ASSIGNMENT 45: Study 5 ---\n\n\n--- ASSIGNMENT 46: Study 3 ---\n\n\n--- ASSIGNMENT 47: Extra Credit: Interview Ready ---\n\n\n--- ASSIGNMENT 48: Study 11 ---\n\n\nTASK:\nEvaluate each assignment above using the estimation method and return the JSON array described in the output schema.\n",
+  "llmResponse": [
+    {
+      "assignmentTitle": "Mock Interview 6 Report",
+      "realWork": "Write a brief report detailing who you did your mock interview with and how it went.",
+      "estimatedHours": 1,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Mock Interview 6 Report: Write-up",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Real Interview Report 3",
+      "realWork": "Post a report in the 'Real Interview' channel detailing where you interviewed, the types of questions asked, your experience, and if you would recommend the company.",
+      "estimatedHours": 1,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Real Interview Report 3: Write-up",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Mock Interview 9 Report",
+      "realWork": "Write a brief report detailing who you did your mock interview with and how it went.",
+      "estimatedHours": 1,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Mock Interview 9 Report: Write-up",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Required Interview with Instructor Report",
+      "realWork": "Report on your interview with the instructor, including the date/time, a link to your passing submission, how it went, and if you passed in the required time.",
+      "estimatedHours": 1,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Required Interview with Instructor Report: Write-up",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Topic Exam (OA) - Sorting, Two Pointer, Etc (Report)",
+      "realWork": "Report which attempt you passed the Online Assessment (OA) on Sorting, Two Pointer, etc.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Topic Exam (OA) - Sorting, Two Pointer, Etc (Report): Submission",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Real Interview Report 1",
+      "realWork": "Post a report in the 'Real Interview' channel detailing where you interviewed, the types of questions asked, your experience, and if you would recommend the company.",
+      "estimatedHours": 1,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Real Interview Report 1: Write-up",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Real Offer Report 3",
+      "realWork": "Post your experience in the 'Real Offer' channel, including preparation steps, networking, tips for others, and your satisfaction with the offer.",
+      "estimatedHours": 2,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Real Offer Report 3: Write-up",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Mock Interview 12 Report",
+      "realWork": "Write a brief report detailing who you did your mock interview with and how it went.",
+      "estimatedHours": 1,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Mock Interview 12 Report: Write-up",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Real Interview Report 2",
+      "realWork": "Post a report in the 'Real Interview' channel detailing where you interviewed, the types of questions asked, your experience, and if you would recommend the company.",
+      "estimatedHours": 1,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Real Interview Report 2: Write-up",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Topic Exam (Live) - Data Structures (Report)",
+      "realWork": "Report on your live exam for Data Structures, including who you did it with, when, and a link to your passing submission.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Topic Exam (Live) - Data Structures (Report): Submission",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Real Offer Report 2",
+      "realWork": "Post your experience in the 'Real Offer' channel, including preparation steps, networking, tips for others, and your satisfaction with the offer.",
+      "estimatedHours": 2,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Real Offer Report 2: Write-up",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Real Offer Report 1",
+      "realWork": "Post your experience in the 'Real Offer' channel, including preparation steps, networking, tips for others, and your satisfaction with the offer.",
+      "estimatedHours": 2,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Real Offer Report 1: Write-up",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Real Interview Report 4",
+      "realWork": "Post a report in the 'Real Interview' channel detailing where you interviewed, the types of questions asked, your experience, and if you would recommend the company.",
+      "estimatedHours": 1,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Real Interview Report 4: Write-up",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Real Interview Report 5",
+      "realWork": "Post a report in the 'Real Interview' channel detailing where you interviewed, the types of questions asked, your experience, and if you would recommend the company.",
+      "estimatedHours": 1,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Real Interview Report 5: Write-up",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Topic Exam (OA) - Graphs (Report)",
+      "realWork": "Report which attempt you passed the Online Assessment (OA) on Graphs.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Topic Exam (OA) - Graphs (Report): Submission",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Mock Interview 11 Report",
+      "realWork": "Write a brief report detailing who you did your mock interview with and how it went.",
+      "estimatedHours": 1,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Mock Interview 11 Report: Write-up",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Topic Exam (Live) - Sorting, Two Pointer, Etc (Report)",
+      "realWork": "Report on your live exam for Sorting, Two Pointer, etc., including who you did it with, when, and a link to your passing submission.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Topic Exam (Live) - Sorting, Two Pointer, Etc (Report): Submission",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Topic Exam (OA) - Dynamic Programming (Report)",
+      "realWork": "Report which attempt you passed the Online Assessment (OA) on Dynamic Programming.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Topic Exam (OA) - Dynamic Programming (Report): Submission",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Mock Interview 10 Report",
+      "realWork": "Write a brief report detailing who you did your mock interview with and how it went.",
+      "estimatedHours": 1,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Mock Interview 10 Report: Write-up",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Real Professional Mock Interview Report",
+      "realWork": "Conduct a mock interview with a professional in your desired field and report on who you interviewed with, how it went, and how you contacted them.",
+      "estimatedHours": 3,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Real Professional Mock Interview: Find & Schedule",
+          "hours": 1
+        },
+        {
+          "title": "Real Professional Mock Interview: Conduct Interview",
+          "hours": 1
+        },
+        {
+          "title": "Real Professional Mock Interview Report: Write-up",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Mock Interview 5 Report",
+      "realWork": "Write a brief report detailing who you did your mock interview with and how it went.",
+      "estimatedHours": 1,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Mock Interview 5 Report: Write-up",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Mock Interview 13 Report",
+      "realWork": "Write a brief report detailing who you did your mock interview with and how it went.",
+      "estimatedHours": 1,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Mock Interview 13 Report: Write-up",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Mock Interview 7 Report",
+      "realWork": "Write a brief report detailing who you did your mock interview with and how it went.",
+      "estimatedHours": 1,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Mock Interview 7 Report: Write-up",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Mock Interview 8 Report",
+      "realWork": "Write a brief report detailing who you did your mock interview with and how it went.",
+      "estimatedHours": 1,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Mock Interview 8 Report: Write-up",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Topic Exam (Live) - Graphs (Report)",
+      "realWork": "Report on your live exam for Graphs, including who you did it with, when, and a link to your passing submission.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Topic Exam (Live) - Graphs (Report): Submission",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Topic Exam (Live) - Dynamic Programming (Report)",
+      "realWork": "Report on your live exam for Dynamic Programming, including who you did it with, when, and a link to your passing submission.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Topic Exam (Live) - Dynamic Programming (Report): Submission",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Study 4",
+      "realWork": "Engage in general course study and preparation.",
+      "estimatedHours": 2,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Study 4: General preparation",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Study 14",
+      "realWork": "Engage in general course study and preparation.",
+      "estimatedHours": 2,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Study 14: General preparation",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Connect with Class",
+      "realWork": "Spend time connecting and collaborating with classmates, potentially for mock interviews or study groups.",
+      "estimatedHours": 1,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Connect with Class: Networking/Collaboration",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Study 9",
+      "realWork": "Engage in general course study and preparation.",
+      "estimatedHours": 2,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Study 9: General preparation",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Study 7 (4.5 free hours)",
+      "realWork": "Dedicate 4.5 hours to general course study and preparation.",
+      "estimatedHours": 4.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Study 7: Preparation Block 1",
+          "hours": 2
+        },
+        {
+          "title": "Study 7: Preparation Block 2",
+          "hours": 2.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Mock Interview 1",
+      "realWork": "Conduct a mock interview.",
+      "estimatedHours": 1.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Mock Interview 1: Conduct Interview",
+          "hours": 1.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Mock Interview 4",
+      "realWork": "Conduct a mock interview.",
+      "estimatedHours": 1.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Mock Interview 4: Conduct Interview",
+          "hours": 1.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Study 8",
+      "realWork": "Engage in general course study and preparation.",
+      "estimatedHours": 2,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Study 8: General preparation",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Study 12",
+      "realWork": "Engage in general course study and preparation.",
+      "estimatedHours": 2,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Study 12: General preparation",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Study 6",
+      "realWork": "Engage in general course study and preparation.",
+      "estimatedHours": 2,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Study 6: General preparation",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Mock Interview 2",
+      "realWork": "Conduct a mock interview.",
+      "estimatedHours": 1.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Mock Interview 2: Conduct Interview",
+          "hours": 1.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Study 10",
+      "realWork": "Engage in general course study and preparation.",
+      "estimatedHours": 2,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Study 10: General preparation",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Study 2",
+      "realWork": "Engage in general course study and preparation.",
+      "estimatedHours": 2,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Study 2: General preparation",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Mock Interview 3",
+      "realWork": "Conduct a mock interview.",
+      "estimatedHours": 1.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Mock Interview 3: Conduct Interview",
+          "hours": 1.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Topic Exam (OA) - Data Structures",
+      "realWork": "Complete an Online Assessment (OA) focused on Data Structures.",
+      "estimatedHours": 2,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Topic Exam (OA) - Data Structures: Complete Exam",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Study 1 - (please add 4.5 free hours)",
+      "realWork": "Dedicate 4.5 hours to general course study and preparation.",
+      "estimatedHours": 4.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Study 1: Preparation Block 1",
+          "hours": 2
+        },
+        {
+          "title": "Study 1: Preparation Block 2",
+          "hours": 2.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Final Exam (Required to Pass Course)",
+      "realWork": "Prepare for and take the comprehensive final exam, which is required to pass the course.",
+      "estimatedHours": 4,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Final Exam: Preparation",
+          "hours": 2
+        },
+        {
+          "title": "Final Exam: Take Exam",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Study 13",
+      "realWork": "Engage in general course study and preparation.",
+      "estimatedHours": 2,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Study 13: General preparation",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Study 5",
+      "realWork": "Engage in general course study and preparation.",
+      "estimatedHours": 2,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Study 5: General preparation",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Study 3",
+      "realWork": "Engage in general course study and preparation.",
+      "estimatedHours": 2,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Study 3: General preparation",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Extra Credit: Interview Ready",
+      "realWork": "Undertake the necessary preparation and demonstration to achieve 'Interview Ready' status for extra credit.",
+      "estimatedHours": 3,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Extra Credit: Interview Ready - Final Prep",
+          "hours": 1.5
+        },
+        {
+          "title": "Extra Credit: Interview Ready - Demonstration",
+          "hours": 1.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Study 11",
+      "realWork": "Engage in general course study and preparation.",
+      "estimatedHours": 2,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Study 11: General preparation",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    }
+  ],
+  "expandedResults": [
+    {
+      "title": "Mock Interview 6 Report",
+      "estimatedHours": 1,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Mock Interview 6 Report: Write-up",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-14 23:59:00"
+    },
+    {
+      "title": "Real Interview Report 3",
+      "estimatedHours": 1,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Real Interview Report 3: Write-up",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-13 23:59:00"
+    },
+    {
+      "title": "Mock Interview 9 Report",
+      "estimatedHours": 1,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Mock Interview 9 Report: Write-up",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-07 23:59:00"
+    },
+    {
+      "title": "Required Interview with Instructor Report",
+      "estimatedHours": 1,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Required Interview with Instructor Report: Write-up",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-15 23:59:00"
+    },
+    {
+      "title": "Topic Exam (OA) - Sorting, Two Pointer, Etc (Report)",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Topic Exam (OA) - Sorting, Two Pointer, Etc (Report): Submission",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-28 23:59:00"
+    },
+    {
+      "title": "Real Interview Report 1",
+      "estimatedHours": 1,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Real Interview Report 1: Write-up",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-13 23:59:00"
+    },
+    {
+      "title": "Real Offer Report 3",
+      "estimatedHours": 2,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Real Offer Report 3: Write-up",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-14 23:59:00"
+    },
+    {
+      "title": "Mock Interview 12 Report",
+      "estimatedHours": 1,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Mock Interview 12 Report: Write-up",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-28 23:59:00"
+    },
+    {
+      "title": "Real Interview Report 2",
+      "estimatedHours": 1,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Real Interview Report 2: Write-up",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-13 23:59:00"
+    },
+    {
+      "title": "Topic Exam (Live) - Data Structures (Report)",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Topic Exam (Live) - Data Structures (Report): Submission",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-24 23:59:00"
+    },
+    {
+      "title": "Real Offer Report 2",
+      "estimatedHours": 2,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Real Offer Report 2: Write-up",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-14 23:59:00"
+    },
+    {
+      "title": "Real Offer Report 1",
+      "estimatedHours": 2,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Real Offer Report 1: Write-up",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-14 23:59:00"
+    },
+    {
+      "title": "Real Interview Report 4",
+      "estimatedHours": 1,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Real Interview Report 4: Write-up",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-13 23:59:00"
+    },
+    {
+      "title": "Real Interview Report 5",
+      "estimatedHours": 1,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Real Interview Report 5: Write-up",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-13 23:59:00"
+    },
+    {
+      "title": "Topic Exam (OA) - Graphs (Report)",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Topic Exam (OA) - Graphs (Report): Submission",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-07 23:59:00"
+    },
+    {
+      "title": "Mock Interview 11 Report",
+      "estimatedHours": 1,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Mock Interview 11 Report: Write-up",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-21 23:59:00"
+    },
+    {
+      "title": "Topic Exam (Live) - Sorting, Two Pointer, Etc (Report)",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Topic Exam (Live) - Sorting, Two Pointer, Etc (Report): Submission",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-04 23:59:00"
+    },
+    {
+      "title": "Topic Exam (OA) - Dynamic Programming (Report)",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Topic Exam (OA) - Dynamic Programming (Report): Submission",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-07 23:59:00"
+    },
+    {
+      "title": "Mock Interview 10 Report",
+      "estimatedHours": 1,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Mock Interview 10 Report: Write-up",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-14 23:59:00"
+    },
+    {
+      "title": "Real Professional Mock Interview Report",
+      "estimatedHours": 3,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Real Professional Mock Interview: Find & Schedule",
+          "hours": 1
+        },
+        {
+          "title": "Real Professional Mock Interview: Conduct Interview",
+          "hours": 1
+        },
+        {
+          "title": "Real Professional Mock Interview Report: Write-up",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-11 23:59:00"
+    },
+    {
+      "title": "Mock Interview 5 Report",
+      "estimatedHours": 1,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Mock Interview 5 Report: Write-up",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-07 23:59:00"
+    },
+    {
+      "title": "Mock Interview 13 Report",
+      "estimatedHours": 1,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Mock Interview 13 Report: Write-up",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-04 23:59:00"
+    },
+    {
+      "title": "Mock Interview 7 Report",
+      "estimatedHours": 1,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Mock Interview 7 Report: Write-up",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-21 23:59:00"
+    },
+    {
+      "title": "Mock Interview 8 Report",
+      "estimatedHours": 1,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Mock Interview 8 Report: Write-up",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-28 23:59:00"
+    },
+    {
+      "title": "Topic Exam (Live) - Graphs (Report)",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Topic Exam (Live) - Graphs (Report): Submission",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-14 23:59:00"
+    },
+    {
+      "title": "Topic Exam (Live) - Dynamic Programming (Report)",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Topic Exam (Live) - Dynamic Programming (Report): Submission",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-14 23:59:00"
+    },
+    {
+      "title": "Study 4",
+      "estimatedHours": 2,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Study 4: General preparation",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-31 23:59:00"
+    },
+    {
+      "title": "Study 14",
+      "estimatedHours": 2,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Study 14: General preparation",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-11 23:59:00"
+    },
+    {
+      "title": "Connect with Class",
+      "estimatedHours": 1,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Connect with Class: Networking/Collaboration",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-13 23:59:00"
+    },
+    {
+      "title": "Study 9",
+      "estimatedHours": 2,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Study 9: General preparation",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-07 23:59:00"
+    },
+    {
+      "title": "Study 7 (4.5 free hours)",
+      "estimatedHours": 4.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Study 7: Preparation Block 1",
+          "hours": 2
+        },
+        {
+          "title": "Study 7: Preparation Block 2",
+          "hours": 2.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-21 23:59:00"
+    },
+    {
+      "title": "Mock Interview 1",
+      "estimatedHours": 1.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Mock Interview 1: Conduct Interview",
+          "hours": 1.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-13 23:59:00"
+    },
+    {
+      "title": "Mock Interview 4",
+      "estimatedHours": 1.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Mock Interview 4: Conduct Interview",
+          "hours": 1.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-31 23:59:00"
+    },
+    {
+      "title": "Study 8",
+      "estimatedHours": 2,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Study 8: General preparation",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-28 23:59:00"
+    },
+    {
+      "title": "Study 12",
+      "estimatedHours": 2,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Study 12: General preparation",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-28 23:59:00"
+    },
+    {
+      "title": "Study 6",
+      "estimatedHours": 2,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Study 6: General preparation",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-14 23:59:00"
+    },
+    {
+      "title": "Mock Interview 2",
+      "estimatedHours": 1.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Mock Interview 2: Conduct Interview",
+          "hours": 1.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-17 23:59:00"
+    },
+    {
+      "title": "Study 10",
+      "estimatedHours": 2,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Study 10: General preparation",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-14 23:59:00"
+    },
+    {
+      "title": "Study 2",
+      "estimatedHours": 2,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Study 2: General preparation",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-17 23:59:00"
+    },
+    {
+      "title": "Mock Interview 3",
+      "estimatedHours": 1.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Mock Interview 3: Conduct Interview",
+          "hours": 1.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-24 23:59:00"
+    },
+    {
+      "title": "Topic Exam (OA) - Data Structures",
+      "estimatedHours": 2,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Topic Exam (OA) - Data Structures: Complete Exam",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-17 23:59:00"
+    },
+    {
+      "title": "Study 1 - (please add 4.5 free hours)",
+      "estimatedHours": 4.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Study 1: Preparation Block 1",
+          "hours": 2
+        },
+        {
+          "title": "Study 1: Preparation Block 2",
+          "hours": 2.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-10 23:59:00"
+    },
+    {
+      "title": "Final Exam (Required to Pass Course)",
+      "estimatedHours": 4,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Final Exam: Preparation",
+          "hours": 2
+        },
+        {
+          "title": "Final Exam: Take Exam",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-18 23:59:00"
+    },
+    {
+      "title": "Study 13",
+      "estimatedHours": 2,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Study 13: General preparation",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-04 23:59:00"
+    },
+    {
+      "title": "Study 5",
+      "estimatedHours": 2,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Study 5: General preparation",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-07 23:59:00"
+    },
+    {
+      "title": "Study 3",
+      "estimatedHours": 2,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Study 3: General preparation",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-24 23:59:00"
+    },
+    {
+      "title": "Extra Credit: Interview Ready",
+      "estimatedHours": 3,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Extra Credit: Interview Ready - Final Prep",
+          "hours": 1.5
+        },
+        {
+          "title": "Extra Credit: Interview Ready - Demonstration",
+          "hours": 1.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-03 23:59:00"
+    },
+    {
+      "title": "Study 11",
+      "estimatedHours": 2,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Study 11: General preparation",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-21 23:59:00"
+    }
+  ]
+}

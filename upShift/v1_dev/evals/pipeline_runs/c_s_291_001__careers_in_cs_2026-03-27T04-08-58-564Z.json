@@ -1,0 +1,421 @@
+{
+  "course": "C S 291-001: Careers in CS",
+  "timestamp": "2026-03-27T04:08:58.564Z",
+  "rawAssignmentCount": 11,
+  "preprocessing": {
+    "archetype": "math/problem-sets",
+    "skippedCount": 1,
+    "sentToLLMCount": 10,
+    "seriesCount": 0
+  },
+  "llmResponse": [
+    {
+      "assignmentTitle": "Career Fair",
+      "realWork": "Research companies, attend a career fair (or conduct deep research), and write a one-page report on your findings.",
+      "estimatedHours": 4.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Career Fair: Research Companies",
+          "hours": 2
+        },
+        {
+          "title": "Career Fair: Attend Fair & Gather Info",
+          "hours": 1.5
+        },
+        {
+          "title": "Career Fair: Write Report",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Computing Roles",
+      "realWork": "Research different computing roles by watching videos and searching job sites, share findings with your group, and write a paragraph summarizing what you learned.",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Computing Roles: Research Videos & Job Sites",
+          "hours": 1.5
+        },
+        {
+          "title": "Computing Roles: Identify Roles & Group Share",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Mentoring Connections",
+      "realWork": "Identify and contact potential mentors, schedule and conduct an informational interview, discuss outcomes with your networking group, and write three paragraphs summarizing the experience.",
+      "estimatedHours": 5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Mentoring Connections: Identify & Contact Mentors",
+          "hours": 2
+        },
+        {
+          "title": "Mentoring Connections: Conduct Informational Interview",
+          "hours": 2
+        },
+        {
+          "title": "Mentoring Connections: Group Discussion & Write-up",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Mock Interview",
+      "realWork": "Arrange and participate in a mock interview (or observe one), discuss your experiences with your group, and write three paragraphs summarizing the process and lessons learned.",
+      "estimatedHours": 3.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Mock Interview: Arrange & Prepare",
+          "hours": 1
+        },
+        {
+          "title": "Mock Interview: Conduct/Watch Interview",
+          "hours": 1.5
+        },
+        {
+          "title": "Mock Interview: Group Discussion & Write-up",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Networking Advice",
+      "realWork": "Message your mentor to ask for advice on effective networking, share the lessons learned with your group, and write two paragraphs summarizing the insights.",
+      "estimatedHours": 2,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Networking Advice: Ask Mentor for Advice",
+          "hours": 1
+        },
+        {
+          "title": "Networking Advice: Group Share & Write-up",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Networking Kickoff",
+      "realWork": "Form a networking group, meet for lunch, create/update your LinkedIn profile, connect with group members, create a group chat, and submit a list of group members with LinkedIn profiles.",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Networking Kickoff: Group Formation & Lunch",
+          "hours": 1.5
+        },
+        {
+          "title": "Networking Kickoff: LinkedIn Setup & Connections",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Personal Project",
+      "realWork": "Develop a plan for a personal project, including its vision, initial requirements, architecture, and team, and document it in a design report.",
+      "estimatedHours": 5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Personal Project: Brainstorm & Team Formation",
+          "hours": 2
+        },
+        {
+          "title": "Personal Project: Draft Design Document - Vision & Requirements",
+          "hours": 2
+        },
+        {
+          "title": "Personal Project: Draft Design Document - Architecture & Team",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Personal website",
+      "realWork": "Develop a personal website, add details about your projects, get feedback from your group to improve it, and submit screenshots of your site.",
+      "estimatedHours": 7,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Personal Website: Setup & Initial Template",
+          "hours": 2
+        },
+        {
+          "title": "Personal Website: Customize & Add Content",
+          "hours": 3
+        },
+        {
+          "title": "Personal Website: Refine & Get Feedback",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Reading Essay",
+      "realWork": "Acquire and read at least three chapters of an approved career book (skimming the rest), discuss what you learned with your cohort, and write a one-page summary paper.",
+      "estimatedHours": 7,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Reading Essay: Acquire Book & Initial Skim",
+          "hours": 2
+        },
+        {
+          "title": "Reading Essay: Deep Read Chapters",
+          "hours": 3
+        },
+        {
+          "title": "Reading Essay: Cohort Discussion & Write Paper",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Resume Practice",
+      "realWork": "Write a resume, use a chatbot for targeted feedback, share your resume with your networking group for feedback, and submit summaries of the feedback received.",
+      "estimatedHours": 5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Resume Practice: Draft Resume",
+          "hours": 2
+        },
+        {
+          "title": "Resume Practice: Chatbot Feedback & Refine",
+          "hours": 1
+        },
+        {
+          "title": "Resume Practice: Group Share & Feedback",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    }
+  ],
+  "expandedResults": [
+    {
+      "title": "Career Fair",
+      "estimatedHours": 4.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Career Fair: Research Companies",
+          "hours": 2
+        },
+        {
+          "title": "Career Fair: Attend Fair & Gather Info",
+          "hours": 1.5
+        },
+        {
+          "title": "Career Fair: Write Report",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-21T05:59:59Z"
+    },
+    {
+      "title": "Computing Roles",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Computing Roles: Research Videos & Job Sites",
+          "hours": 1.5
+        },
+        {
+          "title": "Computing Roles: Identify Roles & Group Share",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-28T05:59:59Z"
+    },
+    {
+      "title": "Mentoring Connections",
+      "estimatedHours": 5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Mentoring Connections: Identify & Contact Mentors",
+          "hours": 2
+        },
+        {
+          "title": "Mentoring Connections: Conduct Informational Interview",
+          "hours": 2
+        },
+        {
+          "title": "Mentoring Connections: Group Discussion & Write-up",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-14T05:59:59Z"
+    },
+    {
+      "title": "Mock Interview",
+      "estimatedHours": 3.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Mock Interview: Arrange & Prepare",
+          "hours": 1
+        },
+        {
+          "title": "Mock Interview: Conduct/Watch Interview",
+          "hours": 1.5
+        },
+        {
+          "title": "Mock Interview: Group Discussion & Write-up",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-11T05:59:59Z"
+    },
+    {
+      "title": "Networking Advice",
+      "estimatedHours": 2,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Networking Advice: Ask Mentor for Advice",
+          "hours": 1
+        },
+        {
+          "title": "Networking Advice: Group Share & Write-up",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-11T05:59:59Z"
+    },
+    {
+      "title": "Networking Kickoff",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Networking Kickoff: Group Formation & Lunch",
+          "hours": 1.5
+        },
+        {
+          "title": "Networking Kickoff: LinkedIn Setup & Connections",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-14T05:59:59Z"
+    },
+    {
+      "title": "Personal Project",
+      "estimatedHours": 5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Personal Project: Brainstorm & Team Formation",
+          "hours": 2
+        },
+        {
+          "title": "Personal Project: Draft Design Document - Vision & Requirements",
+          "hours": 2
+        },
+        {
+          "title": "Personal Project: Draft Design Document - Architecture & Team",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-11T05:59:59Z"
+    },
+    {
+      "title": "Personal website",
+      "estimatedHours": 7,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Personal Website: Setup & Initial Template",
+          "hours": 2
+        },
+        {
+          "title": "Personal Website: Customize & Add Content",
+          "hours": 3
+        },
+        {
+          "title": "Personal Website: Refine & Get Feedback",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-11T05:59:59Z"
+    },
+    {
+      "title": "Reading Essay",
+      "estimatedHours": 7,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Reading Essay: Acquire Book & Initial Skim",
+          "hours": 2
+        },
+        {
+          "title": "Reading Essay: Deep Read Chapters",
+          "hours": 3
+        },
+        {
+          "title": "Reading Essay: Cohort Discussion & Write Paper",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-11T05:59:59Z"
+    },
+    {
+      "title": "Resume Practice",
+      "estimatedHours": 5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Resume Practice: Draft Resume",
+          "hours": 2
+        },
+        {
+          "title": "Resume Practice: Chatbot Feedback & Refine",
+          "hours": 1
+        },
+        {
+          "title": "Resume Practice: Group Share & Feedback",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-14T05:59:59Z"
+    }
+  ]
+}
