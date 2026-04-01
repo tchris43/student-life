@@ -17,7 +17,7 @@ const GEMINI_MODEL = 'gemini-2.5-flash';
 const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_API_KEY}`;
 
 // Max concurrent requests (avoid rate limiting on free tier)
-const MAX_CONCURRENCY = 3;
+const MAX_CONCURRENCY = 6;
 // Number of assignments to send to the LLM in a single prompt
 const BATCH_SIZE = 12;
 
@@ -82,7 +82,7 @@ SYLLABUS CONTEXT (course structure, grading, assignment descriptions):
 NOTE: Administrative items (attendance, time logging, lecture placeholders) have already been filtered out. Every assignment below requires real student work.
 
 ESTIMATION METHOD (for each assignment, follow these steps in order):
-Step 1 — Identify deliverables: What concrete things must the student produce or submit?
+Step 1 — Identify deliverables: What concrete things must the student produce or submit? Base your estimate on the ACTUAL DELIVERABLES described, not the assignment name or grade weight. A "Capstone Project" in a light course may just be a short paper; a "Quiz" in a rigorous course may require hours of preparation.
 Step 2 — Estimate time for an average student. Use these anchors:
   - Micro task (reading check, weekly quiz, simple survey): 0-0.5h. If under 30 minutes, set 'skipFromUI' to true. DO NOT set to true if it's a high-stakes quiz.
   - Quick task (short writing, simple homework): 0.5-1.5h
@@ -93,6 +93,9 @@ Step 4 — Create timeBlocks: Split the work into logical 1-3 hour chunks.
   Each block title MUST include the assignment name or identifier (e.g., "Assignment 1: Draft Section 1").
   If the syllabus specifies a fixed duration for this type of work, use that exact duration as a SINGLE block (do not split it).
 
+CALIBRATION (real student feedback for this course type — use to calibrate your estimates):
+{{calibration}}
+
 ASSIGNMENTS TO ESTIMATE:
 {{assignments_list}}
 
@@ -100,6 +103,39 @@ TASK:
 Evaluate each assignment above. Return a JSON array of exactly {{batch_count}} objects.
 `;
 
+
+// ── Calibration Guidance ─────────────────────────────────────────────────
+// AUDIT: These are generic structural guidelines, not course-specific examples.
+// Future improvement: generate per-user calibration from their own feedback history.
+const CALIBRATION_BY_ARCHETYPE = {
+    'reading-heavy': [
+        'Assignment names like "Capstone" or "Final Project" vary wildly — in lighter courses these may be short papers (1-3h), not multi-week research projects. Weight the description and rubric complexity over the name.',
+        'Weekly quizzes in reading-heavy courses often represent the READING work, not just the quiz itself. If the syllabus mentions required reading/preparation tied to a quiz, include that time.',
+        'Reflection or discipleship-style quizzes with no description are usually trivial (skipFromUI).',
+    ],
+    'balanced': [
+        'For elective and low-credit courses (fitness, arts, life skills), default toward the lower end of each anchor range. A "Final Exam" in a 1-credit fitness course is not comparable to an exam in a 3-credit technical course.',
+        'If the course has very few assignments, each one is likely simpler than it sounds — the course is lightweight by design.',
+    ],
+    'exam-centric': [
+        'Tutorials and guided labs are typically on the lower end (~1h) even when they involve tool setup — students follow step-by-step instructions, not open-ended problem solving.',
+        'Distinguish between exams that test memorization (shorter study) vs. application/problem-solving (longer study). Check the syllabus for clues.',
+    ],
+    'project-based': [
+        'Large projects with rubrics should be estimated from the rubric criteria, not the project name. Count the distinct deliverables.',
+    ],
+    'math/problem-sets': [
+        'Problem set time depends on problem count and difficulty, not the assignment name. A "Homework" with 5 proof problems is very different from one with 20 drill problems.',
+    ],
+};
+
+const DEFAULT_CALIBRATION = 'Estimate based on the actual deliverables described, not the assignment name or grade weight. Course difficulty varies widely.';
+
+function getCalibrationText(archetype) {
+    const examples = CALIBRATION_BY_ARCHETYPE[archetype];
+    if (!examples || examples.length === 0) return DEFAULT_CALIBRATION;
+    return examples.map((ex, i) => `  ${i + 1}. ${ex}`).join('\n');
+}
 
 // ── Context Builder ─────────────────────────────────────────────────────
 
@@ -153,6 +189,7 @@ function assembleBatchPrompt(batch, courseName, syllabusText, archetype) {
         .replaceAll('{{course}}', courseName)
         .replaceAll('{{archetype}}', archetype || 'balanced')
         .replaceAll('{{syllabus}}', syllabusText)
+        .replaceAll('{{calibration}}', getCalibrationText(archetype || 'balanced'))
         .replaceAll('{{assignments_list}}', assignmentsListText);
 }
 
@@ -236,8 +273,9 @@ async function runWithConcurrency(tasks, limit) {
  * @param {Array} assignmentsToEstimate — Pre-filtered assignments from preprocessor
  * @param {string} archetype — Course archetype from preprocessor's detectArchetype()
  * @param {Function} onProgress — Callback(completed, total, title)
+ * @param {Map} annotations — Preprocessor annotations keyed by lowercase title
  */
-async function estimateCourse(courseData, assignmentsToEstimate, archetype = 'balanced', onProgress = null) {
+async function estimateCourse(courseData, assignmentsToEstimate, archetype = 'balanced', onProgress = null, annotations = new Map()) {
     const ctx = extractCourseContext(courseData);
     const total = assignmentsToEstimate.length;
     let completed = 0;
@@ -252,6 +290,12 @@ async function estimateCourse(courseData, assignmentsToEstimate, archetype = 'ba
             for (const crit of (a.rubric.criteria || [])) {
                 parts.push(`- ${crit.description} (${crit.points} pts)`);
             }
+        }
+        // Inject preprocessor annotations as hints for the LLM
+        const titleLower = (a.name || a.title || '').trim().toLowerCase();
+        const hint = annotations.get(titleLower);
+        if (hint) {
+            parts.push(`\n⚠ PREPROCESSOR NOTE: ${hint}`);
         }
         return {
             title: a.name || 'Unknown',

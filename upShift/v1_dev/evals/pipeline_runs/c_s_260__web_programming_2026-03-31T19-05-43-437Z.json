@@ -1,0 +1,357 @@
+{
+  "course": "C S 260: Web Programming",
+  "timestamp": "2026-03-31T19:05:43.437Z",
+  "rawAssignmentCount": 12,
+  "preprocessing": {
+    "archetype": "project-based",
+    "skippedCount": 2,
+    "sentToLLMCount": 10,
+    "seriesCount": 0
+  },
+  "llmResponse": [
+    {
+      "assignmentTitle": "Demo day submission",
+      "realWork": "Submit the startup application for consideration on Demo Day.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Demo day submission: Submit application",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Startup AWS",
+      "realWork": "Deploy the startup application to AWS and configure HTTPS.",
+      "estimatedHours": 2,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Startup AWS: Configure HTTPS deployment",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Startup CSS",
+      "realWork": "Style the startup application using CSS, including a framework, responsive design, imported fonts, and various selectors.",
+      "estimatedHours": 4,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Startup CSS: Implement basic styling and framework",
+          "hours": 2
+        },
+        {
+          "title": "Startup CSS: Implement responsive design and advanced selectors",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Startup DB",
+      "realWork": "Integrate MongoDB to store application data and user credentials.",
+      "estimatedHours": 4,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Startup DB: Integrate MongoDB for application data",
+          "hours": 2
+        },
+        {
+          "title": "Startup DB: Implement credential storage and retrieval",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Startup HTML",
+      "realWork": "Create HTML pages for the startup application, including proper tag usage, navigation, content, images, and placeholders for dynamic data.",
+      "estimatedHours": 3,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Startup HTML: Structure pages and add basic content",
+          "hours": 1.5
+        },
+        {
+          "title": "Startup HTML: Add images, links, and placeholders",
+          "hours": 1.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Startup React Phase 1: React Routing",
+      "realWork": "Convert existing HTML/CSS into multiple React components, bundle with Vite, and implement React Router for navigation.",
+      "estimatedHours": 5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Startup React Phase 1: Set up Vite and basic React components",
+          "hours": 2.5
+        },
+        {
+          "title": "Startup React Phase 1: Convert HTML/CSS to React components and implement routing",
+          "hours": 2.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Startup React Phase 2: Reactivity",
+      "realWork": "Implement application functionality using multiple React components and useState/useEffect hooks for interactivity.",
+      "estimatedHours": 4.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Startup React Phase 2: Implement core app functionality with React components",
+          "hours": 2.5
+        },
+        {
+          "title": "Startup React Phase 2: Integrate useState and useEffect for interactivity",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Startup Service",
+      "realWork": "Create an HTTP service with Node.js and Express, serve the frontend, implement third-party and custom service endpoints, and handle user authentication with Bcrypt.",
+      "estimatedHours": 7,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Startup Service: Set up Node.js/Express and serve frontend",
+          "hours": 2
+        },
+        {
+          "title": "Startup Service: Implement third-party and custom service endpoints",
+          "hours": 2.5
+        },
+        {
+          "title": "Startup Service: Implement user authentication (registration, login, logout, restricted) with Bcrypt",
+          "hours": 2.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Startup WebSocket",
+      "realWork": "Implement WebSocket communication in the application, including backend listening, frontend connection, data transmission, and display in the UI.",
+      "estimatedHours": 4,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Startup WebSocket: Implement backend WebSocket listener and frontend connection",
+          "hours": 2
+        },
+        {
+          "title": "Startup WebSocket: Send and display data over WebSocket, ensure functionality",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Startup specification",
+      "realWork": "Create a README.md file with proper Markdown, an elevator pitch, key features, technology descriptions, and embedded rough sketches of the application.",
+      "estimatedHours": 2,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Startup specification: Draft README content and elevator pitch",
+          "hours": 1
+        },
+        {
+          "title": "Startup specification: Describe technologies and create/embed sketches",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    }
+  ],
+  "expandedResults": [
+    {
+      "title": "Demo day submission",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Demo day submission: Submit application",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-08T05:59:00Z"
+    },
+    {
+      "title": "Startup AWS",
+      "estimatedHours": 2,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Startup AWS: Configure HTTPS deployment",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-21T06:59:00Z"
+    },
+    {
+      "title": "Startup CSS",
+      "estimatedHours": 4,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Startup CSS: Implement basic styling and framework",
+          "hours": 2
+        },
+        {
+          "title": "Startup CSS: Implement responsive design and advanced selectors",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-04T06:59:00Z"
+    },
+    {
+      "title": "Startup DB",
+      "estimatedHours": 4,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Startup DB: Integrate MongoDB for application data",
+          "hours": 2
+        },
+        {
+          "title": "Startup DB: Implement credential storage and retrieval",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-25T05:59:00Z"
+    },
+    {
+      "title": "Startup HTML",
+      "estimatedHours": 3,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Startup HTML: Structure pages and add basic content",
+          "hours": 1.5
+        },
+        {
+          "title": "Startup HTML: Add images, links, and placeholders",
+          "hours": 1.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-28T06:59:59Z"
+    },
+    {
+      "title": "Startup React Phase 1: React Routing",
+      "estimatedHours": 5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Startup React Phase 1: Set up Vite and basic React components",
+          "hours": 2.5
+        },
+        {
+          "title": "Startup React Phase 1: Convert HTML/CSS to React components and implement routing",
+          "hours": 2.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-13T06:59:00Z"
+    },
+    {
+      "title": "Startup React Phase 2: Reactivity",
+      "estimatedHours": 4.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Startup React Phase 2: Implement core app functionality with React components",
+          "hours": 2.5
+        },
+        {
+          "title": "Startup React Phase 2: Integrate useState and useEffect for interactivity",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-27T06:59:00Z"
+    },
+    {
+      "title": "Startup Service",
+      "estimatedHours": 7,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Startup Service: Set up Node.js/Express and serve frontend",
+          "hours": 2
+        },
+        {
+          "title": "Startup Service: Implement third-party and custom service endpoints",
+          "hours": 2.5
+        },
+        {
+          "title": "Startup Service: Implement user authentication (registration, login, logout, restricted) with Bcrypt",
+          "hours": 2.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-13T05:59:00Z"
+    },
+    {
+      "title": "Startup WebSocket",
+      "estimatedHours": 4,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Startup WebSocket: Implement backend WebSocket listener and frontend connection",
+          "hours": 2
+        },
+        {
+          "title": "Startup WebSocket: Send and display data over WebSocket, ensure functionality",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-08T05:59:00Z"
+    },
+    {
+      "title": "Startup specification",
+      "estimatedHours": 2,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Startup specification: Draft README content and elevator pitch",
+          "hours": 1
+        },
+        {
+          "title": "Startup specification: Describe technologies and create/embed sketches",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-14T06:59:00Z"
+    }
+  ]
+}

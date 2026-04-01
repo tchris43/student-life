@@ -1,0 +1,352 @@
+const express = require('express');
+const Anthropic = require('@anthropic-ai/sdk').default;
+const fs = require('fs');
+const path = require('path');
+
+// Load environment variables from .env file
+require('dotenv').config();
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+
+// Parse JSON request bodies
+app.use(express.json());
+
+// Serve static files (index.html, intro.html, etc.) from the public folder
+app.use(express.static(path.join(__dirname, 'public')));
+
+// ============================================================
+// API KEY CHECK
+// ============================================================
+
+// AUDIT: If switching to Vertex AI (Google Cloud) or AWS Bedrock, this check
+// and the Anthropic client initialization below will need to change.
+// Vertex AI uses Google Cloud auth (service account JSON), not an API key.
+// AWS Bedrock uses IAM credentials, not an API key.
+// See DEBUGGING.md for details on switching API providers.
+function hasApiKey() {
+  return process.env.ANTHROPIC_API_KEY && process.env.ANTHROPIC_API_KEY !== 'your-api-key-here';
+}
+
+// Only create the Anthropic client if we have a real API key
+let anthropicClient = null;
+if (hasApiKey()) {
+  anthropicClient = new Anthropic({
+    apiKey: process.env.ANTHROPIC_API_KEY,
+  });
+}
+
+// ============================================================
+// PROMPT LOADING
+// ============================================================
+
+// Reads the system prompt fresh on every request so Scott can edit it
+// via the admin page without restarting the server
+function loadSystemPrompt() {
+  // AUDIT: If prompt.json is malformed or missing, this will crash.
+  // Consider whether we need a fallback prompt or just let it fail loud.
+  const promptPath = path.join(__dirname, 'prompt.json');
+  const raw = fs.readFileSync(promptPath, 'utf-8');
+  const data = JSON.parse(raw);
+  return data.systemPrompt;
+}
+
+// ============================================================
+// MODEL CALL (the one function to swap when changing providers)
+// ============================================================
+
+// AUDIT: This is the single abstraction point for the LLM provider.
+// To switch from Anthropic direct to Vertex AI or Bedrock:
+//   1. Change the client initialization above
+//   2. Change the API call below (method names and params may differ)
+//   3. Streaming format may differ — test thoroughly
+// The rest of the server (routes, SSE, prompt loading) stays the same.
+async function* callModel(systemPrompt, messages) {
+  const model = process.env.MODEL || 'claude-opus-4-6';
+
+  // AUDIT: max_tokens controls the maximum response length.
+  // 4096 is generous for a single response. If the AI is getting cut off,
+  // increase this. If costs are too high, decrease this.
+  const stream = await anthropicClient.messages.stream({
+    model: model,
+    max_tokens: 4096,
+    system: systemPrompt,
+    messages: messages,
+  });
+
+  for await (const event of stream) {
+    if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
+      yield event.delta.text;
+    }
+  }
+
+  // Return the final message for metadata (token usage, etc.)
+  const finalMessage = await stream.finalMessage();
+  return finalMessage;
+}
+
+// ============================================================
+// ROUTES
+// ============================================================
+
+// Setup instructions endpoint — returns what's needed to get the API working
+app.get('/api/setup-status', (req, res) => {
+  if (hasApiKey()) {
+    res.json({
+      ready: true,
+      model: process.env.MODEL || 'claude-opus-4-6',
+    });
+  } else {
+    res.json({
+      ready: false,
+      instructions: [
+        '1. Get an Anthropic API key from https://console.anthropic.com',
+        '   OR set up Google Cloud Vertex AI for Claude access',
+        '   OR set up AWS Bedrock for Claude access',
+        '2. Copy .env.example to .env',
+        '3. Paste your API key into the .env file',
+        '4. Restart the server (npm start)',
+        '',
+        'Note: If using Vertex AI or Bedrock, the server code will need',
+        'modification in server.js — see the AUDIT comments and DEBUGGING.md',
+      ],
+    });
+  }
+});
+
+// Chat endpoint — receives messages, streams response back via SSE
+app.post('/api/chat', async (req, res) => {
+  // Check for API key before attempting a call
+  if (!hasApiKey()) {
+    return res.status(503).json({
+      error: 'API not configured',
+      message: 'No API key found. Visit /api/setup-status for instructions.',
+    });
+  }
+
+  const { messages } = req.body;
+
+  // AUDIT: No auth on this endpoint. Anyone with the URL can make API calls
+  // on our dime. For friends testing this is fine. Before scaling, add auth.
+  if (!messages || !Array.isArray(messages)) {
+    return res.status(400).json({ error: 'messages array is required' });
+  }
+
+  // Load the system prompt fresh (so Scott's edits take effect immediately)
+  let systemPrompt;
+  try {
+    systemPrompt = loadSystemPrompt();
+  } catch (err) {
+    console.error('Failed to load system prompt:', err.message);
+    return res.status(500).json({ error: 'Failed to load system prompt' });
+  }
+
+  // Set up SSE headers — this keeps the connection open for streaming
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+
+  // AUDIT: If the client disconnects mid-stream (closes browser, loses wifi),
+  // this handler cleans up. Without it, the server could keep processing
+  // tokens for a connection nobody is listening to.
+  let clientDisconnected = false;
+  req.on('close', () => {
+    clientDisconnected = true;
+  });
+
+  try {
+    const tokenStream = callModel(systemPrompt, messages);
+
+    let fullResponse = '';
+
+    for await (const token of tokenStream) {
+      if (clientDisconnected) break;
+
+      fullResponse += token;
+
+      // Send each token as an SSE event
+      // Format: "data: <json>\n\n" — this is the SSE protocol
+      res.write(`data: ${JSON.stringify({ type: 'token', content: token })}\n\n`);
+    }
+
+    // Send the complete response as a final event (for debug sidebar)
+    res.write(`data: ${JSON.stringify({ type: 'done', fullResponse: fullResponse })}\n\n`);
+    res.end();
+  } catch (err) {
+    console.error('Claude API error:', err.message);
+
+    // AUDIT: If the error is a rate limit (429) or overloaded (529),
+    // the user should retry. If it's auth (401), the API key is wrong.
+    // If it's a 400, our request format is wrong.
+    // The error message is sent as an SSE event so the UI can display it.
+    if (!clientDisconnected) {
+      res.write(`data: ${JSON.stringify({ type: 'error', message: err.message })}\n\n`);
+      res.end();
+    }
+  }
+});
+
+// Admin endpoint — save updated system prompt
+app.post('/api/prompt', (req, res) => {
+  // AUDIT: No auth on admin endpoint. Anyone with the URL can change the prompt.
+  // For friends testing this is fine. Before scaling, add auth or move admin
+  // to a separate port/server that isn't publicly accessible.
+  const { systemPrompt } = req.body;
+
+  if (!systemPrompt || typeof systemPrompt !== 'string') {
+    return res.status(400).json({ error: 'systemPrompt string is required' });
+  }
+
+  try {
+    const promptPath = path.join(__dirname, 'prompt.json');
+    fs.writeFileSync(promptPath, JSON.stringify({ systemPrompt }, null, 2));
+    res.json({ success: true });
+  } catch (err) {
+    console.error('Failed to save prompt:', err.message);
+    res.status(500).json({ error: 'Failed to save prompt' });
+  }
+});
+
+// Admin endpoint — get current system prompt
+app.get('/api/prompt', (req, res) => {
+  try {
+    const systemPrompt = loadSystemPrompt();
+    res.json({ systemPrompt });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load prompt' });
+  }
+});
+
+// ============================================================
+// SESSION END — Summary + Audit
+// ============================================================
+
+// Loads a prompt from a JSON file (summary-prompt.json or audit-prompt.json)
+function loadPromptFile(filename) {
+  const filePath = path.join(__dirname, filename);
+  const raw = fs.readFileSync(filePath, 'utf-8');
+  return JSON.parse(raw);
+}
+
+// Session summary — visible to the learner
+app.post('/api/session/summary', async (req, res) => {
+  if (!hasApiKey()) {
+    return res.status(503).json({ error: 'API not configured' });
+  }
+
+  const { messages } = req.body;
+
+  if (!messages || !Array.isArray(messages)) {
+    return res.status(400).json({ error: 'messages array is required' });
+  }
+
+  try {
+    const { summaryPrompt } = loadPromptFile('summary-prompt.json');
+    const systemPrompt = loadSystemPrompt();
+
+    // AUDIT: We combine the main system prompt with the summary instruction.
+    // The summary prompt tells the AI to reflect on the session, not teach.
+    const combinedPrompt = systemPrompt + '\n\n' + summaryPrompt;
+
+    // Non-streaming call — summary is short, no need to stream
+    const response = await anthropicClient.messages.create({
+      model: process.env.MODEL || 'claude-opus-4-6',
+      max_tokens: 1024,
+      system: combinedPrompt,
+      messages: messages,
+    });
+
+    const summaryText = response.content[0].text;
+    res.json({ summary: summaryText });
+  } catch (err) {
+    console.error('Summary error:', err.message);
+    res.status(500).json({ error: 'Failed to generate summary' });
+  }
+});
+
+// Session audit — internal only, logged to CSV
+app.post('/api/session/audit', async (req, res) => {
+  if (!hasApiKey()) {
+    return res.status(503).json({ error: 'API not configured' });
+  }
+
+  const { messages } = req.body;
+
+  if (!messages || !Array.isArray(messages)) {
+    return res.status(400).json({ error: 'messages array is required' });
+  }
+
+  try {
+    const { auditPrompt } = loadPromptFile('audit-prompt.json');
+
+    // AUDIT: The audit uses a completely separate prompt from the main
+    // system prompt. It's a different "personality" — an auditor, not a tutor.
+    // This prevents the audit from leaking into user-facing responses.
+    const response = await anthropicClient.messages.create({
+      model: process.env.MODEL || 'claude-opus-4-6',
+      max_tokens: 2048,
+      system: auditPrompt,
+      messages: messages,
+    });
+
+    const auditText = response.content[0].text;
+
+    // Parse the violations JSON from the AI's response
+    let violations = [];
+    try {
+      violations = JSON.parse(auditText);
+    } catch {
+      // AUDIT: If the AI doesn't return valid JSON, log the raw response
+      // so we can debug the audit prompt.
+      console.error('Audit response was not valid JSON:', auditText);
+      violations = [{ message_number: 0, violation_type: 'audit_parse_error', description: auditText }];
+    }
+
+    // Write to CSV
+    const csvPath = path.join(__dirname, 'audit-log.csv');
+    const timestamp = new Date().toISOString().replace('T', ' ').slice(0, 19);
+    const sessionMessages = messages.length;
+
+    // Create CSV header if file doesn't exist
+    if (!fs.existsSync(csvPath)) {
+      fs.writeFileSync(csvPath, 'timestamp,session_messages,violation_number,message_number,violation_type,description\n');
+    }
+
+    if (violations.length === 0) {
+      // No violations — log a clean session row
+      const row = `${timestamp},${sessionMessages},0,0,none,"No violations detected"\n`;
+      fs.appendFileSync(csvPath, row);
+    } else {
+      for (let i = 0; i < violations.length; i++) {
+        const v = violations[i];
+        // Escape quotes in description for CSV
+        const desc = String(v.description || '').replace(/"/g, '""');
+        const row = `${timestamp},${sessionMessages},${i + 1},${v.message_number || 0},${v.violation_type || 'unknown'},"${desc}"\n`;
+        fs.appendFileSync(csvPath, row);
+      }
+    }
+
+    console.log(`Audit logged: ${violations.length} violation(s) from ${sessionMessages}-message session`);
+    res.json({ violations: violations.length, logged: true });
+  } catch (err) {
+    console.error('Audit error:', err.message);
+    res.status(500).json({ error: 'Failed to run audit' });
+  }
+});
+
+// ============================================================
+// START SERVER
+// ============================================================
+
+app.listen(PORT, () => {
+  console.log(`Summit v1 server running on http://localhost:${PORT}`);
+  if (!hasApiKey()) {
+    console.log('');
+    console.log('⚠  No API key configured. The chat will show setup instructions.');
+    console.log('   Copy .env.example to .env and add your Anthropic API key.');
+    console.log('   If using Vertex AI or Bedrock, see AUDIT comments in server.js.');
+    console.log('');
+  } else {
+    console.log(`Using model: ${process.env.MODEL || 'claude-opus-4-6'}`);
+  }
+});

@@ -21,6 +21,7 @@ let cachedBlueprint = null;
 let checkedTasks = new Set();
 let hiddenCourses = new Set();
 let currentQuickSyncCourse = null;
+let feedbackLog = {}; // keyed by assignmentId → { direction, suggestedHours, ... }
 
 function toCourseTag(courseName) {
     const name = String(courseName || 'course').toLowerCase();
@@ -86,17 +87,74 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function initDashboard() {
     // Load checked tasks and hidden courses first
-    chrome.storage.local.get(['checkedTasks', 'hiddenCourses'], (res) => {
+    chrome.storage.local.get(['checkedTasks', 'hiddenCourses', 'feedbackLog'], (res) => {
         if (res.checkedTasks) {
             checkedTasks = new Set(res.checkedTasks);
         }
         if (res.hiddenCourses) {
             hiddenCourses = new Set(res.hiddenCourses);
         }
+        if (res.feedbackLog) {
+            feedbackLog = res.feedbackLog;
+        }
 
-        // Now continue with data loading
-        loadDataAndRender();
-        renderQuickSyncButtons();
+        // Check for auth tokens before loading data
+        checkTokensAndSync();
+    });
+}
+
+function checkTokensAndSync() {
+    chrome.runtime.sendMessage({ action: 'checkTokens' }, (response) => {
+        if (chrome.runtime.lastError || !response) {
+            // Can't check tokens — just load normally
+            loadDataAndRender();
+            renderQuickSyncButtons();
+            return;
+        }
+
+        const authContainer = document.getElementById('auth-buttons');
+        const canvasBtn = document.getElementById('sync-canvas-btn');
+        const lsBtn = document.getElementById('sync-ls-btn');
+        const syncBtn = document.getElementById('sync-btn');
+
+        const missingCanvas = !response.hasCanvas;
+        const missingLS = !response.hasLS;
+
+        if (missingCanvas || missingLS) {
+            // Show auth buttons for missing tokens
+            authContainer.style.display = 'flex';
+            canvasBtn.style.display = missingCanvas ? '' : 'none';
+            lsBtn.style.display = missingLS ? '' : 'none';
+
+            canvasBtn.addEventListener('click', () => {
+                chrome.tabs.create({ url: 'https://byu.instructure.com' });
+            });
+            lsBtn.addEventListener('click', () => {
+                chrome.tabs.create({ url: 'https://learningsuite.byu.edu' });
+            });
+
+            if (missingCanvas) {
+                updateStatusText('Sign in to Canvas and/or Learning Suite to sync');
+            } else {
+                updateStatusText('Sign in to Learning Suite to sync all courses');
+            }
+
+            // Still load any existing data
+            loadDataAndRender();
+            renderQuickSyncButtons();
+        } else {
+            // Both tokens present — hide auth buttons, auto-sync
+            authContainer.style.display = 'none';
+            syncBtn.disabled = true;
+            syncBtn.textContent = '⟳ Syncing...';
+            document.querySelector('.status-dot')?.classList.add('syncing');
+            updateStatusText('Auto-syncing...');
+
+            chrome.runtime.sendMessage({ action: 'sync' });
+
+            loadDataAndRender();
+            renderQuickSyncButtons();
+        }
     });
 }
 
@@ -117,13 +175,14 @@ async function loadDataAndRender() {
         return;
     }
 
-    const courseColorMap = buildCourseColorMap(data);
+    const allCourses = getAllCoursesFromBlueprint();
+    const courseColorMap = buildCourseColorMap(data, allCourses);
     const fragments = groupFragments(data);
 
     renderFilters(data, courseColorMap);
     renderPlanner(data, courseColorMap, fragments);
     renderSidebar(data, courseColorMap);
-    updateTotalHours(data);
+    updateTotalTasks(data);
     setupFragmentListeners();
     setupHighlightListeners();
     setupNavListeners();
@@ -186,6 +245,7 @@ function transformBlueprint(blueprint) {
 
     const targetSaturday = new Date(targetMonday);
     targetSaturday.setDate(targetSaturday.getDate() + 5);
+    targetSaturday.setHours(23, 59, 59, 999);
 
     const nextWeekEnd = new Date(targetMonday);
     nextWeekEnd.setDate(nextWeekEnd.getDate() + 13);
@@ -205,15 +265,9 @@ function transformBlueprint(blueprint) {
                     hoursThisWeek: 0,
                     dueDate: task.due,
                     id: task.id,
-                    squeezedHours: 0 // Track unscheduled hours at the assignment level
                 };
             }
             assignmentTotals[key].totalHours += task.hours;
-
-            // If any part of this assignment triggered a squeeze warning, track it globally for the assignment
-            if (task.squeezedHours > 0) {
-                assignmentTotals[key].squeezedHours += task.squeezedHours;
-            }
 
             if (date >= targetMonday && date <= targetSaturday) {
                 assignmentTotals[key].hoursThisWeek += task.hours;
@@ -243,26 +297,12 @@ function transformBlueprint(blueprint) {
                     status: 'upcoming',
                     fragmentId: task.totalBlocks > 1 ? task.id : undefined,
                     dueDate: task.due || undefined,
-                    squeezedHours: task.squeezedHours || 0,
+                    blockIndex: task.blockIndex || 0,
+                    totalBlocks: task.totalBlocks || 1,
                 });
             }
         }
     }
-
-    // Pass the global assignment-level squeezedHours down to the visible blocks 
-    // so the warning icon ALWAYS displays on screen if they are behind, even if Part 1 (the original flag holder) 
-    // was scheduled last week and isn't visible right now.
-    items.forEach(item => {
-        const key = item.originalTitle || item.title;
-        if (assignmentTotals[key] && assignmentTotals[key].squeezedHours > 0) {
-            // Only attach the warning to block index 1, OR if block index 1 isn't visible, attach it to whatever block is on screen
-            // For simplicity, let's just ensure if it has squeezedHours globally, the block we render shows it 
-            // to guarantee the user sees the warning.
-            item.squeezedHours = assignmentTotals[key].squeezedHours;
-        }
-    });
-
-    console.log('✅ Transform complete. Items with squeezed hours:', items.filter(i => i.squeezedHours > 0));
 
     // Sidebar items
     for (const [key, info] of Object.entries(assignmentTotals)) {
@@ -347,7 +387,7 @@ function renderPlanner(data, colorMap, fragments) {
             icon = '🌴';
         }
 
-        header.innerHTML = `${day} <span class="day-date">${dayDates[days.indexOf(day)]}</span> <span class="day-stats">${totalHrs} hrs ${icon}</span>`;
+        header.innerHTML = `${day} <span class="day-date">${dayDates[days.indexOf(day)]}</span>`;
 
         // Extract keyword from parentheses for compact display
         function extractKeyword(title) {
@@ -375,7 +415,7 @@ function renderPlanner(data, colorMap, fragments) {
                 }
             }
 
-            // Force MAIN title to be the parent assignment name. 
+            // Force MAIN title to be the parent assignment name.
             // Strip any leftover "(Part X)" directly from the parent task name just in case
             let mainTitle = task.originalTitle || task.title;
             mainTitle = mainTitle.replace(/\s*\(Part \d+\)$/, '');
@@ -397,7 +437,7 @@ function renderPlanner(data, colorMap, fragments) {
                 taskNumHtml = `<span class="task-number">${task.blockIndex}.</span>`;
             } else {
                 // Fallback for older data that natively embedded "(Part X)" in the string,
-                // but only if it's considered part of a larger whole. 
+                // but only if it's considered part of a larger whole.
                 // We'll trust the totalBlocks > 1 check primarily now.
                 const partMatch = task.title.match(/\(Part (\d+)\)$/);
                 if (partMatch) {
@@ -410,44 +450,338 @@ function renderPlanner(data, colorMap, fragments) {
                 }
             }
 
-            const squeezedHtml = task.squeezedHours > 0
-                ? `<div class="squeezed-warning" title="Warning: ${task.squeezedHours}h could not be scheduled because your daily 8-hour limit is full.">⚠️ +${task.squeezedHours}h unscheduled</div>`
-                : '';
-
             return `
         <div class="task-card c-${cProps.colorIndex} ${isChecked ? 'checked' : ''}"
+             draggable="true"
              data-id="${task.id}"
              data-assignment-id="${task.assignmentId}"
-             data-fragment="${isLinked ? task.fragmentId : ''}">
-             
+             data-fragment="${isLinked ? task.fragmentId : ''}"
+             data-day="${day}">
           <div class="task-header">
              <div class="task-header-main">
-               ${taskNumHtml} 
+               <input type="checkbox" class="task-checkbox" ${isChecked ? 'checked' : ''} title="Mark as done">
+               ${taskNumHtml}
                <div class="task-title-inline" title="${task.originalTitle || task.title || ''}">
                  ${extractKeyword(mainTitle)} ${subTitle ? `<span class="task-subtitle-inline">(${subTitle})</span>` : ''}
                </div>
              </div>
              <div class="task-header-right">
-               <span class="task-course-badge" title="${task.course}">${cProps.symbol}</span>
-               <span class="task-time-inline">${task.estimate}h</span>
+               ${(task.totalBlocks || 1) > 1 ? `<span class="task-block-fraction">${task.blockIndex || 1}/${task.totalBlocks}</span>` : ''}
+               <button class="delete-task-btn" data-id="${task.id}" title="Delete task">×</button>
              </div>
-          </div>
-
-          <div class="task-details">
-             ${squeezedHtml}
-             <div class="task-course">${cProps.symbol} [${task.course}]</div>
-             ${dueDateLabel ? `<div class="task-due">📅 Due: ${dueDateLabel}</div>` : ''}
-             ${isLinked ? `
-               <div class="fragment-indicator">
-                 <span class="link-dot fragment-color-${fragmentGroup.colorIndex}"></span>
-                 <span>Linked Fragment</span>
-               </div>
-             ` : ''}
           </div>
         </div>
       `;
         }).join('');
+
+        // Add the "+" button at the bottom of each day column
+        const addBtn = document.createElement('button');
+        addBtn.className = 'add-task-btn';
+        addBtn.textContent = '+';
+        addBtn.title = 'Add a new task';
+        addBtn.addEventListener('click', () => addNewTask(day, column, colorMap));
+        container.appendChild(addBtn);
     });
+
+    // Set up drag-and-drop after rendering
+    setupDragAndDrop();
+    // Set up double-click title editing after rendering
+    setupInlineEditListeners();
+    // Set up check-off listeners
+    setupCheckboxListeners();
+}
+
+// ── Check-off ───────────────────────────────────────────────────────────
+
+function setupCheckboxListeners() {
+    document.querySelectorAll('.task-checkbox').forEach(checkbox => {
+        checkbox.addEventListener('change', (e) => {
+            e.stopPropagation(); // Don't trigger card click/modal
+            const card = checkbox.closest('.task-card');
+            const taskId = card.dataset.id;
+
+            if (checkbox.checked) {
+                checkedTasks.add(taskId);
+                card.classList.add('checked');
+            } else {
+                checkedTasks.delete(taskId);
+                card.classList.remove('checked');
+            }
+
+            // Persist to Chrome storage
+            chrome.storage.local.set({ checkedTasks: [...checkedTasks] });
+        });
+    });
+}
+
+// ── Drag and Drop ───────────────────────────────────────────────────────
+
+function setupDragAndDrop() {
+    const dayColumns = document.querySelectorAll('.day-column');
+
+    // AUDIT: dragstart data is stored in dataTransfer as text — if the task id format
+    // changes (e.g., no longer contains dateStr), the move logic in handleDrop will break.
+    document.querySelectorAll('.task-card[draggable]').forEach(card => {
+        card.addEventListener('dragstart', (e) => {
+            e.dataTransfer.setData('text/plain', card.dataset.id);
+            e.dataTransfer.effectAllowed = 'move';
+            card.classList.add('dragging');
+        });
+        card.addEventListener('dragend', () => {
+            card.classList.remove('dragging');
+            dayColumns.forEach(col => col.classList.remove('drag-over'));
+        });
+    });
+
+    dayColumns.forEach(col => {
+        col.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            col.classList.add('drag-over');
+        });
+        col.addEventListener('dragleave', () => {
+            col.classList.remove('drag-over');
+        });
+        col.addEventListener('drop', (e) => {
+            e.preventDefault();
+            col.classList.remove('drag-over');
+            const taskId = e.dataTransfer.getData('text/plain');
+            const targetDay = col.dataset.day;
+            handleTaskDrop(taskId, targetDay);
+        });
+    });
+}
+
+/**
+ * Move a task to a different day by updating the cached blueprint in memory.
+ * AUDIT: This only updates the in-memory cachedBlueprint and chrome.storage.
+ * A full re-sync from background.js will overwrite these manual moves.
+ */
+function handleTaskDrop(taskId, targetDay) {
+    if (!cachedBlueprint) return;
+
+    // Parse the task id format: "{assignmentId}-{dateStr}-{blockIndex}"
+    // AUDIT: This parsing assumes the id format from transformBlueprint. If that format
+    // changes, this split logic will silently fail and not move the task.
+    const parts = taskId.split('-');
+    if (parts.length < 4) return; // need at least id-YYYY-MM-DD-blockIndex
+
+    const blockIndex = parseInt(parts[parts.length - 1], 10);
+    const oldDateStr = parts.slice(parts.length - 4, parts.length - 1).join('-');
+    const assignmentId = parts.slice(0, parts.length - 4).join('-');
+
+    // Calculate the new date from the target day name
+    const monday = getMonday(new Date());
+    monday.setDate(monday.getDate() + (currentWeekOffset * 7));
+    const dayMap = { 'Mon': 0, 'Tues': 1, 'Wed': 2, 'Thurs': 3, 'Fri': 4, 'Sat': 5 };
+    const dayOffset = dayMap[targetDay];
+    if (dayOffset === undefined) return;
+
+    const newDate = new Date(monday);
+    newDate.setDate(newDate.getDate() + dayOffset);
+    const newDateStr = fmt(newDate);
+
+    // Don't move if same day
+    if (oldDateStr === newDateStr) return;
+
+    // Find the task — verify it exists before removing
+    if (!cachedBlueprint[oldDateStr]) {
+        console.warn('Drop failed: no blueprint entry for', oldDateStr);
+        return;
+    }
+    const taskIndex = cachedBlueprint[oldDateStr].findIndex(
+        t => t.id === assignmentId && (t.blockIndex || 0) === blockIndex
+    );
+    if (taskIndex === -1) {
+        console.warn('Drop failed: task not found in blueprint', { assignmentId, blockIndex, oldDateStr });
+        return;
+    }
+
+    const [task] = cachedBlueprint[oldDateStr].splice(taskIndex, 1);
+
+    // Clean up empty date entries
+    if (cachedBlueprint[oldDateStr].length === 0) {
+        delete cachedBlueprint[oldDateStr];
+    }
+
+    // Add to the new date
+    if (!cachedBlueprint[newDateStr]) cachedBlueprint[newDateStr] = [];
+    cachedBlueprint[newDateStr].push(task);
+
+    // Persist the updated blueprint
+    chrome.storage.local.set({ blueprint: cachedBlueprint });
+
+    // Re-render
+    reloadWeek();
+}
+
+function fmt(date) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
+// ── Inline Title Editing ────────────────────────────────────────────────
+
+function setupInlineEditListeners() {
+    document.querySelectorAll('.task-card .task-title-inline').forEach(titleEl => {
+        titleEl.addEventListener('dblclick', (e) => {
+            e.stopPropagation();
+            startInlineEdit(titleEl);
+        });
+    });
+}
+
+function startInlineEdit(titleEl) {
+    // Don't start editing if already editing
+    if (titleEl.querySelector('input')) return;
+
+    const card = titleEl.closest('.task-card');
+    if (!card) return;
+
+    const currentText = titleEl.textContent.trim();
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'inline-title-input';
+    input.value = currentText;
+
+    // Replace title content with input
+    titleEl.textContent = '';
+    titleEl.appendChild(input);
+    input.focus();
+    input.select();
+
+    function commitEdit() {
+        const newTitle = input.value.trim() || currentText;
+        titleEl.textContent = newTitle;
+        titleEl.title = newTitle;
+
+        // Update the cached blueprint in memory
+        // AUDIT: This updates the display title (task.task and task.original) in the blueprint.
+        // A re-sync will overwrite these edits with server data.
+        const taskId = card.dataset.id;
+        updateTaskTitleInBlueprint(taskId, newTitle);
+    }
+
+    input.addEventListener('blur', commitEdit);
+    input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            input.removeEventListener('blur', commitEdit);
+            commitEdit();
+        }
+        if (e.key === 'Escape') {
+            input.removeEventListener('blur', commitEdit);
+            titleEl.textContent = currentText;
+        }
+    });
+}
+
+function updateTaskTitleInBlueprint(taskId, newTitle) {
+    if (!cachedBlueprint) return;
+
+    // Parse task id: "{assignmentId}-{dateStr}-{blockIndex}"
+    const parts = taskId.split('-');
+    if (parts.length < 4) return;
+
+    const blockIndex = parseInt(parts[parts.length - 1], 10);
+    const dateStr = parts.slice(parts.length - 4, parts.length - 1).join('-');
+    const assignmentId = parts.slice(0, parts.length - 4).join('-');
+
+    if (!cachedBlueprint[dateStr]) return;
+
+    const task = cachedBlueprint[dateStr].find(
+        t => t.id === assignmentId && (t.blockIndex || 0) === blockIndex
+    );
+    if (task) {
+        task.task = newTitle;
+        task.original = newTitle;
+        chrome.storage.local.set({ blueprint: cachedBlueprint });
+    }
+}
+
+// ── Add New Task ────────────────────────────────────────────────────────
+
+function addNewTask(dayName, column, colorMap) {
+    if (!cachedBlueprint) return;
+
+    // Calculate the date for this day
+    const monday = getMonday(new Date());
+    monday.setDate(monday.getDate() + (currentWeekOffset * 7));
+    const dayMap = { 'Mon': 0, 'Tues': 1, 'Wed': 2, 'Thurs': 3, 'Fri': 4, 'Sat': 5 };
+    const dayOffset = dayMap[dayName];
+    if (dayOffset === undefined) return;
+
+    const targetDate = new Date(monday);
+    targetDate.setDate(targetDate.getDate() + dayOffset);
+    const dateStr = fmt(targetDate);
+
+    // Generate a unique id for the new task
+    const newId = 'manual-' + Date.now().toString(36);
+
+    const newTask = {
+        id: newId,
+        task: 'New Task',
+        original: 'New Task',
+        hours: 1.0,
+        course: 'Manual',
+        due: dateStr,
+        blockIndex: 1,
+        totalBlocks: 1,
+        squeezedHours: 0,
+    };
+
+    // AUDIT: Manually added tasks use course "Manual" which won't match any
+    // real course color. buildCourseColorMap will assign a hash-based color,
+    // but the color won't appear until the next reloadWeek().
+    if (!cachedBlueprint[dateStr]) cachedBlueprint[dateStr] = [];
+    cachedBlueprint[dateStr].push(newTask);
+
+    // Persist
+    chrome.storage.local.set({ blueprint: cachedBlueprint });
+
+    // Re-render, then immediately start inline editing the new task
+    reloadWeek();
+
+    // The new task's popup id will be "{newId}-{dateStr}-1"
+    const newPopupId = `${newId}-${dateStr}-1`;
+    setTimeout(() => {
+        const newCard = document.querySelector(`.task-card[data-id="${newPopupId}"]`);
+        if (newCard) {
+            const titleEl = newCard.querySelector('.task-title-inline');
+            if (titleEl) startInlineEdit(titleEl);
+        }
+    }, 50);
+}
+
+// ── Delete Task ─────────────────────────────────────────────────────────
+
+function deleteTask(popupTaskId) {
+    if (!cachedBlueprint) return;
+
+    // Parse the popup id: "{assignmentId}-{dateStr}-{blockIndex}"
+    const parts = popupTaskId.split('-');
+    if (parts.length < 4) return;
+
+    const blockIndex = parseInt(parts[parts.length - 1], 10);
+    const dateStr = parts.slice(parts.length - 4, parts.length - 1).join('-');
+    const assignmentId = parts.slice(0, parts.length - 4).join('-');
+
+    if (!cachedBlueprint[dateStr]) return;
+
+    const taskIndex = cachedBlueprint[dateStr].findIndex(
+        t => t.id === assignmentId && (t.blockIndex || 0) === blockIndex
+    );
+    if (taskIndex === -1) return;
+
+    cachedBlueprint[dateStr].splice(taskIndex, 1);
+
+    if (cachedBlueprint[dateStr].length === 0) {
+        delete cachedBlueprint[dateStr];
+    }
+
+    chrome.storage.local.set({ blueprint: cachedBlueprint });
+    reloadWeek();
 }
 
 function renderSidebar(data, colorMap) {
@@ -475,7 +809,7 @@ function renderSidebar(data, colorMap) {
     for (const [course, items] of Object.entries(byCourse)) {
         const cProps = colorMap[course];
         html += `<div class="sidebar-course-group">
-            <div class="sidebar-course-title c-${cProps.colorIndex}">${cProps.symbol} ${course}</div>
+            <div class="sidebar-course-title c-${cProps.colorIndex}">${cProps.symbol}</div>
             <div class="sidebar-course-items">`;
 
         html += items.map(renderSidebarItem).join('');
@@ -491,16 +825,18 @@ function renderSidebarItem(item) {
     <div class="sidebar-item" data-assignment-id="${item.assignmentId}">
       <div class="item-info">
         <span class="item-title">${item.title}</span>
-        <span class="item-sub">Due: ${item.dueDate}</span>
+        <span class="item-sub">${item.estimate}h est.</span>
       </div>
-      <span class="item-time">${item.estimate}h</span>
+      <div class="item-right">
+        <span class="item-due">${item.dueDate}</span>
+      </div>
     </div>
   `;
 }
 
-function updateTotalHours(data) {
-    const total = data.filter(a => a.day && !hiddenCourses.has(a.course)).reduce((sum, a) => sum + a.estimate, 0);
-    document.getElementById('total-hours').textContent = Math.round(total * 10) / 10;
+function updateTotalTasks(data) {
+    const total = data.filter(a => a.day && !hiddenCourses.has(a.course)).length;
+    document.getElementById('total-tasks').textContent = total;
 }
 
 // ── Event Listeners ─────────────────────────────────────────────────────
@@ -561,6 +897,35 @@ function setupNavListeners() {
         reloadWeek();
     });
 
+    // ── Reset button ─────────────────────────────────────────────────
+    document.getElementById('reset-btn')?.addEventListener('click', () => {
+        if (!confirm('Reset all changes? This will undo dismissals, check-offs, and manual moves.')) return;
+        // Clear user modifications from storage and reload from last sync
+        checkedTasks.clear();
+        chrome.storage.local.remove(['checkedTasks', 'blueprintOverrides'], () => {
+            // Re-render from the original cached blueprint
+            chrome.storage.local.get('blueprint', (res) => {
+                if (res.blueprint) {
+                    cachedBlueprint = res.blueprint;
+                    renderWeek(cachedBlueprint);
+                }
+            });
+        });
+    });
+
+    // ── Help button ──────────────────────────────────────────────────
+    document.getElementById('help-btn')?.addEventListener('click', () => {
+        document.getElementById('help-modal').classList.add('active');
+    });
+    document.getElementById('help-modal-close')?.addEventListener('click', () => {
+        document.getElementById('help-modal').classList.remove('active');
+    });
+    document.getElementById('help-modal')?.addEventListener('click', (e) => {
+        if (e.target.id === 'help-modal') {
+            document.getElementById('help-modal').classList.remove('active');
+        }
+    });
+
     // ── Sync Now button ──────────────────────────────────────────────
     const syncBtn = document.getElementById('sync-btn');
     const statusDot = document.querySelector('.status-dot');
@@ -576,42 +941,17 @@ function setupNavListeners() {
         chrome.runtime.sendMessage({ action: 'sync' });
     });
 
-    // ── Clear Cache button ───────────────────────────────────────────
-    const clearCacheBtn = document.getElementById('clear-cache-btn');
-    clearCacheBtn?.addEventListener('click', () => {
-        if (!currentQuickSyncCourse || (!currentQuickSyncCourse.id && !currentQuickSyncCourse.name)) {
-            updateStatusText('Select a quick-sync course first, then clear its estimation cache.');
+    // ── Task Clicks (Delegated) ──────────────────────────────────────
+    document.addEventListener('click', (e) => {
+        // Delete task button
+        const deleteBtn = e.target.closest('.delete-task-btn');
+        if (deleteBtn) {
+            e.stopPropagation();
+            const card = deleteBtn.closest('.task-card');
+            if (card) deleteTask(card.dataset.id);
             return;
         }
 
-        clearCacheBtn.disabled = true;
-        clearCacheBtn.textContent = '⏳ Clearing Course Estimation...';
-
-        chrome.runtime.sendMessage({
-            action: 'clearEstimationCacheForCourse',
-            targetCourse: currentQuickSyncCourse.id || currentQuickSyncCourse.name
-        }, (response) => {
-            clearCacheBtn.textContent = '🗑️ Clear Course Estimation';
-            clearCacheBtn.disabled = false;
-
-            if (chrome.runtime.lastError) {
-                updateStatusText(`Error: ${chrome.runtime.lastError.message}`);
-                return;
-            }
-
-            if (!response || !response.ok) {
-                updateStatusText(`Error: ${(response && response.error) || 'Failed to clear course estimation cache'}`);
-                return;
-            }
-
-            cachedBlueprint = null;
-            updateStatusText(`Cleared estimation cache for ${response.courseName}. Click its Sync button to re-estimate quickly.`);
-            loadDataAndRender();
-        });
-    });
-
-    // ── Task Clicks (Delegated) ──────────────────────────────────────
-    document.addEventListener('click', (e) => {
         // Course Toggle Chips
         const chip = e.target.closest('.course-chip');
         if (chip) {
@@ -626,38 +966,7 @@ function setupNavListeners() {
             return;
         }
 
-        // Handle close modal
-        if (e.target.closest('#modal-close')) {
-            document.getElementById('assignment-modal').classList.remove('active');
-            return;
-        }
-
-        // Handle modal backdrop click
-        if (e.target.id === 'assignment-modal') {
-            document.getElementById('assignment-modal').classList.remove('active');
-            return;
-        }
-
-        const card = e.target.closest('.task-card');
-        if (card) {
-            // Checkmark logic (only if clicking near the right edge or a specific checkbox area? 
-            // For now, let's say shift-click or double-click to check? Or maybe clicking checking is fine as before, 
-            // but the user wants to click to see the popup. Let's make left click open popup, right click check?
-            // Actually, we'll retain click for both, but ideally the user asked: "if you click on it, it should have a small popup".
-            // Let's toggle check state AND open the modal, or maybe just open modal on click?
-            // Let's change checking to require a specific action if needed, or just do both. Let's just open the modal.
-
-            // To preserve check functionality, let's say checking only happens if the element clicked has a certain class, 
-            // but currently the whole card is clickable. Let's separate it:
-            // For now, toggle check if they click, AND open modal.
-            const id = card.getAttribute('data-id');
-            const assignmentId = card.getAttribute('data-assignment-id');
-
-            // If they click the card, we want to open the modal
-            if (assignmentId) {
-                openAssignmentModal(assignmentId);
-            }
-        }
+        // Task card clicks — no longer open modal (removed for simplicity)
     });
 
     // Listen for live status updates from background
@@ -676,16 +985,21 @@ function setupNavListeners() {
                 statusDot?.classList.add('error');
                 updateStatusText(`Error: ${msg.error}`);
             } else if (msg.stage === 'done') {
+                // Hide auth buttons on successful sync
+                const authContainer = document.getElementById('auth-buttons');
+                if (authContainer) authContainer.style.display = 'none';
+
                 // Reload fresh data from storage
                 cachedBlueprint = null;
                 loadFromStorage().then(data => {
                     if (data && data.length > 0) {
-                        const courseColorMap = buildCourseColorMap(data);
+                        const allCourses = getAllCoursesFromBlueprint();
+                        const courseColorMap = buildCourseColorMap(data, allCourses);
                         const fragments = groupFragments(data);
                         renderFilters(data, courseColorMap);
                         renderPlanner(data, courseColorMap, fragments);
                         renderSidebar(data, courseColorMap);
-                        updateTotalHours(data);
+                        updateTotalTasks(data);
                         setupFragmentListeners();
                         setupHighlightListeners();
                     }
@@ -764,7 +1078,7 @@ function openAssignmentModal(assignmentId) {
                 </div>
                 <div class="timeline-content">
                     <div class="task-title">${b.task}</div>
-                    <div class="task-meta">${b.hours} hrs</div>
+                    <div class="task-meta">Block ${blocks.indexOf(b) + 1} of ${blocks.length}</div>
                 </div>
             </div>
         `;
@@ -785,12 +1099,14 @@ async function reloadWeek() {
     }
     if (!data) return;
 
-    const courseColorMap = buildCourseColorMap(data);
+    const allCourses = getAllCoursesFromBlueprint();
+    const courseColorMap = buildCourseColorMap(data, allCourses);
     const fragments = groupFragments(data);
     renderFilters(data, courseColorMap);
     renderPlanner(data, courseColorMap, fragments);
     renderSidebar(data, courseColorMap);
-    updateTotalHours(data);
+    updateTotalTasks(data);
+    updateFeedbackCount();
     setupFragmentListeners();
     setupHighlightListeners();
 }
@@ -839,12 +1155,17 @@ function hashString(str) {
 
 function getCourseAbbreviation(name) {
     if (!name) return '??';
-    // Look anywhere in the string for a course-code like pattern (e.g., "CS 240", "REL C 225", "M COM 320", "C S 240")
-    const match = name.trim().match(/\b([A-Za-z]{1,4})\s*([A-Za-z]{0,4})\s*(\d{3,4})\b/);
+    // Strip semester/year noise so it doesn't get matched as a course code
+    const cleaned = name.replace(/\b(Winter|Spring|Summer|Fall|Autumn)\s*\d{4}\b/gi, '').trim();
+
+    // Match course code patterns: "CS 301R", "C S 240", "REL C 225", "SWELL 139"
+    // Group 1: dept letters, Group 2: optional second dept word, Group 3: number, Group 4: optional suffix letter
+    const match = cleaned.match(/\b([A-Z]{1,6})\s+([A-Z]{1,4}\s+)?(\d{3,4})([A-Z]?)\b/i);
     if (match) {
         let abbr = match[1].toUpperCase();
-        if (match[2]) abbr += ' ' + match[2].toUpperCase();
+        if (match[2]) abbr += ' ' + match[2].trim().toUpperCase();
         abbr += ' ' + match[3];
+        if (match[4]) abbr += match[4].toUpperCase();
         return abbr;
     }
 
@@ -856,8 +1177,21 @@ function getCourseAbbreviation(name) {
     return (parts[0][0] + parts[1][0]).toUpperCase();
 }
 
-function buildCourseColorMap(data) {
-    const courses = [...new Set(data.map(a => a.course))];
+function getAllCoursesFromBlueprint() {
+    if (!cachedBlueprint) return [];
+    const courses = new Set();
+    for (const tasks of Object.values(cachedBlueprint)) {
+        for (const t of tasks) {
+            if (t.course) courses.add(t.course);
+        }
+    }
+    return [...courses];
+}
+
+function buildCourseColorMap(data, allCourses) {
+    // Use allCourses (from full blueprint) if provided, otherwise fall back to current week's data
+    const fromData = data.map(a => a.course);
+    const courses = [...new Set([...(allCourses || []), ...fromData])];
     const map = {};
 
     courses.forEach((course) => {
@@ -890,4 +1224,52 @@ function groupFragments(data) {
     });
 
     return groups;
+}
+
+// ── Feedback Export ─────────────────────────────────────────────────────
+
+function updateFeedbackCount() {
+    const el = document.getElementById('feedback-count');
+    if (!el) return;
+    const count = Object.keys(feedbackLog).length;
+    el.textContent = count > 0 ? `${count} item${count > 1 ? 's' : ''} flagged` : '';
+}
+
+function setupExportButton() {
+    const btn = document.getElementById('export-feedback-btn');
+    if (!btn) return;
+
+    btn.addEventListener('click', () => {
+        btn.disabled = true;
+        btn.textContent = '⟳ Packaging...';
+
+        chrome.runtime.sendMessage({ action: 'buildExportBundle' }, (response) => {
+            if (chrome.runtime.lastError || !response?.ok) {
+                btn.textContent = 'Export failed';
+                console.error('Export error:', chrome.runtime.lastError || response?.error);
+                setTimeout(() => { btn.textContent = '📦 Export Feedback'; btn.disabled = false; }, 2000);
+                return;
+            }
+
+            const bundle = response.bundle;
+            // Merge latest feedbackLog from popup state (most up-to-date)
+            bundle.feedbackLog = feedbackLog;
+
+            const json = JSON.stringify(bundle, null, 2);
+            const blob = new Blob([json], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+
+            const date = new Date().toISOString().slice(0, 10);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `upshift-feedback-${date}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+
+            btn.disabled = false;
+            btn.textContent = '📦 Export Feedback';
+        });
+    });
 }

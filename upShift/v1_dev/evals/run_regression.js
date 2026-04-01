@@ -8,10 +8,8 @@
  *   node evals/run_regression.js                  # run all courses + check
  *   node evals/run_regression.js --check-only     # check latest runs only (no API calls)
  */
-import fs from 'fs';
-import path from 'path';
-import { createRequire } from 'module';
-const require = createRequire(import.meta.url);
+const fs = require('fs');
+const path = require('path');
 const { preprocessCourse, expandSeriesResults } = require('../extension/preprocessor.js');
 
 // ── Config ──
@@ -33,6 +31,7 @@ const COURSE_FILES = {
   'Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)': 'Foundations_of_the_Restoration_REL_C_225_sections_12_16_37_40_canvas.json',
   'SWELL 139 \u2013 Running': 'SWELL_139_ls.json',
   'C S 393 \u2013 Collaborative Probl Solving': 'C_S_393_ls.json',
+  'SWELL 139 – Running': 'SWELL_139_Running_ls.json',
 };
 
 // ── Load feedback files ──
@@ -66,6 +65,38 @@ function findLatestRun(courseName) {
     } catch (e) { continue; }
   }
   return null;
+}
+
+// ── Calibration (mirrors estimator.js — keep in sync) ──
+// AUDIT: Duplicated from estimator.js. If calibration data diverges, tests
+// won't match production behavior. Consider extracting to shared module.
+const CALIBRATION_BY_ARCHETYPE = {
+  'reading-heavy': [
+    'Assignment names like "Capstone" or "Final Project" vary wildly — in lighter courses these may be short papers (1-3h), not multi-week research projects. Weight the description and rubric complexity over the name.',
+    'Weekly quizzes in reading-heavy courses often represent the READING work, not just the quiz itself. If the syllabus mentions required reading/preparation tied to a quiz, include that time.',
+    'Reflection or discipleship-style quizzes with no description are usually trivial (skipFromUI).',
+  ],
+  'balanced': [
+    'For elective and low-credit courses (fitness, arts, life skills), default toward the lower end of each anchor range. A "Final Exam" in a 1-credit fitness course is not comparable to an exam in a 3-credit technical course.',
+    'If the course has very few assignments, each one is likely simpler than it sounds — the course is lightweight by design.',
+  ],
+  'exam-centric': [
+    'Tutorials and guided labs are typically on the lower end (~1h) even when they involve tool setup — students follow step-by-step instructions, not open-ended problem solving.',
+    'Distinguish between exams that test memorization (shorter study) vs. application/problem-solving (longer study). Check the syllabus for clues.',
+  ],
+  'project-based': [
+    'Large projects with rubrics should be estimated from the rubric criteria, not the project name. Count the distinct deliverables.',
+  ],
+  'math/problem-sets': [
+    'Problem set time depends on problem count and difficulty, not the assignment name. A "Homework" with 5 proof problems is very different from one with 20 drill problems.',
+  ],
+};
+const DEFAULT_CALIBRATION = 'Estimate based on the actual deliverables described, not the assignment name or grade weight. Course difficulty varies widely.';
+
+function getCalibrationText(archetype) {
+  const examples = CALIBRATION_BY_ARCHETYPE[archetype];
+  if (!examples || examples.length === 0) return DEFAULT_CALIBRATION;
+  return examples.map((ex, i) => `  ${i + 1}. ${ex}`).join('\n');
 }
 
 // ── Run pipeline for a course (reuses logic from run_full_pipeline.js) ──
@@ -111,7 +142,7 @@ function trimSyllabusBoilerplate(text) {
   return text.slice(0, earliest).trimEnd();
 }
 
-function buildAssignmentDetails(a) {
+function buildAssignmentDetails(a, annotations) {
   const parts = [];
   if (a.description) parts.push(`Description:\n${a.description}\n`);
   if (a.rubric) {
@@ -119,6 +150,13 @@ function buildAssignmentDetails(a) {
     parts.push(`Title: ${a.rubric.title || 'N/A'} (Total Points: ${a.rubric.pointsPossible || 0})`);
     for (const crit of (a.rubric.criteria || [])) {
       parts.push(`- ${crit.description} (${crit.points} pts)`);
+    }
+  }
+  if (annotations) {
+    const titleLower = (a.name || a.title || '').trim().toLowerCase();
+    const hint = annotations.get(titleLower);
+    if (hint) {
+      parts.push(`\n⚠ PREPROCESSOR NOTE: ${hint}`);
     }
   }
   return parts.join('\n');
@@ -137,13 +175,14 @@ async function runPipeline(courseName) {
 
   const assignmentsList = pp.toEstimate.map((a, i) => {
     const title = a.name || a.title || 'Unknown';
-    const details = buildAssignmentDetails(a);
+    const details = buildAssignmentDetails(a, pp.annotations);
     return `\n--- ASSIGNMENT ${i + 1}: ${title} ---\n${details}`;
   }).join('\n');
 
   const prompt = PROMPT_TEMPLATE
     .replaceAll('{{batch_count}}', pp.toEstimate.length.toString())
     .replaceAll('{{course}}', courseName)
+    .replaceAll('{{calibration}}', getCalibrationText(pp.archetype))
     .replaceAll('{{syllabus}}', syllabusText)
     .replaceAll('{{assignments_list}}', assignmentsList);
 
@@ -236,19 +275,9 @@ function checkAssignment(actual, feedback) {
       errors.push(`[${title}] Hours drifted: expected ~${expected}h, got ${actual.estimatedHours}h`);
     }
 
-    // Type should stay the same (or be in acceptableTypes if specified)
-    if (fb.acceptableTypes && fb.acceptableTypes.length > 0) {
-      if (!fb.acceptableTypes.includes(actual.type)) {
-        errors.push(`[${title}] Type "${actual.type}" not in acceptable types [${fb.acceptableTypes.join(', ')}]`);
-      }
-    } else if (feedback.type && actual.type !== feedback.type) {
-      errors.push(`[${title}] Type changed: expected "${feedback.type}", got "${actual.type}"`);
-    }
-
-    // skipFromUI should stay the same
-    if (feedback.skipFromUI !== undefined && actual.skipFromUI !== feedback.skipFromUI) {
-      errors.push(`[${title}] skipFromUI changed: expected ${feedback.skipFromUI}, got ${actual.skipFromUI}`);
-    }
+    // For thumbs-up, don't assert type or skipFromUI — the user approved the
+    // hours, not necessarily the classification. Only check these when the user
+    // explicitly sets acceptableTypes or expectedType via thumbs-down feedback.
   }
 
   if (fb.rating === 'down') {

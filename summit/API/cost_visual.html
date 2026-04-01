@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Summit — API Cost Overview</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #0a0a14;
+    font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+    color: #e0e0e0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 32px 16px;
+  }
+
+  #capture {
+    background: #0f0f1a;
+    width: 720px;
+    padding: 40px 44px;
+    border-radius: 16px;
+    border: 1px solid #2a2a3d;
+  }
+
+  h1 {
+    font-size: 22px;
+    font-weight: 700;
+    color: #ffffff;
+    margin-bottom: 4px;
+  }
+
+  .subtitle {
+    font-size: 13px;
+    color: #888;
+    margin-bottom: 36px;
+  }
+
+  /* ---- SECTION HEADERS ---- */
+  .section-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: #6c63ff;
+    text-transform: uppercase;
+    letter-spacing: 1.2px;
+    margin-bottom: 20px;
+  }
+
+  /* ---- COST TABLE ---- */
+  .cost-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 32px;
+    font-size: 13px;
+  }
+
+  .cost-table th {
+    text-align: left;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: #888;
+    padding: 0 12px 10px 0;
+    border-bottom: 1px solid #2a2a3d;
+  }
+
+  .cost-table th:not(:first-child) {
+    text-align: center;
+    padding: 0 8px 10px;
+  }
+
+  .cost-table td {
+    padding: 10px 12px 10px 0;
+    border-bottom: 1px solid #1a1a2e;
+    color: #ccc;
+  }
+
+  .cost-table td:not(:first-child) {
+    text-align: center;
+    padding: 10px 8px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cost-table .model-name {
+    font-weight: 600;
+    color: #e0e0e0;
+  }
+
+  .cost-table .haiku-color { color: #3bb88a; }
+  .cost-table .sonnet-color { color: #6c63ff; }
+  .cost-table .opus-color { color: #c44dff; }
+
+  .cost-table .row-label {
+    font-size: 11px;
+    color: #666;
+    font-weight: 400;
+  }
+
+  /* ---- BAR CHART ---- */
+  .range-note {
+    font-size: 12px;
+    color: #777;
+    margin-top: -14px;
+    margin-bottom: 16px;
+    font-style: italic;
+  }
+
+  .chart { margin-bottom: 8px; }
+
+  .bar-row {
+    display: flex;
+    align-items: center;
+    margin-bottom: 14px;
+  }
+
+  .bar-label {
+    width: 110px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #e0e0e0;
+    flex-shrink: 0;
+  }
+
+  .bar-track {
+    flex: 1;
+    height: 32px;
+    background: #1a1a2e;
+    border-radius: 6px;
+    position: relative;
+    overflow: visible;
+  }
+
+  .bar-fill {
+    height: 100%;
+    border-radius: 6px;
+    position: absolute;
+    left: 0;
+    top: 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding-right: 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #fff;
+    white-space: nowrap;
+  }
+
+  .bar-fill.haiku {
+    background: linear-gradient(90deg, #2d8a6e, #3bb88a);
+    width: 20%;
+  }
+  .bar-fill.sonnet {
+    background: linear-gradient(90deg, #5a54cc, #6c63ff);
+    width: 59%;
+  }
+  .bar-fill.opus {
+    background: linear-gradient(90deg, #c44dff, #9b59e6);
+    width: 100%;
+  }
+
+  .bar-fill-range {
+    height: 100%;
+    border-radius: 6px;
+    position: absolute;
+    top: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #fff;
+    white-space: nowrap;
+  }
+
+  .bar-fill-range.haiku-range {
+    background: linear-gradient(90deg, #1a5c4a, #3bb88a);
+    left: 0;
+    width: 20%;
+  }
+  .bar-fill-range.sonnet-range {
+    background: linear-gradient(90deg, #3a34aa, #6c63ff);
+    left: 0;
+    width: 60%;
+  }
+  .bar-fill-range.opus-range {
+    background: linear-gradient(90deg, #7a2db0, #c44dff);
+    left: 0;
+    width: 100%;
+  }
+
+  .range-lo {
+    font-size: 11px;
+    opacity: 0.85;
+  }
+
+  .range-hi {
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  .bar-axis {
+    display: flex;
+    justify-content: space-between;
+    padding-left: 110px;
+    margin-top: 4px;
+    margin-bottom: 24px;
+    font-size: 10px;
+    color: #555;
+  }
+
+  /* ---- WORST CASE ---- */
+  .worst-case {
+    background: #1a1a2e;
+    border: 1px solid #2a2a3d;
+    border-radius: 10px;
+    padding: 16px 20px;
+    margin-bottom: 32px;
+    text-align: center;
+  }
+
+  .worst-case-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: #888;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    margin-bottom: 12px;
+  }
+
+  .worst-case-grid {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    margin-bottom: 10px;
+  }
+
+  .worst-case-item { text-align: center; }
+
+  .worst-case-value {
+    font-size: 22px;
+    font-weight: 700;
+    color: #e0e0e0;
+  }
+
+  .worst-case-label {
+    font-size: 11px;
+    color: #666;
+    margin-top: 2px;
+  }
+
+  .worst-case-x {
+    font-size: 18px;
+    color: #555;
+    font-weight: 300;
+  }
+
+  .worst-case-note {
+    font-size: 12px;
+    color: #666;
+    font-style: italic;
+  }
+
+  .opus-color { color: #c44dff; }
+
+  .bar-range {
+    position: absolute;
+    right: -8px;
+    top: 50%;
+    transform: translate(100%, -50%);
+    font-size: 13px;
+    color: #ccc;
+    white-space: nowrap;
+    font-weight: 500;
+  }
+
+  /* ---- CALLOUT ---- */
+  .callout {
+    background: #1a1a2e;
+    border: 1px solid #6c63ff44;
+    border-left: 3px solid #6c63ff;
+    border-radius: 8px;
+    padding: 14px 18px;
+    margin-bottom: 40px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .callout-icon {
+    font-size: 28px;
+    flex-shrink: 0;
+  }
+
+  .callout-text {
+    font-size: 14px;
+    line-height: 1.5;
+    color: #ccc;
+  }
+
+  .callout-text strong {
+    color: #fff;
+  }
+
+  .callout-text .highlight {
+    color: #6c63ff;
+    font-weight: 700;
+  }
+
+  /* ---- ROADMAP ---- */
+  .roadmap {
+    display: flex;
+    gap: 0;
+    margin-bottom: 12px;
+  }
+
+  .phase {
+    flex: 1;
+    position: relative;
+  }
+
+  .phase-card {
+    background: #1a1a2e;
+    border: 1px solid #2a2a3d;
+    border-radius: 10px;
+    padding: 18px 16px;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .phase:nth-child(1) .phase-card { border-top: 3px solid #c44dff; }
+  .phase:nth-child(2) .phase-card { border-top: 3px solid #6c63ff; }
+  .phase:nth-child(3) .phase-card { border-top: 3px solid #3bb88a; }
+
+  .phase-number {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 6px;
+  }
+  .phase:nth-child(1) .phase-number { color: #c44dff; }
+  .phase:nth-child(2) .phase-number { color: #6c63ff; }
+  .phase:nth-child(3) .phase-number { color: #3bb88a; }
+
+  .phase-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: #fff;
+    margin-bottom: 10px;
+  }
+
+  .phase-details {
+    list-style: none;
+    font-size: 13px;
+    color: #aaa;
+    line-height: 1.7;
+  }
+
+  .phase-details li::before {
+    content: "·";
+    margin-right: 6px;
+    color: #555;
+  }
+
+  .phase-cost {
+    margin-top: auto;
+    padding-top: 12px;
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .phase:nth-child(1) .phase-cost { color: #c44dff; }
+  .phase:nth-child(2) .phase-cost { color: #6c63ff; }
+  .phase:nth-child(3) .phase-cost { color: #3bb88a; }
+
+  /* Arrow connectors */
+  .phase:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    right: -1px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 0;
+    height: 0;
+    border-top: 10px solid transparent;
+    border-bottom: 10px solid transparent;
+    border-left: 10px solid #2a2a3d;
+    z-index: 2;
+  }
+
+  .phase:not(:last-child) {
+    margin-right: 14px;
+  }
+
+  /* ---- FOOTER ---- */
+  .footer {
+    font-size: 11px;
+    color: #555;
+    margin-top: 20px;
+    text-align: center;
+  }
+
+  /* ---- DOWNLOAD BUTTON (outside capture) ---- */
+  #download-btn {
+    margin-top: 24px;
+    background: #6c63ff;
+    color: #fff;
+    border: none;
+    padding: 12px 28px;
+    border-radius: 8px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    transition: background 0.2s;
+  }
+  #download-btn:hover {
+    background: #5a54cc;
+  }
+</style>
+</head>
+<body>
+
+<div id="capture">
+
+  <h1>Summit — API Cost Overview</h1>
+  <div class="subtitle">Claude model pricing for alpha testing & beyond</div>
+
+  <!-- COST PER SESSION -->
+  <div class="section-title">Cost Per Session (15–30 min, with caching)</div>
+  <table class="cost-table">
+    <tr>
+      <th>Model</th>
+      <th>Short session<br><span class="row-label">~15 min · 10 exchanges</span></th>
+      <th>Long session<br><span class="row-label">~30 min · 30 exchanges</span></th>
+    </tr>
+    <tr>
+      <td class="model-name">Haiku 4.5</td>
+      <td class="haiku-color">$0.03</td>
+      <td class="haiku-color">$0.34</td>
+    </tr>
+    <tr>
+      <td class="model-name">Sonnet 4.5</td>
+      <td class="sonnet-color">$0.09</td>
+      <td class="sonnet-color">$1.02</td>
+    </tr>
+    <tr>
+      <td class="model-name">Opus 4.5</td>
+      <td class="opus-color">$0.15</td>
+      <td class="opus-color">$1.70</td>
+    </tr>
+  </table>
+
+  <!-- MONTHLY BAR CHART -->
+  <div class="section-title">Monthly Cost Per Student</div>
+  <div class="range-note">Range depends on usage: light (3 short sessions/wk) → heavy (5 long sessions/wk)</div>
+  <div class="chart">
+    <div class="bar-row">
+      <div class="bar-label">Haiku 4.5</div>
+      <div class="bar-track">
+        <div class="bar-fill-range haiku-range">
+          <span class="range-lo">$0.39</span>
+          <span class="range-hi">$7.48</span>
+        </div>
+      </div>
+    </div>
+    <div class="bar-row">
+      <div class="bar-label">Sonnet 4.5</div>
+      <div class="bar-track">
+        <div class="bar-fill-range sonnet-range">
+          <span class="range-lo">$1.17</span>
+          <span class="range-hi">$22.44</span>
+        </div>
+      </div>
+    </div>
+    <div class="bar-row">
+      <div class="bar-label">Opus 4.5</div>
+      <div class="bar-track">
+        <div class="bar-fill-range opus-range">
+          <span class="range-lo">$1.95</span>
+          <span class="range-hi">$37.40</span>
+        </div>
+      </div>
+    </div>
+    <div class="bar-axis">
+      <span>$0</span>
+      <span>$10</span>
+      <span>$20</span>
+      <span>$30</span>
+      <span>$40</span>
+    </div>
+  </div>
+
+  <div class="worst-case">
+    <div class="worst-case-title">Worst case (5 students, all heavy use, Opus)</div>
+    <div class="worst-case-grid">
+      <div class="worst-case-item">
+        <div class="worst-case-value opus-color">$37.40</div>
+        <div class="worst-case-label">per student/mo</div>
+      </div>
+      <div class="worst-case-x">×</div>
+      <div class="worst-case-item">
+        <div class="worst-case-value">5</div>
+        <div class="worst-case-label">students</div>
+      </div>
+      <div class="worst-case-x">=</div>
+      <div class="worst-case-item">
+        <div class="worst-case-value opus-color">$187/mo</div>
+        <div class="worst-case-label">absolute max</div>
+      </div>
+    </div>
+    <div class="worst-case-note">Realistic estimate is much lower — most students won't do 5 long sessions every week</div>
+  </div>
+
+  <!-- CALLOUT -->
+  <div class="callout">
+    <div class="callout-icon">💡</div>
+    <div class="callout-text">
+      <strong>5 students on Opus, moderate use</strong> ≈ <span class="highlight">$10 – $15 / month total</span><br>
+      Starting with the best model means if students don't like it, we know the <em>idea</em> needs work — not the model.
+    </div>
+  </div>
+
+  <!-- ROADMAP -->
+  <div class="section-title">Roadmap</div>
+  <div class="roadmap">
+
+    <div class="phase">
+      <div class="phase-card">
+        <div class="phase-number">Phase 1 — Now</div>
+        <div class="phase-title">Alpha (Opus)</div>
+        <ul class="phase-details">
+          <li>~5 friends test with real coursework</li>
+          <li>Best model = best signal</li>
+          <li>Validate the product idea</li>
+        </ul>
+        <div class="phase-cost">~$10–15/mo</div>
+      </div>
+    </div>
+
+    <div class="phase">
+      <div class="phase-card">
+        <div class="phase-number">Phase 2 — Evaluate</div>
+        <div class="phase-title">A/B Test Models</div>
+        <ul class="phase-details">
+          <li>Compare Opus vs. Sonnet vs. Haiku</li>
+          <li>Is cheaper good enough?</li>
+          <li>Collect student feedback</li>
+        </ul>
+        <div class="phase-cost">Find the floor</div>
+      </div>
+    </div>
+
+    <div class="phase">
+      <div class="phase-card">
+        <div class="phase-number">Phase 3 — Spring/Summer</div>
+        <div class="phase-title">Scale</div>
+        <ul class="phase-details">
+          <li>Lock in best-value model</li>
+          <li>Add caching (18–44% savings)</li>
+          <li>Grow user base</li>
+        </ul>
+        <div class="phase-cost">Target $2–5/student</div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="footer">Prices from Anthropic API docs, March 2026 · Full breakdown in api_cost_estimates.md</div>
+
+</div>
+
+<button id="download-btn" onclick="downloadImage()">Download as PNG</button>
+
+<script>
+function downloadImage() {
+  const el = document.getElementById('capture');
+  html2canvas(el, {
+    backgroundColor: '#0f0f1a',
+    scale: 2,
+    useCORS: true
+  }).then(canvas => {
+    const link = document.createElement('a');
+    link.download = 'summit-cost-overview.png';
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  });
+}
+</script>
+
+</body>
+</html>

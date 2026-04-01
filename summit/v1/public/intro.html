@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Summit — About</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: linear-gradient(180deg, #0f0f2a 0%, #1a1a3e 50%, #1f2340 100%);
+      color: #e0e0e0;
+      min-height: 100vh;
+    }
+
+    /* Header — matches chat UI */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 20px;
+      background: rgba(15, 15, 42, 0.9);
+      border-bottom: 1px solid #2a2a4a;
+    }
+
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .header h1 {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      color: #e0e0e0;
+    }
+
+    .header-subtitle {
+      font-size: 11px;
+      color: #888;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    .header-link {
+      color: #888;
+      text-decoration: none;
+      font-size: 13px;
+      transition: color 0.2s;
+    }
+
+    .header-link:hover {
+      color: #c0c0c0;
+    }
+
+    /* Content area */
+    .content {
+      max-width: 640px;
+      margin: 0 auto;
+      padding: 40px 20px 60px;
+    }
+
+    .hero {
+      text-align: center;
+      margin-bottom: 48px;
+    }
+
+    .hero h2 {
+      font-size: 36px;
+      font-weight: 700;
+      letter-spacing: 4px;
+      color: #e0e0e0;
+      margin-bottom: 6px;
+    }
+
+    .hero .subtitle {
+      font-size: 14px;
+      color: #888;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      margin-bottom: 16px;
+    }
+
+    .hero .tagline {
+      font-size: 18px;
+      color: #d4a745;
+      font-style: italic;
+    }
+
+    /* Sections */
+    .section {
+      margin-bottom: 36px;
+    }
+
+    .section h3 {
+      font-size: 16px;
+      font-weight: 600;
+      color: #c0c0c0;
+      margin-bottom: 10px;
+      letter-spacing: 0.5px;
+    }
+
+    .section p {
+      font-size: 14px;
+      line-height: 1.7;
+      color: #a0a0b0;
+    }
+
+    .section ul {
+      list-style: none;
+      padding: 0;
+    }
+
+    .section ul li {
+      font-size: 14px;
+      line-height: 1.7;
+      color: #a0a0b0;
+      padding: 8px 0;
+      padding-left: 16px;
+      position: relative;
+    }
+
+    .section ul li::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 16px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #d4a745;
+    }
+
+    /* CTA */
+    .cta {
+      text-align: center;
+      margin-top: 48px;
+    }
+
+    .cta p {
+      font-size: 15px;
+      color: #888;
+      margin-bottom: 16px;
+    }
+
+    .cta a {
+      display: inline-block;
+      background: #3d3570;
+      color: #e0e0e0;
+      padding: 12px 32px;
+      border-radius: 8px;
+      text-decoration: none;
+      font-size: 15px;
+      font-weight: 600;
+      transition: background 0.2s;
+    }
+
+    .cta a:hover {
+      background: #4d4580;
+    }
+
+    /* Footer */
+    .footer-note {
+      text-align: center;
+      padding: 20px;
+      font-size: 11px;
+      color: #555;
+    }
+
+    .footer-note a {
+      color: #666;
+      text-decoration: none;
+    }
+
+    .footer-note a:hover {
+      color: #888;
+    }
+
+    /* Loading state */
+    .loading {
+      text-align: center;
+      padding: 80px 20px;
+      color: #888;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- HEADER -->
+  <div class="header">
+    <div class="header-left">
+      <h1>SUMMIT</h1>
+      <span class="header-subtitle">Learning Through Struggle</span>
+    </div>
+    <a href="/" class="header-link">Back to Chat</a>
+  </div>
+
+  <!-- CONTENT (populated from intro-content.json) -->
+  <div class="content" id="content">
+    <div class="loading">Loading...</div>
+  </div>
+
+  <div class="footer-note">
+    Summit is a learning tool, not a counselor. <a href="resources.html">Need other support?</a>
+  </div>
+
+  <script>
+    // AUDIT: Intro content is loaded from intro-content.json so it can be
+    // edited without touching HTML. If the JSON file is malformed or missing,
+    // the page shows a generic fallback.
+
+    async function loadIntro() {
+      const container = document.getElementById('content');
+
+      try {
+        const res = await fetch('/intro-content.json');
+        if (!res.ok) throw new Error('Failed to load');
+        const data = await res.json();
+
+        let html = '';
+
+        // Hero section
+        html += `
+          <div class="hero">
+            <h2>${data.headline}</h2>
+            <div class="subtitle">${data.subtitle}</div>
+            <div class="tagline">${data.tagline}</div>
+          </div>
+        `;
+
+        // Content sections
+        for (const section of data.sections) {
+          html += `<div class="section"><h3>${section.title}</h3>`;
+
+          if (section.body) {
+            html += `<p>${section.body}</p>`;
+          }
+
+          if (section.items) {
+            html += '<ul>';
+            for (const item of section.items) {
+              html += `<li>${item}</li>`;
+            }
+            html += '</ul>';
+          }
+
+          html += '</div>';
+        }
+
+        // Call to action
+        html += `
+          <div class="cta">
+            <p>${data.callToAction}</p>
+            <a href="${data.chatLink}">Start Learning</a>
+          </div>
+        `;
+
+        container.innerHTML = html;
+
+      } catch (err) {
+        // Fallback if JSON fails to load
+        container.innerHTML = `
+          <div class="hero">
+            <h2>SUMMIT</h2>
+            <div class="subtitle">Learning Through Struggle</div>
+            <div class="tagline">The AI that never gives you the answer.</div>
+          </div>
+          <div class="cta">
+            <a href="/">Start Learning</a>
+          </div>
+        `;
+      }
+    }
+
+    loadIntro();
+  </script>
+</body>
+</html>

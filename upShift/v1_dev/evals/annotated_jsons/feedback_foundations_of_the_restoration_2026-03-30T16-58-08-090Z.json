@@ -1,0 +1,203 @@
+{
+  "course": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+  "timestamp": "2026-03-28T19:47:41.172Z",
+  "evaluatedAt": "2026-03-30T16:58:08.076Z",
+  "source": "upshift-feedback-2026-03-28 (1).json",
+  "results": [
+    {
+      "assignmentTitle": "Capstone Project Draft",
+      "estimatedHours": 3,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "hours": 3,
+          "title": "Capstone Project Draft: Initial Drafting"
+        }
+      ],
+      "feedback": {
+        "rating": "up",
+        "expectedHours": null,
+        "note": null
+      }
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 23",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "hours": 0.5,
+          "title": "Preparation Accountability Quiz 23"
+        }
+      ],
+      "feedback": {
+        "rating": "up",
+        "expectedHours": null,
+        "note": null
+      }
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 24",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "hours": 0.5,
+          "title": "Preparation Accountability Quiz 24"
+        }
+      ],
+      "feedback": {
+        "rating": "up",
+        "expectedHours": null,
+        "note": null
+      }
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 25",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "hours": 0.5,
+          "title": "Preparation Accountability Quiz 25"
+        }
+      ],
+      "feedback": {
+        "rating": "up",
+        "expectedHours": null,
+        "note": null
+      }
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 26",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "hours": 0.5,
+          "title": "Preparation Accountability Quiz 26"
+        }
+      ],
+      "feedback": {
+        "rating": "up",
+        "expectedHours": null,
+        "note": null
+      }
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 27",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "hours": 0.5,
+          "title": "Preparation Accountability Quiz 27"
+        }
+      ],
+      "feedback": {
+        "rating": "up",
+        "expectedHours": null,
+        "note": null
+      }
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 28",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "hours": 0.5,
+          "title": "Preparation Accountability Quiz 28: Complete Quiz"
+        }
+      ],
+      "feedback": {
+        "rating": "up",
+        "expectedHours": null,
+        "note": null
+      }
+    },
+    {
+      "assignmentTitle": "Capstone Project",
+      "estimatedHours": 8,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "hours": 2,
+          "title": "Capstone Project: Outline and Research"
+        },
+        {
+          "hours": 3,
+          "title": "Capstone Project: Draft Section 1"
+        },
+        {
+          "hours": 3,
+          "title": "Capstone Project: Draft Section 2"
+        }
+      ],
+      "feedback": {
+        "rating": "down",
+        "expectedHours": 2,
+        "note": "User says estimate too high (was 8h, should be ~2h)"
+      }
+    },
+    {
+      "assignmentTitle": "Week 12 Liken, Live, and Learn Discipleship Quiz  ",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "hours": 0.5,
+          "title": "Week 12 Liken, Live, and Learn Discipleship Quiz: Complete Quiz"
+        }
+      ],
+      "feedback": {
+        "rating": "up",
+        "expectedHours": null,
+        "note": null
+      }
+    },
+    {
+      "assignmentTitle": "Week 13 Liken, Live, and Learn Discipleship Quiz",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "hours": 0.5,
+          "title": "Week 13 Liken, Live, and Learn Discipleship Quiz: Complete Quiz"
+        }
+      ],
+      "feedback": {
+        "rating": "up",
+        "expectedHours": null,
+        "note": null
+      }
+    },
+    {
+      "assignmentTitle": "Week 14 Liken, Live, and Learn Discipleship Quiz ",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "hours": 0.5,
+          "title": "Week 14 Liken, Live, and Learn Discipleship Quiz: Complete Quiz"
+        }
+      ],
+      "feedback": {
+        "rating": "up",
+        "expectedHours": null,
+        "note": null
+      }
+    }
+  ]
+}

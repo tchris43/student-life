@@ -1,0 +1,1516 @@
+{
+  "course": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+  "timestamp": "2026-03-31T17:28:26.977Z",
+  "rawAssignmentCount": 87,
+  "preprocessing": {
+    "archetype": "reading-heavy",
+    "skippedCount": 28,
+    "sentToLLMCount": 47,
+    "seriesCount": 1
+  },
+  "llmResponse": [
+    {
+      "assignmentTitle": "Capstone Project Draft",
+      "realWork": "Submit a draft (completed or partial) of the capstone project to receive peer feedback.",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Capstone Project Draft: Research and Outline",
+          "hours": 1.5
+        },
+        {
+          "title": "Capstone Project Draft: Write Draft",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Syllabus Quiz",
+      "realWork": "Complete an open-book, retakeable quiz to ensure understanding of the course syllabus and vision.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Syllabus Quiz: Review Syllabus and Take Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Here's the Deal Draft 1",
+      "realWork": "Research scriptures and quotes, then write a two-paragraph draft letter responding to a specific doctrinal situation about God's nature. Provide feedback to two classmates.",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal Draft 1: Research and Outline",
+          "hours": 1
+        },
+        {
+          "title": "Here's the Deal Draft 1: Write Draft and Peer Feedback",
+          "hours": 1.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Here's the Deal Draft 2",
+      "realWork": "Research scriptures and quotes, then write a two-paragraph draft letter responding to a specific doctrinal situation about the apostasy narrative. Provide feedback to two classmates.",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal Draft 2: Research and Outline",
+          "hours": 1
+        },
+        {
+          "title": "Here's the Deal Draft 2: Write Draft and Peer Feedback",
+          "hours": 1.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Here's the Deal Draft 3",
+      "realWork": "Research scriptures and quotes, then write a two-paragraph draft letter responding to a specific doctrinal situation about the doctrine of Christ, baptism, and salvation. Provide feedback to two classmates.",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal Draft 3: Research and Outline",
+          "hours": 1
+        },
+        {
+          "title": "Here's the Deal Draft 3: Write Draft and Peer Feedback",
+          "hours": 1.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Here's the Deal Draft 4",
+      "realWork": "Research scriptures and quotes, then write a two-paragraph draft letter responding to a specific doctrinal situation about selectively following prophetic counsel. Provide feedback to two classmates.",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal Draft 4: Research and Outline",
+          "hours": 1
+        },
+        {
+          "title": "Here's the Deal Draft 4: Write Draft and Peer Feedback",
+          "hours": 1.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Here's the Deal Draft 5",
+      "realWork": "Research scriptures and quotes, then write a two-paragraph draft letter responding to a specific doctrinal situation about ordinances/covenants or learning by faith. Provide feedback to two classmates.",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal Draft 5: Research and Outline",
+          "hours": 1
+        },
+        {
+          "title": "Here's the Deal Draft 5: Write Draft and Peer Feedback",
+          "hours": 1.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Peer Review Accountability Quiz 1",
+      "realWork": "Complete a quiz to confirm that peer feedback was provided for 'Here's the Deal Draft 1'.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Peer Review Accountability Quiz 1: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Peer Review Accountability Quiz 2",
+      "realWork": "Complete a quiz to confirm that peer feedback was provided for 'Here's the Deal Draft 2'.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Peer Review Accountability Quiz 2: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Peer Review Accountability Quiz 3",
+      "realWork": "Complete a quiz to confirm that peer feedback was provided for 'Here's the Deal Draft 3'.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Peer Review Accountability Quiz 3: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Peer Review Accountability Quiz 4",
+      "realWork": "Complete a quiz to confirm that peer feedback was provided for 'Here's the Deal Draft 4'.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Peer Review Accountability Quiz 4: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Peer Review Accountability Quiz 5",
+      "realWork": "Complete a quiz to confirm that peer feedback was provided for 'Here's the Deal Draft 5'.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Peer Review Accountability Quiz 5: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Here's the Deal #1",
+      "realWork": "Revise and polish the 'Here's the Deal Draft 1' letter based on peer feedback and submit the final two-paragraph letter.",
+      "estimatedHours": 1,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal #1: Revise and Polish Letter",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Here's the Deal #2",
+      "realWork": "Revise and polish the 'Here's the Deal Draft 2' letter based on peer feedback and submit the final two-paragraph letter.",
+      "estimatedHours": 1,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal #2: Revise and Polish Letter",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Here's the Deal #3",
+      "realWork": "Revise and polish the 'Here's the Deal Draft 3' letter based on peer feedback and submit the final two-paragraph letter.",
+      "estimatedHours": 1,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal #3: Revise and Polish Letter",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Here's the Deal #4",
+      "realWork": "Revise and polish the 'Here's the Deal Draft 4' letter based on peer feedback and submit the final two-paragraph letter.",
+      "estimatedHours": 1,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal #4: Revise and Polish Letter",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Here's the Deal #5",
+      "realWork": "Revise and polish the 'Here's the Deal Draft 5' letter based on peer feedback and submit the final two-paragraph letter.",
+      "estimatedHours": 1,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal #5: Revise and Polish Letter",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 10",
+      "realWork": "Complete a quiz to ensure preparation for weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 10: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 11",
+      "realWork": "Complete a quiz to ensure preparation for weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 11: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 12",
+      "realWork": "Complete a quiz to ensure preparation for weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 12: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 13",
+      "realWork": "Complete a quiz to ensure preparation for weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 13: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 14",
+      "realWork": "Complete a quiz to ensure preparation for weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 14: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 15",
+      "realWork": "Complete a quiz to ensure preparation for weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 15: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 16",
+      "realWork": "Complete a quiz to ensure preparation for weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 16: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 17",
+      "realWork": "Complete a quiz to ensure preparation for weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 17: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 18",
+      "realWork": "Complete a quiz to ensure preparation for weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 18: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 19",
+      "realWork": "Complete a quiz to ensure preparation for weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 19: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 2",
+      "realWork": "Complete a quiz to ensure preparation for weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 2: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 20",
+      "realWork": "Complete a quiz to ensure preparation for weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 20: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 21",
+      "realWork": "Complete a quiz to ensure preparation for weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 21: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 22",
+      "realWork": "Complete a quiz to ensure preparation for weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 22: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 23",
+      "realWork": "Complete a quiz to ensure preparation for weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 23: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 24",
+      "realWork": "Complete a quiz to ensure preparation for weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 24: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 25",
+      "realWork": "Complete a quiz to ensure preparation for weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 25: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 26",
+      "realWork": "Complete a quiz to ensure preparation for weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 26: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 27",
+      "realWork": "Complete a quiz to ensure preparation for weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 27: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 28",
+      "realWork": "Complete a quiz to ensure preparation for weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 28: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 3",
+      "realWork": "Complete a quiz to ensure preparation for weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 3: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 4",
+      "realWork": "Complete a quiz to ensure preparation for weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 4: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 5",
+      "realWork": "Complete a quiz to ensure preparation for weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 5: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 6",
+      "realWork": "Complete a quiz to ensure preparation for weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 6: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 7",
+      "realWork": "Complete a quiz to ensure preparation for weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 7: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 8",
+      "realWork": "Complete a quiz to ensure preparation for weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 8: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Preparation Accountability Quiz 9",
+      "realWork": "Complete a quiz to ensure preparation for weekly course material.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 9: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Capstone Project",
+      "realWork": "Write a capstone project paper synthesizing course principles, using scriptures and hyperlinked sources, and including an AI disclosure statement.",
+      "estimatedHours": 8,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Capstone Project: Research and Outline",
+          "hours": 3
+        },
+        {
+          "title": "Capstone Project: Draft Writing",
+          "hours": 3
+        },
+        {
+          "title": "Capstone Project: Review, Revise, and Polish",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Complete Student Evaluation",
+      "realWork": "Fill out the course student evaluation.",
+      "estimatedHours": 0.5,
+      "type": "admin",
+      "timeBlocks": [
+        {
+          "title": "Complete Student Evaluation: Fill out Evaluation",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Week 10 Liken, Live, and Learn Discipleship Quiz",
+      "realWork": "Complete a quiz related to the 'Liken, Live, and Learn' project for Week 10.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Week 10 Liken, Live, and Learn Discipleship Quiz: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    }
+  ],
+  "expandedResults": [
+    {
+      "title": "Capstone Project Draft",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Capstone Project Draft: Research and Outline",
+          "hours": 1.5
+        },
+        {
+          "title": "Capstone Project Draft: Write Draft",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-02T05:59:00Z"
+    },
+    {
+      "title": "Syllabus Quiz",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Syllabus Quiz: Review Syllabus and Take Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-11T05:30:00Z"
+    },
+    {
+      "title": "Here's the Deal Draft 1",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal Draft 1: Research and Outline",
+          "hours": 1
+        },
+        {
+          "title": "Here's the Deal Draft 1: Write Draft and Peer Feedback",
+          "hours": 1.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-15T05:30:00Z"
+    },
+    {
+      "title": "Here's the Deal Draft 2",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal Draft 2: Research and Outline",
+          "hours": 1
+        },
+        {
+          "title": "Here's the Deal Draft 2: Write Draft and Peer Feedback",
+          "hours": 1.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-29T05:30:00Z"
+    },
+    {
+      "title": "Here's the Deal Draft 3",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal Draft 3: Research and Outline",
+          "hours": 1
+        },
+        {
+          "title": "Here's the Deal Draft 3: Write Draft and Peer Feedback",
+          "hours": 1.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-12T05:30:00Z"
+    },
+    {
+      "title": "Here's the Deal Draft 4",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal Draft 4: Research and Outline",
+          "hours": 1
+        },
+        {
+          "title": "Here's the Deal Draft 4: Write Draft and Peer Feedback",
+          "hours": 1.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-26T05:30:00Z"
+    },
+    {
+      "title": "Here's the Deal Draft 5",
+      "estimatedHours": 2.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal Draft 5: Research and Outline",
+          "hours": 1
+        },
+        {
+          "title": "Here's the Deal Draft 5: Write Draft and Peer Feedback",
+          "hours": 1.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-12T04:30:00Z"
+    },
+    {
+      "title": "Peer Review Accountability Quiz 1",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Peer Review Accountability Quiz 1: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-18T05:30:00Z"
+    },
+    {
+      "title": "Peer Review Accountability Quiz 2",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Peer Review Accountability Quiz 2: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-01T05:30:00Z"
+    },
+    {
+      "title": "Peer Review Accountability Quiz 3",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Peer Review Accountability Quiz 3: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-15T05:30:00Z"
+    },
+    {
+      "title": "Peer Review Accountability Quiz 4",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Peer Review Accountability Quiz 4: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-01T05:30:00Z"
+    },
+    {
+      "title": "Peer Review Accountability Quiz 5",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Peer Review Accountability Quiz 5: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-15T04:30:00Z"
+    },
+    {
+      "title": "Here's the Deal #1",
+      "estimatedHours": 1,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal #1: Revise and Polish Letter",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-25T05:30:00Z"
+    },
+    {
+      "title": "Here's the Deal #2",
+      "estimatedHours": 1,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal #2: Revise and Polish Letter",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-08T05:30:00Z"
+    },
+    {
+      "title": "Here's the Deal #3",
+      "estimatedHours": 1,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal #3: Revise and Polish Letter",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-22T05:30:00Z"
+    },
+    {
+      "title": "Here's the Deal #4",
+      "estimatedHours": 1,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal #4: Revise and Polish Letter",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-08T05:30:00Z"
+    },
+    {
+      "title": "Here's the Deal #5",
+      "estimatedHours": 1,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Here's the Deal #5: Revise and Polish Letter",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-22T04:30:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 10",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 10: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-11T15:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 11",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 11: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-17T15:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 12",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 12: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-18T15:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 13",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 13: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-23T15:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 14",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 14: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-25T15:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 15",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 15: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-02T15:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 16",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 16: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-04T15:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 17",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 17: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-09T14:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 18",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 18: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-11T14:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 19",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 19: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-16T14:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 2",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 2: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-12T15:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 20",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 20: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-18T14:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 21",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 21: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-23T14:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 22",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 22: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-25T14:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 23",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 23: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-30T14:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 24",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 24: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-01T14:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 25",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 25: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-06T14:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 26",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 26: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-08T14:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 27",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 27: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-13T14:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 28",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 28: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-15T14:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 3",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 3: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-14T15:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 4",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 4: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-21T15:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 5",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 5: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-26T15:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 6",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 6: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-28T15:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 7",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 7: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-02T15:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 8",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 8: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-04T15:00:00Z"
+    },
+    {
+      "title": "Preparation Accountability Quiz 9",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Preparation Accountability Quiz 9: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-09T15:00:00Z"
+    },
+    {
+      "title": "Capstone Project",
+      "estimatedHours": 8,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Capstone Project: Research and Outline",
+          "hours": 3
+        },
+        {
+          "title": "Capstone Project: Draft Writing",
+          "hours": 3
+        },
+        {
+          "title": "Capstone Project: Review, Revise, and Polish",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-12T04:30:00Z"
+    },
+    {
+      "title": "Complete Student Evaluation",
+      "estimatedHours": 0.5,
+      "type": "admin",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Complete Student Evaluation: Fill out Evaluation",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-16T04:30:00Z"
+    },
+    {
+      "title": "Week 10 Liken, Live, and Learn Discipleship Quiz",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Week 10 Liken, Live, and Learn Discipleship Quiz: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-15T04:30:00Z"
+    },
+    {
+      "title": "Week 11 Liken, Live, and Learn Discipleship Quiz ",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Week 11 Liken, Live, and Learn Discipleship Quiz: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-03-22"
+    },
+    {
+      "title": "Week 12 Liken, Live, and Learn Discipleship Quiz  ",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Week 12 Liken, Live, and Learn Discipleship Quiz: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-03-29"
+    },
+    {
+      "title": "Week 13 Liken, Live, and Learn Discipleship Quiz",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Week 13 Liken, Live, and Learn Discipleship Quiz: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-04-05"
+    },
+    {
+      "title": "Week 14 Liken, Live, and Learn Discipleship Quiz ",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Week 14 Liken, Live, and Learn Discipleship Quiz: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-04-12"
+    },
+    {
+      "title": "Week 2 Liken, Live, and Learn Discipleship Quiz",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Week 2 Liken, Live, and Learn Discipleship Quiz: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-01-18"
+    },
+    {
+      "title": "Week 3 Liken, Live, and Learn Discipleship Quiz ",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Week 3 Liken, Live, and Learn Discipleship Quiz: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-01-25"
+    },
+    {
+      "title": "Week 4 Liken, Live, and Learn Discipleship Quiz ",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Week 4 Liken, Live, and Learn Discipleship Quiz: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-02-01"
+    },
+    {
+      "title": "Week 5 Liken, Live, and Learn Discipleship Quiz",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Week 5 Liken, Live, and Learn Discipleship Quiz: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-02-08"
+    },
+    {
+      "title": "Week 6 Liken, Live, and Learn Discipleship Quiz",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Week 6 Liken, Live, and Learn Discipleship Quiz: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-02-15"
+    },
+    {
+      "title": "Week 7 Liken, Live, and Learn Discipleship Quiz ",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Week 7 Liken, Live, and Learn Discipleship Quiz: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-02-22"
+    },
+    {
+      "title": "Week 8 Liken, Live, and Learn Discipleship Quiz",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Week 8 Liken, Live, and Learn Discipleship Quiz: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-03-01"
+    },
+    {
+      "title": "Week 9 Liken, Live, and Learn Discipleship Quiz ",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Week 9 Liken, Live, and Learn Discipleship Quiz: Complete Quiz",
+          "hours": 0.5
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-03-08"
+    }
+  ]
+}

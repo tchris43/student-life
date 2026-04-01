@@ -1,0 +1,438 @@
+{
+  "course": "CS 301R - Agent Engineering (Winter 2026)",
+  "timestamp": "2026-03-31T17:37:22.205Z",
+  "rawAssignmentCount": 108,
+  "preprocessing": {
+    "archetype": "exam-centric",
+    "skippedCount": 83,
+    "sentToLLMCount": 5,
+    "seriesCount": 2
+  },
+  "llmResponse": [
+    {
+      "assignmentTitle": "1a Homework Instructions",
+      "realWork": "Build a basic LLM completion app, experiment with different prompts and models, and write a brief report reflecting on findings and observations.",
+      "estimatedHours": 3,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "1a Homework: Build app and experiment",
+          "hours": 3
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Course Setup Quiz",
+      "realWork": "Complete an open-everything, retakeable quiz on course setup.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Course Setup Quiz: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Syllabus Quiz",
+      "realWork": "Complete an open-everything, retakeable quiz on the course syllabus.",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Syllabus Quiz: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "Midterm Exam",
+      "realWork": "Study for the closed-everything midterm exam covering Units 1 and 2.",
+      "estimatedHours": 4,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Midterm Exam: Study Unit 1 material",
+          "hours": 2
+        },
+        {
+          "title": "Midterm Exam: Study Unit 2 material",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Practice Midterm (Units 1-2)",
+      "realWork": "Take a practice quiz with interview questions to prepare for the midterm exam.",
+      "estimatedHours": 1,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Practice Midterm: Review and attempt quiz",
+          "hours": 1
+        }
+      ],
+      "skipFromUI": false
+    }
+  ],
+  "expandedResults": [
+    {
+      "title": "1a Homework Instructions",
+      "estimatedHours": 3,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "1a Homework: Build app and experiment",
+          "hours": 3
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-15T06:59:00Z"
+    },
+    {
+      "title": "Course Setup Quiz",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Course Setup Quiz: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-10T06:59:00Z"
+    },
+    {
+      "title": "Syllabus Quiz",
+      "estimatedHours": 0.5,
+      "type": "study",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Syllabus Quiz: Review and complete",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-10T06:59:00Z"
+    },
+    {
+      "title": "Midterm Exam",
+      "estimatedHours": 4,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Midterm Exam: Study Unit 1 material",
+          "hours": 2
+        },
+        {
+          "title": "Midterm Exam: Study Unit 2 material",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-05T06:59:00Z"
+    },
+    {
+      "title": "Practice Midterm (Units 1-2)",
+      "estimatedHours": 1,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Practice Midterm: Review and attempt quiz",
+          "hours": 1
+        }
+      ],
+      "cloned": false,
+      "dueDate": null
+    },
+    {
+      "title": "1b Homework Instructions",
+      "estimatedHours": 3,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "1b Homework: Build app and experiment",
+          "hours": 3
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-01-17"
+    },
+    {
+      "title": "1c Homework Instructions",
+      "estimatedHours": 3,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "1c Homework: Build app and experiment",
+          "hours": 3
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-01-22"
+    },
+    {
+      "title": "1d Homework Instructions",
+      "estimatedHours": 3,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "1d Homework: Build app and experiment",
+          "hours": 3
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-01-24"
+    },
+    {
+      "title": "1e Homework Instructions",
+      "estimatedHours": 3,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "1e Homework: Build app and experiment",
+          "hours": 3
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-01-29"
+    },
+    {
+      "title": "1f Homework Instructions",
+      "estimatedHours": 3,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "1f Homework: Build app and experiment",
+          "hours": 3
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-01-31"
+    },
+    {
+      "title": "2a Homework Instructions",
+      "estimatedHours": 3,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "2a Homework: Build app and experiment",
+          "hours": 3
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-02-05"
+    },
+    {
+      "title": "2b Homework Instructions",
+      "estimatedHours": 3,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "2b Homework: Build app and experiment",
+          "hours": 3
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-02-12"
+    },
+    {
+      "title": "2c Homework Instructions",
+      "estimatedHours": 3,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "2c Homework: Build app and experiment",
+          "hours": 3
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-02-07"
+    },
+    {
+      "title": "2d Homework Instructions",
+      "estimatedHours": 3,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "2d Homework: Build app and experiment",
+          "hours": 3
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-02-14"
+    },
+    {
+      "title": "2e Homework Instructions",
+      "estimatedHours": 3,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "2e Homework: Build app and experiment",
+          "hours": 3
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-02-21"
+    },
+    {
+      "title": "2f Homework Instructions",
+      "estimatedHours": 3,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "2f Homework: Build app and experiment",
+          "hours": 3
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-02-26"
+    },
+    {
+      "title": "2g Homework Instructions",
+      "estimatedHours": 3,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "2g Homework: Build app and experiment",
+          "hours": 3
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-02-28"
+    },
+    {
+      "title": "3a Homework Instructions",
+      "estimatedHours": 3,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "3a Homework: Build app and experiment",
+          "hours": 3
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-03-07"
+    },
+    {
+      "title": "3b Homework Instructions",
+      "estimatedHours": 3,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "3b Homework: Build app and experiment",
+          "hours": 3
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-03-12"
+    },
+    {
+      "title": "3c Homework Instructions",
+      "estimatedHours": 3,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "3c Homework: Build app and experiment",
+          "hours": 3
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-03-14"
+    },
+    {
+      "title": "3d Homework Instructions",
+      "estimatedHours": 3,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "3d Homework: Build app and experiment",
+          "hours": 3
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-03-19"
+    },
+    {
+      "title": "3e Homework Instructions",
+      "estimatedHours": 3,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "3e Homework: Build app and experiment",
+          "hours": 3
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-03-21"
+    },
+    {
+      "title": "3f Homework Instructions",
+      "estimatedHours": 3,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "3f Homework: Build app and experiment",
+          "hours": 3
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-03-26"
+    },
+    {
+      "title": "3g Homework Instructions",
+      "estimatedHours": 3,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "3g Homework: Build app and experiment",
+          "hours": 3
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-03-28"
+    },
+    {
+      "title": "3h Homework Instructions",
+      "estimatedHours": 3,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "3h Homework: Build app and experiment",
+          "hours": 3
+        }
+      ],
+      "cloned": true,
+      "dueDate": "2026-04-02"
+    }
+  ]
+}

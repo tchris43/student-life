@@ -1,0 +1,384 @@
+{
+  "course": "C S 240: Adv Software Construction",
+  "timestamp": "2026-03-31T17:41:45.061Z",
+  "rawAssignmentCount": 12,
+  "preprocessing": {
+    "archetype": "project-based",
+    "skippedCount": 1,
+    "sentToLLMCount": 11,
+    "seriesCount": 0
+  },
+  "llmResponse": [
+    {
+      "assignmentTitle": "Honorlock Setup/Acknowledgment Quiz (Proctored)",
+      "realWork": "Complete Honorlock proctoring setup and acknowledge academic integrity policies.",
+      "estimatedHours": 0.5,
+      "type": "admin",
+      "timeBlocks": [
+        {
+          "title": "Honorlock Setup/Acknowledgment Quiz: Setup and Acknowledge",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Official Programming Exam (Proctored)",
+      "realWork": "Complete a proctored programming exam.",
+      "estimatedHours": 4,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Official Programming Exam: Part 1",
+          "hours": 2
+        },
+        {
+          "title": "Official Programming Exam: Part 2",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Chess GitHub Repository",
+      "realWork": "Create and set up the GitHub repository for the Chess project.",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Chess GitHub Repository: Setup",
+          "hours": 0.5
+        }
+      ],
+      "skipFromUI": true
+    },
+    {
+      "assignmentTitle": "♕ Phase 0: Chess Moves",
+      "realWork": "Implement the core logic for chess piece movements and pass all test cases.",
+      "estimatedHours": 4,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Chess Moves: Implement Logic",
+          "hours": 2
+        },
+        {
+          "title": "Chess Moves: Test and Refine",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "♕ Phase 1: Chess Game",
+      "realWork": "Implement the main chess game logic, ensuring it passes all test cases.",
+      "estimatedHours": 4,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Chess Game: Implement Core Logic",
+          "hours": 2
+        },
+        {
+          "title": "Chess Game: Test and Debug",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "♕ Phase 2: Chess Server Design",
+      "realWork": "Design the architecture for the chess server, focusing on design quality.",
+      "estimatedHours": 2,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Chess Server Design: Create Design Document",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "♕ Phase 3: Chess Web API",
+      "realWork": "Implement the Chess Web API, ensuring functionality, code quality, and unit tests.",
+      "estimatedHours": 6,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Chess Web API: Implement API Endpoints",
+          "hours": 2
+        },
+        {
+          "title": "Chess Web API: Ensure Code Quality",
+          "hours": 2
+        },
+        {
+          "title": "Chess Web API: Write Unit Tests",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "♕ Phase 4: Chess Database",
+      "realWork": "Integrate database functionality into the chess application, passing tests, with good code quality and unit tests.",
+      "estimatedHours": 5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Chess Database: Implement Database Integration",
+          "hours": 2.5
+        },
+        {
+          "title": "Chess Database: Test and Refine",
+          "hours": 2.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "♕ Phase 5: Chess Pregame",
+      "realWork": "Implement pregame functionality for the chess application, ensuring program functionality, code quality, and unit tests.",
+      "estimatedHours": 5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Chess Pregame: Implement Features",
+          "hours": 2.5
+        },
+        {
+          "title": "Chess Pregame: Test and Debug",
+          "hours": 2.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "♕ Phase 6: Chess Gameplay (Pass Off)",
+      "realWork": "Implement final chess gameplay features, ensuring program functionality, code quality, and passing pass-off tests.",
+      "estimatedHours": 5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Chess Gameplay: Implement Final Features",
+          "hours": 2.5
+        },
+        {
+          "title": "Chess Gameplay: Pass Off and Polish",
+          "hours": 2.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Final Exam (Proctored)",
+      "realWork": "Complete a proctored final exam.",
+      "estimatedHours": 4,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Final Exam: Part 1",
+          "hours": 2
+        },
+        {
+          "title": "Final Exam: Part 2",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    }
+  ],
+  "expandedResults": [
+    {
+      "title": "Honorlock Setup/Acknowledgment Quiz (Proctored)",
+      "estimatedHours": 0.5,
+      "type": "admin",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Honorlock Setup/Acknowledgment Quiz: Setup and Acknowledge",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-10T06:59:00Z"
+    },
+    {
+      "title": "Official Programming Exam (Proctored)",
+      "estimatedHours": 4,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Official Programming Exam: Part 1",
+          "hours": 2
+        },
+        {
+          "title": "Official Programming Exam: Part 2",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-28T06:59:00Z"
+    },
+    {
+      "title": "Chess GitHub Repository",
+      "estimatedHours": 0.5,
+      "type": "completion",
+      "skipFromUI": true,
+      "timeBlocks": [
+        {
+          "title": "Chess GitHub Repository: Setup",
+          "hours": 0.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-10T06:59:00Z"
+    },
+    {
+      "title": "♕ Phase 0: Chess Moves",
+      "estimatedHours": 4,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Chess Moves: Implement Logic",
+          "hours": 2
+        },
+        {
+          "title": "Chess Moves: Test and Refine",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-01-24T06:59:00Z"
+    },
+    {
+      "title": "♕ Phase 1: Chess Game",
+      "estimatedHours": 4,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Chess Game: Implement Core Logic",
+          "hours": 2
+        },
+        {
+          "title": "Chess Game: Test and Debug",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-07T06:59:00Z"
+    },
+    {
+      "title": "♕ Phase 2: Chess Server Design",
+      "estimatedHours": 2,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Chess Server Design: Create Design Document",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-02-13T06:59:59Z"
+    },
+    {
+      "title": "♕ Phase 3: Chess Web API",
+      "estimatedHours": 6,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Chess Web API: Implement API Endpoints",
+          "hours": 2
+        },
+        {
+          "title": "Chess Web API: Ensure Code Quality",
+          "hours": 2
+        },
+        {
+          "title": "Chess Web API: Write Unit Tests",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-03T06:59:00Z"
+    },
+    {
+      "title": "♕ Phase 4: Chess Database",
+      "estimatedHours": 5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Chess Database: Implement Database Integration",
+          "hours": 2.5
+        },
+        {
+          "title": "Chess Database: Test and Refine",
+          "hours": 2.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-12T05:59:00Z"
+    },
+    {
+      "title": "♕ Phase 5: Chess Pregame",
+      "estimatedHours": 5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Chess Pregame: Implement Features",
+          "hours": 2.5
+        },
+        {
+          "title": "Chess Pregame: Test and Debug",
+          "hours": 2.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-03-26T05:59:00Z"
+    },
+    {
+      "title": "♕ Phase 6: Chess Gameplay (Pass Off)",
+      "estimatedHours": 5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Chess Gameplay: Implement Final Features",
+          "hours": 2.5
+        },
+        {
+          "title": "Chess Gameplay: Pass Off and Polish",
+          "hours": 2.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-10T05:59:00Z"
+    },
+    {
+      "title": "Final Exam (Proctored)",
+      "estimatedHours": 4,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Final Exam: Part 1",
+          "hours": 2
+        },
+        {
+          "title": "Final Exam: Part 2",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-23T05:59:59Z"
+    }
+  ]
+}

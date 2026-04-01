@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>UpShift</title>
+  <title>Momentum</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -17,7 +17,7 @@
       <div class="header-left">
         <button id="prev-week" class="icon-btn" aria-label="Previous Week">❮</button>
         <div class="brand">
-          <h1>⚡ UpShift</h1>
+          <h1><img src="icons/logo.svg" alt="Momentum" class="header-logo"> Momentum</h1>
           <div class="brand-sub">
             <span class="status-dot"></span>
             <span id="status-text">Ready to sync</span>
@@ -27,43 +27,49 @@
 
       <div class="header-right">
         <div class="header-controls">
+          <div id="auth-buttons" style="display: none; gap: 6px;">
+            <button id="sync-canvas-btn" class="sync-btn" style="background: rgba(239, 147, 43, 0.2); border-color: rgba(239, 147, 43, 0.4); color: #fbbf24;">Login to Canvas</button>
+            <button id="sync-ls-btn" class="sync-btn" style="background: rgba(59, 130, 246, 0.2); border-color: rgba(59, 130, 246, 0.4); color: #60a5fa;">Login to Learning Suite</button>
+          </div>
           <button id="sync-btn" class="sync-btn">⟳ Sync Now</button>
-          <button id="clear-cache-btn" class="sync-btn" style="background: rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.4); color: #fca5a5;" title="Clear estimation cache for selected quick-sync course">🗑️ Clear Course Estimation</button>
         </div>
         <div class="stats-badge">
-          <span class="label">Hours this week:</span>
-          <span id="total-hours" class="value">0</span>
+          <span class="label">Tasks this week:</span>
+          <span id="total-tasks" class="value">0</span>
         </div>
         <button id="next-week" class="icon-btn" aria-label="Next Week">❯</button>
       </div>
     </header>
 
     <main class="content-grid">
-      <section class="planner-grid" id="planner-columns">
-        <!-- Day columns (Mon-Sat) will be injected here -->
-        <div class="day-column" data-day="Mon">
-          <h2 class="day-header">Mon</h2>
-          <div class="task-list"></div>
+      <section class="days-grid">
+        <div class="days-column">
+          <div class="day-column" data-day="Mon">
+            <h2 class="day-header">Mon</h2>
+            <div class="task-list"></div>
+          </div>
+          <div class="day-column" data-day="Tues">
+            <h2 class="day-header">Tues</h2>
+            <div class="task-list"></div>
+          </div>
+          <div class="day-column" data-day="Wed">
+            <h2 class="day-header">Wed</h2>
+            <div class="task-list"></div>
+          </div>
         </div>
-        <div class="day-column" data-day="Tues">
-          <h2 class="day-header">Tues</h2>
-          <div class="task-list"></div>
-        </div>
-        <div class="day-column" data-day="Wed">
-          <h2 class="day-header">Wed</h2>
-          <div class="task-list"></div>
-        </div>
-        <div class="day-column" data-day="Thurs">
-          <h2 class="day-header">Thurs</h2>
-          <div class="task-list"></div>
-        </div>
-        <div class="day-column" data-day="Fri">
-          <h2 class="day-header">Fri</h2>
-          <div class="task-list"></div>
-        </div>
-        <div class="day-column" data-day="Sat">
-          <h2 class="day-header">Sat</h2>
-          <div class="task-list"></div>
+        <div class="days-column">
+          <div class="day-column" data-day="Thurs">
+            <h2 class="day-header">Thurs</h2>
+            <div class="task-list"></div>
+          </div>
+          <div class="day-column" data-day="Fri">
+            <h2 class="day-header">Fri</h2>
+            <div class="task-list"></div>
+          </div>
+          <div class="day-column" data-day="Sat">
+            <h2 class="day-header">Sat</h2>
+            <div class="task-list"></div>
+          </div>
         </div>
       </section>
 
@@ -73,12 +79,6 @@
           <div id="course-filters" class="course-filters">
             <!-- Course toggle chips injected here -->
           </div>
-          <div class="quick-sync-wrap">
-            <h3 class="quick-sync-header">Quick Test Sync</h3>
-            <div id="quick-sync-list" class="quick-sync-list">
-              <!-- Per-course quick sync buttons injected here -->
-            </div>
-          </div>
         </section>
 
         <section class="sidebar-group">
@@ -87,24 +87,28 @@
             <!-- Items due this week arrayed by course -->
           </div>
         </section>
+
+        <section class="sidebar-group sidebar-footer">
+          <p class="disclaimer">Not all tasks may be listed. Estimated times may be inaccurate.</p>
+          <button id="reset-btn" class="help-btn" title="Reset all changes (undo dismissals, check-offs, and moves)">↺</button>
+          <button id="help-btn" class="help-btn" title="Help & Contact">?</button>
+        </section>
       </aside>
     </main>
   </div>
 
-  <!-- Assignment Details Modal -->
-  <div id="assignment-modal" class="modal-overlay">
+  <!-- Help / Contact Modal -->
+  <div id="help-modal" class="modal-overlay">
     <div class="modal-content">
       <div class="modal-header">
-        <h2 id="modal-title">Assignment Link</h2>
-        <button id="modal-close" class="icon-btn" aria-label="Close">✕</button>
+        <h2>Help & Contact</h2>
+        <button id="help-modal-close" class="icon-btn" aria-label="Close">✕</button>
       </div>
       <div class="modal-body">
-        <div class="modal-meta" id="modal-meta">
-          <!-- Course and Due Date -->
-        </div>
-        <div class="modal-timeline" id="modal-timeline">
-          <!-- Timeline blocks injected here -->
-        </div>
+        <p style="margin-bottom: 10px;">Have questions or feedback? Reach out:</p>
+        <p style="margin-bottom: 12px;"><strong>Email:</strong> <a href="mailto:taychris2014@gmail.com" style="color: var(--byu-blue);">taychris2014@gmail.com</a></p>
+        <p style="margin-bottom: 6px;">Looking for an app that is a comprehensive list of all due dates from Learning Suite and Canvas?</p>
+        <p><a href="https://www.myunisync.com/" target="_blank" style="color: var(--byu-blue); font-weight: 600;">myunisync.com</a></p>
       </div>
     </div>
   </div>

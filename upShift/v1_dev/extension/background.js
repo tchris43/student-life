@@ -34,8 +34,18 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         ]).then(() => sendResponse({ ok: true }))
             .catch((e) => sendResponse({ ok: false, error: e?.message || 'Failed to clear cache' }));
     }
+    if (msg.action === 'checkTokens') {
+        validateTokens()
+            .then((result) => sendResponse(result))
+            .catch(() => sendResponse({ hasCanvas: false, hasLS: false }));
+    }
     if (msg.action === 'getStatus') {
         sendResponse({ ...pipelineStatus });
+    }
+    if (msg.action === 'buildExportBundle') {
+        buildExportBundle()
+            .then((bundle) => sendResponse({ ok: true, bundle }))
+            .catch((e) => sendResponse({ ok: false, error: e?.message || 'Export failed' }));
     }
     return true; // Keep channel open for async
 });
@@ -88,6 +98,50 @@ async function getCanvasCookies() {
 async function getLSCookies() {
     const cookies = await chrome.cookies.getAll({ domain: 'learningsuite.byu.edu' });
     return cookies.map(c => `${c.name}=${c.value}`).join('; ');
+}
+
+// ── Token Validation ────────────────────────────────────────────────────
+
+async function validateTokens() {
+    const [canvasCookies, lsCookies] = await Promise.all([getCanvasCookies(), getLSCookies()]);
+
+    const results = { hasCanvas: false, hasLS: false };
+
+    // Test Canvas: lightweight /users/self call
+    if (canvasCookies) {
+        try {
+            const resp = await fetch('https://byu.instructure.com/api/v1/users/self', {
+                headers: {
+                    'accept': 'application/json',
+                    'Cookie': canvasCookies,
+                },
+                credentials: 'include',
+            });
+            results.hasCanvas = resp.ok;
+        } catch {
+            results.hasCanvas = false;
+        }
+    }
+
+    // Test LS: check if response contains a login redirect or valid content
+    if (lsCookies) {
+        try {
+            const resp = await fetch('https://learningsuite.byu.edu/home', {
+                headers: {
+                    'Cookie': lsCookies,
+                    'Accept': 'text/html',
+                },
+                credentials: 'include',
+                redirect: 'manual',
+            });
+            // A 302/301 to a login page means expired session
+            results.hasLS = resp.ok;
+        } catch {
+            results.hasLS = false;
+        }
+    }
+
+    return results;
 }
 
 // ── Full Pipeline ───────────────────────────────────────────────────────
@@ -267,7 +321,7 @@ async function runPipeline(options = {}) {
                     setStatus('estimating', `Estimating ${assignmentsToEstimate.length} assignments in ${course.name}...`);
                     const results = await estimateCourse(courseData, assignmentsToEstimate, preprocessed.archetype, (done, total, title) => {
                         setStatus('estimating', `${course.name}: ${done}/${total} new (${title})`);
-                    });
+                    }, preprocessed.annotations);
 
                     // Expand series results (clone representative to all members)
                     const expanded = expandSeriesResults(results, preprocessed.seriesGroups, course.name);
@@ -287,8 +341,8 @@ async function runPipeline(options = {}) {
         };
 
         // Run courses with limit
-        for (let i = 0; i < coursesToProcess.length; i += 2) {
-            const chunk = coursesToProcess.slice(i, i + 2);
+        for (let i = 0; i < coursesToProcess.length; i += 6) {
+            const chunk = coursesToProcess.slice(i, i + 6);
             await Promise.all(chunk.map(processCourse));
         }
 
@@ -321,4 +375,75 @@ async function runPipeline(options = {}) {
         // Broadcast the final state so the popup UI un-spins the button and reloads data
         setStatus(pipelineStatus.stage, pipelineStatus.progress);
     }
+}
+
+// ── Export Bundle Builder ──────────────────────────────────────────────
+
+/**
+ * Reconstructs the full pipeline data per course for regression testing.
+ * Returns everything needed to replay preprocessor + estimator without live scraping.
+ */
+async function buildExportBundle() {
+    const storage = await chrome.storage.local.get([
+        'scrapeCache', 'estimationCache', 'blueprint',
+        'lastSync', 'lastCourses', 'feedbackLog'
+    ]);
+
+    const scrapeCache = storage.scrapeCache || {};
+    const estimationCache = storage.estimationCache || {};
+    const lastCourses = Array.isArray(storage.lastCourses) ? storage.lastCourses : [];
+    const blueprint = storage.blueprint || {};
+
+    // Build set of (course, title) pairs from blueprint — these are the
+    // assignments the user actually saw and could have given feedback on.
+    // AUDIT: If blueprint structure changes, this set will be empty and no
+    // estimationResults will be exported — fail-safe but worth checking.
+    const blueprintAssignments = new Set();
+    for (const blocks of Object.values(blueprint)) {
+        for (const b of blocks) {
+            blueprintAssignments.add(b.course + '::' + (b.original || '').trim());
+        }
+    }
+
+    const courses = {};
+
+    for (const [courseId, entry] of Object.entries(scrapeCache)) {
+        const courseData = entry.lastScrapedData;
+        if (!courseData) continue;
+
+        const courseName = courseData.course || courseId;
+
+        // Only include estimation results for assignments in the blueprint
+        // (the week the user actually evaluated), not every cached result
+        const estimationResults = {};
+        for (const a of (courseData.assignments || [])) {
+            const title = a.name || a.title || 'Unknown';
+            const key = courseName + '::' + title.trim();
+            if (!blueprintAssignments.has(key)) continue;
+
+            const h = getAssignmentHash(courseName, a);
+            if (estimationCache[h]) {
+                estimationResults[title] = estimationCache[h];
+            }
+        }
+
+        courses[courseName] = {
+            courseId,
+            platform: lastCourses.find(c => String(c.id) === String(courseId))?.type || 'unknown',
+            // Raw scraped data — same format as test_data/ fixtures
+            scrapedData: courseData,
+            // LLM results — only for assignments in the current blueprint
+            estimationResults
+        };
+    }
+
+    return {
+        exportedAt: new Date().toISOString(),
+        extensionVersion: chrome.runtime.getManifest().version,
+        estimatorVersion: ESTIMATOR_VERSION,
+        feedbackLog: storage.feedbackLog || {},
+        blueprint: storage.blueprint || {},
+        lastSync: storage.lastSync || null,
+        courses
+    };
 }

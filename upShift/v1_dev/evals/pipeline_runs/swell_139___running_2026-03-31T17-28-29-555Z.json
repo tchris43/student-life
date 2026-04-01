@@ -1,0 +1,50 @@
+{
+  "course": "SWELL 139 – Running",
+  "timestamp": "2026-03-31T17:28:29.555Z",
+  "rawAssignmentCount": 2,
+  "preprocessing": {
+    "archetype": "balanced",
+    "skippedCount": 1,
+    "sentToLLMCount": 1,
+    "seriesCount": 0
+  },
+  "llmResponse": [
+    {
+      "assignmentTitle": "Running Exam",
+      "realWork": "Prepare for and complete the running exam.",
+      "estimatedHours": 4,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Running Exam: Study Session 1",
+          "hours": 2
+        },
+        {
+          "title": "Running Exam: Study Session 2",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    }
+  ],
+  "expandedResults": [
+    {
+      "title": "Running Exam",
+      "estimatedHours": 4,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Running Exam: Study Session 1",
+          "hours": 2
+        },
+        {
+          "title": "Running Exam: Study Session 2",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-14 23:59:00"
+    }
+  ]
+}

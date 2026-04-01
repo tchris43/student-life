@@ -1,0 +1,3909 @@
+{
+  "exportedAt": "2026-03-28T19:47:41.172Z",
+  "extensionVersion": "0.1.0",
+  "estimatorVersion": "v2.0",
+  "feedbackLog": {
+    "sny6wc": {
+      "assignmentId": "sny6wc",
+      "title": "Compiled Lineage Draft For Exchange",
+      "course": "HIST 280 – N US Family History Research",
+      "originalEstimate": 2,
+      "direction": "too_low",
+      "suggestedHours": 4,
+      "timestamp": "2026-03-28T19:45:43.965Z"
+    },
+    "dk3nc": {
+      "assignmentId": "dk3nc",
+      "title": "Compiled Lineage",
+      "course": "HIST 280 – N US Family History Research",
+      "originalEstimate": 8,
+      "direction": "too_high",
+      "suggestedHours": 4,
+      "timestamp": "2026-03-28T19:47:07.371Z"
+    },
+    "5jrm7c": {
+      "assignmentId": "5jrm7c",
+      "title": "Capstone Project",
+      "course": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+      "originalEstimate": 8,
+      "direction": "too_high",
+      "suggestedHours": 2,
+      "timestamp": "2026-03-28T19:47:19.116Z"
+    },
+    "26hsqs": {
+      "assignmentId": "26hsqs",
+      "title": "Running Exam",
+      "course": "SWELL 139 – Running",
+      "originalEstimate": 4,
+      "direction": "too_high",
+      "suggestedHours": 2,
+      "timestamp": "2026-03-28T19:47:35.575Z"
+    }
+  },
+  "blueprint": {
+    "2026-03-28": [
+      {
+        "blockIndex": 1,
+        "course": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+        "due": "2026-03-29",
+        "hours": 0.5,
+        "id": "1wsnxf",
+        "original": "Week 12 Liken, Live, and Learn Discipleship Quiz  ",
+        "squeezedHours": 0,
+        "task": "Week 12 Liken, Live, and Learn Discipleship Quiz: Complete Quiz",
+        "totalBlocks": 1
+      },
+      {
+        "blockIndex": 1,
+        "course": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+        "due": "2026-03-30",
+        "hours": 0.5,
+        "id": "tzj57h",
+        "original": "Preparation Accountability Quiz 23",
+        "squeezedHours": 0,
+        "task": "Preparation Accountability Quiz 23",
+        "totalBlocks": 1
+      }
+    ],
+    "2026-03-30": [
+      {
+        "blockIndex": 1,
+        "course": "HIST 390R – Special Topics",
+        "due": "2026-03-31",
+        "hours": 2,
+        "id": "p54yj",
+        "original": "Component Assignment 4",
+        "squeezedHours": 0,
+        "task": "Component Assignment 4: Contribute to Nahuatl Documents",
+        "totalBlocks": 1
+      },
+      {
+        "blockIndex": 1,
+        "course": "HIST 280 – N US Family History Research",
+        "due": "2026-03-31",
+        "hours": 2,
+        "id": "sny6wc",
+        "original": "Compiled Lineage Draft For Exchange",
+        "squeezedHours": 0,
+        "task": "Compiled Lineage Draft For Exchange: Prepare Draft",
+        "totalBlocks": 1
+      },
+      {
+        "blockIndex": 1,
+        "course": "HIST 388 – Genetic Genealogy",
+        "due": "2026-04-01",
+        "hours": 2,
+        "id": "ljmyqe",
+        "original": "First Draft of Research Report",
+        "squeezedHours": 0,
+        "task": "First Draft of Research Report: Outline & Research",
+        "totalBlocks": 2
+      }
+    ],
+    "2026-03-31": [
+      {
+        "blockIndex": 1,
+        "course": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+        "due": "2026-04-01",
+        "hours": 0.5,
+        "id": "woq8gw",
+        "original": "Preparation Accountability Quiz 24",
+        "squeezedHours": 0,
+        "task": "Preparation Accountability Quiz 24",
+        "totalBlocks": 1
+      },
+      {
+        "blockIndex": 2,
+        "course": "HIST 388 – Genetic Genealogy",
+        "due": "2026-04-01",
+        "hours": 2,
+        "id": "ljmyqe",
+        "original": "First Draft of Research Report",
+        "squeezedHours": 0,
+        "task": "First Draft of Research Report: Write Draft",
+        "totalBlocks": 2
+      },
+      {
+        "blockIndex": 1,
+        "course": "HIST 388 – Genetic Genealogy",
+        "due": "2026-04-01",
+        "hours": 1.5,
+        "id": "ockhoew",
+        "original": "Worksheet 9",
+        "squeezedHours": 0,
+        "task": "Worksheet 9: Complete",
+        "totalBlocks": 1
+      }
+    ],
+    "2026-04-01": [
+      {
+        "blockIndex": 1,
+        "course": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+        "due": "2026-04-02",
+        "hours": 3,
+        "id": "88yfmc",
+        "original": "Capstone Project Draft",
+        "squeezedHours": 0,
+        "task": "Capstone Project Draft: Initial Drafting",
+        "totalBlocks": 1
+      }
+    ],
+    "2026-04-03": [
+      {
+        "blockIndex": 1,
+        "course": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+        "due": "2026-04-05",
+        "hours": 0.5,
+        "id": "8idkz",
+        "original": "Week 13 Liken, Live, and Learn Discipleship Quiz",
+        "squeezedHours": 0,
+        "task": "Week 13 Liken, Live, and Learn Discipleship Quiz: Complete Quiz",
+        "totalBlocks": 1
+      }
+    ],
+    "2026-04-04": [
+      {
+        "blockIndex": 1,
+        "course": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+        "due": "2026-04-06",
+        "hours": 0.5,
+        "id": "g4e33",
+        "original": "Preparation Accountability Quiz 25",
+        "squeezedHours": 0,
+        "task": "Preparation Accountability Quiz 25",
+        "totalBlocks": 1
+      }
+    ],
+    "2026-04-06": [
+      {
+        "blockIndex": 1,
+        "course": "HIST 280 – N US Family History Research",
+        "due": "2026-04-07",
+        "hours": 2,
+        "id": "02t3vo",
+        "original": "Writing Lab- Final Report- Extra Credit",
+        "squeezedHours": 0,
+        "task": "Writing Lab- Final Report- Extra Credit: Prepare and Attend Session",
+        "totalBlocks": 1
+      }
+    ],
+    "2026-04-07": [
+      {
+        "blockIndex": 1,
+        "course": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+        "due": "2026-04-08",
+        "hours": 0.5,
+        "id": "440bq",
+        "original": "Preparation Accountability Quiz 26",
+        "squeezedHours": 0,
+        "task": "Preparation Accountability Quiz 26",
+        "totalBlocks": 1
+      },
+      {
+        "blockIndex": 1,
+        "course": "HIST 388 – Genetic Genealogy",
+        "due": "2026-04-08",
+        "hours": 1,
+        "id": "zchhri",
+        "original": "Worksheet 10",
+        "squeezedHours": 0,
+        "task": "Worksheet 10: Complete Worksheet",
+        "totalBlocks": 1
+      },
+      {
+        "blockIndex": 1,
+        "course": "HIST 388 – Genetic Genealogy",
+        "due": "2026-04-15",
+        "hours": 3,
+        "id": "v1mxf",
+        "original": "Final Research Report ",
+        "squeezedHours": 0,
+        "task": "Final Research Report: Research & Outline",
+        "totalBlocks": 3
+      },
+      {
+        "blockIndex": 1,
+        "course": "HIST 388 – Genetic Genealogy",
+        "due": "2026-04-15",
+        "hours": 2,
+        "id": "2v4u8p",
+        "original": "Final Exam",
+        "squeezedHours": 0,
+        "task": "Final Exam: Study",
+        "totalBlocks": 2
+      }
+    ],
+    "2026-04-08": [
+      {
+        "blockIndex": 1,
+        "course": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+        "due": "2026-04-12",
+        "hours": 2,
+        "id": "5jrm7c",
+        "original": "Capstone Project",
+        "squeezedHours": 0,
+        "task": "Capstone Project: Outline and Research",
+        "totalBlocks": 3
+      },
+      {
+        "blockIndex": 1,
+        "course": "HIST 280 – N US Family History Research",
+        "due": "2026-04-14",
+        "hours": 3,
+        "id": "2rlyoh",
+        "original": "Final Research Report",
+        "squeezedHours": 0,
+        "task": "Final Research Report: Report Writing & Editing",
+        "totalBlocks": 3
+      },
+      {
+        "blockIndex": 2,
+        "course": "HIST 388 – Genetic Genealogy",
+        "due": "2026-04-15",
+        "hours": 3,
+        "id": "v1mxf",
+        "original": "Final Research Report ",
+        "squeezedHours": 0,
+        "task": "Final Research Report: Draft Sections",
+        "totalBlocks": 3
+      }
+    ],
+    "2026-04-09": [
+      {
+        "blockIndex": 2,
+        "course": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+        "due": "2026-04-12",
+        "hours": 3,
+        "id": "5jrm7c",
+        "original": "Capstone Project",
+        "squeezedHours": 0,
+        "task": "Capstone Project: Draft Section 1",
+        "totalBlocks": 3
+      },
+      {
+        "blockIndex": 2,
+        "course": "HIST 280 – N US Family History Research",
+        "due": "2026-04-14",
+        "hours": 3,
+        "id": "2rlyoh",
+        "original": "Final Research Report",
+        "squeezedHours": 0,
+        "task": "Final Research Report: Compiling Supporting Documents",
+        "totalBlocks": 3
+      },
+      {
+        "blockIndex": 1,
+        "course": "SWELL 139 – Running",
+        "due": "2026-04-14",
+        "hours": 2,
+        "id": "26hsqs",
+        "original": "Running Exam",
+        "squeezedHours": 0,
+        "task": "Running Exam: Study & Prep",
+        "totalBlocks": 2
+      }
+    ],
+    "2026-04-10": [
+      {
+        "blockIndex": 3,
+        "course": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+        "due": "2026-04-12",
+        "hours": 3,
+        "id": "5jrm7c",
+        "original": "Capstone Project",
+        "squeezedHours": 0,
+        "task": "Capstone Project: Draft Section 2",
+        "totalBlocks": 3
+      },
+      {
+        "blockIndex": 1,
+        "course": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+        "due": "2026-04-12",
+        "hours": 0.5,
+        "id": "743tju",
+        "original": "Week 14 Liken, Live, and Learn Discipleship Quiz ",
+        "squeezedHours": 0,
+        "task": "Week 14 Liken, Live, and Learn Discipleship Quiz: Complete Quiz",
+        "totalBlocks": 1
+      },
+      {
+        "blockIndex": 1,
+        "course": "HIST 280 – N US Family History Research",
+        "due": "2026-04-14",
+        "hours": 3,
+        "id": "dk3nc",
+        "original": "Compiled Lineage",
+        "squeezedHours": 0,
+        "task": "Compiled Lineage: Outline and Draft Lineage",
+        "totalBlocks": 3
+      }
+    ],
+    "2026-04-11": [
+      {
+        "blockIndex": 1,
+        "course": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+        "due": "2026-04-13",
+        "hours": 0.5,
+        "id": "x6ni0a",
+        "original": "Preparation Accountability Quiz 27",
+        "squeezedHours": 0,
+        "task": "Preparation Accountability Quiz 27",
+        "totalBlocks": 1
+      },
+      {
+        "blockIndex": 2,
+        "course": "HIST 280 – N US Family History Research",
+        "due": "2026-04-14",
+        "hours": 3,
+        "id": "dk3nc",
+        "original": "Compiled Lineage",
+        "squeezedHours": 0,
+        "task": "Compiled Lineage: Draft Life Stories and Citations",
+        "totalBlocks": 3
+      },
+      {
+        "blockIndex": 3,
+        "course": "HIST 280 – N US Family History Research",
+        "due": "2026-04-14",
+        "hours": 2,
+        "id": "2rlyoh",
+        "original": "Final Research Report",
+        "squeezedHours": 0,
+        "task": "Final Research Report: Final Review & Formatting",
+        "totalBlocks": 3
+      },
+      {
+        "blockIndex": 2,
+        "course": "SWELL 139 – Running",
+        "due": "2026-04-14",
+        "hours": 2,
+        "id": "26hsqs",
+        "original": "Running Exam",
+        "squeezedHours": 0,
+        "task": "Running Exam: Take Exam",
+        "totalBlocks": 2
+      }
+    ],
+    "2026-04-13": [
+      {
+        "blockIndex": 1,
+        "course": "HIST 280 – N US Family History Research",
+        "due": "2026-04-14",
+        "hours": 1,
+        "id": "k22phg",
+        "original": "Final Research Log",
+        "squeezedHours": 0,
+        "task": "Final Research Log: Finalize and Submit",
+        "totalBlocks": 1
+      },
+      {
+        "blockIndex": 1,
+        "course": "HIST 280 – N US Family History Research",
+        "due": "2026-04-14",
+        "hours": 1.5,
+        "id": "r1frl4",
+        "original": "Final Family Group Sheet",
+        "squeezedHours": 0,
+        "task": "Final Family Group Sheet: Update and Submit",
+        "totalBlocks": 1
+      },
+      {
+        "blockIndex": 1,
+        "course": "HIST 280 – N US Family History Research",
+        "due": "2026-04-14",
+        "hours": 2.5,
+        "id": "kvrsf",
+        "original": "Final Document Images",
+        "squeezedHours": 0,
+        "task": "Final Document Images: Collect and Organize",
+        "totalBlocks": 1
+      },
+      {
+        "blockIndex": 3,
+        "course": "HIST 280 – N US Family History Research",
+        "due": "2026-04-14",
+        "hours": 2,
+        "id": "dk3nc",
+        "original": "Compiled Lineage",
+        "squeezedHours": 0,
+        "task": "Compiled Lineage: Review, Refine, and Format",
+        "totalBlocks": 3
+      }
+    ],
+    "2026-04-14": [
+      {
+        "blockIndex": 1,
+        "course": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+        "due": "2026-04-15",
+        "hours": 0.5,
+        "id": "yucpk",
+        "original": "Preparation Accountability Quiz 28",
+        "squeezedHours": 0,
+        "task": "Preparation Accountability Quiz 28: Complete Quiz",
+        "totalBlocks": 1
+      },
+      {
+        "blockIndex": 1,
+        "course": "HIST 388 – Genetic Genealogy",
+        "due": "2026-04-15",
+        "hours": 1,
+        "id": "9fqi5",
+        "original": "Max is 20 Points",
+        "squeezedHours": 0,
+        "task": "Max is 20 Points: Prepare submission",
+        "totalBlocks": 1
+      },
+      {
+        "blockIndex": 3,
+        "course": "HIST 388 – Genetic Genealogy",
+        "due": "2026-04-15",
+        "hours": 2,
+        "id": "v1mxf",
+        "original": "Final Research Report ",
+        "squeezedHours": 0,
+        "task": "Final Research Report: Review & Refine",
+        "totalBlocks": 3
+      },
+      {
+        "blockIndex": 2,
+        "course": "HIST 388 – Genetic Genealogy",
+        "due": "2026-04-15",
+        "hours": 2,
+        "id": "2v4u8p",
+        "original": "Final Exam",
+        "squeezedHours": 0,
+        "task": "Final Exam: Take",
+        "totalBlocks": 2
+      },
+      {
+        "blockIndex": 1,
+        "course": "HIST 388 – Genetic Genealogy",
+        "due": "2026-04-15",
+        "hours": 2.5,
+        "id": "2m0wzd",
+        "original": "Final Research Log",
+        "squeezedHours": 0,
+        "task": "Final Research Log: Compile",
+        "totalBlocks": 1
+      }
+    ],
+    "2026-04-16": [
+      {
+        "blockIndex": 1,
+        "course": "HIST 390R – Special Topics",
+        "due": "2026-04-18",
+        "hours": 2,
+        "id": "x7uec",
+        "original": "Final Exam",
+        "squeezedHours": 0,
+        "task": "Final Exam: Study",
+        "totalBlocks": 2
+      }
+    ],
+    "2026-04-17": [
+      {
+        "blockIndex": 2,
+        "course": "HIST 390R – Special Topics",
+        "due": "2026-04-18",
+        "hours": 2,
+        "id": "x7uec",
+        "original": "Final Exam",
+        "squeezedHours": 0,
+        "task": "Final Exam: Study & Take Exam",
+        "totalBlocks": 2
+      }
+    ]
+  },
+  "lastSync": "2026-03-28T19:43:28.635Z",
+  "courses": {
+    "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)": {
+      "courseId": "33229",
+      "platform": "canvas",
+      "scrapedData": {
+        "assignments": [
+          {
+            "category": "Assignments",
+            "categoryWeight": 0,
+            "description": "This assignment is not required. But if you'd like to get some feedback from peers--and you're willing to provide feedback to a couple of peers--just submit a draft of your capstone project by this date. (Sorry, but this is a hard deadline. If you'd like feedback from others but don't get this submitted in time, just reach out to others in your group.)\n\nYou can submit a completed draft, or you could even submit a partial draft, if you just want to make sure you're taking the right approach.",
+            "dueDate": "2026-04-02T05:59:00Z",
+            "name": "Capstone Project Draft",
+            "points": 0,
+            "rubric": null,
+            "type": [
+              "online_upload"
+            ]
+          },
+          {
+            "category": "Syllabus Quiz",
+            "categoryWeight": 3,
+            "description": "This quiz is open book, but you'll want to know everything in the syllabus. Also, you can retake this quiz multiple times before the deadline, and only the highest grade will count. My hope is that everyone will earn full credit on this quiz--and understand my vision for the course, how you can get the most out of it, and the reasoning behind the assignments and policies.\n\nOh, and here's the vision for the course (or syllabus).",
+            "dueDate": "2026-01-11T05:30:00Z",
+            "name": "Syllabus Quiz",
+            "points": 22,
+            "rubric": null,
+            "type": [
+              "online_quiz"
+            ]
+          },
+          {
+            "category": "Here's The Deal Drafts and Peer Review",
+            "categoryWeight": 20,
+            "description": "One of the main purposes of this course is to help you be better able to help others who are struggling to understand the doctrine of the Restoration and their significance. Every week you’ll read about a real-life situation that relates to doctrine we’ve been studying. You’ll submit a draft version of your response by Wednesday at 10:30 PM. Then, you’ll provide some feedback to a couple of classmates whose draft letters are assigned to you, and you should get some feedback yourself. Finally, you’ll revise and polish your Here’s the Deal letter and submit it by 10:30 PM on Saturday.\n\nHere’s the situation for the first letter: Your friend is a member of the Church, but lately you can tell she hasn't been keeping her covenants. In one email exchange, she seems to acknowledge this but excuses her behavior. \"I know that I'm not perfect, but who is? Anyway, I'm so grateful that God loves us unconditionally, so it doesn't really matter. It's not like God would ever judge me.\" In your response to her, teach her more about the complete nature of God—both the merciful and just aspects of His character—and why having a correct understanding of His true nature matters.\n\nTo be clear, in this letter, your task is not to condemn your friend’s behavior or call her to repentance. Instead, knowing that what she believes about the nature of God can influence her behavior, you want to lovingly help her better understand the true and complete nature of God.\n\nYour letter responding to your friend’s concern should consist of two robust paragraphs. In the first one, you’ll describe exactly what we believe. In the second, describe why that belief matters. You should begin by looking up several relevant scriptures and quotes you might use to illustrate your point, before settling on two or three you actually use.\n\nWhat if you’re not a member of the Church or don’t yet personally believe the doctrine your friend is asking about? Simply pretend that a friend who knows you personally don’t believe these things is asking you what most members of the Church believe about this and how it affects the way they live, as a practical matter. If a fair-minded reporter who is an atheist were asked the same question, if she paid the price to understand what we actually believe and how that belief affects our lives, she could describe it accurately and kindly, even without believing it. Do that.\n\nHere are some things to keep in mind as you write your letters:\n\nThe tone can be casual like you’d use with a friend. But for full credit, your writing will need to be grammatically correct and mechanically clean. \nEven in one paragraph, see if you can go beyond a cookie-cutter summary of these beliefs you’re describing. Try to capture something you’ve learned that’s deepened your understanding of the doctrine.\nQuote at least one scripture and one Conference talk. But this assignment is just two paragraphs long, so we don’t want you using quotes for the whole thing. So please do not use quotes that are unduly lengthy. That means most of the writing will be yours, with just some key concepts or phrases that you quote.\nYou should provide information that your fictional friend or your actual TA could find the scripture or quotes you use. For scriptures, it's simplest just to include the reference right after the quote. For example, you might write, as Lehi taught, if Adam and Eve had not partaken of the fruit and fallen, they \"remained in a state of innocence, having no joy, for they knew no misery; doing no good, for they knew no sin\" (2 Nephi 2:23). And when quoting from a Church leader, please include a hyperlink to the talk or at least a parenthetical following the quote with the name of the talk. If you prefer to use footnotes or endnotes, that works, too, but it's not required.\nWe’re going to assume you’ve already shared your testimony of this concept with this friend, which may be the most important thing you can do. But it’s not what you’ll be doing in this assignment, except perhaps woven into the second paragraph. Instead, in this response to your friend, you’re giving the best explanation you can create of what we believe and why that matters (or even how it blesses your life). Be specific.\nOverall, this won’t be very long. But just as you should if you’re writing a letter to a real friend, you’ll want to take a few minutes to craft a thoughtful response and polish it.\nFor your draft, it’s OK if it’s your first draft, as long as it’s long enough. But for the final submission, you’ll want to polish what you’ve written, incorporating suggestions from classmates, to make it the most compelling answer you can.\n\nHere's an example download of a Here's the Deal letter, but on a different topic. And to see how your final version of the letter will be graded, check out the rubric!",
+            "dueDate": "2026-01-15T05:30:00Z",
+            "name": "Here's the Deal Draft 1",
+            "points": 0,
+            "rubric": {
+              "criteria": [
+                {
+                  "description": "Doctrinal accuracy",
+                  "points": 25,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 25
+                    },
+                    {
+                      "description": "No Marks",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Persuasiveness",
+                  "points": 20,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 20
+                    },
+                    {
+                      "description": "No Marks",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Quotes",
+                  "points": 15,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 15
+                    },
+                    {
+                      "description": "No Marks",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Writing",
+                  "points": 15,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 15
+                    },
+                    {
+                      "description": "No Marks",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Depth",
+                  "points": 25,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 25
+                    },
+                    {
+                      "description": "No Marks",
+                      "points": 0
+                    }
+                  ]
+                }
+              ],
+              "pointsPossible": 100,
+              "title": "Rubric for Here's the Deal letter (2)"
+            },
+            "type": [
+              "online_upload"
+            ]
+          },
+          {
+            "category": "Here's The Deal Drafts and Peer Review",
+            "categoryWeight": 20,
+            "description": "One of the main purposes of this course is to help you be better able to help others who are struggling to understand the doctrine of the Restoration and their significance. Every week, you’ll read about a real-life situation that relates to doctrine we’ve been studying. You’ll submit a draft version of your response by Wednesday at 10:30 PM. Then, you’ll provide some feedback to a couple of classmates whose draft letters are assigned to you, and you should get some feedback yourself. Finally, you’ll revise and polish your Here’s the Deal letter and submit it by 10:30 PM on Saturday.\n\nHere’s the situation for this week's letter. A friend who is a member says, “I’ve heard we just adopted an apostasy narrative we inherited from Renaissance thinkers and Reformers and that the reality is that since the death of Christ, we’ve just seen an evolution in organized religion that has resulted in many different churches—including ours—each with its own strengths to contribute. But I’m not sure whether to believe that. What do you think? And why does it matter?”\n\nYour letter responding to your friend’s concern should consist of two robust paragraphs. In the first one, you’ll describe exactly what we believe. In the second, describe why that belief matters. You should begin by looking up several relevant scriptures and quotes you might use to illustrate your point, before settling on two or three you actually use.\n\nWhat if you’re not a member of the Church or don’t yet personally believe the doctrine your friend is asking about? Simply pretend that a friend who knows you personally don’t believe these things is asking you what most members of the Church believe about this and how it affects the way they live, as a practical matter. If a fair-minded reporter who is an atheist were asked the same question, if she paid the price to understand what we actually believe and how that belief affects our lives, she could describe it accurately and kindly, even without believing it.\n\nHere are some things to keep in mind as you write your letters:\n\nThe tone can be casual, like you’d use with a friend. But for full credit, your writing will need to be grammatically correct and mechanically clean. \nEven in one paragraph, see if you can go beyond a cookie-cutter summary of these beliefs you’re describing. Try to capture something you’ve learned that’s deepened your understanding of the doctrine.\nQuote at least one scripture and one Conference talk. But this assignment is just two paragraphs long, so we don’t want you using quotes for the whole thing. So please do not use quotes that are unduly lengthy. That means most of the writing will be yours, with just some key concepts or phrases that you quote.\nYou should provide information that your fictional friend or your actual TA could find the scripture or quotes you use. For scriptures, it's simplest just to include the reference right after the quote. For example, you might write, as Lehi taught, if Adam and Eve had not partaken of the fruit and fallen, they \"remained in a state of innocence, having no joy, for they knew no misery; doing no good, for they knew no sin\" (2 Nephi 2:23). And when quoting from a Church leader, please include a hyperlink to the talk or at least a parenthetical following the quote with the name of the talk. If you prefer to use footnotes or endnotes, that works, too, but it's not required.\nWe’re going to assume you’ve already shared your testimony of this concept with this friend, which may be the most important thing you can do. But it’s not what you’ll be doing in this assignment, except perhaps woven into the second paragraph. Instead, in this response to your friend, you’re giving the best explanation you can create of what we believe and why that matters (or even how it blesses your life). Be specific.\nOverall, this won’t be very long. But just as you should if you’re writing a letter to a real friend, you’ll want to take a few minutes to craft a thoughtful response and polish it.\nFor your draft, it’s OK if it’s your first draft, as long as it’s long enough. But for the final submission, you’ll want to polish what you’ve written, incorporating suggestions from classmates, to make it the most compelling answer you can.\n\nHere's an example download of a Here's the Deal letter, but on a different topic. And to see how your final version of the letter will be graded, check out the rubric!",
+            "dueDate": "2026-01-29T05:30:00Z",
+            "name": "Here's the Deal Draft 2 ",
+            "points": 0,
+            "rubric": {
+              "criteria": [
+                {
+                  "description": "Doctrinal Accuracy",
+                  "points": 25,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 25
+                    },
+                    {
+                      "description": "Needs Minimal improvement",
+                      "points": 20
+                    },
+                    {
+                      "description": "Needs Extensive Improvements",
+                      "points": 10
+                    },
+                    {
+                      "description": "Summary does not reflect proper understanding of doctrine",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Persuasiveness",
+                  "points": 20,
+                  "ratings": [
+                    {
+                      "description": "Very persuasive",
+                      "points": 20
+                    },
+                    {
+                      "description": "Needs Improvement",
+                      "points": 15
+                    },
+                    {
+                      "description": "Needs Extensive Improvement",
+                      "points": 10
+                    },
+                    {
+                      "description": "Not persuasive, diplomatic, or helpful",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Quotes",
+                  "points": 15,
+                  "ratings": [
+                    {
+                      "description": "Included quotes that were especially enlightening and fitting",
+                      "points": 15
+                    },
+                    {
+                      "description": "Included quotes that, while relevant, weren't as fitting as other quotes that might have been used",
+                      "points": 11
+                    },
+                    {
+                      "description": "Used only 1 quote",
+                      "points": 7.5
+                    },
+                    {
+                      "description": "No outside sources",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Writing",
+                  "points": 15,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 15
+                    },
+                    {
+                      "description": "Minimal Errors",
+                      "points": 12
+                    },
+                    {
+                      "description": "Needs Improvement",
+                      "points": 9
+                    },
+                    {
+                      "description": "Extensive grammatical errors",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Depth",
+                  "points": 25,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 25
+                    },
+                    {
+                      "description": "Enough words but not enough depth",
+                      "points": 20
+                    },
+                    {
+                      "description": "Somewhat short on words and depth",
+                      "points": 15
+                    },
+                    {
+                      "description": "Too short and superficial",
+                      "points": 10
+                    },
+                    {
+                      "description": "No Marks",
+                      "points": 0
+                    }
+                  ]
+                }
+              ],
+              "pointsPossible": 100,
+              "title": "Here's the Deal Final Rubric (1) (4)"
+            },
+            "type": [
+              "online_upload"
+            ]
+          },
+          {
+            "category": "Here's The Deal Drafts and Peer Review",
+            "categoryWeight": 20,
+            "description": "One of the main purposes of this course is to help you be better able to help others who are struggling to understand the doctrine of the Restoration and their significance. Every week you’ll read about a real-life situation that relates to doctrine we’ve been studying. You’ll submit a draft version of your response by Tuesday at 10:30 PM. Then, you’ll provide some feedback to a couple of classmates whose draft letters are assigned to you, and you should get some feedback yourself. Finally, you’ll revise and polish your Here’s the Deal letter and submit it by 10:30 PM on Saturday.\n\nHere’s the situation for this week's letter: \n\nYou’ve got a good friend who is Christian-ish. During a break at work you are hanging out together and kind of discussing your mission and people getting baptized, and your friend confides: “To be honest, I struggle with the notion that only those who believe in Christ can go to heaven. If you pile on top of that a requirement that they have to be baptized, that just seems so narrow-minded for a God who loves all His children. And if you add to that your Church’s notion that you guys are the only one whose baptism counts in heaven, then—no offense—that just sounds nutty. Why wouldn’t a loving God just bless people for being good, regardless of exactly what they believe or what rituals some priest performs?” How could you best articulate and defend the doctrine of Christ?\n\nYour letter responding to your friend’s concern should consist of two robust paragraphs. In the first one, you’ll describe exactly what we believe. In the second, describe why that belief matters. You should begin by looking up several relevant scriptures and quotes you might use to illustrate your point, before settling on two or three you actually use.\n\nWhat if you’re not a member of the Church or don’t yet personally believe the doctrine your friend is asking about? Simply pretend that a friend who knows you personally don’t believe these things is asking you what most members of the Church believe about this and how it affects the way they live, as a practical matter. If a fair-minded reporter who is an atheist were asked the same question, if she paid the price to understand what we actually believe and how that belief affects our lives, she could describe it accurately and kindly, even without believing it.\n\nHere are some things to keep in mind as you write your letters:\n\nThe tone can be casual like you’d use with a friend. But for full credit, your writing will need to be grammatically correct and mechanically clean. \nEven in one paragraph, see if you can go beyond a cookie-cutter summary of these beliefs you’re describing. Try to capture something you’ve learned that’s deepened your understanding of the doctrine.\nQuote at least one scripture and one Conference talk. But this assignment is just two paragraphs long, so we don’t want you using quotes for the whole thing. So please do not use quotes that are unduly lengthy. That means most of the writing will be yours, with just some key concepts or phrases that you quote.\nYou should provide information that your fictional friend or your actual TA could find the scripture or quotes you use. For scriptures, it's simplest just to include the reference right after the quote. For example, you might write, as Lehi taught, if Adam and Eve had not partaken of the fruit and fallen, they \"remained in a state of innocence, having no joy, for they knew no misery; doing no good, for they knew no sin\" (2 Nephi 2:23). And when quoting from a Church leader, please include a hyperlink to the talk or at least a parenthetical following the quote with the name of the talk. If you prefer to use footnotes or endnotes, that works, too, but it's not required.\nWe’re going to assume you’ve already shared your testimony of this concept with this friend, which may be the most important thing you can do. But it’s not what you’ll be doing in this assignment, except perhaps woven into the second paragraph. Instead, in this response to your friend, you’re giving the best explanation you can create of what we believe and why that matters (or even how it blesses your life). Be specific.\nOverall, this won’t be very long. But just as you should if you’re writing a letter to a real friend, you’ll want to take a few minutes to craft a thoughtful response and polish it.\nFor your draft, it’s OK if it’s your first draft, as long as it’s long enough. But for the final submission, you’ll want to polish what you’ve written, incorporating suggestions from classmates, to make it the most compelling answer you can.\n\nHere's an example download of a Here's the Deal letter, but on a different topic. And to see how your final version of the letter will be graded, check out the rubric!",
+            "dueDate": "2026-02-12T05:30:00Z",
+            "name": "Here's the Deal Draft 3",
+            "points": 0,
+            "rubric": {
+              "criteria": [
+                {
+                  "description": "Doctrinal Accuracy",
+                  "points": 25,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 25
+                    },
+                    {
+                      "description": "Needs Minimal improvement",
+                      "points": 20
+                    },
+                    {
+                      "description": "Needs Extensive Improvements",
+                      "points": 10
+                    },
+                    {
+                      "description": "Summary does not reflect proper understanding of doctrine",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Persuasiveness",
+                  "points": 20,
+                  "ratings": [
+                    {
+                      "description": "Very persuasive",
+                      "points": 20
+                    },
+                    {
+                      "description": "Needs Improvement",
+                      "points": 15
+                    },
+                    {
+                      "description": "Needs Extensive Improvement",
+                      "points": 10
+                    },
+                    {
+                      "description": "Not persuasive, diplomatic, or helpful",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Quotes",
+                  "points": 15,
+                  "ratings": [
+                    {
+                      "description": "Included quotes that were especially enlightening and fitting",
+                      "points": 15
+                    },
+                    {
+                      "description": "Included quotes that, while relevant, weren't as fitting as other quotes that might have been used",
+                      "points": 11
+                    },
+                    {
+                      "description": "Used only 1 quote",
+                      "points": 7.5
+                    },
+                    {
+                      "description": "No outside sources",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Writing",
+                  "points": 15,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 15
+                    },
+                    {
+                      "description": "Minimal Errors",
+                      "points": 12
+                    },
+                    {
+                      "description": "Needs Improvement",
+                      "points": 9
+                    },
+                    {
+                      "description": "Extensive grammatical errors",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Depth",
+                  "points": 25,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 25
+                    },
+                    {
+                      "description": "Enough words but not enough depth",
+                      "points": 20
+                    },
+                    {
+                      "description": "Somewhat short on words and depth",
+                      "points": 15
+                    },
+                    {
+                      "description": "Too short and superficial",
+                      "points": 10
+                    },
+                    {
+                      "description": "No Marks",
+                      "points": 0
+                    }
+                  ]
+                }
+              ],
+              "pointsPossible": 100,
+              "title": "Here's the Deal Final Rubric (1) (1)"
+            },
+            "type": [
+              "online_text_entry",
+              "online_upload"
+            ]
+          },
+          {
+            "category": "Here's The Deal Drafts and Peer Review",
+            "categoryWeight": 20,
+            "description": "One of the main purposes of this course is to help you be better able to help others who are struggling to understand the doctrine of the Restoration and their significance. Every week you’ll read about a real-life situation that relates to doctrine we’ve been studying. You’ll submit a draft version of your response by Tuesday at 10:30 PM. Then, you’ll provide some feedback to a couple of classmates whose draft letters are assigned to you, and you should get some feedback yourself. Finally, you’ll revise and polish your Here’s the Deal letter and submit it by 10:30 PM on Saturday.\n\nHere’s the situation for this week's letter: \n\nA roommate says he or she can't really support a position taken by the First Presidency. \"I think I'm just going to ride this one out,\" they say. \"Once President Oaks dies or we get some younger people in the First Presidency, I'm sure they'll change that policy.\" How can you help them understand the danger of selectively following prophetic counsel?\n\nYour letter responding to your friend’s concern should consist of two robust paragraphs. In the first one, you’ll describe exactly what we believe. In the second, describe why that belief matters. You should begin by looking up several relevant scriptures and quotes you might use to illustrate your point, before settling on two or three you actually use.\n\nHere are some things to keep in mind as you write your letters:\n\nThe tone can be casual like you’d use with a friend. But for full credit, your writing will need to be grammatically correct and mechanically clean. \nEven in one paragraph, see if you can go beyond a cookie-cutter summary of these beliefs you’re describing. Try to capture something you’ve learned that’s deepened your understanding of the doctrine.\nQuote at least one scripture and one Conference talk. But this assignment is just two paragraphs long, so we don’t want you using quotes for the whole thing. So please do not use quotes that are unduly lengthy. That means most of the writing will be yours, with just some key concepts or phrases that you quote.\nYou should provide information that your fictional friend or your actual TA could find the scripture or quotes you use. For scriptures, it's simplest just to include the reference right after the quote. For example, you might write, as Lehi taught, if Adam and Eve had not partaken of the fruit and fallen, they \"remained in a state of innocence, having no joy, for they knew no misery; doing no good, for they knew no sin\" (2 Nephi 2:23). And when quoting from a Church leader, please include a hyperlink to the talk or at least a parenthetical following the quote with the name of the talk. If you prefer to use footnotes or endnotes, that works, too, but it's not required.\nWe’re going to assume you’ve already shared your testimony of this concept with this friend, which may be the most important thing you can do. But it’s not what you’ll be doing in this assignment, except perhaps woven into the second paragraph. Instead, in this response to your friend, you’re giving the best explanation you can create of what we believe and why that matters (or even how it blesses your life). Be specific.\nOverall, this won’t be very long. But just as you should if you’re writing a letter to a real friend, you’ll want to take a few minutes to craft a thoughtful response and polish it.\nFor your draft, it’s OK if it’s your first draft, as long as it’s long enough. But for the final submission, you’ll want to polish what you’ve written, incorporating suggestions from classmates, to make it the most compelling answer you can.\n\nHere's an example download of a Here's the Deal letter, but on a different topic. And to see how your final version of the letter will be graded, check out the rubric!",
+            "dueDate": "2026-02-26T05:30:00Z",
+            "name": "Here's the Deal Draft 4",
+            "points": 0,
+            "rubric": {
+              "criteria": [
+                {
+                  "description": "Doctrinal Accuracy",
+                  "points": 25,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 25
+                    },
+                    {
+                      "description": "Needs Minimal improvement",
+                      "points": 20
+                    },
+                    {
+                      "description": "Needs Extensive Improvements",
+                      "points": 10
+                    },
+                    {
+                      "description": "Summary does not reflect proper understanding of doctrine",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Persuasiveness",
+                  "points": 20,
+                  "ratings": [
+                    {
+                      "description": "Very persuasive",
+                      "points": 20
+                    },
+                    {
+                      "description": "Needs Improvement",
+                      "points": 15
+                    },
+                    {
+                      "description": "Needs Extensive Improvement",
+                      "points": 10
+                    },
+                    {
+                      "description": "Not persuasive, diplomatic, or helpful",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Quotes",
+                  "points": 15,
+                  "ratings": [
+                    {
+                      "description": "Included quotes that were especially enlightening and fitting",
+                      "points": 15
+                    },
+                    {
+                      "description": "Included quotes that, while relevant, weren't as fitting as other quotes that might have been used",
+                      "points": 11
+                    },
+                    {
+                      "description": "Used only 1 quote",
+                      "points": 7.5
+                    },
+                    {
+                      "description": "No outside sources",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Writing",
+                  "points": 15,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 15
+                    },
+                    {
+                      "description": "Minimal Errors",
+                      "points": 12
+                    },
+                    {
+                      "description": "Needs Improvement",
+                      "points": 9
+                    },
+                    {
+                      "description": "Extensive grammatical errors",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Depth",
+                  "points": 25,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 25
+                    },
+                    {
+                      "description": "Enough words but not enough depth",
+                      "points": 20
+                    },
+                    {
+                      "description": "Somewhat short on words and depth",
+                      "points": 15
+                    },
+                    {
+                      "description": "Too short and superficial",
+                      "points": 10
+                    },
+                    {
+                      "description": "No Marks",
+                      "points": 0
+                    }
+                  ]
+                }
+              ],
+              "pointsPossible": 100,
+              "title": "Here's the Deal Final Rubric (1) (2)"
+            },
+            "type": [
+              "online_upload"
+            ]
+          },
+          {
+            "category": "Here's The Deal Drafts and Peer Review",
+            "categoryWeight": 20,
+            "description": "One of the main purposes of this course is to help you be better able to help others who are struggling to understand the doctrine of the Restoration and their significance. Every week you’ll read about a real-life situation that relates to doctrine we’ve been studying. You’ll submit a draft version of your response by Tuesday at 10:30 PM. Then, you’ll provide some feedback to a couple of classmates whose draft letters are assigned to you, and you should get some feedback yourself. Finally, you’ll revise and polish your Here’s the Deal letter and submit it by 10:30 PM on Saturday.\n\nHere’s the situation for this week's letter: \n\nA friend from work whose not a member says, \"You're great, but organized religion just isn't for me. I'm not all about rites and rituals and junk like that. I'm just about finding joy in life.\" Help your friend understand what we teach about how ordinances and covenants and help us find enduring joy we can obtain no other way--and how that plays out in your life, as a practical matter.\n\nOr tackle this prompt.\n\nYour roommate is a first-semester student and is a bit baffled by all the talk of learning by faith and BYU being a Christ-centered university. \"I don't get it. Why do they talk about that all the time? This is college. Apart from our religion classes and devotionals, shouldn't this be just like any other college--especially if we want the world to take us seriously? I'm not sure I even know what it means to 'seek learning by faith' in subjects other than religion.\" Drawing on Section 88, the history of BYU, and President Reese's inaugural talk or other resources, how can you help your roommate know why BYU is different and what it means to seek learning by faith?\n\nYour letter responding to your friend’s concern should consist of two robust paragraphs. In the first one, you’ll describe exactly what we believe. In the second, describe why that belief matters. You should begin by looking up several relevant scriptures and quotes you might use to illustrate your point, before settling on two or three you actually use.\n\nWhat if you’re not a member of the Church or don’t yet personally believe the doctrine your friend is asking about? Simply pretend that a friend who knows you personally don’t believe these things is asking you what most members of the Church believe about this and how it affects the way they live, as a practical matter. If a fair-minded reporter who is an atheist were asked the same question, if she paid the price to understand what we actually believe and how that belief affects our lives, she could describe it accurately and kindly, even without believing it.\n\nHere are some things to keep in mind as you write your letters:\n\nThe tone can be casual like you’d use with a friend. But for full credit, your writing will need to be grammatically correct and mechanically clean. \nEven in one paragraph, see if you can go beyond a cookie-cutter summary of these beliefs you’re describing. Try to capture something you’ve learned that’s deepened your understanding of the doctrine.\nQuote at least one scripture and one Conference talk. But this assignment is just two paragraphs long, so we don’t want you using quotes for the whole thing. So please do not use quotes that are unduly lengthy. That means most of the writing will be yours, with just some key concepts or phrases that you quote.\nYou should provide information that your fictional friend or your actual TA could find the scripture or quotes you use. For scriptures, it's simplest just to include the reference right after the quote. For example, you might write, as Lehi taught, if Adam and Eve had not partaken of the fruit and fallen, they \"remained in a state of innocence, having no joy, for they knew no misery; doing no good, for they knew no sin\" (2 Nephi 2:23). And when quoting from a Church leader, please include a hyperlink to the talk or at least a parenthetical following the quote with the name of the talk. If you prefer to use footnotes or endnotes, that works, too, but it's not required.\nWe’re going to assume you’ve already shared your testimony of this concept with this friend, which may be the most important thing you can do. But it’s not what you’ll be doing in this assignment, except perhaps woven into the second paragraph. Instead, in this response to your friend, you’re giving the best explanation you can create of what we believe and why that matters (or even how it blesses your life). Be specific.\nOverall, this won’t be very long. But just as you should if you’re writing a letter to a real friend, you’ll want to take a few minutes to craft a thoughtful response and polish it.\nFor your draft, it’s OK if it’s your first draft, as long as it’s long enough. But for the final submission, you’ll want to polish what you’ve written, incorporating suggestions from classmates, to make it the most compelling answer you can.\n\nHere's an example download of a Here's the Deal letter, but on a different topic. And to see how your final version of the letter will be graded, check out the rubric!",
+            "dueDate": "2026-03-12T04:30:00Z",
+            "name": "Here's the Deal Draft 5",
+            "points": 0,
+            "rubric": {
+              "criteria": [
+                {
+                  "description": "Doctrinal Accuracy",
+                  "points": 25,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 25
+                    },
+                    {
+                      "description": "Needs Minimal improvement",
+                      "points": 20
+                    },
+                    {
+                      "description": "Needs Extensive Improvements",
+                      "points": 10
+                    },
+                    {
+                      "description": "Summary does not reflect proper understanding of doctrine",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Persuasiveness",
+                  "points": 20,
+                  "ratings": [
+                    {
+                      "description": "Very persuasive",
+                      "points": 20
+                    },
+                    {
+                      "description": "Needs Improvement",
+                      "points": 15
+                    },
+                    {
+                      "description": "Needs Extensive Improvement",
+                      "points": 10
+                    },
+                    {
+                      "description": "Not persuasive, diplomatic, or helpful",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Quotes",
+                  "points": 15,
+                  "ratings": [
+                    {
+                      "description": "Included quotes that were especially enlightening and fitting",
+                      "points": 15
+                    },
+                    {
+                      "description": "Included quotes that, while relevant, weren't as fitting as other quotes that might have been used",
+                      "points": 11
+                    },
+                    {
+                      "description": "Used only 1 quote",
+                      "points": 7.5
+                    },
+                    {
+                      "description": "No outside sources",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Writing",
+                  "points": 15,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 15
+                    },
+                    {
+                      "description": "Minimal Errors",
+                      "points": 12
+                    },
+                    {
+                      "description": "Needs Improvement",
+                      "points": 9
+                    },
+                    {
+                      "description": "Extensive grammatical errors",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Depth",
+                  "points": 25,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 25
+                    },
+                    {
+                      "description": "Enough words but not enough depth",
+                      "points": 20
+                    },
+                    {
+                      "description": "Somewhat short on words and depth",
+                      "points": 15
+                    },
+                    {
+                      "description": "Too short and superficial",
+                      "points": 10
+                    },
+                    {
+                      "description": "No Marks",
+                      "points": 0
+                    }
+                  ]
+                }
+              ],
+              "pointsPossible": 100,
+              "title": "Here's the Deal Final Rubric (1) (3)"
+            },
+            "type": [
+              "online_upload"
+            ]
+          },
+          {
+            "category": "Here's The Deal Drafts and Peer Review",
+            "categoryWeight": 20,
+            "description": "",
+            "dueDate": "2026-01-18T05:30:00Z",
+            "name": "Peer Review Accountability Quiz 1",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Here's The Deal Drafts and Peer Review",
+            "categoryWeight": 20,
+            "description": "",
+            "dueDate": "2026-02-01T05:30:00Z",
+            "name": "Peer Review Accountability Quiz 2",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Here's The Deal Drafts and Peer Review",
+            "categoryWeight": 20,
+            "description": "",
+            "dueDate": "2026-02-15T05:30:00Z",
+            "name": "Peer Review Accountability Quiz 3",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Here's The Deal Drafts and Peer Review",
+            "categoryWeight": 20,
+            "description": "",
+            "dueDate": "2026-03-01T05:30:00Z",
+            "name": "Peer Review Accountability Quiz 4",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Here's The Deal Drafts and Peer Review",
+            "categoryWeight": 20,
+            "description": "",
+            "dueDate": "2026-03-15T04:30:00Z",
+            "name": "Peer Review Accountability Quiz 5",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Here's the Deal Letters",
+            "categoryWeight": 20,
+            "description": "This is the final version of the \"Here's the Deal\" letter you submitted as a draft on Tuesday. Hopefully, you've received some helpful feedback from a couple of classmates. For the best result, even though this is short, write multiple drafts to polish your writing and your explanations as well as you can. It's due Saturday at 10:30 PM. \n\nYou should have become familiar with the rubric for this assignment by giving feedback to your classmates. But if you somehow didn't get that done but are submitting the final version, please be sure to check out the rubric so that you can see what's expected.\n\nOne of the main purposes of this course is to help you be better able to help others who are struggling to understand the doctrine of the Restoration and their significance. Every week you’ll read about a real-life situation that relates to doctrine we’ve been studying. You’ll submit a draft version of your response by Wednesday at 10:30 PM. Then, you’ll provide some feedback to a couple of classmates whose draft letters are assigned to you, and you should get some feedback yourself. Finally, you’ll revise and polish your Here’s the Deal letter and submit it by 10:30 PM on Saturday.\n\nHere’s the situation for the first letter: Your friend is a member of the Church, but lately you can tell she hasn't been keeping her covenants. In one email exchange, she seems to acknowledge this but excuses her behavior. \"I know that I'm not perfect, but who is? Anyway, I'm so grateful that God loves us unconditionally, so it doesn't really matter. It's not like God would ever judge me.\" In your response to her, teach her more about the complete nature of God—both the merciful and just aspects of His character—and why having a correct understanding of His true nature matters.\n\nTo be clear, in this letter, your task is not to condemn your friend’s behavior or call her to repentance. Instead, knowing that what she believes about the nature of God can influence her behavior, you want to lovingly help her better understand the true and complete nature of God.\n\nYour letter responding to your friend’s concern should consist of two robust paragraphs. In the first one, you’ll describe exactly what we believe. In the second, describe why that belief matters. You should begin by looking up several relevant scriptures and quotes you might use to illustrate your point, before settling on two or three you actually use.\n\nWhat if you’re not a member of the Church or don’t yet personally believe the doctrine your friend is asking about? Simply pretend that a friend who knows you personally don’t believe these things is asking you what most members of the Church believe about this and how it affects the way they live, as a practical matter. If a fair-minded reporter who is an atheist were asked the same question, if she paid the price to understand what we actually believe and how that belief affects our lives, she could describe it accurately and kindly, even without believing it. Do that.\n\nHere are some things to keep in mind as you write your letters:\n\nThe tone can be casual like you’d use with a friend. But for full credit, your writing will need to be grammatically correct and mechanically clean. \nEven in one paragraph, see if you can go beyond a cookie-cutter summary of these beliefs you’re describing. Try to capture something you’ve learned that’s deepened your understanding of the doctrine.\nQuote at least one scripture and one Conference talk. But this assignment is just two paragraphs long, so we don’t want you using quotes for the whole thing. So please do not use quotes that are unduly lengthy. That means most of the writing will be yours, with just some key concepts or phrases that you quote.\nYou should provide information that your fictional friend or your actual TA could find the scripture or quotes you use. For scriptures, it's simplest just to include the reference right after the quote. For example, you might write, as Lehi taught, if Adam and Eve had not partaken of the fruit and fallen, they \"remained in a state of innocence, having no joy, for they knew no misery; doing no good, for they knew no sin\" (2 Nephi 2:23). And when quoting from a Church leader, please include a hyperlink to the talk or at least a parenthetical following the quote with the name of the talk. If you prefer to use footnotes or endnotes, that works, too, but it's not required.\nWe’re going to assume you’ve already shared your testimony of this concept with this friend, which may be the most important thing you can do. But it’s not what you’ll be doing in this assignment, except perhaps woven into the second paragraph. Instead, in this response to your friend, you’re giving the best explanation you can create of what we believe and why that matters (or even how it blesses your life). Be specific.\nOverall, this won’t be very long. But just as you should if you’re writing a letter to a real friend, you’ll want to take a few minutes to craft a thoughtful response and polish it.\nFor your draft, it’s OK if it’s your first draft, as long as it’s long enough. But for the final submission, you’ll want to polish what you’ve written, incorporating suggestions from classmates, to make it the most compelling answer you can.\n\nHere's an example download of a Here's the Deal letter, but on a different topic. And to see how your final version of the letter will be graded, check out the rubric!",
+            "dueDate": "2026-01-25T05:30:00Z",
+            "name": "Here's the Deal #1",
+            "points": 100,
+            "rubric": {
+              "criteria": [
+                {
+                  "description": "Doctrinal Accuracy",
+                  "points": 25,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 25
+                    },
+                    {
+                      "description": "Needs Minimal improvement",
+                      "points": 20
+                    },
+                    {
+                      "description": "Needs Extensive Improvements",
+                      "points": 10
+                    },
+                    {
+                      "description": "Summary does not reflect proper understanding of doctrine",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Persuasiveness",
+                  "points": 20,
+                  "ratings": [
+                    {
+                      "description": "Very persuasive",
+                      "points": 20
+                    },
+                    {
+                      "description": "Needs Improvement",
+                      "points": 15
+                    },
+                    {
+                      "description": "Needs Extensive Improvement",
+                      "points": 10
+                    },
+                    {
+                      "description": "Not persuasive, diplomatic, or helpful",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Quotes",
+                  "points": 15,
+                  "ratings": [
+                    {
+                      "description": "Included quotes that were especially enlightening and fitting",
+                      "points": 15
+                    },
+                    {
+                      "description": "Included quotes that, while relevant, weren't as fitting as other quotes that might have been used",
+                      "points": 11
+                    },
+                    {
+                      "description": "Used only 1 quote",
+                      "points": 7.5
+                    },
+                    {
+                      "description": "No outside sources",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Writing",
+                  "points": 15,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 15
+                    },
+                    {
+                      "description": "Minimal Errors",
+                      "points": 12
+                    },
+                    {
+                      "description": "Needs Improvement",
+                      "points": 9
+                    },
+                    {
+                      "description": "Extensive grammatical errors",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Depth",
+                  "points": 25,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 25
+                    },
+                    {
+                      "description": "Enough words but not enough depth",
+                      "points": 20
+                    },
+                    {
+                      "description": "Somewhat short on words and depth",
+                      "points": 15
+                    },
+                    {
+                      "description": "Too short and superficial",
+                      "points": 10
+                    },
+                    {
+                      "description": "No Marks",
+                      "points": 0
+                    }
+                  ]
+                }
+              ],
+              "pointsPossible": 100,
+              "title": "Here's the Deal Final Rubric (1) (5)"
+            },
+            "type": [
+              "online_upload"
+            ]
+          },
+          {
+            "category": "Here's the Deal Letters",
+            "categoryWeight": 20,
+            "description": "This is the final version of the \"Here's the Deal\" letter you submitted as a draft from last week. Hopefully, you've received some helpful feedback from a couple of classmates. For the best result, even though this is short, write multiple drafts to polish your writing and your explanations as well as you can. It's due Saturday at 10:30 PM. \n\nYou should have become familiar with the rubric for this assignment by giving feedback to your classmates. But if you somehow didn't get that done but are submitting the final version, please be sure to check out the rubric so that you can see what's expected.\n\nOne of the main purposes of this course is to help you be better able to help others who are struggling to understand the doctrine of the Restoration and their significance. Every week, you’ll read about a real-life situation that relates to doctrine we’ve been studying. You’ll submit a draft version of your response by Wednesday at 10:30 PM. Then, you’ll provide some feedback to a couple of classmates whose draft letters are assigned to you, and you should get some feedback yourself. Finally, you’ll revise and polish your Here’s the Deal letter and submit it by 10:30 PM on Saturday.\n\nHere’s the situation for this week's letter. A friend who is a member says, “I’ve heard we just adopted an apostasy narrative we inherited from Renaissance thinkers and Reformers and that the reality is that since the death of Christ, we’ve just seen an evolution in organized religion that has resulted in many different churches—including ours—each with its own strengths to contribute. But I’m not sure whether to believe that. What do you think? And why does it matter?”\n\nYour letter responding to your friend’s concern should consist of two robust paragraphs. In the first one, you’ll describe exactly what we believe. In the second, describe why that belief matters. You should begin by looking up several relevant scriptures and quotes you might use to illustrate your point, before settling on two or three you actually use.\n\nWhat if you’re not a member of the Church or don’t yet personally believe the doctrine your friend is asking about? Simply pretend that a friend who knows you personally don’t believe these things is asking you what most members of the Church believe about this and how it affects the way they live, as a practical matter. If a fair-minded reporter who is an atheist were asked the same question, if she paid the price to understand what we actually believe and how that belief affects our lives, she could describe it accurately and kindly, even without believing it.\n\nHere are some things to keep in mind as you write your letters:\n\nThe tone can be casual, like you’d use with a friend. But for full credit, your writing will need to be grammatically correct and mechanically clean. \nEven in one paragraph, see if you can go beyond a cookie-cutter summary of these beliefs you’re describing. Try to capture something you’ve learned that’s deepened your understanding of the doctrine.\nQuote at least one scripture and one Conference talk. But this assignment is just two paragraphs long, so we don’t want you using quotes for the whole thing. So please do not use quotes that are unduly lengthy. That means most of the writing will be yours, with just some key concepts or phrases that you quote.\nYou should provide information that your fictional friend or your actual TA could find the scripture or quotes you use. For scriptures, it's simplest just to include the reference right after the quote. For example, you might write, as Lehi taught, if Adam and Eve had not partaken of the fruit and fallen, they \"remained in a state of innocence, having no joy, for they knew no misery; doing no good, for they knew no sin\" (2 Nephi 2:23). And when quoting from a Church leader, please include a hyperlink to the talk or at least a parenthetical following the quote with the name of the talk. If you prefer to use footnotes or endnotes, that works, too, but it's not required.\nWe’re going to assume you’ve already shared your testimony of this concept with this friend, which may be the most important thing you can do. But it’s not what you’ll be doing in this assignment, except perhaps woven into the second paragraph. Instead, in this response to your friend, you’re giving the best explanation you can create of what we believe and why that matters (or even how it blesses your life). Be specific.\nOverall, this won’t be very long. But just as you should if you’re writing a letter to a real friend, you’ll want to take a few minutes to craft a thoughtful response and polish it.\nFor your draft, it’s OK if it’s your first draft, as long as it’s long enough. But for the final submission, you’ll want to polish what you’ve written, incorporating suggestions from classmates, to make it the most compelling answer you can.\n\nHere's an example download of a Here's the Deal letter, but on a different topic. And to see how your final version of the letter will be graded, check out the rubric!",
+            "dueDate": "2026-02-08T05:30:00Z",
+            "name": "Here's the Deal #2",
+            "points": 100,
+            "rubric": {
+              "criteria": [
+                {
+                  "description": "Doctrinal Accuracy",
+                  "points": 25,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 25
+                    },
+                    {
+                      "description": "Needs Minimal improvement",
+                      "points": 20
+                    },
+                    {
+                      "description": "Needs Extensive Improvements",
+                      "points": 10
+                    },
+                    {
+                      "description": "Summary does not reflect proper understanding of doctrine",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Persuasiveness",
+                  "points": 20,
+                  "ratings": [
+                    {
+                      "description": "Very persuasive",
+                      "points": 20
+                    },
+                    {
+                      "description": "Needs Improvement",
+                      "points": 15
+                    },
+                    {
+                      "description": "Needs Extensive Improvement",
+                      "points": 10
+                    },
+                    {
+                      "description": "Not persuasive, diplomatic, or helpful",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Quotes",
+                  "points": 15,
+                  "ratings": [
+                    {
+                      "description": "Included quotes that were especially enlightening and fitting",
+                      "points": 15
+                    },
+                    {
+                      "description": "Included quotes that, while relevant, weren't as fitting as other quotes that might have been used",
+                      "points": 11
+                    },
+                    {
+                      "description": "Used only 1 quote",
+                      "points": 7.5
+                    },
+                    {
+                      "description": "No outside sources",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Writing",
+                  "points": 15,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 15
+                    },
+                    {
+                      "description": "Minimal Errors",
+                      "points": 12
+                    },
+                    {
+                      "description": "Needs Improvement",
+                      "points": 9
+                    },
+                    {
+                      "description": "Extensive grammatical errors",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Depth",
+                  "points": 25,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 25
+                    },
+                    {
+                      "description": "Enough words but not enough depth",
+                      "points": 20
+                    },
+                    {
+                      "description": "Somewhat short on words and depth",
+                      "points": 15
+                    },
+                    {
+                      "description": "Too short and superficial",
+                      "points": 10
+                    },
+                    {
+                      "description": "No Marks",
+                      "points": 0
+                    }
+                  ]
+                }
+              ],
+              "pointsPossible": 100,
+              "title": "Here's the Deal Final Rubric (1) (6)"
+            },
+            "type": [
+              "online_text_entry",
+              "online_url",
+              "online_upload"
+            ]
+          },
+          {
+            "category": "Here's the Deal Letters",
+            "categoryWeight": 20,
+            "description": "This is the final version of the \"Here's the Deal\" letter you submitted as a draft from last week. Hopefully, you've received some helpful feedback from a couple of classmates. For the best result, even though this is short, write multiple drafts to polish your writing and your explanations as well as you can. It's due Saturday at 10:30 PM. \n\nYou should have become familiar with the rubric for this assignment by giving feedback to your classmates. But if you somehow didn't get that done but are submitting the final version, please be sure to check out the rubric so that you can see what's expected.\n\nOne of the main purposes of this course is to help you be better able to help others who are struggling to understand the doctrine of the Restoration and their significance. Every week you’ll read about a real-life situation that relates to doctrine we’ve been studying. You’ll submit a draft version of your response by Tuesday at 10:30 PM. Then, you’ll provide some feedback to a couple of classmates whose draft letters are assigned to you, and you should get some feedback yourself. Finally, you’ll revise and polish your Here’s the Deal letter and submit it by 10:30 PM on Saturday.\n\nHere’s the situation for this week's letter: \n\nYou’ve got a good friend who is Christian-ish. During a break at work you are hanging out together and kind of discussing your mission and people getting baptized, and your friend confides: “To be honest, I struggle with the notion that only those who believe in Christ can go to heaven. If you pile on top of that a requirement that they have to be baptized, that just seems so narrow-minded for a God who loves all His children. And if you add to that your Church’s notion that you guys are the only one whose baptism counts in heaven, then—no offense—that just sounds nutty. Why wouldn’t a loving God just bless people for being good, regardless of exactly what they believe or what rituals some priest performs?” How could you best articulate and defend the doctrine of Christ?\n\nYour letter responding to your friend’s concern should consist of two robust paragraphs. In the first one, you’ll describe exactly what we believe. In the second, describe why that belief matters. You should begin by looking up several relevant scriptures and quotes you might use to illustrate your point, before settling on two or three you actually use.\n\nWhat if you’re not a member of the Church or don’t yet personally believe the doctrine your friend is asking about? Simply pretend that a friend who knows you personally don’t believe these things is asking you what most members of the Church believe about this and how it affects the way they live, as a practical matter. If a fair-minded reporter who is an atheist were asked the same question, if she paid the price to understand what we actually believe and how that belief affects our lives, she could describe it accurately and kindly, even without believing it.\n\nHere are some things to keep in mind as you write your letters:\n\nThe tone can be casual like you’d use with a friend. But for full credit, your writing will need to be grammatically correct and mechanically clean. \nEven in one paragraph, see if you can go beyond a cookie-cutter summary of these beliefs you’re describing. Try to capture something you’ve learned that’s deepened your understanding of the doctrine.\nQuote at least one scripture and one Conference talk. But this assignment is just two paragraphs long, so we don’t want you using quotes for the whole thing. So please do not use quotes that are unduly lengthy. That means most of the writing will be yours, with just some key concepts or phrases that you quote.\nYou should provide information that your fictional friend or your actual TA could find the scripture or quotes you use. For scriptures, it's simplest just to include the reference right after the quote. For example, you might write, as Lehi taught, if Adam and Eve had not partaken of the fruit and fallen, they \"remained in a state of innocence, having no joy, for they knew no misery; doing no good, for they knew no sin\" (2 Nephi 2:23). And when quoting from a Church leader, please include a hyperlink to the talk or at least a parenthetical following the quote with the name of the talk. If you prefer to use footnotes or endnotes, that works, too, but it's not required.\nWe’re going to assume you’ve already shared your testimony of this concept with this friend, which may be the most important thing you can do. But it’s not what you’ll be doing in this assignment, except perhaps woven into the second paragraph. Instead, in this response to your friend, you’re giving the best explanation you can create of what we believe and why that matters (or even how it blesses your life). Be specific.\nOverall, this won’t be very long. But just as you should if you’re writing a letter to a real friend, you’ll want to take a few minutes to craft a thoughtful response and polish it.\nFor your draft, it’s OK if it’s your first draft, as long as it’s long enough. But for the final submission, you’ll want to polish what you’ve written, incorporating suggestions from classmates, to make it the most compelling answer you can.\n\nHere's an example download of a Here's the Deal letter, but on a different topic. And to see how your final version of the letter will be graded, check out the rubric!",
+            "dueDate": "2026-02-22T05:30:00Z",
+            "name": "Here's the Deal #3",
+            "points": 100,
+            "rubric": {
+              "criteria": [
+                {
+                  "description": "Doctrinal Accuracy",
+                  "points": 25,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 25
+                    },
+                    {
+                      "description": "Needs Minimal improvement",
+                      "points": 20
+                    },
+                    {
+                      "description": "Needs Extensive Improvements",
+                      "points": 10
+                    },
+                    {
+                      "description": "Summary does not reflect proper understanding of doctrine",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Persuasiveness",
+                  "points": 20,
+                  "ratings": [
+                    {
+                      "description": "Very persuasive",
+                      "points": 20
+                    },
+                    {
+                      "description": "Needs Improvement",
+                      "points": 15
+                    },
+                    {
+                      "description": "Needs Extensive Improvement",
+                      "points": 10
+                    },
+                    {
+                      "description": "Not persuasive, diplomatic, or helpful",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Quotes",
+                  "points": 15,
+                  "ratings": [
+                    {
+                      "description": "Included quotes that were especially enlightening and fitting",
+                      "points": 15
+                    },
+                    {
+                      "description": "Included quotes that, while relevant, weren't as fitting as other quotes that might have been used",
+                      "points": 11
+                    },
+                    {
+                      "description": "Used only 1 quote",
+                      "points": 7.5
+                    },
+                    {
+                      "description": "No outside sources",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Writing",
+                  "points": 15,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 15
+                    },
+                    {
+                      "description": "Minimal Errors",
+                      "points": 12
+                    },
+                    {
+                      "description": "Needs Improvement",
+                      "points": 9
+                    },
+                    {
+                      "description": "Extensive grammatical errors",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Depth",
+                  "points": 25,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 25
+                    },
+                    {
+                      "description": "Enough words but not enough depth",
+                      "points": 20
+                    },
+                    {
+                      "description": "Somewhat short on words and depth",
+                      "points": 15
+                    },
+                    {
+                      "description": "Too short and superficial",
+                      "points": 10
+                    },
+                    {
+                      "description": "No Marks",
+                      "points": 0
+                    }
+                  ]
+                }
+              ],
+              "pointsPossible": 100,
+              "title": "Here's the Deal Final Rubric (1) (7)"
+            },
+            "type": [
+              "online_upload"
+            ]
+          },
+          {
+            "category": "Here's the Deal Letters",
+            "categoryWeight": 20,
+            "description": "This is the final version of the \"Here's the Deal\" letter you submitted as a draft from last week. Hopefully, you've received some helpful feedback from a couple of classmates. For the best result, even though this is short, write multiple drafts to polish your writing and your explanations as well as you can. It's due Saturday at 10:30 PM. \n\nYou should have become familiar with the rubric for this assignment by giving feedback to your classmates. But if you somehow didn't get that done but are submitting the final version, please be sure to check out the rubric so that you can see what's expected. \n\nOne of the main purposes of this course is to help you be better able to help others who are struggling to understand the doctrine of the Restoration and their significance. Every week you’ll read about a real-life situation that relates to doctrine we’ve been studying. You’ll submit a draft version of your response by Tuesday at 10:30 PM. Then, you’ll provide some feedback to a couple of classmates whose draft letters are assigned to you, and you should get some feedback yourself. Finally, you’ll revise and polish your Here’s the Deal letter and submit it by 10:30 PM on Saturday.\n\nHere’s the situation for this week's letter: A roommate says he or she can't really support a position taken by the First Presidency. \"I think I'm just going to ride this one out,\" they say. \"Once President Oaks dies or we get some younger people in the First Presidency, I'm sure they'll change that policy.\" How can you help them understand the danger of selectively following prophetic counsel?\n\nYour letter responding to your friend’s concern should consist of two robust paragraphs. In the first one, you’ll describe exactly what we believe. In the second, describe why that belief matters. You should begin by looking up several relevant scriptures and quotes you might use to illustrate your point, before settling on two or three you actually use.\n\nHere are some things to keep in mind as you write your letters:\n\nThe tone can be casual like you’d use with a friend. But for full credit, your writing will need to be grammatically correct and mechanically clean. \nEven in one paragraph, see if you can go beyond a cookie-cutter summary of these beliefs you’re describing. Try to capture something you’ve learned that’s deepened your understanding of the doctrine.\nQuote at least one scripture and one Conference talk. But this assignment is just two paragraphs long, so we don’t want you using quotes for the whole thing. So please do not use quotes that are unduly lengthy. That means most of the writing will be yours, with just some key concepts or phrases that you quote.\nYou should provide information that your fictional friend or your actual TA could find the scripture or quotes you use. For scriptures, it's simplest just to include the reference right after the quote. For example, you might write, as Lehi taught, if Adam and Eve had not partaken of the fruit and fallen, they \"remained in a state of innocence, having no joy, for they knew no misery; doing no good, for they knew no sin\" (2 Nephi 2:23). And when quoting from a Church leader, please include a hyperlink to the talk or at least a parenthetical following the quote with the name of the talk. If you prefer to use footnotes or endnotes, that works, too, but it's not required.\nWe’re going to assume you’ve already shared your testimony of this concept with this friend, which may be the most important thing you can do. But it’s not what you’ll be doing in this assignment, except perhaps woven into the second paragraph. Instead, in this response to your friend, you’re giving the best explanation you can create of what we believe and why that matters (or even how it blesses your life). Be specific.\nOverall, this won’t be very long. But just as you should if you’re writing a letter to a real friend, you’ll want to take a few minutes to craft a thoughtful response and polish it.\nFor your draft, it’s OK if it’s your first draft, as long as it’s long enough. But for the final submission, you’ll want to polish what you’ve written, incorporating suggestions from classmates, to make it the most compelling answer you can.\n\nHere's an example download of a Here's the Deal letter, but on a different topic. And to see how your final version of the letter will be graded, check out the rubric!",
+            "dueDate": "2026-03-08T05:30:00Z",
+            "name": "Here's the Deal #4",
+            "points": 100,
+            "rubric": {
+              "criteria": [
+                {
+                  "description": "Doctrinal Accuracy",
+                  "points": 25,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 25
+                    },
+                    {
+                      "description": "Needs Minimal improvement",
+                      "points": 20
+                    },
+                    {
+                      "description": "Needs Extensive Improvements",
+                      "points": 10
+                    },
+                    {
+                      "description": "Summary does not reflect proper understanding of doctrine",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Persuasiveness",
+                  "points": 20,
+                  "ratings": [
+                    {
+                      "description": "Very persuasive",
+                      "points": 20
+                    },
+                    {
+                      "description": "Needs Improvement",
+                      "points": 15
+                    },
+                    {
+                      "description": "Needs Extensive Improvement",
+                      "points": 10
+                    },
+                    {
+                      "description": "Not persuasive, diplomatic, or helpful",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Quotes",
+                  "points": 15,
+                  "ratings": [
+                    {
+                      "description": "Included quotes that were especially enlightening and fitting",
+                      "points": 15
+                    },
+                    {
+                      "description": "Included quotes that, while relevant, weren't as fitting as other quotes that might have been used",
+                      "points": 11
+                    },
+                    {
+                      "description": "Used only 1 quote",
+                      "points": 7.5
+                    },
+                    {
+                      "description": "No outside sources",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Writing",
+                  "points": 15,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 15
+                    },
+                    {
+                      "description": "Minimal Errors",
+                      "points": 12
+                    },
+                    {
+                      "description": "Needs Improvement",
+                      "points": 9
+                    },
+                    {
+                      "description": "Extensive grammatical errors",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Depth",
+                  "points": 25,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 25
+                    },
+                    {
+                      "description": "Enough words but not enough depth",
+                      "points": 20
+                    },
+                    {
+                      "description": "Somewhat short on words and depth",
+                      "points": 15
+                    },
+                    {
+                      "description": "Too short and superficial",
+                      "points": 10
+                    },
+                    {
+                      "description": "No Marks",
+                      "points": 0
+                    }
+                  ]
+                }
+              ],
+              "pointsPossible": 100,
+              "title": "Here's the Deal Final Rubric (1) (8)"
+            },
+            "type": [
+              "online_upload"
+            ]
+          },
+          {
+            "category": "Here's the Deal Letters",
+            "categoryWeight": 20,
+            "description": "This is the final version of the \"Here's the Deal\" letter you submitted as a draft from last week. Hopefully, you've received some helpful feedback from a couple of classmates. For the best result, even though this is short, write multiple drafts to polish your writing and your explanations as well as you can. It's due Saturday at 10:30 PM. \n\nYou should have become familiar with the rubric for this assignment by giving feedback to your classmates. But if you somehow didn't get that done but are submitting the final version, please be sure to check out the rubric so that you can see what's expected.\n\nOne of the main purposes of this course is to help you be better able to help others who are struggling to understand the doctrine of the Restoration and their significance. Every week you’ll read about a real-life situation that relates to doctrine we’ve been studying. You’ll submit a draft version of your response by Tuesday at 10:30 PM. Then, you’ll provide some feedback to a couple of classmates whose draft letters are assigned to you, and you should get some feedback yourself. Finally, you’ll revise and polish your Here’s the Deal letter and submit it by 10:30 PM on Saturday.\n\nHere’s the situation for this week's letter: \n\nA friend from work whose not a member says, \"You're great, but organized religion just isn't for me. I'm not all about rites and rituals and junk like that. I'm just about finding joy in life.\" Help your friend understand what we teach about how ordinances and covenants and help us find enduring joy we can obtain no other way--and how that plays out in your life, as a practical matter.\n\nOr tackle this prompt.\n\nYour roommate is a first-semester student and is a bit baffled by all the talk of learning by faith and BYU being a Christ-centered university. \"I don't get it. Why do they talk about that all the time? This is college. Apart from our religion classes and devotionals, shouldn't this be just like any other college--especially if we want the world to take us seriously? I'm not sure I even know what it means to 'seek learning by faith' in subjects other than religion.\" Drawing on Section 88, the history of BYU, and President Reese's inaugural talk or other resources, how can you help your roommate know why BYU is different and what it means to seek learning by faith?\n\nYour letter responding to your friend’s concern should consist of two robust paragraphs. In the first one, you’ll describe exactly what we believe. In the second, describe why that belief matters. You should begin by looking up several relevant scriptures and quotes you might use to illustrate your point, before settling on two or three you actually use.\n\nWhat if you’re not a member of the Church or don’t yet personally believe the doctrine your friend is asking about? Simply pretend that a friend who knows you personally doesn’t believe these things is asking you what most members of the Church believe about this and how it affects the way they live, as a practical matter. If a fair-minded reporter who is an atheist were asked the same question, if she paid the price to understand what we actually believe and how that belief affects our lives, she could describe it accurately and kindly, even without believing it.\n\nHere are some things to keep in mind as you write your letters:\n\nThe tone can be casual like you’d use with a friend. But for full credit, your writing will need to be grammatically correct and mechanically clean. \nEven in one paragraph, see if you can go beyond a cookie-cutter summary of these beliefs you’re describing. Try to capture something you’ve learned that’s deepened your understanding of the doctrine.\nQuote at least one scripture and one Conference talk. But this assignment is just two paragraphs long, so we don’t want you using quotes for the whole thing. So please do not use quotes that are unduly lengthy. That means most of the writing will be yours, with just some key concepts or phrases that you quote.\nYou should provide information that your fictional friend or your actual TA could find the scripture or quotes you use. For scriptures, it's simplest just to include the reference right after the quote. For example, you might write, as Lehi taught, if Adam and Eve had not partaken of the fruit and fallen, they \"remained in a state of innocence, having no joy, for they knew no misery; doing no good, for they knew no sin\" (2 Nephi 2:23). And when quoting from a Church leader, please include a hyperlink to the talk or at least a parenthetical following the quote with the name of the talk. If you prefer to use footnotes or endnotes, that works, too, but it's not required.\nWe’re going to assume you’ve already shared your testimony of this concept with this friend, which may be the most important thing you can do. But it’s not what you’ll be doing in this assignment, except perhaps woven into the second paragraph. Instead, in this response to your friend, you’re giving the best explanation you can create of what we believe and why that matters (or even how it blesses your life). Be specific.\nOverall, this won’t be very long. But just as you should if you’re writing a letter to a real friend, you’ll want to take a few minutes to craft a thoughtful response and polish it.\nFor your draft, it’s OK if it’s your first draft, as long as it’s long enough. But for the final submission, you’ll want to polish what you’ve written, incorporating suggestions from classmates, to make it the most compelling answer you can.\n\nHere's an example download of a Here's the Deal letter, but on a different topic. And to see how your final version of the letter will be graded, check out the rubric!",
+            "dueDate": "2026-03-22T04:30:00Z",
+            "name": "Here's the Deal #5",
+            "points": 100,
+            "rubric": {
+              "criteria": [
+                {
+                  "description": "Doctrinal Accuracy",
+                  "points": 25,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 25
+                    },
+                    {
+                      "description": "Needs Minimal improvement",
+                      "points": 20
+                    },
+                    {
+                      "description": "Needs Extensive Improvements",
+                      "points": 10
+                    },
+                    {
+                      "description": "Summary does not reflect proper understanding of doctrine",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Persuasiveness",
+                  "points": 20,
+                  "ratings": [
+                    {
+                      "description": "Very persuasive",
+                      "points": 20
+                    },
+                    {
+                      "description": "Needs Improvement",
+                      "points": 15
+                    },
+                    {
+                      "description": "Needs Extensive Improvement",
+                      "points": 10
+                    },
+                    {
+                      "description": "Not persuasive, diplomatic, or helpful",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Quotes",
+                  "points": 15,
+                  "ratings": [
+                    {
+                      "description": "Included quotes that were especially enlightening and fitting",
+                      "points": 15
+                    },
+                    {
+                      "description": "Included quotes that, while relevant, weren't as fitting as other quotes that might have been used",
+                      "points": 11
+                    },
+                    {
+                      "description": "Used only 1 quote",
+                      "points": 7.5
+                    },
+                    {
+                      "description": "No outside sources",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Writing",
+                  "points": 15,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 15
+                    },
+                    {
+                      "description": "Minimal Errors",
+                      "points": 12
+                    },
+                    {
+                      "description": "Needs Improvement",
+                      "points": 9
+                    },
+                    {
+                      "description": "Extensive grammatical errors",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Depth",
+                  "points": 25,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 25
+                    },
+                    {
+                      "description": "Enough words but not enough depth",
+                      "points": 20
+                    },
+                    {
+                      "description": "Somewhat short on words and depth",
+                      "points": 15
+                    },
+                    {
+                      "description": "Too short and superficial",
+                      "points": 10
+                    },
+                    {
+                      "description": "No Marks",
+                      "points": 0
+                    }
+                  ]
+                }
+              ],
+              "pointsPossible": 100,
+              "title": "Here's the Deal Final Rubric (1) (9)"
+            },
+            "type": [
+              "online_text_entry",
+              "online_upload"
+            ]
+          },
+          {
+            "category": "Prep Quizzes",
+            "categoryWeight": 30,
+            "description": "",
+            "dueDate": "2026-02-11T15:00:00Z",
+            "name": "Preparation Accountability Quiz 10",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Prep Quizzes",
+            "categoryWeight": 30,
+            "description": "",
+            "dueDate": "2026-02-17T15:00:00Z",
+            "name": "Preparation Accountability Quiz 11",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Prep Quizzes",
+            "categoryWeight": 30,
+            "description": "",
+            "dueDate": "2026-02-18T15:00:00Z",
+            "name": "Preparation Accountability Quiz 12",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Prep Quizzes",
+            "categoryWeight": 30,
+            "description": "",
+            "dueDate": "2026-02-23T15:00:00Z",
+            "name": "Preparation Accountability Quiz 13",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Prep Quizzes",
+            "categoryWeight": 30,
+            "description": "",
+            "dueDate": "2026-02-25T15:00:00Z",
+            "name": "Preparation Accountability Quiz 14",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Prep Quizzes",
+            "categoryWeight": 30,
+            "description": "",
+            "dueDate": "2026-03-02T15:00:00Z",
+            "name": "Preparation Accountability Quiz 15",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Prep Quizzes",
+            "categoryWeight": 30,
+            "description": "",
+            "dueDate": "2026-03-04T15:00:00Z",
+            "name": "Preparation Accountability Quiz 16",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Prep Quizzes",
+            "categoryWeight": 30,
+            "description": "",
+            "dueDate": "2026-03-09T14:00:00Z",
+            "name": "Preparation Accountability Quiz 17",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Prep Quizzes",
+            "categoryWeight": 30,
+            "description": "",
+            "dueDate": "2026-03-11T14:00:00Z",
+            "name": "Preparation Accountability Quiz 18",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Prep Quizzes",
+            "categoryWeight": 30,
+            "description": "",
+            "dueDate": "2026-03-16T14:00:00Z",
+            "name": "Preparation Accountability Quiz 19",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Prep Quizzes",
+            "categoryWeight": 30,
+            "description": "",
+            "dueDate": "2026-01-12T15:00:00Z",
+            "name": "Preparation Accountability Quiz 2",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Prep Quizzes",
+            "categoryWeight": 30,
+            "description": "",
+            "dueDate": "2026-03-18T14:00:00Z",
+            "name": "Preparation Accountability Quiz 20",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Prep Quizzes",
+            "categoryWeight": 30,
+            "description": "",
+            "dueDate": "2026-03-23T14:00:00Z",
+            "name": "Preparation Accountability Quiz 21",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Prep Quizzes",
+            "categoryWeight": 30,
+            "description": "",
+            "dueDate": "2026-03-25T14:00:00Z",
+            "name": "Preparation Accountability Quiz 22",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Prep Quizzes",
+            "categoryWeight": 30,
+            "description": "",
+            "dueDate": "2026-03-30T14:00:00Z",
+            "name": "Preparation Accountability Quiz 23",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Prep Quizzes",
+            "categoryWeight": 30,
+            "description": "",
+            "dueDate": "2026-04-01T14:00:00Z",
+            "name": "Preparation Accountability Quiz 24",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Prep Quizzes",
+            "categoryWeight": 30,
+            "description": "",
+            "dueDate": "2026-04-06T14:00:00Z",
+            "name": "Preparation Accountability Quiz 25",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Prep Quizzes",
+            "categoryWeight": 30,
+            "description": "",
+            "dueDate": "2026-04-08T14:00:00Z",
+            "name": "Preparation Accountability Quiz 26",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Prep Quizzes",
+            "categoryWeight": 30,
+            "description": "",
+            "dueDate": "2026-04-13T14:00:00Z",
+            "name": "Preparation Accountability Quiz 27",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Prep Quizzes",
+            "categoryWeight": 30,
+            "description": "",
+            "dueDate": "2026-04-15T14:00:00Z",
+            "name": "Preparation Accountability Quiz 28",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Prep Quizzes",
+            "categoryWeight": 30,
+            "description": "",
+            "dueDate": "2026-01-14T15:00:00Z",
+            "name": "Preparation Accountability Quiz 3",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Prep Quizzes",
+            "categoryWeight": 30,
+            "description": "",
+            "dueDate": "2026-01-21T15:00:00Z",
+            "name": "Preparation Accountability Quiz 4",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Prep Quizzes",
+            "categoryWeight": 30,
+            "description": "",
+            "dueDate": "2026-01-26T15:00:00Z",
+            "name": "Preparation Accountability Quiz 5",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Prep Quizzes",
+            "categoryWeight": 30,
+            "description": "",
+            "dueDate": "2026-01-28T15:00:00Z",
+            "name": "Preparation Accountability Quiz 6",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Prep Quizzes",
+            "categoryWeight": 30,
+            "description": "",
+            "dueDate": "2026-02-02T15:00:00Z",
+            "name": "Preparation Accountability Quiz 7",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Prep Quizzes",
+            "categoryWeight": 30,
+            "description": "",
+            "dueDate": "2026-02-04T15:00:00Z",
+            "name": "Preparation Accountability Quiz 8",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Prep Quizzes",
+            "categoryWeight": 30,
+            "description": "",
+            "dueDate": "2026-02-09T15:00:00Z",
+            "name": "Preparation Accountability Quiz 9",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Capstone Project",
+            "categoryWeight": 15,
+            "description": "Click here for detailed instructions for this assignment. (By the way, instead of just opening it, download this document after you open it, and the fonts and style will look much more normal!) It's worth 15% of the overall grade. More importantly, it will help you synthesize some of the most important principles you've learned so that you can use them to help others and even yourself in the future.\n\nIn terms of citations for this paper, for scriptures, please simply cite the scripture in parentheses following the quote, as in this example.\n\nAs the Lord instructed Oliver Cowdery, “you must study it out in your mind; then you must ask me if it be right, and if it is right I will cause that your bosom shall burn within you; therefore, you shall feel that it is right” (D&C 9:8).\n\nFor quotes for other sources, I’m suggesting you simply include a hyperlink to the source as you share it, as in this example:\n\nAs President Jeffrey R. Holland has taught, “In moments of fear or doubt or troubling times, hold the ground you have already won, even if that ground is limited.”\n\nThat means you don’t even have to name the talk or use any footnotes, endnotes, or bibliography, as long as you’ve included the hyperlink. To create a hyperlink in Microsoft Word, just highlight the phrase you want to use, then click on Insert (control N, if you’re a keystroke person like me), then Link (control I), then Insert Link (control I). Then just paste the URL of your source and click OK. \n\nIn the instructions, you will also find the requirement for an AI disclosure statement. Remember that while you may use AI to find sources that you then validate as well as to suggest revisions, you may not use AI to write your paper or make it over so substantially that it is no longer written in your voice.",
+            "dueDate": "2026-04-12T04:30:00Z",
+            "name": "Capstone Project",
+            "points": 100,
+            "rubric": {
+              "criteria": [
+                {
+                  "description": "Thoughtfulness and usefulness of the content",
+                  "points": 50,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 50
+                    },
+                    {
+                      "description": "No Marks",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Following directions",
+                  "points": 20,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 20
+                    },
+                    {
+                      "description": "No Marks",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Grammar and mechanics",
+                  "points": 15,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 15
+                    },
+                    {
+                      "description": "No Marks",
+                      "points": 0
+                    }
+                  ]
+                },
+                {
+                  "description": "Clarity and persuasiveness of writing",
+                  "points": 15,
+                  "ratings": [
+                    {
+                      "description": "Full Marks",
+                      "points": 15
+                    },
+                    {
+                      "description": "No Marks",
+                      "points": 0
+                    }
+                  ]
+                }
+              ],
+              "pointsPossible": 100,
+              "title": "Capstone Rubric"
+            },
+            "type": [
+              "online_upload"
+            ]
+          },
+          {
+            "category": "Student Evaluation",
+            "categoryWeight": 2,
+            "description": "",
+            "dueDate": "2026-04-16T04:30:00Z",
+            "name": "Complete Student Evaluation",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "none"
+            ]
+          },
+          {
+            "category": "Attendance",
+            "categoryWeight": 0,
+            "description": "",
+            "dueDate": "2026-03-11T22:10:00Z",
+            "name": "Day  18 Attendance  ",
+            "points": 10,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Attendance",
+            "categoryWeight": 0,
+            "description": "",
+            "dueDate": "2026-01-21T23:10:00Z",
+            "name": "Day 1 Attendance ",
+            "points": 10,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Attendance",
+            "categoryWeight": 0,
+            "description": "",
+            "dueDate": "2026-02-11T23:10:00Z",
+            "name": "Day 10 Attendance",
+            "points": 10,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Attendance",
+            "categoryWeight": 0,
+            "description": "",
+            "dueDate": "2026-02-17T23:10:00Z",
+            "name": "Day 11 Attendance",
+            "points": 10,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Attendance",
+            "categoryWeight": 0,
+            "description": "",
+            "dueDate": "2026-02-18T23:10:00Z",
+            "name": "Day 12 Attendance",
+            "points": 10,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Attendance",
+            "categoryWeight": 0,
+            "description": "",
+            "dueDate": "2026-02-23T23:10:00Z",
+            "name": "Day 13 Attendance",
+            "points": 10,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Attendance",
+            "categoryWeight": 0,
+            "description": "",
+            "dueDate": "2026-02-25T23:10:00Z",
+            "name": "Day 14 Attendance ",
+            "points": 10,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Attendance",
+            "categoryWeight": 0,
+            "description": "",
+            "dueDate": "2026-03-02T23:10:00Z",
+            "name": "Day 15 Attendance  ",
+            "points": 10,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Attendance",
+            "categoryWeight": 0,
+            "description": "",
+            "dueDate": "2026-03-04T23:10:00Z",
+            "name": "Day 16 Attendance  ",
+            "points": 10,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Attendance",
+            "categoryWeight": 0,
+            "description": "",
+            "dueDate": "2026-03-09T22:10:00Z",
+            "name": "Day 17 Attendance ",
+            "points": 10,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Attendance",
+            "categoryWeight": 0,
+            "description": "",
+            "dueDate": "2026-03-16T22:10:00Z",
+            "name": "Day 19 Attendance  ",
+            "points": 10,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Attendance",
+            "categoryWeight": 0,
+            "description": "",
+            "dueDate": null,
+            "name": "Day 2 Attendance",
+            "points": 10,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Attendance",
+            "categoryWeight": 0,
+            "description": "",
+            "dueDate": "2026-03-18T22:10:00Z",
+            "name": "Day 20 Attendance  ",
+            "points": 10,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Attendance",
+            "categoryWeight": 0,
+            "description": "",
+            "dueDate": "2026-03-23T22:10:00Z",
+            "name": "Day 21 Attendance   ",
+            "points": 10,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Attendance",
+            "categoryWeight": 0,
+            "description": "",
+            "dueDate": "2026-03-25T22:10:00Z",
+            "name": "Day 22 Attendance  ",
+            "points": 10,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Attendance",
+            "categoryWeight": 0,
+            "description": "",
+            "dueDate": "2026-03-30T22:10:00Z",
+            "name": "Day 23 Attendance ",
+            "points": 10,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Attendance",
+            "categoryWeight": 0,
+            "description": "",
+            "dueDate": "2026-04-01T22:10:00Z",
+            "name": "Day 24 Attendance ",
+            "points": 10,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Attendance",
+            "categoryWeight": 0,
+            "description": "",
+            "dueDate": "2026-04-06T22:10:00Z",
+            "name": "Day 25 Attendance  ",
+            "points": 10,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Attendance",
+            "categoryWeight": 0,
+            "description": "",
+            "dueDate": "2026-04-08T22:10:00Z",
+            "name": "Day 26 Attendance ",
+            "points": 10,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Attendance",
+            "categoryWeight": 0,
+            "description": "",
+            "dueDate": "2026-04-13T22:10:00Z",
+            "name": "Day 27 Attendance",
+            "points": 10,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Attendance",
+            "categoryWeight": 0,
+            "description": "",
+            "dueDate": "2026-04-15T22:10:00Z",
+            "name": "Day 28 Attendance  ",
+            "points": 10,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Attendance",
+            "categoryWeight": 0,
+            "description": "",
+            "dueDate": "2026-01-14T23:10:00Z",
+            "name": "Day 3 Attendance ",
+            "points": 10,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Attendance",
+            "categoryWeight": 0,
+            "description": "",
+            "dueDate": "2026-01-21T23:10:00Z",
+            "name": "Day 4 Attendance",
+            "points": 10,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Attendance",
+            "categoryWeight": 0,
+            "description": "",
+            "dueDate": "2026-01-26T23:10:00Z",
+            "name": "Day 5 Attendance",
+            "points": 10,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Attendance",
+            "categoryWeight": 0,
+            "description": "",
+            "dueDate": "2026-01-28T23:10:00Z",
+            "name": "Day 6 Attendance",
+            "points": 10,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Attendance",
+            "categoryWeight": 0,
+            "description": "",
+            "dueDate": "2026-02-02T23:10:00Z",
+            "name": "Day 7 Attendance",
+            "points": 10,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Attendance",
+            "categoryWeight": 0,
+            "description": "",
+            "dueDate": "2026-02-04T23:10:00Z",
+            "name": "Day 8 Attendance",
+            "points": 10,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Attendance",
+            "categoryWeight": 0,
+            "description": "",
+            "dueDate": "2026-02-09T23:10:00Z",
+            "name": "Day 9 Attendance",
+            "points": 10,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Liken, Live, Learn Projects",
+            "categoryWeight": 10,
+            "description": "",
+            "dueDate": "2026-03-15T04:30:00Z",
+            "name": "Week 10 Liken, Live, and Learn Discipleship Quiz",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Liken, Live, Learn Projects",
+            "categoryWeight": 10,
+            "description": "",
+            "dueDate": "2026-03-22T04:30:00Z",
+            "name": "Week 11 Liken, Live, and Learn Discipleship Quiz ",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Liken, Live, Learn Projects",
+            "categoryWeight": 10,
+            "description": "",
+            "dueDate": "2026-03-29T04:30:00Z",
+            "name": "Week 12 Liken, Live, and Learn Discipleship Quiz  ",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Liken, Live, Learn Projects",
+            "categoryWeight": 10,
+            "description": "",
+            "dueDate": "2026-04-05T04:30:00Z",
+            "name": "Week 13 Liken, Live, and Learn Discipleship Quiz",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Liken, Live, Learn Projects",
+            "categoryWeight": 10,
+            "description": "",
+            "dueDate": "2026-04-12T04:30:00Z",
+            "name": "Week 14 Liken, Live, and Learn Discipleship Quiz ",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Liken, Live, Learn Projects",
+            "categoryWeight": 10,
+            "description": "",
+            "dueDate": "2026-01-18T05:30:00Z",
+            "name": "Week 2 Liken, Live, and Learn Discipleship Quiz",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Liken, Live, Learn Projects",
+            "categoryWeight": 10,
+            "description": "",
+            "dueDate": "2026-01-25T05:30:00Z",
+            "name": "Week 3 Liken, Live, and Learn Discipleship Quiz ",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Liken, Live, Learn Projects",
+            "categoryWeight": 10,
+            "description": "",
+            "dueDate": "2026-02-01T05:30:00Z",
+            "name": "Week 4 Liken, Live, and Learn Discipleship Quiz ",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Liken, Live, Learn Projects",
+            "categoryWeight": 10,
+            "description": "",
+            "dueDate": "2026-02-08T05:30:00Z",
+            "name": "Week 5 Liken, Live, and Learn Discipleship Quiz",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Liken, Live, Learn Projects",
+            "categoryWeight": 10,
+            "description": "",
+            "dueDate": "2026-02-15T05:30:00Z",
+            "name": "Week 6 Liken, Live, and Learn Discipleship Quiz",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Liken, Live, Learn Projects",
+            "categoryWeight": 10,
+            "description": "",
+            "dueDate": "2026-02-22T05:30:00Z",
+            "name": "Week 7 Liken, Live, and Learn Discipleship Quiz ",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Liken, Live, Learn Projects",
+            "categoryWeight": 10,
+            "description": "",
+            "dueDate": "2026-03-01T05:30:00Z",
+            "name": "Week 8 Liken, Live, and Learn Discipleship Quiz",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          },
+          {
+            "category": "Liken, Live, Learn Projects",
+            "categoryWeight": 10,
+            "description": "",
+            "dueDate": "2026-03-08T05:30:00Z",
+            "name": "Week 9 Liken, Live, and Learn Discipleship Quiz ",
+            "points": 100,
+            "rubric": null,
+            "type": [
+              "external_tool"
+            ]
+          }
+        ],
+        "course": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+        "courseCode": "REL C 225-012, 016, 037, 040",
+        "courseId": "33229",
+        "platform": "canvas",
+        "syllabus": {
+          "text": "I actually prefer to call this document \"Vision and Hopes for This Course,\" because it is so much more than just the rules of the game. But it does include ground rules, too.\n\nClick here to read it !"
+        }
+      },
+      "estimationResults": {
+        "Capstone Project Draft": {
+          "assignmentTitle": "Capstone Project Draft",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-04-02T05:59:00Z",
+          "error": null,
+          "estimatedHours": 3,
+          "originalTitle": "Capstone Project Draft",
+          "realWork": "Drafting a portion or the entirety of the capstone project for feedback",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 3,
+              "title": "Capstone Project Draft: Initial Drafting"
+            }
+          ],
+          "type": "completion"
+        },
+        "Syllabus Quiz": {
+          "assignmentTitle": "Syllabus Quiz",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-01-11T05:30:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Syllabus Quiz",
+          "realWork": "Reading and understanding the syllabus, taking an open-book quiz",
+          "skipFromUI": true,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Syllabus Quiz: Review and Complete"
+            }
+          ],
+          "type": "study"
+        },
+        "Here's the Deal Draft 1": {
+          "assignmentTitle": "Here's the Deal Draft 1",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-01-15T05:30:00Z",
+          "error": null,
+          "estimatedHours": 2.5,
+          "originalTitle": "Here's the Deal Draft 1",
+          "realWork": "Researching doctrine, scriptures, and talks; drafting a two-paragraph letter; providing peer feedback",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 1.5,
+              "title": "Here's the Deal Draft 1: Research and Initial Draft"
+            },
+            {
+              "hours": 1,
+              "title": "Here's the Deal Draft 1: Refine and Peer Feedback Prep"
+            }
+          ],
+          "type": "completion"
+        },
+        "Here's the Deal Draft 2 ": {
+          "assignmentTitle": "Here's the Deal Draft 2",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-01-29T05:30:00Z",
+          "error": null,
+          "estimatedHours": 2.5,
+          "originalTitle": "Here's the Deal Draft 2 ",
+          "realWork": "Researching doctrine, scriptures, and talks; drafting a two-paragraph letter; providing peer feedback",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 1.5,
+              "title": "Here's the Deal Draft 2: Research and Initial Draft"
+            },
+            {
+              "hours": 1,
+              "title": "Here's the Deal Draft 2: Refine and Peer Feedback Prep"
+            }
+          ],
+          "type": "completion"
+        },
+        "Here's the Deal Draft 3": {
+          "assignmentTitle": "Here's the Deal Draft 3",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-02-12T05:30:00Z",
+          "error": null,
+          "estimatedHours": 2.5,
+          "originalTitle": "Here's the Deal Draft 3",
+          "realWork": "Researching doctrine, scriptures, and talks; drafting a two-paragraph letter; providing peer feedback",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 1.5,
+              "title": "Here's the Deal Draft 3: Research and Initial Draft"
+            },
+            {
+              "hours": 1,
+              "title": "Here's the Deal Draft 3: Refine and Peer Feedback Prep"
+            }
+          ],
+          "type": "completion"
+        },
+        "Here's the Deal Draft 4": {
+          "assignmentTitle": "Here's the Deal Draft 4",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-02-26T05:30:00Z",
+          "error": null,
+          "estimatedHours": 2.5,
+          "originalTitle": "Here's the Deal Draft 4",
+          "realWork": "Researching doctrine, scriptures, and talks; drafting a two-paragraph letter; providing peer feedback",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 1.5,
+              "title": "Here's the Deal Draft 4: Research and Initial Draft"
+            },
+            {
+              "hours": 1,
+              "title": "Here's the Deal Draft 4: Refine and Peer Feedback Prep"
+            }
+          ],
+          "type": "completion"
+        },
+        "Here's the Deal Draft 5": {
+          "assignmentTitle": "Here's the Deal Draft 5",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-03-12T04:30:00Z",
+          "error": null,
+          "estimatedHours": 2.5,
+          "originalTitle": "Here's the Deal Draft 5",
+          "realWork": "Researching doctrine, scriptures, and talks; drafting a two-paragraph letter; providing peer feedback",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 1.5,
+              "title": "Here's the Deal Draft 5: Research and Initial Draft"
+            },
+            {
+              "hours": 1,
+              "title": "Here's the Deal Draft 5: Refine and Peer Feedback Prep"
+            }
+          ],
+          "type": "completion"
+        },
+        "Peer Review Accountability Quiz 1": {
+          "assignmentTitle": "Peer Review Accountability Quiz 1",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-01-18T05:30:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Peer Review Accountability Quiz 1",
+          "realWork": "Confirming completion of peer reviews for 'Here's the Deal' assignment",
+          "skipFromUI": true,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Peer Review Accountability Quiz 1: Complete"
+            }
+          ],
+          "type": "admin"
+        },
+        "Peer Review Accountability Quiz 2": {
+          "assignmentTitle": "Peer Review Accountability Quiz 2",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-02-01T05:30:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Peer Review Accountability Quiz 2",
+          "realWork": "Confirming completion of peer reviews for 'Here's the Deal' assignment",
+          "skipFromUI": true,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Peer Review Accountability Quiz 2: Complete"
+            }
+          ],
+          "type": "admin"
+        },
+        "Peer Review Accountability Quiz 3": {
+          "assignmentTitle": "Peer Review Accountability Quiz 3",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-02-15T05:30:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Peer Review Accountability Quiz 3",
+          "realWork": "Confirming completion of peer reviews for 'Here's the Deal' assignment",
+          "skipFromUI": true,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Peer Review Accountability Quiz 3: Complete"
+            }
+          ],
+          "type": "admin"
+        },
+        "Peer Review Accountability Quiz 4": {
+          "assignmentTitle": "Peer Review Accountability Quiz 4",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-03-01T05:30:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Peer Review Accountability Quiz 4",
+          "realWork": "Confirming completion of peer reviews for 'Here's the Deal' assignment",
+          "skipFromUI": true,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Peer Review Accountability Quiz 4: Complete"
+            }
+          ],
+          "type": "admin"
+        },
+        "Peer Review Accountability Quiz 5": {
+          "assignmentTitle": "Peer Review Accountability Quiz 5",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-03-15T04:30:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Peer Review Accountability Quiz 5",
+          "realWork": "Confirming completion of peer reviews for 'Here's the Deal' assignment",
+          "skipFromUI": true,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Peer Review Accountability Quiz 5: Complete"
+            }
+          ],
+          "type": "admin"
+        },
+        "Here's the Deal #1": {
+          "assignmentTitle": "Here's the Deal #1",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-01-25T05:30:00Z",
+          "error": null,
+          "estimatedHours": 2,
+          "originalTitle": "Here's the Deal #1",
+          "realWork": "Revise and polish a two-paragraph letter explaining God's merciful and just nature",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 2,
+              "title": "Here's the Deal #1: Revise and Polish Letter"
+            }
+          ],
+          "type": "completion"
+        },
+        "Here's the Deal #2": {
+          "assignmentTitle": "Here's the Deal #2",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-02-08T05:30:00Z",
+          "error": null,
+          "estimatedHours": 2,
+          "originalTitle": "Here's the Deal #2",
+          "realWork": "Revise and polish a two-paragraph letter explaining the apostasy narrative",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 2,
+              "title": "Here's the Deal #2: Revise and Polish Letter"
+            }
+          ],
+          "type": "completion"
+        },
+        "Here's the Deal #3": {
+          "assignmentTitle": "Here's the Deal #3",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-02-22T05:30:00Z",
+          "error": null,
+          "estimatedHours": 2,
+          "originalTitle": "Here's the Deal #3",
+          "realWork": "Revise and polish a two-paragraph letter articulating and defending the doctrine of Christ",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 2,
+              "title": "Here's the Deal #3: Revise and Polish Letter"
+            }
+          ],
+          "type": "completion"
+        },
+        "Here's the Deal #4": {
+          "assignmentTitle": "Here's the Deal #4",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-03-08T05:30:00Z",
+          "error": null,
+          "estimatedHours": 2,
+          "originalTitle": "Here's the Deal #4",
+          "realWork": "Revise and polish a two-paragraph letter explaining the danger of selectively following prophetic counsel",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 2,
+              "title": "Here's the Deal #4: Revise and Polish Letter"
+            }
+          ],
+          "type": "completion"
+        },
+        "Here's the Deal #5": {
+          "assignmentTitle": "Here's the Deal #5",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-03-22T04:30:00Z",
+          "error": null,
+          "estimatedHours": 2,
+          "originalTitle": "Here's the Deal #5",
+          "realWork": "Revise and polish a two-paragraph letter explaining ordinances and covenants or learning by faith at BYU",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 2,
+              "title": "Here's the Deal #5: Revise and Polish Letter"
+            }
+          ],
+          "type": "completion"
+        },
+        "Preparation Accountability Quiz 10": {
+          "assignmentTitle": "Preparation Accountability Quiz 10",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-02-11T15:00:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Preparation Accountability Quiz 10",
+          "realWork": "Complete a quiz on assigned readings",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Preparation Accountability Quiz 10: Take Quiz"
+            }
+          ],
+          "type": "study"
+        },
+        "Preparation Accountability Quiz 11": {
+          "assignmentTitle": "Preparation Accountability Quiz 11",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-02-17T15:00:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Preparation Accountability Quiz 11",
+          "realWork": "Complete a quiz on assigned readings",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Preparation Accountability Quiz 11: Take Quiz"
+            }
+          ],
+          "type": "study"
+        },
+        "Preparation Accountability Quiz 12": {
+          "assignmentTitle": "Preparation Accountability Quiz 12",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-02-18T15:00:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Preparation Accountability Quiz 12",
+          "realWork": "Complete a quiz on assigned readings",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Preparation Accountability Quiz 12: Take Quiz"
+            }
+          ],
+          "type": "study"
+        },
+        "Preparation Accountability Quiz 13": {
+          "assignmentTitle": "Preparation Accountability Quiz 13",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-02-23T15:00:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Preparation Accountability Quiz 13",
+          "realWork": "Complete a quiz on assigned readings",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Preparation Accountability Quiz 13: Take Quiz"
+            }
+          ],
+          "type": "study"
+        },
+        "Preparation Accountability Quiz 14": {
+          "assignmentTitle": "Preparation Accountability Quiz 14",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-02-25T15:00:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Preparation Accountability Quiz 14",
+          "realWork": "Complete a quiz on assigned readings",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Preparation Accountability Quiz 14: Take Quiz"
+            }
+          ],
+          "type": "study"
+        },
+        "Preparation Accountability Quiz 15": {
+          "assignmentTitle": "Preparation Accountability Quiz 15",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-03-02T15:00:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Preparation Accountability Quiz 15",
+          "realWork": "Complete a quiz on assigned readings",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Preparation Accountability Quiz 15: Take Quiz"
+            }
+          ],
+          "type": "study"
+        },
+        "Preparation Accountability Quiz 16": {
+          "assignmentTitle": "Preparation Accountability Quiz 16",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-03-04T15:00:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Preparation Accountability Quiz 16",
+          "realWork": "Complete a quiz on assigned readings",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Preparation Accountability Quiz 16: Take Quiz"
+            }
+          ],
+          "type": "study"
+        },
+        "Preparation Accountability Quiz 17": {
+          "assignmentTitle": "Preparation Accountability Quiz 17",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-03-09T14:00:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Preparation Accountability Quiz 17",
+          "realWork": "Take quiz on preparation material",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Preparation Accountability Quiz 17"
+            }
+          ],
+          "type": "completion"
+        },
+        "Preparation Accountability Quiz 18": {
+          "assignmentTitle": "Preparation Accountability Quiz 18",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-03-11T14:00:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Preparation Accountability Quiz 18",
+          "realWork": "Take quiz on preparation material",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Preparation Accountability Quiz 18"
+            }
+          ],
+          "type": "completion"
+        },
+        "Preparation Accountability Quiz 19": {
+          "assignmentTitle": "Preparation Accountability Quiz 19",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-03-16T14:00:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Preparation Accountability Quiz 19",
+          "realWork": "Take quiz on preparation material",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Preparation Accountability Quiz 19"
+            }
+          ],
+          "type": "completion"
+        },
+        "Preparation Accountability Quiz 2": {
+          "assignmentTitle": "Preparation Accountability Quiz 2",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-01-12T15:00:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Preparation Accountability Quiz 2",
+          "realWork": "Take quiz on preparation material",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Preparation Accountability Quiz 2"
+            }
+          ],
+          "type": "completion"
+        },
+        "Preparation Accountability Quiz 20": {
+          "assignmentTitle": "Preparation Accountability Quiz 20",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-03-18T14:00:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Preparation Accountability Quiz 20",
+          "realWork": "Take quiz on preparation material",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Preparation Accountability Quiz 20"
+            }
+          ],
+          "type": "completion"
+        },
+        "Preparation Accountability Quiz 21": {
+          "assignmentTitle": "Preparation Accountability Quiz 21",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-03-23T14:00:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Preparation Accountability Quiz 21",
+          "realWork": "Take quiz on preparation material",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Preparation Accountability Quiz 21"
+            }
+          ],
+          "type": "completion"
+        },
+        "Preparation Accountability Quiz 22": {
+          "assignmentTitle": "Preparation Accountability Quiz 22",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-03-25T14:00:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Preparation Accountability Quiz 22",
+          "realWork": "Take quiz on preparation material",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Preparation Accountability Quiz 22"
+            }
+          ],
+          "type": "completion"
+        },
+        "Preparation Accountability Quiz 23": {
+          "assignmentTitle": "Preparation Accountability Quiz 23",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-03-30T14:00:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Preparation Accountability Quiz 23",
+          "realWork": "Take quiz on preparation material",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Preparation Accountability Quiz 23"
+            }
+          ],
+          "type": "completion"
+        },
+        "Preparation Accountability Quiz 24": {
+          "assignmentTitle": "Preparation Accountability Quiz 24",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-04-01T14:00:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Preparation Accountability Quiz 24",
+          "realWork": "Take quiz on preparation material",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Preparation Accountability Quiz 24"
+            }
+          ],
+          "type": "completion"
+        },
+        "Preparation Accountability Quiz 25": {
+          "assignmentTitle": "Preparation Accountability Quiz 25",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-04-06T14:00:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Preparation Accountability Quiz 25",
+          "realWork": "Take quiz on preparation material",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Preparation Accountability Quiz 25"
+            }
+          ],
+          "type": "completion"
+        },
+        "Preparation Accountability Quiz 26": {
+          "assignmentTitle": "Preparation Accountability Quiz 26",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-04-08T14:00:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Preparation Accountability Quiz 26",
+          "realWork": "Take quiz on preparation material",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Preparation Accountability Quiz 26"
+            }
+          ],
+          "type": "completion"
+        },
+        "Preparation Accountability Quiz 27": {
+          "assignmentTitle": "Preparation Accountability Quiz 27",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-04-13T14:00:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Preparation Accountability Quiz 27",
+          "realWork": "Take quiz on preparation material",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Preparation Accountability Quiz 27"
+            }
+          ],
+          "type": "completion"
+        },
+        "Preparation Accountability Quiz 28": {
+          "assignmentTitle": "Preparation Accountability Quiz 28",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-04-15T14:00:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Preparation Accountability Quiz 28",
+          "realWork": "Complete quiz on assigned readings",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Preparation Accountability Quiz 28: Complete Quiz"
+            }
+          ],
+          "type": "study"
+        },
+        "Preparation Accountability Quiz 3": {
+          "assignmentTitle": "Preparation Accountability Quiz 3",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-01-14T15:00:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Preparation Accountability Quiz 3",
+          "realWork": "Complete quiz on assigned readings",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Preparation Accountability Quiz 3: Complete Quiz"
+            }
+          ],
+          "type": "study"
+        },
+        "Preparation Accountability Quiz 4": {
+          "assignmentTitle": "Preparation Accountability Quiz 4",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-01-21T15:00:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Preparation Accountability Quiz 4",
+          "realWork": "Complete quiz on assigned readings",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Preparation Accountability Quiz 4: Complete Quiz"
+            }
+          ],
+          "type": "study"
+        },
+        "Preparation Accountability Quiz 5": {
+          "assignmentTitle": "Preparation Accountability Quiz 5",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-01-26T15:00:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Preparation Accountability Quiz 5",
+          "realWork": "Complete quiz on assigned readings",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Preparation Accountability Quiz 5: Complete Quiz"
+            }
+          ],
+          "type": "study"
+        },
+        "Preparation Accountability Quiz 6": {
+          "assignmentTitle": "Preparation Accountability Quiz 6",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-01-28T15:00:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Preparation Accountability Quiz 6",
+          "realWork": "Complete quiz on assigned readings",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Preparation Accountability Quiz 6: Complete Quiz"
+            }
+          ],
+          "type": "study"
+        },
+        "Preparation Accountability Quiz 7": {
+          "assignmentTitle": "Preparation Accountability Quiz 7",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-02-02T15:00:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Preparation Accountability Quiz 7",
+          "realWork": "Complete quiz on assigned readings",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Preparation Accountability Quiz 7: Complete Quiz"
+            }
+          ],
+          "type": "study"
+        },
+        "Preparation Accountability Quiz 8": {
+          "assignmentTitle": "Preparation Accountability Quiz 8",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-02-04T15:00:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Preparation Accountability Quiz 8",
+          "realWork": "Complete quiz on assigned readings",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Preparation Accountability Quiz 8: Complete Quiz"
+            }
+          ],
+          "type": "study"
+        },
+        "Preparation Accountability Quiz 9": {
+          "assignmentTitle": "Preparation Accountability Quiz 9",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-02-09T15:00:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Preparation Accountability Quiz 9",
+          "realWork": "Complete quiz on assigned readings",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Preparation Accountability Quiz 9: Complete Quiz"
+            }
+          ],
+          "type": "study"
+        },
+        "Capstone Project": {
+          "assignmentTitle": "Capstone Project",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-04-12T04:30:00Z",
+          "error": null,
+          "estimatedHours": 8,
+          "originalTitle": "Capstone Project",
+          "realWork": "Write a paper synthesizing course principles",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 2,
+              "title": "Capstone Project: Outline and Research"
+            },
+            {
+              "hours": 3,
+              "title": "Capstone Project: Draft Section 1"
+            },
+            {
+              "hours": 3,
+              "title": "Capstone Project: Draft Section 2"
+            }
+          ],
+          "type": "completion"
+        },
+        "Complete Student Evaluation": {
+          "assignmentTitle": "Complete Student Evaluation",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-04-16T04:30:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Complete Student Evaluation",
+          "realWork": "Fill out course evaluation survey",
+          "skipFromUI": true,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Complete Student Evaluation: Fill out survey"
+            }
+          ],
+          "type": "admin"
+        },
+        "Week 10 Liken, Live, and Learn Discipleship Quiz": {
+          "assignmentTitle": "Week 10 Liken, Live, and Learn Discipleship Quiz",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-03-15T04:30:00Z",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Week 10 Liken, Live, and Learn Discipleship Quiz",
+          "realWork": "Complete quiz on discipleship principles",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Week 10 Liken, Live, and Learn Discipleship Quiz: Complete Quiz"
+            }
+          ],
+          "type": "study"
+        },
+        "Week 11 Liken, Live, and Learn Discipleship Quiz ": {
+          "_clonedFromSeries": true,
+          "assignmentTitle": "Week 11 Liken, Live, and Learn Discipleship Quiz ",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-03-22",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Week 11 Liken, Live, and Learn Discipleship Quiz ",
+          "realWork": "Complete quiz on discipleship principles",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Week 11 Liken, Live, and Learn Discipleship Quiz: Complete Quiz"
+            }
+          ],
+          "type": "study"
+        },
+        "Week 12 Liken, Live, and Learn Discipleship Quiz  ": {
+          "_clonedFromSeries": true,
+          "assignmentTitle": "Week 12 Liken, Live, and Learn Discipleship Quiz  ",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-03-29",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Week 12 Liken, Live, and Learn Discipleship Quiz  ",
+          "realWork": "Complete quiz on discipleship principles",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Week 12 Liken, Live, and Learn Discipleship Quiz: Complete Quiz"
+            }
+          ],
+          "type": "study"
+        },
+        "Week 13 Liken, Live, and Learn Discipleship Quiz": {
+          "_clonedFromSeries": true,
+          "assignmentTitle": "Week 13 Liken, Live, and Learn Discipleship Quiz",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-04-05",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Week 13 Liken, Live, and Learn Discipleship Quiz",
+          "realWork": "Complete quiz on discipleship principles",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Week 13 Liken, Live, and Learn Discipleship Quiz: Complete Quiz"
+            }
+          ],
+          "type": "study"
+        },
+        "Week 14 Liken, Live, and Learn Discipleship Quiz ": {
+          "_clonedFromSeries": true,
+          "assignmentTitle": "Week 14 Liken, Live, and Learn Discipleship Quiz ",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-04-12",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Week 14 Liken, Live, and Learn Discipleship Quiz ",
+          "realWork": "Complete quiz on discipleship principles",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Week 14 Liken, Live, and Learn Discipleship Quiz: Complete Quiz"
+            }
+          ],
+          "type": "study"
+        },
+        "Week 2 Liken, Live, and Learn Discipleship Quiz": {
+          "_clonedFromSeries": true,
+          "assignmentTitle": "Week 2 Liken, Live, and Learn Discipleship Quiz",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-01-18",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Week 2 Liken, Live, and Learn Discipleship Quiz",
+          "realWork": "Complete quiz on discipleship principles",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Week 2 Liken, Live, and Learn Discipleship Quiz: Complete Quiz"
+            }
+          ],
+          "type": "study"
+        },
+        "Week 3 Liken, Live, and Learn Discipleship Quiz ": {
+          "_clonedFromSeries": true,
+          "assignmentTitle": "Week 3 Liken, Live, and Learn Discipleship Quiz ",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-01-25",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Week 3 Liken, Live, and Learn Discipleship Quiz ",
+          "realWork": "Complete quiz on discipleship principles",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Week 3 Liken, Live, and Learn Discipleship Quiz: Complete Quiz"
+            }
+          ],
+          "type": "study"
+        },
+        "Week 4 Liken, Live, and Learn Discipleship Quiz ": {
+          "_clonedFromSeries": true,
+          "assignmentTitle": "Week 4 Liken, Live, and Learn Discipleship Quiz ",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-02-01",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Week 4 Liken, Live, and Learn Discipleship Quiz ",
+          "realWork": "Complete quiz on discipleship principles",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Week 4 Liken, Live, and Learn Discipleship Quiz: Complete Quiz"
+            }
+          ],
+          "type": "study"
+        },
+        "Week 5 Liken, Live, and Learn Discipleship Quiz": {
+          "_clonedFromSeries": true,
+          "assignmentTitle": "Week 5 Liken, Live, and Learn Discipleship Quiz",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-02-08",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Week 5 Liken, Live, and Learn Discipleship Quiz",
+          "realWork": "Complete quiz on discipleship principles",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Week 5 Liken, Live, and Learn Discipleship Quiz: Complete Quiz"
+            }
+          ],
+          "type": "study"
+        },
+        "Week 6 Liken, Live, and Learn Discipleship Quiz": {
+          "_clonedFromSeries": true,
+          "assignmentTitle": "Week 6 Liken, Live, and Learn Discipleship Quiz",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-02-15",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Week 6 Liken, Live, and Learn Discipleship Quiz",
+          "realWork": "Complete quiz on discipleship principles",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Week 6 Liken, Live, and Learn Discipleship Quiz: Complete Quiz"
+            }
+          ],
+          "type": "study"
+        },
+        "Week 7 Liken, Live, and Learn Discipleship Quiz ": {
+          "_clonedFromSeries": true,
+          "assignmentTitle": "Week 7 Liken, Live, and Learn Discipleship Quiz ",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-02-22",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Week 7 Liken, Live, and Learn Discipleship Quiz ",
+          "realWork": "Complete quiz on discipleship principles",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Week 7 Liken, Live, and Learn Discipleship Quiz: Complete Quiz"
+            }
+          ],
+          "type": "study"
+        },
+        "Week 8 Liken, Live, and Learn Discipleship Quiz": {
+          "_clonedFromSeries": true,
+          "assignmentTitle": "Week 8 Liken, Live, and Learn Discipleship Quiz",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-03-01",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Week 8 Liken, Live, and Learn Discipleship Quiz",
+          "realWork": "Complete quiz on discipleship principles",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Week 8 Liken, Live, and Learn Discipleship Quiz: Complete Quiz"
+            }
+          ],
+          "type": "study"
+        },
+        "Week 9 Liken, Live, and Learn Discipleship Quiz ": {
+          "_clonedFromSeries": true,
+          "assignmentTitle": "Week 9 Liken, Live, and Learn Discipleship Quiz ",
+          "courseName": "Foundations of the Restoration (REL C 225, sections 12, 16, 37. 40)",
+          "dueDate": "2026-03-08",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Week 9 Liken, Live, and Learn Discipleship Quiz ",
+          "realWork": "Complete quiz on discipleship principles",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Week 9 Liken, Live, and Learn Discipleship Quiz: Complete Quiz"
+            }
+          ],
+          "type": "study"
+        }
+      }
+    },
+    "SWELL 139 – Running": {
+      "courseId": "undefined",
+      "platform": "ls",
+      "scrapedData": {
+        "assignments": [
+          {
+            "category": "Attendance",
+            "categoryWeight": 25,
+            "description": "",
+            "dueDate": "2026-04-15 23:59:00",
+            "name": "Attendance",
+            "points": 28,
+            "rubric": null,
+            "type": "Attendance"
+          },
+          {
+            "category": "Exams",
+            "categoryWeight": 25,
+            "description": "",
+            "dueDate": "2026-04-14 23:59:00",
+            "name": "Running Exam",
+            "points": 50,
+            "rubric": null,
+            "type": "Exam"
+          }
+        ],
+        "course": "SWELL 139 – Running",
+        "courseID": "bRw-G4fQijql",
+        "platform": "ls",
+        "syllabus": {
+          "text": ""
+        }
+      },
+      "estimationResults": {
+        "Attendance": {
+          "assignmentTitle": "Attendance",
+          "courseName": "SWELL 139 – Running",
+          "dueDate": "2026-04-15 23:59:00",
+          "error": null,
+          "estimatedHours": 0.5,
+          "originalTitle": "Attendance",
+          "realWork": "Participate in class",
+          "skipFromUI": true,
+          "timeBlocks": [
+            {
+              "hours": 0.5,
+              "title": "Attendance: Class Participation"
+            }
+          ],
+          "type": "admin"
+        },
+        "Running Exam": {
+          "assignmentTitle": "Running Exam",
+          "courseName": "SWELL 139 – Running",
+          "dueDate": "2026-04-14 23:59:00",
+          "error": null,
+          "estimatedHours": 4,
+          "originalTitle": "Running Exam",
+          "realWork": "Prepare for and take the Running Exam",
+          "skipFromUI": false,
+          "timeBlocks": [
+            {
+              "hours": 2,
+              "title": "Running Exam: Study & Prep"
+            },
+            {
+              "hours": 2,
+              "title": "Running Exam: Take Exam"
+            }
+          ],
+          "type": "completion"
+        }
+      }
+    }
+  }
+}

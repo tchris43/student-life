@@ -1,0 +1,29 @@
+{
+  "course": "SWELL 139 – Running",
+  "timestamp": "2026-03-28T19:47:41.172Z",
+  "evaluatedAt": "2026-03-30T16:58:08.094Z",
+  "source": "upshift-feedback-2026-03-28 (1).json",
+  "results": [
+    {
+      "assignmentTitle": "Running Exam",
+      "estimatedHours": 4,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "hours": 2,
+          "title": "Running Exam: Study & Prep"
+        },
+        {
+          "hours": 2,
+          "title": "Running Exam: Take Exam"
+        }
+      ],
+      "feedback": {
+        "rating": "down",
+        "expectedHours": 2,
+        "note": "User says estimate too high (was 4h, should be ~2h)"
+      }
+    }
+  ]
+}

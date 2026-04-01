@@ -3,16 +3,24 @@ const DAILY_TARGET_HOURS = 8.0;
 
 // ── Helpers ─────────────────────────────────────────────────────────────
 
-function skipSundaysBackward(date) {
+function skipSundays(date, direction = 'forward') {
     const d = new Date(date);
-    while (d.getDay() === 0) d.setDate(d.getDate() - 1);
+    while (d.getDay() === 0) {
+        d.setDate(d.getDate() + (direction === 'forward' ? 1 : -1));
+    }
     return d;
+}
+
+function nextWorkday(date) {
+    const d = new Date(date);
+    d.setDate(d.getDate() + 1);
+    return skipSundays(d, 'forward');
 }
 
 function previousWorkday(date) {
     const d = new Date(date);
     d.setDate(d.getDate() - 1);
-    return skipSundaysBackward(d);
+    return skipSundays(d, 'backward');
 }
 
 function fmt(date) {
@@ -22,10 +30,33 @@ function fmt(date) {
     return `${y}-${m}-${d}`;
 }
 
+// Count workdays (non-Sunday) between two dates, exclusive of both endpoints
+function countWorkdays(startDate, endDate) {
+    let count = 0;
+    const cursor = new Date(startDate);
+    cursor.setDate(cursor.getDate() + 1);
+    while (fmt(cursor) < fmt(endDate)) {
+        if (cursor.getDay() !== 0) count++;
+        cursor.setDate(cursor.getDate() + 1);
+    }
+    return count;
+}
+
 /**
- * Generate the day-by-day blueprint using Aggressive Spilling.
- * @param {Array} data - The array of assignments
- * @param {Date} mockDate - Optional. Used inject a fake 'today' so testing is deterministic.
+ * Generate the day-by-day blueprint using Forward-Fill Slack-Priority scheduling.
+ *
+ * Algorithm:
+ * 1. Parse and filter assignments, build time blocks
+ * 2. Calculate "slack" for each assignment: workdays available minus blocks needed
+ *    Low slack = urgent (must start soon). High slack = flexible.
+ * 3. Sort by slack ascending (most urgent first), then due date ascending
+ * 4. For each assignment, place blocks FORWARD from today into earliest open slots,
+ *    but never past the day before due date
+ * 5. Single-block assignments get placed on the day before due date (no early start needed)
+ * 6. If no room found within the window, force-place on due date day (overflow — show honestly)
+ *
+ * @param {Array} data - The array of assignments from the estimator
+ * @param {Date} mockDate - Optional. Inject a fake 'today' for deterministic testing.
  */
 function generateBlueprint(data, mockDate = null) {
     const assignments = [];
@@ -36,32 +67,27 @@ function generateBlueprint(data, mockDate = null) {
     const todayStr = fmt(now);
     const todayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
-    // For today, we might only have a fraction of hours left.
-    // Let's assume a workday ends at 10 PM (22:00). 
-    // If it's 2 PM, we have 8 hours left. If it's 10 PM, 0 hours.
+    // For today, cap hours based on remaining time until 10 PM
     const endOfWorkDay = new Date(now);
     endOfWorkDay.setHours(22, 0, 0, 0);
     const hoursLeftToday = Math.max(0, (endOfWorkDay - now) / (1000 * 60 * 60));
     const todayCap = Math.min(DAILY_TARGET_HOURS, hoursLeftToday);
 
-    // 1. Pre-process and Sort
+    // ── 1. Pre-process ──────────────────────────────────────────────────
     for (const item of data) {
         if (item.error || item.skipFromUI || !item.dueDate) continue;
 
-        let dueStr = item.dueDate; // e.g., '2026-03-10T23:59:00Z'
+        let dueStr = item.dueDate;
         let dueDt = new Date(dueStr);
 
         // Midnight/11:59PM Fix:
         if (dueStr.includes('T00:00') || dueStr.includes('T23:59') || dueStr.includes('T06:59:00.000Z') || dueStr.includes('T05:59:00.000Z')) {
-            // For midnight or late night GMT times that generally equal 11:59 PM local, 
-            // Just drop the time and use the previous day if it's 00:00.
             if (dueStr.includes('T00:00')) {
-                dueDt.setDate(dueDt.getDate() - 1); // Shift back 1 day
+                dueDt.setDate(dueDt.getDate() - 1);
             }
         }
 
-        // Strip UTC timezone offsets locally before normalizing to Noon, 
-        // preventing the browser from rolling the date back internally
+        // Strip UTC timezone offsets locally before normalizing to Noon
         let localDateStr = dueDt.toISOString().split('T')[0];
         if (dueStr.includes('T05:') || dueStr.includes('T06:')) {
             localDateStr = dueStr.split('T')[0];
@@ -69,24 +95,24 @@ function generateBlueprint(data, mockDate = null) {
             localDateStr = fmt(dueDt);
         }
 
-        dueDt = new Date(localDateStr + 'T12:00:00'); // Normalize to noon for sorting
+        dueDt = new Date(localDateStr + 'T12:00:00');
 
-        // Filter out completely past-due assignments globally by date string
+        // Filter out past-due assignments
         if (localDateStr < todayStr) continue;
 
-        // Weekend Clamping:
-        // If the final parsed due date falls on a Sunday (0), pull it back to Saturday (6).
-        // This ensures the task appears on the visible 6-day dashboard column.
+        // Sunday clamping: pull back to Saturday
         if (dueDt.getDay() === 0) {
             dueDt.setDate(dueDt.getDate() - 1);
-            localDateStr = fmt(dueDt); // Re-calculate local string if clamped
+            localDateStr = fmt(dueDt);
         }
 
         if (isNaN(dueDt.getTime())) continue;
 
-        const originalTitle = item.originalTitle || item.realWork || 'Unknown';
+        // AUDIT: originalTitle must be the human-readable assignment name, NOT realWork.
+        // realWork is an LLM-generated action description that can be a parenthetical fragment.
+        const originalTitle = item.originalTitle || item.assignmentTitle || item.name || item.title || 'Unknown';
         const courseName = item.courseName || 'Unknown';
-        const itemId = item.id || (Math.random().toString(36).substring(7)); // Fallback ID
+        const itemId = item.id || (Math.random().toString(36).substring(7));
 
         let blocks = [];
         if (item.timeBlocks && item.timeBlocks.length > 0) {
@@ -98,14 +124,14 @@ function generateBlueprint(data, mockDate = null) {
         } else {
             const totalHours = item.estimatedHours || 1.0;
             if (totalHours <= 3.0) {
-                blocks = [{ title: item.realWork || originalTitle, hours: Math.round(totalHours * 10) / 10, index: 1 }];
+                blocks = [{ title: originalTitle, hours: Math.round(totalHours * 10) / 10, index: 1 }];
             } else {
                 let remaining = totalHours;
                 let idx = 1;
                 while (remaining > 0) {
                     const h = Math.min(3.0, remaining);
                     blocks.push({
-                        title: `${item.realWork || originalTitle} (Part ${idx})`,
+                        title: `${originalTitle} (Part ${idx})`,
                         hours: Math.round(h * 10) / 10,
                         index: idx
                     });
@@ -115,57 +141,38 @@ function generateBlueprint(data, mockDate = null) {
             }
         }
 
+        // Calculate the deadline for scheduling: day before due date (skip Sundays)
+        const deadline = skipSundays(previousWorkday(dueDt), 'backward');
+
+        // AUDIT: Slack can go negative if deadline is today or past — means assignment is overdue/urgent
+        const workdaysAvailable = countWorkdays(todayDate, dueDt) + 1; // +1 to include today
+        const slack = workdaysAvailable - blocks.length;
+
         assignments.push({
             id: itemId,
             original: originalTitle,
             course: courseName,
             due: item.dueDate.slice(0, 10),
             dueDate: dueDt,
+            deadline: deadline,
             blocks: blocks,
+            slack: slack,
         });
     }
 
-    // Sort by due date (earliest due first to be processed later? No, backward scheduling means
-    // we should process latest-due first so they can spill into early weeks without blocking early-due tasks.)
-    // Actually, processing Earliest-Due first is better because they have less "slack" to spill backward.
-    assignments.sort((a, b) => a.dueDate - b.dueDate);
+    // ── 2. Sort by slack (most urgent first), then by due date ───────────
+    assignments.sort((a, b) => {
+        if (a.slack !== b.slack) return a.slack - b.slack;
+        return a.dueDate - b.dueDate;
+    });
 
     const blueprint = {};
 
-    function getLoadCap(date) {
-        return (fmt(date) === todayStr) ? todayCap : DAILY_TARGET_HOURS;
+    function getLoadCap(dateStr) {
+        return (dateStr === todayStr) ? todayCap : DAILY_TARGET_HOURS;
     }
 
-    function findSpaceBackward(targetDate, hours) {
-        let cursor = skipSundaysBackward(targetDate);
-
-        // If the target is already in the past, cannot schedule
-        if (cursor < todayDate) return null;
-
-        while (true) {
-            const dateStr = fmt(cursor);
-            const cap = getLoadCap(cursor);
-
-            if ((dailyLoad[dateStr] || 0) + hours <= cap) {
-                return cursor;
-            }
-
-            cursor = previousWorkday(cursor);
-
-            // 1. Global Constraint: Never schedule in the past
-            // If we run out of valid days all the way back to today, return null to squeeze.
-            if (cursor < todayDate) {
-                return null;
-            }
-
-            // Safety break to prevent infinite loops (shouldn't happen with todayDate check)
-            const dayDiff = (targetDate - cursor) / (1000 * 86400);
-            if (dayDiff > 90) return null;
-        }
-    }
-
-    function placeBlock(task, block, date) {
-        const dateStr = fmt(date);
+    function placeBlock(task, block, dateStr) {
         if (!blueprint[dateStr]) blueprint[dateStr] = [];
         blueprint[dateStr].push({
             id: task.id,
@@ -176,77 +183,95 @@ function generateBlueprint(data, mockDate = null) {
             due: task.due,
             blockIndex: block.index,
             totalBlocks: task.blocks.length,
-            squeezedHours: block.squeezedHours || 0,
         });
-        // Note: dailyLoad is updated at the placement decision point to prevent overfilling.
     }
 
-    // 2. Process Assignments
+    // ── 3. Forward-fill placement ───────────────────────────────────────
+    // Search forward from today for the earliest day with room, up to the deadline
+    function findSpaceForward(startDate, deadlineDate, hours) {
+        let cursor = skipSundays(new Date(startDate), 'forward');
+        const deadlineStr = fmt(deadlineDate);
+
+        while (fmt(cursor) <= deadlineStr) {
+            const dateStr = fmt(cursor);
+            const cap = getLoadCap(dateStr);
+
+            if ((dailyLoad[dateStr] || 0) + hours <= cap) {
+                return dateStr;
+            }
+
+            cursor = nextWorkday(cursor);
+        }
+
+        return null; // No room before deadline
+    }
+
     for (const task of assignments) {
-        const finalDates = [];
-        let lastPlacedDate = previousWorkday(task.dueDate);
+        const isSmall = task.blocks.length === 1;
 
-        // For multi-block, we go backwards from the end
-        let unscheduledHours = 0;
-        const placedBlocks = [];
-        let packingFallbackDate = null;
+        if (isSmall) {
+            // ── Small tasks: place on the day before due date ────────────
+            // They don't need early start, keep them close to the deadline
+            const idealDateStr = fmt(task.deadline);
+            const cap = getLoadCap(idealDateStr);
 
-        for (let i = task.blocks.length - 1; i >= 0; i--) {
-            const block = task.blocks[i];
-
-            // Ideal start point for this block
-            let searchStart = lastPlacedDate;
-
-            // Find space backward - look all the way back to today
-            let validDate = findSpaceBackward(searchStart, block.hours);
-
-            // If we ran out of valid days trying to spread it out, fallback to packing it
-            // on the same day as the part we scheduled just after this one.
-            if (!validDate && packingFallbackDate) {
-                validDate = findSpaceBackward(packingFallbackDate, block.hours);
-            }
-
-            if (validDate) {
-                placedBlocks.unshift({ block, date: validDate });
-
-                // Update load immediately so sibling blocks don't overfill the same day
-                const dateStr = fmt(validDate);
-                dailyLoad[dateStr] = (dailyLoad[dateStr] || 0) + block.hours;
-
-                // For the next block backward (Part i-1), we WANT to spread it to the previous day
-                lastPlacedDate = previousWorkday(validDate);
-                packingFallbackDate = validDate; // Allow packing on this date if spreading fails
+            if ((dailyLoad[idealDateStr] || 0) + task.blocks[0].hours <= cap) {
+                // Fits on deadline day
+                dailyLoad[idealDateStr] = (dailyLoad[idealDateStr] || 0) + task.blocks[0].hours;
+                placeBlock(task, task.blocks[0], idealDateStr);
             } else {
-                // Drop the block and tally the lost hours
-                unscheduledHours += block.hours;
+                // Deadline day is full — search backward, then forward from today as fallback
+                let placed = false;
+
+                // Try backward from deadline
+                let cursor = previousWorkday(task.deadline);
+                while (fmt(cursor) >= todayStr) {
+                    const dateStr = fmt(cursor);
+                    const c = getLoadCap(dateStr);
+                    if ((dailyLoad[dateStr] || 0) + task.blocks[0].hours <= c) {
+                        dailyLoad[dateStr] = (dailyLoad[dateStr] || 0) + task.blocks[0].hours;
+                        placeBlock(task, task.blocks[0], dateStr);
+                        placed = true;
+                        break;
+                    }
+                    cursor = previousWorkday(cursor);
+                }
+
+                // AUDIT: If completely full, force-place on deadline day (overflow — show honestly)
+                if (!placed) {
+                    dailyLoad[idealDateStr] = (dailyLoad[idealDateStr] || 0) + task.blocks[0].hours;
+                    placeBlock(task, task.blocks[0], idealDateStr);
+                }
+            }
+        } else {
+            // ── Multi-block tasks: spread forward from today ─────────────
+            // Place each block in order, searching forward for earliest open slot
+            let searchStart = new Date(todayDate);
+
+            for (let i = 0; i < task.blocks.length; i++) {
+                const block = task.blocks[i];
+
+                const dateStr = findSpaceForward(searchStart, task.deadline, block.hours);
+
+                if (dateStr) {
+                    dailyLoad[dateStr] = (dailyLoad[dateStr] || 0) + block.hours;
+                    placeBlock(task, block, dateStr);
+
+                    // Next block starts searching from the next workday after placement
+                    const placedDate = new Date(dateStr + 'T12:00:00');
+                    searchStart = nextWorkday(placedDate);
+                } else {
+                    // AUDIT: No room before deadline — force-place on deadline day (overflow)
+                    // This keeps the task visible even when the week is overloaded
+                    const fallbackStr = fmt(task.deadline);
+                    dailyLoad[fallbackStr] = (dailyLoad[fallbackStr] || 0) + block.hours;
+                    placeBlock(task, block, fallbackStr);
+                }
             }
         }
-
-        // Guarantee at least one block exists to show the user the assignment.
-        // If entirely unschedulable, force Part 1 onto the day before it's due, ignoring constraints.
-        if (placedBlocks.length === 0 && task.blocks.length > 0) {
-            let forcedDate = skipSundaysBackward(previousWorkday(task.dueDate));
-            if (forcedDate < todayDate) forcedDate = todayDate; // absolute minimum
-
-            placedBlocks.push({ block: task.blocks[0], date: forcedDate });
-
-            // Track the load even for forced blocks so other tasks don't pile on top
-            const dateStr = fmt(forcedDate);
-            dailyLoad[dateStr] = (dailyLoad[dateStr] || 0) + task.blocks[0].hours;
-
-            // Re-calculate the dropped hours since we rescued one block
-            unscheduledHours = task.blocks.slice(1).reduce((sum, b) => sum + b.hours, 0);
-        }
-
-        // Output placed blocks to the blueprint, bubbling up the unscheduled hours warning to the FIRST visible block
-        if (placedBlocks.length > 0 && unscheduledHours > 0) {
-            placedBlocks[0].block.squeezedHours = unscheduledHours;
-        }
-
-        placedBlocks.forEach(p => placeBlock(task, p.block, p.date));
     }
 
-    // Final Sort by Date
+    // ── 4. Sort blueprint by date ───────────────────────────────────────
     const sorted = {};
     Object.keys(blueprint).sort().forEach(k => {
         sorted[k] = blueprint[k];

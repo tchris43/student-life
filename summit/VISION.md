@@ -62,6 +62,39 @@ Together, they form a complete system: Momentum ensures you show up prepared; Su
 
 **We promote honesty.** In learning, in sales training, in any industry we enter — Summit AI is a tool for real growth. It does not inflate confidence, shortcut understanding, or create the illusion of competence. It promotes honest assessment and genuine improvement.
 
+## D2D Sales Training — Ethical Selling
+
+Summit's learning engine is not limited to academics. The same Struggle Sequence that helps a student truly understand recursion can help a sales rep truly understand their product, their customer's needs, and how to communicate honestly.
+
+### Why D2D
+
+Door-to-door sales companies have acute training problems: high turnover, inconsistent onboarding, and reps who memorize scripts without understanding the product or the customer. Most sales training tools optimize for one thing — closing rates. They teach techniques for overcoming objections, creating urgency, and steering conversations toward a sale. The result is often reps who are effective in the short term but burn out quickly, damage the company's reputation, and leave consumers feeling manipulated.
+
+We are building something different.
+
+### The Non-Negotiable Principle
+
+**Summit does not train manipulators.** This is not a marketing angle — it is a design constraint that shapes every prompt, every interaction, and every metric we track.
+
+Summit's D2D training must benefit the consumer as much as the salesperson. A rep trained by Summit should:
+
+- **Understand the product deeply** — not just memorize talking points, but genuinely know what they're selling, who it helps, and who it doesn't help. Summit's Struggle Sequence forces this understanding the same way it forces a student to understand a concept rather than memorize a definition.
+- **Sell honestly** — if the product isn't right for the customer, the rep should know that and say so. Summit will train reps to identify fit, not to force fit. This builds long-term trust, reduces cancellations, and creates reps who feel good about their work.
+- **Handle objections through understanding, not manipulation** — instead of memorizing rebuttals, reps should understand WHY a customer has a concern and address it honestly. Summit's push-back tools help reps build this understanding through role-play and Socratic questioning.
+- **Build real skills they carry forward** — a rep who leaves the company should be a better communicator, a better listener, and a more ethical professional. Not because we gave them scripts, but because we forced them to struggle through understanding what good selling actually looks like.
+
+### What We Will NOT Build
+
+- Tools that teach high-pressure closing techniques
+- Training that treats customer objections as obstacles to overcome rather than legitimate concerns to address
+- Scripts or frameworks designed to create artificial urgency or manipulate emotions
+- Any training that optimizes for short-term conversion at the expense of customer trust
+- Role-play scenarios that reward dishonesty or omission
+
+### The Business Case for Ethics
+
+This is not idealism at the expense of effectiveness. Companies with ethical sales cultures have lower turnover, fewer cancellations, better reviews, and stronger long-term revenue. Reps who believe in what they're selling perform better and stay longer. Summit's ethical training approach is a competitive advantage, not a compromise.
+
 ## The Vision
 
 After using Summit AI, you should be *better* — not more dependent. You should think more clearly, prioritize more effectively, understand more deeply, and need us less. That is the measure of our success.

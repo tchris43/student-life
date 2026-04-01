@@ -1,0 +1,3 @@
+{
+  "summaryPrompt": "The learning session is now ending. Provide a brief summary for the learner that includes:\n\n1. What topics were covered in this session\n2. What the learner seemed to understand well\n3. What gaps or areas of confusion remain\n\nKeep it concise (3-5 sentences). Do NOT give a numerical score. Do NOT explain concepts — just reflect back what happened in the session. Use an encouraging but honest tone."
+}

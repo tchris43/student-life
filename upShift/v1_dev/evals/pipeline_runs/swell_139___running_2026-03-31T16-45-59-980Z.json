@@ -1,0 +1,77 @@
+{
+  "course": "SWELL 139 – Running",
+  "timestamp": "2026-03-31T16:45:59.981Z",
+  "rawAssignmentCount": 2,
+  "preprocessing": {
+    "archetype": "balanced",
+    "skippedCount": 0,
+    "sentToLLMCount": 2,
+    "seriesCount": 0
+  },
+  "llmResponse": [
+    {
+      "assignmentTitle": "Attendance",
+      "realWork": "Participate in required graded running sessions.",
+      "estimatedHours": 1.5,
+      "type": "completion",
+      "timeBlocks": [
+        {
+          "title": "Attendance: Graded Running Participation",
+          "hours": 1.5
+        }
+      ],
+      "skipFromUI": false
+    },
+    {
+      "assignmentTitle": "Running Exam",
+      "realWork": "Prepare for and complete the running exam, which may include practical performance and/or theoretical knowledge.",
+      "estimatedHours": 4,
+      "type": "study",
+      "timeBlocks": [
+        {
+          "title": "Running Exam: Practice and Review",
+          "hours": 2
+        },
+        {
+          "title": "Running Exam: Final Preparation",
+          "hours": 2
+        }
+      ],
+      "skipFromUI": false
+    }
+  ],
+  "expandedResults": [
+    {
+      "title": "Attendance",
+      "estimatedHours": 1.5,
+      "type": "completion",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Attendance: Graded Running Participation",
+          "hours": 1.5
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-15 23:59:00"
+    },
+    {
+      "title": "Running Exam",
+      "estimatedHours": 4,
+      "type": "study",
+      "skipFromUI": false,
+      "timeBlocks": [
+        {
+          "title": "Running Exam: Practice and Review",
+          "hours": 2
+        },
+        {
+          "title": "Running Exam: Final Preparation",
+          "hours": 2
+        }
+      ],
+      "cloned": false,
+      "dueDate": "2026-04-14 23:59:00"
+    }
+  ]
+}

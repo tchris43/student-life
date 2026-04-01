@@ -38,7 +38,7 @@ Type definitions:
   - "admin": Course logistics (setup, surveys, enrollment tasks).
 
 ESTIMATION METHOD (for each assignment, follow these steps in order):
-Step 1 — Identify deliverables: What concrete things must the student produce or submit?
+Step 1 — Identify deliverables: What concrete things must the student produce or submit? Base your estimate on the ACTUAL DELIVERABLES described, not the assignment name or grade weight. A "Capstone Project" in a light course may just be a short paper; a "Quiz" in a rigorous course may require hours of preparation.
 Step 2a — Check for syllabus-stated hours FIRST. If the syllabus explicitly states how long a category of work should take (e.g., "3 hours per homework", "expect 2 hours of reading per week"), use that number as the estimate. Do not override it with the anchors below.
 Step 2b — Otherwise, estimate using these anchors for a prepared student — not the fastest possible, not the struggling case:
   - Micro task (reading check, weekly quiz, simple survey): 0-0.5h. If the estimated time is 30 minutes or less, set 'skipFromUI' to true UNLESS it is a high-stakes or graded quiz worth significant points.
@@ -51,6 +51,9 @@ Step 4 — Create timeBlocks: Split the work into logical 1-3 hour chunks.
   Each block title MUST include the assignment name or identifier (e.g., "Assignment 1: Draft Section 1").
   If the syllabus specifies a fixed duration for this type of work, use that exact duration as a SINGLE block (do not split it).
   IMPORTANT: The sum of all timeBlock hours MUST equal estimatedHours exactly.
+
+CALIBRATION (real student feedback for this course type — use to calibrate your estimates):
+{{calibration}}
 
 SYLLABUS CONTEXT (course structure, grading, assignment descriptions):
 {{syllabus}}
@@ -128,7 +131,7 @@ async function callGemini(prompt) {
     return data.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
 }
 
-function buildAssignmentDetails(a) {
+function buildAssignmentDetails(a, annotations) {
     const parts = [];
     if (a.description) parts.push(`Description:\n${a.description}\n`);
     if (a.rubric) {
@@ -136,6 +139,14 @@ function buildAssignmentDetails(a) {
         parts.push(`Title: ${a.rubric.title || 'N/A'} (Total Points: ${a.rubric.pointsPossible || 0})`);
         for (const crit of (a.rubric.criteria || [])) {
             parts.push(`- ${crit.description} (${crit.points} pts)`);
+        }
+    }
+    // Inject preprocessor annotations as hints for the LLM
+    if (annotations) {
+        const titleLower = (a.name || a.title || '').trim().toLowerCase();
+        const hint = annotations.get(titleLower);
+        if (hint) {
+            parts.push(`\n⚠ PREPROCESSOR NOTE: ${hint}`);
         }
     }
     return parts.join('\n');
@@ -165,7 +176,7 @@ async function run() {
     // ── Step 2: Build prompt ──
     const assignmentsList = pp.toEstimate.map((a, i) => {
         const title = a.name || a.title || 'Unknown';
-        const details = buildAssignmentDetails(a);
+        const details = buildAssignmentDetails(a, pp.annotations);
         return `\n--- ASSIGNMENT ${i + 1}: ${title} ---\n${details}`;
     }).join('\n');
 

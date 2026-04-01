@@ -1,0 +1,30 @@
+{
+  "assignments": [
+    {
+      "category": "Attendance",
+      "categoryWeight": 25,
+      "description": "",
+      "dueDate": "2026-04-15 23:59:00",
+      "name": "Attendance",
+      "points": 28,
+      "rubric": null,
+      "type": "Attendance"
+    },
+    {
+      "category": "Exams",
+      "categoryWeight": 25,
+      "description": "",
+      "dueDate": "2026-04-14 23:59:00",
+      "name": "Running Exam",
+      "points": 50,
+      "rubric": null,
+      "type": "Exam"
+    }
+  ],
+  "course": "SWELL 139 – Running",
+  "courseID": "bRw-G4fQijql",
+  "platform": "ls",
+  "syllabus": {
+    "text": ""
+  }
+}

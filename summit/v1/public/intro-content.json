@@ -1,0 +1,33 @@
+{
+  "headline": "SUMMIT",
+  "subtitle": "Learning Through Struggle",
+  "tagline": "The AI that never gives you the answer.",
+  "sections": [
+    {
+      "title": "What is Summit?",
+      "body": "Summit is an AI study tool built on a simple idea: you learn more deeply when you figure things out yourself. Unlike ChatGPT or other AI tools, Summit will never just hand you an answer. Instead, it asks you questions, pushes back on shallow understanding, and helps you discover the gaps in your knowledge — so you can fill them yourself."
+    },
+    {
+      "title": "Why does it feel different?",
+      "body": "Most AI tools are designed to be as helpful as possible — they explain, summarize, and solve problems for you. That feels productive, but research shows it doesn't produce lasting learning. Summit is deliberately harder. It makes you generate explanations, defend your reasoning, and struggle through confusion. That struggle is not a bug — it's the entire point. The difficulty is what makes the learning stick."
+    },
+    {
+      "title": "When should I use it?",
+      "body": "Use Summit when you want to actually understand something, not just get through it. It's especially useful after a lecture (to find out if you really understood what was taught), before an exam (to expose gaps while you still have time to fix them), and when you're stuck on a concept (Summit will help you think through it without just telling you the answer). It's not the right tool when you need a quick fact or when an assignment is due in an hour — it's for when you want to invest in real understanding."
+    },
+    {
+      "title": "How do I use it?",
+      "body": "Just tell Summit what you're studying. It will start by asking what you already know, then push you to go deeper. Be honest — if you don't know something, say so. The tool works best when you genuinely try to explain your thinking rather than giving short answers. A good session is 15-30 minutes of focused back-and-forth. You'll feel like you worked hard. That's how you know it's working."
+    },
+    {
+      "title": "Three things to remember",
+      "items": [
+        "Generate, don't receive — Summit will ask you to explain, not explain to you. The learning happens in your effort to articulate.",
+        "Struggle is the method — If it feels hard, that's by design. Easy studying feels good but doesn't last. Difficult studying feels frustrating but builds real understanding.",
+        "Be honest with yourself — Summit can't help you if you pretend to understand. The more honestly you engage, the more you'll get out of it."
+      ]
+    }
+  ],
+  "callToAction": "Ready to start? Go to the chat and tell Summit what you're working on.",
+  "chatLink": "/"
+}

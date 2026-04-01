@@ -171,9 +171,13 @@ function preprocessCourse(courseData) {
         const cat = getCategoryLower(a);
         const points = getPoints(a);
 
-        // Rule 2.1: Attendance/participation category with low points
-        // Match: "attendance", "lecture attendance", "class participation", etc.
-        if (ATTENDANCE_CATEGORY_KEYWORDS.some(kw => cat === kw || cat.includes(kw)) && (points !== null && points <= ATTENDANCE_POINTS_CAP)) {
+        // Rule 2.1: Attendance/participation category
+        // Exact match (e.g., "attendance") skips regardless of points — it's never real work.
+        // Partial match (e.g., "lecture attendance") requires low points as a safety check.
+        // AUDIT: If a course uses "attendance" category for something that IS real work, this will incorrectly skip it.
+        const isExactAttendance = ATTENDANCE_CATEGORY_KEYWORDS.some(kw => cat === kw);
+        const isPartialAttendance = !isExactAttendance && ATTENDANCE_CATEGORY_KEYWORDS.some(kw => cat.includes(kw));
+        if (isExactAttendance || (isPartialAttendance && points !== null && points <= ATTENDANCE_POINTS_CAP)) {
             autoSkipped.push(makeSkipResult(a, courseName, `Category "${a.category}" is attendance/participation tracking`));
             continue;
         }
@@ -278,6 +282,7 @@ function preprocessCourse(courseData) {
         if (ADMIN_TITLE_KEYWORDS.some(kw => titleLower.includes(kw))) {
             annotations.set(titleLower, 'Title suggests admin/tracking task — likely skipFromUI');
         }
+
 
         // If part of a detected series, only send the representative
         if (seriesMembers.has(a)) {
