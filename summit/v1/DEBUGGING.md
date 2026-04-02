@@ -9,12 +9,15 @@ Read this FIRST when something breaks. Maps symptoms to likely causes.
 Summit v1 is built with the **Anthropic SDK (direct API)**. If the team switches to a different provider, the following must change:
 
 ### Switching to Google Cloud Vertex AI
-- **Why you might switch:** Someone has Google Cloud credits, or Vertex AI pricing is better
+- **Why you might switch:** BYU is funding the GCP project, or someone has Google Cloud credits
 - **What changes:**
   - `server.js`: Replace `new Anthropic({ apiKey })` with Vertex AI client initialization (uses Google Cloud service account auth, not an API key)
-  - `.env`: Replace `ANTHROPIC_API_KEY` with Google Cloud project ID and credentials path
-  - Streaming format may differ — test the `callModel` generator function thoroughly
+  - `.env`: Replace `ANTHROPIC_API_KEY` with `GOOGLE_CLOUD_PROJECT` (project ID) and `GOOGLE_CLOUD_REGION` (e.g. `us-east5`)
+  - Auth: Uses Application Default Credentials — run `gcloud auth application-default login` locally, or attach a service account on the server
   - Install `@anthropic-ai/vertex-sdk` instead of `@anthropic-ai/sdk`
+  - **Streaming:** The `toReadableStream()` workaround in the chat route may not exist on the Vertex SDK. Test streaming thoroughly — you may need a different approach (see Node 24 section below)
+  - **Vertex AI requires enabling Claude models** in the GCP console under Vertex AI > Model Garden. You need to accept Anthropic's terms first.
+  - **Billing:** Goes through GCP billing, covered by the same budget alerts set up for Momentum
 - **What stays the same:** Routes, SSE streaming to browser, prompt loading, everything in `/public`
 
 ### Switching to AWS Bedrock
@@ -23,7 +26,16 @@ Summit v1 is built with the **Anthropic SDK (direct API)**. If the team switches
   - `server.js`: Replace Anthropic client with Bedrock client (uses IAM auth)
   - `.env`: Replace `ANTHROPIC_API_KEY` with AWS credentials
   - Install `@anthropic-ai/bedrock-sdk` instead of `@anthropic-ai/sdk`
+  - **Streaming:** Same caveat as Vertex — test the streaming workaround with the Bedrock SDK
 - **What stays the same:** Same as Vertex AI — routes, SSE, prompt loading, frontend
+
+### What changes regardless of provider
+When switching from the direct Anthropic API to any cloud provider:
+1. `callModel()` in server.js — client init and API call syntax
+2. `hasApiKey()` in server.js — what env vars to check
+3. `.env` — different credentials format
+4. `package.json` — different SDK package
+5. The streaming approach — **must be re-tested** (see Node 24 section below)
 
 ---
 
@@ -36,6 +48,7 @@ Summit v1 is built with the **Anthropic SDK (direct API)**. If the team switches
 - If **API returns 429 Rate Limited**: too many requests. Wait and retry. Consider adding retry logic if this happens often.
 - If **API returns 529 Overloaded**: Anthropic's servers are busy. Wait and retry.
 - If **responses are getting cut off**: increase `max_tokens` in the `callModel` function (currently 4096).
+- If **SSE events are buffered** (response arrives all at once after stream completes): make sure `res.flushHeaders()` is called after setting SSE headers. Express 5 buffers by default.
 
 ## Prompt Loading (prompt.json)
 
@@ -49,11 +62,30 @@ Summit v1 is built with the **Anthropic SDK (direct API)**. If the team switches
 - If **response stops mid-stream**: check server logs for errors. The client disconnect handler may have fired (user navigated away). Or the API call itself may have errored — check for `type: 'error'` SSE events.
 - If **tokens appear but formatting is wrong**: check the SSE data format. Each event must be `data: <json>\n\n` with two newlines. A single newline won't trigger the browser's event handler.
 
+### Node 24 + Express 5 Streaming Bugs (IMPORTANT)
+
+We hit two critical bugs during initial setup. Both cause the same symptom: **the browser gets a 200 response with correct SSE headers, but zero data ever arrives.** The server terminal shows the route was hit but no tokens are logged.
+
+**Bug 1: `req.on('close')` kills async calls.**
+Registering a `req.on('close')` listener *before* an `await` call (like `await callModel()`) causes the await to hang forever. The close listener must be registered *after* the stream is already open. See the AUDIT comment in server.js at the chat route.
+
+**Bug 2: `messages.stream()` async iterator stalls.**
+The Anthropic SDK's `messages.stream()` method returns a `MessageStream` object. Its `for await` iterator works perfectly in standalone scripts but stalls after the first event inside Express route handlers. The `messages.stream()` helper also has an `.on('text')` event API — this also silently fails inside Express routes (events never fire).
+
+**Working solution:** Use `messages.create({ stream: true })` instead, which returns a raw `Stream` object. Convert it to a Web ReadableStream with `.toReadableStream()` and read chunks with a `reader.read()` loop. Each chunk is a JSON object that can be parsed directly.
+
+**How to test if this is still needed:**
+1. Try reverting to `messages.stream()` with `for await`
+2. Send a message via curl: `curl -X POST http://localhost:3000/api/chat -H "Content-Type: application/json" -d '{"messages":[{"role":"user","content":"hi"}]}' --max-time 10`
+3. If you get tokens back, the bug is fixed in your Node/SDK version. If curl times out with 0 bytes received, keep the workaround.
+
+**If switching SDK (Vertex/Bedrock):** The `toReadableStream()` method may not exist on other SDKs. Test streaming thoroughly after any provider swap. You may need a different workaround.
+
 ## Chat UI (public/index.html)
 
 - If **page loads but shows "Server unreachable"**: the Express server isn't running. Start it with `npm start`.
 - If **page loads but shows setup instructions**: no API key in `.env`. Copy `.env.example` to `.env` and add the key.
-- If **message sends but nothing streams back**: check browser dev tools Network tab. The POST to `/api/chat` should return `Content-Type: text/event-stream`. If it returns a JSON error, read the error message. If it hangs, check the server terminal for errors.
+- If **message sends but nothing streams back**: check browser dev tools Network tab. The POST to `/api/chat` should return `Content-Type: text/event-stream`. If it returns a JSON error, read the error message. If it hangs (200 status but 0 bytes received), **read the Node 24 streaming bugs section above** — this is the most likely cause. Also check the server terminal: if it prints the route was hit but no token logs appear, it's the streaming bug.
 - If **response appears all at once instead of streaming**: the SSE parsing in the JavaScript may be broken. Check the `while(true)` reader loop — it splits on `\n\n` to find events. Also check that the server is setting the SSE headers correctly.
 - If **cursor (blinking line) stays after response is done**: the `type: 'done'` event wasn't received or parsed. Check that the server sends it after streaming completes.
 - If **conversation history is lost on refresh**: this is intentional in v1. History lives in browser memory only. Server-side persistence is a later feature.

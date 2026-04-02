@@ -1,0 +1,13 @@
+-add in time again (toggle) but editable with the blocks at the end
+-get rid of numbers on each task at beginning
+-check off goes to the bottom
+-change the colors to be more different by class
+-If you hover over a task, the due date should highlight as well
+-don't wipe everything if we re-sync
+-if you change a name for a task in a group, change everything in that group. 
+-Have an option to move an assignment to next week
+-fix due dates (sometimes they say tomorrow even though it's midnight)
+-fix new item due dates (it should be other, not manual)
+-some tasks get mislabeled for the wrong class
+-just add in the quizzes and things so that nothing gets missed. 
+-Don't put more than one slot on one day.

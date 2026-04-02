@@ -57,32 +57,32 @@ function loadSystemPrompt() {
 
 // AUDIT: This is the single abstraction point for the LLM provider.
 // To switch from Anthropic direct to Vertex AI or Bedrock:
-//   1. Change the client initialization above
-//   2. Change the API call below (method names and params may differ)
-//   3. Streaming format may differ — test thoroughly
-// The rest of the server (routes, SSE, prompt loading) stays the same.
-async function* callModel(systemPrompt, messages) {
+//   1. Change the client initialization above (line ~34)
+//   2. Change this function (method names and params may differ)
+//   3. The streaming workaround below (toReadableStream) may not exist on
+//      other SDKs — test streaming thoroughly after any provider swap
+//   4. If switching to Vertex AI, also update the route's ReadableStream
+//      parser — Vertex may send chunks in a different format
+// Returns a streaming response from the Anthropic API.
+//
+// AUDIT: Uses messages.create({ stream: true }) instead of messages.stream().
+// messages.stream() returns a MessageStream with a custom async iterator that
+// hangs inside Express 5 route handlers on Node 24. The create() variant
+// returns a raw Stream whose toReadableStream() works reliably.
+// If Node or the SDK is upgraded, test whether messages.stream() works again.
+async function callModel(systemPrompt, messages) {
   const model = process.env.MODEL || 'claude-opus-4-6';
 
   // AUDIT: max_tokens controls the maximum response length.
   // 4096 is generous for a single response. If the AI is getting cut off,
   // increase this. If costs are too high, decrease this.
-  const stream = await anthropicClient.messages.stream({
+  return anthropicClient.messages.create({
     model: model,
     max_tokens: 4096,
+    stream: true,
     system: systemPrompt,
     messages: messages,
   });
-
-  for await (const event of stream) {
-    if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
-      yield event.delta.text;
-    }
-  }
-
-  // Return the final message for metadata (token usage, etc.)
-  const finalMessage = await stream.finalMessage();
-  return finalMessage;
 }
 
 // ============================================================
@@ -145,33 +145,54 @@ app.post('/api/chat', async (req, res) => {
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection', 'keep-alive');
+  // AUDIT: flushHeaders() is required in Express 5 to prevent buffering.
+  // Without it, SSE events get buffered and the client receives nothing.
+  res.flushHeaders();
 
-  // AUDIT: If the client disconnects mid-stream (closes browser, loses wifi),
-  // this handler cleans up. Without it, the server could keep processing
-  // tokens for a connection nobody is listening to.
+  // AUDIT: Do NOT use req.on('close') before the streaming loop.
+  // On Node 24 + Express 5, registering a close listener before await
+  // causes the async call to hang indefinitely.
   let clientDisconnected = false;
-  req.on('close', () => {
-    clientDisconnected = true;
-  });
 
   try {
-    const tokenStream = callModel(systemPrompt, messages);
+    const stream = await callModel(systemPrompt, messages);
 
+    // AUDIT: Node 24 has a bug where for-await on the Anthropic SDK's Stream
+    // class stalls inside Express route handlers. Workaround: convert to a
+    // Web ReadableStream and parse the raw SSE chunks manually.
+    const readable = stream.toReadableStream();
+    const reader = readable.getReader();
+    const decoder = new TextDecoder();
     let fullResponse = '';
 
-    for await (const token of tokenStream) {
-      if (clientDisconnected) break;
+    // Now safe to listen for disconnect since the stream is already open
+    req.on('close', () => {
+      clientDisconnected = true;
+    });
 
-      fullResponse += token;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done || clientDisconnected) break;
 
-      // Send each token as an SSE event
-      // Format: "data: <json>\n\n" — this is the SSE protocol
-      res.write(`data: ${JSON.stringify({ type: 'token', content: token })}\n\n`);
+      const chunk = decoder.decode(value, { stream: true });
+
+      // Each chunk is a JSON object from the Anthropic SSE stream
+      try {
+        const event = JSON.parse(chunk);
+        if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
+          fullResponse += event.delta.text;
+          res.write(`data: ${JSON.stringify({ type: 'token', content: event.delta.text })}\n\n`);
+        }
+      } catch {
+        // Non-JSON chunk (e.g. empty line), skip
+      }
     }
 
     // Send the complete response as a final event (for debug sidebar)
-    res.write(`data: ${JSON.stringify({ type: 'done', fullResponse: fullResponse })}\n\n`);
-    res.end();
+    if (!clientDisconnected) {
+      res.write(`data: ${JSON.stringify({ type: 'done', fullResponse: fullResponse })}\n\n`);
+      res.end();
+    }
   } catch (err) {
     console.error('Claude API error:', err.message);
 
