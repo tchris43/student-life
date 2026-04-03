@@ -1,5 +1,6 @@
 const express = require('express');
 const Anthropic = require('@anthropic-ai/sdk').default;
+const rateLimit = require('express-rate-limit');
 const fs = require('fs');
 const path = require('path');
 
@@ -9,8 +10,52 @@ require('dotenv').config();
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+// AUDIT: Required for rate limiting to work behind reverse proxies (Railway, Render).
+// Without this, all users share one IP (the proxy's) and hit the rate limit together.
+app.set('trust proxy', 1);
+
 // Parse JSON request bodies
 app.use(express.json());
+
+// AUDIT: CORS restricts which websites can call our API. Without this, any site
+// on the internet could make requests if they know the URL. The origin is set to
+// the deployed URL — update it when the domain changes.
+const ALLOWED_ORIGINS = [
+  'http://localhost:3000',
+  process.env.ALLOWED_ORIGIN, // Set this in .env to your deployed URL
+].filter(Boolean);
+
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (!origin || ALLOWED_ORIGINS.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin || '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  }
+  if (req.method === 'OPTIONS') return res.sendStatus(200);
+  next();
+});
+
+// ============================================================
+// RATE LIMITING
+// ============================================================
+
+// AUDIT: Rate limiter protects API credits from abuse. 10 requests per minute
+// per IP is generous for a study chatbot. If testers hit this limit during
+// normal use, increase windowMs or max. If deploying behind a reverse proxy
+// (Railway, Render), set app.set('trust proxy', 1) so the limiter sees real IPs.
+const apiLimiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 10, // 10 requests per minute per IP
+  message: { error: 'Too many requests. Please wait a moment and try again.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Apply rate limiting to all API routes that cost money
+app.use('/api/chat', apiLimiter);
+app.use('/api/session/summary', apiLimiter);
+app.use('/api/session/audit', apiLimiter);
 
 // Serve static files (index.html, intro.html, etc.) from the public folder
 app.use(express.static(path.join(__dirname, 'public')));
@@ -40,8 +85,8 @@ if (hasApiKey()) {
 // PROMPT LOADING
 // ============================================================
 
-// Reads the system prompt fresh on every request so Scott can edit it
-// via the admin page without restarting the server
+// Reads the system prompt fresh on every request so edits via SSH
+// take effect immediately without restarting the server
 function loadSystemPrompt() {
   // AUDIT: If prompt.json is malformed or missing, this will crash.
   // Consider whether we need a fallback prompt or just let it fail loud.
@@ -132,7 +177,24 @@ app.post('/api/chat', async (req, res) => {
     return res.status(400).json({ error: 'messages array is required' });
   }
 
-  // Load the system prompt fresh (so Scott's edits take effect immediately)
+  // ---- Message validation (prevents fake conversation history injection) ----
+  // AUDIT: The client controls the message history. Without validation, someone
+  // could inject fake assistant messages via dev tools to bypass prompt defenses.
+  // This checks: (1) first message is from user, (2) messages alternate roles,
+  // (3) conversation isn't absurdly long. See DEBUGGING.md "Prompt Security".
+  if (messages.length > 0 && messages[0].role !== 'user') {
+    return res.status(400).json({ error: 'First message must be from user' });
+  }
+  if (messages.length > 100) {
+    return res.status(400).json({ error: 'Conversation too long. Please refresh and start a new session.' });
+  }
+  for (let i = 1; i < messages.length; i++) {
+    if (messages[i].role === messages[i - 1].role) {
+      return res.status(400).json({ error: 'Invalid message sequence' });
+    }
+  }
+
+  // Load the system prompt fresh (so SSH edits take effect immediately)
   let systemPrompt;
   try {
     systemPrompt = loadSystemPrompt();
@@ -207,36 +269,9 @@ app.post('/api/chat', async (req, res) => {
   }
 });
 
-// Admin endpoint — save updated system prompt
-app.post('/api/prompt', (req, res) => {
-  // AUDIT: No auth on admin endpoint. Anyone with the URL can change the prompt.
-  // For friends testing this is fine. Before scaling, add auth or move admin
-  // to a separate port/server that isn't publicly accessible.
-  const { systemPrompt } = req.body;
-
-  if (!systemPrompt || typeof systemPrompt !== 'string') {
-    return res.status(400).json({ error: 'systemPrompt string is required' });
-  }
-
-  try {
-    const promptPath = path.join(__dirname, 'prompt.json');
-    fs.writeFileSync(promptPath, JSON.stringify({ systemPrompt }, null, 2));
-    res.json({ success: true });
-  } catch (err) {
-    console.error('Failed to save prompt:', err.message);
-    res.status(500).json({ error: 'Failed to save prompt' });
-  }
-});
-
-// Admin endpoint — get current system prompt
-app.get('/api/prompt', (req, res) => {
-  try {
-    const systemPrompt = loadSystemPrompt();
-    res.json({ systemPrompt });
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to load prompt' });
-  }
-});
+// AUDIT: Admin endpoints (/api/prompt GET and POST) were removed before deployment.
+// The system prompt is now edited by SSHing into the server and editing prompt.json directly.
+// This prevents the system prompt from being exposed or modified via HTTP.
 
 // ============================================================
 // SESSION END — Summary + Audit
