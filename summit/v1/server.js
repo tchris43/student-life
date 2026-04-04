@@ -1,8 +1,12 @@
 const express = require('express');
 const Anthropic = require('@anthropic-ai/sdk').default;
 const rateLimit = require('express-rate-limit');
+const multer = require('multer');
 const fs = require('fs');
 const path = require('path');
+const pdfParse = require('pdf-parse');
+const mammoth = require('mammoth');
+const officeparser = require('officeparser');
 
 // Load environment variables from .env file
 require('dotenv').config();
@@ -56,6 +60,60 @@ const apiLimiter = rateLimit({
 app.use('/api/chat', apiLimiter);
 app.use('/api/session/summary', apiLimiter);
 app.use('/api/session/audit', apiLimiter);
+
+// ============================================================
+// FILE UPLOAD — session-based file storage
+// ============================================================
+
+// AUDIT: Uploaded file content is stored in server memory, keyed by session ID.
+// Files disappear on server restart. This is intentional for v1 — no persistence.
+// When switching to RAG later, replace this in-memory store with vector DB storage.
+// The sessionFiles map will grow unbounded if sessions are never cleaned up.
+// For 5-10 testers this is fine. At scale, add a TTL or cleanup interval.
+const sessionFiles = new Map();
+
+// Max extracted text: ~50k chars ≈ 12k tokens. Enough for ~50 pages of notes.
+// AUDIT: If users hit this limit, they need RAG (retrieval), not a bigger cap.
+// Increasing this cap inflates every API call's cost for the whole conversation.
+const MAX_TEXT_LENGTH = 50000;
+
+// Max upload file size: 10MB raw. Most PDFs/PPTX under 50 pages are well under this.
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+});
+
+// Supported text file types and their extractors
+const TEXT_EXTENSIONS = ['.txt', '.md', '.csv'];
+const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.gif'];
+
+async function extractText(buffer, filename) {
+  const ext = path.extname(filename).toLowerCase();
+
+  if (TEXT_EXTENSIONS.includes(ext)) {
+    return buffer.toString('utf-8');
+  }
+
+  if (ext === '.pdf') {
+    const data = await pdfParse(buffer);
+    return data.text;
+  }
+
+  if (ext === '.docx') {
+    const result = await mammoth.extractRawText({ buffer });
+    return result.value;
+  }
+
+  if (ext === '.pptx') {
+    // AUDIT: officeparser.parseOffice works on buffers for pptx, docx, xlsx.
+    // If it fails on certain pptx files, check if the file uses embedded images
+    // for text (common in heavily designed slides) — those won't be extracted.
+    const text = await officeparser.parseOffice(buffer);
+    return text;
+  }
+
+  throw new Error(`Unsupported file type: ${ext}`);
+}
 
 // Serve static files (index.html, intro.html, etc.) from the public folder
 app.use(express.static(path.join(__dirname, 'public')));
@@ -159,6 +217,87 @@ app.get('/api/setup-status', (req, res) => {
   }
 });
 
+// ============================================================
+// FILE UPLOAD ENDPOINT
+// ============================================================
+
+app.post('/api/upload', upload.single('file'), async (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ error: 'No file uploaded' });
+  }
+
+  const { sessionId } = req.body;
+  if (!sessionId) {
+    return res.status(400).json({ error: 'sessionId is required' });
+  }
+
+  const filename = req.file.originalname;
+  const ext = path.extname(filename).toLowerCase();
+  const buffer = req.file.buffer;
+
+  // Handle image files — store as base64 for Claude vision
+  if (IMAGE_EXTENSIONS.includes(ext)) {
+    const mimeTypes = {
+      '.png': 'image/png',
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+      '.webp': 'image/webp',
+      '.gif': 'image/gif',
+    };
+
+    // AUDIT: Images are stored as base64 in memory. A large image (5MB) becomes
+    // ~6.7MB in base64. For 5-10 testers this is fine. At scale, store on disk or S3.
+    const imageData = {
+      type: 'image',
+      filename: filename,
+      mediaType: mimeTypes[ext],
+      base64: buffer.toString('base64'),
+    };
+
+    // Get or create session entry
+    if (!sessionFiles.has(sessionId)) {
+      sessionFiles.set(sessionId, { text: null, images: [] });
+    }
+    sessionFiles.get(sessionId).images.push(imageData);
+
+    console.log(`Image uploaded: ${filename} for session ${sessionId}`);
+    return res.json({ success: true, filename, type: 'image' });
+  }
+
+  // Handle text-based files — extract text
+  try {
+    let text = await extractText(buffer, filename);
+
+    // Enforce the text length cap
+    if (text.length > MAX_TEXT_LENGTH) {
+      text = text.slice(0, MAX_TEXT_LENGTH);
+      console.log(`File "${filename}" truncated from ${text.length} to ${MAX_TEXT_LENGTH} chars`);
+    }
+
+    // Get or create session entry
+    if (!sessionFiles.has(sessionId)) {
+      sessionFiles.set(sessionId, { text: null, images: [] });
+    }
+
+    // AUDIT: Multiple file uploads overwrite the previous text. This is simple
+    // but means only one text document per session. To support multiple docs,
+    // change this to an array and concatenate. Watch the token budget if you do.
+    sessionFiles.get(sessionId).text = { filename, content: text };
+
+    console.log(`File uploaded: ${filename} (${text.length} chars) for session ${sessionId}`);
+    res.json({
+      success: true,
+      filename,
+      type: 'text',
+      charCount: text.length,
+      truncated: text.length >= MAX_TEXT_LENGTH,
+    });
+  } catch (err) {
+    console.error(`File extraction error for ${filename}:`, err.message);
+    res.status(400).json({ error: `Could not extract text from ${filename}: ${err.message}` });
+  }
+});
+
 // Chat endpoint — receives messages, streams response back via SSE
 app.post('/api/chat', async (req, res) => {
   // Check for API key before attempting a call
@@ -169,7 +308,7 @@ app.post('/api/chat', async (req, res) => {
     });
   }
 
-  const { messages } = req.body;
+  const { messages, sessionId } = req.body;
 
   // AUDIT: No auth on this endpoint. Anyone with the URL can make API calls
   // on our dime. For friends testing this is fine. Before scaling, add auth.
@@ -203,6 +342,43 @@ app.post('/api/chat', async (req, res) => {
     return res.status(500).json({ error: 'Failed to load system prompt' });
   }
 
+  // ---- Append uploaded file content to system prompt ----
+  // AUDIT: File text is appended to the system prompt so Anthropic's automatic
+  // prompt caching kicks in — the system prompt (including file) stays identical
+  // across messages, so subsequent calls pay ~10% for the cached portion.
+  // When switching to RAG, replace this block with a retrieval call that fetches
+  // only relevant chunks instead of the whole document.
+  const session = sessionId ? sessionFiles.get(sessionId) : null;
+  if (session && session.text) {
+    systemPrompt += `\n\n--- STUDENT'S UPLOADED STUDY MATERIAL: ${session.text.filename} ---\n${session.text.content}\n--- END OF STUDY MATERIAL ---`;
+  }
+
+  // ---- Handle uploaded images in messages ----
+  // AUDIT: Images are sent as part of the first user message using Claude's
+  // vision API. They are NOT cached like the system prompt text — each call
+  // re-sends the image. Keep image count low to control costs.
+  let processedMessages = messages;
+  if (session && session.images.length > 0) {
+    processedMessages = messages.map((msg, i) => {
+      if (i === 0 && msg.role === 'user') {
+        // Attach images to the first user message
+        const content = [
+          ...session.images.map(img => ({
+            type: 'image',
+            source: {
+              type: 'base64',
+              media_type: img.mediaType,
+              data: img.base64,
+            },
+          })),
+          { type: 'text', text: msg.content },
+        ];
+        return { role: 'user', content };
+      }
+      return msg;
+    });
+  }
+
   // Set up SSE headers — this keeps the connection open for streaming
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
@@ -217,7 +393,7 @@ app.post('/api/chat', async (req, res) => {
   let clientDisconnected = false;
 
   try {
-    const stream = await callModel(systemPrompt, messages);
+    const stream = await callModel(systemPrompt, processedMessages);
 
     // AUDIT: Node 24 has a bug where for-await on the Anthropic SDK's Stream
     // class stalls inside Express route handlers. Workaround: convert to a

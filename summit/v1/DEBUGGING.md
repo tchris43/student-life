@@ -103,6 +103,18 @@ The Anthropic SDK's `messages.stream()` method returns a `MessageStream` object.
 - If **styles aren't loading**: check that `<link rel="stylesheet" href="theme.css">` is in the `<head>` and that theme.css exists in `public/`.
 - If **chat page layout is broken (no full-height)**: the `<body>` tag on index.html must have `class="chat-page"` — this enables the flex column layout for full viewport height.
 
+## File Upload (POST /api/upload)
+
+- If **upload fails with "Unsupported file type"**: only PDF, TXT, MD, CSV, DOCX, PPTX, and image files (PNG, JPG, JPEG, WEBP, GIF) are supported. Check the file extension.
+- If **PPTX uploads return empty text**: the slides may use embedded images for text (common in heavily designed presentations). officeparser can't extract text from images. The user would need to export the slides as PDF instead.
+- If **PDF extraction fails**: some PDFs are image-scanned (not text-based). pdf-parse can't OCR images. The user would need an OCR'd version of the PDF.
+- If **"File too large" error**: raw file size is capped at 10MB. Extracted text is capped at 50k characters (~12k tokens, ~50 pages). If users need larger files, implement RAG instead of increasing the cap.
+- If **uploaded file isn't affecting the AI's responses**: check that the frontend is sending `sessionId` in the chat request body. Check server logs for "File uploaded:" to confirm the upload was received.
+- If **file content persists after server restart**: it doesn't — files are stored in memory only. Restarting the server clears all uploaded files. This is intentional for v1.
+- If **images aren't being "seen" by the AI**: images are sent via Claude's vision API as base64 in the first user message. Check that the model supports vision (Sonnet and Opus do). Check server logs for image upload confirmation.
+- **Cost note**: Text files are appended to the system prompt and get cached by Anthropic after the first call (~90% savings on subsequent messages). Images are NOT cached — they're re-sent every call. Keep image uploads minimal.
+- **Future: RAG**: When file sizes exceed ~50 pages, switch from "append to system prompt" to vector-based retrieval (Supabase pgvector is a natural fit). The upload pipeline is designed for this transition — swap the storage from in-memory to vector DB, and the chat route from full-text append to chunk retrieval.
+
 ## Intro Page (public/intro.html)
 
 - If **page shows "Loading..." forever**: the fetch to `/intro-content.json` is failing. Check that the file exists in `public/` (not in the v1 root). Check browser dev tools Network tab for 404.

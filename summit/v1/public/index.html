@@ -48,7 +48,19 @@
 
       <!-- INPUT -->
       <div class="input-area">
+        <!-- File upload indicator (shown when a file is uploaded) -->
+        <div class="file-indicator hidden" id="fileIndicator">
+          <span class="file-indicator-name" id="fileName"></span>
+          <button class="file-indicator-remove" onclick="removeFile()" title="Remove file">&times;</button>
+        </div>
         <div class="input-row">
+          <label class="upload-btn" title="Upload study material">
+            <input type="file" id="fileInput" onchange="handleFileUpload()" hidden
+              accept=".pdf,.txt,.md,.csv,.docx,.pptx,.png,.jpg,.jpeg,.webp,.gif">
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+              <path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+          </label>
           <textarea
             id="userInput"
             placeholder="Type your message..."
@@ -76,6 +88,12 @@
     // server-side persistence comes later.
     let conversationHistory = [];
     let isStreaming = false;
+
+    // Session ID — generated per page load, links uploaded files to this conversation
+    // AUDIT: This is a random string, not auth. It just keys the server's in-memory
+    // file store. If someone guesses another session ID, they could attach their
+    // chat to someone else's uploaded file. Low risk for 5-10 friend testers.
+    const sessionId = crypto.randomUUID();
 
     // ============================================================
     // INITIALIZATION
@@ -156,7 +174,7 @@
         const response = await fetch('/api/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ messages: conversationHistory }),
+          body: JSON.stringify({ messages: conversationHistory, sessionId }),
         });
 
         if (!response.ok) {
@@ -227,6 +245,61 @@
         document.getElementById('finishBtn').classList.remove('hidden');
       }
       input.focus();
+    }
+
+    // ============================================================
+    // FILE UPLOAD
+    // ============================================================
+
+    async function handleFileUpload() {
+      const fileInput = document.getElementById('fileInput');
+      const file = fileInput.files[0];
+      if (!file) return;
+
+      const indicator = document.getElementById('fileIndicator');
+      const fileNameEl = document.getElementById('fileName');
+
+      // Show uploading state
+      fileNameEl.textContent = `Uploading ${file.name}...`;
+      indicator.classList.remove('hidden');
+
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('sessionId', sessionId);
+
+      try {
+        const res = await fetch('/api/upload', {
+          method: 'POST',
+          body: formData,
+        });
+
+        const data = await res.json();
+
+        if (!res.ok) {
+          throw new Error(data.error || 'Upload failed');
+        }
+
+        if (data.type === 'image') {
+          fileNameEl.textContent = `📷 ${file.name}`;
+        } else {
+          const truncNote = data.truncated ? ' (truncated)' : '';
+          fileNameEl.textContent = `📄 ${file.name}${truncNote}`;
+        }
+      } catch (err) {
+        fileNameEl.textContent = `Failed: ${err.message}`;
+        setTimeout(() => indicator.classList.add('hidden'), 3000);
+      }
+
+      // Reset file input so the same file can be re-uploaded
+      fileInput.value = '';
+    }
+
+    function removeFile() {
+      document.getElementById('fileIndicator').classList.add('hidden');
+      document.getElementById('fileName').textContent = '';
+      // AUDIT: This only hides the indicator — the file is still in server memory
+      // for this session. A full remove would need a DELETE /api/upload endpoint.
+      // For v1, the file just stays and gets used. Harmless for testing.
     }
 
     // ============================================================
