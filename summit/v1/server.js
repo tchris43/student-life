@@ -33,7 +33,7 @@ app.use((req, res, next) => {
   const origin = req.headers.origin;
   if (!origin || ALLOWED_ORIGINS.includes(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin || '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   }
   if (req.method === 'OPTIONS') return res.sendStatus(200);
@@ -192,6 +192,23 @@ async function callModel(systemPrompt, messages) {
 // ROUTES
 // ============================================================
 
+// Check if a session's uploaded file still exists in server memory
+// AUDIT: This is called on page load when sessionStorage has an old sessionId.
+// If the server was restarted (deploy), the file is gone but the browser still
+// shows the indicator. This endpoint lets the frontend detect that and clean up.
+app.get('/api/session-files/:sessionId', (req, res) => {
+  const session = sessionFiles.get(req.params.sessionId);
+  if (session && ((session.texts && session.texts.length > 0) || session.images.length > 0)) {
+    const filenames = [
+      ...(session.texts || []).map(t => t.filename),
+      ...session.images.map(i => i.filename),
+    ];
+    res.json({ hasFile: true, filenames });
+  } else {
+    res.json({ hasFile: false });
+  }
+});
+
 // Setup instructions endpoint — returns what's needed to get the API working
 app.get('/api/setup-status', (req, res) => {
   if (hasApiKey()) {
@@ -221,7 +238,21 @@ app.get('/api/setup-status', (req, res) => {
 // FILE UPLOAD ENDPOINT
 // ============================================================
 
-app.post('/api/upload', upload.single('file'), async (req, res) => {
+// AUDIT: Multer throws MulterError for files over 10MB before the route runs.
+// This wrapper catches it and returns a clear error message instead of a 500.
+const handleUpload = (req, res, next) => {
+  upload.single('file')(req, res, (err) => {
+    if (err) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        return res.status(400).json({ error: 'File too large. Maximum size is 10MB.' });
+      }
+      return res.status(400).json({ error: `Upload error: ${err.message}` });
+    }
+    next();
+  });
+};
+
+app.post('/api/upload', handleUpload, async (req, res) => {
   if (!req.file) {
     return res.status(400).json({ error: 'No file uploaded' });
   }
@@ -256,7 +287,7 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
 
     // Get or create session entry
     if (!sessionFiles.has(sessionId)) {
-      sessionFiles.set(sessionId, { text: null, images: [] });
+      sessionFiles.set(sessionId, { texts: [], images: [] });
     }
     sessionFiles.get(sessionId).images.push(imageData);
 
@@ -276,13 +307,14 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
 
     // Get or create session entry
     if (!sessionFiles.has(sessionId)) {
-      sessionFiles.set(sessionId, { text: null, images: [] });
+      sessionFiles.set(sessionId, { texts: [], images: [] });
     }
 
-    // AUDIT: Multiple file uploads overwrite the previous text. This is simple
-    // but means only one text document per session. To support multiple docs,
-    // change this to an array and concatenate. Watch the token budget if you do.
-    sessionFiles.get(sessionId).text = { filename, content: text };
+    // Multiple files are supported — each one is stored separately.
+    // AUDIT: Watch the total text size across all files. If combined text exceeds
+    // MAX_TEXT_LENGTH, earlier files get crowded out. For large multi-file use
+    // cases, RAG is the right solution.
+    sessionFiles.get(sessionId).texts.push({ filename, content: text });
 
     console.log(`File uploaded: ${filename} (${text.length} chars) for session ${sessionId}`);
     res.json({
@@ -296,6 +328,16 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
     console.error(`File extraction error for ${filename}:`, err.message);
     res.status(400).json({ error: `Could not extract text from ${filename}: ${err.message}` });
   }
+});
+
+// Delete uploaded files for a session
+app.delete('/api/upload/:sessionId', (req, res) => {
+  const { sessionId } = req.params;
+  if (sessionFiles.has(sessionId)) {
+    sessionFiles.delete(sessionId);
+    console.log(`Files cleared for session ${sessionId}`);
+  }
+  res.json({ success: true });
 });
 
 // Chat endpoint — receives messages, streams response back via SSE
@@ -349,8 +391,10 @@ app.post('/api/chat', async (req, res) => {
   // When switching to RAG, replace this block with a retrieval call that fetches
   // only relevant chunks instead of the whole document.
   const session = sessionId ? sessionFiles.get(sessionId) : null;
-  if (session && session.text) {
-    systemPrompt += `\n\n--- STUDENT'S UPLOADED STUDY MATERIAL: ${session.text.filename} ---\n${session.text.content}\n--- END OF STUDY MATERIAL ---`;
+  if (session && session.texts && session.texts.length > 0) {
+    for (const file of session.texts) {
+      systemPrompt += `\n\n--- STUDENT'S UPLOADED STUDY MATERIAL: ${file.filename} ---\n${file.content}\n--- END OF STUDY MATERIAL ---`;
+    }
   }
 
   // ---- Handle uploaded images in messages ----

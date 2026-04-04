@@ -89,11 +89,16 @@
     let conversationHistory = [];
     let isStreaming = false;
 
-    // Session ID — generated per page load, links uploaded files to this conversation
+    // Session ID — persists across refreshes via sessionStorage, links uploaded files
+    // to this conversation. A new tab/window gets a new session.
     // AUDIT: This is a random string, not auth. It just keys the server's in-memory
     // file store. If someone guesses another session ID, they could attach their
     // chat to someone else's uploaded file. Low risk for 5-10 friend testers.
-    const sessionId = crypto.randomUUID();
+    // AUDIT: sessionStorage survives page refreshes but NOT tab closes. This means
+    // uploaded files persist through accidental refreshes but not new sessions.
+    // The file still lives in server memory — sessionStorage just remembers the key.
+    const sessionId = sessionStorage.getItem('summitSessionId') || crypto.randomUUID();
+    sessionStorage.setItem('summitSessionId', sessionId);
 
     // ============================================================
     // INITIALIZATION
@@ -112,6 +117,25 @@
         // AUDIT: If the server isn't running at all, this fetch will fail.
         // The user sees the setup instructions which is a reasonable fallback.
         showSetupInstructions(['Server is not running. Start it with: npm start']);
+      }
+
+      // Check if a previously uploaded file still exists on the server
+      // (it won't after a server restart/deploy)
+      try {
+        const fileRes = await fetch(`/api/session-files/${sessionId}`);
+        const fileData = await fileRes.json();
+        if (fileData.hasFile) {
+          // Files still exist — show the indicator
+          const indicator = document.getElementById('fileIndicator');
+          const fileNameEl = document.getElementById('fileName');
+          fileNameEl.textContent = `\uD83D\uDCC4 ${fileData.filenames.join(', ')}`;
+          indicator.classList.remove('hidden');
+        } else {
+          // File is gone (server restarted) — clear sessionStorage so user starts fresh
+          sessionStorage.removeItem('summitSessionId');
+        }
+      } catch {
+        // Server unreachable — ignore, the setup check above handles this
       }
     }
 
@@ -279,12 +303,12 @@
           throw new Error(data.error || 'Upload failed');
         }
 
-        if (data.type === 'image') {
-          fileNameEl.textContent = `📷 ${file.name}`;
-        } else {
-          const truncNote = data.truncated ? ' (truncated)' : '';
-          fileNameEl.textContent = `📄 ${file.name}${truncNote}`;
-        }
+        // Add to the displayed file list
+        const currentText = fileNameEl.textContent;
+        const icon = data.type === 'image' ? '\uD83D\uDCF7' : '\uD83D\uDCC4';
+        const truncNote = data.truncated ? ' (truncated)' : '';
+        const newFile = `${icon} ${file.name}${truncNote}`;
+        fileNameEl.textContent = currentText ? `${currentText}, ${newFile}` : newFile;
       } catch (err) {
         fileNameEl.textContent = `Failed: ${err.message}`;
         setTimeout(() => indicator.classList.add('hidden'), 3000);
@@ -294,12 +318,15 @@
       fileInput.value = '';
     }
 
-    function removeFile() {
+    async function removeFile() {
       document.getElementById('fileIndicator').classList.add('hidden');
       document.getElementById('fileName').textContent = '';
-      // AUDIT: This only hides the indicator — the file is still in server memory
-      // for this session. A full remove would need a DELETE /api/upload endpoint.
-      // For v1, the file just stays and gets used. Harmless for testing.
+      // Delete from server memory so it stops being appended to the system prompt
+      try {
+        await fetch(`/api/upload/${sessionId}`, { method: 'DELETE' });
+      } catch {
+        // Server unreachable — indicator is hidden either way
+      }
     }
 
     // ============================================================
