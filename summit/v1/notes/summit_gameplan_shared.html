@@ -1,0 +1,1093 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Summit AI — Summer Gameplan</title>
+<style>
+  /* Palette pulled from summit_marketing.pdf */
+  :root {
+    --navy: #1a2340;
+    --navy-deep: #0f1729;
+    --blue-mid: #4a6a9e;
+    --blue-light: #7da3c9;
+    --bg: #f7f9fc;
+    --paper: #ffffff;
+    --text: #1a2340;
+    --text-soft: #4a5568;
+    --muted: #8a94a6;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e0;
+
+    /* Stage dot colors from marketing PDF */
+    --priming: #5fc89c;     /* green */
+    --probe: #6fb3d2;       /* light blue */
+    --guided: #a89cc8;      /* purple */
+    --review: #e88a6e;      /* orange */
+    --mastery: #e8b94a;     /* yellow */
+
+    --shadow: 0 2px 8px rgba(26,35,64,0.06);
+    --shadow-lg: 0 4px 16px rgba(26,35,64,0.08);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--bg); }
+  body {
+    font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
+    color: var(--text);
+    line-height: 1.5;
+  }
+  .page {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 24px 28px 40px;
+  }
+
+  /* HEADER */
+  header {
+    text-align: center;
+    margin-bottom: 16px;
+    padding-bottom: 14px;
+    border-bottom: 2px solid var(--navy);
+  }
+  header h1 {
+    font-size: 1.9em;
+    letter-spacing: 0.04em;
+    color: var(--navy);
+    font-weight: 800;
+  }
+  header h1 .accent {
+    color: var(--blue-mid);
+    font-weight: 600;
+  }
+  header .tagline {
+    font-size: 0.85em;
+    color: var(--text-soft);
+    text-transform: uppercase;
+    letter-spacing: 0.18em;
+    margin-top: 4px;
+  }
+  header .meta {
+    color: var(--muted);
+    font-size: 0.75em;
+    margin-top: 6px;
+  }
+
+  /* SECTION 1 — overview that fits on first screen */
+  .overview {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr 1fr;
+    gap: 14px;
+    margin-bottom: 16px;
+  }
+  @media (max-width: 900px) { .overview { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--paper);
+    border-radius: 8px;
+    padding: 14px 16px;
+    box-shadow: var(--shadow);
+    border-top: 3px solid var(--navy);
+  }
+  .card.green { border-top-color: var(--priming); }
+  .card.blue { border-top-color: var(--probe); }
+  .card.purple { border-top-color: var(--guided); }
+  .card.orange { border-top-color: var(--review); }
+  .card.yellow { border-top-color: var(--mastery); }
+
+  .card h2 {
+    font-size: 0.7em;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--muted);
+    margin-bottom: 6px;
+    font-weight: 700;
+  }
+  .card h3 {
+    font-size: 1.05em;
+    color: var(--navy);
+    margin-bottom: 6px;
+    font-weight: 700;
+  }
+  .card p {
+    font-size: 0.84em;
+    color: var(--text-soft);
+    line-height: 1.45;
+  }
+  .card ul {
+    padding-left: 16px;
+    font-size: 0.82em;
+    color: var(--text-soft);
+  }
+  .card li { margin-bottom: 3px; }
+
+  /* The mission card */
+  .mission-card {
+    background: linear-gradient(135deg, var(--navy) 0%, var(--blue-mid) 100%);
+    color: white;
+    padding: 16px 18px;
+    border-radius: 8px;
+    border-top: none;
+    box-shadow: var(--shadow-lg);
+  }
+  .mission-card h2 {
+    color: rgba(255,255,255,0.7);
+  }
+  .mission-card h3 {
+    color: white;
+    font-size: 1.08em;
+    margin-bottom: 6px;
+  }
+  .mission-card p {
+    color: rgba(255,255,255,0.92);
+    font-size: 0.85em;
+  }
+
+  /* The 5 rules row — tight */
+  .rules-row {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+  @media (max-width: 900px) { .rules-row { grid-template-columns: repeat(2, 1fr); } }
+  .rule-mini {
+    background: var(--paper);
+    border-radius: 6px;
+    padding: 10px 12px;
+    border-left: 3px solid var(--navy);
+    box-shadow: var(--shadow);
+  }
+  .rule-mini.r1 { border-left-color: var(--priming); }
+  .rule-mini.r2 { border-left-color: var(--probe); }
+  .rule-mini.r3 { border-left-color: var(--guided); }
+  .rule-mini.r4 { border-left-color: var(--review); }
+  .rule-mini.r5 { border-left-color: var(--mastery); }
+  .rule-mini .num {
+    font-size: 0.65em;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    font-weight: 700;
+  }
+  .rule-mini .name {
+    font-weight: 700;
+    color: var(--navy);
+    font-size: 0.88em;
+    margin: 2px 0 4px;
+  }
+  .rule-mini .desc {
+    font-size: 0.74em;
+    color: var(--text-soft);
+    line-height: 1.4;
+  }
+
+  /* Timeline strip — horizontal at-a-glance */
+  .timeline-strip-wrap {
+    background: var(--paper);
+    border-radius: 8px;
+    padding: 14px 18px 18px;
+    box-shadow: var(--shadow);
+    margin-bottom: 12px;
+  }
+  .timeline-strip-wrap > h2 {
+    font-size: 0.7em;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--muted);
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+  .anchor-line {
+    font-size: 0.88em;
+    color: var(--text);
+    margin-bottom: 12px;
+  }
+  .anchor-line strong { color: var(--navy); }
+  .timeline-strip {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 6px;
+    position: relative;
+  }
+  @media (max-width: 900px) { .timeline-strip { grid-template-columns: repeat(2, 1fr); } }
+  .ts-stage {
+    background: var(--bg);
+    border-radius: 6px;
+    padding: 10px 10px 12px;
+    border-top: 3px solid var(--blue-mid);
+    position: relative;
+  }
+  .ts-stage.s0 { border-top-color: var(--priming); }
+  .ts-stage.s1 { border-top-color: var(--probe); }
+  .ts-stage.s2 { border-top-color: var(--guided); }
+  .ts-stage.s3 { border-top-color: var(--review); }
+  .ts-stage.s4 { border-top-color: var(--mastery); }
+  .ts-stage.s5 { border-top-color: var(--navy); }
+  .ts-stage.s6 { border-top-color: var(--blue-mid); }
+
+  .ts-stage .label {
+    font-size: 0.62em;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    font-weight: 700;
+  }
+  .ts-stage .name {
+    font-size: 0.85em;
+    font-weight: 700;
+    color: var(--navy);
+    margin: 2px 0 4px;
+    line-height: 1.2;
+  }
+  .ts-stage .when {
+    font-size: 0.7em;
+    color: var(--text-soft);
+  }
+
+  /* PAGE BREAK between page 1 and detail pages */
+  .page-break {
+    page-break-after: always;
+    height: 0;
+  }
+
+  /* Detail pages */
+  .detail-page {
+    background: var(--paper);
+    border-radius: 8px;
+    padding: 24px 28px;
+    margin-top: 24px;
+    box-shadow: var(--shadow);
+  }
+  .detail-page h2 {
+    font-size: 1.5em;
+    color: var(--navy);
+    margin-bottom: 12px;
+    padding-bottom: 6px;
+    border-bottom: 2px solid var(--navy);
+    display: inline-block;
+  }
+  .detail-page h3 {
+    font-size: 1.05em;
+    color: var(--blue-mid);
+    margin: 16px 0 6px;
+  }
+  .detail-page p {
+    font-size: 0.92em;
+    color: var(--text);
+    margin-bottom: 8px;
+  }
+  .detail-page ul {
+    padding-left: 22px;
+    font-size: 0.92em;
+    margin-bottom: 8px;
+  }
+  .detail-page li { margin-bottom: 4px; }
+
+  /* Pills */
+  .pill {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 10px;
+    font-size: 0.7em;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: white;
+    background: var(--navy);
+    margin-right: 6px;
+  }
+  .pill.green { background: var(--priming); }
+  .pill.blue { background: var(--probe); }
+  .pill.purple { background: var(--guided); }
+  .pill.orange { background: var(--review); }
+  .pill.yellow { background: var(--mastery); color: #5a4400; }
+
+  /* Two-column layouts inside detail pages */
+  .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+    margin-top: 12px;
+  }
+  @media (max-width: 720px) { .two-col { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: var(--bg);
+    border-radius: 6px;
+    padding: 14px 16px;
+    border-left: 3px solid var(--blue-mid);
+  }
+  .panel.green { border-left-color: var(--priming); }
+  .panel.red { border-left-color: var(--review); }
+  .panel.yellow { border-left-color: var(--mastery); }
+  .panel h4 {
+    font-size: 0.95em;
+    color: var(--navy);
+    margin-bottom: 6px;
+  }
+  .panel p, .panel ul { font-size: 0.85em; color: var(--text-soft); }
+  .panel ul { padding-left: 18px; }
+
+  footer {
+    text-align: center;
+    color: var(--muted);
+    font-size: 0.75em;
+    margin-top: 24px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+
+  /* Print styles */
+  @media print {
+    body { background: white; }
+    .page { padding: 12px 16px; }
+    .detail-page { box-shadow: none; border: 1px solid var(--border); page-break-inside: avoid; }
+    .timeline-strip-wrap, .card { box-shadow: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ============ PAGE 1 — AT A GLANCE ============ -->
+<div class="page">
+
+  <header>
+    <h1>SUMMIT <span class="accent">— Summer Gameplan</span></h1>
+    <div class="tagline">Learning Through Struggle</div>
+    <div class="meta">Taylor &amp; Scott · Locked 2026-04-08 · Living document</div>
+  </header>
+
+  <!-- Top row: Mission + 2 markets -->
+  <div class="overview">
+    <div class="mission-card">
+      <h2>The Mission</h2>
+      <h3>Prove that real pedagogy produces durable understanding through AI</h3>
+      <p>Not entertainment. Not memorization. Not vibes. By end of summer 2026: working product, real testimonials, at least one paying or pilot customer ready for fall.</p>
+    </div>
+
+    <div class="card blue">
+      <h2>Market 1</h2>
+      <h3>Education</h3>
+      <p>Students, professors, learners. Pilot anchor: Scott's Econ peer pilot now → professor partnership in fall.</p>
+    </div>
+
+    <div class="card orange">
+      <h2>Market 2</h2>
+      <h3>D2D Sales Training</h3>
+      <p>Team leaders running rigorous training. Pilot anchor: Noah's team at Aptive — fall training season.</p>
+    </div>
+  </div>
+
+  <!-- The 5 rules -->
+  <div class="rules-row">
+    <div class="rule-mini r1"><div class="num">Rule 1</div><div class="name">Never give the answer</div><div class="desc">THE differentiator. Center of system prompt.</div></div>
+    <div class="rule-mini r2"><div class="num">Rule 2</div><div class="name">Scaffolding boundary</div><div class="desc">Help build the answer without ever building it for them.</div></div>
+    <div class="rule-mini r3"><div class="num">Rule 3</div><div class="name">Vocabulary labeling</div><div class="desc">Concept first. Label after.</div></div>
+    <div class="rule-mini r4"><div class="num">Rule 4</div><div class="name">Find the ceiling</div><div class="desc">Always know where THIS learner's knowledge ends.</div></div>
+    <div class="rule-mini r5"><div class="num">Rule 5</div><div class="name">Analogical mapping</div><div class="desc">Connect concepts to learner's own experience.</div></div>
+  </div>
+
+  <!-- Lean phases strip -->
+  <div class="timeline-strip-wrap">
+    <h2>Lean Startup Roadmap — Build · Measure · Learn</h2>
+    <div class="anchor-line"><strong>Core principle:</strong> Validated learning is the only real progress. Test the riskiest assumption with the smallest possible thing, then iterate. <em>Old plan: build → ship → maybe learn. New plan: micro-test → learn → iterate → scale only what works.</em></div>
+    <div class="timeline-strip">
+      <div class="ts-stage s0"><div class="label">Phase L0</div><div class="name">Riskiest Assumption Test</div><div class="when">This week → next week</div></div>
+      <div class="ts-stage s1"><div class="label">Phase L1</div><div class="name">Iterate prompt vs reality</div><div class="when">3–5 weekly loops</div></div>
+      <div class="ts-stage s2"><div class="label">Phase L2</div><div class="name">Scale the validated thing</div><div class="when">~weeks, only if L1 passes</div></div>
+      <div class="ts-stage s3"><div class="label">Phase L3</div><div class="name">Noah team pilot</div><div class="when">~September (off-season)</div></div>
+    </div>
+  </div>
+
+  <!-- Lean Startup callout -->
+  <div style="background: linear-gradient(135deg, #fff5e6, #ffe9cc); border: 1px solid #e8b94a; border-radius: 8px; padding: 14px 18px; margin-top: 8px;">
+    <div style="display:flex; gap:14px; align-items:flex-start;">
+      <div style="font-size:1.4em;">⚡</div>
+      <div style="font-size:0.85em; color:#5a4400;">
+        <strong>Plan rebuilt around Lean Startup principles.</strong> Old plan = build for 5 months → ship → maybe learn. New plan = test the riskiest assumption <em>this week</em> → learn → iterate. See <em>"Lean Startup Primer"</em> for the framework, <em>"Lean Phases L0–L3"</em> for the new timeline, and <em>"Risks &amp; Blind Spots"</em> for what we caught.
+      </div>
+    </div>
+  </div>
+
+  <p style="text-align:center; color:var(--muted); font-size:0.78em; margin-top:8px;">↓ Detail pages below ↓</p>
+</div>
+
+<div class="page-break"></div>
+
+<!-- ============ DETAIL PAGE: LEAN STARTUP PRIMER ============ -->
+<div class="page">
+  <div class="detail-page">
+    <h2>📘 Lean Startup Primer</h2>
+    <p style="color:var(--text-soft);">A 2-minute orientation to the framework this plan is built on, since neither of us has formally read the book. Eric Ries wrote <em>The Lean Startup</em> after watching too many founders build for months or years and then discover nobody wanted what they made. The whole framework is designed to prevent that one specific failure.</p>
+
+    <h3>The five core ideas</h3>
+
+    <div class="two-col">
+      <div class="panel green">
+        <h4>1. Validated Learning</h4>
+        <p>The only real unit of progress is <strong>learning something true about real customers</strong>. Code shipped, features built, hours worked — none of these count as progress on their own. If you didn't learn something from a real human this week, you didn't make progress, no matter what was built.</p>
+      </div>
+      <div class="panel" style="border-left-color: var(--probe);">
+        <h4>2. Build · Measure · Learn loop</h4>
+        <p>Every cycle has three parts: <strong>Build</strong> the smallest possible test → <strong>Measure</strong> what real users actually do → <strong>Learn</strong> whether the assumption was right. Then start the loop over. <strong>The goal is to make this loop as fast as possible</strong> — days, not months.</p>
+      </div>
+    </div>
+
+    <div class="two-col">
+      <div class="panel" style="border-left-color: var(--guided);">
+        <h4>3. Minimum Viable Product (MVP)</h4>
+        <p>This is the most misunderstood concept. An MVP is <strong>NOT</strong> a small version of your final product. It's <strong>the smallest possible thing that tests your single riskiest unvalidated assumption</strong>. It can be a Google form, a spreadsheet, a prompt in Claude.ai, a manual process. If it tests the bet, it counts. <em>Example:</em> Dropbox's MVP was a 3-minute video, not a working file sync system.</p>
+      </div>
+      <div class="panel red">
+        <h4>4. Innovation Accounting</h4>
+        <p>Track metrics that <strong>prove or disprove your hypothesis</strong>, not vanity metrics that feel good. "Builder feels good" is a vanity metric. "Did the rep generate a better second answer than first" is a real metric. Set thresholds in advance: <em>"if metric X is below Y by date Z, we pivot."</em></p>
+      </div>
+    </div>
+
+    <div class="panel yellow" style="margin-top:14px;">
+      <h4>5. Pivot or Persevere</h4>
+      <p>Every cycle ends with a decision: <strong>persevere</strong> (current direction is working, keep going), <strong>pivot</strong> (current direction isn't working, change a fundamental assumption), or <strong>iterate</strong> (small adjustment, try again). Pivots are not failures — they are the entire point. A startup that never pivots is a startup that's not learning fast enough.</p>
+    </div>
+
+    <h3 style="margin-top:20px;">What this means for Summit specifically</h3>
+    <p>Summit is <strong>uniquely well-suited</strong> to Lean Startup. Why? Because the riskiest assumption can be tested with literally nothing more than a single prompt and a 20-minute conversation. There's no hardware. No infrastructure. No marketing funnel. <strong>The cycle time can be days.</strong></p>
+    <p>Our riskiest unvalidated assumption right now is roughly:</p>
+    <div style="background:var(--bg); border-left:4px solid var(--navy); padding:14px 18px; margin:12px 0; font-style:italic; color:var(--text);">
+      "Real D2D sales reps will engage productively with a struggle-based AI tutor on objection handling, and the experience will produce something a manager like Noah recognizes as genuine readiness improvement."
+    </div>
+    <p>Everything else (RAG, the phase architecture, onboarding flows, the full v2.2 spec) is <strong>implementation detail that only matters if this central bet is true</strong>. So we test it first, before building anything we can avoid building.</p>
+
+    <h3>The hard part (founder discipline)</h3>
+    <p>The discipline Lean Startup demands is <strong>being willing to put something embarrassingly small in front of a real user next week</strong> and let reality tell you whether your central assumption is true. Not next month after polishing. Not after one more iteration. Next week. The instinct to keep building until it's "ready" is exactly what Lean Startup is designed to fight against.</p>
+  </div>
+</div>
+
+<!-- ============ DETAIL PAGE: MARKETS ============ -->
+<div class="page">
+  <div class="detail-page">
+    <h2>Two Markets, Two Tracks</h2>
+    <p style="color:var(--text-soft);">Same product, same pedagogy. Possibly two brand wrappers later: <em>Summit Learning</em> + <em>Summit Training</em>. Run in parallel; if one starts dramatically outperforming, re-evaluate.</p>
+
+    <div class="two-col">
+      <div class="panel green">
+        <h4>Education</h4>
+        <p><strong>Why:</strong> Aligns with values, builds credibility, opens long-term institutional path (BYU connections, tech transfer).</p>
+        <p><strong>First pilot:</strong> Scott's Econ self-pilot — recruit 10–15 opt-in students who use Summit before lectures. Compare to rest of class.</p>
+        <p><strong>Fall pilot:</strong> Professor partnership — full classroom integration with a professor who values understanding over memorization.</p>
+        <p><strong>Validation challenge:</strong> Hard. Students can't reliably tell if they "really understood." Requires real methodology.</p>
+      </div>
+      <div class="panel red">
+        <h4>D2D Sales Training</h4>
+        <p><strong>Why:</strong> Customer pain is sharp, economics are obvious ($20–30K/rep delta), Summit's pushback mechanic IS rejection-tolerance training — Noah's #1 wish.</p>
+        <p><strong>First pilot:</strong> Noah's team at Aptive. Systems thinker, runs his own training rigorously, integrity-first. Right person to start with.</p>
+        <p><strong>Fall pilot:</strong> If Noah's pilot goes well → possible Aptive contract = first revenue.</p>
+        <p><strong>Validation challenge:</strong> Easier. Noah's existing roleplay grading process is the validation. Testimonial + observed improvement is sufficient.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ DETAIL PAGE: GAMIFICATION PRINCIPLE ============ -->
+<div class="page">
+  <div class="detail-page">
+    <h2>🎮 Gamification — Productive Struggle, Not Dopamine</h2>
+    <p style="color:var(--text-soft);">Captured 2026-04-08. Not a near-term build, but an important design principle to anchor before we start making product decisions that could drift into the wrong shape.</p>
+
+    <div style="background:linear-gradient(135deg, #e8f4ff, #dce9f5); border-left:4px solid var(--blue-mid); padding:16px 20px; border-radius:6px; margin:16px 0; font-size:1em; color:var(--navy);">
+      <strong>The principle:</strong> We never gamify to manufacture engagement. We gamify to <em>reward genuine effort</em> and make the hard thing feel worth completing. <strong>If a mechanic would feel rewarding for pretending to learn, it doesn't belong in Summit.</strong>
+    </div>
+
+    <h3>Why this matters for Summit specifically</h3>
+    <p>Most apps gamify to addict users with dopamine. Summit asks users to wrestle, struggle, push through frustration, and generate answers from scratch. That's genuinely uncomfortable, and many learners will quit before the payoff. Gamification here is the <strong>motivation scaffold</strong> that helps a learner stay in the struggle long enough to feel the click.</p>
+
+    <div class="two-col">
+      <div class="panel green">
+        <h4>What "good" gamification might look like</h4>
+        <ul>
+          <li><strong>Earned milestones tied to genuine generation</strong> — "you worked through 5 objections where your second answer was meaningfully better than your first"</li>
+          <li><strong>Visible ceiling climbing</strong> — show concretely that the learner pushed past where they were stuck last time</li>
+          <li><strong>Persistence rewards</strong> — reward the rep who finished frustrated more than the one who breezed through</li>
+          <li><strong>Streaks that reset on shortcuts</strong> — break when the user tries to dodge productive struggle</li>
+          <li><strong>Manager-visible progress</strong> — Noah sees "who pushed past their ceiling most this week"</li>
+          <li><strong>Earned ranks with verifiable meaning</strong> — labels must mean something real, not just badge time-spent</li>
+        </ul>
+      </div>
+      <div class="panel red">
+        <h4>What we explicitly DO NOT want</h4>
+        <ul>
+          <li>Dopamine loops disconnected from learning</li>
+          <li>Streaks for showing up</li>
+          <li>Leaderboards that reward speed</li>
+          <li>Notifications that nag</li>
+          <li><strong>Anything that would feel rewarding to a user who is faking it</strong> (the gut check)</li>
+        </ul>
+      </div>
+    </div>
+
+    <h3>When to revisit this</h3>
+    <ul>
+      <li><strong>Not in L0</strong> — would confound the test</li>
+      <li><strong>Possibly in L1</strong> — if observed sessions show reps disengaging from frustration before the productive payoff, gamification becomes a real solution to a real observed problem</li>
+      <li><strong>Definitely by L2</strong> — manager dashboard for Noah is the natural surface for the first mechanics</li>
+      <li>Talk to Scott explicitly — this intersects pedagogy and product design</li>
+    </ul>
+
+    <h3>Why this is on-strategy</h3>
+    <p>Noah's stated #1 wish is visibility into rep rejection tolerance. The gamification we want would <strong>measure and reward exactly that capacity</strong>. The "game" IS the training, and the score IS rejection tolerance. That's not shallow gamification — it's literally the metric Noah asked for. When a gamification mechanic matches the customer's existing language for what they care about, it usually means the design is grounded.</p>
+
+    <h3>The danger — productive pressure vs coercive pressure</h3>
+    <p>Gamification creates pressure. The line between <em>productive pressure</em> (user wants the outcome, system makes the work feel worth doing) and <em>coercive pressure</em> (user is manipulated or trapped) is sharper than it looks. Same mechanic can produce either depending on context.</p>
+
+    <div class="panel red" style="margin-top:12px;">
+      <h4>Where Summit's gamification gets dangerous</h4>
+      <ul>
+        <li><strong>The score becomes the manager's hammer.</strong> Most likely failure for D2D. Strong PMF cuts both ways — the metrics that help Noah will help worse managers grind reps into surveillance. <em>"Joe only pushed his ceiling twice this week — what's wrong?"</em></li>
+        <li><strong>Persistence rewards become guilt machines.</strong> Streaks create obligation. For some users motivating; for others the thing that makes them dread opening the app.</li>
+        <li><strong>The user is captive.</strong> A student chose Summit. A rep whose manager <em>requires</em> Summit did NOT consent. Same product, different ethics.</li>
+        <li><strong>Effort becomes performative (Goodhart's Law).</strong> Reps figure out the metric and game it — deliberate bad first answers, performed struggle. The moment a metric becomes a target, it stops being a good measure.</li>
+      </ul>
+    </div>
+
+    <h3>The three rules Summit commits to</h3>
+    <div class="two-col">
+      <div class="panel green">
+        <h4>Rule A — Relationship is with learning, not the app</h4>
+        <p>Score, milestones, ceiling progress all point the user back at <em>what they understand about the world</em>, not at what they earned in the app. App should disappear behind the learning. <strong>Test:</strong> would the user be sad if their progress data was deleted? If yes, we built the wrong relationship.</p>
+      </div>
+      <div class="panel green">
+        <h4>Rule B — No pressure the user can't opt out of</h4>
+        <p>Streaks: optional. Notifications: off by default. Manager dashboards: visible to the user too. Leaderboards: opt-in or off. The user must always be able to do a session without Summit treating it as data for someone else. <strong>Especially load-bearing for D2D, where users may be captive.</strong></p>
+      </div>
+    </div>
+    <div class="panel green" style="margin-top:12px;">
+      <h4>Rule C — Don't ship a metric we can't catch faking</h4>
+      <p>If we add "second answer better than first" as a scored metric, we must be able to detect a rep deliberately giving a bad first answer. If we can't catch the gaming, we don't reward the metric. Otherwise we pay users to fake the behavior we say we want. <strong>Goodhart's Law as a shipping rule.</strong></p>
+    </div>
+
+    <div style="background:linear-gradient(135deg, #fff5e6, #ffe9cc); border:1px solid #e8b94a; border-radius:6px; padding:14px 18px; margin-top:16px; color:#5a4400; font-size:0.92em;">
+      <strong>The kill-switch principle:</strong> We don't commit to gamification mechanics in advance and then defend them when users tell us they hate the pressure. <strong>The gamification kill-switch must exist before the first mechanic ships.</strong> If a mechanic is being weaponized in observation, we pull it. Lean Startup applied to ethics — small experiments, real observation, willingness to pivot when evidence demands it.
+    </div>
+  </div>
+</div>
+
+<!-- ============ DETAIL PAGE: DEPLOYMENT DECISIONS ============ -->
+<div class="page">
+  <div class="detail-page">
+    <h2>📱 Deployment Decisions (deferred)</h2>
+    <p style="color:var(--text-soft);">When to invest in app-style deployment (PWA, React Native). Captured 2026-04-09. Short version: <strong>plain website is enough for now</strong>.</p>
+
+    <div style="background:linear-gradient(135deg, #e8f4ff, #dce9f5); border-left:4px solid var(--blue-mid); padding:16px 20px; border-radius:6px; margin:16px 0; color:var(--navy);">
+      <strong>Principle:</strong> Before adding infrastructure "to be ready," ask: <em>is the lack of this thing currently blocking a real user from doing something I need to learn from?</em> If no, it's premature.
+    </div>
+
+    <h3>By phase</h3>
+    <ul>
+      <li><strong>L0–L1 (now → next several weeks):</strong> Plain website. Reps open a link in their browser. Nothing to install. <strong>One quick action item:</strong> verify the site is mobile-responsive before sending a link to a real rep. That's basic CSS, not PWA work, but it must not look broken on a phone.</li>
+      <li><strong>L2 (after L1 validates):</strong> Convert to PWA — manifest + service worker + meta tags, ~1 day of work. This is when reps start re-launching repeatedly and the home-screen-icon UX matters. Earlier than L2 = premature optimization.</li>
+      <li><strong>L3+ (Noah pilot, September):</strong> PWA is essentially required. Reps will use Summit on phones during off-season training.</li>
+    </ul>
+
+    <h3>React Native — deferred indefinitely</h3>
+    <p>Only revisit if a real validated need emerges:</p>
+    <ul>
+      <li>A customer says "we need App Store presence as a non-starter for our org"</li>
+      <li>We need native features the browser can't give us (reliable iOS push, deep OS integration)</li>
+      <li>PWA literally fails for our users in observed sessions</li>
+    </ul>
+    <p><strong>Do not build "to be ready."</strong> Founders frequently burn weeks on native deployment they didn't actually need.</p>
+  </div>
+</div>
+
+<!-- ============ DETAIL PAGE: ORIGINAL STAGE TIMELINE ============ -->
+<div class="page">
+  <div class="detail-page">
+    <h2>📋 Original Plan — Summer Timeline (Stage by Stage)</h2>
+    <p style="color:var(--text-soft);">This is the original plan we built together on 2026-04-08, before we revised it through Lean Startup principles. Keeping it here for reference and so we can see what we changed and why.</p>
+
+    <h3>Stage 0 — Run prototype together <span class="pill green">Immediately</span></h3>
+    <p>Both founders run current Summit prototype. Debug file upload issue. Each does a real session. Establishes a shared baseline before drafting v0.1.</p>
+
+    <h3>Stage 1 — Core loop build <span class="pill blue">~2–3 weeks</span></h3>
+    <p>Implement the 5 load-bearing rules in <code>prompt.json</code> v0.1. Single monolithic prompt. <strong>Self-test gate:</strong> both founders use Summit on real learning before any external testing. If we get frustrated, it isn't ready.</p>
+
+    <h3>Stage 2 — Priming + Review (+ Probe) <span class="pill purple">~2–4 weeks</span></h3>
+    <p>Layer in Phase 1 / Phase 3 of spec §6. Possibly add Probe Mode as a separate interface. Informal testing continues alongside.</p>
+
+    <h3>Stage 3 — Implementer onboarding + RAG <span class="pill orange">~2–4 weeks</span></h3>
+    <p>Build onboarding for the implementer (professor, manager, boss). Add RAG / large file storage — driven by Noah's 64-page workbook reality. Test with someone before any pilot-specific work.</p>
+
+    <h3>Pilot refinement window <span class="pill yellow">~1 month before fall</span></h3>
+    <p>Adapt Summit specifically to the chosen pilot customer. Load their actual material. Decompose it. Tune for their exact use case.</p>
+
+    <h3>Pilot locked &amp; launched <span class="pill">~2 weeks before fall</span></h3>
+    <p>First real customer agrees. Materials loaded. Ready to launch with the semester. <strong>This was the original summer success criterion.</strong></p>
+
+    <h3>Fall execution <span class="pill">Fall semester</span></h3>
+    <p>Pilot runs. D2D track: possible Aptive contract. Education track: possible classroom validation centerpiece.</p>
+  </div>
+</div>
+
+<!-- ============ DETAIL PAGE: WHY WE REVISED ============ -->
+<div class="page">
+  <div class="detail-page">
+    <h2>🔄 Why We Revised — Old Plan vs Lean Plan</h2>
+    <p style="color:var(--text-soft);">After laying out the original plan, we caught a serious problem: it didn't produce <strong>any contact with real customers for ~5 months</strong>. We rebuilt it around Lean Startup principles. Here's what was wrong and what changed.</p>
+
+    <h3>The core problem with the original plan</h3>
+    <div style="background:#fff5e6; border-left:4px solid #e8b94a; padding:14px 18px; margin:12px 0; color:#5a4400; font-size:0.93em;">
+      <strong>The original plan was a build-then-ship plan.</strong> Five months of building (Stages 1–3 + refinement) before we'd see Summit in front of a single real customer. That is the exact failure mode Eric Ries wrote <em>The Lean Startup</em> to prevent — the "build for months/years and discover nobody wanted what you made" anti-pattern. We'd commit our entire summer to assumptions we hadn't tested.
+    </div>
+
+    <h3>Specific things the old plan got wrong (graded against Lean Startup)</h3>
+
+    <div class="two-col">
+      <div class="panel red">
+        <h4>1. Validated Learning — D-</h4>
+        <p>The first 5 months produced almost zero validated learning. They produced <em>outputs</em> (built core loop, built RAG, built onboarding), not <em>learnings</em>. Outputs aren't progress in Lean Startup terms. Learning from real humans is.</p>
+      </div>
+      <div class="panel red">
+        <h4>2. Build · Measure · Learn — F</h4>
+        <p>The old plan had ONE big loop: build everything → ship to Noah in September → see what happens. That's a waterfall release with a customer at the end, not a loop. A real Lean approach has a complete loop every 1–2 weeks.</p>
+      </div>
+    </div>
+
+    <div class="two-col">
+      <div class="panel red">
+        <h4>3. MVP — F (the worst grade)</h4>
+        <p>We had the MVP concept exactly backwards. Our "MVP" was Summit v0.1 — a small version of the eventual product. That's not what Ries means. <strong>An MVP is the smallest possible thing that tests your single riskiest unvalidated assumption.</strong> Ours could have been a single prompt + a 20-minute call with one rep. We deferred that test until everything around it was built.</p>
+      </div>
+      <div class="panel red">
+        <h4>4. Innovation Accounting — D</h4>
+        <p>What metrics did the old plan track that would prove or disprove Summit's hypothesis? Essentially none. The audit log measures fidelity (rule violations), not outcomes. "Builder feels good" is a vanity metric. We had no preset thresholds for pivot vs persevere.</p>
+      </div>
+    </div>
+
+    <div class="panel yellow" style="margin-top:14px;">
+      <h4>5. Pivot or Persevere — C</h4>
+      <p>We at least had stop conditions as a concept. But they were vague philosophy, not concrete pre-committed checkpoints with metrics tied to them. Lean Startup demands: <em>"if metric X is below Y by date Z, we do action W."</em> Ours were: <em>"we should probably re-evaluate at some point."</em></p>
+    </div>
+
+    <h3 style="margin-top:20px;">Side-by-side comparison</h3>
+    <table style="width:100%; border-collapse:collapse; margin-top:12px; font-size:0.88em;">
+      <thead>
+        <tr style="background:var(--navy); color:white;">
+          <th style="padding:10px 12px; text-align:left; border:1px solid var(--border);">Dimension</th>
+          <th style="padding:10px 12px; text-align:left; border:1px solid var(--border);">Original plan</th>
+          <th style="padding:10px 12px; text-align:left; border:1px solid var(--border);">Lean plan</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td style="padding:10px 12px; border:1px solid var(--border); background:var(--bg);"><strong>First customer contact</strong></td>
+          <td style="padding:10px 12px; border:1px solid var(--border);">~September (5 months out)</td>
+          <td style="padding:10px 12px; border:1px solid var(--border);"><strong>Next week</strong></td>
+        </tr>
+        <tr>
+          <td style="padding:10px 12px; border:1px solid var(--border); background:var(--bg);"><strong>Cycle time</strong></td>
+          <td style="padding:10px 12px; border:1px solid var(--border);">5 months</td>
+          <td style="padding:10px 12px; border:1px solid var(--border);">1 week per loop, 10–15 loops total</td>
+        </tr>
+        <tr>
+          <td style="padding:10px 12px; border:1px solid var(--border); background:var(--bg);"><strong>Risk if we're wrong</strong></td>
+          <td style="padding:10px 12px; border:1px solid var(--border);">Burned the entire summer</td>
+          <td style="padding:10px 12px; border:1px solid var(--border);">Burned a week, then we know</td>
+        </tr>
+        <tr>
+          <td style="padding:10px 12px; border:1px solid var(--border); background:var(--bg);"><strong>What we build</strong></td>
+          <td style="padding:10px 12px; border:1px solid var(--border);">Everything, then ship</td>
+          <td style="padding:10px 12px; border:1px solid var(--border);">Only what survives validation</td>
+        </tr>
+        <tr>
+          <td style="padding:10px 12px; border:1px solid var(--border); background:var(--bg);"><strong>Decision criterion</strong></td>
+          <td style="padding:10px 12px; border:1px solid var(--border);">"Builder feels good"</td>
+          <td style="padding:10px 12px; border:1px solid var(--border);">Pre-committed metrics with thresholds</td>
+        </tr>
+        <tr>
+          <td style="padding:10px 12px; border:1px solid var(--border); background:var(--bg);"><strong>RAG / phases / onboarding</strong></td>
+          <td style="padding:10px 12px; border:1px solid var(--border);">Stage 2/3, before customer contact</td>
+          <td style="padding:10px 12px; border:1px solid var(--border);">L2, only after L1 validates the core</td>
+        </tr>
+        <tr>
+          <td style="padding:10px 12px; border:1px solid var(--border); background:var(--bg);"><strong>Noah pilot timing</strong></td>
+          <td style="padding:10px 12px; border:1px solid var(--border);">~2 weeks before fall semester</td>
+          <td style="padding:10px 12px; border:1px solid var(--border);">~September (real Aptive off-season)</td>
+        </tr>
+        <tr>
+          <td style="padding:10px 12px; border:1px solid var(--border); background:var(--bg);"><strong>Education track</strong></td>
+          <td style="padding:10px 12px; border:1px solid var(--border);">Parallel summer track</td>
+          <td style="padding:10px 12px; border:1px solid var(--border);">Deferred to fall, low-cost parallel only</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3 style="margin-top:20px;">What survives unchanged from the original plan</h3>
+    <p>Several decisions from the original were correct and remain in the lean plan:</p>
+    <ul>
+      <li>The 5 load-bearing rules as the v0.1 prompt scope</li>
+      <li>Monolithic single-prompt architecture for v0.1</li>
+      <li>Values &amp; vetting policy (yes/no profiles, founder veto, source material approval)</li>
+      <li>Weekly Scott meetings + shared audit log</li>
+      <li>Stop conditions <em>as a philosophy</em> (now sharpened into innovation accounting checkpoints)</li>
+      <li>"Don't pay testers to use it" recruitment principle</li>
+      <li>Scott as parallel-outreach lead while Taylor implements</li>
+      <li>BYU outreach + Rollins Center as parallel low-cost work</li>
+      <li>The 5 founder questions (who, what, why) — those are about strategy, not pace</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ============ DETAIL PAGE: LEAN PHASES L0–L3 ============ -->
+<div class="page">
+  <div class="detail-page">
+    <h2>⚡ Lean Phases L0 → L3 (the new timeline)</h2>
+    <p style="color:var(--text-soft);">Each phase is a complete Build · Measure · Learn loop. Phase boundaries are <strong>decision gates</strong>, not just deadlines. We don't proceed unless the prior phase produced validated learning.</p>
+
+    <h3>Phase L0 — Riskiest Assumption Test <span class="pill green">This week → next week</span></h3>
+    <div style="background:#fff5e6; border-left:4px solid #e8b94a; padding:12px 16px; margin:8px 0; font-size:0.9em; color:#5a4400;">
+      <strong>Run L0 in PARALLEL on both markets</strong> if an education contact can be teed up by Friday. Same prompt, two different learners, same week. Cost: ~2 extra hours. Value: turns the "focus on D2D" decision from gut-driven to data-driven and gives Scott two real data points to compare in the next meeting. <strong>Hard constraint:</strong> if the education recruit slows down the D2D test, drop the education one.
+    </div>
+    <p><strong>D2D hypothesis:</strong> Real D2D sales reps will engage productively with a struggle-based AI tutor on objection handling.</p>
+    <p><strong>Education hypothesis:</strong> A real student trying to learn a real concept will engage productively with the same prompt — same rules apply, but motivation, patience, and frustration tolerance may differ.</p>
+    <p><strong>The MVP:</strong> A single prompt (~200 lines, 5 rules) plus (a) 3–5 Aptive objections + 1 rep on a 20-min call AND (b) 1 real concept a student is learning + 1 student on a 20-min call.</p>
+    <p><strong>Build (Days 1–2):</strong> Write the v0.1 prompt with the 5 load-bearing rules. Scott texts Noah for objections. Scott texts an Econ peer (or Taylor texts a roommate/sibling) for an Ed session. Both contacts confirmed by Friday.</p>
+    <p><strong>Best Ed L0 candidates (in order):</strong> roommate with finals → Scott's Econ peer → yourself on a real cold topic → sibling/neighbor's high school student.</p>
+    <p><strong>Measure (Days 3–4):</strong> Run both 20-minute sessions. Watch. Don't help. Score for each: better second answer than first? engagement? would they do it again? did Summit break Rule 1?</p>
+    <p><strong>Learn (Day 5):</strong> Decide for each market: <strong>validated</strong>, <strong>ambiguous</strong>, or <strong>invalidated</strong>. One paragraph each.</p>
+    <p><strong>Decision gate (informs Scott meeting):</strong> Both validated → bring both into L1. D2D yes / Ed no → confirms the pivot with data. Ed yes / D2D no → rethink everything. Neither → emergency Scott session.</p>
+
+    <h3>Phase L1 — Iterate the prompt against reality <span class="pill blue">3–5 weekly loops</span></h3>
+    <p><strong>Hypothesis:</strong> We can refine the v0.1 prompt to reliably produce productive struggle on real D2D objections.</p>
+    <p><strong>What "loop" means here:</strong> One week. Each week = one revised prompt + 1–2 new reps + observation + a written learning. This is the core Build · Measure · Learn cycle running fast.</p>
+    <p><strong>Build:</strong> Revise the prompt based on last week's observations. Maybe also tweak the objections used.</p>
+    <p><strong>Measure:</strong> 1–2 new rep sessions per week, fresh reps each time (don't keep using the same rep — they'll learn the system, not the content). Track: rule violations from audit log, generation quality second-vs-first, rep engagement signals.</p>
+    <p><strong>Learn:</strong> Write a 1-paragraph note each week: what did this week's reps reveal that we didn't know? What broke? What worked?</p>
+    <p><strong>Stop conditions for L1 (Innovation Accounting):</strong></p>
+    <ul>
+      <li><strong>Persevere if:</strong> after 3 loops, audit log shows decreasing rule violations AND reps show productive engagement</li>
+      <li><strong>Iterate if:</strong> some progress but not yet reliable — keep going, max 5 loops</li>
+      <li><strong>Pivot if:</strong> after 5 loops, prompt still doesn't produce productive struggle reliably → emergency Scott session, reconsider whether the spec or the encoding is the problem</li>
+    </ul>
+    <p><strong>Decision gate at end of L1:</strong> Do we have a prompt that reliably produces productive struggle on real D2D objections? Yes → L2. Ambiguous → 1–2 more loops. No → pivot conversation with Scott.</p>
+
+    <h3>Phase L2 — Scale the validated thing <span class="pill purple">Several weeks, only if L1 passes</span></h3>
+    <p><strong>Hypothesis:</strong> The validated single-session core loop can be extended to multi-objection sessions, multiple reps, and a usable interface for both reps and managers.</p>
+    <p><strong>Build:</strong> Now — and only now — start building the things in the original Stage 2 / Stage 3 plan:</p>
+    <ul>
+      <li>Multi-objection session flow (a rep can do 5 objections in one session)</li>
+      <li>RAG / file upload for larger source material (Noah's 64-page workbook)</li>
+      <li>Audit dashboard or shared sheet for Noah to see rep-level signals</li>
+      <li>Implementer onboarding flow</li>
+      <li>Possibly Priming and Review phases from spec §6 if they're load-bearing for the use case</li>
+    </ul>
+    <p><strong>Measure:</strong> Continue running rep sessions during this phase — at least one per week. If the new infrastructure breaks the validated core loop, you'll know fast. <strong>Don't stop measuring just because you're building.</strong></p>
+    <p><strong>Learn:</strong> Same weekly note. Pay special attention to anything where adding scale broke something that worked at small scale.</p>
+    <p><strong>Decision gate:</strong> Do we have a system Noah can hand to multiple reps without supervision, that still produces validated outcomes? Yes → L3.</p>
+
+    <h3>Phase L3 — Noah team pilot <span class="pill orange">~September (Aptive off-season)</span></h3>
+    <p><strong>Hypothesis:</strong> A team of reps using Summit during off-season training will show measurable readiness improvement that Noah recognizes through his existing roleplay grading process.</p>
+    <p><strong>This is the original "pilot."</strong> But by the time we arrive here, we've already done ~5 months of validated learning with individual reps. The pilot is now a <strong>scaling exercise</strong>, not a <strong>validation exercise</strong>. We're proving the thing works at team scale, not finding out if it works at all.</p>
+    <p><strong>Why September:</strong> Aptive's training season is January–March, but the off-season ramp begins in September when reps return from summer. Summer (May–Aug) is when reps are working 12-hour days and won't take new tooling. <strong>This is the real anchor for the D2D track</strong> — not "two weeks before fall semester."</p>
+    <p><strong>Decision gate:</strong> Does Noah see measurable improvement in rep readiness vs. his historical baseline? Yes → expand within Aptive, start fundraising, possibly first revenue. No → return to L2 with what we learned.</p>
+
+    <h3 style="margin-top:24px;">What runs in parallel all summer (low cost, high leverage)</h3>
+    <ul>
+      <li><strong>Noah biweekly check-ins</strong> — 2-paragraph updates, keep relationship warm</li>
+      <li><strong>Scott Econ self-pilot</strong> — informal, used as testimonial source, NOT as a validation track competing for hours</li>
+      <li><strong>BYU outreach:</strong> Tom Kirby, Mike Jones, Dr. Bean (tech advice anytime)</li>
+      <li><strong>Rollins Center relationship-build</strong> — bring the validation methodology question</li>
+      <li><strong>Bjork / learning science reading</strong> — few hours/week</li>
+      <li><strong>Friday "what changed" notes</strong> — anti-amnesia, pitch material</li>
+      <li><strong>Capture Scott's Econ testimony in writing</strong> before details fade</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ============ DETAIL PAGE: VALIDATION ============ -->
+<div class="page">
+  <div class="detail-page">
+    <h2>Validation Approach</h2>
+
+    <div class="two-col">
+      <div class="panel green">
+        <h4>Process fidelity (cheap, baseline)</h4>
+        <p>Does the model follow the spec? Already research-backed by learning science. If our pedagogy is sound (Bjork, generation effect, desirable difficulties) and the model executes faithfully, understanding follows from the literature. We don't have to re-prove what learning science already knows.</p>
+      </div>
+      <div class="panel red">
+        <h4>Outcome evidence (hard, expensive)</h4>
+        <p>Do users actually learn more? Harder, slower, expensive. We layer this on where cheap. Lead pitches with research → demonstration → testimonials → outcome data. Outcome data is a multiplier, not the whole pitch.</p>
+      </div>
+    </div>
+
+    <h3>Education-side validation — three options</h3>
+    <ul>
+      <li><strong>Option A — Scott's Econ self-pilot.</strong> Cheapest, fastest. 10–15 opt-in students, compare to rest of class. Selection bias is real but signal is fast. Builds Scott's testimonial story.</li>
+      <li><strong>Option B — Two-Topic Within-Subject Transfer Test.</strong> Available if needed. One tester, two topics, coin flip Summit vs normal study, blind-graded transfer test. Real intellectual work but cleaner methodology.</li>
+      <li><strong>Option C — Professor partnership.</strong> Most rigorous, fall only. Professor uses Summit for an actual class section. Compare to prior year or parallel section. The fall validation centerpiece if Stages 1–3 go well.</li>
+    </ul>
+
+    <h3>D2D-side validation</h3>
+    <p>Validation is largely built into Noah's existing process. He grades reps via roleplays already — after a week of Summit training, he sees the difference. Testimonial + observed-improvement is sufficient for this market. <strong>No transfer-test apparatus needed.</strong></p>
+
+    <h3>External help</h3>
+    <p>Talk to <strong>Rollins Center for Entrepreneurship</strong> about education-side validation methodology mentorship. They help student founders with exactly this problem. First concrete reason to walk into Rollins.</p>
+
+    <h3>Tester recruitment principle</h3>
+    <p><strong>Don't pay testers just to use it</strong> (attracts wrong testers, inflates feedback). <strong>DO pay for results</strong> — incentive structures tied to completion or performance are okay.</p>
+  </div>
+</div>
+
+<!-- ============ DETAIL PAGE: VALUES + RHYTHM ============ -->
+<div class="page">
+  <div class="detail-page">
+    <h2>Values &amp; Vetting</h2>
+    <p style="color:var(--text-soft);">Both founders aligned. Principle is moral AND strategic — bad customers poison the brand for future markets.</p>
+
+    <div class="two-col">
+      <div class="panel green">
+        <h4>Clear YES profile</h4>
+        <ul>
+          <li>Already runs on systems — pulls toward us, doesn't need pushing</li>
+          <li>Values understanding over memorization</li>
+          <li>Will implement Summit faithfully (high implementation fidelity)</li>
+          <li>Example: Noah at Aptive</li>
+        </ul>
+      </div>
+      <div class="panel red">
+        <h4>Clear NO profile</h4>
+        <ul>
+          <li>Memorization-only customers (we'll never serve them well)</li>
+          <li>Companies known for dishonest, manipulative, or predatory practices</li>
+          <li>Anyone whose content would teach reps to lie or harm customers</li>
+          <li>Example: Calvin at Tribe (mismatch, not unethical)</li>
+        </ul>
+      </div>
+    </div>
+
+    <h3>Source material approval</h3>
+    <p>Every paying customer's source material gets reviewed and mutually agreed upon, at least through early scaling. Naturally lives inside the spec §4 Gameplan / decomposition workflow.</p>
+
+    <h3>Hard rule</h3>
+    <p><strong>Either founder's veto is enough to walk away from a deal.</strong> Summit is private — no fiduciary duty to chase money. We can walk.</p>
+
+    <h2 style="margin-top:24px;">Working Rhythm</h2>
+    <div class="two-col">
+      <div class="panel">
+        <h4>Weekly meetings</h4>
+        <p>Baseline cadence. Possibly more often. In person when possible.</p>
+      </div>
+      <div class="panel yellow">
+        <h4>Shared audit log access</h4>
+        <p>TOP PRIORITY. Currently Taylor is the only one who sees session audit data. Scott needs real-time visibility. Set up shared sheet/dashboard ASAP.</p>
+      </div>
+      <div class="panel">
+        <h4>Builder-feels-good gate</h4>
+        <p>Both founders saying "this is working" is the promotion criterion from internal to user testing. Not a metric. Judgment call we trust each other to make.</p>
+      </div>
+      <div class="panel">
+        <h4>Division of labor</h4>
+        <p>Scott handles parallel outreach (marketing, professor meetings, customer calls) while Taylor implements. Taylor's modular implementation is slower than Scott's rule writing — pace around the asymmetry.</p>
+      </div>
+    </div>
+
+    <h3>Stop conditions</h3>
+    <p>The most common founder failure mode isn't building the wrong thing — it's <strong>not knowing when to stop polishing and ship</strong>. At each Stage transition we ask: <em>have we hit the goal we said we'd hit by now?</em> If no → re-evaluate, don't grind harder.</p>
+  </div>
+</div>
+
+<!-- ============ DETAIL PAGE: RISKS & BLIND SPOTS ============ -->
+<div class="page">
+  <div class="detail-page">
+    <h2>⚠ Risks &amp; Blind Spots</h2>
+    <p style="color:var(--text-soft);">Honest critical review of the plan. These are the things we either haven't thought through enough or are being unrealistic about. Read this before locking dates.</p>
+
+    <h3>1. The timeline has zero slack</h3>
+    <p>Stages add up to 10–15 weeks of work — basically the entire summer if everything goes perfectly. But finals, Momentum work, recovery days, the one-day-off-per-week rule, and "real life" eat ~30% of any plan. <strong>If anything slips, the anchor slips.</strong> Either cut scope from a Stage, or accept upfront that one of the two pilot tracks won't launch in fall and pick which one.</p>
+
+    <h3>2. Aptive's summer window is closed — Noah's pilot is Sept–Jan, not summer</h3>
+    <p>Noah leaves Saturday for Wisconsin. Aptive's training season is January–March. Reps work 12-hour days May–August and won't take on new tooling. <strong>The earliest realistic Noah pilot is September.</strong> The current "two weeks before fall semester" anchor is for the education track. The D2D track has its own anchor: Noah's off-season kickoff. These are not the same date and the plan should reflect that.</p>
+
+    <h3>3. "Stages 1 and 2 overlap" is a trap</h3>
+    <p>Both founders want this because Scott writes faster than Taylor implements. In practice, overlapping rule-writing with implementation means Scott gets ahead, writes rules that depend on prior rules being implemented correctly, and bugs cascade across stages. <strong>Better:</strong> Scott can <em>draft</em> Stage 2 rules in parallel, but no Stage 2 implementation begins until Stage 1 has cleared the self-test gate.</p>
+
+    <h3>4. The self-test gate has biased graders</h3>
+    <p>Both founders have months of context real users don't. Builders are notoriously the worst judges of their own products' usability. Risk: gate gets declared cleared on Summit being good <em>for Taylor specifically learning topics he already mostly understands</em>. <strong>Mitigation:</strong> before the gate counts as passed, do one session with someone who has zero context. Watch them. Don't help. The first 90 seconds will tell you more than 3 weeks of self-testing.</p>
+
+    <h3>5. No fallback plan if the self-test fails</h3>
+    <p>The plan assumes "iterate the prompt." For how long? Until when? <strong>Suggested stop condition:</strong> if after 10 prompt revisions the self-test still feels broken, call a Scott emergency session and consider whether the spec or the encoding is the problem. Don't iterate forever.</p>
+
+    <h3>6. "Shared audit log" is a should without a mechanism</h3>
+    <p>Sharing the audit log with Scott is listed as top priority, but we haven't decided <em>how</em>. Render Postgres? Google Sheet sync? Email digests? <strong>Cheapest version:</strong> auto-write to a shared Google Sheet via Sheets API on every audit event. ~30 minutes of work. Pick this <em>now</em> unless there's a reason not to. Otherwise it becomes a 2-week side quest.</p>
+
+    <h3>7. Values gate has no owner</h3>
+    <p>"Either founder's veto walks the deal" — great in theory. But who actually does customer due diligence? Who reads training material, checks BBB, has the conversation? <strong>Suggested fix:</strong> Scott owns first-pass evaluation (he's the outreach person). Taylor reviews and has veto. Decision in writing per customer. Otherwise the policy erodes the moment a deal feels exciting.</p>
+
+    <h3>8. Momentum API key deadline competes with Scott meeting follow-up</h3>
+    <p>Saturday deadline + Monday delivery means burning best mental energy <em>this week</em> on infrastructure work right when Stage 0 starts. Worth considering asking Reynolds for one extra day to give Stage 0 breathing room.</p>
+  </div>
+</div>
+
+<!-- ============ DETAIL PAGE: PROPOSED REVISIONS ============ -->
+<div class="page">
+  <div class="detail-page">
+    <h2>💡 Proposed Revisions to the Plan</h2>
+    <p style="color:var(--text-soft);">Suggestions for the next Scott meeting. These are recommendations, not locked decisions.</p>
+
+    <h3>Revision 1 (HIGHEST LEVERAGE) — Focus summer 100% on D2D, defer education to fall</h3>
+    <p>D2D has vastly better signal: real customer pain, sharp economics ($20–30K/rep), enthusiastic systems-thinking pilot lead in Noah, an existing manual workflow Summit slots into perfectly, and the rejection-tolerance insight that maps directly onto Summit's mechanics. Education has none of that — harder to validate, slower pilots, dependent on professor relationships, and competing for the same summer hours.</p>
+    <ul>
+      <li><strong>Use Scott's Econ self-pilot only as internal motivation and one good testimonial</strong> — not as a real validation effort</li>
+      <li><strong>Education becomes a fall priority</strong> after D2D pilot proves out</li>
+      <li><strong>What we lose:</strong> BYU credibility-building momentum, fall classroom prep</li>
+      <li><strong>What we gain:</strong> a focused team, a clean pilot, real revenue potential, less context-switching, much better odds of hitting the anchor</li>
+    </ul>
+
+    <h3>Revision 2 — Two anchors, not one</h3>
+    <p>Drop the single "two weeks before fall semester" anchor. Replace with two market-specific anchors:</p>
+    <ul>
+      <li><strong>D2D anchor:</strong> Noah's off-season kickoff (~September). Pilot launches when Aptive reps return from summer.</li>
+      <li><strong>Education anchor:</strong> Two weeks before fall semester (existing) — but only if education stays in scope this summer.</li>
+    </ul>
+
+    <h3>Revision 3 — Add Stage -1: collaboration infrastructure</h3>
+    <p>Before any Stage 1 work, build the things that unlock Scott's involvement:</p>
+    <ul>
+      <li>Shared audit log access (Google Sheet via Sheets API — fastest path)</li>
+      <li>A shared "current prompt" doc Scott can read in real time</li>
+      <li>A quick screen-share workflow for prompt iteration sessions</li>
+    </ul>
+    <p>Without this, every iteration loop is single-player.</p>
+
+    <h3>Revision 4 — Add "first cold tester" to the self-test gate</h3>
+    <p>The gate isn't passed until at least one person with zero context has used Summit while you watch. 90 seconds of cold-tester observation > 3 weeks of self-testing.</p>
+
+    <h3>Revision 5 — Send Noah a check-in every two weeks</h3>
+    <p>Noah explicitly said "keep me in the loop." 2-paragraph update every two weeks all summer. Costs nothing, keeps the relationship warm during the months when no pilot is running. Without it, by September Noah has forgotten and you're starting cold.</p>
+
+    <h3>Revision 6 — Set explicit stop conditions per Stage</h3>
+    <p>For each Stage, write down: "If by [date] we haven't [milestone], we [escalation action]." Examples:</p>
+    <ul>
+      <li>Stage 1: <em>If after 10 prompt revisions self-test still feels broken → Scott emergency session, reconsider encoding vs spec</em></li>
+      <li>Stage 3: <em>If RAG isn't working with Noah's 64-page workbook by [date] → cut RAG, ship pilot with smaller context window, accept the limitation</em></li>
+      <li>Pilot recruitment: <em>If by [date] no committed pilot → spend full week on recruitment instead of building</em></li>
+    </ul>
+  </div>
+</div>
+
+<!-- ============ DETAIL PAGE: PROPOSED NEW TIMELINE ============ -->
+<div class="page">
+  <div class="detail-page">
+    <h2>📅 Proposed Revised Timeline (D2D-focused)</h2>
+    <p style="color:var(--text-soft);">If we adopt Revision 1 (focus summer on D2D), this is what the timeline looks like. Education work returns in fall.</p>
+
+    <div class="timeline-strip-wrap" style="margin: 16px 0; box-shadow: none; padding: 0; background: transparent;">
+      <div class="timeline-strip" style="grid-template-columns: repeat(4, 1fr);">
+        <div class="ts-stage s0"><div class="label">Week 1</div><div class="name">Stage -1: Infra + Stage 0</div><div class="when">Now → 2026-04-15</div></div>
+        <div class="ts-stage s1"><div class="label">Weeks 2–4</div><div class="name">Stage 1: Core loop + cold tester</div><div class="when">~mid-April → early May</div></div>
+        <div class="ts-stage s2"><div class="label">Weeks 5–7</div><div class="name">Stage 2: Priming/Review</div><div class="when">~May</div></div>
+        <div class="ts-stage s3"><div class="label">Weeks 8–11</div><div class="name">Stage 3: Onboarding + RAG</div><div class="when">~June</div></div>
+      </div>
+      <div class="timeline-strip" style="grid-template-columns: repeat(4, 1fr); margin-top: 8px;">
+        <div class="ts-stage s4"><div class="label">Weeks 12–14</div><div class="name">Aptive material loaded + decomposed</div><div class="when">~July</div></div>
+        <div class="ts-stage s5"><div class="label">Weeks 15–17</div><div class="name">Polish + cold tests</div><div class="when">~August</div></div>
+        <div class="ts-stage s6"><div class="label">Sept 1</div><div class="name">Noah pilot launches with off-season</div><div class="when">~Sept (real anchor)</div></div>
+        <div class="ts-stage s6"><div class="label">Sept–Jan</div><div class="name">Pilot runs through Aptive's training season</div><div class="when">Fall–Winter</div></div>
+      </div>
+    </div>
+
+    <h3>Why this timeline works better</h3>
+    <ul>
+      <li><strong>Real anchor matches real customer reality.</strong> Noah's training season is Sept–Jan; that's when the pilot needs to be live.</li>
+      <li><strong>Built-in slack.</strong> July/August become genuine refinement + recovery time, not panic months.</li>
+      <li><strong>One track = one set of pilot prep.</strong> Decomposing Aptive's 64-page workbook is real work that benefits from focus.</li>
+      <li><strong>Education work returns in fall</strong> with D2D pilot evidence already running, which makes professor pitches dramatically stronger.</li>
+      <li><strong>Burnout-friendlier.</strong> One pilot at a time, real recovery weeks, less context-switching.</li>
+    </ul>
+
+    <h3>Parallel low-cost work that continues all summer</h3>
+    <ul>
+      <li>Noah biweekly check-ins (2 paragraphs each)</li>
+      <li>Scott Econ self-pilot — informally, not as a tracked validation effort</li>
+      <li>BYU outreach: Tom Kirby, Mike Jones, Dr. Bean (tech advice anytime)</li>
+      <li>Rollins Center relationship-build (validation methodology question)</li>
+      <li>Bjork / learning science reading (few hours/week)</li>
+      <li>Friday "what changed" notes (anti-amnesia, pitch material)</li>
+      <li>Capture Scott's Econ testimony in writing before details fade</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ============ DETAIL PAGE: QUESTIONS WE HAVEN'T ASKED ============ -->
+<div class="page">
+  <div class="detail-page">
+    <h2>❓ Questions We Should Be Thinking About</h2>
+    <p style="color:var(--text-soft);">Things that haven't come up yet but probably should.</p>
+
+    <h3>1. What if Noah loves it but Aptive corporate (PE-owned) blocks adoption?</h3>
+    <p>You're targeting one team leader inside a private-equity-owned company. PE firms have strong opinions about vendor relationships. A single procurement objection could kill the pilot. Does Noah have authority to use external tools without corporate approval, or is he taking personal risk to pilot? <strong>Ask Noah directly.</strong></p>
+
+    <h3>2. What's the IP / cofounder situation between Taylor and Scott?</h3>
+    <p>If this becomes a real company: who owns what? Equity split? Operating agreement? Easy when you're friends, impossible once money is on the table. <strong>Talk to BYU Tech Transfer (Dave Brown) earlier than Phase D</strong> — at minimum to understand what BYU will and won't claim.</p>
+
+    <h3>3. What is the single most likely <em>technical</em> failure mode?</h3>
+    <p>Best guess: model drift on Rule 1 ("never give the answer") under emotional pressure from frustrated learners. Models cave to "please just tell me." If that's the failure mode, the audit log needs to flag it specifically and the iteration loop needs to address it specifically. <strong>What's the test case that would reveal this drift?</strong> Build it before Stage 1 ends.</p>
+
+    <h3>4. What does "success" look like for the founders <em>personally</em> by Sept 1?</h3>
+    <p>Not for the product. For Taylor and Scott individually. Equity? A first paycheck? Validation as a founder? Knowing? <strong>Each founder writes theirs separately and compares.</strong> Mismatched personal definitions of success are how cofounder relationships die.</p>
+
+    <h3>5. Who is the "Summit user" advocate in the room?</h3>
+    <p>Both founders think pedagogically (correct). Both think strategically (correct). <strong>Neither founder is currently the "what's it like to be a confused 19-year-old at 11 PM" voice.</strong> That perspective is missing from every architecture decision. Find a way to put a real student/rep experience in the room — even one person you talk to every two weeks.</p>
+
+    <h3>6. What's the smallest piece of Summit we could ship to Noah before September?</h3>
+    <p>Not the full product. The smallest piece. Could it be just the rejection-tolerance simulation — load his 40 templates, have Summit play the customer, measure how reps recover? That alone is the thing he asked for that doesn't exist anywhere. <strong>If we could ship that one capability in May, we'd have 4+ months of feedback before the real pilot.</strong></p>
+
+    <h3>7. What happens if validation never produces a clean signal?</h3>
+    <p>The plan assumes either Stage gates go "yes" or "no." Real outcomes are usually "ambiguous." How long do we keep iterating before declaring something? <strong>Pre-commit a maximum number of iteration cycles per Stage</strong> and a mandatory escalation path.</p>
+
+    <h3>8. Have we actually validated that Scott's Econ improvement IS from Summit?</h3>
+    <p>Scott's 25th-percentile-to-top story is gold for pitching, but it's also <em>n=1, no control, multiple confounds</em> (he's also been studying the spec deeply, which itself teaches metacognition independent of Summit). It's a great <em>anecdote</em> but be careful not to treat it as <em>evidence</em>. <strong>Pitch it as "this is what one motivated user experienced" not "this is proof Summit works."</strong></p>
+  </div>
+</div>
+
+<!-- ============ DETAIL PAGE: OPEN QUESTIONS + DEFERRED ============ -->
+<div class="page">
+  <div class="detail-page">
+    <h2>Open Questions for Next Session</h2>
+    <ul>
+      <li>Lock specific calendar dates onto each Stage</li>
+      <li>Decide branding: one brand or two (Summit Learning + Summit Training)</li>
+      <li>Capture Scott's Econ self-testimony in writing before details fade — the 25th-percentile-to-top story is gold for any pitch</li>
+      <li>Design the Econ self-pilot specifics (opt-in mechanism, group size, what to measure, what comparison looks like)</li>
+      <li>Walk into Rollins Center with the validation methodology question</li>
+      <li>Wire Summit's pushback mechanic explicitly to Noah's "rejection handling" need — Taylor wants to research the connection more</li>
+      <li>Decide whether to attempt anything with Noah before he leaves Saturday for Wisconsin</li>
+      <li>Mentality ↔ training research thread (Scott has thoughts) — relevant to door-to-door pitch as counter to "mentality trumps training"</li>
+      <li>Build a lightweight customer-vetting checklist (1-pager) before any external sale</li>
+    </ul>
+
+    <h2 style="margin-top:24px;">Deferred from v0.1 (still in spec, just not yet)</h2>
+    <ul>
+      <li><strong>Probe Mode (§3)</strong> — wait until core loop proven</li>
+      <li><strong>Gameplan / decomposition layer (§4)</strong> — modular layer that runs around the session, not inside it. Comes back when Stage 3 RAG / pilot refinement makes it necessary.</li>
+      <li><strong>Cognitive State Detection (§7)</strong> — defer</li>
+      <li><strong>Interleaving</strong> — defer</li>
+      <li><strong>Mastery-tier (70+ percentile) high-end pedagogy</strong> — defer</li>
+      <li><strong>Priming + Review phase architecture (parts of §6)</strong> — folded into Stage 2</li>
+      <li><strong>Cognitive Restructuring, Zero-Knowledge Protocol</strong> — defer</li>
+    </ul>
+
+    <h2 style="margin-top:24px;">Reference Files</h2>
+    <ul>
+      <li><strong>Full meeting outcomes:</strong> <code>summit/v1/notes/scott_meeting_2026-04-08_outcomes.md</code></li>
+      <li><strong>Noah / Aptive interview transcript + synthesis:</strong> <code>summit/v1/notes/noah_aptive_interview_2026-04.md</code></li>
+      <li><strong>Spec source:</strong> <code>learnHarder/design/specs/Summit_AI_Pedagogical_Instructions_v2_2.docx</code></li>
+      <li><strong>Current prompt:</strong> <code>summit/v1/prompt.json</code></li>
+    </ul>
+  </div>
+
+  <footer>
+    Summit AI · Taylor &amp; Scott · Living document · Last updated 2026-04-08
+  </footer>
+</div>
+
+</body>
+</html>

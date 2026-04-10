@@ -146,12 +146,9 @@ if (hasApiKey()) {
 // Reads the system prompt fresh on every request so edits via SSH
 // take effect immediately without restarting the server
 function loadSystemPrompt() {
-  // AUDIT: If prompt.json is malformed or missing, this will crash.
-  // Consider whether we need a fallback prompt or just let it fail loud.
-  const promptPath = path.join(__dirname, 'prompt.json');
-  const raw = fs.readFileSync(promptPath, 'utf-8');
-  const data = JSON.parse(raw);
-  return data.systemPrompt;
+  // AUDIT: If prompt.md is missing, this will crash.
+  const promptPath = path.join(__dirname, 'prompt.md');
+  return fs.readFileSync(promptPath, 'utf-8');
 }
 
 // ============================================================

@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Scott Meeting — 2026-04-08</title>
+<style>
+  :root {
+    --bg: #fafaf7;
+    --ink: #1f2933;
+    --muted: #6b7280;
+    --accent: #2563eb;
+    --warn: #b45309;
+    --good: #047857;
+    --line: #e5e7eb;
+    --card: #ffffff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    margin: 0;
+    padding: 32px;
+    line-height: 1.5;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    border-bottom: 2px solid var(--ink);
+    padding-bottom: 12px;
+    margin-bottom: 24px;
+  }
+  h1 { margin: 0; font-size: 22px; letter-spacing: -0.01em; }
+  .date { color: var(--muted); font-size: 14px; }
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--accent);
+    border-radius: 6px;
+    padding: 16px 18px;
+  }
+  .card.warn { border-left-color: var(--warn); }
+  .card.good { border-left-color: var(--good); }
+  .card h2 {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin: 0 0 8px 0;
+    color: var(--muted);
+  }
+  .card h3 { margin: 0 0 10px 0; font-size: 16px; }
+  .card ul { margin: 0; padding-left: 18px; font-size: 14px; }
+  .card li { margin-bottom: 4px; }
+  .full { grid-column: 1 / -1; }
+  .gameplan {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 18px;
+    margin-bottom: 16px;
+  }
+  .gameplan h2 {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin: 0 0 14px 0;
+    color: var(--muted);
+  }
+  .phases {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+  .phase {
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 10px 12px;
+    font-size: 13px;
+    position: relative;
+  }
+  .phase .label {
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .phase .name { font-weight: 600; margin: 2px 0 6px 0; font-size: 14px; }
+  .phase.gate { border: 1px solid var(--warn); background: #fff7ed; }
+  .phase.gate .label { color: var(--warn); }
+  .arrow {
+    text-align: center;
+    color: var(--muted);
+    font-size: 18px;
+    align-self: center;
+  }
+  .walkaway {
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    border-radius: 6px;
+    padding: 14px 18px;
+    font-size: 14px;
+  }
+  .walkaway h2 {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin: 0 0 8px 0;
+    color: var(--good);
+  }
+  .walkaway ol { margin: 0; padding-left: 22px; }
+  .walkaway li { margin-bottom: 3px; }
+  .pill {
+    display: inline-block;
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: #fef3c7;
+    color: #92400e;
+    margin-left: 6px;
+    vertical-align: middle;
+  }
+  .pill.open { background: #dbeafe; color: #1e40af; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>Scott Meeting — Summit Summer Gameplan</h1>
+  <div class="date">2026-04-08</div>
+</header>
+
+<div class="gameplan">
+  <h2>The Gameplan (what we're locking)</h2>
+  <div class="phases">
+    <div class="phase">
+      <div class="label">Phase A · ~2 wks</div>
+      <div class="name">Build Apparatus</div>
+      Finish spec section 2 · draft prompt.json + audit-prompt.json · design validation
+    </div>
+    <div class="phase">
+      <div class="label">Phase B · wks 2–6</div>
+      <div class="name">Run + Iterate</div>
+      Recruit testers · run protocol · read every audit log · iterate prompts weekly w/ Scott
+    </div>
+    <div class="phase gate">
+      <div class="label">Phase C · wks 6–8</div>
+      <div class="name">DECISION GATE</div>
+      Strong / weak / no signal → scale, iterate, or pivot
+    </div>
+    <div class="phase">
+      <div class="label">Phase D · wks 8+</div>
+      <div class="name">Scale (if green)</div>
+      Auth · classroom prep · funding push · door-to-door deal?
+    </div>
+  </div>
+</div>
+
+<div class="grid">
+
+  <div class="card warn">
+    <h2>Topic 1 · Start Here</h2>
+    <h3>Door-to-Door Angle</h3>
+    <ul>
+      <li>Who is Scott talking to? Companies or individuals?</li>
+      <li>What problem do they say Summit solves?</li>
+      <li>Who pays — company or rep?</li>
+      <li>Replace student-tester path, or parallel?</li>
+      <li>Timeline — summer or exploratory?</li>
+    </ul>
+  </div>
+
+  <div class="card warn">
+    <h2>Topic 2 · Non-Negotiable</h2>
+    <h3>Values & Vetting</h3>
+    <ul>
+      <li>What kind of customer is a clear yes? A clear no?</li>
+      <li>Do we want approval over source material customers load in?</li>
+      <li>Hard red lines — anything off-limits even if profitable?</li>
+      <li><b>Worked example to think through together:</b> a company like APtive (door-to-door pest, Utah) — how would we evaluate them? What signals would matter?</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>Topic 3 · OPEN <span class="pill open">decide together</span></h2>
+    <h3>Validation Methodology</h3>
+    <ul>
+      <li>(a) Process fidelity — audit logs only</li>
+      <li>(b) Qualitative depth interviews</li>
+      <li>(c) Self-experimentation (Taylor + Scott)</li>
+      <li>(d) Two-Topic Transfer Test</li>
+      <li>(e) Hybrid</li>
+      <li>Does Scott have BYU prof contacts for testers?</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>Topic 4</h2>
+    <h3>Spec Triage for prompt.json v0.1</h3>
+    <ul>
+      <li>Of 2.2 Push Back — which rules are load-bearing?</li>
+      <li>Scaffolding Boundary, Vocab Labeling, "never give the answer when close" — non-negotiable?</li>
+      <li>OK to encode Cognitive Restructuring + Interleaving as one-liners for v0.1?</li>
+    </ul>
+  </div>
+
+  <div class="card full">
+    <h2>Topic 5</h2>
+    <h3>Cadence & Working Rhythm</h3>
+    <ul>
+      <li>Lock weekly (or 2x weekly) meeting slot through summer</li>
+      <li>Async format — how does Scott want transcripts + audit-log summaries?</li>
+      <li>Stop conditions: when does Taylor stop iterating alone and bring Scott in?</li>
+    </ul>
+  </div>
+
+</div>
+
+<div class="walkaway">
+  <h2>Walk away with</h2>
+  <ol>
+    <li>Door-to-door: real / parallel / deferred?</li>
+    <li>Values bar set + APtive decision made</li>
+    <li>Validation methodology narrowed to 1–2 options</li>
+    <li>Spec triage: 3–5 rules locked for v0.1</li>
+    <li>Meeting cadence locked</li>
+    <li>Stop conditions written down</li>
+  </ol>
+</div>
+
+</div>
+</body>
+</html>

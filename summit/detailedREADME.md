@@ -54,6 +54,44 @@ See `summit/api_cost_estimates.md` for detailed pricing. Summary:
 - For 5 friends testing over a few weeks: estimated $15-75 total
 - This is a validation cost, not an ongoing operating cost
 
+## Feedback Collection (Testing Phase)
+
+For the 5-10 user testing round, the goal isn't rigorous learning outcome measurement — it's product polish and finding out whether people voluntarily come back. Rigorous learning validation happens later in a principal-agent setting (a professor running it with their students).
+
+### Two layers of data
+
+**Layer 1: Silent behavioral tracking (the real signal)**
+The core metric is *voluntary return usage*. If people come back to a tool that's intentionally harder than ChatGPT, that means something. Tracked automatically with no user effort:
+
+- Session count per user (core metric)
+- Session duration and message count
+- Did they click "Finished" or just close the tab?
+- What subject / material they were studying (pulled from first message or explicit tag)
+- Time of day and day of week
+
+**Layer 2: One-question post-session pulse**
+After the session summary appears, show ONE rotating question with 3 tap-to-answer options. No forms, no text fields (optional comment only). Rotating questions keep it fresh and cover different angles over time:
+
+- "Did this help you understand the material better?" → yes / somewhat / no
+- "How did this compare to just using ChatGPT?" → better / same / worse
+- "Would you use this again for this subject?" → yes / maybe / no
+
+### Why this design
+
+- **Why not a Google Form?** Separate step = people won't do it. Baking one question into the end-of-session flow gets near-100% response rate with zero friction.
+- **Why only one question?** With 5-10 testers, survey data isn't statistically meaningful anyway. One question gives a directional signal. The real data is in Layer 1.
+- **Why track behavior over self-report?** The gap between what people say and what they do is the most valuable data point. Someone who says "yeah it was cool" but never opens it again tells you more than any survey answer.
+
+### Storage
+- Behavioral events → append to a CSV or simple SQLite DB on the server (similar pattern to existing `audit-log.csv`)
+- Pulse responses → same store, tagged by session ID
+- Each tester gets a simple identifier (no full auth) so we can track return visits
+
+### What comes later (professor phase)
+Pre/post assessments, control groups, structured learning outcome measurement. That's a different system for a different stage. Don't build it yet.
+
+---
+
 ## What's NOT in v1
 
 - Auth / user accounts
