@@ -486,9 +486,116 @@ app.post('/api/chat', async (req, res) => {
   }
 });
 
-// AUDIT: Admin endpoints (/api/prompt GET and POST) were removed before deployment.
-// The system prompt is now edited by SSHing into the server and editing prompt.json directly.
-// This prevents the system prompt from being exposed or modified via HTTP.
+// ============================================================
+// ADMIN — Password-protected prompt editor
+// ============================================================
+
+// AUDIT: Password is stored in ADMIN_PASSWORD env var. If not set, admin
+// endpoints return 503. The password is sent via X-Admin-Password header,
+// not in the URL or query string, so it won't appear in server logs.
+function checkAdminPassword(req, res) {
+  const adminPassword = process.env.ADMIN_PASSWORD;
+  if (!adminPassword) {
+    res.status(503).json({ error: 'Admin not configured — set ADMIN_PASSWORD env var' });
+    return false;
+  }
+  const provided = req.headers['x-admin-password'];
+  if (provided !== adminPassword) {
+    res.status(401).json({ error: 'Wrong password' });
+    return false;
+  }
+  return true;
+}
+
+// GET /api/prompt — read current prompt
+app.get('/api/prompt', (req, res) => {
+  if (!checkAdminPassword(req, res)) return;
+  try {
+    const prompt = loadSystemPrompt();
+    res.json({ prompt });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to read prompt' });
+  }
+});
+
+// POST /api/prompt — save new prompt as live (takes effect on next chat message)
+app.post('/api/prompt', (req, res) => {
+  if (!checkAdminPassword(req, res)) return;
+  const { prompt } = req.body;
+  if (!prompt || typeof prompt !== 'string') {
+    return res.status(400).json({ error: 'prompt string is required' });
+  }
+  try {
+    const promptPath = path.join(__dirname, 'prompt.md');
+    fs.writeFileSync(promptPath, prompt, 'utf-8');
+    console.log(`Prompt updated via admin (${prompt.length} chars)`);
+    res.json({ success: true, length: prompt.length });
+  } catch (err) {
+    console.error('Failed to save prompt:', err.message);
+    res.status(500).json({ error: 'Failed to save prompt' });
+  }
+});
+
+// Prompt version snapshots — stored in prompt-versions/ directory
+const versionsDir = path.join(__dirname, 'prompt-versions');
+
+// POST /api/prompt/snapshot — save a named snapshot of the current editor content
+app.post('/api/prompt/snapshot', (req, res) => {
+  if (!checkAdminPassword(req, res)) return;
+  const { name, prompt } = req.body;
+  if (!name || typeof name !== 'string') {
+    return res.status(400).json({ error: 'name is required' });
+  }
+  if (!prompt || typeof prompt !== 'string') {
+    return res.status(400).json({ error: 'prompt is required' });
+  }
+  // AUDIT: Sanitize name to prevent path traversal. Only allow alphanumeric, dash, underscore, dot.
+  const safeName = name.replace(/[^a-zA-Z0-9._-]/g, '_');
+  try {
+    if (!fs.existsSync(versionsDir)) {
+      fs.mkdirSync(versionsDir);
+    }
+    const filename = `${safeName}.md`;
+    fs.writeFileSync(path.join(versionsDir, filename), prompt, 'utf-8');
+    console.log(`Prompt snapshot saved: ${filename} (${prompt.length} chars)`);
+    res.json({ success: true, filename });
+  } catch (err) {
+    console.error('Failed to save snapshot:', err.message);
+    res.status(500).json({ error: 'Failed to save snapshot' });
+  }
+});
+
+// GET /api/prompt/versions — list all saved snapshots
+app.get('/api/prompt/versions', (req, res) => {
+  if (!checkAdminPassword(req, res)) return;
+  try {
+    if (!fs.existsSync(versionsDir)) {
+      return res.json({ versions: [] });
+    }
+    const files = fs.readdirSync(versionsDir)
+      .filter(f => f.endsWith('.md'))
+      .map(f => {
+        const stat = fs.statSync(path.join(versionsDir, f));
+        return { name: f.replace('.md', ''), filename: f, modified: stat.mtime.toISOString() };
+      })
+      .sort((a, b) => new Date(b.modified) - new Date(a.modified));
+    res.json({ versions: files });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to list versions' });
+  }
+});
+
+// GET /api/prompt/version/:name — load a specific snapshot
+app.get('/api/prompt/version/:name', (req, res) => {
+  if (!checkAdminPassword(req, res)) return;
+  const safeName = req.params.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+  try {
+    const content = fs.readFileSync(path.join(versionsDir, `${safeName}.md`), 'utf-8');
+    res.json({ prompt: content });
+  } catch (err) {
+    res.status(404).json({ error: 'Version not found' });
+  }
+});
 
 // ============================================================
 // SESSION END — Summary + Audit

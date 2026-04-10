@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Summit — Prompt Editor</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #1a1a2e;
+      color: #e0e0e0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .header {
+      background: #16213e;
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #2a2a4a;
+    }
+
+    .header h1 {
+      font-size: 18px;
+      letter-spacing: 2px;
+      color: #c0c0d8;
+    }
+
+    .header-subtitle {
+      font-size: 13px;
+      color: #888;
+      margin-left: 12px;
+    }
+
+    /* Login screen */
+    .login-screen {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      flex: 1;
+      gap: 16px;
+    }
+
+    .login-screen input {
+      padding: 10px 16px;
+      font-size: 16px;
+      border-radius: 8px;
+      border: 1px solid #3a3a5a;
+      background: #16213e;
+      color: #e0e0e0;
+      width: 280px;
+      text-align: center;
+    }
+
+    .login-screen button {
+      padding: 10px 32px;
+      font-size: 15px;
+      border-radius: 8px;
+      border: none;
+      background: #4a4a7a;
+      color: #e0e0e0;
+      cursor: pointer;
+    }
+
+    .login-screen button:hover { background: #5a5a8a; }
+
+    /* Editor screen */
+    .editor-screen {
+      display: none;
+      flex-direction: column;
+      flex: 1;
+      padding: 16px 24px;
+      gap: 12px;
+    }
+
+    .editor-screen.active {
+      display: flex;
+    }
+
+    .prompt-textarea {
+      flex: 1;
+      width: 100%;
+      padding: 16px;
+      font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+      font-size: 14px;
+      line-height: 1.6;
+      background: #0f0f23;
+      color: #e0e0e0;
+      border: 1px solid #2a2a4a;
+      border-radius: 8px;
+      resize: none;
+      tab-size: 2;
+    }
+
+    .prompt-textarea:focus {
+      outline: none;
+      border-color: #4a4a7a;
+    }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .toolbar button {
+      padding: 10px 24px;
+      font-size: 14px;
+      border-radius: 8px;
+      border: none;
+      cursor: pointer;
+      font-weight: 500;
+    }
+
+    .save-btn {
+      background: #2d6a4f;
+      color: #e0e0e0;
+    }
+    .save-btn:hover { background: #3a7d5c; }
+    .save-btn:disabled { background: #333; cursor: not-allowed; }
+
+    .snapshot-btn {
+      background: #4a4a7a;
+      color: #e0e0e0;
+    }
+    .snapshot-btn:hover { background: #5a5a8a; }
+
+    .version-select {
+      padding: 8px 12px;
+      font-size: 14px;
+      border-radius: 8px;
+      border: 1px solid #3a3a5a;
+      background: #16213e;
+      color: #e0e0e0;
+      cursor: pointer;
+      max-width: 220px;
+    }
+
+    .load-version-btn {
+      background: #4a4a7a;
+      color: #e0e0e0;
+    }
+    .load-version-btn:hover { background: #5a5a8a; }
+
+    .status {
+      font-size: 13px;
+      color: #888;
+      margin-left: 8px;
+    }
+
+    .status.success { color: #4ade80; }
+    .status.error { color: #f87171; }
+
+    .char-count {
+      font-size: 12px;
+      color: #666;
+      margin-left: auto;
+    }
+
+    .toolbar-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+    }
+
+    .divider {
+      width: 1px;
+      height: 24px;
+      background: #3a3a5a;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <div style="display:flex;align-items:center;">
+      <h1>SUMMIT</h1>
+      <span class="header-subtitle">Prompt Editor</span>
+    </div>
+  </div>
+
+  <!-- Login -->
+  <div class="login-screen" id="loginScreen">
+    <p style="color:#888;">Enter the admin password</p>
+    <input type="password" id="passwordInput" placeholder="Password" autofocus>
+    <button onclick="login()">Enter</button>
+    <span class="status" id="loginStatus"></span>
+  </div>
+
+  <!-- Editor -->
+  <div class="editor-screen" id="editorScreen">
+    <div class="toolbar">
+      <div class="toolbar-row">
+        <button class="save-btn" id="saveBtn" onclick="savePrompt()">Save Live</button>
+        <div class="divider"></div>
+        <button class="snapshot-btn" onclick="saveSnapshot()">Save Snapshot</button>
+        <div class="divider"></div>
+        <select class="version-select" id="versionSelect">
+          <option value="">-- Load version --</option>
+        </select>
+        <button class="load-version-btn" onclick="loadVersion()">Load</button>
+        <span class="status" id="editorStatus"></span>
+        <span class="char-count" id="charCount"></span>
+      </div>
+    </div>
+    <textarea class="prompt-textarea" id="promptArea" spellcheck="false"></textarea>
+  </div>
+
+  <script>
+    let password = '';
+
+    document.getElementById('passwordInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') login();
+    });
+
+    // Ctrl+S / Cmd+S saves live
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+        e.preventDefault();
+        if (document.getElementById('editorScreen').classList.contains('active')) {
+          savePrompt();
+        }
+      }
+    });
+
+    document.getElementById('promptArea').addEventListener('input', updateCharCount);
+
+    function updateCharCount() {
+      const text = document.getElementById('promptArea').value;
+      document.getElementById('charCount').textContent = `${text.length} chars`;
+    }
+
+    function setStatus(msg, type) {
+      const el = document.getElementById('editorStatus');
+      el.textContent = msg;
+      el.className = 'status ' + (type || '');
+    }
+
+    async function login() {
+      password = document.getElementById('passwordInput').value;
+      const status = document.getElementById('loginStatus');
+
+      try {
+        const res = await fetch('/api/prompt', {
+          headers: { 'X-Admin-Password': password }
+        });
+
+        if (res.ok) {
+          const data = await res.json();
+          document.getElementById('loginScreen').style.display = 'none';
+          document.getElementById('editorScreen').classList.add('active');
+          document.getElementById('promptArea').value = data.prompt;
+          updateCharCount();
+          refreshVersions();
+        } else {
+          status.textContent = 'Wrong password';
+          status.className = 'status error';
+        }
+      } catch (err) {
+        status.textContent = 'Connection error';
+        status.className = 'status error';
+      }
+    }
+
+    async function refreshVersions() {
+      try {
+        const res = await fetch('/api/prompt/versions', {
+          headers: { 'X-Admin-Password': password }
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const select = document.getElementById('versionSelect');
+          // Keep the default option, clear the rest
+          select.innerHTML = '<option value="">-- Load version --</option>';
+          // Add "current live" as first option
+          select.innerHTML += '<option value="__live__">Current live prompt</option>';
+          for (const v of data.versions) {
+            const date = new Date(v.modified).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+            select.innerHTML += `<option value="${v.name}">${v.name} (${date})</option>`;
+          }
+        }
+      } catch (err) {
+        // Silently fail — versions are a convenience, not critical
+      }
+    }
+
+    async function savePrompt() {
+      const btn = document.getElementById('saveBtn');
+      const prompt = document.getElementById('promptArea').value;
+
+      btn.disabled = true;
+      setStatus('Saving...', '');
+
+      try {
+        const res = await fetch('/api/prompt', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Admin-Password': password,
+          },
+          body: JSON.stringify({ prompt }),
+        });
+
+        if (res.ok) {
+          setStatus('Saved — live on next message', 'success');
+        } else {
+          setStatus('Save failed', 'error');
+        }
+      } catch (err) {
+        setStatus('Connection error', 'error');
+      }
+
+      btn.disabled = false;
+    }
+
+    async function saveSnapshot() {
+      const name = window.prompt('Name this version (e.g. "v0.1-initial", "rule1-tighter"):');
+      if (!name) return;
+
+      const promptText = document.getElementById('promptArea').value;
+      setStatus('Saving snapshot...', '');
+
+      try {
+        const res = await fetch('/api/prompt/snapshot', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Admin-Password': password,
+          },
+          body: JSON.stringify({ name, prompt: promptText }),
+        });
+
+        if (res.ok) {
+          setStatus(`Snapshot "${name}" saved`, 'success');
+          refreshVersions();
+        } else {
+          setStatus('Snapshot save failed', 'error');
+        }
+      } catch (err) {
+        setStatus('Connection error', 'error');
+      }
+    }
+
+    async function loadVersion() {
+      const select = document.getElementById('versionSelect');
+      const name = select.value;
+      if (!name) return;
+
+      setStatus('Loading...', '');
+
+      try {
+        let url = '/api/prompt';
+        if (name !== '__live__') {
+          url = `/api/prompt/version/${encodeURIComponent(name)}`;
+        }
+
+        const res = await fetch(url, {
+          headers: { 'X-Admin-Password': password }
+        });
+
+        if (res.ok) {
+          const data = await res.json();
+          document.getElementById('promptArea').value = data.prompt;
+          updateCharCount();
+          const label = name === '__live__' ? 'live prompt' : `"${name}"`;
+          setStatus(`Loaded ${label}`, 'success');
+        } else {
+          setStatus('Version not found', 'error');
+        }
+      } catch (err) {
+        setStatus('Connection error', 'error');
+      }
+    }
+  </script>
+</body>
+</html>
