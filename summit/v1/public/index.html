@@ -257,9 +257,15 @@
         assistantBubble.style.color = '#c0392b';
       }
 
-      // Add assistant response to history
+      // Add assistant response to history, or roll back the user message on error
       if (fullResponse) {
         conversationHistory.push({ role: 'assistant', content: fullResponse });
+      } else {
+        // AUDIT: If the API call failed, the user message was already pushed
+        // to history (line 176) but no assistant response followed. Remove the
+        // dangling user message so the next send doesn't create consecutive
+        // user messages, which the server rejects as "Invalid message sequence."
+        conversationHistory.pop();
       }
 
       // Re-enable input and show Finished button after first exchange
