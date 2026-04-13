@@ -60,6 +60,7 @@ const apiLimiter = rateLimit({
 app.use('/api/chat', apiLimiter);
 app.use('/api/session/summary', apiLimiter);
 app.use('/api/session/audit', apiLimiter);
+app.use('/api/session/continue-summary', apiLimiter);
 
 // ============================================================
 // FILE UPLOAD — session-based file storage
@@ -176,11 +177,23 @@ async function callModel(systemPrompt, messages) {
   // AUDIT: max_tokens controls the maximum response length.
   // 4096 is generous for a single response. If the AI is getting cut off,
   // increase this. If costs are too high, decrease this.
+  //
+  // AUDIT: System prompt is passed as an array with cache_control so
+  // Anthropic caches it across messages in the same session. The system
+  // prompt (~5k tokens) is identical on every call — caching saves ~90%
+  // on that portion after the first call. cache_control goes on the last
+  // block of the content you want cached.
   return anthropicClient.messages.create({
     model: model,
     max_tokens: 4096,
     stream: true,
-    system: systemPrompt,
+    system: [
+      {
+        type: 'text',
+        text: systemPrompt,
+        cache_control: { type: 'ephemeral' },
+      },
+    ],
     messages: messages,
   });
 }
@@ -480,7 +493,16 @@ app.post('/api/chat', async (req, res) => {
     // If it's a 400, our request format is wrong.
     // The error message is sent as an SSE event so the UI can display it.
     if (!clientDisconnected) {
-      res.write(`data: ${JSON.stringify({ type: 'error', message: err.message })}\n\n`);
+      let userMessage = err.message;
+      // Provide a clearer message for common failures
+      if (err.status === 400 && err.message.includes('token')) {
+        userMessage = 'This conversation is too long. Please start a new session.';
+      } else if (err.status === 429) {
+        userMessage = 'Too many requests — wait a moment and try again.';
+      } else if (err.status === 529) {
+        userMessage = 'The AI service is busy — try again in a minute.';
+      }
+      res.write(`data: ${JSON.stringify({ type: 'error', message: userMessage })}\n\n`);
       res.end();
     }
   }
@@ -536,64 +558,77 @@ app.post('/api/prompt', (req, res) => {
   }
 });
 
-// Prompt version snapshots — stored in prompt-versions/ directory
-const versionsDir = path.join(__dirname, 'prompt-versions');
+// Prompt snapshots are stored in the admin page's localStorage (client-side),
+// not on the server. This avoids Render's ephemeral filesystem wiping them on deploy.
 
-// POST /api/prompt/snapshot — save a named snapshot of the current editor content
-app.post('/api/prompt/snapshot', (req, res) => {
+// POST /api/prompt/publish — commit prompt.md to GitHub, which triggers a Render redeploy.
+// AUDIT: Requires GITHUB_TOKEN env var (personal access token with repo scope).
+// The prompt is committed to the repo so it survives future deploys.
+app.post('/api/prompt/publish', async (req, res) => {
   if (!checkAdminPassword(req, res)) return;
-  const { name, prompt } = req.body;
-  if (!name || typeof name !== 'string') {
-    return res.status(400).json({ error: 'name is required' });
+
+  const githubToken = process.env.GITHUB_TOKEN;
+  if (!githubToken) {
+    return res.status(503).json({ error: 'GITHUB_TOKEN not configured' });
   }
+
+  const { prompt } = req.body;
   if (!prompt || typeof prompt !== 'string') {
-    return res.status(400).json({ error: 'prompt is required' });
+    return res.status(400).json({ error: 'prompt string is required' });
   }
-  // AUDIT: Sanitize name to prevent path traversal. Only allow alphanumeric, dash, underscore, dot.
-  const safeName = name.replace(/[^a-zA-Z0-9._-]/g, '_');
-  try {
-    if (!fs.existsSync(versionsDir)) {
-      fs.mkdirSync(versionsDir);
-    }
-    const filename = `${safeName}.md`;
-    fs.writeFileSync(path.join(versionsDir, filename), prompt, 'utf-8');
-    console.log(`Prompt snapshot saved: ${filename} (${prompt.length} chars)`);
-    res.json({ success: true, filename });
-  } catch (err) {
-    console.error('Failed to save snapshot:', err.message);
-    res.status(500).json({ error: 'Failed to save snapshot' });
-  }
-});
 
-// GET /api/prompt/versions — list all saved snapshots
-app.get('/api/prompt/versions', (req, res) => {
-  if (!checkAdminPassword(req, res)) return;
-  try {
-    if (!fs.existsSync(versionsDir)) {
-      return res.json({ versions: [] });
-    }
-    const files = fs.readdirSync(versionsDir)
-      .filter(f => f.endsWith('.md'))
-      .map(f => {
-        const stat = fs.statSync(path.join(versionsDir, f));
-        return { name: f.replace('.md', ''), filename: f, modified: stat.mtime.toISOString() };
-      })
-      .sort((a, b) => new Date(b.modified) - new Date(a.modified));
-    res.json({ versions: files });
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to list versions' });
-  }
-});
+  // AUDIT: Repo details are hardcoded. If the repo moves, update these.
+  const owner = process.env.GITHUB_OWNER || 'tchris43';
+  const repo = process.env.GITHUB_REPO || 'student-life';
+  const filePath = 'summit/v1/prompt.md';
+  const apiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/${filePath}`;
 
-// GET /api/prompt/version/:name — load a specific snapshot
-app.get('/api/prompt/version/:name', (req, res) => {
-  if (!checkAdminPassword(req, res)) return;
-  const safeName = req.params.name.replace(/[^a-zA-Z0-9._-]/g, '_');
   try {
-    const content = fs.readFileSync(path.join(versionsDir, `${safeName}.md`), 'utf-8');
-    res.json({ prompt: content });
+    // Step 1: Get the current file's SHA (required for updates)
+    const getRes = await fetch(apiUrl, {
+      headers: {
+        'Authorization': `Bearer ${githubToken}`,
+        'Accept': 'application/vnd.github.v3+json',
+      },
+    });
+
+    let sha = undefined;
+    if (getRes.ok) {
+      const fileData = await getRes.json();
+      sha = fileData.sha;
+    }
+
+    // Step 2: Commit the new content
+    // AUDIT: Content must be base64-encoded for the GitHub API.
+    const content = Buffer.from(prompt, 'utf-8').toString('base64');
+    const putRes = await fetch(apiUrl, {
+      method: 'PUT',
+      headers: {
+        'Authorization': `Bearer ${githubToken}`,
+        'Accept': 'application/vnd.github.v3+json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        message: 'Update prompt via Summit admin',
+        content: content,
+        sha: sha,
+      }),
+    });
+
+    if (putRes.ok) {
+      // Also save locally so it takes effect before the redeploy finishes
+      const promptPath = path.join(__dirname, 'prompt.md');
+      fs.writeFileSync(promptPath, prompt, 'utf-8');
+      console.log(`Prompt published to GitHub (${prompt.length} chars)`);
+      res.json({ success: true });
+    } else {
+      const err = await putRes.json();
+      console.error('GitHub API error:', err.message);
+      res.status(500).json({ error: `GitHub commit failed: ${err.message}` });
+    }
   } catch (err) {
-    res.status(404).json({ error: 'Version not found' });
+    console.error('Publish error:', err.message);
+    res.status(500).json({ error: 'Failed to publish to GitHub' });
   }
 });
 
@@ -632,7 +667,7 @@ app.post('/api/session/summary', async (req, res) => {
     const response = await anthropicClient.messages.create({
       model: process.env.MODEL || 'claude-opus-4-6',
       max_tokens: 1024,
-      system: combinedPrompt,
+      system: [{ type: 'text', text: combinedPrompt, cache_control: { type: 'ephemeral' } }],
       messages: messages,
     });
 
@@ -641,6 +676,44 @@ app.post('/api/session/summary', async (req, res) => {
   } catch (err) {
     console.error('Summary error:', err.message);
     res.status(500).json({ error: 'Failed to generate summary' });
+  }
+});
+
+// Continuation summary — structured context for auto-continue when session gets long
+app.post('/api/session/continue-summary', async (req, res) => {
+  if (!hasApiKey()) {
+    return res.status(503).json({ error: 'API not configured' });
+  }
+
+  const { messages } = req.body;
+  if (!messages || !Array.isArray(messages)) {
+    return res.status(400).json({ error: 'messages array is required' });
+  }
+
+  try {
+    const continuationPrompt = `You are summarizing a learning session that needs to continue in a new conversation window (the old one got too long). Your summary will be injected as context so the new session picks up seamlessly.
+
+Return a structured summary with these exact sections:
+- TOPIC: What the learner is working on (1 sentence)
+- CEILING: Where the learner's genuine knowledge ends — what they understand vs where they start guessing (2-3 sentences)
+- CURRENT THREAD: What specific concept or question was being worked on when the session ended (1-2 sentences)
+- ANALOGICAL DOMAIN: What domain from the learner's experience has been used for analogies, and how well it's working (1 sentence, or "None established" if not applicable)
+- MISCONCEPTIONS NOTED: Any inaccuracies the learner stated that haven't been corrected yet (bullet list, or "None")
+- PROGRESS: What the learner has genuinely built understanding of so far (2-3 sentences)
+
+Be specific. Use the learner's actual words and concepts where possible. This summary replaces the full conversation history — anything not captured here is lost.`;
+
+    const response = await anthropicClient.messages.create({
+      model: process.env.MODEL || 'claude-opus-4-6',
+      max_tokens: 1024,
+      system: [{ type: 'text', text: continuationPrompt, cache_control: { type: 'ephemeral' } }],
+      messages: messages,
+    });
+
+    res.json({ summary: response.content[0].text });
+  } catch (err) {
+    console.error('Continuation summary error:', err.message);
+    res.status(500).json({ error: 'Failed to generate continuation summary' });
   }
 });
 

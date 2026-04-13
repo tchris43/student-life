@@ -126,6 +126,13 @@
     .save-btn:hover { background: #3a7d5c; }
     .save-btn:disabled { background: #333; cursor: not-allowed; }
 
+    .publish-btn {
+      background: #7c3aed;
+      color: #e0e0e0;
+    }
+    .publish-btn:hover { background: #6d28d9; }
+    .publish-btn:disabled { background: #333; cursor: not-allowed; }
+
     .snapshot-btn {
       background: #4a4a7a;
       color: #e0e0e0;
@@ -200,6 +207,7 @@
     <div class="toolbar">
       <div class="toolbar-row">
         <button class="save-btn" id="saveBtn" onclick="savePrompt()">Save Live</button>
+        <button class="publish-btn" id="publishBtn" onclick="publishPrompt()">Publish</button>
         <div class="divider"></div>
         <button class="snapshot-btn" onclick="saveSnapshot()">Save Snapshot</button>
         <div class="divider"></div>
@@ -270,25 +278,22 @@
       }
     }
 
-    async function refreshVersions() {
-      try {
-        const res = await fetch('/api/prompt/versions', {
-          headers: { 'X-Admin-Password': password }
-        });
-        if (res.ok) {
-          const data = await res.json();
-          const select = document.getElementById('versionSelect');
-          // Keep the default option, clear the rest
-          select.innerHTML = '<option value="">-- Load version --</option>';
-          // Add "current live" as first option
-          select.innerHTML += '<option value="__live__">Current live prompt</option>';
-          for (const v of data.versions) {
-            const date = new Date(v.modified).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-            select.innerHTML += `<option value="${v.name}">${v.name} (${date})</option>`;
-          }
-        }
-      } catch (err) {
-        // Silently fail — versions are a convenience, not critical
+    // Snapshots stored in localStorage — survives Render deploys (per-browser)
+    const SNAPSHOTS_KEY = 'summit_prompt_snapshots';
+
+    function getSnapshots() {
+      try { return JSON.parse(localStorage.getItem(SNAPSHOTS_KEY) || '[]'); }
+      catch { return []; }
+    }
+
+    function refreshVersions() {
+      const snapshots = getSnapshots();
+      const select = document.getElementById('versionSelect');
+      select.innerHTML = '<option value="">-- Load version --</option>';
+      select.innerHTML += '<option value="__live__">Current live prompt</option>';
+      for (const s of snapshots) {
+        const date = new Date(s.timestamp).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        select.innerHTML += `<option value="${s.name}">${s.name} (${date})</option>`;
       }
     }
 
@@ -321,31 +326,66 @@
       btn.disabled = false;
     }
 
-    async function saveSnapshot() {
-      const name = window.prompt('Name this version (e.g. "v0.1-initial", "rule1-tighter"):');
-      if (!name) return;
+    async function publishPrompt() {
+      const confirmed = window.confirm(
+        'Publish commits this prompt to GitHub and triggers a redeploy (~1-2 min).\n\n' +
+        'The site will briefly restart. Anyone mid-session will need to refresh.\n\n' +
+        'Only publish when you\'re happy with the prompt — use "Save Live" for quick testing.\n\n' +
+        'Publish now?'
+      );
+      if (!confirmed) return;
 
-      const promptText = document.getElementById('promptArea').value;
-      setStatus('Saving snapshot...', '');
+      const btn = document.getElementById('publishBtn');
+      const prompt = document.getElementById('promptArea').value;
+
+      btn.disabled = true;
+      setStatus('Publishing to GitHub...', '');
 
       try {
-        const res = await fetch('/api/prompt/snapshot', {
+        const res = await fetch('/api/prompt/publish', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             'X-Admin-Password': password,
           },
-          body: JSON.stringify({ name, prompt: promptText }),
+          body: JSON.stringify({ prompt }),
         });
 
         if (res.ok) {
-          setStatus(`Snapshot "${name}" saved`, 'success');
-          refreshVersions();
+          setStatus('Published! Redeploy will finish in ~1-2 min.', 'success');
         } else {
-          setStatus('Snapshot save failed', 'error');
+          const data = await res.json();
+          setStatus(`Publish failed: ${data.error}`, 'error');
         }
       } catch (err) {
         setStatus('Connection error', 'error');
+      }
+
+      btn.disabled = false;
+    }
+
+    function saveSnapshot() {
+      const name = window.prompt('Name this version (e.g. "v0.1-initial", "rule1-tighter"):');
+      if (!name) return;
+
+      const promptText = document.getElementById('promptArea').value;
+      const snapshots = getSnapshots();
+
+      // Update existing or add new
+      const existing = snapshots.findIndex(s => s.name === name);
+      const entry = { name, prompt: promptText, timestamp: Date.now() };
+      if (existing >= 0) {
+        snapshots[existing] = entry;
+      } else {
+        snapshots.unshift(entry);
+      }
+
+      try {
+        localStorage.setItem(SNAPSHOTS_KEY, JSON.stringify(snapshots));
+        setStatus(`Snapshot "${name}" saved`, 'success');
+        refreshVersions();
+      } catch (e) {
+        setStatus('Could not save — localStorage may be full', 'error');
       }
     }
 
@@ -356,27 +396,34 @@
 
       setStatus('Loading...', '');
 
-      try {
-        let url = '/api/prompt';
-        if (name !== '__live__') {
-          url = `/api/prompt/version/${encodeURIComponent(name)}`;
+      if (name === '__live__') {
+        // Load from server
+        try {
+          const res = await fetch('/api/prompt', {
+            headers: { 'X-Admin-Password': password }
+          });
+          if (res.ok) {
+            const data = await res.json();
+            document.getElementById('promptArea').value = data.prompt;
+            updateCharCount();
+            setStatus('Loaded live prompt', 'success');
+          } else {
+            setStatus('Failed to load', 'error');
+          }
+        } catch (err) {
+          setStatus('Connection error', 'error');
         }
-
-        const res = await fetch(url, {
-          headers: { 'X-Admin-Password': password }
-        });
-
-        if (res.ok) {
-          const data = await res.json();
-          document.getElementById('promptArea').value = data.prompt;
+      } else {
+        // Load from localStorage
+        const snapshots = getSnapshots();
+        const snap = snapshots.find(s => s.name === name);
+        if (snap) {
+          document.getElementById('promptArea').value = snap.prompt;
           updateCharCount();
-          const label = name === '__live__' ? 'live prompt' : `"${name}"`;
-          setStatus(`Loaded ${label}`, 'success');
+          setStatus(`Loaded "${name}"`, 'success');
         } else {
-          setStatus('Version not found', 'error');
+          setStatus('Snapshot not found', 'error');
         }
-      } catch (err) {
-        setStatus('Connection error', 'error');
       }
     }
   </script>

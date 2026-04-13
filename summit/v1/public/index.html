@@ -119,6 +119,77 @@
     // SESSION HISTORY (localStorage)
     // ============================================================
 
+    // AUDIT: Rough token estimate. Sonnet has 200k context. System prompt is ~5k tokens.
+    // We trigger auto-continuation at ~120k chars (~30k tokens) to leave plenty of room.
+    // This is conservative — better to continue early than to hit the wall.
+    const AUTO_CONTINUE_CHAR_LIMIT = 120000;
+
+    function estimateConversationChars() {
+      return conversationHistory.reduce((sum, m) => sum + m.content.length, 0);
+    }
+
+    async function autoContinueSession() {
+      // Show a system message so the user knows what's happening
+      appendMessage('summary',
+        'This session is getting long. Saving your progress and continuing in a fresh session...');
+      scrollToBottom();
+
+      // Generate structured continuation summary — captures ceiling, thread,
+      // analogical domain, and misconceptions so the new session picks up cleanly
+      let summaryText = '';
+      try {
+        const summaryRes = await fetch('/api/session/continue-summary', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ messages: conversationHistory }),
+        });
+        if (summaryRes.ok) {
+          const data = await summaryRes.json();
+          summaryText = data.summary;
+        }
+      } catch (err) {
+        console.warn('Auto-continue summary failed:', err.message);
+      }
+
+      // Save the old session to history
+      saveCurrentSession();
+
+      // Start fresh
+      conversationHistory = [];
+      currentSessionId = null;
+      sessionId = crypto.randomUUID();
+      sessionStorage.setItem('summitSessionId', sessionId);
+
+      // Inject structured summary as context so Summit picks up where it left off.
+      // This goes as a user message so the model treats it as session context.
+      if (summaryText) {
+        conversationHistory.push({
+          role: 'user',
+          content: '[CONTINUATION — this session is a seamless continuation of a previous one. Here is the structured context from where we left off. Resume from exactly this point. Do NOT re-introduce yourself or re-ask what the learner is studying.]\n\n' + summaryText,
+        });
+        conversationHistory.push({
+          role: 'assistant',
+          content: 'I\'m with you — let\'s pick up right where we were. Go ahead.',
+        });
+      }
+
+      // Rebuild UI with the continuation context
+      rebuildChatUI();
+      document.getElementById('finishBtn').classList.add('hidden');
+      document.getElementById('fileIndicator').classList.add('hidden');
+      document.getElementById('fileName').textContent = '';
+
+      const input = document.getElementById('userInput');
+      input.disabled = false;
+      input.placeholder = 'Type your message...';
+      document.getElementById('sendBtn').disabled = false;
+      document.getElementById('finishBtn').disabled = false;
+      if (conversationHistory.length >= 2) {
+        document.getElementById('finishBtn').classList.remove('hidden');
+      }
+      input.focus();
+    }
+
     const STORAGE_KEY = 'summit_sessions';
 
     function getSavedSessions() {
@@ -403,70 +474,96 @@
       const startTime = Date.now();
       let fullResponse = '';
 
-      try {
-        // AUDIT: We send the full conversation history on every request.
-        // As conversations grow, this increases token count and cost.
-        // No compression is implemented yet — see DEBUGGING.md for details.
-        const response = await fetch('/api/chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ messages: conversationHistory, sessionId }),
-        });
+      // AUDIT: We send the full conversation history on every request.
+      // As conversations grow, this increases token count and cost.
+      // Prompt caching on the server reduces system prompt cost by ~90%.
 
-        if (!response.ok) {
-          const err = await response.json();
-          throw new Error(err.message || 'API request failed');
-        }
+      // Attempt the API call with one silent retry for transient errors
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const response = await fetch('/api/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ messages: conversationHistory, sessionId }),
+          });
 
-        // Read the SSE stream
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = '';
-
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-
-          buffer += decoder.decode(value, { stream: true });
-
-          // SSE events are separated by double newlines
-          const events = buffer.split('\n\n');
-          // Keep the last incomplete chunk in the buffer
-          buffer = events.pop();
-
-          for (const event of events) {
-            if (!event.startsWith('data: ')) continue;
-
-            const jsonStr = event.slice(6); // Remove "data: " prefix
-            let data;
-            try {
-              data = JSON.parse(jsonStr);
-            } catch {
-              continue;
-            }
-
-            if (data.type === 'token') {
-              fullResponse += data.content;
-              // Remove cursor, update text, re-add cursor
-              if (cursorSpan.parentNode) cursorSpan.remove();
-              assistantBubble.textContent = fullResponse;
-              assistantBubble.appendChild(cursorSpan);
-              scrollToBottom();
-            } else if (data.type === 'done') {
-              // Stream complete
-              if (cursorSpan.parentNode) cursorSpan.remove();
-              assistantBubble.textContent = data.fullResponse;
-            } else if (data.type === 'error') {
-              if (cursorSpan.parentNode) cursorSpan.remove();
-              assistantBubble.textContent = `Error: ${data.message}`;
-              assistantBubble.style.color = '#c0392b';
-            }
+          if (!response.ok) {
+            const err = await response.json();
+            throw new Error(err.message || 'API request failed');
           }
+
+          // Read the SSE stream
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = '';
+          let streamError = false;
+
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+
+            buffer += decoder.decode(value, { stream: true });
+
+            // SSE events are separated by double newlines
+            const events = buffer.split('\n\n');
+            // Keep the last incomplete chunk in the buffer
+            buffer = events.pop();
+
+            for (const event of events) {
+              if (!event.startsWith('data: ')) continue;
+
+              const jsonStr = event.slice(6); // Remove "data: " prefix
+              let data;
+              try {
+                data = JSON.parse(jsonStr);
+              } catch {
+                continue;
+              }
+
+              if (data.type === 'token') {
+                fullResponse += data.content;
+                // Remove cursor, update text, re-add cursor
+                if (cursorSpan.parentNode) cursorSpan.remove();
+                assistantBubble.textContent = fullResponse;
+                assistantBubble.appendChild(cursorSpan);
+                scrollToBottom();
+              } else if (data.type === 'done') {
+                // Stream complete
+                if (cursorSpan.parentNode) cursorSpan.remove();
+                assistantBubble.textContent = data.fullResponse;
+              } else if (data.type === 'error') {
+                streamError = true;
+                // On first attempt, retry silently instead of showing error
+                if (attempt === 0) break;
+                if (cursorSpan.parentNode) cursorSpan.remove();
+                assistantBubble.textContent = `Error: ${data.message}`;
+                assistantBubble.style.color = '#c0392b';
+              }
+            }
+            if (streamError) break;
+          }
+
+          // If we got a response or it's the last attempt, stop retrying
+          if (fullResponse || !streamError || attempt === 1) break;
+
+          // Silent retry — reset for next attempt
+          fullResponse = '';
+          assistantBubble.textContent = '';
+          assistantBubble.appendChild(cursorSpan);
+          continue;
+
+        } catch (err) {
+          // On first attempt with no partial response, retry silently
+          if (attempt === 0 && !fullResponse) {
+            fullResponse = '';
+            assistantBubble.textContent = '';
+            assistantBubble.appendChild(cursorSpan);
+            continue;
+          }
+          if (cursorSpan.parentNode) cursorSpan.remove();
+          assistantBubble.textContent = `Error: ${err.message}`;
+          assistantBubble.style.color = '#c0392b';
         }
-      } catch (err) {
-        if (cursorSpan.parentNode) cursorSpan.remove();
-        assistantBubble.textContent = `Error: ${err.message}`;
-        assistantBubble.style.color = '#c0392b';
       }
 
       // Add assistant response to history, or roll back the user message on error
@@ -475,7 +572,7 @@
         saveCurrentSession(); // Auto-save to localStorage after each exchange
       } else {
         // AUDIT: If the API call failed, the user message was already pushed
-        // to history (line 176) but no assistant response followed. Remove the
+        // to history but no assistant response followed. Remove the
         // dangling user message so the next send doesn't create consecutive
         // user messages, which the server rejects as "Invalid message sequence."
         conversationHistory.pop();
@@ -488,6 +585,11 @@
         document.getElementById('finishBtn').classList.remove('hidden');
       }
       input.focus();
+
+      // Check if conversation is getting too long — auto-continue before hitting the limit
+      if (fullResponse && estimateConversationChars() > AUTO_CONTINUE_CHAR_LIMIT) {
+        await autoContinueSession();
+      }
     }
 
     // ============================================================
