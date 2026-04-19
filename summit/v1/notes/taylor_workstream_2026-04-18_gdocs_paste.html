@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Taylor's workstream — paste into Google Docs</title>
+<style>
+  body {
+    font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
+    max-width: 800px;
+    margin: 30px auto;
+    padding: 0 24px 60px;
+    color: #1a2340;
+    line-height: 1.55;
+  }
+  .instructions {
+    background: #fff9eb;
+    border-left: 4px solid #e8b94a;
+    padding: 14px 18px;
+    margin-bottom: 30px;
+    font-size: 0.95em;
+    color: #4a5568;
+  }
+  .instructions strong { color: #1a2340; }
+  @media print { .instructions { display: none; } }
+</style>
+</head>
+<body>
+
+<div class="instructions">
+  <strong>How to use this file:</strong> In your browser, click anywhere in the content below, press <strong>Ctrl+A</strong> (or Cmd+A on Mac) to select everything, then <strong>Ctrl+C</strong> to copy. Open a blank Google Doc and paste with <strong>Ctrl+V</strong>. The headings, colors, bullet lists, and yellow decision boxes will transfer. You'll only need to manually paste the timeline image at the top.
+</div>
+
+<!-- ============================================================
+     BEGIN COPYABLE CONTENT
+     ============================================================ -->
+
+<h1 style="color: #1a2340;">Taylor's code &amp; product workstream</h1>
+
+<p style="color: #4a5568; font-style: italic;">April 18, 2026 · personal workstream doc · parallel to the shared Scott plan</p>
+
+<hr>
+
+<h2 style="color: #6a5a9c;">Prep</h2>
+<p style="color: #8a94a6; font-weight: 600;">Apr 18 – 27</p>
+
+<h3>Tasks</h3>
+<ul>
+  <li>Fix known bugs — top 2–3 that would kill a Phase 1 session.</li>
+  <li>Make file upload reliable — test PDF, DOCX, PPTX with real files.</li>
+  <li>Security review — check if GitHub repo is public; decide on prompt exposure strategy.</li>
+  <li>Add posture-calibration language to prompt (Rule 4 refinement — "calibrate to learner's actual demonstrated level; talking down is a failure mode").</li>
+  <li>Write 2–3 frustrated-learner test cases (e.g. "just tell me the answer" variants) and run against current prompt.</li>
+  <li>Mobile responsiveness spot-check — open Summit on a phone.</li>
+  <li>Shared audit log with Scott via Google Sheets API (gameplan Revision 3 — outstanding since April 8).</li>
+  <li>Set up simple testing/verification workflow (gameplan Revision 9 — now actionable post-finals).</li>
+  <li>Decide harness approach for code ownership going forward (gameplan items #10 and #11 — post-finals).</li>
+  <li>Begin deeper codebase evaluation and understanding (write Taylor notes for major components).</li>
+</ul>
+
+<table style="width: 100%; border-collapse: collapse; margin: 12px 0;">
+  <tr>
+    <td style="background-color: #fff9eb; border-left: 4px solid #e8b94a; padding: 12px 16px;">
+      <p style="font-weight: 700; color: #9c6f1a; margin-bottom: 6px;">Decision at end of window — is the product ready for real users to hit it?</p>
+      <ul>
+        <li>Top bugs fixed, no known session-blocking issues.</li>
+        <li>File upload tested and working across supported file types.</li>
+        <li>Prompt passes frustrated-learner test cases.</li>
+        <li>Mobile site renders without breaking.</li>
+        <li>Security posture confirmed acceptable.</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
+<hr>
+
+<h2 style="color: #3a9c6c;">Phase 1 — running sessions</h2>
+<p style="color: #8a94a6; font-weight: 600;">Apr 28 – May 11</p>
+
+<h3>Tasks</h3>
+<ul>
+  <li><strong>DO NOT</strong> change code during active sessions (Lean discipline — product must stay stable so validation data is clean).</li>
+  <li>Exception: fix session-blocking bugs immediately if they emerge mid-window.</li>
+  <li>Observe sessions live or via recordings.</li>
+  <li>Review audit log after each session.</li>
+  <li>Keep personal code-understanding notes as each component is touched.</li>
+  <li>Start sketching Phase 2 iteration infrastructure ideas (not building yet — just notes).</li>
+</ul>
+
+<table style="width: 100%; border-collapse: collapse; margin: 12px 0;">
+  <tr>
+    <td style="background-color: #fff9eb; border-left: 4px solid #e8b94a; padding: 12px 16px;">
+      <p style="font-weight: 700; color: #9c6f1a; margin-bottom: 6px;">Decision at end of window — any emergent code issues requiring response?</p>
+      <ul>
+        <li>No session was invalidated by product bugs.</li>
+        <li>Audit log captured all sessions cleanly.</li>
+        <li>Emergent issues, if any, are triaged — fix before Phase 2 or defer.</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
+<hr>
+
+<h2 style="color: #4a6a9e;">Phase 2 — iterate</h2>
+<p style="color: #8a94a6; font-weight: 600;">May 12 – early August</p>
+
+<h3>Tasks</h3>
+<ul>
+  <li>Biweekly prompt revisions via admin editor — always save snapshots before publishing.</li>
+  <li>Run frustrated-learner test cases before publishing each new version.</li>
+  <li>Build shared audit dashboard / Google Sheet view for Scott (if not done in Prep).</li>
+  <li>Deepen code understanding — Taylor notes for each component touched, or areas of confusion.</li>
+  <li>Make the harness / rewrite decision during this window and record it in memory.</li>
+  <li>Continue mobile spot-checks as the site iterates.</li>
+  <li>Consider PWA conversion preparation — understand what would be required for Phase 3, do not ship yet.</li>
+</ul>
+
+<table style="width: 100%; border-collapse: collapse; margin: 12px 0;">
+  <tr>
+    <td style="background-color: #fff9eb; border-left: 4px solid #e8b94a; padding: 12px 16px;">
+      <p style="font-weight: 700; color: #9c6f1a; margin-bottom: 6px;">Decision at each biweekly loop — is code healthy, understood, and ready to grow?</p>
+      <ul>
+        <li>Every prompt change passes test cases before publish.</li>
+        <li>Taylor can explain every part of the code touched.</li>
+        <li>Harness decision made and written in the gameplan memory.</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
+<hr>
+
+<h2 style="color: #c26a4f;">Phase 3 — build minimum viable pilot</h2>
+<p style="color: #8a94a6; font-weight: 600;">August</p>
+
+<h3>Tasks (only for whichever market cleared Phase 2)</h3>
+<ul>
+  <li><strong>Education path (if cleared):</strong> professor-facing configuration UI, implementer onboarding flow, BYO-tokens architecture.</li>
+  <li><strong>D2D path (if cleared):</strong> multi-objection session flow, shared audit log polished for Noah.</li>
+  <li>Continue weekly session support (don't stop measuring during build).</li>
+  <li><strong>Scope guardrail:</strong> "does September's pilot literally fail without this?" — if no, defer.</li>
+</ul>
+
+<table style="width: 100%; border-collapse: collapse; margin: 12px 0;">
+  <tr>
+    <td style="background-color: #fff9eb; border-left: 4px solid #e8b94a; padding: 12px 16px;">
+      <p style="font-weight: 700; color: #9c6f1a; margin-bottom: 6px;">Decision at end of August — is the code ready for a real pilot?</p>
+      <ul>
+        <li>Pilot-critical features shipped and stable.</li>
+        <li>Non-critical features deferred explicitly (written decision).</li>
+        <li>Multi-user scenarios tested.</li>
+        <li>Implementer (professor or Noah) has loaded real content and confirmed it works.</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
+<hr>
+
+<h2 style="color: #1a2340;">Phase 4 — pilot support</h2>
+<p style="color: #8a94a6; font-weight: 600;">September +</p>
+
+<h3>Tasks</h3>
+<ul>
+  <li>Maintain product reliability.</li>
+  <li>Bug fixes only — <strong>NOT</strong> new features during pilot.</li>
+  <li>Add lightweight telemetry to understand real usage patterns.</li>
+  <li>Begin capturing post-pilot architecture notes (what would we rebuild differently?).</li>
+</ul>
+
+<table style="width: 100%; border-collapse: collapse; margin: 12px 0;">
+  <tr>
+    <td style="background-color: #fff9eb; border-left: 4px solid #e8b94a; padding: 12px 16px;">
+      <p style="font-weight: 700; color: #9c6f1a; margin-bottom: 6px;">Decision at end of fall — is the product surviving real use?</p>
+      <ul>
+        <li>Uptime acceptable for daily user access.</li>
+        <li>No major bug crashed the pilot.</li>
+        <li>Data flows cleanly from user session → audit → Scott/Noah view.</li>
+        <li>Product lessons captured for post-pilot planning.</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
+<!-- ============================================================
+     END COPYABLE CONTENT
+     ============================================================ -->
+
+</body>
+</html>

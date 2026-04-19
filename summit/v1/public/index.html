@@ -455,6 +455,24 @@
       const welcome = document.getElementById('welcome');
       if (welcome) welcome.remove();
 
+      // AUDIT: If a loaded session is already past the char limit, auto-continue
+      // BEFORE sending so the user doesn't get a "conversation too long" error on
+      // their first message. This catches the case where the user opens a long
+      // saved session from the History sidebar and sends a new message.
+      // FUTURE: if Phase 1 testers find the mid-send continuation confusing,
+      // add a banner on session load that warns them a continuation will happen.
+      if (estimateConversationChars() > AUTO_CONTINUE_CHAR_LIMIT) {
+        isStreaming = true;
+        document.getElementById('sendBtn').disabled = true;
+        await autoContinueSession();
+        isStreaming = false;
+        document.getElementById('sendBtn').disabled = false;
+        // Put the user's text back so they don't lose their intent, then recurse
+        // into sendMessage() now that the session has been reset to a short summary.
+        input.value = text;
+        return sendMessage();
+      }
+
       // Add user message to history and UI
       conversationHistory.push({ role: 'user', content: text });
       appendMessage('user', text);
@@ -489,7 +507,9 @@
 
           if (!response.ok) {
             const err = await response.json();
-            throw new Error(err.message || 'API request failed');
+            const error = new Error(err.message || err.error || 'API request failed');
+            error.status = response.status;
+            throw error;
           }
 
           // Read the SSE stream
@@ -561,7 +581,18 @@
             continue;
           }
           if (cursorSpan.parentNode) cursorSpan.remove();
-          assistantBubble.textContent = `Error: ${err.message}`;
+          // AUDIT: Raw JS errors (network, parse) have cryptic messages.
+          // Classify them here so the user sees something actionable instead
+          // of "Failed to fetch" or "Unexpected token < in JSON". Server-side
+          // error text (rate limit, conversation too long, etc.) passes through
+          // as err.message and is preserved by the fallback.
+          let displayMessage = err.message;
+          if (err.name === 'TypeError' && err.message.toLowerCase().includes('fetch')) {
+            displayMessage = "Can't reach the server — check your connection and try again.";
+          } else if (err.name === 'SyntaxError') {
+            displayMessage = "Server response error — please try again.";
+          }
+          assistantBubble.textContent = `Error: ${displayMessage}`;
           assistantBubble.style.color = '#c0392b';
         }
       }

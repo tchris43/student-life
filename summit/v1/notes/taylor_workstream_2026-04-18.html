@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Summit — Taylor's code & product workstream</title>
+<style>
+  :root {
+    --navy: #1a2340;
+    --bg: #f7f9fc;
+    --paper: #ffffff;
+    --text: #1a2340;
+    --text-soft: #4a5568;
+    --muted: #8a94a6;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e0;
+
+    --prep: #a89cc8;
+    --l0: #5fc89c;
+    --l1: #7da3c9;
+    --l2: #e88a6e;
+    --l3: #1a2340;
+    --gate: #e8b94a;
+
+    --shadow: 0 2px 8px rgba(26,35,64,0.06);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--bg); }
+  body {
+    font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
+    color: var(--text);
+    line-height: 1.55;
+  }
+  .page { max-width: 1200px; margin: 0 auto; padding: 20px 28px 60px; }
+
+  /* ============================================================
+     HEADER — title + meta
+     ============================================================ */
+  .doc-head {
+    margin-bottom: 16px;
+  }
+  .doc-title {
+    font-size: 1.5em;
+    font-weight: 800;
+    color: var(--navy);
+    letter-spacing: -0.01em;
+  }
+  .doc-meta {
+    font-size: 0.88em;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  /* ============================================================
+     TOOLBAR — editing controls
+     ============================================================ */
+  .toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: var(--navy);
+    color: #fff;
+    padding: 10px 16px;
+    border-radius: 6px;
+    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-size: 0.9em;
+  }
+  .toolbar .status {
+    flex: 1;
+    min-width: 160px;
+    font-size: 0.85em;
+    opacity: 0.85;
+  }
+  .toolbar button {
+    padding: 6px 14px;
+    border: 1px solid rgba(255,255,255,0.3);
+    background: rgba(255,255,255,0.08);
+    color: #fff;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.88em;
+  }
+  .toolbar button:hover { background: rgba(255,255,255,0.18); }
+  .toolbar button.danger {
+    background: rgba(232,138,110,0.2);
+    border-color: rgba(232,138,110,0.5);
+  }
+  .toolbar button.danger:hover { background: rgba(232,138,110,0.4); }
+  .toolbar input[type="file"] { display: none; }
+  .toolbar label.file-btn {
+    padding: 6px 14px;
+    border: 1px solid rgba(255,255,255,0.3);
+    background: rgba(255,255,255,0.08);
+    color: #fff;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.88em;
+  }
+  .toolbar label.file-btn:hover { background: rgba(255,255,255,0.18); }
+
+  /* ============================================================
+     TIMELINE
+     ============================================================ */
+  .timeline-wrap {
+    background: var(--paper);
+    padding: 20px;
+    border-radius: 8px;
+    box-shadow: var(--shadow);
+    margin-bottom: 28px;
+    overflow-x: auto;
+  }
+  .timeline-wrap svg { display: block; margin: 0 auto; min-width: 1100px; }
+
+  /* ============================================================
+     PHASE CARDS
+     ============================================================ */
+  .phase {
+    background: var(--paper);
+    padding: 20px 24px;
+    border-radius: 8px;
+    box-shadow: var(--shadow);
+    border: 1px solid var(--border);
+    margin-bottom: 16px;
+    border-left: 4px solid var(--navy);
+  }
+  .phase.prep { border-left-color: var(--prep); }
+  .phase.l0   { border-left-color: var(--l0); }
+  .phase.l1   { border-left-color: var(--l1); }
+  .phase.gatecard { border-left-color: var(--gate); }
+  .phase.l2   { border-left-color: var(--l2); }
+  .phase.l3   { border-left-color: var(--l3); }
+
+  .phase-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .phase-name {
+    font-size: 1.15em;
+    font-weight: 700;
+    color: var(--navy);
+  }
+  .phase-dates {
+    font-size: 0.9em;
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  .label {
+    font-size: 0.72em;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-weight: 700;
+    margin: 12px 0 6px;
+  }
+  .phase ul, .phase ol {
+    margin: 4px 0 6px 24px;
+    color: var(--text-soft);
+  }
+  .phase li { margin-bottom: 5px; }
+  .phase strong { color: var(--text); }
+
+  .decision {
+    background: #fff9eb;
+    border-left: 3px solid var(--gate);
+    padding: 12px 16px;
+    border-radius: 4px;
+    margin-top: 12px;
+    font-size: 0.95em;
+    color: var(--text-soft);
+  }
+  .decision .label { margin-top: 0; color: #9c6f1a; }
+  .decision strong { color: var(--text); }
+
+  /* ============================================================
+     EDITABLE REGIONS
+     ============================================================ */
+  [contenteditable="true"] {
+    outline: none;
+    transition: background-color 120ms, box-shadow 120ms;
+    border-radius: 4px;
+    padding: 2px 4px;
+    margin: -2px -4px;
+  }
+  [contenteditable="true"]:hover {
+    background: rgba(125, 163, 201, 0.08);
+  }
+  [contenteditable="true"]:focus {
+    background: rgba(125, 163, 201, 0.12);
+    box-shadow: 0 0 0 2px rgba(125, 163, 201, 0.35);
+  }
+
+  @media (max-width: 700px) {
+    .phase-head { flex-direction: column; align-items: flex-start; gap: 4px; }
+    .toolbar { flex-direction: column; align-items: stretch; }
+    .toolbar .status { text-align: center; margin-bottom: 4px; }
+  }
+
+  @media print {
+    .toolbar { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="page">
+
+<!-- ============================================================
+     HEADER
+     ============================================================ -->
+<div class="doc-head">
+  <div class="doc-title">Summit — Taylor's code &amp; product workstream</div>
+  <div class="doc-meta">April 18, 2026 · personal workstream doc · Taylor</div>
+</div>
+
+<!-- ============================================================
+     TOOLBAR
+     ============================================================ -->
+<div class="toolbar" id="toolbar">
+  <span class="status" id="status">Click any task, criterion, or decision to edit. This is Taylor's personal workstream — parallel to the shared Scott doc.</span>
+  <button onclick="downloadEdited()">Download edited HTML</button>
+  <label class="file-btn">
+    Load another version
+    <input type="file" accept=".html,.htm" onchange="loadFromFile(event)">
+  </label>
+  <button class="danger" onclick="resetAll()">Reset to original</button>
+</div>
+
+
+<!-- ============================================================
+     TIMELINE (not editable — structural)
+     ============================================================ -->
+<div class="timeline-wrap">
+  <svg viewBox="0 0 1100 240" xmlns="http://www.w3.org/2000/svg" aria-label="Summit timeline">
+
+    <text x="60" y="20" text-anchor="middle" font-family="system-ui" font-size="11" font-weight="800" fill="#1a2340">NOW (Apr 18)</text>
+    <line x1="60" y1="30" x2="60" y2="180" stroke="#1a2340" stroke-width="1.5" stroke-dasharray="3,3"/>
+
+    <text x="215" y="20" text-anchor="middle" font-family="system-ui" font-size="11" font-weight="800" fill="#1a7d5c">CLASSES START (Apr 28)</text>
+    <line x1="215" y1="30" x2="215" y2="180" stroke="#5fc89c" stroke-width="1.5" stroke-dasharray="3,3"/>
+
+    <line x1="50" y1="120" x2="1080" y2="120" stroke="#cbd5e0" stroke-width="2"/>
+
+    <rect x="60" y="75" width="150" height="40" rx="6" fill="#a89cc8" opacity="0.9"/>
+    <text x="135" y="100" text-anchor="middle" font-family="system-ui" font-size="13" font-weight="800" fill="#fff">PREP</text>
+    <text x="135" y="145" text-anchor="middle" font-family="system-ui" font-size="11" font-weight="700" fill="#1a2340">Apr 18 – 27</text>
+
+    <rect x="220" y="75" width="170" height="40" rx="6" fill="#5fc89c" opacity="0.9"/>
+    <text x="305" y="100" text-anchor="middle" font-family="system-ui" font-size="13" font-weight="800" fill="#fff">PHASE 1 — BOTH MARKETS</text>
+    <text x="305" y="145" text-anchor="middle" font-family="system-ui" font-size="11" font-weight="700" fill="#1a2340">Apr 28 – May 11</text>
+
+    <polygon points="405,105 418,120 405,135 392,120" fill="#e8b94a" stroke="#b8891a" stroke-width="1.5"/>
+    <text x="405" y="160" text-anchor="middle" font-family="system-ui" font-size="10" font-weight="700" fill="#9c6f1a">GATE 1</text>
+
+    <rect x="435" y="75" width="320" height="40" rx="6" fill="#7da3c9" opacity="0.9"/>
+    <text x="595" y="100" text-anchor="middle" font-family="system-ui" font-size="13" font-weight="800" fill="#fff">PHASE 2 — biweekly iteration</text>
+    <text x="595" y="145" text-anchor="middle" font-family="system-ui" font-size="11" font-weight="700" fill="#1a2340">May 12 – early August</text>
+
+    <polygon points="770,105 783,120 770,135 757,120" fill="#e8b94a" stroke="#b8891a" stroke-width="1.5"/>
+    <text x="770" y="160" text-anchor="middle" font-family="system-ui" font-size="10" font-weight="700" fill="#9c6f1a">GATE 2</text>
+
+    <rect x="800" y="75" width="130" height="40" rx="6" fill="#e88a6e" opacity="0.9"/>
+    <text x="865" y="100" text-anchor="middle" font-family="system-ui" font-size="13" font-weight="800" fill="#fff">PHASE 3 — BUILD</text>
+    <text x="865" y="145" text-anchor="middle" font-family="system-ui" font-size="11" font-weight="700" fill="#1a2340">August</text>
+
+    <rect x="940" y="75" width="140" height="40" rx="6" fill="#1a2340"/>
+    <text x="1010" y="100" text-anchor="middle" font-family="system-ui" font-size="13" font-weight="800" fill="#fff">PHASE 4 — PILOT</text>
+    <text x="1010" y="145" text-anchor="middle" font-family="system-ui" font-size="11" font-weight="700" fill="#1a2340">September +</text>
+
+    <g transform="translate(50, 195)">
+      <polygon points="0,10 8,16 0,22 -8,16" fill="#e8b94a" stroke="#b8891a" stroke-width="1.5"/>
+      <text x="18" y="20" font-family="system-ui" font-size="10.5" fill="#4a5568"><tspan font-weight="700">Gate 1:</tspan> Phase 1 validated? → Phase 2.   <tspan font-weight="700">Gate 2:</tspan> reliable prompt? → Phase 3.</text>
+    </g>
+    <text x="50" y="225" font-family="system-ui" font-size="10" fill="#8a94a6" font-style="italic">Education testers cannot be recruited until classes start Apr 28.</text>
+
+  </svg>
+</div>
+
+
+<!-- ============================================================
+     PREP
+     ============================================================ -->
+<div class="phase prep">
+  <div class="phase-head">
+    <span class="phase-name" contenteditable="true">Prep</span>
+    <span class="phase-dates" contenteditable="true">Apr 18 – 27</span>
+  </div>
+
+  <div class="label">Tasks</div>
+  <ul contenteditable="true">
+    <li>Fix known bugs — top 2–3 that would kill a Phase 1 session.</li>
+    <li>Make file upload reliable — test PDF, DOCX, PPTX with real files.</li>
+    <li>Security review — check if GitHub repo is public; decide on prompt exposure strategy.</li>
+    <li>Add posture-calibration language to prompt (Rule 4 refinement — "calibrate to learner's actual demonstrated level; talking down is a failure mode").</li>
+    <li>Write 2–3 frustrated-learner test cases (e.g. "just tell me the answer" variants) and run against current prompt.</li>
+    <li>Mobile responsiveness spot-check — open Summit on a phone.</li>
+    <li>Shared audit log with Scott via Google Sheets API (gameplan Revision 3 — outstanding since April 8).</li>
+    <li>Set up simple testing/verification workflow (gameplan Revision 9 — now actionable post-finals).</li>
+    <li>Decide harness approach for code ownership going forward (gameplan items #10 and #11 — post-finals).</li>
+    <li>Begin deeper codebase evaluation and understanding (write Taylor notes for major components).</li>
+  </ul>
+
+  <div class="decision">
+    <div class="label">Decision at end of window — is the product ready for real users to hit it?</div>
+    <ul contenteditable="true">
+      <li>Top bugs fixed, no known session-blocking issues.</li>
+      <li>File upload tested and working across supported file types.</li>
+      <li>Prompt passes frustrated-learner test cases.</li>
+      <li>Mobile site renders without breaking.</li>
+      <li>Security posture confirmed acceptable.</li>
+    </ul>
+  </div>
+</div>
+
+
+<!-- ============================================================
+     PHASE 1 — RUNNING SESSIONS
+     ============================================================ -->
+<div class="phase l0">
+  <div class="phase-head">
+    <span class="phase-name" contenteditable="true">Phase 1 — running sessions</span>
+    <span class="phase-dates" contenteditable="true">Apr 28 – May 11</span>
+  </div>
+
+  <div class="label">Tasks</div>
+  <ul contenteditable="true">
+    <li><strong>DO NOT</strong> change code during active sessions (Lean discipline — product must stay stable so validation data is clean).</li>
+    <li>Exception: fix session-blocking bugs immediately if they emerge mid-window.</li>
+    <li>Observe sessions live or via recordings.</li>
+    <li>Review audit log after each session.</li>
+    <li>Keep personal code-understanding notes as each component is touched.</li>
+    <li>Start sketching Phase 2 iteration infrastructure ideas (not building yet — just notes).</li>
+  </ul>
+
+  <div class="decision">
+    <div class="label">Decision at end of window — any emergent code issues requiring response?</div>
+    <ul contenteditable="true">
+      <li>No session was invalidated by product bugs.</li>
+      <li>Audit log captured all sessions cleanly.</li>
+      <li>Emergent issues, if any, are triaged — fix before Phase 2 or defer.</li>
+    </ul>
+  </div>
+</div>
+
+
+<!-- ============================================================
+     PHASE 2 — ITERATE
+     ============================================================ -->
+<div class="phase l1">
+  <div class="phase-head">
+    <span class="phase-name" contenteditable="true">Phase 2 — iterate</span>
+    <span class="phase-dates" contenteditable="true">May 12 – early August</span>
+  </div>
+
+  <div class="label">Tasks</div>
+  <ul contenteditable="true">
+    <li>Biweekly prompt revisions via admin editor — always save snapshots before publishing.</li>
+    <li>Run frustrated-learner test cases before publishing each new version.</li>
+    <li>Build shared audit dashboard / Google Sheet view for Scott (if not done in Prep).</li>
+    <li>Deepen code understanding — Taylor notes for each component touched, or areas of confusion.</li>
+    <li>Make the harness / rewrite decision during this window and record it in memory.</li>
+    <li>Continue mobile spot-checks as the site iterates.</li>
+    <li>Consider PWA conversion preparation — understand what would be required for Phase 3, do not ship yet.</li>
+  </ul>
+
+  <div class="decision">
+    <div class="label">Decision at each biweekly loop — is code healthy, understood, and ready to grow?</div>
+    <ul contenteditable="true">
+      <li>Every prompt change passes test cases before publish.</li>
+      <li>Taylor can explain every part of the code touched.</li>
+      <li>Harness decision made and written in the gameplan memory.</li>
+    </ul>
+  </div>
+</div>
+
+
+<!-- ============================================================
+     PHASE 3 — BUILD MINIMUM VIABLE PILOT
+     ============================================================ -->
+<div class="phase l2">
+  <div class="phase-head">
+    <span class="phase-name" contenteditable="true">Phase 3 — build minimum viable pilot</span>
+    <span class="phase-dates" contenteditable="true">August</span>
+  </div>
+
+  <div class="label">Tasks (only for whichever market cleared Phase 2)</div>
+  <ul contenteditable="true">
+    <li><strong>Education path (if cleared):</strong> professor-facing configuration UI, implementer onboarding flow, BYO-tokens architecture.</li>
+    <li><strong>D2D path (if cleared):</strong> multi-objection session flow, shared audit log polished for Noah.</li>
+    <li>Continue weekly session support (don't stop measuring during build).</li>
+    <li><strong>Scope guardrail:</strong> "does September's pilot literally fail without this?" — if no, defer.</li>
+  </ul>
+
+  <div class="decision">
+    <div class="label">Decision at end of August — is the code ready for a real pilot?</div>
+    <ul contenteditable="true">
+      <li>Pilot-critical features shipped and stable.</li>
+      <li>Non-critical features deferred explicitly (written decision).</li>
+      <li>Multi-user scenarios tested.</li>
+      <li>Implementer (professor or Noah) has loaded real content and confirmed it works.</li>
+    </ul>
+  </div>
+</div>
+
+
+<!-- ============================================================
+     PHASE 4 — PILOT SUPPORT
+     ============================================================ -->
+<div class="phase l3">
+  <div class="phase-head">
+    <span class="phase-name" contenteditable="true">Phase 4 — pilot support</span>
+    <span class="phase-dates" contenteditable="true">September +</span>
+  </div>
+
+  <div class="label">Tasks</div>
+  <ul contenteditable="true">
+    <li>Maintain product reliability.</li>
+    <li>Bug fixes only — <strong>NOT</strong> new features during pilot.</li>
+    <li>Add lightweight telemetry to understand real usage patterns.</li>
+    <li>Begin capturing post-pilot architecture notes (what would we rebuild differently?).</li>
+  </ul>
+
+  <div class="decision">
+    <div class="label">Decision at end of fall — is the product surviving real use?</div>
+    <ul contenteditable="true">
+      <li>Uptime acceptable for daily user access.</li>
+      <li>No major bug crashed the pilot.</li>
+      <li>Data flows cleanly from user session → audit → Scott/Noah view.</li>
+      <li>Product lessons captured for post-pilot planning.</li>
+    </ul>
+  </div>
+</div>
+
+
+<!-- ============================================================
+     MOMENTUM — PARALLEL TRACK (runs alongside every phase)
+     ============================================================ -->
+<div class="phase" style="border-left-color: #b8891a; margin-top: 28px;">
+  <div class="phase-head">
+    <span class="phase-name" contenteditable="true">Momentum — parallel track</span>
+    <span class="phase-dates" contenteditable="true">Ongoing all summer</span>
+  </div>
+
+  <p style="color: var(--text-soft); font-size: 0.95em; margin-bottom: 8px;" contenteditable="true">
+    Momentum is the scheduling product I built and shipped to the App Store. It runs <strong>alongside</strong> every Summit phase — not inside one of them. Backend work is unfinished and I owe Reynolds progress reports on it. Bugs and polish are ongoing.
+  </p>
+
+  <div class="label">Active Prep-window tasks (Apr 18 – 27)</div>
+  <ul contenteditable="true">
+    <li>Finish the backend / API key proxy — key is still exposed. This is the headline item and the one Reynolds is tracking.</li>
+    <li>Fix bugs Natalie surfaced in early testing. Get Momentum stable enough that it doesn't pull attention during Summit Phase 1.</li>
+    <li>Confirm the UniSync link on Momentum (Reynolds' request) is shipped — schedule it if not.</li>
+    <li>App Store hygiene — confirm current build, watch for crash reports, keep listing accurate.</li>
+  </ul>
+
+  <div class="label">Ongoing posture (Phase 1 onward)</div>
+  <ul contenteditable="true">
+    <li><strong>No new features during Summit Phase 1 / Phase 2.</strong> Stability and key protection only. Mirrors the "don't touch the product mid-validation" discipline used on Summit.</li>
+    <li>Time budget: ~5–8 hrs/week (inside the ~10–15 hr/week Summit budget). Front-loaded for backend, then drops to maintenance.</li>
+    <li>Use Momentum work as <strong>restorative variety</strong> when Summit feels stuck — switch context for a day or two, deliberately. Not a work multiplier.</li>
+    <li>Critical bug → fix immediately (same exception rule as Summit). Non-critical → batch into a maintenance window between Summit loops.</li>
+    <li>Momentum → Summit funnel does <strong>NOT</strong> open until Summit's Phase 2 (L1) gate clears. Don't pipe users into an unvalidated product.</li>
+  </ul>
+
+  <div class="decision">
+    <div class="label">Standing decision criteria — is Momentum healthy enough to leave alone?</div>
+    <ul contenteditable="true">
+      <li>API key is protected end-to-end — verified, not just "deployed."</li>
+      <li>No open bug that would embarrass us in front of a Reynolds-sourced user.</li>
+      <li>App Store build matches what's running and what testers are using.</li>
+      <li>Reynolds has had a recent enough status update that he isn't surprised by anything.</li>
+    </ul>
+  </div>
+</div>
+
+</div>
+
+<!-- ============================================================
+     EDITOR SCRIPT — auto-save, restore, download, reset
+     ============================================================ -->
+<script>
+  const STORAGE_KEY = 'summit_taylor_workstream_edits_v1';
+
+  // Every editable region gets a stable ID based on its position & class.
+  // We assign IDs on load, so user edits can be keyed consistently.
+  function assignIds() {
+    const editables = document.querySelectorAll('[contenteditable="true"]');
+    editables.forEach((el, i) => {
+      if (!el.dataset.edId) el.dataset.edId = 'ed-' + i;
+    });
+  }
+
+  function saveEdits() {
+    const edits = {};
+    document.querySelectorAll('[contenteditable="true"]').forEach(el => {
+      edits[el.dataset.edId] = el.innerHTML;
+    });
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(edits));
+      setStatus('Saved to this browser · ' + new Date().toLocaleTimeString(), 'saved');
+    } catch (e) {
+      setStatus('Could not save — browser storage may be full', 'error');
+    }
+  }
+
+  function restoreEdits() {
+    let edits;
+    try {
+      edits = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    } catch { edits = {}; }
+    document.querySelectorAll('[contenteditable="true"]').forEach(el => {
+      if (edits[el.dataset.edId] !== undefined) {
+        el.innerHTML = edits[el.dataset.edId];
+      }
+    });
+  }
+
+  function resetAll() {
+    if (!confirm('Reset all edits in this browser? This cannot be undone.')) return;
+    localStorage.removeItem(STORAGE_KEY);
+    location.reload();
+  }
+
+  // Download the full HTML with current edits baked in.
+  function downloadEdited() {
+    // Snapshot current state into the live DOM (it already is, since contenteditable updates the DOM).
+    // Clone the <html> element and serialize it.
+    const doc = document.documentElement.cloneNode(true);
+
+    // Clear any "Saved ..." status text that would look weird frozen in the file.
+    const statusEl = doc.querySelector('#status');
+    if (statusEl) statusEl.textContent = "Click any task, criterion, or decision to edit. This is Taylor's personal workstream — parallel to the shared Scott doc.";
+
+    const html = '<!DOCTYPE html>\n' + doc.outerHTML;
+    const blob = new Blob([html], { type: 'text/html' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const d = new Date();
+    const stamp = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+    a.href = url;
+    a.download = 'summit_taylor_workstream_' + stamp + '.html';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setStatus('Downloaded current workstream snapshot', 'saved');
+  }
+
+  // Load edits from a downloaded file (e.g., a prior snapshot).
+  function loadFromFile(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = e => {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(e.target.result, 'text/html');
+      const incoming = doc.querySelectorAll('[contenteditable="true"]');
+      const current = document.querySelectorAll('[contenteditable="true"]');
+      // Map by data-ed-id so reordering or additions don't break.
+      const byId = {};
+      incoming.forEach(el => { if (el.dataset.edId) byId[el.dataset.edId] = el.innerHTML; });
+      current.forEach(el => {
+        if (byId[el.dataset.edId] !== undefined) el.innerHTML = byId[el.dataset.edId];
+      });
+      saveEdits();
+      setStatus('Loaded edits from ' + file.name, 'saved');
+    };
+    reader.readAsText(file);
+    // Reset the file input so the same file can be loaded again
+    event.target.value = '';
+  }
+
+  function setStatus(msg, kind) {
+    const el = document.getElementById('status');
+    if (el) el.textContent = msg;
+  }
+
+  // Debounced auto-save on edits
+  let saveTimer = null;
+  document.addEventListener('input', (e) => {
+    if (!e.target.isContentEditable) return;
+    clearTimeout(saveTimer);
+    setStatus('Saving…', 'pending');
+    saveTimer = setTimeout(saveEdits, 600);
+  });
+
+  // Init
+  assignIds();
+  restoreEdits();
+</script>
+
+</body>
+</html>

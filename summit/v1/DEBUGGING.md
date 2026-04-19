@@ -54,7 +54,8 @@ When switching from the direct Anthropic API to any cloud provider:
 
 - Rate limiter is configured at 10 requests per minute per IP on all `/api/` routes that cost money (`/api/chat`, `/api/session/summary`, `/api/session/audit`).
 - If **deploying behind a reverse proxy** (Railway, Render, nginx): you MUST set `app.set('trust proxy', 1)` in server.js so the rate limiter sees real client IPs instead of the proxy's IP. Without this, all users share one rate limit bucket.
-- If **testers are hitting the limit during normal use**: increase `max` in the rateLimit config or widen `windowMs`.
+- If **testers are hitting the limit during normal use**: increase `max` in the rateLimit config or widen `windowMs`. Current setting is `max: 30` per minute, which gives ~3x headroom over a heavy user session (5-10 chat messages + summary + audit + continue-summary = 8-13 calls). Started at 10 and was raised after testers hit the limit during normal use.
+- If **users see "Too many requests" during normal sessions**: do NOT try to fix by adding client-side retry with short delays. The rate-limit window is 60 seconds rolling, so any delay shorter than that just retries into the same window. The right fix is raising `max` to match legitimate usage. Special-case client retry for 429 was reverted for this reason.
 
 ## Prompt Loading (prompt.json)
 
@@ -96,6 +97,8 @@ The Anthropic SDK's `messages.stream()` method returns a `MessageStream` object.
 - If **cursor (blinking line) stays after response is done**: the `type: 'done'` event wasn't received or parsed. Check that the server sends it after streaming completes.
 - If **conversation history is lost on refresh**: this is intentional in v1. History lives in browser memory only. Server-side persistence is a later feature.
 - If **token estimate seems wrong**: the estimate is rough (~4 chars per token). It doesn't include the system prompt tokens sent per call. For accurate counts, the server would need to return usage data from the API response.
+- If **users see generic "Error: API request failed" instead of the real reason**: the client is only reading `err.message` from the server's JSON response, but many server errors (rate limit, validation failures, prompt load failures) return `{error: '...'}` not `{message: '...'}`. Fix: in `sendMessage()` where we throw on `!response.ok`, check both — `err.message || err.error || 'API request failed'`. This surfaces specific error text instead of masking every error as generic.
+- If **users see cryptic browser errors like "Failed to fetch" or "Unexpected token < in JSON"**: those are raw JS errors from network failures or server-returned-HTML instead of JSON. The client catch block in `sendMessage()` now classifies `TypeError` with 'fetch' as a connection error and `SyntaxError` as a parse error, showing actionable text instead. Server-specific error messages still pass through untouched as `err.message`.
 
 ## Theme & Styling (public/theme.css)
 
@@ -132,6 +135,7 @@ The Anthropic SDK's `messages.stream()` method returns a `MessageStream` object.
 - If **audit-log.csv has "audit_parse_error" rows**: the AI didn't return valid JSON from the audit prompt. Check `audit-prompt.json` — the prompt may need tweaking to get consistent JSON output.
 - If **audit violations seem wrong or too generous**: the AI is grading itself, which is inherently imperfect. Cross-reference with Scott's manual review. Over time, refine `audit-prompt.json` to catch more cases.
 - If **summary leaks audit information**: the summary and audit are separate API calls with separate prompts. If leakage occurs, check that `summary-prompt.json` doesn't reference violations or auditing.
+- If **summary/audit/continue-summary endpoints return 500 with "This model does not support assistant message prefill"**: Sonnet 4.6+ requires the `messages` array to end with a user message. These three endpoints are called after an assistant response (end of session, or auto-continue mid-session), so the conversation naturally ends with assistant. Fix: append a synthetic trailing `{ role: 'user', content: '...' }` to the array before calling Anthropic. All three endpoints now do this. Opus models accept prefill and don't need the workaround, but Sonnet does — so the fix applies regardless of which model runs.
 
 ## Security — Deployed Server
 

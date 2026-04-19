@@ -50,7 +50,7 @@ app.use((req, res, next) => {
 // (Railway, Render), set app.set('trust proxy', 1) so the limiter sees real IPs.
 const apiLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
-  max: 10, // 10 requests per minute per IP
+  max: 30, // 30 requests per minute per IP
   message: { error: 'Too many requests. Please wait a moment and try again.' },
   standardHeaders: true,
   legacyHeaders: false,
@@ -663,12 +663,22 @@ app.post('/api/session/summary', async (req, res) => {
     // The summary prompt tells the AI to reflect on the session, not teach.
     const combinedPrompt = systemPrompt + '\n\n' + summaryPrompt;
 
+    // AUDIT: Sonnet 4.6+ does not support "assistant message prefill" — the messages
+    // array must end with a user message. This endpoint is called after the user clicks
+    // Finished, so the conversation naturally ends with an assistant response. We append
+    // a synthetic user message to satisfy the API. The system prompt already tells the
+    // model what to do, so the content of this trigger message is mostly symbolic.
+    const augmentedMessages = [
+      ...messages,
+      { role: 'user', content: 'Please provide the session summary now.' }
+    ];
+
     // Non-streaming call — summary is short, no need to stream
     const response = await anthropicClient.messages.create({
       model: process.env.MODEL || 'claude-opus-4-6',
       max_tokens: 1024,
       system: [{ type: 'text', text: combinedPrompt, cache_control: { type: 'ephemeral' } }],
-      messages: messages,
+      messages: augmentedMessages,
     });
 
     const summaryText = response.content[0].text;
@@ -691,6 +701,16 @@ app.post('/api/session/continue-summary', async (req, res) => {
   }
 
   try {
+    // AUDIT: The quality of this summary determines whether the "continuation" feels
+    // seamless or like Summit forgot the learner. Untested against real long sessions
+    // as of 2026-04-18. Failure modes to watch for during Phase 1:
+    //   (a) lost analogical domain — new session forgets what analogy was working
+    //   (b) lost ceiling — Summit re-probes things the learner already demonstrated
+    //   (c) lost in-progress thread — the specific concept being worked on disappears
+    //   (d) generic summary — facts preserved but pedagogical nuance gone
+    // If any of these appear in Phase 1 sessions, tighten the prompt below. The
+    // structured format (TOPIC/CEILING/etc.) is a scaffold — real tests will reveal
+    // whether it catches the right things.
     const continuationPrompt = `You are summarizing a learning session that needs to continue in a new conversation window (the old one got too long). Your summary will be injected as context so the new session picks up seamlessly.
 
 Return a structured summary with these exact sections:
@@ -703,11 +723,19 @@ Return a structured summary with these exact sections:
 
 Be specific. Use the learner's actual words and concepts where possible. This summary replaces the full conversation history — anything not captured here is lost.`;
 
+    // AUDIT: Sonnet 4.6+ requires the messages array to end with a user message.
+    // Conversation history passed in here ends with an assistant response, so we
+    // append a synthetic user trigger. See /api/session/summary for full context.
+    const augmentedMessages = [
+      ...messages,
+      { role: 'user', content: 'Please provide the continuation summary now.' }
+    ];
+
     const response = await anthropicClient.messages.create({
       model: process.env.MODEL || 'claude-opus-4-6',
       max_tokens: 1024,
       system: [{ type: 'text', text: continuationPrompt, cache_control: { type: 'ephemeral' } }],
-      messages: messages,
+      messages: augmentedMessages,
     });
 
     res.json({ summary: response.content[0].text });
@@ -735,11 +763,19 @@ app.post('/api/session/audit', async (req, res) => {
     // AUDIT: The audit uses a completely separate prompt from the main
     // system prompt. It's a different "personality" — an auditor, not a tutor.
     // This prevents the audit from leaking into user-facing responses.
+    //
+    // AUDIT: Sonnet 4.6+ requires the messages array to end with a user message.
+    // See /api/session/summary for full context.
+    const augmentedMessages = [
+      ...messages,
+      { role: 'user', content: 'Please return the audit JSON now.' }
+    ];
+
     const response = await anthropicClient.messages.create({
       model: process.env.MODEL || 'claude-opus-4-6',
       max_tokens: 2048,
       system: auditPrompt,
-      messages: messages,
+      messages: augmentedMessages,
     });
 
     const auditText = response.content[0].text;

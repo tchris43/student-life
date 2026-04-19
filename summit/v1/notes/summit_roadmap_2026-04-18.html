@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Summit AI — Revised Roadmap (April 2026)</title>
+<style>
+  :root {
+    --navy: #1a2340;
+    --navy-deep: #0f1729;
+    --blue-mid: #4a6a9e;
+    --blue-light: #7da3c9;
+    --bg: #f7f9fc;
+    --paper: #ffffff;
+    --text: #1a2340;
+    --text-soft: #4a5568;
+    --muted: #8a94a6;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e0;
+
+    --edu: #5fc89c;       /* green — education track */
+    --d2d: #e88a6e;       /* orange — D2D track */
+    --shared: #a89cc8;    /* purple — shared/product */
+    --gate: #e8b94a;      /* yellow — decision gates */
+
+    --shadow: 0 2px 8px rgba(26,35,64,0.06);
+    --shadow-lg: 0 4px 16px rgba(26,35,64,0.08);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--bg); }
+  body {
+    font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
+    color: var(--text);
+    line-height: 1.55;
+  }
+  .page { max-width: 1200px; margin: 0 auto; padding: 24px 28px 60px; }
+
+  header {
+    text-align: center;
+    margin-bottom: 20px;
+    padding-bottom: 16px;
+    border-bottom: 2px solid var(--navy);
+  }
+  header h1 {
+    font-size: 2em;
+    letter-spacing: 0.03em;
+    color: var(--navy);
+    font-weight: 800;
+  }
+  header .sub {
+    font-size: 0.95em;
+    color: var(--text-soft);
+    margin-top: 6px;
+  }
+  header .meta {
+    font-size: 0.85em;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+
+  section { margin: 28px 0; }
+  h2 {
+    font-size: 1.3em;
+    color: var(--navy);
+    margin-bottom: 12px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+  }
+  h3 {
+    font-size: 1.05em;
+    color: var(--navy);
+    margin: 14px 0 6px;
+  }
+  p { margin-bottom: 10px; color: var(--text-soft); }
+  ul, ol { margin: 6px 0 10px 22px; color: var(--text-soft); }
+  li { margin-bottom: 4px; }
+  strong { color: var(--text); }
+
+  .card {
+    background: var(--paper);
+    padding: 18px 22px;
+    border-radius: 8px;
+    box-shadow: var(--shadow);
+    border: 1px solid var(--border);
+    margin-bottom: 12px;
+  }
+
+  .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+
+  .track-card {
+    padding: 16px 18px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+    background: var(--paper);
+  }
+  .track-card.edu { border-left: 4px solid var(--edu); }
+  .track-card.d2d { border-left: 4px solid var(--d2d); }
+  .track-card h3 { margin-top: 0; }
+  .track-card .owner {
+    font-size: 0.85em;
+    color: var(--muted);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-bottom: 8px;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--paper);
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: var(--shadow);
+    margin: 10px 0;
+    font-size: 0.93em;
+  }
+  th, td {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    background: var(--navy);
+    color: #fff;
+    font-weight: 600;
+    font-size: 0.88em;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+  }
+  tr:last-child td { border-bottom: none; }
+
+  .grip-table td:first-child { font-weight: 600; }
+  .grip-locked    { color: #c53030; }
+  .grip-directed  { color: var(--blue-mid); }
+  .grip-open      { color: #2b6cb0; }
+
+  .callout {
+    background: #fff9eb;
+    border-left: 4px solid var(--gate);
+    padding: 12px 16px;
+    border-radius: 4px;
+    margin: 12px 0;
+    font-size: 0.95em;
+  }
+
+  .timeline-wrap {
+    background: var(--paper);
+    padding: 20px;
+    border-radius: 8px;
+    box-shadow: var(--shadow);
+    margin: 12px 0;
+    overflow-x: auto;
+  }
+  .timeline-wrap svg { display: block; margin: 0 auto; min-width: 1180px; }
+
+  .legend {
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-top: 12px;
+    font-size: 0.88em;
+    color: var(--text-soft);
+  }
+  .legend-item { display: flex; align-items: center; gap: 6px; }
+  .legend-swatch {
+    width: 18px;
+    height: 12px;
+    border-radius: 2px;
+    border: 1px solid var(--border-strong);
+  }
+
+  .exec {
+    background: linear-gradient(135deg, var(--navy) 0%, var(--navy-deep) 100%);
+    color: #fff;
+    padding: 22px 28px;
+    border-radius: 8px;
+    font-size: 0.98em;
+    line-height: 1.6;
+    box-shadow: var(--shadow-lg);
+  }
+  .exec strong { color: #fff; }
+
+  .changed-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+  .changed-item {
+    background: var(--paper);
+    padding: 14px 16px;
+    border-radius: 6px;
+    border-top: 3px solid var(--blue-mid);
+    box-shadow: var(--shadow);
+  }
+  .changed-item .label {
+    font-size: 0.8em;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+  .changed-item .big {
+    font-size: 1.05em;
+    font-weight: 700;
+    color: var(--navy);
+    margin-bottom: 4px;
+  }
+  .changed-item .detail {
+    font-size: 0.9em;
+    color: var(--text-soft);
+  }
+
+  @media (max-width: 800px) {
+    .two-col, .changed-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="page">
+
+<header>
+  <h1>SUMMIT AI — Revised Roadmap</h1>
+  <div class="sub">How a lean plan stays responsive to real-learner feedback</div>
+  <div class="meta">April 18, 2026 · Taylor &amp; Scott · For review before meeting with Prof. Reynolds</div>
+</header>
+
+<!-- EXECUTIVE SUMMARY -->
+<section>
+  <div class="exec">
+    Summit is betting that <strong>real pedagogy delivered by AI produces durable understanding</strong>.
+    We are running this as a Lean Startup — the plan commits us to phases and decision gates, but feedback
+    from real learners decides the content of each phase. By end of summer 2026 we expect validated
+    evidence on both education and D2D markets, delivered through a single unified product.
+  </div>
+</section>
+
+<!-- WHAT CHANGED -->
+<section>
+  <h2>What Changed Since April 8</h2>
+  <div class="changed-grid">
+    <div class="changed-item">
+      <div class="label">Capacity change</div>
+      <div class="big">~30–35 hrs/week combined</div>
+      <div class="detail">Taylor summer internship (~10–15 hrs for Summit); Scott second research job (~20 hrs or less). Biweekly loops, not weekly.</div>
+    </div>
+  </div>
+</section>
+
+<!-- PLAN vs FEEDBACK FRAMEWORK -->
+<section>
+  <h2>The Plan ↔ Feedback Framework</h2>
+  <p>The most common failure for early-stage products is building for months against untested assumptions.
+     The most common failure for plan-averse founders is drifting without making real decisions. We want neither.</p>
+  <p>We hold three things in different grips:</p>
+
+  <table class="grip-table">
+    <thead>
+      <tr><th>Grip</th><th>What It Is</th><th>Examples</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="grip-locked">LOCKED</td>
+        <td>Commitments that do not change without a founder conversation.</td>
+        <td>The 5 load-bearing rules, the mission, the values gate, the product-drift guardrail.</td>
+      </tr>
+      <tr>
+        <td class="grip-directed">DIRECTED</td>
+        <td>Phases with decision gates. The direction is set; the content of each phase is what feedback says it should be.</td>
+        <td>L0 → L1 → L2 → L3, biweekly loops, dual-market parallel run.</td>
+      </tr>
+      <tr>
+        <td class="grip-open">OPEN</td>
+        <td>Questions the plan deliberately does not answer — the data will.</td>
+        <td>Which market dominates at L2, what features ship at L2, fundraising, manager dashboard design.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="callout">
+    <strong>The principle:</strong> the plan decides <em>when</em> we make decisions. Feedback decides <em>what</em> we decide.
+  </div>
+</section>
+
+<!-- TIMELINE SVG -->
+<section>
+  <h2>Summer 2026 Timeline</h2>
+  <div class="timeline-wrap">
+    <svg viewBox="0 0 1200 560" xmlns="http://www.w3.org/2000/svg" aria-label="Summit roadmap timeline">
+
+      <!-- Top-level phase purpose labels -->
+      <g font-family="system-ui" font-size="11.5" fill="#1a2340" font-weight="700" letter-spacing="0.03em">
+        <text x="175" y="32" text-anchor="middle">RISKIEST-ASSUMPTION TEST</text>
+        <text x="445" y="32" text-anchor="middle">ITERATE PROMPT VS. REALITY</text>
+        <text x="770" y="32" text-anchor="middle">BUILD FOR VALIDATED PATH</text>
+        <text x="1030" y="32" text-anchor="middle">REAL PILOT</text>
+      </g>
+      <g font-family="system-ui" font-size="9.5" fill="#8a94a6" font-style="italic">
+        <text x="175" y="48" text-anchor="middle">L0 · 2 weeks</text>
+        <text x="445" y="48" text-anchor="middle">L1 · biweekly loops</text>
+        <text x="770" y="48" text-anchor="middle">L2 · build only what validated</text>
+        <text x="1030" y="48" text-anchor="middle">L3 · September</text>
+      </g>
+
+      <!-- Track header row: EDUCATION -->
+      <g font-family="system-ui">
+        <text x="10" y="95" font-size="12" font-weight="700" fill="#1a2340">EDUCATION</text>
+        <text x="10" y="110" font-size="9.5" font-weight="500" fill="#8a94a6">Taylor-led</text>
+        <text x="10" y="123" font-size="9.5" font-weight="500" fill="#8a94a6">student testers</text>
+      </g>
+
+      <!-- EDUCATION — L0 (x 110 → 240, width 130) -->
+      <rect x="110" y="70" width="130" height="170" rx="6" fill="#5fc89c" opacity="0.85"/>
+      <g font-family="system-ui" fill="#ffffff">
+        <text x="175" y="94" text-anchor="middle" font-size="14" font-weight="800">L0</text>
+        <text x="120" y="118" font-size="10.5" font-weight="600">• Recruit 1–2 real</text>
+        <text x="120" y="131" font-size="10.5" font-weight="600">  student testers</text>
+        <text x="120" y="149" font-size="10.5" font-weight="600">• Run 20-min sessions</text>
+        <text x="120" y="162" font-size="10.5" font-weight="600">  on real concepts</text>
+        <text x="120" y="180" font-size="10.5" font-weight="600">• Observe, don't help</text>
+        <text x="120" y="198" font-size="10.5" font-weight="600">• Write 1-paragraph</text>
+        <text x="120" y="211" font-size="10.5" font-weight="600">  learning per session</text>
+      </g>
+
+      <!-- EDUCATION — L1 (x 250 → 640, width 390) -->
+      <rect x="250" y="70" width="390" height="170" rx="6" fill="#5fc89c" opacity="0.55"/>
+      <g font-family="system-ui" fill="#0f1729">
+        <text x="445" y="94" text-anchor="middle" font-size="14" font-weight="800">L1 — biweekly iteration</text>
+        <text x="260" y="118" font-size="10.5" font-weight="600">• Revise prompt every 2 weeks based on observed failures</text>
+        <text x="260" y="136" font-size="10.5" font-weight="600">• 1–2 NEW student sessions per loop (fresh testers each time)</text>
+        <text x="260" y="154" font-size="10.5" font-weight="600">• Onboard Momentum users as they opt in</text>
+        <text x="260" y="172" font-size="10.5" font-weight="600">• Track: rule violations, generation quality 2nd vs 1st attempt,</text>
+        <text x="260" y="185" font-size="10.5" font-weight="600">  engagement signals, voluntary return rate</text>
+        <text x="260" y="203" font-size="10.5" font-weight="600">• Stop: persevere at 3 loops trending right, pivot after 5</text>
+      </g>
+
+      <!-- EDUCATION — L2 (x 650 → 890, width 240) -->
+      <rect x="650" y="70" width="240" height="170" rx="6" fill="#5fc89c" opacity="0.3"/>
+      <g font-family="system-ui" fill="#0f1729">
+        <text x="770" y="94" text-anchor="middle" font-size="14" font-weight="800">L2 — scale the validated loop</text>
+        <text x="660" y="118" font-size="10.5" font-weight="600">• Multi-concept session flow</text>
+        <text x="660" y="136" font-size="10.5" font-weight="600">• RAG for textbook chapters</text>
+        <text x="660" y="154" font-size="10.5" font-weight="600">• Summit ↔ Momentum data</text>
+        <text x="660" y="167" font-size="10.5" font-weight="600">  comparison pipeline</text>
+        <text x="660" y="185" font-size="10.5" font-weight="600">• Keep measuring weekly</text>
+      </g>
+
+      <!-- EDUCATION — L3 (x 900 → 1160, width 260) -->
+      <rect x="900" y="70" width="260" height="170" rx="6" fill="#5fc89c" opacity="0.18"/>
+      <g font-family="system-ui" fill="#0f1729">
+        <text x="1030" y="94" text-anchor="middle" font-size="14" font-weight="800">L3 — fall classroom pilot?</text>
+        <text x="910" y="118" font-size="10.5" font-weight="600">• Professor-led section using Summit</text>
+        <text x="910" y="136" font-size="10.5" font-weight="600">• Compare to prior year or parallel</text>
+        <text x="910" y="149" font-size="10.5" font-weight="600">  section</text>
+        <text x="910" y="167" font-size="10.5" font-weight="600">• Only if L2 clears &amp; we find a</text>
+        <text x="910" y="180" font-size="10.5" font-weight="600">  committed partner</text>
+      </g>
+
+      <!-- Track header row: D2D -->
+      <g font-family="system-ui">
+        <text x="10" y="290" font-size="12" font-weight="700" fill="#1a2340">D2D</text>
+        <text x="10" y="305" font-size="9.5" font-weight="500" fill="#8a94a6">Scott-led</text>
+        <text x="10" y="318" font-size="9.5" font-weight="500" fill="#8a94a6">Noah &amp; Aptive</text>
+        <text x="10" y="330" font-size="9.5" font-weight="500" fill="#8a94a6">reps</text>
+      </g>
+
+      <!-- D2D — L0 -->
+      <rect x="110" y="265" width="130" height="170" rx="6" fill="#e88a6e" opacity="0.85"/>
+      <g font-family="system-ui" fill="#ffffff">
+        <text x="175" y="289" text-anchor="middle" font-size="14" font-weight="800">L0</text>
+        <text x="120" y="313" font-size="10.5" font-weight="600">• Get 3–5 real Aptive</text>
+        <text x="120" y="326" font-size="10.5" font-weight="600">  objections from Noah</text>
+        <text x="120" y="344" font-size="10.5" font-weight="600">• Recruit 1 rep via</text>
+        <text x="120" y="357" font-size="10.5" font-weight="600">  Noah, 20-min session</text>
+        <text x="120" y="375" font-size="10.5" font-weight="600">• Observe, don't help</text>
+        <text x="120" y="393" font-size="10.5" font-weight="600">• Write 1-paragraph</text>
+        <text x="120" y="406" font-size="10.5" font-weight="600">  learning per session</text>
+      </g>
+
+      <!-- D2D — L1 -->
+      <rect x="250" y="265" width="390" height="170" rx="6" fill="#e88a6e" opacity="0.55"/>
+      <g font-family="system-ui" fill="#0f1729">
+        <text x="445" y="289" text-anchor="middle" font-size="14" font-weight="800">L1 — biweekly iteration</text>
+        <text x="260" y="313" font-size="10.5" font-weight="600">• Revise prompt every 2 weeks</text>
+        <text x="260" y="331" font-size="10.5" font-weight="600">• 1–2 NEW rep sessions per loop (fresh reps each time)</text>
+        <text x="260" y="349" font-size="10.5" font-weight="600">• Track: rule violations, 2nd-attempt quality, engagement,</text>
+        <text x="260" y="362" font-size="10.5" font-weight="600">  roleplay-performance signal from Noah</text>
+        <text x="260" y="380" font-size="10.5" font-weight="600">• Biweekly 2-paragraph update to Noah</text>
+        <text x="260" y="398" font-size="10.5" font-weight="600">• Stop: persevere at 3 loops trending right, pivot after 5</text>
+      </g>
+
+      <!-- D2D — L2 -->
+      <rect x="650" y="265" width="240" height="170" rx="6" fill="#e88a6e" opacity="0.3"/>
+      <g font-family="system-ui" fill="#0f1729">
+        <text x="770" y="289" text-anchor="middle" font-size="14" font-weight="800">L2 — scale the validated loop</text>
+        <text x="660" y="313" font-size="10.5" font-weight="600">• Multi-objection sessions</text>
+        <text x="660" y="331" font-size="10.5" font-weight="600">• RAG for Noah's workbook</text>
+        <text x="660" y="349" font-size="10.5" font-weight="600">• Shared audit log for Noah</text>
+        <text x="660" y="367" font-size="10.5" font-weight="600">• Keep measuring weekly</text>
+        <text x="660" y="390" font-size="9.5" fill="#9c4a2f" font-style="italic">(no roleplay mode, no</text>
+        <text x="660" y="403" font-size="9.5" fill="#9c4a2f" font-style="italic">manager dashboard yet)</text>
+      </g>
+
+      <!-- D2D — L3 -->
+      <rect x="900" y="265" width="260" height="170" rx="6" fill="#e88a6e" opacity="0.18"/>
+      <g font-family="system-ui" fill="#0f1729">
+        <text x="1030" y="289" text-anchor="middle" font-size="14" font-weight="800">L3 — Aptive off-season pilot</text>
+        <text x="910" y="313" font-size="10.5" font-weight="600">• Noah's team uses Summit</text>
+        <text x="910" y="331" font-size="10.5" font-weight="600">• Noah's existing roleplay</text>
+        <text x="910" y="344" font-size="10.5" font-weight="600">  grading = validation</text>
+        <text x="910" y="362" font-size="10.5" font-weight="600">• Compare to Noah's</text>
+        <text x="910" y="375" font-size="10.5" font-weight="600">  historical baseline</text>
+        <text x="910" y="393" font-size="10.5" font-weight="600">• First potential revenue</text>
+      </g>
+
+      <!-- Decision gates (yellow diamonds between phases) -->
+      <g font-family="system-ui" font-size="9" fill="#1a2340" font-weight="700">
+        <!-- Gate after L0 (gap at x=240-250, center 245) -->
+        <polygon points="245,458 258,468 245,478 232,468" fill="#e8b94a" stroke="#b8891a" stroke-width="1"/>
+        <text x="245" y="472" text-anchor="middle" font-size="8" fill="#1a2340">GATE</text>
+        <text x="245" y="498" text-anchor="middle" font-size="10" fill="#1a2340">L0 gate: validated? →L1</text>
+        <text x="245" y="511" text-anchor="middle" font-size="9.5" fill="#8a94a6" font-style="italic">or pivot</text>
+
+        <!-- Gate after L1 (gap at x=640-650, center 645) -->
+        <polygon points="645,458 658,468 645,478 632,468" fill="#e8b94a" stroke="#b8891a" stroke-width="1"/>
+        <text x="645" y="472" text-anchor="middle" font-size="8" fill="#1a2340">GATE</text>
+        <text x="645" y="498" text-anchor="middle" font-size="10" fill="#1a2340">L1 gate: reliable prompt? →L2</text>
+        <text x="645" y="511" text-anchor="middle" font-size="9.5" fill="#8a94a6" font-style="italic">or iterate / pivot</text>
+
+        <!-- Gate after L2 (gap at x=890-900, center 895) -->
+        <polygon points="895,458 908,468 895,478 882,468" fill="#e8b94a" stroke="#b8891a" stroke-width="1"/>
+        <text x="895" y="472" text-anchor="middle" font-size="8" fill="#1a2340">GATE</text>
+        <text x="895" y="498" text-anchor="middle" font-size="10" fill="#1a2340">L2 gate: multi-user ready? →L3</text>
+        <text x="895" y="511" text-anchor="middle" font-size="9.5" fill="#8a94a6" font-style="italic">or return to L2</text>
+      </g>
+
+      <!-- "NOW" marker -->
+      <g>
+        <line x1="110" y1="60" x2="110" y2="450" stroke="#1a2340" stroke-width="1.5" stroke-dasharray="4,3"/>
+        <text x="110" y="55" text-anchor="middle" font-family="system-ui" font-size="11" font-weight="800" fill="#1a2340">NOW</text>
+      </g>
+
+      <!-- Month axis under everything -->
+      <g font-family="system-ui" font-size="10.5" fill="#8a94a6">
+        <line x1="110" y1="538" x2="1160" y2="538" stroke="#cbd5e0" stroke-width="1"/>
+        <line x1="110" y1="533" x2="110" y2="543" stroke="#cbd5e0"/>
+        <text x="110" y="554" text-anchor="middle">Late Apr</text>
+        <line x1="245" y1="533" x2="245" y2="543" stroke="#cbd5e0"/>
+        <text x="245" y="554" text-anchor="middle">May</text>
+        <line x1="445" y1="533" x2="445" y2="543" stroke="#cbd5e0"/>
+        <text x="445" y="554" text-anchor="middle">June</text>
+        <line x1="645" y1="533" x2="645" y2="543" stroke="#cbd5e0"/>
+        <text x="645" y="554" text-anchor="middle">July</text>
+        <line x1="820" y1="533" x2="820" y2="543" stroke="#cbd5e0"/>
+        <text x="820" y="554" text-anchor="middle">August</text>
+        <line x1="1030" y1="533" x2="1030" y2="543" stroke="#cbd5e0"/>
+        <text x="1030" y="554" text-anchor="middle">September</text>
+      </g>
+
+    </svg>
+
+    <div class="legend">
+      <div class="legend-item"><span class="legend-swatch" style="background:#5fc89c;"></span> Education (Taylor)</div>
+      <div class="legend-item"><span class="legend-swatch" style="background:#e88a6e;"></span> D2D (Scott)</div>
+      <div class="legend-item"><span class="legend-swatch" style="background:#e8b94a;"></span> Decision gate</div>
+      <div class="legend-item"><span style="font-size:0.9em; color: var(--muted);">Opacity = certainty. Phases further out depend on earlier gates.</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- INNOVATION ACCOUNTING -->
+<section>
+  <h2>What We Measure (Innovation Accounting)</h2>
+  <div class="two-col">
+    <div class="card">
+      <h3>Per-session (L0+)</h3>
+      <ul>
+        <li>Better second answer than first?</li>
+        <li>Did Summit break Rule 1?</li>
+        <li>Did the learner stay engaged?</li>
+        <li>Would they do it again?</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Per-learner (L1+)</h3>
+      <ul>
+        <li>Voluntary return for second session?</li>
+        <li>Generation quality improves over time?</li>
+        <li>D2D: roleplay performance improves (Noah-scored)</li>
+        <li>Education: fresh-question understanding, not recall</li>
+      </ul>
+    </div>
+  </div>
+  <div class="card" style="margin-top: 12px;">
+    <h3>Comparison (L2+, Momentum-enabled)</h3>
+    <p>On Momentum-tracked tasks, do Summit users vs. non-Summit users perform differently?
+       This is where the Summit ↔ Momentum synergy becomes a validation asset.</p>
+  </div>
+</section>
+
+<!-- PIVOT TRIGGERS -->
+<section>
+  <h2>What Could Make Us Pivot</h2>
+  <div class="card">
+    <ul>
+      <li>Rule 1 drift proves unfixable in the prompt → reconsider architecture</li>
+      <li>Neither market validates at L0 → reconsider the central bet with Scott</li>
+      <li>D2D validates but requires product changes that hurt education → choose one market, honestly</li>
+      <li>Education validates but Scott's Econ testimony has confounds → adjust pitch, don't overclaim</li>
+      <li>Capacity drops further → reduce scope, don't fake the cadence</li>
+    </ul>
+  </div>
+</section>
+
+<footer style="margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--border); text-align: center; font-size: 0.85em; color: var(--muted);">
+  Summit AI — Revised Roadmap · April 18, 2026 · Prepared for Scott review and Reynolds conversation
+</footer>
+
+</div>
+</body>
+</html>

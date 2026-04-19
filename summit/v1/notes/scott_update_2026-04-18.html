@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Summit plan — timeline</title>
+<style>
+  :root {
+    --navy: #1a2340;
+    --bg: #f7f9fc;
+    --paper: #ffffff;
+    --text: #1a2340;
+    --text-soft: #4a5568;
+    --muted: #8a94a6;
+    --border: #e2e8f0;
+    --border-strong: #cbd5e0;
+
+    --prep: #a89cc8;
+    --l0: #5fc89c;
+    --l1: #7da3c9;
+    --l2: #e88a6e;
+    --l3: #1a2340;
+    --gate: #e8b94a;
+
+    --shadow: 0 2px 8px rgba(26,35,64,0.06);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--bg); }
+  body {
+    font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
+    color: var(--text);
+    line-height: 1.55;
+  }
+  .page { max-width: 1200px; margin: 0 auto; padding: 20px 28px 60px; }
+
+  /* ============================================================
+     TOOLBAR — editing controls
+     ============================================================ */
+  .toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: var(--navy);
+    color: #fff;
+    padding: 10px 16px;
+    border-radius: 6px;
+    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-size: 0.9em;
+  }
+  .toolbar .status {
+    flex: 1;
+    min-width: 160px;
+    font-size: 0.85em;
+    opacity: 0.85;
+  }
+  .toolbar button {
+    padding: 6px 14px;
+    border: 1px solid rgba(255,255,255,0.3);
+    background: rgba(255,255,255,0.08);
+    color: #fff;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.88em;
+  }
+  .toolbar button:hover { background: rgba(255,255,255,0.18); }
+  .toolbar button.danger {
+    background: rgba(232,138,110,0.2);
+    border-color: rgba(232,138,110,0.5);
+  }
+  .toolbar button.danger:hover { background: rgba(232,138,110,0.4); }
+  .toolbar input[type="file"] { display: none; }
+  .toolbar label.file-btn {
+    padding: 6px 14px;
+    border: 1px solid rgba(255,255,255,0.3);
+    background: rgba(255,255,255,0.08);
+    color: #fff;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.88em;
+  }
+  .toolbar label.file-btn:hover { background: rgba(255,255,255,0.18); }
+
+  /* ============================================================
+     TIMELINE
+     ============================================================ */
+  .timeline-wrap {
+    background: var(--paper);
+    padding: 20px;
+    border-radius: 8px;
+    box-shadow: var(--shadow);
+    margin-bottom: 28px;
+    overflow-x: auto;
+  }
+  .timeline-wrap svg { display: block; margin: 0 auto; min-width: 1100px; }
+
+  /* ============================================================
+     PHASE CARDS
+     ============================================================ */
+  .phase {
+    background: var(--paper);
+    padding: 20px 24px;
+    border-radius: 8px;
+    box-shadow: var(--shadow);
+    border: 1px solid var(--border);
+    margin-bottom: 16px;
+    border-left: 4px solid var(--navy);
+  }
+  .phase.prep { border-left-color: var(--prep); }
+  .phase.l0   { border-left-color: var(--l0); }
+  .phase.l1   { border-left-color: var(--l1); }
+  .phase.gatecard { border-left-color: var(--gate); }
+  .phase.l2   { border-left-color: var(--l2); }
+  .phase.l3   { border-left-color: var(--l3); }
+
+  .phase-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .phase-name {
+    font-size: 1.15em;
+    font-weight: 700;
+    color: var(--navy);
+  }
+  .phase-dates {
+    font-size: 0.9em;
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  .label {
+    font-size: 0.72em;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-weight: 700;
+    margin: 12px 0 6px;
+  }
+  .phase ul, .phase ol {
+    margin: 4px 0 6px 24px;
+    color: var(--text-soft);
+  }
+  .phase li { margin-bottom: 5px; }
+  .phase strong { color: var(--text); }
+
+  .decision {
+    background: #fff9eb;
+    border-left: 3px solid var(--gate);
+    padding: 12px 16px;
+    border-radius: 4px;
+    margin-top: 12px;
+    font-size: 0.95em;
+    color: var(--text-soft);
+  }
+  .decision .label { margin-top: 0; color: #9c6f1a; }
+  .decision strong { color: var(--text); }
+
+  /* ============================================================
+     EDITABLE REGIONS
+     ============================================================ */
+  [contenteditable="true"] {
+    outline: none;
+    transition: background-color 120ms, box-shadow 120ms;
+    border-radius: 4px;
+    padding: 2px 4px;
+    margin: -2px -4px;
+  }
+  [contenteditable="true"]:hover {
+    background: rgba(125, 163, 201, 0.08);
+  }
+  [contenteditable="true"]:focus {
+    background: rgba(125, 163, 201, 0.12);
+    box-shadow: 0 0 0 2px rgba(125, 163, 201, 0.35);
+  }
+
+  @media (max-width: 700px) {
+    .phase-head { flex-direction: column; align-items: flex-start; gap: 4px; }
+    .toolbar { flex-direction: column; align-items: stretch; }
+    .toolbar .status { text-align: center; margin-bottom: 4px; }
+  }
+
+  @media print {
+    .toolbar { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="page">
+
+<!-- ============================================================
+     TOOLBAR
+     ============================================================ -->
+<div class="toolbar" id="toolbar">
+  <span class="status" id="status">Click any task, criterion, or decision to edit. Edits save automatically in this browser.</span>
+  <button onclick="downloadEdited()">Download edited HTML</button>
+  <label class="file-btn">
+    Load another version
+    <input type="file" accept=".html,.htm" onchange="loadFromFile(event)">
+  </label>
+  <button class="danger" onclick="resetAll()">Reset to original</button>
+</div>
+
+
+<!-- ============================================================
+     TIMELINE (not editable — structural)
+     ============================================================ -->
+<div class="timeline-wrap">
+  <svg viewBox="0 0 1100 240" xmlns="http://www.w3.org/2000/svg" aria-label="Summit timeline">
+
+    <text x="60" y="20" text-anchor="middle" font-family="system-ui" font-size="11" font-weight="800" fill="#1a2340">NOW (Apr 18)</text>
+    <line x1="60" y1="30" x2="60" y2="180" stroke="#1a2340" stroke-width="1.5" stroke-dasharray="3,3"/>
+
+    <text x="215" y="20" text-anchor="middle" font-family="system-ui" font-size="11" font-weight="800" fill="#1a7d5c">CLASSES START (Apr 28)</text>
+    <line x1="215" y1="30" x2="215" y2="180" stroke="#5fc89c" stroke-width="1.5" stroke-dasharray="3,3"/>
+
+    <line x1="50" y1="120" x2="1080" y2="120" stroke="#cbd5e0" stroke-width="2"/>
+
+    <rect x="60" y="75" width="150" height="40" rx="6" fill="#a89cc8" opacity="0.9"/>
+    <text x="135" y="100" text-anchor="middle" font-family="system-ui" font-size="13" font-weight="800" fill="#fff">PREP</text>
+    <text x="135" y="145" text-anchor="middle" font-family="system-ui" font-size="11" font-weight="700" fill="#1a2340">Apr 18 – 27</text>
+
+    <rect x="220" y="75" width="170" height="40" rx="6" fill="#5fc89c" opacity="0.9"/>
+    <text x="305" y="100" text-anchor="middle" font-family="system-ui" font-size="13" font-weight="800" fill="#fff">PHASE 1 — BOTH MARKETS</text>
+    <text x="305" y="145" text-anchor="middle" font-family="system-ui" font-size="11" font-weight="700" fill="#1a2340">Apr 28 – May 11</text>
+
+    <polygon points="405,105 418,120 405,135 392,120" fill="#e8b94a" stroke="#b8891a" stroke-width="1.5"/>
+    <text x="405" y="160" text-anchor="middle" font-family="system-ui" font-size="10" font-weight="700" fill="#9c6f1a">GATE 1</text>
+
+    <rect x="435" y="75" width="320" height="40" rx="6" fill="#7da3c9" opacity="0.9"/>
+    <text x="595" y="100" text-anchor="middle" font-family="system-ui" font-size="13" font-weight="800" fill="#fff">PHASE 2 — biweekly iteration</text>
+    <text x="595" y="145" text-anchor="middle" font-family="system-ui" font-size="11" font-weight="700" fill="#1a2340">May 12 – early August</text>
+
+    <polygon points="770,105 783,120 770,135 757,120" fill="#e8b94a" stroke="#b8891a" stroke-width="1.5"/>
+    <text x="770" y="160" text-anchor="middle" font-family="system-ui" font-size="10" font-weight="700" fill="#9c6f1a">GATE 2</text>
+
+    <rect x="800" y="75" width="130" height="40" rx="6" fill="#e88a6e" opacity="0.9"/>
+    <text x="865" y="100" text-anchor="middle" font-family="system-ui" font-size="13" font-weight="800" fill="#fff">PHASE 3 — BUILD</text>
+    <text x="865" y="145" text-anchor="middle" font-family="system-ui" font-size="11" font-weight="700" fill="#1a2340">August</text>
+
+    <rect x="940" y="75" width="140" height="40" rx="6" fill="#1a2340"/>
+    <text x="1010" y="100" text-anchor="middle" font-family="system-ui" font-size="13" font-weight="800" fill="#fff">PHASE 4 — PILOT</text>
+    <text x="1010" y="145" text-anchor="middle" font-family="system-ui" font-size="11" font-weight="700" fill="#1a2340">September +</text>
+
+    <g transform="translate(50, 195)">
+      <polygon points="0,10 8,16 0,22 -8,16" fill="#e8b94a" stroke="#b8891a" stroke-width="1.5"/>
+      <text x="18" y="20" font-family="system-ui" font-size="10.5" fill="#4a5568"><tspan font-weight="700">Gate 1:</tspan> Phase 1 validated? → Phase 2.   <tspan font-weight="700">Gate 2:</tspan> reliable prompt? → Phase 3.</text>
+    </g>
+    <text x="50" y="225" font-family="system-ui" font-size="10" fill="#8a94a6" font-style="italic">Education testers cannot be recruited until classes start Apr 28.</text>
+
+  </svg>
+</div>
+
+
+<!-- ============================================================
+     PREP
+     ============================================================ -->
+<div class="phase prep">
+  <div class="phase-head">
+    <span class="phase-name" contenteditable="true">Prep</span>
+    <span class="phase-dates" contenteditable="true">Apr 18 – 27</span>
+  </div>
+
+  <div class="label">Tasks</div>
+  <ul contenteditable="true">
+    <li>Polish product for L0, finalize v0.1 prompt.</li>
+    <li>Text Noah for 3–5 real Aptive objections.</li>
+    <li>Start rep recruitment for first L0 call.</li>
+    <li>Start professor outreach for fall classroom pilot (long lead time — begin now).</li>
+    <li>Write pre-committed L0 validation criteria together.</li>
+  </ul>
+
+  <div class="decision">
+    <div class="label">Decision at end of window — ready to run L0?</div>
+    <ul contenteditable="true">
+      <li>Written L0 validation criteria signed off by both founders.</li>
+      <li>At least 1 rep scheduled for an L0 call.</li>
+      <li>At least 1 student tester identified for Apr 28+.</li>
+    </ul>
+  </div>
+</div>
+
+
+<!-- ============================================================
+     L0 — BOTH MARKETS
+     ============================================================ -->
+<div class="phase l0">
+  <div class="phase-head">
+    <span class="phase-name" contenteditable="true">L0 — riskiest-assumption test, both markets</span>
+    <span class="phase-dates" contenteditable="true">Apr 28 – May 11</span>
+  </div>
+
+  <div class="label">Tasks</div>
+  <ul contenteditable="true">
+    <li>Run 1–2 student sessions on real concepts they're learning.</li>
+    <li>Run 1 rep session (Noah-sourced).</li>
+    <li>Scott's recent Econ classmate session also counts toward L0 data.</li>
+    <li>Observe each session (live or recorded) so the next prompt iteration is grounded in real context.</li>
+    <li>Write a 1-paragraph learning after every session.</li>
+  </ul>
+
+  <div class="decision">
+    <div class="label">Gate 1 decision — which market(s) validated?</div>
+    <div class="label" style="margin-top: 8px;">Criteria (draft — refine together in Prep)</div>
+    <ul contenteditable="true">
+      <li><strong>Generation:</strong> user's second attempt at an answer is meaningfully better than the first.</li>
+      <li><strong>Rule fidelity:</strong> Summit never gave the answer, never assigned reading, never introduced a term before the concept was built.</li>
+      <li><strong>Engagement:</strong> user pushed back, stayed in the session, did not quit out of frustration.</li>
+      <li><strong>Return intent:</strong> user says they would do another session.</li>
+      <li><strong>No total breakdown:</strong> no session ended with user confused or worse off than they started.</li>
+    </ul>
+    <div class="label" style="margin-top: 8px;">Branching</div>
+    <ul contenteditable="true">
+      <li><strong>Both validated</strong> → L1 on both, in parallel.</li>
+      <li><strong>One validated, one not</strong> → L1 on the validated one; reassess the other later.</li>
+      <li><strong>Neither validated</strong> → pause, reconsider the central bet together.</li>
+    </ul>
+  </div>
+</div>
+
+
+<!-- ============================================================
+     L1 — BIWEEKLY ITERATION
+     ============================================================ -->
+<div class="phase l1">
+  <div class="phase-head">
+    <span class="phase-name" contenteditable="true">L1 — iterate against reality (biweekly loops)</span>
+    <span class="phase-dates" contenteditable="true">May 12 – early August</span>
+  </div>
+
+  <div class="label">Tasks per loop (every 2 weeks)</div>
+  <ol contenteditable="true">
+    <li>Revise prompt based on last loop's written learnings.</li>
+    <li>Run 1–2 new sessions (fresh testers each time) per validated market.</li>
+    <li>Observe sessions; write 1-paragraph learning each.</li>
+    <li>Continue professor outreach in parallel — target: committed partner identified by mid-July.</li>
+    <li>Send Noah event-driven updates at major points (not on a fixed cadence).</li>
+  </ol>
+
+  <div class="decision">
+    <div class="label">Decision each loop — continue, adjust, or pivot?</div>
+    <div class="label" style="margin-top: 8px;">Criteria loop-over-loop</div>
+    <ul contenteditable="true">
+      <li>Rule violations decreasing (or stable at zero).</li>
+      <li>Engagement holding — users finish sessions, some return voluntarily.</li>
+      <li>Each session produces at least one moment of generation Summit didn't hand them.</li>
+    </ul>
+    <div class="label" style="margin-top: 8px;">Stop conditions</div>
+    <ul contenteditable="true">
+      <li><strong>Persevere</strong> if 3 loops show decreasing rule violations + productive engagement.</li>
+      <li><strong>Iterate</strong> up to 5 loops if progress is present but not yet reliable.</li>
+      <li><strong>Pivot</strong> if 5 loops still show failure → emergency founder session.</li>
+    </ul>
+  </div>
+</div>
+
+
+<!-- ============================================================
+     GATE 2
+     ============================================================ -->
+<div class="phase gatecard">
+  <div class="phase-head">
+    <span class="phase-name" contenteditable="true">Gate 2 — L1 gate decision</span>
+    <span class="phase-dates" contenteditable="true">Late July</span>
+  </div>
+
+  <div class="decision">
+    <div class="label">Decision — which market has a reliable-enough prompt to scale?</div>
+    <div class="label" style="margin-top: 8px;">Criteria</div>
+    <ul contenteditable="true">
+      <li>3+ consecutive loops with consistent engagement and no systematic Rule 1 drift.</li>
+      <li>At least one user has demonstrated durable understanding (applied the concept to a new problem, not just recalled it).</li>
+      <li>Founders agree the prompt is ready for multi-user deployment, not tester-by-tester.</li>
+    </ul>
+  </div>
+</div>
+
+
+<!-- ============================================================
+     L2 — BUILD FOR VALIDATED PATH
+     ============================================================ -->
+<div class="phase l2">
+  <div class="phase-head">
+    <span class="phase-name" contenteditable="true">L2 — build minimum viable pilot for the validated path</span>
+    <span class="phase-dates" contenteditable="true">August</span>
+  </div>
+
+  <div class="label">Tasks (only for whichever market cleared L1)</div>
+  <ul contenteditable="true">
+    <li><strong>Education:</strong> professor-facing configuration, implementer onboarding, BYO-tokens design.</li>
+    <li><strong>D2D:</strong> multi-objection session flow, shared audit log Scott and Noah can both see.</li>
+    <li>Keep running at least 1 session per validated market per week — don't stop measuring during build.</li>
+    <li>Confirm professor partner for fall pilot. No professor → no L3 on education side.</li>
+    <li><strong>Scope guardrail:</strong> for every feature, ask "does September's pilot literally fail without this?" If no, defer.</li>
+  </ul>
+
+  <div class="decision">
+    <div class="label">Decision at end of August — ready for pilot?</div>
+    <ul contenteditable="true">
+      <li>Professor has loaded source material and has a class roster.</li>
+      <li>Measurement plan for the pilot agreed with the professor.</li>
+      <li>Summit runs stably for multi-user use.</li>
+      <li><strong>D2D side:</strong> Noah has his audit dashboard and confirmed reps will use it.</li>
+    </ul>
+  </div>
+</div>
+
+
+<!-- ============================================================
+     L3 — PILOT
+     ============================================================ -->
+<div class="phase l3">
+  <div class="phase-head">
+    <span class="phase-name" contenteditable="true">L3 — real pilot</span>
+    <span class="phase-dates" contenteditable="true">September onward</span>
+  </div>
+
+  <div class="label">Tasks</div>
+  <ul contenteditable="true">
+    <li><strong>D2D:</strong> Aptive off-season pilot if D2D cleared L2.</li>
+    <li><strong>Education:</strong> fall classroom pilot if education cleared L2 AND professor is committed.</li>
+  </ul>
+
+  <div class="decision">
+    <div class="label">Decision at end of fall — does real-world use confirm L0–L2 data?</div>
+    <p contenteditable="true" style="margin-top: 4px; font-size: 0.92em;"><em>Specific criteria set when L3 begins — depends on which pilot runs and what baseline we can compare against.</em></p>
+  </div>
+</div>
+
+</div>
+
+<!-- ============================================================
+     EDITOR SCRIPT — auto-save, restore, download, reset
+     ============================================================ -->
+<script>
+  const STORAGE_KEY = 'summit_plan_edits_v1';
+
+  // Every editable region gets a stable ID based on its position & class.
+  // We assign IDs on load, so user edits can be keyed consistently.
+  function assignIds() {
+    const editables = document.querySelectorAll('[contenteditable="true"]');
+    editables.forEach((el, i) => {
+      if (!el.dataset.edId) el.dataset.edId = 'ed-' + i;
+    });
+  }
+
+  function saveEdits() {
+    const edits = {};
+    document.querySelectorAll('[contenteditable="true"]').forEach(el => {
+      edits[el.dataset.edId] = el.innerHTML;
+    });
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(edits));
+      setStatus('Saved to this browser · ' + new Date().toLocaleTimeString(), 'saved');
+    } catch (e) {
+      setStatus('Could not save — browser storage may be full', 'error');
+    }
+  }
+
+  function restoreEdits() {
+    let edits;
+    try {
+      edits = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    } catch { edits = {}; }
+    document.querySelectorAll('[contenteditable="true"]').forEach(el => {
+      if (edits[el.dataset.edId] !== undefined) {
+        el.innerHTML = edits[el.dataset.edId];
+      }
+    });
+  }
+
+  function resetAll() {
+    if (!confirm('Reset all edits in this browser? This cannot be undone.')) return;
+    localStorage.removeItem(STORAGE_KEY);
+    location.reload();
+  }
+
+  // Download the full HTML with current edits baked in, so it can be sent to Scott.
+  function downloadEdited() {
+    // Snapshot current state into the live DOM (it already is, since contenteditable updates the DOM).
+    // Clone the <html> element and serialize it.
+    const doc = document.documentElement.cloneNode(true);
+
+    // Remove the toolbar from the downloaded copy so Scott doesn't see it frozen — or keep it
+    // so he can edit too. Keeping it so he can also edit and re-download.
+    // Just clear any "Saved ..." status text that would look weird frozen in the file.
+    const statusEl = doc.querySelector('#status');
+    if (statusEl) statusEl.textContent = 'Click any task, criterion, or decision to edit. Edits save automatically in this browser.';
+
+    const html = '<!DOCTYPE html>\n' + doc.outerHTML;
+    const blob = new Blob([html], { type: 'text/html' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const d = new Date();
+    const stamp = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+    a.href = url;
+    a.download = 'summit_plan_' + stamp + '.html';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setStatus('Downloaded — share this file with Scott', 'saved');
+  }
+
+  // Load edits from a downloaded file (e.g., Scott's version).
+  function loadFromFile(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = e => {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(e.target.result, 'text/html');
+      const incoming = doc.querySelectorAll('[contenteditable="true"]');
+      const current = document.querySelectorAll('[contenteditable="true"]');
+      // Map by data-ed-id so reordering or additions don't break.
+      const byId = {};
+      incoming.forEach(el => { if (el.dataset.edId) byId[el.dataset.edId] = el.innerHTML; });
+      current.forEach(el => {
+        if (byId[el.dataset.edId] !== undefined) el.innerHTML = byId[el.dataset.edId];
+      });
+      saveEdits();
+      setStatus('Loaded edits from ' + file.name, 'saved');
+    };
+    reader.readAsText(file);
+    // Reset the file input so the same file can be loaded again
+    event.target.value = '';
+  }
+
+  function setStatus(msg, kind) {
+    const el = document.getElementById('status');
+    if (el) el.textContent = msg;
+  }
+
+  // Debounced auto-save on edits
+  let saveTimer = null;
+  document.addEventListener('input', (e) => {
+    if (!e.target.isContentEditable) return;
+    clearTimeout(saveTimer);
+    setStatus('Saving…', 'pending');
+    saveTimer = setTimeout(saveEdits, 600);
+  });
+
+  // Init
+  assignIds();
+  restoreEdits();
+</script>
+
+</body>
+</html>
