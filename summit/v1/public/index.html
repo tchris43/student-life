@@ -50,12 +50,14 @@
 
       <!-- INPUT -->
       <div class="input-area">
-        <!-- File upload indicator (shown when a file is uploaded) -->
-        <div class="file-indicator hidden" id="fileIndicator">
-          <span class="file-indicator-name" id="fileName"></span>
-          <button class="file-indicator-remove" onclick="removeFile()" title="Remove file">&times;</button>
-        </div>
         <div class="input-row">
+          <!-- File upload indicator (shown when a file is uploaded).
+               Sits inline-left, before the + button, so users see the attached
+               file and the upload button together. -->
+          <div class="file-indicator hidden" id="fileIndicator">
+            <span class="file-indicator-name" id="fileName"></span>
+            <button class="file-indicator-remove" onclick="removeFile()" title="Remove file">&times;</button>
+          </div>
           <label class="upload-btn" title="Upload study material">
             <input type="file" id="fileInput" onchange="handleFileUpload()" hidden
               accept=".pdf,.txt,.md,.csv,.docx,.pptx,.png,.jpg,.jpeg,.webp,.gif">
@@ -129,6 +131,16 @@
     }
 
     async function autoContinueSession() {
+      // AUDIT: Detect if the user had files uploaded in the prior session.
+      // Auto-continue regenerates sessionId, which strands the uploads under the old
+      // sessionId on the server — the new session can't access them. Warn the user so
+      // they re-upload if they want Summit to reference the content. Phase 3 fix:
+      // automatically re-attach files to the new sessionId instead of requiring re-upload.
+      const hadFiles = !document.getElementById('fileIndicator').classList.contains('hidden');
+      const filesPriorText = hadFiles
+        ? document.getElementById('fileName').textContent
+        : '';
+
       // Show a system message so the user knows what's happening
       appendMessage('summary',
         'This session is getting long. Saving your progress and continuing in a fresh session...');
@@ -176,8 +188,19 @@
       // Rebuild UI with the continuation context
       rebuildChatUI();
       document.getElementById('finishBtn').classList.add('hidden');
-      document.getElementById('fileIndicator').classList.add('hidden');
+      const fileIndicatorEl = document.getElementById('fileIndicator');
+      fileIndicatorEl.classList.add('hidden');
+      fileIndicatorEl.classList.remove('uploading', 'uploaded');
       document.getElementById('fileName').textContent = '';
+
+      // If files were attached before auto-continue, tell the user they need to re-upload.
+      // Files are stranded under the old sessionId on the server — not deleted, but the
+      // new session can't reach them. Phase 3 fix: port them automatically.
+      if (hadFiles) {
+        appendMessage('system-notice',
+          `📎 Your previous uploads (${filesPriorText}) did not carry over. Please re-upload if you want Summit to reference them in this continuation.`);
+        scrollToBottom();
+      }
 
       const input = document.getElementById('userInput');
       input.disabled = false;
@@ -635,9 +658,10 @@
       const indicator = document.getElementById('fileIndicator');
       const fileNameEl = document.getElementById('fileName');
 
-      // Show uploading state
+      // Show uploading state — clear any prior state first so classes don't layer
       fileNameEl.textContent = `Uploading ${file.name}...`;
-      indicator.classList.remove('hidden');
+      indicator.classList.remove('hidden', 'uploaded');
+      indicator.classList.add('uploading');
 
       const formData = new FormData();
       formData.append('file', file);
@@ -655,13 +679,28 @@
           throw new Error(data.error || 'Upload failed');
         }
 
-        // Add to the displayed file list
-        const currentText = fileNameEl.textContent;
-        const icon = data.type === 'image' ? '\uD83D\uDCF7' : '\uD83D\uDCC4';
+        indicator.classList.remove('uploading');
+        indicator.classList.add('uploaded');
+        // AUDIT: Overwrites the uploading-state text. Single-file only for now.
+        // When multi-file support (Phase 3 / fix B) lands, replace with an array
+        // of uploaded files rendered fresh, so we never re-read temporary text.
         const truncNote = data.truncated ? ' (truncated)' : '';
-        const newFile = `${icon} ${file.name}${truncNote}`;
-        fileNameEl.textContent = currentText ? `${currentText}, ${newFile}` : newFile;
+        fileNameEl.textContent = `${file.name}${truncNote}`;
+
+        // Hide the welcome message if it's still showing (first upload before first send)
+        const welcomeEl = document.getElementById('welcome');
+        if (welcomeEl) welcomeEl.remove();
+
+        // Show a system-notice acknowledgment so the user knows the file is on the server.
+        // AUDIT: Intentionally app-spoken, not AI-spoken. Honest message — the file IS
+        // added to server session memory. The user still needs to reference it in a
+        // question for Summit to use it. Edge cases where Summit doesn't actually see
+        // the content (server restart, auto-continue, extraction failures) are tracked
+        // in gameplan memory for Phase 3 fixes.
+        appendMessage('system-notice',
+          `📎 ${file.name} added. Reference it in your questions to use it.`);
       } catch (err) {
+        indicator.classList.remove('uploading');
         fileNameEl.textContent = `Failed: ${err.message}`;
         setTimeout(() => indicator.classList.add('hidden'), 3000);
       }
@@ -671,7 +710,9 @@
     }
 
     async function removeFile() {
-      document.getElementById('fileIndicator').classList.add('hidden');
+      const indicator = document.getElementById('fileIndicator');
+      indicator.classList.add('hidden');
+      indicator.classList.remove('uploading', 'uploaded');
       document.getElementById('fileName').textContent = '';
       // Delete from server memory so it stops being appended to the system prompt
       try {
