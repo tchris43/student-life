@@ -698,7 +698,7 @@
         // the content (server restart, auto-continue, extraction failures) are tracked
         // in gameplan memory for Phase 3 fixes.
         appendMessage('system-notice',
-          `📎 ${file.name} added. Reference it in your questions to use it.`);
+          `📎 ${file.name} added to this session.`);
       } catch (err) {
         indicator.classList.remove('uploading');
         fileNameEl.textContent = `Failed: ${err.message}`;
