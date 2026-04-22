@@ -52,10 +52,14 @@ When switching from the direct Anthropic API to any cloud provider:
 
 ## Rate Limiting
 
-- Rate limiter is configured at 10 requests per minute per IP on all `/api/` routes that cost money (`/api/chat`, `/api/session/summary`, `/api/session/audit`).
-- If **deploying behind a reverse proxy** (Railway, Render, nginx): you MUST set `app.set('trust proxy', 1)` in server.js so the rate limiter sees real client IPs instead of the proxy's IP. Without this, all users share one rate limit bucket.
-- If **testers are hitting the limit during normal use**: increase `max` in the rateLimit config or widen `windowMs`. Current setting is `max: 30` per minute, which gives ~3x headroom over a heavy user session (5-10 chat messages + summary + audit + continue-summary = 8-13 calls). Started at 10 and was raised after testers hit the limit during normal use.
+There are TWO rate limiters in server.js:
+1. **`apiLimiter`** — 30 req/min per IP on paid endpoints (`/api/chat`, `/api/session/*`). Protects API credits from abuse.
+2. **`adminLimiter`** — 10 FAILED requests per 15 min per IP on `/api/prompt` and `/api/prompt/publish`. Protects the admin password from brute force. Successful requests don't count (`skipSuccessfulRequests: true`), so legitimate editing never locks you out.
+
+- If **deploying behind a reverse proxy** (Railway, Render, nginx): you MUST set `app.set('trust proxy', 1)` in server.js so both limiters see real client IPs instead of the proxy's IP. Without this, all users share one rate limit bucket.
+- If **testers are hitting the apiLimiter during normal use**: increase `max` in the rateLimit config or widen `windowMs`. Current setting is `max: 30` per minute, which gives ~3x headroom over a heavy user session (5-10 chat messages + summary + audit + continue-summary = 8-13 calls). Started at 10 and was raised after testers hit the limit during normal use.
 - If **users see "Too many requests" during normal sessions**: do NOT try to fix by adding client-side retry with short delays. The rate-limit window is 60 seconds rolling, so any delay shorter than that just retries into the same window. The right fix is raising `max` to match legitimate usage. Special-case client retry for 429 was reverted for this reason.
+- If **you get "Too many failed admin attempts" on the admin page**: you typed the wrong password 10 times. Wait 15 minutes OR restart the server (counter is in-memory — resets on restart). If you see this without having typed wrong passwords, check Render logs for `[ADMIN AUTH FAIL]` entries — someone else is probing. The limiter already stopped them; rotate `ADMIN_PASSWORD` in Render's dashboard if the probing persists.
 
 ## Prompt Loading (prompt.json)
 
@@ -139,7 +143,7 @@ The Anthropic SDK's `messages.stream()` method returns a `MessageStream` object.
 
 ## Security — Deployed Server
 
-- **System prompt is NOT exposed to the browser.** The `/api/prompt` GET/POST endpoints were removed before deployment. To edit the prompt, SSH into the server and edit `prompt.json` directly.
+- **Admin prompt editor is live at `/admin.html`** and protected by `ADMIN_PASSWORD` (env var, not hardcoded). Brute-force protection: `adminLimiter` caps failed attempts at 10 per 15 min per IP. Failed attempts are logged as `[ADMIN AUTH FAIL]` in Render logs. Rotate the password via Render's Environment tab — never hardcode it, since git history preserves old values forever.
 - **API key stays server-side.** It's in `.env` which is git-ignored and never served by Express static files.
 - **Rate limiting** is in place (10 req/min per IP) to prevent credit abuse. `trust proxy` is set in server.js so it works behind Railway/Render's reverse proxy.
 - **CORS** restricts which origins can call the API. Localhost is always allowed. Set `ALLOWED_ORIGIN` in `.env` to your deployed URL (e.g. `https://summit-abc123.up.railway.app`). Without this env var, only localhost works.

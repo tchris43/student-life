@@ -8,6 +8,14 @@ Read this FIRST when diagnosing a bug. Each section maps symptoms to likely caus
 - If series assignments all have the same estimate: that's intentional — `expandSeriesResults` clones the representative's result. Check if the representative was estimated correctly.
 - If a quiz/interview is missing: check Tier 3b sibling-skip logic — it may have been bundled into a homework assignment with the same numbered prefix.
 
+## Momentum Worker (worker/src/index.js)
+
+- If extension errors say `Momentum Worker 403`: client token mismatch. Check `MOMENTUM_CLIENT_TOKEN` in `extension/estimator.js` matches the secret set via `wrangler secret put MOMENTUM_CLIENT_TOKEN`.
+- If extension errors say `Momentum Worker 5xx`: Gemini upstream failure OR Worker exception. Run `wrangler tail` from `worker/` to stream live logs and see the actual cause.
+- If extension errors say `Failed to fetch` or CORS-related: check `manifest.json` host_permissions includes the Worker URL, AND confirm the Worker is actually deployed (`wrangler deployments list`).
+- If estimates start failing after a Gemini key rotation: the Worker's `GEMINI_API_KEY` secret is stale. Re-run `wrangler secret put GEMINI_API_KEY` with the new key.
+- If responses come back but look truncated or malformed: the Worker forwards Gemini's response verbatim — the issue is on Gemini's side, not the Worker. Check with a direct Gemini call using the same body.
+
 ## Estimator (extension/estimator.js)
 
 - If estimates are way too high for assignments with impressive names (e.g., "Capstone Project" at 6h when it should be 2h): the LLM is anchoring on the assignment name/grade weight instead of the actual deliverables in the description. Prompt Step 1 has guidance against this, and `CALIBRATION_BY_ARCHETYPE` provides per-archetype examples. **Future fix: follow external links in descriptions to give the LLM full instructions (multi-agent with link-follower tool).**

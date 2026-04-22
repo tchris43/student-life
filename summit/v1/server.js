@@ -62,6 +62,25 @@ app.use('/api/session/summary', apiLimiter);
 app.use('/api/session/audit', apiLimiter);
 app.use('/api/session/continue-summary', apiLimiter);
 
+// AUDIT: Stricter limiter for the admin prompt editor. skipSuccessfulRequests means
+// only failed responses (401 wrong password, 500 errors) count against the budget —
+// legitimate admin editing (200 responses) does NOT burn the limit. 10 failures per
+// 15 min per IP makes password brute-force effectively impossible: even at the cap,
+// an attacker gets 960 guesses/day, which is nothing against a 20+ char random password.
+// If this ever locks YOU out (wrong password typed 10 times), wait 15 min or restart
+// the server (in-memory counter — resets on restart).
+const adminLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 10,
+  skipSuccessfulRequests: true, // only 4xx/5xx responses count against the limit
+  message: { error: 'Too many failed admin attempts. Try again in 15 minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Covers both /api/prompt (GET + POST) and /api/prompt/publish
+app.use('/api/prompt', adminLimiter);
+
 // ============================================================
 // FILE UPLOAD — session-based file storage
 // ============================================================
@@ -523,6 +542,12 @@ function checkAdminPassword(req, res) {
   }
   const provided = req.headers['x-admin-password'];
   if (provided !== adminPassword) {
+    // AUDIT: Log failed admin auth so brute-force probing shows up in Render logs.
+    // Paired with adminLimiter — if you ever see more than a handful of these from
+    // an IP you don't recognize, someone is guessing passwords. The limiter will
+    // have already stopped them, but this is the signal that it happened.
+    const ip = req.ip || req.headers['x-forwarded-for'] || 'unknown';
+    console.warn(`[ADMIN AUTH FAIL] ${new Date().toISOString()} ip=${ip} path=${req.path}`);
     res.status(401).json({ error: 'Wrong password' });
     return false;
   }

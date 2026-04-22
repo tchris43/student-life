@@ -1,7 +1,7 @@
 /**
- * estimator.js — Gemini API estimation for UpShift extension.
- * Calls the Gemini REST API directly from the service worker.
- * API key is embedded — no server needed.
+ * estimator.js — Gemini estimation for the Momentum extension.
+ * Calls the Momentum Worker (Cloudflare) which proxies to Gemini.
+ * API key now lives as a Worker secret — no longer embedded here.
  *
  * PROMPT VERSION: v2.0 — 2026-03-19 — Simplified after adding preprocessor.
  *   Removed UNIVERSAL_ADMIN_PATTERNS (now in preprocessor.js).
@@ -11,10 +11,12 @@
  * Exports: estimateCourse(courseData, assignmentsToEstimate, archetype, onProgress)
  */
 
-// ── API Key (embedded for zero-setup) ───────────────────────────────────
-const GEMINI_API_KEY = 'AIzaSyAkJd-FWKvA2utk1xPcVLnZydHBc8FktmM';
-const GEMINI_MODEL = 'gemini-2.5-flash';
-const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_API_KEY}`;
+// ── Worker endpoint ─────────────────────────────────────────────────────
+// AUDIT: Both values must be set before shipping. The token is scrapable from
+// the extension by anyone determined — it only filters casual bots. Real
+// protection is the Worker's prompt-shape enforcement (Option B, pending).
+const MOMENTUM_WORKER_URL = 'https://momentum-estimator.tchris.workers.dev';
+const MOMENTUM_CLIENT_TOKEN = '55cefe6ccd830e96146db212b6c47b0a74befcc48fe50e6d68896093953e57bb';
 
 // Max concurrent requests (avoid rate limiting on free tier)
 const MAX_CONCURRENCY = 6;
@@ -209,9 +211,12 @@ async function callGeminiBatch(prompt) {
     const timeoutId = setTimeout(() => controller.abort(), 45000);
 
     try {
-        const resp = await fetch(GEMINI_URL, {
+        const resp = await fetch(MOMENTUM_WORKER_URL, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Momentum-Client': MOMENTUM_CLIENT_TOKEN,
+            },
             body: JSON.stringify(body),
             signal: controller.signal
         });
@@ -220,7 +225,9 @@ async function callGeminiBatch(prompt) {
 
         if (!resp.ok) {
             let errText = await resp.text();
-            throw new Error(`Gemini ${resp.status}: ${errText.slice(0, 200)}`);
+            // AUDIT: 403 here means the client token is wrong or not being sent.
+            // 5xx means the Worker or Gemini upstream failed — check Worker logs.
+            throw new Error(`Momentum Worker ${resp.status}: ${errText.slice(0, 200)}`);
         }
 
         const data = await resp.json();
@@ -357,7 +364,6 @@ async function estimateCourse(courseData, assignmentsToEstimate, archetype = 'ba
 // Export for service worker
 if (typeof self !== 'undefined') {
     self.estimateCourse = estimateCourse;
-    self.GEMINI_API_KEY = GEMINI_API_KEY;
 }
 
 // Export for Node.js Testing

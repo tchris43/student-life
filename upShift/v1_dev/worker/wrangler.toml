@@ -1,0 +1,10 @@
+name = "momentum-estimator"
+main = "src/index.js"
+compatibility_date = "2026-04-20"
+
+# Secrets (set via `wrangler secret put <NAME>`):
+#   GEMINI_API_KEY        — the Google Gemini API key (moved from extension)
+#   MOMENTUM_CLIENT_TOKEN — shared secret the extension sends in X-Momentum-Client header
+
+# AUDIT: No environment-specific config yet. When Momentum gets a staging env,
+# add [env.staging] with its own secrets so production key isn't reused.

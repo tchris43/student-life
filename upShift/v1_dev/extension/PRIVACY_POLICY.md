@@ -1,6 +1,6 @@
 # Momentum — Privacy Policy
 
-**Last updated:** March 31, 2026
+**Last updated:** April 20, 2026
 
 ## What Momentum Does
 
@@ -8,9 +8,7 @@ Momentum is a Chrome extension that reads your course assignments from Canvas (i
 
 ## Data Collection
 
-**Momentum does not collect, store, or transmit any personal data to our servers.**
-
-All processing happens locally in your browser or via direct API calls from your browser to third-party services listed below. We do not operate any backend servers that receive your data.
+Momentum does not store any of your personal data on our infrastructure. When the extension needs to generate time estimates, assignment data is transmitted through a Momentum-operated proxy service (described below) on its way to Google's Gemini API. The proxy does not retain this data after the request completes.
 
 ## Data That Stays on Your Device
 
@@ -20,7 +18,25 @@ All processing happens locally in your browser or via direct API calls from your
 
 ## Third-Party Services
 
-Momentum sends assignment data (titles, descriptions, due dates) directly from your browser to the **Google Gemini API** (generativelanguage.googleapis.com) to generate time estimates. This data is sent directly from your browser to Google — it does not pass through any Momentum servers. Google's use of this data is governed by [Google's API Terms of Service](https://developers.google.com/terms) and [Privacy Policy](https://policies.google.com/privacy).
+### Momentum Proxy Service (Cloudflare Workers)
+
+Assignment data (titles, descriptions, due dates, syllabus text) is sent from your browser to a Momentum-operated proxy hosted on Cloudflare Workers (`momentum-estimator.tchris.workers.dev`). The proxy forwards the request to Google's Gemini API, attaches an API key we manage, and returns Google's response back to your browser.
+
+**What the proxy does:**
+- Forwards your request to Google Gemini
+- Attaches our Gemini API key to authenticate the request
+- Returns the response to your extension
+
+**What the proxy does NOT do:**
+- Store your assignment data, estimates, or any request bodies
+- Log request contents to persistent storage
+- Share your data with any party other than Google Gemini
+
+As with any internet-hosted service, Cloudflare (our infrastructure provider) processes standard network metadata — IP address, request timestamp, response status — for the purpose of routing traffic and preventing abuse. This is governed by [Cloudflare's Privacy Policy](https://www.cloudflare.com/privacypolicy/).
+
+### Google Gemini API
+
+After the proxy forwards your request, the assignment data reaches Google's Gemini API (`generativelanguage.googleapis.com`), which generates the time estimates. Google's use of this data is governed by [Google's API Terms of Service](https://developers.google.com/terms) and [Privacy Policy](https://policies.google.com/privacy).
 
 No data is sent to any other third-party service.
 
@@ -33,11 +49,11 @@ No data is sent to any other third-party service.
 | `cookies` | Authenticate with Canvas and Learning Suite using your existing login session |
 | Host access to `*.instructure.com` | Read your course and assignment data from Canvas |
 | Host access to `learningsuite.byu.edu` | Read your course and assignment data from BYU Learning Suite |
-| Host access to `generativelanguage.googleapis.com` | Send assignment data to Google Gemini for time estimation |
+| Host access to `momentum-estimator.tchris.workers.dev` | Send assignment data to the Momentum proxy for time estimation |
 
 ## Changes to This Policy
 
-If we add features that transmit data to our own servers (such as anonymous feedback collection to improve estimates), we will update this policy and notify users before any such change takes effect.
+If we add features that change how your data is handled (such as persistent storage of assignments on our servers, anonymous feedback collection, or new third-party integrations), we will update this policy and notify users before any such change takes effect.
 
 ## Contact
 

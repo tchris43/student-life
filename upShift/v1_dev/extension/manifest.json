@@ -1,7 +1,7 @@
 {
     "manifest_version": 3,
     "name": "Momentum",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "description": "AI-powered weekly planner for students. See your real workload at a glance and plan your week with confidence.",
     "permissions": [
         "storage",
@@ -11,7 +11,7 @@
     "host_permissions": [
         "*://*.instructure.com/*",
         "*://learningsuite.byu.edu/*",
-        "https://generativelanguage.googleapis.com/*"
+        "https://momentum-estimator.tchris.workers.dev/*"
     ],
     "action": {
         "default_icon": {

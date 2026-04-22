@@ -30,6 +30,7 @@
 - **Explain before writing.** Before writing any major component, explain what it does, why it's structured that way, and what decisions need to be made. Do NOT write code until Taylor understands the approach and gives the green light.
 - **Stop and ask on decisions.** If a design decision comes up mid-build (architecture choices, how to handle edge cases, tradeoffs), stop and present the options to Taylor rather than making the call silently.
 - **No surprise complexity.** If a component is going to be more complex than expected, flag it and explain why before proceeding.
+- **Estimate assuming AI-assisted build, not solo.** When giving Taylor a time estimate for a task, assume Taylor is working with Claude Code (which is how work actually happens here), not writing every line himself. A "~1–2 hrs solo" task is typically ~15–30 min AI-assisted. Don't pad estimates with hand-coding time Taylor won't spend. If Taylor wants a solo estimate (e.g. for tasks where he's explicitly driving without AI — cold-reads, targeted manual rewrites), he'll ask.
 
 ### Understanding Checks
 - After completing a major component, ask Taylor if he wants a /thinkDeep session to verify he understands the code before moving on. Don't skip ahead — Taylor needs to understand each piece to maintain and debug it later.

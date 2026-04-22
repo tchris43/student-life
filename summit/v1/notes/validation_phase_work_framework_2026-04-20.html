@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>What to work on during validation — framework</title>
+<style>
+  body {
+    font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
+    max-width: 800px;
+    margin: 30px auto;
+    padding: 0 24px 60px;
+    color: #1a2340;
+    line-height: 1.55;
+  }
+  .instructions {
+    background: #fff9eb;
+    border-left: 4px solid #e8b94a;
+    padding: 14px 18px;
+    margin-bottom: 30px;
+    font-size: 0.95em;
+    color: #4a5568;
+  }
+  .instructions strong { color: #1a2340; }
+  .fillin {
+    display: inline-block;
+    min-width: 220px;
+    border-bottom: 1px dashed #8a94a6;
+    color: #8a94a6;
+    font-style: italic;
+    padding: 0 4px;
+  }
+  .fillblock {
+    background: #f5f7fa;
+    border-left: 3px solid #8a94a6;
+    padding: 10px 14px;
+    margin: 8px 0;
+    color: #4a5568;
+    font-style: italic;
+    min-height: 20px;
+  }
+  .testbox {
+    background-color: #eaf4ef;
+    border-left: 4px solid #3a9c6c;
+    padding: 12px 16px;
+    margin: 14px 0;
+  }
+  .testbox .label {
+    font-weight: 700;
+    color: #1f6b49;
+    margin-bottom: 6px;
+  }
+  .rulebox {
+    background-color: #fff9eb;
+    border-left: 4px solid #e8b94a;
+    padding: 12px 16px;
+    margin: 14px 0;
+  }
+  .rulebox .label {
+    font-weight: 700;
+    color: #9c6f1a;
+    margin-bottom: 6px;
+  }
+  h1 { color: #1a2340; }
+  h2 { color: #3a9c6c; margin-top: 32px; }
+  h3 { color: #6a5a9c; margin-top: 20px; }
+  .subtle { color: #8a94a6; font-style: italic; }
+  hr { border: 0; border-top: 1px solid #d9dee8; margin: 28px 0; }
+  @media print { .instructions { display: none; } }
+</style>
+</head>
+<body>
+
+<div class="instructions">
+  <strong>How to use this file:</strong> Open in a browser. <strong>Ctrl+A</strong> to select all, <strong>Ctrl+C</strong> to copy, paste into a blank Google Doc with <strong>Ctrl+V</strong>. Use this as a living framework — update the PASS and FAIL lists as new work gets proposed. Revisit at each biweekly loop.
+</div>
+
+<!-- BEGIN COPYABLE CONTENT -->
+
+<h1>What to work on during validation — framework</h1>
+<p class="subtle">2026-04-20 · living document · Taylor</p>
+
+<p><strong>The problem this solves:</strong> validation is slow. Biweekly loops, sparse sessions, real time between them. The risk is not burnout from overwork — it's filling the gaps with work that <em>feels</em> productive but doesn't compound. This framework is the rule for what gets founder time during L0 and L1.</p>
+
+<hr>
+
+<h2>The rule</h2>
+
+<div class="rulebox">
+  <div class="label">A task earns founder time if and only if it passes at least ONE of the three tests below.</div>
+  <p>If a proposed task passes none, it waits. It doesn't disappear — it goes on a "later" list and comes back when a test it fails starts passing.</p>
+</div>
+
+<hr>
+
+<h2>The three tests</h2>
+
+<div class="testbox">
+  <div class="label">Test 1 — Does it make the next validation session better?</div>
+  <p>Direct improvement to the signal from the next tester. Highest priority.</p>
+  <p><strong>Examples:</strong> testing workflow, Rule 1 drift tests, harness decisions that prevent silent regressions in already-validated behavior, session scoring sheet, audit-log reading routine, pre-session frustrated-learner checks.</p>
+</div>
+
+<div class="testbox">
+  <div class="label">Test 2 — Does it compound over months?</div>
+  <p>Work where starting now is dramatically cheaper than starting later. Second priority.</p>
+  <p><strong>Examples:</strong> harness &amp; codebase-ownership decision (every week delayed, the codebase drifts further from something you fully own mentally), learning-science reading (Bjork, generation effect, desirable difficulties), weekly "what changed" notes.</p>
+</div>
+
+<div class="testbox">
+  <div class="label">Test 3 — Does it unblock a relationship that matters later?</div>
+  <p>Work where the relationship needs time to warm, not time to execute.</p>
+  <p><strong>Examples:</strong> Reynolds (multi-year BYU insider), Dave Brown / BYU Tech Transfer (get ahead of IP), Rollins Center intro.</p>
+</div>
+
+<hr>
+
+<h2>The decision question</h2>
+
+<div class="rulebox">
+  <p style="font-size: 1.05em; margin: 0;"><strong>"Does the lack of this thing currently block a real tester from giving me a real signal?"</strong></p>
+  <p style="margin: 8px 0 0;">If no, it's premature. Defer.</p>
+</div>
+
+<hr>
+
+<h2>Current PASS list</h2>
+
+<p>Work that clears at least one test right now. Update as priorities shift.</p>
+
+<ul>
+  <li><strong>Testing workflow and Rule 1 drift tests</strong> — Test 1.</li>
+  <li><strong>Harness &amp; codebase ownership decision</strong> — Tests 1 and 2. (Scope tight — see guardrails.)</li>
+  <li><strong>Learning science reading</strong> — Test 2.</li>
+  <li><strong>Weekly "what changed" notes</strong> — Test 2.</li>
+  <li><strong>Reynolds relationship work</strong> — Test 3.</li>
+  <li><strong>Dave Brown / Tech Transfer conversation</strong> — Test 3.</li>
+  <li><span class="fillin">add</span></li>
+  <li><span class="fillin">add</span></li>
+</ul>
+
+<hr>
+
+<h2>Current FAIL list (deferred)</h2>
+
+<p>Work that does NOT pass any test right now. Not dead — just not now.</p>
+
+<ul>
+  <li>Auth migration, Supabase, Render replacement.</li>
+  <li>Account / save / cross-device session features (even if a tester asks — Phase 3).</li>
+  <li>Any D2D-specific feature: roleplay mode, objection libraries, manager dashboards.</li>
+  <li>Probe Mode, Gameplan layer, Cognitive State Detection, any deferred spec layer.</li>
+  <li>General "making the codebase nicer" that isn't the harness decision.</li>
+  <li>Branding, marketing strategy, fundraising materials.</li>
+  <li><span class="fillin">add</span></li>
+  <li><span class="fillin">add</span></li>
+</ul>
+
+<hr>
+
+<h2>Guardrails</h2>
+
+<h3>Harness work is design, not rewrite</h3>
+<p>Decide the approach. Implement the minimum needed to make L0 sessions safe. Defer the full rewrite until there is working code worth preserving and validated behavior worth protecting.</p>
+
+<h3>Testing workflow ≠ comprehensive test suite</h3>
+<p>Build only the tests that catch failure modes we actually expect: Rule 1 drift, frustrated-learner caving, regression after prompt edits. Not a test culture — a deployment safety net.</p>
+
+<h3>New "validation-adjacent" work needs explicit justification</h3>
+<p>If a task is proposed as "needed for validation" and wasn't in the plan before, it needs an explicit argument that it passes Test 1. Otherwise it's scope creep dressed as rigor.</p>
+
+<h3>Parallel tracks are planned work, not filler</h3>
+<p>Relationship work (Reynolds, Tech Transfer) is not what you do when you're bored. Put it on the calendar. Don't let it drop because validation sessions feel more concrete.</p>
+
+<hr>
+
+<h2>Proposed work triage</h2>
+
+<p>When new work is proposed, write it here and walk through the tests before committing time. Fill freely, prune regularly.</p>
+
+<table style="width: 100%; border-collapse: collapse; margin: 12px 0;">
+  <tr style="background: #f5f7fa;">
+    <th style="padding: 8px 12px; text-align: left; border: 1px solid #d9dee8;">Proposed work</th>
+    <th style="padding: 8px 12px; text-align: left; border: 1px solid #d9dee8;">Which test(s)?</th>
+    <th style="padding: 8px 12px; text-align: left; border: 1px solid #d9dee8;">Verdict</th>
+  </tr>
+  <tr>
+    <td style="padding: 8px 12px; border: 1px solid #d9dee8; color: #8a94a6; font-style: italic;">e.g., "build user accounts"</td>
+    <td style="padding: 8px 12px; border: 1px solid #d9dee8; color: #8a94a6; font-style: italic;">none</td>
+    <td style="padding: 8px 12px; border: 1px solid #d9dee8; color: #8a94a6; font-style: italic;">Defer — Phase 3</td>
+  </tr>
+  <tr>
+    <td style="padding: 8px 12px; border: 1px solid #d9dee8;">&nbsp;</td>
+    <td style="padding: 8px 12px; border: 1px solid #d9dee8;">&nbsp;</td>
+    <td style="padding: 8px 12px; border: 1px solid #d9dee8;">&nbsp;</td>
+  </tr>
+  <tr>
+    <td style="padding: 8px 12px; border: 1px solid #d9dee8;">&nbsp;</td>
+    <td style="padding: 8px 12px; border: 1px solid #d9dee8;">&nbsp;</td>
+    <td style="padding: 8px 12px; border: 1px solid #d9dee8;">&nbsp;</td>
+  </tr>
+  <tr>
+    <td style="padding: 8px 12px; border: 1px solid #d9dee8;">&nbsp;</td>
+    <td style="padding: 8px 12px; border: 1px solid #d9dee8;">&nbsp;</td>
+    <td style="padding: 8px 12px; border: 1px solid #d9dee8;">&nbsp;</td>
+  </tr>
+</table>
+
+<hr>
+
+<h2>When this framework changes</h2>
+
+<p>This is the rule until L0 validates on at least one market. At that point L2 work opens up and this document gets rewritten — scope expands, new tests get added, the FAIL list shortens. Do not quietly expand scope before L0 clears.</p>
+
+<!-- END COPYABLE CONTENT -->
+
+</body>
+</html>
