@@ -34,11 +34,73 @@
 
 ### Understanding Checks
 - After completing a major component, ask Taylor if he wants a /thinkDeep session to verify he understands the code before moving on. Don't skip ahead — Taylor needs to understand each piece to maintain and debug it later.
-- After an understanding check, save what Taylor learned to `summit/v1/notes/<filename>_taylor_notes.md`. These capture Taylor's understanding of each component in his own terms — what it does, why it's built that way, and key details he needs to remember.
-- **Pre-debugging walkthrough.** After the understanding check, walk Taylor through a defensive programming / pre-debugging session: What are the most likely failure points in this component? What should he look at first when something breaks? What inputs or conditions could cause unexpected behavior? The goal is to build debugging intuition *before* bugs happen — so Taylor knows where to look and what to suspect when things go wrong.
+- **Pre-debugging walkthrough.** After the understanding check, walk through failure modes systematically. What inputs are the function's optional parameters really handling? What edge cases (empty, null, whitespace, wrong type) could trip the code? What environment assumptions could break in production (config, version drift, deployed state)? This has TWO outputs, both valuable:
+  - **(a) Bug discovery.** Systematic "what could break this?" often surfaces real bugs in the just-written code. Every failure mode you enumerate is a question: "did I handle this case?" If no, that's a bug to fix and test before moving on. Example: the whitespace-summary bug in buildContinuationState was found this way.
+  - **(b) Debugging speed.** Recurring symptom→cause mappings get captured in `DEBUGGING.md` so future-Taylor can grep a symptom at 11pm and find the diagnostic steps instantly.
+  
+  The walkthrough itself is ephemeral — don't save it as a document. Its durable output is (a) bug fixes + new tests, and (b) DEBUGGING.md entries.
+
+### Taylor-notes — purpose and when to require them
+Taylor-notes live at `summit/v1/notes/<filename>_taylor_notes.md`. Their purpose is to be a **reference artifact at debug time** (6 months later, Taylor greps for a symptom, finds the relevant note, remembers architecture fast). They are NOT how we verify understanding — that's what cold-read + prediction drill do.
+
+- **If the prediction drill passed for a component** — Taylor-notes are optional and can stay as Claude-drafted references. Unedited AI drafts are fine for "what did we build and why" lookup.
+- **If no drill was done for a load-bearing component** — Taylor-notes should be Taylor-written or heavily Taylor-edited. Unedited AI drafts + no drill = theater. The content doesn't reflect Taylor's mental model and can't serve as a real understanding anchor.
+- **Plumbing / non-load-bearing components** — Taylor-notes are optional. Code comments + DEBUGGING.md are enough.
+
+Rule of thumb: notes are a backup to memory, not a substitute for it. Don't fake writing them. If you don't have time/energy to capture genuine understanding, skip the notes and rely on the drill + code comments.
 
 ### Architecture Documentation
 - When architecture decisions are discussed or made, update `summit/detailedREADME.md` with what was decided and why. This file should explain how things work in plain language so Taylor or a new developer can understand the system without reading every line of code.
+
+### Testing Discipline (TDD)
+- **Test before fix.** Write the test, run it, watch it fail for the RIGHT reason, then write the fix to make it pass. A test that passes before the fix is testing nothing.
+- **Scaffolding-first when needed.** If tests need infrastructure that doesn't exist (a function to import, a mock mode), write MINIMUM stubs so the test can run-and-fail — then write the tests — then implement. Stubs exist so the red state is real.
+- **Unit consistency.** Pick ONE unit (chars, tokens, bytes, whatever) and stick with it across the codebase. Convert at external-API boundaries ONCE, not at every call site. Mixed units produce off-by-4× bugs that are hard to find.
+- **Predictive over reactive.** When a cap exists, budget for the worst-case payload size BEFORE sending, don't wait until the cap is crossed to react. `max_tokens` always belongs in pre-send checks — it's the known upper bound on response size.
+- **Live-API tests are a separate tier.** Tests that hit paid APIs must be (a) guarded by an explicit env-var opt-in, (b) excluded from the deploy gate, (c) labeled "manual/verification only." They verify formulas against reality, not behavior under change.
+- **The load-bearing rule.** When a test breaks the deploy gate, fix the test or fix the code — NEVER disable the gate. A gate that can be waived is theater. See `project_summit_harness_plan.md`.
+
+### Understanding Checks — Cold-Read vs Prediction Drill
+Two complementary tools for verifying Taylor understands AI-written code. Both optional but at least one is required before declaring a component "done."
+
+- **Cold-read (primary, default)** — Taylor reads the component end-to-end and narrates in his own words what each piece does. Good for broad comprehension; captures structure, error handling, edge cases. Passes if Taylor can write taylor-notes without looking at the code.
+- **Prediction drill (optional, diagnostic)** — Claude gives Taylor specific inputs to a function; Taylor predicts the return value WITHOUT running code. Good for verifying Taylor has internalized the actual computation, not just the prose description. Use for formula-heavy functions where off-by-one matters (e.g. cap checks, scoring, state transitions). 3-4 questions is enough; if Taylor misses one, the mental model diverges from code and we align before continuing.
+
+**Which to use:** cold-read for every component. Prediction drill additionally for load-bearing formula functions. Skip prediction for plumbing (require statements, wiring, boilerplate).
+
+### Edge-Case Coverage Checklist
+Before writing tests for a new component, run through this pre-test checklist. Goal is not exhaustive coverage — it's deliberate coverage. Catch what matters, skip what doesn't.
+
+1. **List the input dimensions.** Every parameter, every state variable the function reads. Write them down.
+2. **Per dimension, name the classes.** Empty / zero / small / medium / large / overflow / malformed. Keep only the classes that make physical sense for the function.
+3. **Per dimension, name the boundaries.** At cap, cap−1, cap+1, 0, maxInt. Off-by-one bugs live at boundaries.
+4. **Pick which class × boundary combinations are load-bearing.** Don't test all combinations. Ask: "what specific bug would this test catch?" If you can't answer, drop the test.
+5. **Counter-example discipline.** Every test must have a documented counter-example: "this test fails if someone writes code that does X." If the counter-example is vague, the test isn't tight enough — sharpen the assertion or drop it.
+6. **Positive AND negative cases.** For every "this should trigger" test, have at least one "this should NOT trigger." Single-direction tests leave the over-trigger failure mode uncovered.
+7. **First-use case.** Empty input / fresh state / first call. Catches len(0) bugs and cold-start assumptions.
+
+### Oversight Policy When AI Writes Code
+Once a design is approved, construction does NOT require line-by-line supervision. Review at BATCH BOUNDARIES, not within them.
+
+- **Trust:** boilerplate, wiring, test plumbing, shell scripting, require/import statements, mock-mode mechanics.
+- **Verify (must cold-read at each boundary):**
+  - The logic core — the function or code path that is the heart of the change.
+  - Test assertions — the "given X expect Y" claims, not the plumbing around them.
+  - Taylor-notes for new components.
+- **Sign-off standard:** "I understand this well enough to debug it later" — NOT "is the code correct." Correctness is often invisible at review time; comprehension is not.
+- **Crumble signal:** if at any review Taylor can't cold-read something, that piece gets rewritten together before continuing. Per the anti-crumble principle in `project_summit_harness_plan.md`.
+
+### Wait-Time Signals
+Before any tool-call sequence or operation, prefix with a label so Taylor knows whether he can step away. Apply especially to batch writes spanning many files, runs that take multiple seconds, or review checkpoints.
+
+| Label | Meaning | Taylor should... |
+|-------|---------|------------------|
+| `[waiting for you]` | Review checkpoint — work is paused | Stop and look |
+| `[working ~30s]` | Short batch, parallel tool calls | Skim and wait |
+| `[working ~2 min, can step away]` | Long parallel batch, no review needed mid-flight | Walk away, check back |
+| `[risky — watch]` | Destructive action or shared-state change | Watch, confirm each step |
+
+Default (no label) = quick operation, barely noticeable wait. Use labels sparingly — every operation tagged is noise; only the long, risky, or waiting-for-review cases need them.
 
 ### Project Structure
 - Do NOT move node_modules, package.json, or package-lock.json from their default locations. Every Node.js tool and hosting platform expects them at the project root. Moving them breaks tooling.

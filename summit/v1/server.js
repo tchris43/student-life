@@ -18,8 +18,13 @@ const PORT = process.env.PORT || 3000;
 // Without this, all users share one IP (the proxy's) and hit the rate limit together.
 app.set('trust proxy', 1);
 
-// Parse JSON request bodies
-app.use(express.json());
+// Parse JSON request bodies.
+// AUDIT: Default express.json limit is 100kb — smaller than the client's
+// auto-continue threshold AND smaller than our server-side char cap (600k).
+// Raising to 2mb gives headroom for legit long conversations and uploaded
+// system-prompt text. Still bounded to protect against abusive payloads.
+// Discovered 2026-04-22 while wiring up tests/regression.sh Test B.
+app.use(express.json({ limit: '2mb' }));
 
 // AUDIT: CORS restricts which websites can call our API. Without this, any site
 // on the internet could make requests if they know the URL. The origin is set to
@@ -39,6 +44,32 @@ app.use((req, res, next) => {
   if (req.method === 'OPTIONS') return res.sendStatus(200);
   next();
 });
+
+// ============================================================
+// CAP CONFIGURATION
+// ============================================================
+
+// AUDIT: Capacity measured in CHARS, not tokens. str.length is native JS,
+// avoids rounding, and the char count is ground-truth (tokens are the
+// approximation). Convert to tokens only at external-API boundaries.
+//
+// Safety philosophy: char-to-token ratio varies by content. Plain English is
+// ~4 chars/token; token-dense content (code, emoji, non-English, LaTeX) can
+// be as low as 3 chars/token. We use 3 as the conservative ratio so the cap
+// is safe against token-dense content — not just English. Refreshing early
+// is fine; hitting Anthropic's real limit is not.
+const CHARS_PER_TOKEN_CONSERVATIVE = 3;
+const ANTHROPIC_TOKEN_LIMIT = 200000;  // Claude Sonnet/Opus context window
+const MAX_RESPONSE_TOKENS = 4096;      // keep in sync with max_tokens in callModel()
+const MAX_RESPONSE_CHARS = MAX_RESPONSE_TOKENS * CHARS_PER_TOKEN_CONSERVATIVE;  // 12288
+
+// AUDIT: 500k char cap gives ~33k tokens of real headroom under Anthropic's
+// 200k window. Derivation: 500,000 chars ÷ 3 chars/token = ~166k tokens max
+// input (at the conservative ratio). Plus 4k response tokens = 170k total,
+// which leaves 30k tokens of slop for content that's denser than our 3:1
+// estimate (emoji, CJK, LaTeX). DO NOT raise this without rerunning
+// tests/live_verify.sh and confirming Anthropic still accepts at the new cap.
+const SERVER_CAP_CHARS = 500000;
 
 // ============================================================
 // RATE LIMITING
@@ -395,9 +426,6 @@ app.post('/api/chat', async (req, res) => {
   if (messages.length > 0 && messages[0].role !== 'user') {
     return res.status(400).json({ error: 'First message must be from user' });
   }
-  if (messages.length > 100) {
-    return res.status(400).json({ error: 'Conversation too long. Please refresh and start a new session.' });
-  }
   for (let i = 1; i < messages.length; i++) {
     if (messages[i].role === messages[i - 1].role) {
       return res.status(400).json({ error: 'Invalid message sequence' });
@@ -424,6 +452,25 @@ app.post('/api/chat', async (req, res) => {
     for (const file of session.texts) {
       systemPrompt += `\n\n--- STUDENT'S UPLOADED STUDY MATERIAL: ${file.filename} ---\n${file.content}\n--- END OF STUDY MATERIAL ---`;
     }
+  }
+
+  // ---- Char cap check ----
+  // AUDIT: Reject payloads that would exceed Anthropic's context window after
+  // budgeting for MAX_RESPONSE_CHARS of headroom. The client's shouldAutoContinue()
+  // predictive check should prevent this from firing under normal operation —
+  // if it fires in production, either the formula drifted or the cap needs
+  // recalibration (run tests/live_verify.sh to check against real Anthropic).
+  // The error text keeps the word "too long" so the client UI can detect it
+  // and show the manual "Continue in a new session" button.
+  const messagesChars = messages.reduce(
+    (sum, m) => sum + (typeof m.content === 'string' ? m.content.length : 0),
+    0,
+  );
+  const totalInputChars = messagesChars + systemPrompt.length;
+  if (totalInputChars + MAX_RESPONSE_CHARS > SERVER_CAP_CHARS) {
+    return res.status(400).json({
+      error: `Conversation too long (${totalInputChars} input chars + ${MAX_RESPONSE_CHARS} max response > ${SERVER_CAP_CHARS} cap). Please start a new session.`,
+    });
   }
 
   // ---- Handle uploaded images in messages ----
@@ -466,6 +513,24 @@ app.post('/api/chat', async (req, res) => {
   let clientDisconnected = false;
 
   try {
+    // AUDIT: Test-mode short-circuit. Bypasses Anthropic and emits a canned
+    // SSE stream so the deploy gate does not require a paid API call. Only
+    // enabled when TEST_MOCK_ANTHROPIC=1 is set — the env check means this
+    // can never leak into production. Mock also exercises the new done-event
+    // contract (total_chars_used, server_side_context_chars) so integration
+    // tests can pin it down.
+    if (process.env.TEST_MOCK_ANTHROPIC === '1') {
+      const mockReply = 'MOCK_REPLY';
+      res.write(`data: ${JSON.stringify({ type: 'token', content: mockReply })}\n\n`);
+      res.write(`data: ${JSON.stringify({
+        type: 'done',
+        fullResponse: mockReply,
+        total_chars_used: totalInputChars + mockReply.length,
+        server_side_context_chars: systemPrompt.length,
+      })}\n\n`);
+      return res.end();
+    }
+
     const stream = await callModel(systemPrompt, processedMessages);
 
     // AUDIT: Node 24 has a bug where for-await on the Anthropic SDK's Stream
@@ -499,9 +564,18 @@ app.post('/api/chat', async (req, res) => {
       }
     }
 
-    // Send the complete response as a final event (for debug sidebar)
+    // Send the complete response as a final event (for debug sidebar).
+    // AUDIT: total_chars_used and server_side_context_chars are the contract
+    // the client uses to keep its predictive auto-continue formula calibrated
+    // with reality. Don't remove these fields without updating index.html
+    // and the tests in tests/unit/should-auto-continue.test.js.
     if (!clientDisconnected) {
-      res.write(`data: ${JSON.stringify({ type: 'done', fullResponse: fullResponse })}\n\n`);
+      res.write(`data: ${JSON.stringify({
+        type: 'done',
+        fullResponse: fullResponse,
+        total_chars_used: totalInputChars + fullResponse.length,
+        server_side_context_chars: systemPrompt.length,
+      })}\n\n`);
       res.end();
     }
   } catch (err) {
@@ -513,7 +587,13 @@ app.post('/api/chat', async (req, res) => {
     // The error message is sent as an SSE event so the UI can display it.
     if (!clientDisconnected) {
       let userMessage = err.message;
-      // Provide a clearer message for common failures
+      // Provide a clearer message for common failures.
+      // AUDIT: This token-limit branch is the LAST line of defense. Under
+      // normal operation, the client's shouldAutoContinue() predictive check
+      // + the server char cap should prevent it from firing. If it DOES fire
+      // in production, the char cap is too high for the content shape —
+      // rerun tests/live_verify.sh to recalibrate SERVER_CAP_CHARS. See
+      // public/auto-continue.js for the predictive formula.
       if (err.status === 400 && err.message.includes('token')) {
         userMessage = 'This conversation is too long. Please start a new session.';
       } else if (err.status === 429) {

@@ -6,6 +6,11 @@
   <title>Summit — Learning Through Struggle</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
   <link rel="stylesheet" href="theme.css">
+  <!-- AUDIT: auto-continue.js must load before the inline <script> below since
+       sendMessage() references shouldAutoContinue and buildContinuationState
+       as globals. Loading it in <head> without defer guarantees it's parsed
+       before any inline script runs. -->
+  <script src="/auto-continue.js"></script>
 </head>
 <body class="chat-page">
 
@@ -121,14 +126,17 @@
     // SESSION HISTORY (localStorage)
     // ============================================================
 
-    // AUDIT: Rough token estimate. Sonnet has 200k context. System prompt is ~5k tokens.
-    // We trigger auto-continuation at ~120k chars (~30k tokens) to leave plenty of room.
-    // This is conservative — better to continue early than to hit the wall.
-    const AUTO_CONTINUE_CHAR_LIMIT = 120000;
+    // AUDIT: Client-side cap constants. MUST match server.js SERVER_CAP_CHARS
+    // and MAX_RESPONSE_CHARS exactly — if those change in server.js, update
+    // these too. TODO: add /api/config endpoint so the client reads live
+    // values from the server (single source of truth instead of manual sync).
+    const SERVER_CAP_CHARS_CLIENT = 500000;  // matches SERVER_CAP_CHARS
+    const MAX_RESPONSE_CHARS_CLIENT = 12288; // matches MAX_RESPONSE_CHARS
 
-    function estimateConversationChars() {
-      return conversationHistory.reduce((sum, m) => sum + m.content.length, 0);
-    }
+    // Tracks the server_side_context_chars value reported by /api/chat done
+    // events. Used by shouldAutoContinue to factor in system-prompt + file
+    // sizes the client can't see directly.
+    let lastServerSideContextChars = 0;
 
     async function autoContinueSession() {
       // AUDIT: Detect if the user had files uploaded in the prior session.
@@ -172,17 +180,16 @@
       sessionId = crypto.randomUUID();
       sessionStorage.setItem('summitSessionId', sessionId);
 
-      // Inject structured summary as context so Summit picks up where it left off.
-      // This goes as a user message so the model treats it as session context.
-      if (summaryText) {
-        conversationHistory.push({
-          role: 'user',
-          content: '[CONTINUATION — this session is a seamless continuation of a previous one. Here is the structured context from where we left off. Resume from exactly this point. Do NOT re-introduce yourself or re-ask what the learner is studying.]\n\n' + summaryText,
-        });
-        conversationHistory.push({
-          role: 'assistant',
-          content: 'I\'m with you — let\'s pick up right where we were. Go ahead.',
-        });
+      // AUDIT: Use buildContinuationState so a failed summary (empty summaryText)
+      // surfaces a warning to the user instead of silently starting a blank
+      // session. Silent context-loss is worse than a noisy one — the user
+      // deserves to know their progress wasn't carried over.
+      const continuationState = buildContinuationState({ summaryText });
+      for (const msg of continuationState.newHistory) {
+        conversationHistory.push(msg);
+      }
+      if (continuationState.warning) {
+        appendMessage('summary', continuationState.warning);
       }
 
       // Rebuild UI with the continuation context
@@ -478,13 +485,16 @@
       const welcome = document.getElementById('welcome');
       if (welcome) welcome.remove();
 
-      // AUDIT: If a loaded session is already past the char limit, auto-continue
-      // BEFORE sending so the user doesn't get a "conversation too long" error on
-      // their first message. This catches the case where the user opens a long
-      // saved session from the History sidebar and sends a new message.
-      // FUTURE: if Phase 1 testers find the mid-send continuation confusing,
-      // add a banner on session load that warns them a continuation will happen.
-      if (estimateConversationChars() > AUTO_CONTINUE_CHAR_LIMIT) {
+      // AUDIT: Predictive pre-send auto-continue check. Budgets the worst-case
+      // response (MAX_RESPONSE_CHARS_CLIENT) so a tipover exchange can't blow
+      // past the server cap. See public/auto-continue.js for the formula.
+      if (shouldAutoContinue({
+        conversationHistory: conversationHistory,
+        newUserMessage: text,
+        serverSideContextChars: lastServerSideContextChars,
+        serverCapChars: SERVER_CAP_CHARS_CLIENT,
+        maxResponseChars: MAX_RESPONSE_CHARS_CLIENT,
+      })) {
         isStreaming = true;
         document.getElementById('sendBtn').disabled = true;
         await autoContinueSession();
@@ -574,6 +584,12 @@
                 // Stream complete
                 if (cursorSpan.parentNode) cursorSpan.remove();
                 assistantBubble.textContent = data.fullResponse;
+                // AUDIT: Capture server-side context size so shouldAutoContinue
+                // can budget for it on the next send. Uploaded files inflate
+                // the server's system prompt; this keeps the client in sync.
+                if (typeof data.server_side_context_chars === 'number') {
+                  lastServerSideContextChars = data.server_side_context_chars;
+                }
               } else if (data.type === 'error') {
                 streamError = true;
                 // On first attempt, retry silently instead of showing error
@@ -617,6 +633,26 @@
           }
           assistantBubble.textContent = `Error: ${displayMessage}`;
           assistantBubble.style.color = '#c0392b';
+
+          // AUDIT: If the server rejected with the char-cap error, offer a
+          // manual "Continue in a new session" button so the user can
+          // self-recover via summary generation. The predictive formula
+          // should prevent this from firing — this is the belt-and-suspenders
+          // path for cases where the formula drifted from server reality.
+          if (err.status === 400 && err.message && err.message.toLowerCase().includes('too long')) {
+            const continueBtn = document.createElement('button');
+            continueBtn.textContent = 'Continue in a new session';
+            continueBtn.className = 'manual-continue-btn';
+            continueBtn.style.cssText =
+              'display: block; margin-top: 10px; padding: 8px 16px; cursor: pointer; ' +
+              'background: #4a6fa5; color: white; border: none; border-radius: 4px; font-size: 14px;';
+            continueBtn.onclick = async () => {
+              continueBtn.disabled = true;
+              continueBtn.textContent = 'Preparing…';
+              await autoContinueSession();
+            };
+            assistantBubble.appendChild(continueBtn);
+          }
         }
       }
 
@@ -640,8 +676,16 @@
       }
       input.focus();
 
-      // Check if conversation is getting too long — auto-continue before hitting the limit
-      if (fullResponse && estimateConversationChars() > AUTO_CONTINUE_CHAR_LIMIT) {
+      // AUDIT: Post-response auto-continue check — safety net for cases where
+      // server_side_context_chars changed mid-session (e.g. new file upload
+      // between messages). Normally the pre-send check catches everything.
+      if (fullResponse && shouldAutoContinue({
+        conversationHistory: conversationHistory,
+        newUserMessage: '',
+        serverSideContextChars: lastServerSideContextChars,
+        serverCapChars: SERVER_CAP_CHARS_CLIENT,
+        maxResponseChars: MAX_RESPONSE_CHARS_CLIENT,
+      })) {
         await autoContinueSession();
       }
     }

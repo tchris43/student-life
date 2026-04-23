@@ -44,6 +44,35 @@ The system prompt lives in `prompt.json`. The server reads it fresh on every API
 ### Model: Opus first, optimize cost later
 We're starting with Claude Opus (the most capable model) to validate that the product works. If the learning experience is good on Opus, we'll test whether cheaper models (Haiku, Gemini Flash) can replicate it. Starting cheap and discovering the product doesn't work leaves you unsure whether the idea is bad or the model is bad.
 
+### Conversation Cap — Predictive, Char-Based (added 2026-04-22)
+
+Long conversations eventually exceed Claude's context window. Summit handles this with a predictive auto-continue system split between client and server.
+
+**Scott's bug that drove this fix:** earlier versions had a hard 100-message cap on the server. Long back-and-forth with short messages hit this cap BEFORE the client's auto-continue threshold (which measured chars, not message count). Users saw "Conversation too long. Please refresh" and had to restart from scratch. Root cause was a unit mismatch — client measured chars, server measured message count, they couldn't agree on when to trigger continuation.
+
+**The fix (three parts):**
+
+1. **Unified units.** Both client and server now measure in chars. Conversion to tokens happens exactly once, at the Anthropic boundary (`max_tokens × chars_per_token`). No unit drift possible.
+2. **Predictive formula.** The client's `shouldAutoContinue` check budgets the worst-case response size (`max_response_chars = 12,288`) before sending. A tipover exchange (current at 89%, next send + response pushes to 105%) auto-continues *before* the send — so the server never rejects mid-flight.
+3. **Server reports its own context size.** The `/api/chat` `done` SSE event includes `server_side_context_chars` (size of system prompt + uploaded files). Client uses this in its predictive formula to factor in stuff it can't see directly.
+
+**Safety math:**
+- Anthropic context window: 200,000 tokens
+- Conservative char-to-token ratio: 3 (accounts for token-dense content like emoji, code, non-English)
+- Server cap: 500,000 chars (= 33k tokens of headroom below Anthropic's limit)
+- Empirically verified by `tests/live_verify.sh` (Test K) — rerun when cap changes; costs ~$0.20 per run
+
+**Load-bearing files and invariants:**
+- `public/auto-continue.js` — pure functions. Unit-tested in `tests/unit/should-auto-continue.test.js`.
+- `server.js` CAP CONFIGURATION block — constants that MUST NOT drift from `index.html` equivalents. Future work: `/api/config` endpoint so client reads live values from server.
+- `/api/chat` done event — must always include `server_side_context_chars` and `total_chars_used`. Client depends on these for its predictive formula.
+- Express body-parser limit is set to 2mb — must exceed the char cap so legit conversations aren't rejected at the HTTP layer before our app logic runs.
+
+**What the user sees when the cap fires anyway** (shouldn't happen with the predictive check, but defensively):
+- Error bubble with the cap message
+- "Continue in a new session" button appears below the error
+- Clicking it triggers `autoContinueSession()` which generates a summary and starts fresh
+
 ### Hosting: Railway or Render
 We need the server running 24/7 so friends can use it anytime. Localhost (Taylor's laptop) won't work — it goes down when the laptop sleeps. Railway and Render are simple Node.js hosting platforms: push code, get a URL, server runs continuously. Free/cheap tiers are sufficient for 5 test users. Hosting cost is negligible compared to API costs.
 

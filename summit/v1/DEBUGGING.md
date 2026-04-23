@@ -131,6 +131,30 @@ The Anthropic SDK's `messages.stream()` method returns a `MessageStream` object.
 - If **page shows just the title and "Start Learning" button**: the `intro-content.json` file is either missing or has invalid JSON. Check for syntax errors (missing commas, bad quotes).
 - If **content edits aren't showing**: make sure you're editing `public/intro-content.json`. Hard-refresh the browser (Ctrl+Shift+R) to clear cache.
 
+## Conversation Cap & Auto-Continue
+
+The cap is enforced by `shouldAutoContinue` client-side and a char-based cap server-side. Both measured in chars to avoid unit-mismatch bugs. See `summit/detailedREADME.md` for the architecture.
+
+### Quick diagnostic
+Any cap-related bug surfaces as either (a) a 400 JSON error from `/api/chat`, or (b) a successful SSE `done` event with unexpected field values. Start with curl:
+
+```bash
+curl -s -N -X POST http://localhost:3000/api/chat \
+  -H "Content-Type: application/json" \
+  -d '{"messages":[{"role":"user","content":"hi"}],"sessionId":"debug"}'
+```
+
+### Symptom → cause
+
+- If **user sees "Conversation too long" error + "Continue in a new session" button**: predictive auto-continue didn't fire. Check `SERVER_CAP_CHARS_CLIENT` and `MAX_RESPONSE_CHARS_CLIENT` in `public/index.html` match `SERVER_CAP_CHARS` / `MAX_RESPONSE_CHARS` in `server.js`. Also verify `lastServerSideContextChars` is being captured from each `done` event.
+- If **auto-continue fires on the very first message**: `lastServerSideContextChars` probably has a stale huge value from a previous upload. Hard-refresh browser. If reproducible, investigate sessionStorage not clearing on new sessions.
+- If **"Context could not be preserved" warning appears often**: `/api/session/continue-summary` is failing. Check server logs for `Continuation summary error`. Usually Anthropic flakiness. If frequent, consider adding retry logic.
+- If **cap error triggers on a short conversation**: `systemPrompt.length` is bigger than expected. Uploaded file bloat, duplicated prompt loading, or prompt.md got huge. `console.log(totalInputChars, systemPrompt.length)` before the cap check reveals what's counted.
+- If **Anthropic returns "prompt is too long" despite our cap passing**: char-to-token ratio is off for current content. Run `ALLOW_LIVE_TESTS=1 npm run test:live` (Test K). If it fails where it used to pass, lower `SERVER_CAP_CHARS` (try 400k, then 350k).
+- If **all AI responses are literally "MOCK_REPLY" in production**: `TEST_MOCK_ANTHROPIC=1` got set in the hosting platform's env vars. Unset and redeploy.
+- If **server returns "PayloadTooLargeError: request entity too large"**: the `express.json({ limit: '2mb' })` setting at the top of server.js was reverted to default (100kb). Restore it.
+- If **client stops auto-continuing at all after a deploy**: the `done` event may be missing `server_side_context_chars`. Curl the endpoint and inspect the JSON. Don't remove those fields without updating the client.
+
 ## Session End — Summary & Audit
 
 - If **"Finished" button doesn't appear**: it only shows after at least one full exchange (user message + AI response). Check that `conversationHistory.length >= 2` after the first response.
