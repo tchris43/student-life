@@ -183,6 +183,46 @@
       height: 24px;
       background: #3a3a5a;
     }
+
+    .editor-banner {
+      display: none;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+    }
+
+    .editor-banner.visible {
+      display: block;
+    }
+
+    /* Red — editor showing a snapshot that's not live yet */
+    .editor-banner.warning {
+      background: #422;
+      border: 1px solid #844;
+      color: #fca;
+    }
+
+    /* Blue/purple — a draft is active for this browser */
+    .editor-banner.info {
+      background: #2a2a5a;
+      border: 1px solid #4a4a8a;
+      color: #c0c0ff;
+    }
+
+    .btn-sub {
+      display: block;
+      font-size: 11px;
+      opacity: 0.75;
+      font-weight: 400;
+      margin-top: 2px;
+    }
+
+    .clear-draft-btn {
+      background: #555;
+      color: #e0e0e0;
+    }
+    .clear-draft-btn:hover { background: #666; }
+    .clear-draft-btn:disabled { background: #333; color: #777; cursor: not-allowed; }
   </style>
 </head>
 <body>
@@ -206,19 +246,29 @@
   <div class="editor-screen" id="editorScreen">
     <div class="toolbar">
       <div class="toolbar-row">
-        <button class="save-btn" id="saveBtn" onclick="savePrompt()">Save Live</button>
-        <button class="publish-btn" id="publishBtn" onclick="publishPrompt()">Publish</button>
+        <button class="save-btn" id="saveBtn" onclick="savePrompt()">
+          Save &amp; Test
+          <span class="btn-sub">(test in your browser only)</span>
+        </button>
+        <button class="publish-btn" id="publishBtn" onclick="publishPrompt()">
+          Publish
+          <span class="btn-sub">(commit &amp; redeploy live for everyone)</span>
+        </button>
+        <button class="clear-draft-btn" id="clearDraftBtn" onclick="clearDraft()" disabled>
+          Clear Draft
+          <span class="btn-sub">(return to live prompt)</span>
+        </button>
         <div class="divider"></div>
         <button class="snapshot-btn" onclick="saveSnapshot()">Save Snapshot</button>
         <div class="divider"></div>
-        <select class="version-select" id="versionSelect">
+        <select class="version-select" id="versionSelect" onchange="loadVersion()">
           <option value="">-- Load version --</option>
         </select>
-        <button class="load-version-btn" onclick="loadVersion()">Load</button>
         <span class="status" id="editorStatus"></span>
         <span class="char-count" id="charCount"></span>
       </div>
     </div>
+    <div class="editor-banner" id="editorBanner"></div>
     <textarea class="prompt-textarea" id="promptArea" spellcheck="false"></textarea>
   </div>
 
@@ -229,7 +279,7 @@
       if (e.key === 'Enter') login();
     });
 
-    // Ctrl+S / Cmd+S saves live
+    // Ctrl+S / Cmd+S saves draft (per-browser, not live)
     document.addEventListener('keydown', (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 's') {
         e.preventDefault();
@@ -252,6 +302,40 @@
       el.className = 'status ' + (type || '');
     }
 
+    // AUDIT: Single banner element, two states. Warning (red) means the editor
+    // is showing a loaded snapshot that's NOT been Save & Tested yet. Info (blue)
+    // means a draft is active for this browser. Warning takes precedence — once
+    // the admin clicks Save & Test, the warning hides and info takes over.
+    function showNotLiveBanner(name) {
+      const el = document.getElementById('editorBanner');
+      el.textContent = `⚠ Editor showing "${name}" — NOT live yet. Click Save & Test to use it in your browser, or Publish to push it live.`;
+      el.classList.remove('info');
+      el.classList.add('warning', 'visible');
+    }
+
+    function hideNotLiveBanner() {
+      const el = document.getElementById('editorBanner');
+      el.classList.remove('warning', 'visible');
+      // If a draft is active, the info banner should still show. refreshDraftActive
+      // will re-add it. Calling here would race the fetch — caller should refresh.
+    }
+
+    function showDraftActiveBanner() {
+      const el = document.getElementById('editorBanner');
+      // Don't clobber a warning banner — warning is the more urgent state.
+      if (el.classList.contains('warning')) return;
+      el.textContent = '🧪 Draft active for your browser — your chat sessions are using the draft, NOT the live prompt below. Click Save & Test to update, or Clear Draft to return to live.';
+      el.classList.remove('warning');
+      el.classList.add('info', 'visible');
+    }
+
+    function hideDraftActiveBanner() {
+      const el = document.getElementById('editorBanner');
+      if (el.classList.contains('info')) {
+        el.classList.remove('info', 'visible');
+      }
+    }
+
     async function login() {
       password = document.getElementById('passwordInput').value;
       const status = document.getElementById('loginStatus');
@@ -268,6 +352,8 @@
           document.getElementById('promptArea').value = data.prompt;
           updateCharCount();
           refreshVersions();
+          seedOriginalSnapshot();
+          refreshDraftActive();
         } else {
           status.textContent = 'Wrong password';
           status.className = 'status error';
@@ -315,7 +401,9 @@
         });
 
         if (res.ok) {
-          setStatus('Saved — live on next message', 'success');
+          setStatus('Draft saved — testing in your browser only', 'success');
+          hideNotLiveBanner();
+          refreshDraftActive();
         } else {
           setStatus('Save failed', 'error');
         }
@@ -353,6 +441,10 @@
 
         if (res.ok) {
           setStatus('Published! Redeploy will finish in ~1-2 min.', 'success');
+          // AUDIT: Server clears the draft on publish; refresh UI so Clear Draft
+          // button disables and the info banner disappears.
+          hideNotLiveBanner();
+          refreshDraftActive();
         } else {
           const data = await res.json();
           setStatus(`Publish failed: ${data.error}`, 'error');
@@ -389,6 +481,81 @@
       }
     }
 
+    async function clearDraft() {
+      if (!confirm('Clear draft and return to the live prompt?')) return;
+      setStatus('Clearing draft...', '');
+      try {
+        const res = await fetch('/api/prompt/draft', {
+          method: 'DELETE',
+          headers: { 'X-Admin-Password': password },
+        });
+        if (!res.ok) {
+          setStatus('Clear failed', 'error');
+          return;
+        }
+        // AUDIT: After clearing the draft, refetch live prompt so the editor
+        // reflects what's actually in production. Otherwise admin sees their
+        // (now-discarded) draft text in the textarea.
+        const liveRes = await fetch('/api/prompt', {
+          headers: { 'X-Admin-Password': password },
+        });
+        if (liveRes.ok) {
+          const data = await liveRes.json();
+          document.getElementById('promptArea').value = data.prompt;
+          updateCharCount();
+        }
+        hideNotLiveBanner();
+        hideDraftActiveBanner();
+        setStatus('Cleared draft — editor showing live prompt', 'success');
+        // AUDIT: await refreshDraftActive BEFORE setting the confirmation banner.
+        // Otherwise its async fetch resolves after the banner is set and its
+        // hideDraftActiveBanner() call wipes the just-set message (race condition).
+        await refreshDraftActive();
+        const el = document.getElementById('editorBanner');
+        el.textContent = 'Cleared draft — your chat sessions are now using the live prompt.';
+        el.classList.remove('warning');
+        el.classList.add('info', 'visible');
+      } catch (err) {
+        setStatus('Connection error', 'error');
+      }
+    }
+
+    async function refreshDraftActive() {
+      // AUDIT: No password needed — draft-status uses the cookie as auth.
+      try {
+        const res = await fetch('/api/prompt/draft-status');
+        if (!res.ok) return;
+        const data = await res.json();
+        const btn = document.getElementById('clearDraftBtn');
+        if (data.active) {
+          btn.disabled = false;
+          showDraftActiveBanner();
+        } else {
+          btn.disabled = true;
+          hideDraftActiveBanner();
+        }
+      } catch (err) {
+        // Silent — banner state stays as-is on transient failure.
+      }
+    }
+
+    async function seedOriginalSnapshot() {
+      const snapshots = getSnapshots();
+      if (snapshots.find(s => s.name === 'original-default')) return;
+      try {
+        const res = await fetch('/api/prompt/original', {
+          headers: { 'X-Admin-Password': password }
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        snapshots.unshift({ name: 'original-default', prompt: data.prompt, timestamp: Date.now() });
+        localStorage.setItem(SNAPSHOTS_KEY, JSON.stringify(snapshots));
+        refreshVersions();
+      } catch (err) {
+        // Silent — original default is a nice-to-have, not critical.
+      }
+    }
+
     async function loadVersion() {
       const select = document.getElementById('versionSelect');
       const name = select.value;
@@ -407,6 +574,8 @@
             document.getElementById('promptArea').value = data.prompt;
             updateCharCount();
             setStatus('Loaded live prompt', 'success');
+            hideNotLiveBanner();
+            refreshDraftActive();
           } else {
             setStatus('Failed to load', 'error');
           }
@@ -420,7 +589,8 @@
         if (snap) {
           document.getElementById('promptArea').value = snap.prompt;
           updateCharCount();
-          setStatus(`Loaded "${name}"`, 'success');
+          setStatus(`Loaded "${name}" into editor`, 'success');
+          showNotLiveBanner(name);
         } else {
           setStatus('Snapshot not found', 'error');
         }

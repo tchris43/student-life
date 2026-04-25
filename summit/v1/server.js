@@ -7,6 +7,7 @@ const path = require('path');
 const pdfParse = require('pdf-parse');
 const mammoth = require('mammoth');
 const officeparser = require('officeparser');
+const crypto = require('crypto');
 
 // Load environment variables from .env file
 require('dotenv').config();
@@ -72,6 +73,97 @@ const MAX_RESPONSE_CHARS = MAX_RESPONSE_TOKENS * CHARS_PER_TOKEN_CONSERVATIVE;  
 const SERVER_CAP_CHARS = 500000;
 
 // ============================================================
+// SESSION LOGGING
+// ============================================================
+// AUDIT: Sessions are written to disk under summit/v1/sessions/. On Render's
+// ephemeral filesystem this means logs are LOST on every redeploy. Acceptable
+// for MVP testing; pre-deploy auto-download is planned in the deploy-gate work.
+// To switch to persistent storage: replace fs.appendFile/writeFile with a
+// database write (Render persistent disk, Supabase, etc.).
+const SESSIONS_DIR = path.join(__dirname, 'sessions');
+try { fs.mkdirSync(SESSIONS_DIR, { recursive: true }); } catch {}
+
+function sessionMetaPath(id) { return path.join(SESSIONS_DIR, `${id}.meta.json`); }
+function sessionLogPath(id) { return path.join(SESSIONS_DIR, `${id}.jsonl`); }
+
+// AUDIT: sessionId comes from the client and is a UUID generated browser-side.
+// We sanitize aggressively because it becomes a filename — anything outside
+// [a-zA-Z0-9_-] is rejected to prevent path traversal.
+function isValidSessionId(id) {
+  return typeof id === 'string' && /^[a-zA-Z0-9_-]{8,64}$/.test(id);
+}
+
+function appendMessageToLog(sessionId, role, content, systemPromptChars) {
+  const line = JSON.stringify({
+    timestamp: new Date().toISOString(),
+    role,
+    content,
+    systemPromptChars,
+  }) + '\n';
+  fs.appendFileSync(sessionLogPath(sessionId), line, 'utf-8');
+}
+
+function upsertMeta(sessionId, testerName, consent, systemPromptChars) {
+  const p = sessionMetaPath(sessionId);
+  let meta;
+  if (fs.existsSync(p)) {
+    meta = JSON.parse(fs.readFileSync(p, 'utf-8'));
+  } else {
+    meta = {
+      sessionId,
+      testerName: testerName || '',
+      consent: !!consent,
+      createdAt: new Date().toISOString(),
+      lastActivity: null,
+      messageCount: 0,
+      systemPromptCharsLastSeen: 0,
+    };
+  }
+  // Don't override testerName once set — they entered it once.
+  if (!meta.testerName && testerName) meta.testerName = testerName;
+  meta.lastActivity = new Date().toISOString();
+  meta.messageCount += 2; // one user + one assistant per exchange
+  meta.systemPromptCharsLastSeen = systemPromptChars;
+  fs.writeFileSync(p, JSON.stringify(meta, null, 2), 'utf-8');
+}
+
+// ============================================================
+// PER-ADMIN DRAFT PROMPTS
+// ============================================================
+
+// In-memory map: draftId -> { prompt, createdAt }
+// AUDIT: Drafts are per-admin-browser, scoped via the summit_draft_id cookie.
+// Lost on server restart — admin can re-load a snapshot from localStorage.
+const drafts = new Map();
+const DRAFT_TTL_MS = 24 * 60 * 60 * 1000; // 24h
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [id, d] of drafts) {
+    if (now - d.createdAt > DRAFT_TTL_MS) drafts.delete(id);
+  }
+}, 60 * 60 * 1000);
+
+function getDraftIdFromCookie(req) {
+  // AUDIT: Manual cookie parsing — we don't pull in cookie-parser to avoid a new
+  // dependency. Regex matches the summit_draft_id value up to the next ';' or end.
+  const cookies = req.headers.cookie || '';
+  const m = cookies.match(/(?:^|;\s*)summit_draft_id=([^;]+)/);
+  return m ? m[1] : null;
+}
+
+function setDraftCookie(res, draftId) {
+  // 24h, HttpOnly, SameSite=Lax. Path=/ so it's sent to /api/chat too.
+  res.setHeader('Set-Cookie',
+    `summit_draft_id=${draftId}; Max-Age=${24*60*60}; Path=/; HttpOnly; SameSite=Lax`);
+}
+
+function clearDraftCookie(res) {
+  res.setHeader('Set-Cookie',
+    `summit_draft_id=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax`);
+}
+
+// ============================================================
 // RATE LIMITING
 // ============================================================
 
@@ -109,7 +201,23 @@ const adminLimiter = rateLimit({
   legacyHeaders: false,
 });
 
-// Covers both /api/prompt (GET + POST) and /api/prompt/publish
+// AUDIT: Mount draft-status BEFORE the broad adminLimiter so cookie-based
+// status checks (called by every chat-page load) don't burn the admin
+// rate-limit budget. Express matches in registration order — this handler
+// sends a response and never falls through to the limiter middleware.
+// No password check: the cookie itself is the auth (only a browser that
+// already saved a draft will have the matching id), and the response is
+// a single boolean — no sensitive payload to leak.
+app.get('/api/prompt/draft-status', (req, res) => {
+  const id = getDraftIdFromCookie(req);
+  if (id && drafts.has(id)) {
+    return res.json({ active: true, length: drafts.get(id).prompt.length });
+  }
+  res.json({ active: false });
+});
+
+// Covers /api/prompt (GET + POST), /api/prompt/publish, /api/prompt/draft,
+// and /api/prompt/original. Excludes /api/prompt/draft-status (registered above).
 app.use('/api/prompt', adminLimiter);
 
 // ============================================================
@@ -410,7 +518,10 @@ app.post('/api/chat', async (req, res) => {
     });
   }
 
-  const { messages, sessionId } = req.body;
+  // AUDIT: testerName + consent come from the chat homepage. consent gates
+  // server-side session logging; testerName is optional metadata. Both default
+  // to safe values if missing — no logging if consent is not explicitly true.
+  const { messages, sessionId, testerName, consent } = req.body;
 
   // AUDIT: No auth on this endpoint. Anyone with the URL can make API calls
   // on our dime. For friends testing this is fine. Before scaling, add auth.
@@ -434,11 +545,20 @@ app.post('/api/chat', async (req, res) => {
 
   // Load the system prompt fresh (so SSH edits take effect immediately)
   let systemPrompt;
-  try {
-    systemPrompt = loadSystemPrompt();
-  } catch (err) {
-    console.error('Failed to load system prompt:', err.message);
-    return res.status(500).json({ error: 'Failed to load system prompt' });
+  const _draftId = getDraftIdFromCookie(req);
+  if (_draftId && drafts.has(_draftId)) {
+    // AUDIT: Per-admin draft prompt. Only this browser sees it; other users get
+    // the Live prompt from prompt.md. See POST /api/prompt for how drafts are set.
+    // If draft prompt is broken, admin clears the cookie via /admin.html "Clear Draft"
+    // or DELETE /api/prompt/draft. Drafts disappear on server restart (in-memory).
+    systemPrompt = drafts.get(_draftId).prompt;
+  } else {
+    try {
+      systemPrompt = loadSystemPrompt();
+    } catch (err) {
+      console.error('Failed to load system prompt:', err.message);
+      return res.status(500).json({ error: 'Failed to load system prompt' });
+    }
   }
 
   // ---- Append uploaded file content to system prompt ----
@@ -577,6 +697,24 @@ app.post('/api/chat', async (req, res) => {
         server_side_context_chars: systemPrompt.length,
       })}\n\n`);
       res.end();
+
+      // AUDIT: Session logging — only writes when consent is explicitly true
+      // AND sessionId passes path-traversal validation. Logging failures are
+      // swallowed (logged to stderr) so a disk problem can never break the
+      // chat response. Order matters: response is already res.end()'d above,
+      // so even a synchronous write that throws can't affect the client.
+      if (consent === true && isValidSessionId(sessionId)) {
+        try {
+          const userMsg = messages[messages.length - 1];
+          if (userMsg && userMsg.role === 'user' && typeof userMsg.content === 'string') {
+            appendMessageToLog(sessionId, 'user', userMsg.content, systemPrompt.length);
+          }
+          appendMessageToLog(sessionId, 'assistant', fullResponse, systemPrompt.length);
+          upsertMeta(sessionId, testerName, true, systemPrompt.length);
+        } catch (err) {
+          console.error('Session log write failed:', err.message);
+        }
+      }
     }
   } catch (err) {
     console.error('Claude API error:', err.message);
@@ -645,21 +783,49 @@ app.get('/api/prompt', (req, res) => {
   }
 });
 
-// POST /api/prompt — save new prompt as live (takes effect on next chat message)
+// POST /api/prompt — save a per-admin draft. Only the admin's own browser
+// (with the matching summit_draft_id cookie) will see this prompt via /api/chat.
+// Other users continue to see the Live prompt from prompt.md.
+// AUDIT: Replaces the old behavior of writing to prompt.md. The Publish flow
+// (POST /api/prompt/publish) is the only path that mutates the live prompt now.
 app.post('/api/prompt', (req, res) => {
   if (!checkAdminPassword(req, res)) return;
   const { prompt } = req.body;
   if (!prompt || typeof prompt !== 'string') {
     return res.status(400).json({ error: 'prompt string is required' });
   }
+  let draftId = getDraftIdFromCookie(req);
+  if (!draftId || !drafts.has(draftId)) {
+    draftId = crypto.randomUUID();
+  }
+  drafts.set(draftId, { prompt, createdAt: Date.now() });
+  setDraftCookie(res, draftId);
+  console.log(`Draft saved (${prompt.length} chars, id=${draftId.slice(0, 8)}…)`);
+  res.json({ success: true, length: prompt.length });
+});
+
+// DELETE /api/prompt/draft — admin clears their draft and returns to live.
+app.delete('/api/prompt/draft', (req, res) => {
+  if (!checkAdminPassword(req, res)) return;
+  const id = getDraftIdFromCookie(req);
+  if (id) drafts.delete(id);
+  clearDraftCookie(res);
+  res.json({ success: true });
+});
+
+// GET /api/prompt/original — read the bundled original/default prompt from
+// summit/v1/prompt-versions/original.md. Used by the admin page to seed an
+// "Original Default" snapshot on first login.
+// AUDIT: original.md is committed to the repo and never modified by the admin
+// editor. If it's missing (e.g. someone deleted prompt-versions/), we 404 and
+// the admin page silently skips seeding.
+app.get('/api/prompt/original', (req, res) => {
+  if (!checkAdminPassword(req, res)) return;
   try {
-    const promptPath = path.join(__dirname, 'prompt.md');
-    fs.writeFileSync(promptPath, prompt, 'utf-8');
-    console.log(`Prompt updated via admin (${prompt.length} chars)`);
-    res.json({ success: true, length: prompt.length });
+    const p = path.join(__dirname, 'prompt-versions', 'original.md');
+    res.json({ prompt: fs.readFileSync(p, 'utf-8') });
   } catch (err) {
-    console.error('Failed to save prompt:', err.message);
-    res.status(500).json({ error: 'Failed to save prompt' });
+    res.status(404).json({ error: 'original.md not found' });
   }
 });
 
@@ -725,6 +891,12 @@ app.post('/api/prompt/publish', async (req, res) => {
       const promptPath = path.join(__dirname, 'prompt.md');
       fs.writeFileSync(promptPath, prompt, 'utf-8');
       console.log(`Prompt published to GitHub (${prompt.length} chars)`);
+      // AUDIT: Clear the admin's draft — Live now equals what they published, so
+      // a stale draft would silently override the freshly-published prompt and
+      // confuse the admin. Cookie is cleared too so the chat-page banner goes away.
+      const _id = getDraftIdFromCookie(req);
+      if (_id) drafts.delete(_id);
+      clearDraftCookie(res);
       res.json({ success: true });
     } else {
       const err = await putRes.json();
@@ -734,6 +906,121 @@ app.post('/api/prompt/publish', async (req, res) => {
   } catch (err) {
     console.error('Publish error:', err.message);
     res.status(500).json({ error: 'Failed to publish to GitHub' });
+  }
+});
+
+// ============================================================
+// ADMIN — Session log viewer
+// ============================================================
+
+// AUDIT: All /api/admin routes share the admin rate limiter. /api/admin/sessions
+// is a distinct namespace from /api/prompt — registering this app.use here keeps
+// the limiter scoped to admin endpoints only and avoids burning the budget on
+// chat traffic. checkAdminPassword still runs per route to enforce auth.
+app.use('/api/admin', adminLimiter);
+
+// GET /api/admin/sessions — list all sessions, newest first.
+app.get('/api/admin/sessions', (req, res) => {
+  if (!checkAdminPassword(req, res)) return;
+  try {
+    const files = fs.readdirSync(SESSIONS_DIR).filter(f => f.endsWith('.meta.json'));
+    const metas = files
+      .map(f => {
+        try { return JSON.parse(fs.readFileSync(path.join(SESSIONS_DIR, f), 'utf-8')); }
+        catch { return null; }
+      })
+      .filter(Boolean)
+      .sort((a, b) => (b.lastActivity || '').localeCompare(a.lastActivity || ''));
+    res.json({ sessions: metas });
+  } catch (err) {
+    console.error('Sessions list failed:', err.message);
+    res.status(500).json({ error: 'Failed to list sessions' });
+  }
+});
+
+// GET /api/admin/sessions/download-all.csv — bulk download as CSV.
+// One row per message. Columns: session_id, tester_name, session_created_at,
+// message_timestamp, message_index, role, content, system_prompt_chars.
+// AUDIT: Registered BEFORE /api/admin/sessions/:id so Express doesn't match
+// "download-all.csv" as the :id param. Order matters in Express routing.
+app.get('/api/admin/sessions/download-all.csv', (req, res) => {
+  if (!checkAdminPassword(req, res)) return;
+  try {
+    const files = fs.readdirSync(SESSIONS_DIR).filter(f => f.endsWith('.meta.json'));
+    const escapeCsv = (val) => {
+      if (val == null) return '';
+      const s = String(val);
+      if (/[",\n\r]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+      return s;
+    };
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="summit-sessions.csv"');
+    res.write('session_id,tester_name,session_created_at,message_timestamp,message_index,role,content,system_prompt_chars\n');
+    for (const f of files) {
+      let meta;
+      try { meta = JSON.parse(fs.readFileSync(path.join(SESSIONS_DIR, f), 'utf-8')); }
+      catch { continue; }
+      const logPath = sessionLogPath(meta.sessionId);
+      if (!fs.existsSync(logPath)) continue;
+      const lines = fs.readFileSync(logPath, 'utf-8').split('\n').filter(l => l.trim());
+      lines.forEach((l, idx) => {
+        let msg;
+        try { msg = JSON.parse(l); } catch { return; }
+        res.write([
+          escapeCsv(meta.sessionId),
+          escapeCsv(meta.testerName),
+          escapeCsv(meta.createdAt),
+          escapeCsv(msg.timestamp),
+          idx,
+          escapeCsv(msg.role),
+          escapeCsv(msg.content),
+          escapeCsv(msg.systemPromptChars),
+        ].join(',') + '\n');
+      });
+    }
+    res.end();
+  } catch (err) {
+    console.error('CSV download failed:', err.message);
+    res.status(500).end('error');
+  }
+});
+
+// GET /api/admin/sessions/:id — return meta + full transcript for one session.
+app.get('/api/admin/sessions/:id', (req, res) => {
+  if (!checkAdminPassword(req, res)) return;
+  const id = req.params.id;
+  if (!isValidSessionId(id)) return res.status(400).json({ error: 'Invalid session id' });
+  try {
+    const metaPath = sessionMetaPath(id);
+    const logPath = sessionLogPath(id);
+    if (!fs.existsSync(metaPath)) return res.status(404).json({ error: 'Session not found' });
+    const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+    const messages = fs.existsSync(logPath)
+      ? fs.readFileSync(logPath, 'utf-8').split('\n').filter(l => l.trim()).map(l => JSON.parse(l))
+      : [];
+    res.json({ meta, messages });
+  } catch (err) {
+    console.error('Session read failed:', err.message);
+    res.status(500).json({ error: 'Failed to read session' });
+  }
+});
+
+// DELETE /api/admin/sessions/:id — remove meta + jsonl for one session.
+// AUDIT: Destructive — no undo. The admin page guards with confirm() before
+// calling. isValidSessionId blocks path traversal via the :id param.
+app.delete('/api/admin/sessions/:id', (req, res) => {
+  if (!checkAdminPassword(req, res)) return;
+  const id = req.params.id;
+  if (!isValidSessionId(id)) return res.status(400).json({ error: 'Invalid session id' });
+  try {
+    const metaPath = sessionMetaPath(id);
+    const logPath = sessionLogPath(id);
+    if (fs.existsSync(metaPath)) fs.unlinkSync(metaPath);
+    if (fs.existsSync(logPath)) fs.unlinkSync(logPath);
+    res.json({ success: true });
+  } catch (err) {
+    console.error('Session delete failed:', err.message);
+    res.status(500).json({ error: 'Failed to delete session' });
   }
 });
 

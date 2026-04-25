@@ -1,2 +1,6 @@
 node_modules/
 .env
+
+# Session transcripts logged when testers chat with consent enabled.
+# Contains tester names and full message content — never commit.
+sessions/

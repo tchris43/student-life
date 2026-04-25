@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Summit — Session Logs</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #1a1a2e;
+      color: #e0e0e0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .header {
+      background: #16213e;
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #2a2a4a;
+    }
+
+    .header h1 {
+      font-size: 18px;
+      letter-spacing: 2px;
+      color: #c0c0d8;
+    }
+
+    .header-subtitle {
+      font-size: 13px;
+      color: #888;
+      margin-left: 12px;
+    }
+
+    /* Login screen */
+    .login-screen {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      flex: 1;
+      gap: 16px;
+    }
+
+    .login-screen input {
+      padding: 10px 16px;
+      font-size: 16px;
+      border-radius: 8px;
+      border: 1px solid #3a3a5a;
+      background: #16213e;
+      color: #e0e0e0;
+      width: 280px;
+      text-align: center;
+    }
+
+    .login-screen button {
+      padding: 10px 32px;
+      font-size: 15px;
+      border-radius: 8px;
+      border: none;
+      background: #4a4a7a;
+      color: #e0e0e0;
+      cursor: pointer;
+    }
+
+    .login-screen button:hover { background: #5a5a8a; }
+
+    .status {
+      font-size: 13px;
+      color: #888;
+    }
+
+    .status.success { color: #4ade80; }
+    .status.error { color: #f87171; }
+
+    /* Main screen */
+    .main-screen {
+      display: none;
+      flex-direction: column;
+      flex: 1;
+      padding: 16px 24px;
+      gap: 12px;
+      overflow: hidden;
+    }
+
+    .main-screen.active {
+      display: flex;
+    }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .toolbar button {
+      padding: 10px 20px;
+      font-size: 14px;
+      border-radius: 8px;
+      border: none;
+      cursor: pointer;
+      font-weight: 500;
+    }
+
+    .download-btn {
+      background: #2d6a4f;
+      color: #e0e0e0;
+    }
+    .download-btn:hover { background: #3a7d5c; }
+
+    .refresh-btn {
+      background: #4a4a7a;
+      color: #e0e0e0;
+    }
+    .refresh-btn:hover { background: #5a5a8a; }
+
+    .session-count {
+      margin-left: auto;
+      font-size: 13px;
+      color: #888;
+    }
+
+    .content {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 16px;
+      flex: 1;
+      overflow: hidden;
+      min-height: 0;
+    }
+
+    .session-list {
+      background: #0f0f23;
+      border: 1px solid #2a2a4a;
+      border-radius: 8px;
+      overflow-y: auto;
+      padding: 8px;
+    }
+
+    .session-empty {
+      padding: 24px;
+      text-align: center;
+      color: #666;
+      font-size: 13px;
+    }
+
+    .session-row {
+      padding: 10px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      margin-bottom: 4px;
+      border: 1px solid transparent;
+      position: relative;
+    }
+
+    .session-delete-btn {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: 22px;
+      height: 22px;
+      border: none;
+      border-radius: 4px;
+      background: transparent;
+      color: #666;
+      font-size: 18px;
+      line-height: 1;
+      cursor: pointer;
+      display: none;
+    }
+
+    .session-row:hover .session-delete-btn { display: block; }
+    .session-delete-btn:hover { background: #5a2a2a; color: #f87171; }
+
+    .session-row:hover {
+      background: #16213e;
+      border-color: #2a2a4a;
+    }
+
+    .session-row.active {
+      background: #2a2a5a;
+      border-color: #4a4a8a;
+    }
+
+    .session-name {
+      font-size: 14px;
+      color: #e0e0e0;
+      font-weight: 500;
+      margin-bottom: 4px;
+    }
+
+    .session-id {
+      font-family: 'Consolas', 'Monaco', monospace;
+      font-size: 11px;
+      color: #888;
+    }
+
+    .session-meta {
+      font-size: 11px;
+      color: #666;
+      margin-top: 4px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .session-anon {
+      color: #888;
+      font-style: italic;
+    }
+
+    .transcript-pane {
+      background: #0f0f23;
+      border: 1px solid #2a2a4a;
+      border-radius: 8px;
+      overflow-y: auto;
+      padding: 16px;
+    }
+
+    .transcript-empty {
+      padding: 24px;
+      text-align: center;
+      color: #666;
+      font-size: 13px;
+    }
+
+    .transcript-header {
+      padding-bottom: 12px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid #2a2a4a;
+    }
+
+    .transcript-header h2 {
+      font-size: 16px;
+      color: #c0c0d8;
+      margin-bottom: 8px;
+    }
+
+    .transcript-meta {
+      font-size: 12px;
+      color: #888;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 4px 16px;
+    }
+
+    .transcript-meta span strong {
+      color: #c0c0d8;
+      font-weight: 500;
+    }
+
+    .message {
+      margin-bottom: 14px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+    }
+
+    .message.user {
+      background: #1d3557;
+      border-left: 3px solid #6fa0d6;
+    }
+
+    .message.assistant {
+      background: #1a2a1a;
+      border-left: 3px solid #6fb86f;
+    }
+
+    .message-role {
+      font-size: 11px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: #888;
+      margin-bottom: 4px;
+    }
+
+    .message-time {
+      font-size: 10px;
+      color: #666;
+      margin-top: 6px;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <div style="display:flex;align-items:center;">
+      <h1>SUMMIT</h1>
+      <span class="header-subtitle">Session Logs</span>
+    </div>
+  </div>
+
+  <!-- Login -->
+  <div class="login-screen" id="loginScreen">
+    <p style="color:#888;">Enter the admin password</p>
+    <input type="password" id="passwordInput" placeholder="Password" autofocus>
+    <button onclick="login()">Enter</button>
+    <span class="status" id="loginStatus"></span>
+  </div>
+
+  <!-- Sessions viewer -->
+  <div class="main-screen" id="mainScreen">
+    <div class="toolbar">
+      <button class="download-btn" onclick="downloadAllCsv()">Download All Sessions (CSV)</button>
+      <button class="refresh-btn" onclick="loadSessions()">Refresh</button>
+      <span class="status" id="mainStatus"></span>
+      <span class="session-count" id="sessionCount"></span>
+    </div>
+    <div class="content">
+      <div class="session-list" id="sessionList">
+        <div class="session-empty">Loading...</div>
+      </div>
+      <div class="transcript-pane" id="transcriptPane">
+        <div class="transcript-empty">Select a session to view its transcript.</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // AUDIT: Password kept in module scope, not localStorage — refresh re-prompts.
+    // This matches admin.html's pattern. The password is sent via X-Admin-Password
+    // header on every fetch, never in URL/query string.
+    let password = '';
+    let activeSessionId = null;
+
+    document.getElementById('passwordInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') login();
+    });
+
+    function setStatus(msg, type) {
+      const el = document.getElementById('mainStatus');
+      el.textContent = msg;
+      el.className = 'status ' + (type || '');
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text == null ? '' : text;
+      return div.innerHTML;
+    }
+
+    function formatTime(iso) {
+      if (!iso) return '—';
+      try {
+        const d = new Date(iso);
+        return d.toLocaleString(undefined, {
+          month: 'short', day: 'numeric', year: 'numeric',
+          hour: 'numeric', minute: '2-digit',
+        });
+      } catch { return iso; }
+    }
+
+    function formatTimeShort(iso) {
+      if (!iso) return '—';
+      try {
+        const d = new Date(iso);
+        return d.toLocaleString(undefined, {
+          month: 'short', day: 'numeric',
+          hour: 'numeric', minute: '2-digit',
+        });
+      } catch { return iso; }
+    }
+
+    async function login() {
+      password = document.getElementById('passwordInput').value;
+      const status = document.getElementById('loginStatus');
+      status.textContent = 'Checking...';
+      status.className = 'status';
+
+      try {
+        const res = await fetch('/api/admin/sessions', {
+          headers: { 'X-Admin-Password': password }
+        });
+
+        if (res.ok) {
+          document.getElementById('loginScreen').style.display = 'none';
+          document.getElementById('mainScreen').classList.add('active');
+          const data = await res.json();
+          renderSessionList(data.sessions || []);
+        } else if (res.status === 401) {
+          status.textContent = 'Wrong password';
+          status.className = 'status error';
+        } else {
+          status.textContent = `Error ${res.status}`;
+          status.className = 'status error';
+        }
+      } catch (err) {
+        status.textContent = 'Connection error';
+        status.className = 'status error';
+      }
+    }
+
+    async function loadSessions() {
+      setStatus('Loading...', '');
+      try {
+        const res = await fetch('/api/admin/sessions', {
+          headers: { 'X-Admin-Password': password }
+        });
+        if (!res.ok) {
+          setStatus(`Error ${res.status}`, 'error');
+          return;
+        }
+        const data = await res.json();
+        renderSessionList(data.sessions || []);
+        setStatus('Refreshed', 'success');
+      } catch (err) {
+        setStatus('Connection error', 'error');
+      }
+    }
+
+    function renderSessionList(sessions) {
+      const list = document.getElementById('sessionList');
+      const count = document.getElementById('sessionCount');
+
+      count.textContent = `${sessions.length} session${sessions.length === 1 ? '' : 's'}`;
+
+      if (sessions.length === 0) {
+        list.innerHTML = '<div class="session-empty">No sessions logged yet.<br><br>Sessions appear here when testers chat with consent enabled.</div>';
+        return;
+      }
+
+      // AUDIT: Render with template strings + escapeHtml on all user-supplied
+      // values (testerName, sessionId). Without escaping, a malicious tester
+      // name could XSS this admin page.
+      list.innerHTML = sessions.map(s => {
+        const name = s.testerName
+          ? escapeHtml(s.testerName)
+          : '<span class="session-anon">(anonymous)</span>';
+        const idShort = (s.sessionId || '').slice(0, 8);
+        const exchanges = Math.floor((s.messageCount || 0) / 2);
+        const isActive = s.sessionId === activeSessionId ? ' active' : '';
+        return `
+          <div class="session-row${isActive}" onclick="viewSession('${escapeHtml(s.sessionId)}')">
+            <button class="session-delete-btn" onclick="event.stopPropagation(); deleteSession('${escapeHtml(s.sessionId)}', '${escapeHtml(s.testerName || idShort)}')" title="Delete this session">&times;</button>
+            <div class="session-name">${name}</div>
+            <div class="session-id">${escapeHtml(idShort)}…</div>
+            <div class="session-meta">
+              <span>Started: ${formatTimeShort(s.createdAt)}</span>
+              <span>Last: ${formatTimeShort(s.lastActivity)}</span>
+              <span>${exchanges} exchange${exchanges === 1 ? '' : 's'}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function deleteSession(id, label) {
+      if (!confirm(`Delete session for "${label}"? This cannot be undone.`)) return;
+      try {
+        const res = await fetch(`/api/admin/sessions/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+          headers: { 'X-Admin-Password': password },
+        });
+        if (!res.ok) {
+          alert(`Delete failed (${res.status})`);
+          return;
+        }
+        if (activeSessionId === id) {
+          activeSessionId = null;
+          document.getElementById('transcriptPane').innerHTML =
+            '<div class="transcript-empty">Select a session to view its transcript.</div>';
+        }
+        await loadSessions();
+      } catch (err) {
+        alert('Connection error');
+      }
+    }
+
+    async function viewSession(id) {
+      activeSessionId = id;
+      // Re-render the list to show the active highlight
+      const rows = document.querySelectorAll('.session-row');
+      rows.forEach(r => r.classList.remove('active'));
+
+      const pane = document.getElementById('transcriptPane');
+      pane.innerHTML = '<div class="transcript-empty">Loading transcript...</div>';
+
+      try {
+        const res = await fetch(`/api/admin/sessions/${encodeURIComponent(id)}`, {
+          headers: { 'X-Admin-Password': password }
+        });
+        if (!res.ok) {
+          pane.innerHTML = `<div class="transcript-empty">Failed to load transcript (${res.status}).</div>`;
+          return;
+        }
+        const data = await res.json();
+        renderTranscript(data.meta, data.messages);
+      } catch (err) {
+        pane.innerHTML = '<div class="transcript-empty">Connection error.</div>';
+      }
+    }
+
+    function renderTranscript(meta, messages) {
+      const pane = document.getElementById('transcriptPane');
+      const name = meta.testerName
+        ? escapeHtml(meta.testerName)
+        : '<span class="session-anon">(anonymous)</span>';
+      const exchanges = Math.floor((meta.messageCount || 0) / 2);
+
+      const headerHtml = `
+        <div class="transcript-header">
+          <h2>${name} — ${escapeHtml((meta.sessionId || '').slice(0, 8))}…</h2>
+          <div class="transcript-meta">
+            <span><strong>Started:</strong> ${formatTime(meta.createdAt)}</span>
+            <span><strong>Last activity:</strong> ${formatTime(meta.lastActivity)}</span>
+            <span><strong>Exchanges:</strong> ${exchanges}</span>
+            <span><strong>Messages logged:</strong> ${messages.length}</span>
+            <span><strong>System prompt chars (last):</strong> ${meta.systemPromptCharsLastSeen || 0}</span>
+            <span><strong>Consent:</strong> ${meta.consent ? 'yes' : 'no'}</span>
+          </div>
+        </div>
+      `;
+
+      if (messages.length === 0) {
+        pane.innerHTML = headerHtml +
+          '<div class="transcript-empty">No messages logged. The .jsonl file may be missing or empty — check server logs.</div>';
+        return;
+      }
+
+      const messagesHtml = messages.map(m => {
+        const roleClass = m.role === 'user' ? 'user' : 'assistant';
+        return `
+          <div class="message ${roleClass}">
+            <div class="message-role">${escapeHtml(m.role)}</div>
+            <div>${escapeHtml(m.content)}</div>
+            <div class="message-time">${formatTime(m.timestamp)}</div>
+          </div>
+        `;
+      }).join('');
+
+      pane.innerHTML = headerHtml + messagesHtml;
+    }
+
+    // AUDIT: Bulk CSV download via fetch + blob — keeps the password in the
+    // X-Admin-Password header instead of leaking it into URL/query/server logs.
+    // The blob link is created and clicked synthetically, then revoked.
+    async function downloadAllCsv() {
+      setStatus('Preparing CSV...', '');
+      try {
+        const res = await fetch('/api/admin/sessions/download-all.csv', {
+          headers: { 'X-Admin-Password': password }
+        });
+        if (!res.ok) {
+          setStatus(`Download failed (${res.status})`, 'error');
+          return;
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `summit-sessions-${new Date().toISOString().slice(0,10)}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        setStatus('Downloaded', 'success');
+      } catch (err) {
+        setStatus('Connection error', 'error');
+      }
+    }
+  </script>
+</body>
+</html>

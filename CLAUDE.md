@@ -102,6 +102,38 @@ Before any tool-call sequence or operation, prefix with a label so Taylor knows 
 
 Default (no label) = quick operation, barely noticeable wait. Use labels sparingly — every operation tagged is noise; only the long, risky, or waiting-for-review cases need them.
 
+### Background Subagents
+Background agents run async and notify when done. Tempting because they look like parallelism, but the parallel productivity is illusory if there isn't a real second task lined up — backgrounding then just defers Taylor's review without buying anything.
+
+Before backgrounding any agent, run this 3-question gate:
+
+1. **Is the previous change manually verified?** If no → don't stack. Foreground or pause-and-verify first. Stacking unverified work doubles the debug surface if something is wrong.
+2. **Does Taylor have a real parallel task lined up?** If no → backgrounding just defers review. Use foreground. (Tell: if Taylor asks "what should I work on while this runs," that's a signal there was no real parallel task and the agent should have been foreground.)
+3. **Is this load-bearing for Taylor's mental model?** If yes → strongly consider foreground so Taylor cold-reads at batch boundaries instead of after the diff lands. Per the Oversight Policy, comprehension is the sign-off standard, and watching the work happen makes comprehension easier than reading a finished diff cold.
+
+Default is **foreground**. Use background only when 2/3 pass AND the third isn't load-bearing.
+
+Once an agent is running in background, you can't literally "bring it to foreground" — but you can recover the same supervision quality by treating the rest of the session as foreground: pause new work, manual-test prior unverified changes, then cold-read the agent's diff carefully on landing.
+
+### Workflow by change type
+Not all code is created equal. Apply different oversight workflows depending on what kind of change is in front of you. Classify FIRST, pick workflow SECOND.
+
+**Drive (Taylor writes, Claude advises with snippets/answers).**
+- For: pedagogy logic, prompt content, scoring/audit rules, the actual product surface.
+- Why: Taylor must defend this in pitches, debug it under pressure, and own the reasoning. Comprehension here is non-negotiable.
+
+**Watch (Claude writes in foreground, Taylor observes and asks questions in flight).**
+- For: load-bearing infrastructure (deploy gate, session storage architecture, auth, anything Taylor will extend).
+- Why: ~80% of the learning at ~50% of the time cost vs. driving. Mid-flight questions catch architectural drift before it's set in stone.
+
+**Review (Claude writes — foreground or background — Taylor cold-reads after).**
+- For: plumbing (admin UX, cookies, file uploads, CSS, banners, wiring).
+- Why: writing this yourself wastes scarce hours on patterns that don't compound. Reviewing working code is fast.
+
+**Default rule:** if unsure between Watch and Review, pick Watch. Cost is small; comprehension upside is real.
+
+**5-min cold-read tax on plumbing.** After every Review-tier batch, spend 5 minutes cold-reading what landed. Not to verify correctness — verification is already done. The point is to absorb the patterns (Express routing, cookie syntax, fetch idioms) so Taylor can diagnose AI-written code when it breaks at 11pm. The most load-bearing technical skill in 2026 is "diagnose AI-written code" — that requires having read enough patterns to recognize bugs. Reading is cheap; not having the muscle when you need it is expensive.
+
 ### Project Structure
 - Do NOT move node_modules, package.json, or package-lock.json from their default locations. Every Node.js tool and hosting platform expects them at the project root. Moving them breaks tooling.
 - Keep the file structure standard and conventional so other developers (or future Taylor) can navigate it immediately.
