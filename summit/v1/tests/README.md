@@ -4,24 +4,37 @@ This directory holds scripts that verify previously-fixed bugs stay fixed, plus 
 
 ## Running
 
-The server must be running in **mock mode** for regression tests. Use the `test:mock-start` script — it uses `cross-env` (a devDependency) so the `TEST_MOCK_ANTHROPIC=1` env var works identically in bash, PowerShell, or cmd. If `cross-env` is missing, run `npm install` once.
+```bash
+cd summit/v1
+npm test
+```
+
+`npm test` runs `tests/run-gate.js`, which spawns a mock-mode server, waits
+for it to be ready, runs both tiers (server bash tests + unit node:test),
+then kills the server. One terminal, no manual setup. This is what the
+pre-push hook calls.
+
+### Pre-push hook (one-time install per clone)
 
 ```bash
-# Terminal 1 — start server in mock mode (any shell)
-cd summit/v1
-npm run test:mock-start
+git config core.hooksPath .githooks
+```
 
-# Terminal 2 — run tests
-cd summit/v1
-npm test                # runs both server + unit tiers
-npm run test:server     # bash: server tests A, H, B
-npm run test:unit       # node:test: client unit tests D, E, E2, E3, F1, G, I, I2, J, J2
+After that, every `git push` runs `npm test` first and blocks on failure.
+See `.githooks/pre-push`.
+
+### Manual / escape-hatch commands
+
+```bash
+npm run test:manual     # legacy: assumes you started the mock server yourself
+npm run test:mock-start # start mock-mode server (Terminal 1 of legacy flow)
+npm run test:server     # bash regression tests against an already-running server
+npm run test:unit       # node:test client unit tests (no server needed)
 ```
 
 For live Anthropic verification (manual, costs money, not in deploy gate):
 
 ```bash
-# Server must be running WITHOUT mock mode
 npm start
 # Then in another terminal:
 ALLOW_LIVE_TESTS=1 npm run test:live

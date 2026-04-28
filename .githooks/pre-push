@@ -1,0 +1,16 @@
+#!/bin/sh
+# Summit deploy gate. Runs on every `git push` (any branch, any project).
+#
+# Install once per clone:
+#   git config core.hooksPath .githooks
+#
+# To bypass: don't. The load-bearing rule (CLAUDE.md > Testing Discipline):
+# when a test breaks the gate, fix the test or fix the code — never disable
+# the gate. That includes never `git push --no-verify` to skip this hook.
+
+set -e
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+echo "Running Summit deploy gate..."
+cd "$REPO_ROOT/summit/v1"
+npm test
