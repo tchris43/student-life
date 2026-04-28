@@ -34,11 +34,19 @@
 
 ### Understanding Checks
 - After completing a major component, ask Taylor if he wants a /thinkDeep session to verify he understands the code before moving on. Don't skip ahead — Taylor needs to understand each piece to maintain and debug it later.
-- **Pre-debugging walkthrough.** After the understanding check, walk through failure modes systematically. What inputs are the function's optional parameters really handling? What edge cases (empty, null, whitespace, wrong type) could trip the code? What environment assumptions could break in production (config, version drift, deployed state)? This has TWO outputs, both valuable:
+- **Pre-debugging walkthrough.** After the understanding check, walk through failure modes systematically. What inputs are the function's optional parameters really handling? What edge cases (empty, null, whitespace, wrong type) could trip the code? What environment assumptions could break in production (config, version drift, deployed state)? **For any UI/frontend work, mobile rendering is a required failure mode** — narrow viewport (<600px), portrait orientation, fixed-position elements colliding with the on-screen keyboard or input row, touch-target size, scroll behavior. Don't ship UI changes without checking mobile, even when the change is "just CSS" or "just a button." Origin: 2026-04-28, the consent box covered the chat input on mobile and blocked users from sending messages — a desktop-only check would have missed it. This has TWO outputs, both valuable:
   - **(a) Bug discovery.** Systematic "what could break this?" often surfaces real bugs in the just-written code. Every failure mode you enumerate is a question: "did I handle this case?" If no, that's a bug to fix and test before moving on. Example: the whitespace-summary bug in buildContinuationState was found this way.
   - **(b) Debugging speed.** Recurring symptom→cause mappings get captured in `DEBUGGING.md` so future-Taylor can grep a symptom at 11pm and find the diagnostic steps instantly.
   
   The walkthrough itself is ephemeral — don't save it as a document. Its durable output is (a) bug fixes + new tests, and (b) DEBUGGING.md entries.
+
+  **Test-debt rule:** if a pre-debugging walkthrough surfaces *load-bearing logic* (security boundaries, correctness boundaries, privacy gates, anything where silent regression would cause real harm) that has *no test*, the walkthrough isn't complete until either (a) a regression test is added, or (b) the test debt is explicitly logged to the testing-foundation backlog (`project_summit_harness_plan.md` retroactive-coverage list) with a ship-by date. Don't end a walkthrough with "we found 4 untested boundaries" and no follow-up — that's how silent regressions land. Plumbing surfaced as untested doesn't need this; only the load-bearing pieces.
+
+  **Who drives the walkthrough — depends on the code type. Claude must classify the code and propose a driver mode at the start of every walkthrough; Taylor confirms or overrides.** Don't silently pick a mode — surface the choice so Taylor can override (e.g. "this looks like plumbing — propose Claude-driven, but say so if you want to predict instead").
+
+  - **Load-bearing logic** (cap math, scoring, state transitions, prompt rules, anything with computation Taylor will need to defend) → **Taylor predicts, Claude verifies.** Predicting forces him to confront edge cases himself. This is how the whitespace-summary bug in `buildContinuationState` was caught (2026-04-22). High value, slower.
+  - **Plumbing** (process management, wiring, OS-level mechanics, lifecycle hooks) → **Claude analyzes, Taylor cold-reads findings + asks questions on gaps.** Bugs here come from OS/Node primitives Taylor doesn't have intuition for yet. Asking him to predict things he has no basis to predict is theater. Better: Claude shows the failure modes, Taylor learns the primitives + DEBUGGING.md gets seeded.
+  - **Hybrid (default for mixed code, or anytime there are >5 scenarios)** — Claude proposes this proactively whenever the file has both load-bearing pieces and plumbing pieces, or whenever an exhaustive walkthrough would have a long tail. Format: *"I count ~N total scenarios. ~M of them are load-bearing or interview-relevant — predict those. I'll cover the rest."* Taylor picks the load-bearing/high-blast-radius/realistic-at-11pm scenarios; Claude fills the long tail. Fast AND comprehensive — prediction muscle on what matters, Claude covers OS-level/wiring quirks Taylor doesn't have intuition for yet.
 
 ### Taylor-notes — purpose and when to require them
 Taylor-notes live at `summit/v1/notes/<filename>_taylor_notes.md`. Their purpose is to be a **reference artifact at debug time** (6 months later, Taylor greps for a symptom, finds the relevant note, remembers architecture fast). They are NOT how we verify understanding — that's what cold-read + prediction drill do.
@@ -54,19 +62,40 @@ Rule of thumb: notes are a backup to memory, not a substitute for it. Don't fake
 
 ### Testing Discipline (TDD)
 - **Test before fix.** Write the test, run it, watch it fail for the RIGHT reason, then write the fix to make it pass. A test that passes before the fix is testing nothing.
+- **Characterization tests** (retroactive coverage for working code that has no test). The "must fail first" rule doesn't apply — the code already works. Substitute discipline: the test must PASS against current code AND have a documented counter-example — the exact code change that would make the test fail. If you can't write the counter-example, the test pins nothing; drop it. The counter-example is what separates real characterization from theater.
 - **Scaffolding-first when needed.** If tests need infrastructure that doesn't exist (a function to import, a mock mode), write MINIMUM stubs so the test can run-and-fail — then write the tests — then implement. Stubs exist so the red state is real.
 - **Unit consistency.** Pick ONE unit (chars, tokens, bytes, whatever) and stick with it across the codebase. Convert at external-API boundaries ONCE, not at every call site. Mixed units produce off-by-4× bugs that are hard to find.
 - **Predictive over reactive.** When a cap exists, budget for the worst-case payload size BEFORE sending, don't wait until the cap is crossed to react. `max_tokens` always belongs in pre-send checks — it's the known upper bound on response size.
 - **Live-API tests are a separate tier.** Tests that hit paid APIs must be (a) guarded by an explicit env-var opt-in, (b) excluded from the deploy gate, (c) labeled "manual/verification only." They verify formulas against reality, not behavior under change.
-- **The load-bearing rule.** When a test breaks the deploy gate, fix the test or fix the code — NEVER disable the gate. A gate that can be waived is theater. See `project_summit_harness_plan.md`.
+- **The load-bearing rule.** When a test breaks the deploy gate, fix the test or fix the code — NEVER disable the gate. A gate that can be waived is theater. See `project_summit_harness_plan.md`. This includes never using `git push --no-verify` to bypass the pre-push hook. If the hook is wrong, fix the hook.
 
 ### Understanding Checks — Cold-Read vs Prediction Drill
 Two complementary tools for verifying Taylor understands AI-written code. Both optional but at least one is required before declaring a component "done."
 
-- **Cold-read (primary, default)** — Taylor reads the component end-to-end and narrates in his own words what each piece does. Good for broad comprehension; captures structure, error handling, edge cases. Passes if Taylor can write taylor-notes without looking at the code.
+- **Cold-read (primary, default)** — Taylor reads the component end-to-end and narrates in his own words what each piece does. Good for broad comprehension; captures structure, error handling, edge cases.
+  - **Before reading — name the patterns.** Claude lists the general programming patterns the file uses (e.g. "polling-with-deadline, child-process lifecycle, signal cleanup, buffered logging"). Taylor watches for them as he reads. **Why this matters:** tech interviews don't test "what does this file do" — they test "given problem X, can you reach for pattern Y." Naming patterns in cold-reads builds that retrieval muscle. File-specific knowledge fades; pattern recognition compounds.
+  - **What the narration must cover** — a cold-read passes only if Taylor can articulate all four:
+    1. **Top-level flow** — what calls what, in what order.
+    2. **Each helper's purpose** — what it does AND why it exists separately (not inlined).
+    3. **Patterns** — name each pattern and point to where it appears.
+    4. **Gaps** — anything Taylor couldn't explain. Gaps are the most valuable output; they get closed before passing.
+  - **Pattern quiz (after narration)** — Claude picks ONE pattern from the file and asks Taylor to re-derive it from scratch in a *generic* interview-style problem framing ("if asked to poll a URL until ready with a timeout..."). Pseudocode is fine. Tests transferability — if Taylor can sketch it without referring to the file's specific code, the pattern is internalized. If not, re-walk that pattern before passing.
+  - **Taylor-notes structure** — include a `## Patterns` section listing each pattern + where it appears in the file. Becomes a personal pattern library greppable before interviews.
+  - **Passes if** Taylor can write taylor-notes (including patterns section) without looking at the code AND sketches the quizzed pattern correctly.
+  - **AI code-smell checklist (separate skill from understanding).** As Taylor reads, he should also flag anything that smells like reflexive AI output rather than considered code. Common smells in AI-written code:
+    1. **Defensive checks for impossible cases** — e.g. `typeof x === 'string'` when `x` is internally controlled and always a string. Real input validation belongs at boundaries; defensive checks inside trusted paths are noise.
+    2. **Over-abstraction** — helper functions called once with names that read like job titles ("ResponseManager"). If it's used once, inline it.
+    3. **Verbose try/catch that just rethrows** — wrapping a call in try/catch only to `throw err` adds nothing. If you can't recover, don't catch.
+    4. **Made-up error messages for impossible errors** — "Failed to validate input format" when the input came from your own code two lines up.
+    5. **Comments that re-state the code** — `// loop through users\nfor (const user of users)`. Comments should explain *why*, not *what*.
+    6. **Unused parameters / dead branches** — `function foo(opts = {})` where `opts` is never read. Or `if (false)` blocks left after refactors.
+    7. **"Just-in-case" code paths** — fallbacks for cases that can't happen given the actual call sites. Hypothetical robustness.
+    8. **Inconsistent units / styles within the same file** — chars in one function, tokens in the next. AI doesn't always notice when it switches conventions mid-file.
+
+    Smells flagged during the cold-read get discussed; we decide together whether to fix or leave. **This is a separate skill from understanding the code or recognizing patterns** — don't try to do all three in the same intensity. For a comprehensive audit-style read on new load-bearing code, all three apply. For shipped/working code, code-smell scan is the highest-leverage one.
 - **Prediction drill (optional, diagnostic)** — Claude gives Taylor specific inputs to a function; Taylor predicts the return value WITHOUT running code. Good for verifying Taylor has internalized the actual computation, not just the prose description. Use for formula-heavy functions where off-by-one matters (e.g. cap checks, scoring, state transitions). 3-4 questions is enough; if Taylor misses one, the mental model diverges from code and we align before continuing.
 
-**Which to use:** cold-read for every component. Prediction drill additionally for load-bearing formula functions. Skip prediction for plumbing (require statements, wiring, boilerplate).
+**Which to use:** cold-read (with pattern naming + quiz) for every component. Prediction drill additionally for load-bearing formula functions. Skip prediction for plumbing (require statements, wiring, boilerplate).
 
 ### Edge-Case Coverage Checklist
 Before writing tests for a new component, run through this pre-test checklist. Goal is not exhaustive coverage — it's deliberate coverage. Catch what matters, skip what doesn't.

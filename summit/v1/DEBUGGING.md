@@ -109,6 +109,9 @@ The Anthropic SDK's `messages.stream()` method returns a `MessageStream` object.
 - All styles are in `theme.css` — shared across index.html and intro.html. No inline styles.
 - If **styles aren't loading**: check that `<link rel="stylesheet" href="theme.css">` is in the `<head>` and that theme.css exists in `public/`.
 - If **chat page layout is broken (no full-height)**: the `<body>` tag on index.html must have `class="chat-page"` — this enables the flex column layout for full viewport height.
+- If **on mobile a fixed-position element covers the chat input** (user can't tap textarea or send): a `position: fixed; bottom: ...` element is colliding with `.input-area` which sits at the bottom in normal flow. The fix pattern is to either reposition above the input via media query (`@media (max-width: 600px) { bottom: auto; top: ...; ... }`) or move the element into normal flow above `.input-area`. Origin: 2026-04-28 — the consent box covered the chat input on mobile; resolved by moving consent off the chat page entirely to `/intro.html`.
+- If **the header overflows on mobile** (subtitle wraps into multiple lines, About link gets clipped off the right): the `.header-subtitle` "Learning Through Struggle" is the usual culprit. There's a media query in `theme.css` that hides it below 600px. If you added a new header element, check whether it also needs to be hidden/compressed on mobile.
+- If **the "+" button on mobile shows full text instead of just "+"** (or vice versa on desktop): the New Session button uses two `<span>` elements (`.btn-text-full` and `.btn-text-short`) toggled by a media query in `theme.css`. If a new button needs the same treatment, add both spans and reuse the existing classes.
 
 ## File Upload (POST /api/upload)
 
@@ -125,11 +128,14 @@ The Anthropic SDK's `messages.stream()` method returns a `MessageStream` object.
 - **Cost note**: Text files are appended to the system prompt and get cached by Anthropic after the first call (~90% savings on subsequent messages). Images are NOT cached — they're re-sent every call. Keep image uploads minimal.
 - **Future: RAG**: When file sizes exceed ~50 pages, switch from "append to system prompt" to vector-based retrieval (Supabase pgvector is a natural fit). The upload pipeline is designed for this transition — swap the storage from in-memory to vector DB, and the chat route from full-text append to chunk retrieval.
 
-## Intro Page (public/intro.html)
+## Intro Page (public/intro.html) + Consent Redirect
 
 - If **page shows "Loading..." forever**: the fetch to `/intro-content.json` is failing. Check that the file exists in `public/` (not in the v1 root). Check browser dev tools Network tab for 404.
-- If **page shows just the title and "Start Learning" button**: the `intro-content.json` file is either missing or has invalid JSON. Check for syntax errors (missing commas, bad quotes).
+- If **page shows just the title and "Start Learning" button**: the `intro-content.json` file is either missing or has invalid JSON. Check for syntax errors (missing commas, bad quotes). The fallback path also renders the consent block — check that `consentBlockHtml()` and `initConsent()` ran (see DevTools Console for errors).
 - If **content edits aren't showing**: make sure you're editing `public/intro-content.json`. Hard-refresh the browser (Ctrl+Shift+R) to clear cache.
+- If **a user keeps getting redirected from `/` back to `/intro.html` in a loop**: `initConsent()` in intro.html should set `localStorage.summit_consent = 'true'` on first visit (when it was null). If it doesn't, the index.html `<head>` redirect fires forever. Check DevTools → Application → localStorage for `summit_consent`. If the key is missing after visiting intro, `initConsent()` didn't run — likely `loadIntro()` threw before reaching it. Both the success and fallback branches must call `initConsent()`.
+- If **a user wants to revisit the consent decision mid-session**: they navigate to `/intro.html` via the About header link, toggle the checkbox, and the next message they send picks up the new value (sendMessage reads from localStorage on each call). They do NOT need to refresh the chat page.
+- If **sessions stop being logged for one specific user but not others**: check that user's localStorage `summit_consent` value. If it's `'false'`, they're opted out and the server is correctly skipping their session log. Sessions are only logged when the chat request includes `consent: true` (see the Session Logging section).
 
 ## Conversation Cap & Auto-Continue
 
@@ -197,6 +203,20 @@ Sessions are written to disk under `summit/v1/sessions/` as `<sessionId>.meta.js
 - If **a session shows in the admin list but transcript is empty**: check that `summit/v1/sessions/<id>.jsonl` exists. Empty transcript with non-zero `messageCount` means the .jsonl write failed silently — check server logs for `Session log write failed`.
 - If **sessions never appear at all**: check the `consent` flag in /api/chat request payloads via DevTools Network tab. Logging only happens when `consent === true`. Also confirm `sessionId` matches the regex `^[a-zA-Z0-9_-]{8,64}$` — invalid ids are silently skipped (path-traversal guard).
 - If **admin-sessions.html shows old sessions but new ones missing after redeploy**: expected — Render's filesystem is ephemeral and wipes `summit/v1/sessions/` on every deploy. Use Download All CSV before deploy until pre-deploy auto-download lands.
+- If **a session you know existed is missing from the admin list (no error, just gone)**: likely cause is `.meta.json` got corrupted (manual edit, server crash mid-write, partial disk write). The list endpoint wraps `JSON.parse` in a try/catch with `continue`, so a corrupted file is silently skipped — the session vanishes without an error. Check `summit/v1/sessions/<id>.meta.json` directly; if it's truncated or invalid JSON, the `.jsonl` data is probably still intact and you can reconstruct meta from it manually.
+- If **`messageCount` in `.meta.json` is wrong or drifting**: `upsertMeta` does read-modify-write without a lock, so concurrent chat requests for the same `sessionId` can lose updates (TOCTOU race). Low-impact in practice — testers rarely double-fire. Don't fix unless it becomes visible; if it does, add a per-session async mutex around the meta read/write.
+
+## Deploy Gate (run-gate.js + .githooks/pre-push)
+
+Pre-push hook runs `npm test` before every push. `npm test` runs `tests/run-gate.js`, which spawns a mock-mode server, polls until ready, runs both test tiers, then kills the server. Non-zero anywhere = push blocked.
+
+- If **gate exits with "server did not become ready within 15000ms"**: the server child crashed during startup. **Always read the `--- server log ---` block** printed below the error — the real cause is in there. Most common: `node_modules` out of sync (someone added a dep without `npm install`) or a syntax error in `server.js`.
+- If **gate exits with "something is already responding on http://localhost:3000"**: a prior server is still running. Likely a zombie `node.exe` from a gate that was Ctrl-C'd, or a dev server you forgot to close. Windows: Task Manager → end node.exe processes. Then re-run.
+- If **`bash: command not found` or `spawn bash ENOENT`**: Git for Windows isn't installed or isn't in PATH. The bash regression tests + the pre-push hook both require it. Install Git for Windows.
+- If **tests pass locally but `git push` doesn't run them**: `git config --get core.hooksPath` is empty. Run `git config core.hooksPath .githooks` once per clone.
+- If **gate refuses on the SECOND `npm test` after the first finished**: the prior server didn't get reaped (Ctrl-C race, or process killed mid-cleanup). Kill the leftover node.exe and re-run.
+- If **bash regression test prints `(connection refused)` partway through**: the mock server died mid-run. Read the `Server exited unexpectedly` log printed before the failures. The gate handles this correctly (every test fails → exit 1 → push blocked) but the underlying server crash is the real bug to fix.
+- If **you're tempted to `git push --no-verify` because the hook is annoying**: STOP. Per the load-bearing rule (CLAUDE.md > Testing Discipline), bypassing the hook breaks the entire harness. If the hook is wrong, fix the hook or fix the test or fix the code — never the bypass.
 
 ## Cost & Caching
 

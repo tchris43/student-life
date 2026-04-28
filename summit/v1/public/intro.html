@@ -78,29 +78,73 @@
           html += '</div>';
         }
 
-        // Call to action
+        // Call to action — consent block is injected inside .cta so the user
+        // sees and confirms it before clicking Start Learning. AUDIT: this is
+        // the ONLY place consent is collected — index.html no longer renders
+        // a consent UI, it reads the value from localStorage on each send.
         html += `
           <div class="cta">
             <p>${data.callToAction}</p>
+            ${consentBlockHtml()}
             <a href="${data.chatLink}">Start Learning</a>
           </div>
         `;
 
         container.innerHTML = html;
+        initConsent();
 
       } catch (err) {
-        // Fallback if JSON fails to load
+        // Fallback if JSON fails to load — must include consent block so a
+        // JSON-load failure doesn't strand the user with no consent UI.
         container.innerHTML = `
           <div class="hero">
             <h2>SUMMIT</h2>
             <div class="subtitle">Learning Through Struggle</div>
-            <div class="tagline">The AI that never gives you the answer.</div>
+            <div class="tagline">No shortcuts to the top.</div>
           </div>
           <div class="cta">
+            ${consentBlockHtml()}
             <a href="/">Start Learning</a>
           </div>
         `;
+        initConsent();
       }
+    }
+
+    function consentBlockHtml() {
+      return `
+        <div class="intro-consent">
+          <label class="consent-row">
+            <input type="checkbox" id="introConsentCheckbox">
+            <span>Help Summit improve — let our team review this session</span>
+          </label>
+          <input type="text" id="introTesterNameInput" placeholder="Your first name (optional)" maxlength="40">
+        </div>
+      `;
+    }
+
+    function initConsent() {
+      // AUDIT: Persists default consent ('true') to localStorage on first visit
+      // so the index.html redirect-on-null check doesn't loop the user back
+      // here forever. Default-on matches prior behavior.
+      const consentEl = document.getElementById('introConsentCheckbox');
+      const nameEl = document.getElementById('introTesterNameInput');
+      if (!consentEl || !nameEl) return;
+
+      const savedConsent = localStorage.getItem('summit_consent');
+      consentEl.checked = savedConsent === null ? true : savedConsent === 'true';
+      nameEl.value = localStorage.getItem('summit_tester_name') || '';
+
+      if (savedConsent === null) {
+        localStorage.setItem('summit_consent', 'true');
+      }
+
+      consentEl.addEventListener('change', (e) => {
+        localStorage.setItem('summit_consent', String(e.target.checked));
+      });
+      nameEl.addEventListener('input', (e) => {
+        localStorage.setItem('summit_tester_name', e.target.value);
+      });
     }
 
     loadIntro();

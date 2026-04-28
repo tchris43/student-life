@@ -549,6 +549,50 @@ body.chat-page {
   background: #4d4580;
 }
 
+/* Consent block on the About/intro page — sits inside .cta between the
+   call-to-action <p> and the Start Learning <a>. AUDIT: this is the ONLY
+   place consent is collected; index.html reads from localStorage. */
+.intro-consent {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 360px;
+  margin: 0 auto 20px;
+  padding: 14px 16px;
+  background: rgba(22, 33, 62, 0.6);
+  border: 1px solid #2a2a4a;
+  border-radius: 8px;
+  text-align: left;
+}
+
+.intro-consent .consent-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #c0c0d8;
+  cursor: pointer;
+  line-height: 1.4;
+}
+
+.intro-consent .consent-row input {
+  cursor: pointer;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.intro-consent #introTesterNameInput {
+  padding: 8px 12px;
+  font-size: 14px;
+  border-radius: 6px;
+  border: 1px solid #3a3a5a;
+  background: #16213e;
+  color: #e0e0e0;
+  width: 100%;
+  box-sizing: border-box;
+}
+
 /* Loading state */
 .loading {
   text-align: center;
@@ -721,4 +765,24 @@ body.chat-page {
 
 .header-btn.new-session:hover {
   background: rgba(212, 167, 69, 0.1);
+}
+
+/* ============================================================
+   MOBILE — narrow viewport overrides
+   ============================================================ */
+
+/* Default state: full button label visible, short label hidden. The
+   .btn-text-short element only exists on the New Session button (see
+   index.html). Below 600px the labels swap so the button collapses to "+". */
+.btn-text-short { display: none; }
+
+@media (max-width: 600px) {
+  /* Header subtitle "Learning Through Struggle" wraps into 3 lines on narrow
+     viewports and pushes the action buttons off-screen. Hide it on mobile —
+     the SUMMIT wordmark + logo carry the brand alone. Origin: 2026-04-28. */
+  .header-subtitle { display: none; }
+
+  /* Collapse "+ New Session" → "+" so all three header buttons fit. */
+  .btn-text-full { display: none; }
+  .btn-text-short { display: inline; }
 }
