@@ -138,6 +138,7 @@
       color: #e0e0e0;
     }
     .snapshot-btn:hover { background: #5a5a8a; }
+    .snapshot-btn:disabled { background: #333; color: #777; cursor: not-allowed; }
 
     .version-select {
       padding: 8px 12px;
@@ -260,6 +261,7 @@
         </button>
         <div class="divider"></div>
         <button class="snapshot-btn" onclick="saveSnapshot()">Save Snapshot</button>
+        <button class="snapshot-btn" id="updateSnapshotBtn" onclick="updateSnapshot()" disabled>Update Snapshot</button>
         <div class="divider"></div>
         <select class="version-select" id="versionSelect" onchange="loadVersion()">
           <option value="">-- Load version --</option>
@@ -274,6 +276,15 @@
 
   <script>
     let password = '';
+    // Tracks the snapshot currently loaded in the editor. Set when admin loads
+    // a snapshot via the version dropdown OR creates one via Save Snapshot.
+    // Cleared when admin loads "Current live prompt" or clicks Clear Draft.
+    // Drives the enabled/disabled state of the Update Snapshot button.
+    let currentSnapshotName = '';
+
+    function setUpdateSnapshotButtonState() {
+      document.getElementById('updateSnapshotBtn').disabled = !currentSnapshotName;
+    }
 
     document.getElementById('passwordInput').addEventListener('keydown', (e) => {
       if (e.key === 'Enter') login();
@@ -476,8 +487,40 @@
         localStorage.setItem(SNAPSHOTS_KEY, JSON.stringify(snapshots));
         setStatus(`Snapshot "${name}" saved`, 'success');
         refreshVersions();
+        // Track the just-saved snapshot so subsequent quick edits can use Update.
+        currentSnapshotName = name;
+        document.getElementById('versionSelect').value = name;
+        setUpdateSnapshotButtonState();
       } catch (e) {
         setStatus('Could not save — localStorage may be full', 'error');
+      }
+    }
+
+    function updateSnapshot() {
+      if (!currentSnapshotName) return;
+      const name = currentSnapshotName;
+      if (!confirm(`Update snapshot "${name}" with the current editor contents?`)) return;
+
+      const promptText = document.getElementById('promptArea').value;
+      const snapshots = getSnapshots();
+      const idx = snapshots.findIndex(s => s.name === name);
+
+      // AUDIT: If the snapshot was deleted from another tab between load and
+      // update, the lookup misses. Fall back to creating it rather than
+      // silently dropping the admin's edits.
+      if (idx >= 0) {
+        snapshots[idx] = { name, prompt: promptText, timestamp: Date.now() };
+      } else {
+        snapshots.unshift({ name, prompt: promptText, timestamp: Date.now() });
+      }
+
+      try {
+        localStorage.setItem(SNAPSHOTS_KEY, JSON.stringify(snapshots));
+        setStatus(`Snapshot "${name}" updated`, 'success');
+        refreshVersions();
+        document.getElementById('versionSelect').value = name;
+      } catch (e) {
+        setStatus('Could not update — localStorage may be full', 'error');
       }
     }
 
@@ -507,6 +550,9 @@
         hideNotLiveBanner();
         hideDraftActiveBanner();
         setStatus('Cleared draft — editor showing live prompt', 'success');
+        currentSnapshotName = '';
+        setUpdateSnapshotButtonState();
+        document.getElementById('versionSelect').value = '';
         // AUDIT: await refreshDraftActive BEFORE setting the confirmation banner.
         // Otherwise its async fetch resolves after the banner is set and its
         // hideDraftActiveBanner() call wipes the just-set message (race condition).
@@ -576,6 +622,8 @@
             setStatus('Loaded live prompt', 'success');
             hideNotLiveBanner();
             refreshDraftActive();
+            currentSnapshotName = '';
+            setUpdateSnapshotButtonState();
           } else {
             setStatus('Failed to load', 'error');
           }
@@ -591,6 +639,8 @@
           updateCharCount();
           setStatus(`Loaded "${name}" into editor`, 'success');
           showNotLiveBanner(name);
+          currentSnapshotName = name;
+          setUpdateSnapshotButtonState();
         } else {
           setStatus('Snapshot not found', 'error');
         }
