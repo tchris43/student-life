@@ -80,7 +80,11 @@ const SERVER_CAP_CHARS = 500000;
 // for MVP testing; pre-deploy auto-download is planned in the deploy-gate work.
 // To switch to persistent storage: replace fs.appendFile/writeFile with a
 // database write (Render persistent disk, Supabase, etc.).
-const SESSIONS_DIR = path.join(__dirname, 'sessions');
+// AUDIT: Defaults to a directory next to server.js for local dev.
+// On Render with a persistent disk mounted, set SESSIONS_DIR env var
+// (e.g. SESSIONS_DIR=/var/data/sessions) so logs survive instance restarts.
+// See RISKS.md "Session log loss on Render restart" for context.
+const SESSIONS_DIR = process.env.SESSIONS_DIR || path.join(__dirname, 'sessions');
 try { fs.mkdirSync(SESSIONS_DIR, { recursive: true }); } catch {}
 
 function sessionMetaPath(id) { return path.join(SESSIONS_DIR, `${id}.meta.json`); }
