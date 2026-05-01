@@ -89,7 +89,14 @@ async function main() {
   console.log('========================================');
   console.log('  SERVER TIER');
   console.log('========================================');
-  const serverResult = spawnSync('bash', ['tests/regression.sh'], { stdio: 'inherit' });
+  // AUDIT: Node-based runner — replaced the previous `bash tests/regression.sh`
+  // call so the gate doesn't depend on bash/WSL being installed. Same tests,
+  // same assertions, same exit semantics.
+  const serverResult = spawnSync(
+    process.execPath,
+    ['tests/server-tier.js'],
+    { stdio: 'inherit' }
+  );
   if (serverResult.status !== 0) failed = 1;
 
   console.log('');

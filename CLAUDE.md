@@ -11,6 +11,7 @@
    - **Current phase:** (Phase A/B/C/D from the gameplan)
    - **Top priority right now:** (the single most important thing to be working on)
    - **Burnout watch:** (any rule being violated — e.g. Sunday work, >25 hr deep work week)
+   - **Cold-read debt:** (read `summit/v1/notes/cold_read_debt.md` if it exists; surface anything queued >7 days as drift risk; otherwise "none")
 4. **Then answer Taylor's actual question.**
 
 **Why this exists:** Taylor is a solo founder running two products with real deadlines and high burnout risk. He cannot hold the full priority stack in his head reliably. Claude has persistent memory and should be the system of record for "what matters most this week." Taylor explicitly asked for this on 2026-04-08 — he wants to start each session by being told what to work on, not by remembering it himself.
@@ -128,6 +129,7 @@ Before any tool-call sequence or operation, prefix with a label so Taylor knows 
 | `[working ~30s]` | Short batch, parallel tool calls | Skim and wait |
 | `[working ~2 min, can step away]` | Long parallel batch, no review needed mid-flight | Walk away, check back |
 | `[risky — watch]` | Destructive action or shared-state change | Watch, confirm each step |
+| `[Drive — your turn]` | Drive-mode work — Claude has explained / outlined, Taylor writes | Take the keys |
 
 Default (no label) = quick operation, barely noticeable wait. Use labels sparingly — every operation tagged is noise; only the long, risky, or waiting-for-review cases need them.
 
@@ -147,9 +149,14 @@ Once an agent is running in background, you can't literally "bring it to foregro
 ### Workflow by change type
 Not all code is created equal. Apply different oversight workflows depending on what kind of change is in front of you. Classify FIRST, pick workflow SECOND.
 
+**Classification announcement (required at start of every code task).** Before writing any code in response to a task, Claude must announce the classification: *"This looks like [Drive / Watch / Review] work because [reason]. Confirm or override?"* Don't silently default to writing — that's the same mistake as silently picking a cold-read mode. Writing without classification skips the deliberate choice about who has the keyboard.
+
 **Drive (Taylor writes, Claude advises with snippets/answers).**
 - For: pedagogy logic, prompt content, scoring/audit rules, the actual product surface.
 - Why: Taylor must defend this in pitches, debug it under pressure, and own the reasoning. Comprehension here is non-negotiable.
+- **How — outline-then-fill (the recommended pattern).** Taylor writes the *structural outline* (pseudocode + comments + intent for each step — the parts that compound for understanding). Claude fills in the *non-load-bearing syntax* (specific phrasing, JSON schema details, library-call wrapping, error handling boilerplate). Taylor owns the design, Claude handles the tedium. Avoids the slowdown of "Taylor writes every line" while preserving the comprehension lockdown of "Taylor decided every load-bearing structure."
+- **Claude's posture in Drive mode:** explain the structure → draft hints / pseudocode / outline → wait for Taylor's draft → review and suggest refinements. Do NOT write the implementation. Use the `[Drive — your turn]` wait-time label so it's clear Claude is intentionally hands-off.
+- **When NOT to use outline-then-fill:** truly straightforward Drive code (e.g. minor prompt tweaks Taylor knows by heart) where the outline is the implementation. Taylor just writes it directly. Don't ceremonialize.
 
 **Watch (Claude writes in foreground, Taylor observes and asks questions in flight).**
 - For: load-bearing infrastructure (deploy gate, session storage architecture, auth, anything Taylor will extend).
@@ -162,6 +169,24 @@ Not all code is created equal. Apply different oversight workflows depending on 
 **Default rule:** if unsure between Watch and Review, pick Watch. Cost is small; comprehension upside is real.
 
 **5-min cold-read tax on plumbing.** After every Review-tier batch, spend 5 minutes cold-reading what landed. Not to verify correctness — verification is already done. The point is to absorb the patterns (Express routing, cookie syntax, fetch idioms) so Taylor can diagnose AI-written code when it breaks at 11pm. The most load-bearing technical skill in 2026 is "diagnose AI-written code" — that requires having read enough patterns to recognize bugs. Reading is cheap; not having the muscle when you need it is expensive.
+
+**Post-change cold-read prompt — closing the comprehension loop.** After any Watch- or Review-tier work lands (commit pushed, batch merged, feature shipped), the assistant must explicitly ask: *"Cold-read the diff now (targeted) or queue?"* Do NOT silently move on. The rules above (5-min tax for Review, full audit for Watch on load-bearing) only fire if there's a forcing function — without an explicit prompt, comprehension debt accumulates silently the same way test debt does.
+
+- **Default toward "now"** for load-bearing changes (Watch-tier, anything touching session state, auth, prompts, or correctness boundaries). The diff is fresh and you'll never read it as efficiently again.
+- **Queueing is fine for plumbing** (Review-tier — CSS, wiring, admin CRUD). Queue does NOT mean ignore — it means logged for later.
+- **When queued:** append a line to `summit/v1/notes/cold_read_debt.md` in the format `<YYYY-MM-DD>: <files or sections> (<commit msg or short description>) — queued`. Surfaced at session-start so anything queued >7 days flags as drift risk.
+- **Drive-tier work doesn't trigger this prompt** — Taylor wrote it, comprehension is already locked in.
+
+### How to own AI-written code efficiently
+
+Named synthesis so it's greppable. Four steps, sequenced — this is the workflow for the bulk of Summit's code:
+
+1. **Cold-read the diff** (or full file if recently-AI-written) — comprehension via narration + recognition triggers. Builds durable mental model + transferable pattern recognition. Use `/cold-read`.
+2. **Findings-driven pre-debug** — Claude analyzes for bug surfaces (empty / null / wrong-type / boundary / concurrency / environment) and surfaces ⚠ flags + 🧪 test gaps. Taylor reviews findings, doesn't predict — predict-mode is reserved for interview-relevant code OR domain-context cases (pedagogy, prompt logic, intent verification).
+3. **Tests** — write regression tests against the flag list while code is fresh. Each ⚠ becomes a fix + test; each 🧪 becomes a regression test.
+4. **Production runtime** — N sessions over M days without bugs is the actual confidence signal you can show others.
+
+Predictions are a personal comprehension tool, NOT a credibility signal. Tests + production runtime are what you point to when telling investors, collaborators, or interviewers "this code works." Don't conflate the two.
 
 ### Project Structure
 - Do NOT move node_modules, package.json, or package-lock.json from their default locations. Every Node.js tool and hosting platform expects them at the project root. Moving them breaks tooling.

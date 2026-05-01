@@ -8,6 +8,7 @@ const pdfParse = require('pdf-parse');
 const mammoth = require('mammoth');
 const officeparser = require('officeparser');
 const crypto = require('crypto');
+const db = require('./db.js');
 
 // Load environment variables from .env file
 require('dotenv').config();
@@ -381,6 +382,19 @@ app.get('/api/session-files/:sessionId', (req, res) => {
   }
 });
 
+// Health check endpoint — verifies server + DB reachability.
+// AUDIT: No auth — health checks should be cheap and accessible to monitoring tools.
+// Returns server: 'ok' always (we got here), db: { status, message? } from db.healthCheck().
+// db.status === 'disabled' means SUPABASE_URL is unset (file-based fallback in use).
+app.get('/api/health', async (req, res) => {
+  const dbStatus = await db.healthCheck();
+  res.json({
+    server: 'ok',
+    db: dbStatus,
+    timestamp: new Date().toISOString(),
+  });
+});
+
 // Setup instructions endpoint — returns what's needed to get the API working
 app.get('/api/setup-status', (req, res) => {
   if (hasApiKey()) {
@@ -710,11 +724,28 @@ app.post('/api/chat', async (req, res) => {
       if (consent === true && isValidSessionId(sessionId)) {
         try {
           const userMsg = messages[messages.length - 1];
-          if (userMsg && userMsg.role === 'user' && typeof userMsg.content === 'string') {
-            appendMessageToLog(sessionId, 'user', userMsg.content, systemPrompt.length);
+          const userContent = userMsg && userMsg.role === 'user'
+            && typeof userMsg.content === 'string' ? userMsg.content : '';
+
+          if (db.isEnabled()) {
+            // DB path: single fire-and-forget call (session upsert + both messages).
+            // Errors are logged inside db.recordChatExchange — never block chat response.
+            db.recordChatExchange({
+              sessionId,
+              testerName,
+              consent: true,
+              userContent,
+              assistantContent: fullResponse,
+              systemPromptChars: systemPrompt.length,
+            });
+          } else {
+            // File path (preserved for local dev without SUPABASE_URL + deploy-gate tests).
+            if (userContent) {
+              appendMessageToLog(sessionId, 'user', userContent, systemPrompt.length);
+            }
+            appendMessageToLog(sessionId, 'assistant', fullResponse, systemPrompt.length);
+            upsertMeta(sessionId, testerName, true, systemPrompt.length);
           }
-          appendMessageToLog(sessionId, 'assistant', fullResponse, systemPrompt.length);
-          upsertMeta(sessionId, testerName, true, systemPrompt.length);
         } catch (err) {
           console.error('Session log write failed:', err.message);
         }
@@ -924,8 +955,19 @@ app.post('/api/prompt/publish', async (req, res) => {
 app.use('/api/admin', adminLimiter);
 
 // GET /api/admin/sessions — list all sessions, newest first.
-app.get('/api/admin/sessions', (req, res) => {
+app.get('/api/admin/sessions', async (req, res) => {
   if (!checkAdminPassword(req, res)) return;
+
+  // DB path
+  if (db.isEnabled()) {
+    const sessions = await db.listSessions();
+    if (sessions === null) {
+      return res.status(500).json({ error: 'Failed to list sessions' });
+    }
+    return res.json({ sessions });
+  }
+
+  // File path (preserved for local dev + tests when SUPABASE_URL is unset)
   try {
     const files = fs.readdirSync(SESSIONS_DIR).filter(f => f.endsWith('.meta.json'));
     const metas = files
@@ -947,19 +989,63 @@ app.get('/api/admin/sessions', (req, res) => {
 // message_timestamp, message_index, role, content, system_prompt_chars.
 // AUDIT: Registered BEFORE /api/admin/sessions/:id so Express doesn't match
 // "download-all.csv" as the :id param. Order matters in Express routing.
-app.get('/api/admin/sessions/download-all.csv', (req, res) => {
+app.get('/api/admin/sessions/download-all.csv', async (req, res) => {
   if (!checkAdminPassword(req, res)) return;
+
+  const escapeCsv = (val) => {
+    if (val == null) return '';
+    const s = String(val);
+    if (/[",\n\r]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+    return s;
+  };
+  const csvHeader = 'session_id,tester_name,session_created_at,message_timestamp,message_index,role,content,system_prompt_chars\n';
+
+  // DB path
+  if (db.isEnabled()) {
+    try {
+      const rows = await db.streamAllForCsv();
+      if (rows === null) {
+        return res.status(500).end('error');
+      }
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="summit-sessions.csv"');
+      res.write(csvHeader);
+      // AUDIT: rows are ordered by (session_id, id) so we can reset message_index
+      // when session_id changes — matches existing CSV's per-session 0-indexed counter.
+      let lastSessionId = null;
+      let idx = 0;
+      for (const row of rows) {
+        if (row.session_id !== lastSessionId) {
+          lastSessionId = row.session_id;
+          idx = 0;
+        }
+        // row.sessions is the relation-expanded join (tester_name, created_at)
+        const session = row.sessions || {};
+        res.write([
+          escapeCsv(row.session_id),
+          escapeCsv(session.tester_name),
+          escapeCsv(session.created_at),
+          escapeCsv(row.timestamp),
+          idx,
+          escapeCsv(row.role),
+          escapeCsv(row.content),
+          escapeCsv(row.system_prompt_chars),
+        ].join(',') + '\n');
+        idx++;
+      }
+      return res.end();
+    } catch (err) {
+      console.error('CSV download (DB) failed:', err.message);
+      return res.status(500).end('error');
+    }
+  }
+
+  // File path (preserved for local dev + tests)
   try {
     const files = fs.readdirSync(SESSIONS_DIR).filter(f => f.endsWith('.meta.json'));
-    const escapeCsv = (val) => {
-      if (val == null) return '';
-      const s = String(val);
-      if (/[",\n\r]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
-      return s;
-    };
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="summit-sessions.csv"');
-    res.write('session_id,tester_name,session_created_at,message_timestamp,message_index,role,content,system_prompt_chars\n');
+    res.write(csvHeader);
     for (const f of files) {
       let meta;
       try { meta = JSON.parse(fs.readFileSync(path.join(SESSIONS_DIR, f), 'utf-8')); }
@@ -990,10 +1076,24 @@ app.get('/api/admin/sessions/download-all.csv', (req, res) => {
 });
 
 // GET /api/admin/sessions/:id — return meta + full transcript for one session.
-app.get('/api/admin/sessions/:id', (req, res) => {
+app.get('/api/admin/sessions/:id', async (req, res) => {
   if (!checkAdminPassword(req, res)) return;
   const id = req.params.id;
   if (!isValidSessionId(id)) return res.status(400).json({ error: 'Invalid session id' });
+
+  // DB path
+  if (db.isEnabled()) {
+    const result = await db.getSession(id);
+    if (result === null) {
+      return res.status(500).json({ error: 'Failed to read session' });
+    }
+    if (!result.meta) {
+      return res.status(404).json({ error: 'Session not found' });
+    }
+    return res.json(result);
+  }
+
+  // File path (preserved for local dev + tests)
   try {
     const metaPath = sessionMetaPath(id);
     const logPath = sessionLogPath(id);
@@ -1012,10 +1112,19 @@ app.get('/api/admin/sessions/:id', (req, res) => {
 // DELETE /api/admin/sessions/:id — remove meta + jsonl for one session.
 // AUDIT: Destructive — no undo. The admin page guards with confirm() before
 // calling. isValidSessionId blocks path traversal via the :id param.
-app.delete('/api/admin/sessions/:id', (req, res) => {
+app.delete('/api/admin/sessions/:id', async (req, res) => {
   if (!checkAdminPassword(req, res)) return;
   const id = req.params.id;
   if (!isValidSessionId(id)) return res.status(400).json({ error: 'Invalid session id' });
+
+  // DB path: ON DELETE CASCADE on messages.session_id wipes messages too.
+  if (db.isEnabled()) {
+    const ok = await db.deleteSession(id);
+    if (!ok) return res.status(500).json({ error: 'Failed to delete session' });
+    return res.json({ success: true });
+  }
+
+  // File path (preserved for local dev + tests)
   try {
     const metaPath = sessionMetaPath(id);
     const logPath = sessionLogPath(id);
