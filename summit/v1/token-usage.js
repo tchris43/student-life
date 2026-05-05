@@ -1,0 +1,333 @@
+// summit/v1/token-usage.js
+// Token-usage capture + cost calculation for Anthropic API calls.
+//
+// Two responsibilities:
+//   1. recordTokenUsage(...) — fire-and-forget write of one Anthropic-call row.
+//      Writes to Supabase if db.isEnabled(), else appends to token-usage.csv.
+//   2. calcCost(usage, prices) — pure function. Pulls the per-million-token
+//      rates for the row's model out of model-prices.json and returns USD.
+//
+// Cost is computed at READ time (in the admin endpoint), not at WRITE time.
+// That way historical rows aren't pinned to whatever prices were set when
+// the row was logged — re-running aggregates with updated prices is one
+// JSON edit away. See model-prices.json for the price table.
+//
+// AUDIT: Fire-and-forget pattern matches db.recordChatExchange — writes
+// must never block the response to the user. Errors are logged with a
+// [token-usage] prefix in Render logs but never thrown to caller.
+
+const fs = require('fs');
+const path = require('path');
+const db = require('./db.js');
+
+const TOKEN_USAGE_CSV = path.join(__dirname, 'token-usage.csv');
+const MODEL_PRICES_PATH = path.join(__dirname, 'model-prices.json');
+
+const CSV_HEADER =
+  'timestamp,session_id,endpoint,model,input_tokens,output_tokens,cache_creation_input_tokens,cache_read_input_tokens\n';
+
+// ============================================================
+// Recording — fire-and-forget
+// ============================================================
+
+// Public entry point. Always returns synchronously. Logs errors to stderr.
+// Required fields: endpoint, model. All token counts default to 0 if missing.
+// session_id may be null/undefined — non-chat endpoints don't always have one.
+function recordTokenUsage({
+  sessionId,
+  endpoint,
+  model,
+  inputTokens,
+  outputTokens,
+  cacheCreationInputTokens,
+  cacheReadInputTokens,
+}) {
+  const row = {
+    sessionId: sessionId || null,
+    endpoint: endpoint || 'unknown',
+    model: model || 'unknown',
+    inputTokens: inputTokens || 0,
+    outputTokens: outputTokens || 0,
+    cacheCreationInputTokens: cacheCreationInputTokens || 0,
+    cacheReadInputTokens: cacheReadInputTokens || 0,
+    createdAt: new Date().toISOString(),
+  };
+
+  if (db.isEnabled()) {
+    db.recordTokenUsage(row);
+    return;
+  }
+
+  // CSV fallback. Used in local dev + the deploy-gate mock-mode tests.
+  // Synchronous append — same pattern as audit-log.csv. Caller already
+  // sent the response; this is post-response work.
+  try {
+    if (!fs.existsSync(TOKEN_USAGE_CSV)) {
+      fs.writeFileSync(TOKEN_USAGE_CSV, CSV_HEADER, 'utf-8');
+    }
+    const line =
+      [
+        row.createdAt,
+        csvEscape(row.sessionId),
+        csvEscape(row.endpoint),
+        csvEscape(row.model),
+        row.inputTokens,
+        row.outputTokens,
+        row.cacheCreationInputTokens,
+        row.cacheReadInputTokens,
+      ].join(',') + '\n';
+    fs.appendFileSync(TOKEN_USAGE_CSV, line, 'utf-8');
+  } catch (err) {
+    console.error('[token-usage] CSV write failed:', err.message);
+  }
+}
+
+function csvEscape(val) {
+  if (val == null) return '';
+  const s = String(val);
+  if (/[",\n\r]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+  return s;
+}
+
+// ============================================================
+// Pricing — pure functions, called at read time
+// ============================================================
+
+// Reads model-prices.json fresh. Cheap (small file) and avoids stale pricing
+// after edits. If the file is unreadable, returns null and callers can fall
+// back to zero-cost (admin endpoint will surface the issue).
+function loadPrices() {
+  try {
+    const raw = fs.readFileSync(MODEL_PRICES_PATH, 'utf-8');
+    return JSON.parse(raw);
+  } catch (err) {
+    console.error('[token-usage] failed to read model-prices.json:', err.message);
+    return null;
+  }
+}
+
+// Pure function. Given a usage row + a parsed prices object, return USD cost.
+// Token counts in `usage` are absolute (not millions). Prices in `prices.models`
+// are USD per 1M tokens.
+//
+// Cost formula:
+//   input_tokens * input_price / 1e6
+// + output_tokens * output_price / 1e6
+// + cache_creation_input_tokens * cache_creation_price / 1e6
+// + cache_read_input_tokens * cache_read_price / 1e6
+//
+// Returns 0 if model is unknown and there's no fallback. Callers that need to
+// distinguish "real zero" from "unknown model" can check prices.models[model].
+function calcCost(usage, prices) {
+  if (!prices || !prices.models) return 0;
+  const model = usage.model;
+  const rates =
+    prices.models[model] ||
+    (prices._fallback_model && prices.models[prices._fallback_model]) ||
+    null;
+  if (!rates) return 0;
+
+  const inputT = usage.inputTokens || usage.input_tokens || 0;
+  const outputT = usage.outputTokens || usage.output_tokens || 0;
+  const cacheCreateT =
+    usage.cacheCreationInputTokens || usage.cache_creation_input_tokens || 0;
+  const cacheReadT =
+    usage.cacheReadInputTokens || usage.cache_read_input_tokens || 0;
+
+  const cost =
+    (inputT * (rates.input || 0)) / 1_000_000 +
+    (outputT * (rates.output || 0)) / 1_000_000 +
+    (cacheCreateT * (rates.cache_creation || 0)) / 1_000_000 +
+    (cacheReadT * (rates.cache_read || 0)) / 1_000_000;
+
+  return cost;
+}
+
+// ============================================================
+// Read helpers — used by the admin endpoint
+// ============================================================
+
+// Read all token-usage rows. Returns [] on any read error.
+// AUDIT: Single-shot full read is fine for 5-10 testers. Same scaling concern
+// as db.streamAllForCsv — watch this if it ever grows past ~10k rows.
+async function readAllUsage() {
+  if (db.isEnabled()) {
+    const rows = await db.listTokenUsage();
+    if (!rows) return [];
+    // Normalize snake_case (DB) to camelCase used in calcCost.
+    return rows.map((r) => ({
+      sessionId: r.session_id,
+      endpoint: r.endpoint,
+      model: r.model,
+      inputTokens: r.input_tokens || 0,
+      outputTokens: r.output_tokens || 0,
+      cacheCreationInputTokens: r.cache_creation_input_tokens || 0,
+      cacheReadInputTokens: r.cache_read_input_tokens || 0,
+      createdAt: r.created_at,
+    }));
+  }
+
+  // CSV path — local dev + mock-mode tests.
+  if (!fs.existsSync(TOKEN_USAGE_CSV)) return [];
+  try {
+    const raw = fs.readFileSync(TOKEN_USAGE_CSV, 'utf-8');
+    const lines = raw.split('\n').filter((l) => l.trim());
+    if (lines.length <= 1) return [];
+    // Skip header. Naive CSV parse — fields don't contain commas given our
+    // controlled inputs (timestamps, session_id [a-zA-Z0-9_-], endpoint names,
+    // model names, integers). If any CSV field needs escaping, csvEscape adds
+    // quotes; we strip them on read.
+    return lines.slice(1).map((line) => {
+      const parts = parseCsvLine(line);
+      return {
+        createdAt: parts[0],
+        sessionId: parts[1] || null,
+        endpoint: parts[2],
+        model: parts[3],
+        inputTokens: parseInt(parts[4], 10) || 0,
+        outputTokens: parseInt(parts[5], 10) || 0,
+        cacheCreationInputTokens: parseInt(parts[6], 10) || 0,
+        cacheReadInputTokens: parseInt(parts[7], 10) || 0,
+      };
+    });
+  } catch (err) {
+    console.error('[token-usage] CSV read failed:', err.message);
+    return [];
+  }
+}
+
+// Minimal CSV-line parser handling our quote-and-comma escapes.
+function parseCsvLine(line) {
+  const out = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"' && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        cur += ch;
+      }
+    } else {
+      if (ch === ',') {
+        out.push(cur);
+        cur = '';
+      } else if (ch === '"' && cur === '') {
+        inQuotes = true;
+      } else {
+        cur += ch;
+      }
+    }
+  }
+  out.push(cur);
+  return out;
+}
+
+// ============================================================
+// Aggregations — used by the admin endpoint
+// ============================================================
+
+// Aggregate stats across all rows. Returns an object the admin endpoint
+// serializes directly to JSON.
+function aggregate(rows, prices) {
+  const totals = {
+    rowCount: rows.length,
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheCreationInputTokens: 0,
+    cacheReadInputTokens: 0,
+    totalCostUsd: 0,
+  };
+  const byModel = {};
+  const byEndpoint = {};
+  const sessionIds = new Set();
+  const sessionCosts = {};
+
+  for (const row of rows) {
+    const cost = calcCost(row, prices);
+    totals.inputTokens += row.inputTokens;
+    totals.outputTokens += row.outputTokens;
+    totals.cacheCreationInputTokens += row.cacheCreationInputTokens;
+    totals.cacheReadInputTokens += row.cacheReadInputTokens;
+    totals.totalCostUsd += cost;
+
+    if (!byModel[row.model]) {
+      byModel[row.model] = {
+        rowCount: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        cacheCreationInputTokens: 0,
+        cacheReadInputTokens: 0,
+        costUsd: 0,
+      };
+    }
+    byModel[row.model].rowCount++;
+    byModel[row.model].inputTokens += row.inputTokens;
+    byModel[row.model].outputTokens += row.outputTokens;
+    byModel[row.model].cacheCreationInputTokens += row.cacheCreationInputTokens;
+    byModel[row.model].cacheReadInputTokens += row.cacheReadInputTokens;
+    byModel[row.model].costUsd += cost;
+
+    if (!byEndpoint[row.endpoint]) {
+      byEndpoint[row.endpoint] = { rowCount: 0, costUsd: 0, inputTokens: 0, outputTokens: 0 };
+    }
+    byEndpoint[row.endpoint].rowCount++;
+    byEndpoint[row.endpoint].costUsd += cost;
+    byEndpoint[row.endpoint].inputTokens += row.inputTokens;
+    byEndpoint[row.endpoint].outputTokens += row.outputTokens;
+
+    if (row.sessionId) {
+      sessionIds.add(row.sessionId);
+      sessionCosts[row.sessionId] = (sessionCosts[row.sessionId] || 0) + cost;
+    }
+  }
+
+  const sessionCount = sessionIds.size;
+  const avgTokensPerSession = sessionCount
+    ? Math.round((totals.inputTokens + totals.outputTokens) / sessionCount)
+    : 0;
+  const avgCostPerSession = sessionCount ? totals.totalCostUsd / sessionCount : 0;
+
+  return {
+    totals,
+    byModel,
+    byEndpoint,
+    sessionCount,
+    avgTokensPerSession,
+    avgCostPerSession,
+  };
+}
+
+// Per-session breakdown — same shape as aggregate() but filtered to one session.
+function aggregateForSession(rows, sessionId, prices) {
+  const filtered = rows.filter((r) => r.sessionId === sessionId);
+  const agg = aggregate(filtered, prices);
+  // Add per-row detail so admin can see exactly which calls happened.
+  agg.calls = filtered.map((r) => ({
+    createdAt: r.createdAt,
+    endpoint: r.endpoint,
+    model: r.model,
+    inputTokens: r.inputTokens,
+    outputTokens: r.outputTokens,
+    cacheCreationInputTokens: r.cacheCreationInputTokens,
+    cacheReadInputTokens: r.cacheReadInputTokens,
+    costUsd: calcCost(r, prices),
+  }));
+  return agg;
+}
+
+module.exports = {
+  recordTokenUsage,
+  calcCost,
+  loadPrices,
+  readAllUsage,
+  aggregate,
+  aggregateForSession,
+  // Exported for tests:
+  _csvPath: TOKEN_USAGE_CSV,
+  _csvHeader: CSV_HEADER,
+};

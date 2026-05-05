@@ -103,9 +103,14 @@ async function main() {
   console.log('========================================');
   console.log('  CLIENT UNIT TIER');
   console.log('========================================');
+  // AUDIT: Discovery delegated to tests/run-unit.js. Direct `node --test
+  // tests/unit/` does not reliably walk directories on Node 24 / Windows
+  // (fails with Module._resolveFilename). The wrapper enumerates files and
+  // passes them as explicit args. Adding a new *.test.js file under
+  // tests/unit/ still lights it up automatically.
   const unitResult = spawnSync(
     process.execPath,
-    ['--test', 'tests/unit/should-auto-continue.test.js'],
+    ['tests/run-unit.js'],
     { stdio: 'inherit' }
   );
   if (unitResult.status !== 0) failed = 1;

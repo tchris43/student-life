@@ -12,6 +12,7 @@
    - **Top priority right now:** (the single most important thing to be working on)
    - **Burnout watch:** (any rule being violated — e.g. Sunday work, >25 hr deep work week)
    - **Cold-read debt:** (read `summit/v1/notes/cold_read_debt.md` if it exists; surface anything queued >7 days as drift risk; otherwise "none")
+   - **Unresolved decisions still blocking work:** (read the "Open decisions" section of `project_summit_summer_2026_gameplan.md` — surface Tier 1 items only, the ones blocking THIS week's work. Skip Tier 2/3 unless directly relevant to Taylor's question. Origin: Taylor 2026-05-04 — "every time I start a Claude session, remind me what things still need to be figured out that haven't yet.")
 4. **Then answer Taylor's actual question.**
 
 **Why this exists:** Taylor is a solo founder running two products with real deadlines and high burnout risk. He cannot hold the full priority stack in his head reliably. Claude has persistent memory and should be the system of record for "what matters most this week." Taylor explicitly asked for this on 2026-04-08 — he wants to start each session by being told what to work on, not by remembering it himself.

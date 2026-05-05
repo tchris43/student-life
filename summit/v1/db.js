@@ -265,6 +265,70 @@ async function streamAllForCsv() {
 }
 
 // ============================================================
+// Token usage — fire-and-forget write, awaited read
+// ============================================================
+//
+// Schema (Supabase `token_usage` table):
+//   id                            bigserial primary key
+//   session_id                    text       null  (some endpoints don't have one)
+//   endpoint                      text       not null
+//   model                         text       not null
+//   input_tokens                  int        not null default 0
+//   output_tokens                 int        not null default 0
+//   cache_creation_input_tokens   int        not null default 0
+//   cache_read_input_tokens       int        not null default 0
+//   created_at                    timestamptz not null default now()
+//
+// AUDIT: No FK on session_id — non-chat endpoints (audit/summary/continue-summary)
+// fire on demand and may not have a session row yet (or session may have consent=false
+// so no row was ever inserted). Cost reporting works regardless.
+
+async function _writeTokenUsage(row) {
+  const client = getClient();
+  const { error } = await client.from('token_usage').insert({
+    session_id: row.sessionId,
+    endpoint: row.endpoint,
+    model: row.model,
+    input_tokens: row.inputTokens,
+    output_tokens: row.outputTokens,
+    cache_creation_input_tokens: row.cacheCreationInputTokens,
+    cache_read_input_tokens: row.cacheReadInputTokens,
+    created_at: row.createdAt,
+  });
+  if (error) throw new Error(`insert token_usage: ${error.message}`);
+}
+
+// Fire-and-forget. Caller does NOT await. Returns true if Supabase is configured
+// (write was spawned), false if not (caller should fall back to CSV).
+function recordTokenUsage(row) {
+  if (!isEnabled()) return false;
+  _writeTokenUsage(row).catch((err) => {
+    console.error(
+      `[db] recordTokenUsage failed session=${row.sessionId} endpoint=${row.endpoint}:`,
+      err.message,
+    );
+  });
+  return true;
+}
+
+// Returns ALL token_usage rows (snake_case from Postgres). Returns null on error.
+// AUDIT: Single full fetch — fine for 5-10 testers. Same scaling watch as
+// streamAllForCsv.
+async function listTokenUsage() {
+  const client = getClient();
+  if (!client) return null;
+  const { data, error } = await client
+    .from('token_usage')
+    .select('*')
+    .order('created_at', { ascending: true });
+  if (error) {
+    console.error('[db] listTokenUsage failed:', error.message);
+    return null;
+  }
+  return data;
+}
+
+// ============================================================
 // Health check
 // ============================================================
 
@@ -292,5 +356,7 @@ module.exports = {
   getSession,
   deleteSession,
   streamAllForCsv,
+  recordTokenUsage,
+  listTokenUsage,
   healthCheck,
 };

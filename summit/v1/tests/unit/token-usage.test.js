@@ -1,0 +1,381 @@
+// Unit tests for token-usage.js — cost calculation + aggregation + CSV write.
+// Pure-function tests where possible; the CSV-write test uses a temp file.
+//
+// Run: node --test tests/unit/token-usage.test.js
+
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+
+const tokenUsage = require('../../token-usage.js');
+
+// Sample price table — matches the shape of model-prices.json. Tests pin
+// specific numbers so a future price-table edit doesn't silently break the
+// formula.
+const PRICES = {
+  _fallback_model: 'claude-opus-4-6',
+  models: {
+    'claude-opus-4-6': {
+      input: 15.0,
+      output: 75.0,
+      cache_creation: 18.75,
+      cache_read: 1.5,
+    },
+    'claude-sonnet-4-6': {
+      input: 3.0,
+      output: 15.0,
+      cache_creation: 3.75,
+      cache_read: 0.3,
+    },
+  },
+};
+
+// =====================================================================
+// calcCost — the load-bearing formula
+// =====================================================================
+
+// Test 1: known model, all four token types contribute.
+// Counter-example: this fails if anyone forgets to divide by 1_000_000
+// (would produce a number ~1M× too big), or forgets to add one of the
+// four buckets (would produce a number missing that bucket's contribution).
+test('calcCost: opus, all four token buckets non-zero', () => {
+  const usage = {
+    model: 'claude-opus-4-6',
+    inputTokens: 1_000_000,        // → $15.00
+    outputTokens: 1_000_000,       // → $75.00
+    cacheCreationInputTokens: 1_000_000, // → $18.75
+    cacheReadInputTokens: 1_000_000,     // → $1.50
+  };
+  const cost = tokenUsage.calcCost(usage, PRICES);
+  // Sum: 15 + 75 + 18.75 + 1.50 = 110.25
+  assert.strictEqual(Math.round(cost * 100) / 100, 110.25);
+});
+
+// Test 2: small realistic counts (a typical chat exchange).
+// Counter-example: this fails if the formula uses chars-per-token instead
+// of dividing by 1_000_000.
+test('calcCost: realistic chat — 5k input, 500 output, opus', () => {
+  const usage = {
+    model: 'claude-opus-4-6',
+    inputTokens: 5000,
+    outputTokens: 500,
+    cacheCreationInputTokens: 0,
+    cacheReadInputTokens: 0,
+  };
+  const cost = tokenUsage.calcCost(usage, PRICES);
+  // 5000 * 15 / 1e6 + 500 * 75 / 1e6 = 0.075 + 0.0375 = 0.1125
+  assert.strictEqual(Math.round(cost * 10000) / 10000, 0.1125);
+});
+
+// Test 3: zero tokens → zero cost (first-call / cold-start case).
+test('calcCost: zero tokens returns zero cost', () => {
+  const usage = {
+    model: 'claude-opus-4-6',
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheCreationInputTokens: 0,
+    cacheReadInputTokens: 0,
+  };
+  assert.strictEqual(tokenUsage.calcCost(usage, PRICES), 0);
+});
+
+// Test 4: unknown model falls back to default model in prices file.
+// Counter-example: this fails if the fallback lookup is removed or if the
+// fallback model name itself is not present in prices.models.
+test('calcCost: unknown model falls back to _fallback_model rates', () => {
+  const usage = {
+    model: 'claude-totally-fake-9-0',
+    inputTokens: 1_000_000,
+    outputTokens: 0,
+    cacheCreationInputTokens: 0,
+    cacheReadInputTokens: 0,
+  };
+  // Falls back to opus-4-6: 1e6 input * 15 / 1e6 = $15.00
+  assert.strictEqual(tokenUsage.calcCost(usage, PRICES), 15);
+});
+
+// Test 5: snake_case input keys (DB rows) work too.
+// Counter-example: this fails if calcCost only reads camelCase fields.
+test('calcCost: accepts snake_case fields (DB shape)', () => {
+  const usage = {
+    model: 'claude-opus-4-6',
+    input_tokens: 1_000_000,
+    output_tokens: 0,
+    cache_creation_input_tokens: 0,
+    cache_read_input_tokens: 0,
+  };
+  assert.strictEqual(tokenUsage.calcCost(usage, PRICES), 15);
+});
+
+// Test 6: cache_read is much cheaper than input — proves we're not just
+// adding all four buckets at the same rate.
+// Counter-example: if cache_read used the input price instead, this would
+// produce $15 instead of $1.50.
+test('calcCost: cache_read is priced separately from input', () => {
+  const usage = {
+    model: 'claude-opus-4-6',
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheCreationInputTokens: 0,
+    cacheReadInputTokens: 1_000_000,
+  };
+  assert.strictEqual(tokenUsage.calcCost(usage, PRICES), 1.5);
+});
+
+// =====================================================================
+// aggregate — admin endpoint summaries
+// =====================================================================
+
+test('aggregate: empty rows produce zeroes everywhere', () => {
+  const agg = tokenUsage.aggregate([], PRICES);
+  assert.strictEqual(agg.totals.rowCount, 0);
+  assert.strictEqual(agg.totals.totalCostUsd, 0);
+  assert.strictEqual(agg.sessionCount, 0);
+  assert.strictEqual(agg.avgCostPerSession, 0);
+});
+
+test('aggregate: per-model + per-endpoint + session counts', () => {
+  const rows = [
+    {
+      sessionId: 's1',
+      endpoint: 'chat',
+      model: 'claude-opus-4-6',
+      inputTokens: 1_000_000,
+      outputTokens: 0,
+      cacheCreationInputTokens: 0,
+      cacheReadInputTokens: 0,
+    },
+    {
+      sessionId: 's1',
+      endpoint: 'audit',
+      model: 'claude-opus-4-6',
+      inputTokens: 0,
+      outputTokens: 1_000_000,
+      cacheCreationInputTokens: 0,
+      cacheReadInputTokens: 0,
+    },
+    {
+      sessionId: 's2',
+      endpoint: 'chat',
+      model: 'claude-sonnet-4-6',
+      inputTokens: 1_000_000,
+      outputTokens: 0,
+      cacheCreationInputTokens: 0,
+      cacheReadInputTokens: 0,
+    },
+  ];
+  const agg = tokenUsage.aggregate(rows, PRICES);
+
+  // Total cost: 15 (opus 1M input) + 75 (opus 1M output) + 3 (sonnet 1M input) = $93
+  assert.strictEqual(agg.totals.totalCostUsd, 93);
+  assert.strictEqual(agg.totals.rowCount, 3);
+  assert.strictEqual(agg.sessionCount, 2);
+
+  // Per-model: opus has 2 rows + $90, sonnet has 1 row + $3.
+  assert.strictEqual(agg.byModel['claude-opus-4-6'].rowCount, 2);
+  assert.strictEqual(agg.byModel['claude-opus-4-6'].costUsd, 90);
+  assert.strictEqual(agg.byModel['claude-sonnet-4-6'].costUsd, 3);
+
+  // Per-endpoint: chat 2 rows ($18), audit 1 row ($75).
+  assert.strictEqual(agg.byEndpoint.chat.rowCount, 2);
+  assert.strictEqual(agg.byEndpoint.chat.costUsd, 18);
+  assert.strictEqual(agg.byEndpoint.audit.costUsd, 75);
+});
+
+// Test: aggregateForSession returns the per-call list AND filters correctly.
+// Counter-example: this fails if aggregateForSession returns ALL rows instead
+// of filtering to the session_id.
+test('aggregateForSession: filters to one session and exposes per-call list', () => {
+  const rows = [
+    {
+      sessionId: 's1',
+      endpoint: 'chat',
+      model: 'claude-opus-4-6',
+      inputTokens: 1000,
+      outputTokens: 100,
+      cacheCreationInputTokens: 0,
+      cacheReadInputTokens: 0,
+    },
+    {
+      sessionId: 's2',
+      endpoint: 'chat',
+      model: 'claude-opus-4-6',
+      inputTokens: 999_999_999,
+      outputTokens: 0,
+      cacheCreationInputTokens: 0,
+      cacheReadInputTokens: 0,
+    },
+  ];
+  const agg = tokenUsage.aggregateForSession(rows, 's1', PRICES);
+  assert.strictEqual(agg.totals.rowCount, 1);
+  assert.strictEqual(agg.calls.length, 1);
+  assert.strictEqual(agg.calls[0].endpoint, 'chat');
+  // s2's cost ($14,999.99...) must NOT contribute to s1's totals.
+  assert.ok(agg.totals.totalCostUsd < 1, 'session s1 should be way under $1');
+});
+
+// =====================================================================
+// recordTokenUsage — CSV fallback path
+// =====================================================================
+//
+// We can't easily redirect the module's TOKEN_USAGE_CSV constant from the
+// outside, so we exercise the CSV fallback by deleting the existing file
+// (if any), running a write, and reading it back. This is the same pattern
+// used in production when SUPABASE_URL is unset (deploy-gate test environment).
+
+test('recordTokenUsage: writes header + row to CSV when DB is disabled', () => {
+  // Precondition: the deploy-gate test environment has SUPABASE_URL unset.
+  // If a real env is in play, skip — we don't want to write to a real DB.
+  if (process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_KEY) {
+    return; // skip — DB is enabled, this test path doesn't apply
+  }
+
+  const csvPath = tokenUsage._csvPath;
+  // Snapshot existing content (if any) so we restore after.
+  let snapshot = null;
+  if (fs.existsSync(csvPath)) {
+    snapshot = fs.readFileSync(csvPath, 'utf-8');
+    fs.unlinkSync(csvPath);
+  }
+
+  try {
+    tokenUsage.recordTokenUsage({
+      sessionId: 'test-session-abc',
+      endpoint: 'chat',
+      model: 'claude-opus-4-6',
+      inputTokens: 1234,
+      outputTokens: 567,
+      cacheCreationInputTokens: 0,
+      cacheReadInputTokens: 89,
+    });
+
+    assert.ok(fs.existsSync(csvPath), 'CSV file should be created');
+    const content = fs.readFileSync(csvPath, 'utf-8');
+    const lines = content.split('\n').filter((l) => l.trim());
+    assert.strictEqual(lines.length, 2, 'header + one data row');
+    assert.strictEqual(lines[0], tokenUsage._csvHeader.trim());
+    // Data row should contain our values.
+    assert.ok(lines[1].includes('test-session-abc'));
+    assert.ok(lines[1].includes('chat'));
+    assert.ok(lines[1].includes('claude-opus-4-6'));
+    assert.ok(lines[1].includes('1234'));
+    assert.ok(lines[1].includes('567'));
+    assert.ok(lines[1].includes('89'));
+  } finally {
+    // Restore prior content so we don't leave test data behind.
+    if (snapshot !== null) {
+      fs.writeFileSync(csvPath, snapshot, 'utf-8');
+    } else if (fs.existsSync(csvPath)) {
+      fs.unlinkSync(csvPath);
+    }
+  }
+});
+
+// =====================================================================
+// readAllUsage — round-trip via CSV
+// =====================================================================
+
+test('readAllUsage: round-trips written rows when DB is disabled', async () => {
+  if (process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_KEY) {
+    return; // skip — DB is enabled
+  }
+  const csvPath = tokenUsage._csvPath;
+  let snapshot = null;
+  if (fs.existsSync(csvPath)) {
+    snapshot = fs.readFileSync(csvPath, 'utf-8');
+    fs.unlinkSync(csvPath);
+  }
+
+  try {
+    tokenUsage.recordTokenUsage({
+      sessionId: 'roundtrip-1',
+      endpoint: 'chat',
+      model: 'claude-opus-4-6',
+      inputTokens: 10,
+      outputTokens: 20,
+      cacheCreationInputTokens: 30,
+      cacheReadInputTokens: 40,
+    });
+    tokenUsage.recordTokenUsage({
+      sessionId: 'roundtrip-2',
+      endpoint: 'audit',
+      model: 'claude-sonnet-4-6',
+      inputTokens: 100,
+      outputTokens: 200,
+      cacheCreationInputTokens: 0,
+      cacheReadInputTokens: 0,
+    });
+
+    const rows = await tokenUsage.readAllUsage();
+    assert.strictEqual(rows.length, 2);
+    assert.strictEqual(rows[0].sessionId, 'roundtrip-1');
+    assert.strictEqual(rows[0].inputTokens, 10);
+    assert.strictEqual(rows[0].cacheReadInputTokens, 40);
+    assert.strictEqual(rows[1].endpoint, 'audit');
+    assert.strictEqual(rows[1].model, 'claude-sonnet-4-6');
+  } finally {
+    if (snapshot !== null) {
+      fs.writeFileSync(csvPath, snapshot, 'utf-8');
+    } else if (fs.existsSync(csvPath)) {
+      fs.unlinkSync(csvPath);
+    }
+  }
+});
+
+// =====================================================================
+// Mock-mode integration: chat call records a token-usage row
+// =====================================================================
+//
+// This verifies the wiring in server.js — when a /api/chat request lands,
+// a token-usage row is written. Uses the real mock server already started
+// by run-gate.js (TEST_MOCK_ANTHROPIC=1), and the CSV fallback path since
+// the gate environment has SUPABASE_URL unset.
+
+test('integration: mock /api/chat writes a token-usage CSV row', async () => {
+  if (process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_KEY) {
+    return; // skip — DB path doesn't write to CSV
+  }
+
+  // Only run if the mock server is reachable (i.e. we're inside run-gate.js
+  // or someone manually started it). Skip silently otherwise — this lets
+  // `node --test tests/unit/token-usage.test.js` work standalone.
+  const SERVER = process.env.SERVER || 'http://localhost:3000';
+  let serverUp = false;
+  try {
+    const probe = await fetch(SERVER + '/');
+    serverUp = !!probe.status;
+  } catch (_) {
+    serverUp = false;
+  }
+  if (!serverUp) return;
+
+  const csvPath = tokenUsage._csvPath;
+  // Read prior content so we can detect the new row.
+  const prior = fs.existsSync(csvPath) ? fs.readFileSync(csvPath, 'utf-8') : '';
+  const priorLines = prior.split('\n').filter((l) => l.trim()).length;
+
+  const sessionId = 'token-test-' + Date.now();
+  const res = await fetch(SERVER + '/api/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      messages: [{ role: 'user', content: 'hello' }],
+      sessionId,
+    }),
+  });
+  const body = await res.text();
+  assert.ok(body.includes('"type":"done"'), 'mock chat should complete');
+
+  // The token-usage write is fire-and-forget (sync in CSV path) — small wait
+  // for the file to be flushed.
+  await new Promise((r) => setTimeout(r, 100));
+
+  assert.ok(fs.existsSync(csvPath), 'token-usage.csv should exist');
+  const after = fs.readFileSync(csvPath, 'utf-8');
+  const afterLines = after.split('\n').filter((l) => l.trim()).length;
+  assert.ok(afterLines > priorLines, 'a new row should be appended');
+  assert.ok(after.includes(sessionId), 'the new row should reference our session id');
+  assert.ok(after.includes('chat'), 'endpoint should be chat');
+});

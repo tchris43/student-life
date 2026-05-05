@@ -184,7 +184,7 @@
         const summaryRes = await fetch('/api/session/continue-summary', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ messages: conversationHistory }),
+          body: JSON.stringify({ messages: conversationHistory, sessionId }),
         });
         if (summaryRes.ok) {
           const data = await summaryRes.json();
@@ -850,7 +850,7 @@
         const summaryRes = await fetch('/api/session/summary', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ messages: conversationHistory }),
+          body: JSON.stringify({ messages: conversationHistory, sessionId }),
         });
 
         if (summaryRes.ok) {
@@ -872,7 +872,7 @@
         await fetch('/api/session/audit', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ messages: conversationHistory }),
+          body: JSON.stringify({ messages: conversationHistory, sessionId }),
         });
       } catch (err) {
         console.error('Audit call failed:', err.message);

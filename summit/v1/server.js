@@ -9,6 +9,7 @@ const mammoth = require('mammoth');
 const officeparser = require('officeparser');
 const crypto = require('crypto');
 const db = require('./db.js');
+const tokenUsage = require('./token-usage.js');
 
 // Load environment variables from .env file
 require('dotenv').config();
@@ -666,7 +667,26 @@ app.post('/api/chat', async (req, res) => {
         total_chars_used: totalInputChars + mockReply.length,
         server_side_context_chars: systemPrompt.length,
       })}\n\n`);
-      return res.end();
+      res.end();
+      // AUDIT: Mock-mode token-usage write so the deploy gate exercises the
+      // capture path. Synthetic counts approximate real Anthropic billing
+      // shape (input ≈ chars/3, output ≈ reply chars/3) so downstream cost
+      // math has non-zero numbers to chew on. Real Anthropic provides exact
+      // counts via SSE — see message_start / message_delta handlers above.
+      try {
+        tokenUsage.recordTokenUsage({
+          sessionId: isValidSessionId(sessionId) ? sessionId : null,
+          endpoint: 'chat',
+          model: process.env.MODEL || 'claude-opus-4-6',
+          inputTokens: Math.ceil(totalInputChars / 3),
+          outputTokens: Math.ceil(mockReply.length / 3),
+          cacheCreationInputTokens: 0,
+          cacheReadInputTokens: 0,
+        });
+      } catch (err) {
+        console.error('Token usage write failed (mock):', err.message);
+      }
+      return;
     }
 
     const stream = await callModel(systemPrompt, processedMessages);
@@ -678,6 +698,18 @@ app.post('/api/chat', async (req, res) => {
     const reader = readable.getReader();
     const decoder = new TextDecoder();
     let fullResponse = '';
+
+    // AUDIT: Token usage is reported by Anthropic across two SSE event types:
+    //   - message_start: initial usage with input_tokens + cache_* counts.
+    //   - message_delta: final cumulative output_tokens.
+    // We capture both so we can record the row after the stream closes.
+    // If the SDK changes the event shape, this capture silently records zeros —
+    // the chat itself still works.
+    let usageInput = 0;
+    let usageOutput = 0;
+    let usageCacheCreate = 0;
+    let usageCacheRead = 0;
+    let usageModel = process.env.MODEL || 'claude-opus-4-6';
 
     // Now safe to listen for disconnect since the stream is already open
     req.on('close', () => {
@@ -696,6 +728,20 @@ app.post('/api/chat', async (req, res) => {
         if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
           fullResponse += event.delta.text;
           res.write(`data: ${JSON.stringify({ type: 'token', content: event.delta.text })}\n\n`);
+        } else if (event.type === 'message_start' && event.message && event.message.usage) {
+          const u = event.message.usage;
+          usageInput = u.input_tokens || 0;
+          usageCacheCreate = u.cache_creation_input_tokens || 0;
+          usageCacheRead = u.cache_read_input_tokens || 0;
+          // output_tokens here is partial (often 0 or 1) — final number arrives
+          // in message_delta. Capture it as a safety net only.
+          if (u.output_tokens) usageOutput = u.output_tokens;
+          if (event.message.model) usageModel = event.message.model;
+        } else if (event.type === 'message_delta' && event.usage) {
+          // message_delta carries the cumulative output_tokens at stream end.
+          if (typeof event.usage.output_tokens === 'number') {
+            usageOutput = event.usage.output_tokens;
+          }
         }
       } catch {
         // Non-JSON chunk (e.g. empty line), skip
@@ -749,6 +795,25 @@ app.post('/api/chat', async (req, res) => {
         } catch (err) {
           console.error('Session log write failed:', err.message);
         }
+      }
+
+      // AUDIT: Token-usage capture runs regardless of consent. Token cost is
+      // a server-operating-cost record, not a research artifact tied to the
+      // learner's transcript. session_id is recorded only if it's a valid
+      // shape (so a malformed/blank id doesn't leak into the table) — null
+      // otherwise. Fire-and-forget; errors are caught inside recordTokenUsage.
+      try {
+        tokenUsage.recordTokenUsage({
+          sessionId: isValidSessionId(sessionId) ? sessionId : null,
+          endpoint: 'chat',
+          model: usageModel,
+          inputTokens: usageInput,
+          outputTokens: usageOutput,
+          cacheCreationInputTokens: usageCacheCreate,
+          cacheReadInputTokens: usageCacheRead,
+        });
+      } catch (err) {
+        console.error('Token usage write failed:', err.message);
       }
     }
   } catch (err) {
@@ -1137,6 +1202,47 @@ app.delete('/api/admin/sessions/:id', async (req, res) => {
   }
 });
 
+// GET /api/admin/token-usage — aggregate stats or per-session breakdown.
+// No query params: returns totals + per-model + per-endpoint + session counts.
+// ?session_id=X: returns the breakdown for that one session, including the
+// list of individual calls.
+//
+// AUDIT: Cost is calculated at READ time from model-prices.json — historical
+// rows aren't pinned to whatever prices were in effect when the row was written.
+// Edit model-prices.json to re-cost the entire history without re-deploying.
+app.get('/api/admin/token-usage', async (req, res) => {
+  if (!checkAdminPassword(req, res)) return;
+
+  try {
+    const rows = await tokenUsage.readAllUsage();
+    const prices = tokenUsage.loadPrices();
+    if (!prices) {
+      return res
+        .status(500)
+        .json({ error: 'model-prices.json could not be loaded — check server logs' });
+    }
+
+    const sessionId = req.query.session_id;
+    if (sessionId) {
+      const result = tokenUsage.aggregateForSession(rows, sessionId, prices);
+      return res.json({
+        sessionId,
+        ...result,
+        pricesUsedFrom: 'model-prices.json',
+      });
+    }
+
+    const result = tokenUsage.aggregate(rows, prices);
+    res.json({
+      ...result,
+      pricesUsedFrom: 'model-prices.json',
+    });
+  } catch (err) {
+    console.error('Token usage read failed:', err.message);
+    res.status(500).json({ error: 'Failed to read token usage' });
+  }
+});
+
 // ============================================================
 // SESSION END — Summary + Audit
 // ============================================================
@@ -1154,7 +1260,7 @@ app.post('/api/session/summary', async (req, res) => {
     return res.status(503).json({ error: 'API not configured' });
   }
 
-  const { messages } = req.body;
+  const { messages, sessionId } = req.body;
 
   if (!messages || !Array.isArray(messages)) {
     return res.status(400).json({ error: 'messages array is required' });
@@ -1188,6 +1294,23 @@ app.post('/api/session/summary', async (req, res) => {
 
     const summaryText = response.content[0].text;
     res.json({ summary: summaryText });
+
+    // AUDIT: Token-usage capture after res.json so it never blocks the response.
+    // For non-streaming calls, response.usage is the canonical source.
+    try {
+      const u = response.usage || {};
+      tokenUsage.recordTokenUsage({
+        sessionId: isValidSessionId(sessionId) ? sessionId : null,
+        endpoint: 'summary',
+        model: response.model || process.env.MODEL || 'claude-opus-4-6',
+        inputTokens: u.input_tokens || 0,
+        outputTokens: u.output_tokens || 0,
+        cacheCreationInputTokens: u.cache_creation_input_tokens || 0,
+        cacheReadInputTokens: u.cache_read_input_tokens || 0,
+      });
+    } catch (err) {
+      console.error('Token usage write failed (summary):', err.message);
+    }
   } catch (err) {
     console.error('Summary error:', err.message);
     res.status(500).json({ error: 'Failed to generate summary' });
@@ -1200,7 +1323,7 @@ app.post('/api/session/continue-summary', async (req, res) => {
     return res.status(503).json({ error: 'API not configured' });
   }
 
-  const { messages } = req.body;
+  const { messages, sessionId } = req.body;
   if (!messages || !Array.isArray(messages)) {
     return res.status(400).json({ error: 'messages array is required' });
   }
@@ -1244,6 +1367,23 @@ Be specific. Use the learner's actual words and concepts where possible. This su
     });
 
     res.json({ summary: response.content[0].text });
+
+    // AUDIT: Token-usage capture for the continuation summary. Same pattern
+    // as /api/session/summary — captured after res.json so it can't block.
+    try {
+      const u = response.usage || {};
+      tokenUsage.recordTokenUsage({
+        sessionId: isValidSessionId(sessionId) ? sessionId : null,
+        endpoint: 'continue-summary',
+        model: response.model || process.env.MODEL || 'claude-opus-4-6',
+        inputTokens: u.input_tokens || 0,
+        outputTokens: u.output_tokens || 0,
+        cacheCreationInputTokens: u.cache_creation_input_tokens || 0,
+        cacheReadInputTokens: u.cache_read_input_tokens || 0,
+      });
+    } catch (err) {
+      console.error('Token usage write failed (continue-summary):', err.message);
+    }
   } catch (err) {
     console.error('Continuation summary error:', err.message);
     res.status(500).json({ error: 'Failed to generate continuation summary' });
@@ -1256,7 +1396,7 @@ app.post('/api/session/audit', async (req, res) => {
     return res.status(503).json({ error: 'API not configured' });
   }
 
-  const { messages } = req.body;
+  const { messages, sessionId } = req.body;
 
   if (!messages || !Array.isArray(messages)) {
     return res.status(400).json({ error: 'messages array is required' });
@@ -1322,6 +1462,24 @@ app.post('/api/session/audit', async (req, res) => {
 
     console.log(`Audit logged: ${violations.length} violation(s) from ${sessionMessages}-message session`);
     res.json({ violations: violations.length, logged: true });
+
+    // AUDIT: Token-usage capture for the audit call. Audit prompt has no cache_control
+    // so cache_* counts will normally be zero. Recorded after res.json so the response
+    // never blocks on token-write IO.
+    try {
+      const u = response.usage || {};
+      tokenUsage.recordTokenUsage({
+        sessionId: isValidSessionId(sessionId) ? sessionId : null,
+        endpoint: 'audit',
+        model: response.model || process.env.MODEL || 'claude-opus-4-6',
+        inputTokens: u.input_tokens || 0,
+        outputTokens: u.output_tokens || 0,
+        cacheCreationInputTokens: u.cache_creation_input_tokens || 0,
+        cacheReadInputTokens: u.cache_read_input_tokens || 0,
+      });
+    } catch (err) {
+      console.error('Token usage write failed (audit):', err.message);
+    }
   } catch (err) {
     console.error('Audit error:', err.message);
     res.status(500).json({ error: 'Failed to run audit' });

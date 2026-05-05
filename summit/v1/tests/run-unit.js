@@ -1,0 +1,29 @@
+#!/usr/bin/env node
+// Cross-platform unit-test discovery + runner. Replaces `node --test tests/unit/`
+// because Node 24's --test does not reliably walk directories on Windows
+// (errors with "Cannot find module ...\tests\unit"). Enumerating files
+// explicitly and passing them as args works on every Node 22+ on every OS.
+//
+// Used by: tests/run-gate.js (deploy gate) and `npm run test:unit`.
+
+const { spawnSync } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+
+const unitDir = path.join(__dirname, 'unit');
+const files = fs.readdirSync(unitDir)
+  .filter((f) => f.endsWith('.test.js'))
+  .map((f) => path.join('tests', 'unit', f));
+
+if (files.length === 0) {
+  console.log('No unit test files found in tests/unit/');
+  process.exit(0);
+}
+
+const result = spawnSync(
+  process.execPath,
+  ['--test', ...files],
+  { stdio: 'inherit' }
+);
+
+process.exit(result.status === null ? 1 : result.status);

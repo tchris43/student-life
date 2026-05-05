@@ -1,0 +1,43 @@
+{
+  "_comment": "Per-million-token prices in USD for Anthropic Claude models. Cost calculation reads this file at request time so prices update without code changes. Verify against current Anthropic pricing — last updated 2026-05-04 by Claude Code.",
+  "_pricing_url": "https://www.anthropic.com/pricing",
+  "_units": "USD per 1,000,000 tokens",
+  "_fields": {
+    "input": "Standard input tokens (no caching).",
+    "output": "Output tokens.",
+    "cache_creation": "Tokens written to the prompt cache (cache_creation_input_tokens). Charged at ~25 percent more than standard input on Anthropic's published pricing.",
+    "cache_read": "Tokens read from the prompt cache (cache_read_input_tokens). Charged at ~10 percent of standard input."
+  },
+  "_default_model": "claude-opus-4-6",
+  "_fallback_model": "claude-opus-4-6",
+  "models": {
+    "claude-opus-4-6": {
+      "input": 15.00,
+      "output": 75.00,
+      "cache_creation": 18.75,
+      "cache_read": 1.50,
+      "_comment": "Opus 4.6 — Summit's default model. Verify against current Anthropic pricing — last updated 2026-05-04 by Claude Code."
+    },
+    "claude-opus-4-7": {
+      "input": 15.00,
+      "output": 75.00,
+      "cache_creation": 18.75,
+      "cache_read": 1.50,
+      "_comment": "Opus 4.7 — same tier as 4.6. Verify against current Anthropic pricing — last updated 2026-05-04 by Claude Code."
+    },
+    "claude-sonnet-4-6": {
+      "input": 3.00,
+      "output": 15.00,
+      "cache_creation": 3.75,
+      "cache_read": 0.30,
+      "_comment": "Sonnet 4.6. Verify against current Anthropic pricing — last updated 2026-05-04 by Claude Code."
+    },
+    "claude-haiku-4-5": {
+      "input": 1.00,
+      "output": 5.00,
+      "cache_creation": 1.25,
+      "cache_read": 0.10,
+      "_comment": "Haiku 4.5. Verify against current Anthropic pricing — last updated 2026-05-04 by Claude Code."
+    }
+  }
+}

@@ -9,7 +9,7 @@
     "test": "node tests/run-gate.js",
     "test:manual": "bash tests/run-all.sh",
     "test:server": "bash tests/regression.sh",
-    "test:unit": "node --test tests/unit/should-auto-continue.test.js",
+    "test:unit": "node tests/run-unit.js",
     "test:live": "bash tests/live_verify.sh"
   },
   "keywords": [],

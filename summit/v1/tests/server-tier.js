@@ -120,10 +120,17 @@ async function main() {
   console.log(`  Passed: ${passed}    Failed: ${failed}`);
   console.log('========================================');
 
-  process.exit(failed);
+  // AUDIT: setting process.exitCode (instead of process.exit) lets the event
+  // loop drain naturally before Node terminates. process.exit() on Node 24 +
+  // Windows races with undici's keep-alive socket cleanup and hits a libuv
+  // assertion (UV_HANDLE_CLOSING in src/win/async.c) — tests pass but the
+  // subprocess exits non-zero, which then poisons the deploy gate. Letting
+  // the loop drain costs ~the keep-alive idle timeout in wall time but
+  // produces a clean exit code. See DEBUGGING.md > Deploy Gate.
+  process.exitCode = failed;
 }
 
 main().catch((err) => {
   console.error('Server tier crashed:', err);
-  process.exit(2);
+  process.exitCode = 2;
 });
