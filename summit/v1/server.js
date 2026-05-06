@@ -75,6 +75,23 @@ const MAX_RESPONSE_CHARS = MAX_RESPONSE_TOKENS * CHARS_PER_TOKEN_CONSERVATIVE;  
 const SERVER_CAP_CHARS = 500000;
 
 // ============================================================
+// AGENT CONFIGURATION
+// ============================================================
+//
+// AUDIT: Per-agent settings for the 3-agent architecture. Each agent has a
+// distinct role and benefits from different generation parameters:
+//   - intake (Agent 1): conversational, free-form discovery — high temp
+//   - synthesis (Agent 2): structured tool-use output (Gameplan) — LOW temp
+//     for reproducibility (snapshot tests) + schema-drift resistance
+//   - loop (Agent 3): conversational teaching — high temp
+// max_tokens is bounded above by Anthropic's per-model cap.
+const AGENT_CONFIG = {
+  intake:    { max_tokens: 4096, temperature: 0.7 },
+  synthesis: { max_tokens: 2048, temperature: 0.1 },
+  loop:      { max_tokens: 4096, temperature: 0.7 },
+};
+
+// ============================================================
 // SESSION LOGGING
 // ============================================================
 // AUDIT: Sessions are written to disk under summit/v1/sessions/. On Render's
@@ -335,21 +352,26 @@ function loadSystemPrompt() {
 // hangs inside Express 5 route handlers on Node 24. The create() variant
 // returns a raw Stream whose toReadableStream() works reliably.
 // If Node or the SDK is upgraded, test whether messages.stream() works again.
-async function callModel(systemPrompt, messages) {
+async function callModel(systemPrompt, messages, options = {}) {
   const model = process.env.MODEL || 'claude-opus-4-6';
 
   // AUDIT: max_tokens controls the maximum response length.
-  // 4096 is generous for a single response. If the AI is getting cut off,
-  // increase this. If costs are too high, decrease this.
+  // Default 4096 is generous for a single conversational response.
+  // Override via options.max_tokens for call sites with different caps.
+  //
+  // AUDIT: temperature is only set if explicitly provided via options. The
+  // SDK's default suits conversational chat (Agents 1 and 3); Agent 2 uses
+  // callModelWithTool which pulls temperature from AGENT_CONFIG.synthesis.
   //
   // AUDIT: System prompt is passed as an array with cache_control so
   // Anthropic caches it across messages in the same session. The system
   // prompt (~5k tokens) is identical on every call — caching saves ~90%
   // on that portion after the first call. cache_control goes on the last
   // block of the content you want cached.
-  return anthropicClient.messages.create({
+  const max_tokens = options.max_tokens ?? 4096;
+  const requestBody = {
     model: model,
-    max_tokens: 4096,
+    max_tokens,
     stream: true,
     system: [
       {
@@ -359,6 +381,99 @@ async function callModel(systemPrompt, messages) {
       },
     ],
     messages: messages,
+  };
+  if (options.temperature !== undefined) {
+    requestBody.temperature = options.temperature;
+  }
+
+  return anthropicClient.messages.create(requestBody);
+}
+
+// AUDIT: getGameplanTool returns the Anthropic tool-use definition for
+// Agent 2's structured Gameplan output. Hot-reloads the schema from disk on
+// every call (matches the prompt.json hot-reload pattern) so iterating on
+// summit/v1/schemas/gameplan.json doesn't require a server restart.
+// TODO: revise the `description` string once Scott provides the Agent 2 prompt;
+// current wording is a working description, not the final pedagogical framing.
+function getGameplanTool() {
+  const schemaPath = path.join(__dirname, 'schemas', 'gameplan.json');
+  const schema = JSON.parse(fs.readFileSync(schemaPath, 'utf8'));
+  return {
+    name: 'produce_gameplan',
+    description: 'Produce a structured Gameplan for Agent 3 to teach against. The Gameplan is the entire interface between Agent 1 (intake) and Agent 3 (core loop). It must capture topic, ceiling (where the learner\'s genuine knowledge ends), mastery_level (assessment), posture (prescribed agent behavior), principle_hierarchy (ordered sub-principles with dependencies), analogical_domain (everyday domain for analogies, or null), misconceptions_noted, open_threads, and source_material_refs.',
+    input_schema: schema,
+  };
+}
+
+// AUDIT: callModelWithTool is the sibling of callModel for Agent 2's
+// structured-output call. Returns a single (non-streaming) tool-use response
+// rather than a stream. Different from callModel because (a) the response
+// shape is a tool_use block, not a text stream, (b) the consumer parses
+// `input` rather than forwarding tokens to the browser via SSE.
+async function callModelWithTool(systemPrompt, messages, tool, options = {}) {
+  // AUDIT: Mock-mode short-circuit. Bypasses Anthropic so deploy-gate tests
+  // don't burn API credits. Returns an Anthropic-shaped tool_use response with
+  // a valid Gameplan (standalone mode + null course_id satisfies the schema's
+  // allOf if/then conditional). Same env-var gate as the chat endpoint.
+  if (process.env.TEST_MOCK_ANTHROPIC === '1') {
+    return {
+      id: 'mock_msg_id',
+      type: 'message',
+      role: 'assistant',
+      model: process.env.MODEL || 'claude-opus-4-6',
+      content: [
+        {
+          type: 'tool_use',
+          id: 'mock_tool_use_id',
+          name: tool.name,
+          input: {
+            schema_version: '1.0.0',
+            mode: 'standalone',
+            course_id: null,
+            topic: 'JavaScript closures',
+            ceiling: 'Understands functions as values and basic scope, but has not connected lexical scoping to closures.',
+            mastery_level: 'basic_exposure',
+            posture: 'fill_in_gaps',
+            principle_hierarchy: [
+              { id: 'p1', label: 'Functions are values', depends_on: [] },
+              { id: 'p2', label: 'Closures capture enclosing scope', depends_on: ['p1'] },
+            ],
+            analogical_domain: { domain: 'carpentry', depth_notes: 'Has framed houses.' },
+            misconceptions_noted: [],
+            open_threads: [],
+            source_material_refs: null,
+          },
+        },
+      ],
+      stop_reason: 'tool_use',
+      stop_sequence: null,
+      usage: { input_tokens: 100, output_tokens: 200 },
+    };
+  }
+
+  // AUDIT: Real-API branch — covered by manual / live-API tier tests, not the
+  // deploy gate. tool_choice forces the model to use the specified tool;
+  // without it the model might return free text instead of a tool_use block.
+  // max_tokens + temperature default to AGENT_CONFIG.synthesis (low temp for
+  // structured-output reproducibility); options arg lets callers override.
+  const model = process.env.MODEL || 'claude-opus-4-6';
+  const max_tokens = options.max_tokens ?? AGENT_CONFIG.synthesis.max_tokens;
+  const temperature = options.temperature ?? AGENT_CONFIG.synthesis.temperature;
+
+  return await anthropicClient.messages.create({
+    model,
+    max_tokens,
+    temperature,
+    system: [
+      {
+        type: 'text',
+        text: systemPrompt,
+        cache_control: { type: 'ephemeral' },
+      },
+    ],
+    messages,
+    tools: [tool],
+    tool_choice: { type: 'tool', name: tool.name },
   });
 }
 
@@ -1490,15 +1605,31 @@ app.post('/api/session/audit', async (req, res) => {
 // START SERVER
 // ============================================================
 
-app.listen(PORT, () => {
-  console.log(`Summit v1 server running on http://localhost:${PORT}`);
-  if (!hasApiKey()) {
-    console.log('');
-    console.log('⚠  No API key configured. The chat will show setup instructions.');
-    console.log('   Copy .env.example to .env and add your Anthropic API key.');
-    console.log('   If using Vertex AI or Bedrock, see AUDIT comments in server.js.');
-    console.log('');
-  } else {
-    console.log(`Using model: ${process.env.MODEL || 'claude-opus-4-6'}`);
-  }
-});
+// AUDIT: Guard the listen with require.main check so requiring server.js
+// from unit tests doesn't start an HTTP server. The deploy gate's integration
+// test (token-usage.test.js) spawns server.js as a child process — that path
+// runs as require.main === module and keeps working.
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Summit v1 server running on http://localhost:${PORT}`);
+    if (!hasApiKey()) {
+      console.log('');
+      console.log('⚠  No API key configured. The chat will show setup instructions.');
+      console.log('   Copy .env.example to .env and add your Anthropic API key.');
+      console.log('   If using Vertex AI or Bedrock, see AUDIT comments in server.js.');
+      console.log('');
+    } else {
+      console.log(`Using model: ${process.env.MODEL || 'claude-opus-4-6'}`);
+    }
+  });
+}
+
+// AUDIT: Exports for unit tests. Production usage (`node server.js`) hits the
+// require.main === module branch above and never reads these exports. Tests
+// `require('./server.js')` and pull these out for direct unit testing.
+module.exports = {
+  AGENT_CONFIG,
+  getGameplanTool,
+  callModelWithTool,
+  callModel,
+};

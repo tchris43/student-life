@@ -1,0 +1,161 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://summit-ai.dev/schemas/gameplan.json",
+  "title": "Gameplan",
+  "description": "Output of Agent 2 (Synthesis), input to Agent 3 (Core loop). The entire interface between the intake phase and the teaching phase. Static for the duration of an Agent 3 session — Agent 3 reads but does NOT mutate this object. Mutable progress state (current_step, posture recalibration) lives outside this schema, on the Supabase course/session row. See summit/v1/notes/three_agent_architecture_taylor_notes.md for full architecture context.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "mode",
+    "course_id",
+    "topic",
+    "ceiling",
+    "mastery_level",
+    "posture",
+    "principle_hierarchy",
+    "analogical_domain",
+    "misconceptions_noted",
+    "open_threads",
+    "source_material_refs"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0",
+      "description": "Pin to this version. Bump when the schema shape changes; Agent 2 / Agent 3 prompts and the validator are tied to it."
+    },
+    "mode": {
+      "type": "string",
+      "enum": ["standalone", "course"],
+      "description": "standalone = one-off session, ephemeral Gameplan. course = part of a course-umbrella, Gameplan persists across sessions in Supabase."
+    },
+    "course_id": {
+      "type": ["string", "null"],
+      "description": "Null when mode == standalone; UUID-ish course identifier when mode == course. Conditional enforced via if/then below."
+    },
+    "topic": {
+      "type": "string",
+      "minLength": 1,
+      "description": "What the learner is trying to learn. One sentence."
+    },
+    "ceiling": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Where the learner's genuine knowledge ends — the fact that lets Agent 3 pick up where Agent 1 left off. 2-3 sentences."
+    },
+    "mastery_level": {
+      "type": "string",
+      "enum": [
+        "brand_new",
+        "basic_exposure",
+        "some_practice",
+        "very_experienced",
+        "near_mastery"
+      ],
+      "description": "Agent 2's ASSESSMENT of how much the learner already knows about this topic. TODO: Scott to confirm vocabulary (open question #7 in three_agent_architecture_taylor_notes.md)."
+    },
+    "posture": {
+      "type": "string",
+      "enum": [
+        "connect_to_understanding",
+        "fill_in_gaps",
+        "drill",
+        "challenge",
+        "polish"
+      ],
+      "description": "Agent 2's PRESCRIPTION for how Agent 3 should behave. Conceptually distinct from mastery_level (assessment vs prescription) — see notes. TODO: Scott to confirm vocabulary; may also become multi-dimensional ({pace, difficulty, tone}). Open question #7."
+    },
+    "principle_hierarchy": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Ordered list of sub-principles Agent 3 will work through. Each item has an id, a human-readable label, and depends_on (ids of prior items that must be understood first). Order matters; depends_on lets Agent 3 backtrack when the learner struggles.",
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "depends_on"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Stable identifier referenced by depends_on. Conventional pattern: p1, p2, ... but any non-empty string is valid (e.g. ch1_intro for course material)."
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Human-readable principle, one sentence. Example: 'A function captures variables from its enclosing scope'."
+          },
+          "depends_on": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "ids of prior principles that this one builds on. Empty array is valid (foundational principles). NOTE: validator must check at runtime that all referenced ids exist earlier in the array — JSON Schema can't express this."
+          }
+        }
+      }
+    },
+    "analogical_domain": {
+      "description": "The everyday domain Agent 1 surfaced for analogies (e.g. carpentry, cooking). Null if Agent 1 didn't find one (some intakes won't produce one).",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["domain", "depth_notes"],
+          "additionalProperties": false,
+          "properties": {
+            "domain": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Short name. Example: 'carpentry'."
+            },
+            "depth_notes": {
+              "type": "string",
+              "description": "What Agent 1 learned about the learner's depth in this domain. Example: 'Has framed houses; understands joinery; never used finger joints.' May be empty string if Agent 1 didn't probe deeply."
+            }
+          }
+        }
+      ]
+    },
+    "misconceptions_noted": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Misconceptions Agent 1 caught during intake that have NOT yet been corrected. Agent 3 should address these as it works through the principle hierarchy. Empty array is valid (no misconceptions surfaced)."
+    },
+    "open_threads": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "What the learner was actively working on when intake ended. Helps Agent 3's first turn feel continuous rather than restarting. Empty array is valid."
+    },
+    "source_material_refs": {
+      "description": "References to source material backing the principle hierarchy. Null when no material was uploaded. Array of pgvector chunk IDs (or similar) when material exists. Standalone mode may have null or a single-doc array; course mode usually has an array (course readings) but null is allowed for syllabus-only courses.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "description": "When mode == standalone, course_id must be null.",
+      "if": {
+        "properties": { "mode": { "const": "standalone" } },
+        "required": ["mode"]
+      },
+      "then": {
+        "properties": { "course_id": { "type": "null" } }
+      }
+    },
+    {
+      "description": "When mode == course, course_id must be a string (the course identifier).",
+      "if": {
+        "properties": { "mode": { "const": "course" } },
+        "required": ["mode"]
+      },
+      "then": {
+        "properties": { "course_id": { "type": "string", "minLength": 1 } }
+      }
+    }
+  ]
+}

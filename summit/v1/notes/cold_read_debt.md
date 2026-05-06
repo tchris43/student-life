@@ -6,6 +6,8 @@ Format: `<YYYY-MM-DD>: <files or sections> (<commit msg or short description>) �
 
 ---
 
+- 2026-04-29: summit/v1/server.js (full-file cold-read started 2026-04-29, paused mid-read — existing summit/v1/notes/server_taylor_notes.md is the partial output; sections after the chat endpoint not yet covered) — queued
+- 2026-05-05: summit/v1/server.js sections B + C only (chat-endpoint SSE consumption loop ~lines 695-750 + post-stream housekeeping ~lines 750-818) — deferred from today's targeted callModel cold-read because step 2's split-by-structure design avoids modifying these sections. Re-trigger when Agent 2's synthesis endpoint is built (step 3) and needs to mirror the SSE token-capture pattern — at that point reading B becomes Watch-tier prep — queued
 - 2026-04-30: summit/v1/public/admin.html (add Update Snapshot button + currentSnapshotName tracker) — queued
 - 2026-04-30: summit/v1/db.js (Supabase persistence layer — lazy client, fire-and-forget chat-exchange writes, admin queries, health check) — queued
 - 2026-04-30: summit/v1/server.js (require db.js, branched chat-logging + 4 admin endpoints, new /api/health) — queued
