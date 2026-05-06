@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1a1a3e"/>
+      <stop offset="100%" stop-color="#2a2a52"/>
+    </linearGradient>
+  </defs>
+  <!-- Background (rounded square; iOS will mask its own shape on top) -->
+  <rect width="100" height="100" rx="22" ry="22" fill="url(#bg)"/>
+  <!-- Logo: original 28x28 art centered with ~10% padding, scaled ~2.86x and translated -->
+  <g transform="translate(10 10) scale(2.857)">
+    <!-- Mountain body -->
+    <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.6"/>
+    <polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
+    <!-- Snow cap -->
+    <polygon points="14,4 17,10 11,10" fill="#ffffff"/>
+    <!-- Flag pole -->
+    <line x1="14" y1="4" x2="14" y2="1" stroke="#ffffff" stroke-width="0.8"/>
+    <!-- Red flag -->
+    <polygon points="14,1 19,2.5 14,4" fill="#e85d4a"/>
+  </g>
+</svg>
