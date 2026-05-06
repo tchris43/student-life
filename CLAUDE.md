@@ -143,6 +143,8 @@ Before backgrounding any agent, run this 3-question gate:
 2. **Does Taylor have a real parallel task lined up?** If no → backgrounding just defers review. Use foreground. (Tell: if Taylor asks "what should I work on while this runs," that's a signal there was no real parallel task and the agent should have been foreground.)
 3. **Is this load-bearing for Taylor's mental model?** If yes → strongly consider foreground so Taylor cold-reads at batch boundaries instead of after the diff lands. Per the Oversight Policy, comprehension is the sign-off standard, and watching the work happen makes comprehension easier than reading a finished diff cold.
 
+**Batch-size rule.** An agent that will modify 3+ load-bearing files in one batch is almost always worth foregrounding or splitting, even if 2/3 gates pass. Big batches feel too expensive to read, so they get queued; queued reads decay. Split the work or pause-and-read between files. Origin: 2026-04-30 supabase migration produced 3 same-day queued cold-reads (admin.html + db.js + server.js) — none read promptly.
+
 Default is **foreground**. Use background only when 2/3 pass AND the third isn't load-bearing.
 
 Once an agent is running in background, you can't literally "bring it to foreground" — but you can recover the same supervision quality by treating the rest of the session as foreground: pause new work, manual-test prior unverified changes, then cold-read the agent's diff carefully on landing.
@@ -162,6 +164,7 @@ Not all code is created equal. Apply different oversight workflows depending on 
 **Watch (Claude writes in foreground, Taylor observes and asks questions in flight).**
 - For: load-bearing infrastructure (deploy gate, session storage architecture, auth, anything Taylor will extend).
 - Why: ~80% of the learning at ~50% of the time cost vs. driving. Mid-flight questions catch architectural drift before it's set in stone.
+- **Extension test (operational).** Before classifying as Review, ask "will I modify this file in the next 4 weeks?" If yes, treat as Watch even if it looks like plumbing. The 2026-04-30 supabase migration looked Review-tier (CRUD, wiring) but was Watch-tier — score persistence extends exactly that code. Misclassifying load-bearing-but-coming-soon work as Review is the main source of cold-read debt.
 
 **Review (Claude writes — foreground or background — Taylor cold-reads after).**
 - For: plumbing (admin UX, cookies, file uploads, CSS, banners, wiring).
@@ -182,10 +185,11 @@ Not all code is created equal. Apply different oversight workflows depending on 
 
 Named synthesis so it's greppable. Four steps, sequenced — this is the workflow for the bulk of Summit's code:
 
-1. **Cold-read the diff** (or full file if recently-AI-written) — comprehension via narration + recognition triggers. Builds durable mental model + transferable pattern recognition. Use `/cold-read`.
+1. **Cold-read the diff** (or full file if recently-AI-written) — comprehension via narration + recognition triggers. Builds durable mental model + transferable pattern recognition. Use `/cold-read`. **Pair with step 3 in the same sitting for load-bearing code** — write the regression tests before closing the file. Reading-then-testing in one pass locks comprehension in; doing them in separate sessions means the second pass usually doesn't happen.
 2. **Findings-driven pre-debug** — Claude analyzes for bug surfaces (empty / null / wrong-type / boundary / concurrency / environment) and surfaces ⚠ flags + 🧪 test gaps. Taylor reviews findings, doesn't predict — predict-mode is reserved for interview-relevant code OR domain-context cases (pedagogy, prompt logic, intent verification).
 3. **Tests** — write regression tests against the flag list while code is fresh. Each ⚠ becomes a fix + test; each 🧪 becomes a regression test.
 4. **Production runtime** — N sessions over M days without bugs is the actual confidence signal you can show others.
+5. **Defend check (shipping criterion for load-bearing code).** Before declaring load-bearing code shipped, ask: *"could I walk a hostile prof or interviewer through this in 5 minutes, without notes, and answer 'why this way and not the alternative?'"* If no, it's not shippable yet — regardless of test coverage. Distinct from the Oversight Policy's "I can debug this later" standard: that's about implementation fluency, this is about rationale fluency. The deploy gate blocks bad ships; the defend check blocks ships you can't *talk about* — the actual constraint for the BYU sale. Origin: Taylor 2026-05-05.
 
 Predictions are a personal comprehension tool, NOT a credibility signal. Tests + production runtime are what you point to when telling investors, collaborators, or interviewers "this code works." Don't conflate the two.
 

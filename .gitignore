@@ -28,3 +28,9 @@ experiments/super_scraper/debug_*.html
 
 # RAG / Vector DB
 rag/chroma_db/
+
+# Local agent tooling caches (Summit)
+summit/v1/.agents/
+summit/v1/.aider-desk/
+summit/v1/test-sessions-tmp/
+summit/v1/skills-lock.json
