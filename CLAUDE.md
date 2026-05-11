@@ -12,6 +12,8 @@
    - **Top priority right now:** (the single most important thing to be working on)
    - **Burnout watch:** (any rule being violated — e.g. Sunday work, >25 hr deep work week)
    - **Cold-read debt:** (read `summit/v1/notes/cold_read_debt.md` if it exists; surface anything queued >7 days as drift risk; otherwise "none")
+   - **Test debt:** (read `summit/v1/notes/test_debt.md` if it exists; surface entry count + date of most recent batch. Two thresholds matter: **<7 days old = "convert NOW before code context decays from your head"** (tests pair best with cold-reads in same sitting; fresh code-context is the limiting reagent), **>14 days = drift risk** (debt is rotting). Otherwise show count. Origin: Taylor 2026-05-06 — "let's add the test-debt visibility" + "make sure I know next session that I should start on the test debt.")
+   - **Summit-study candidates:** (read `summit/v1/notes/summit_candidates.md` if it exists; surface anything queued >14 days as drift risk; otherwise "none". These are foundational concept gaps surfaced by recurring `📚 summit:` flags during cold-reads. They decay slower than cold-read debt because they're for focused study sessions, not file reviews. Origin: Taylor 2026-05-06 — "tell me when I need to use Summit to strengthen my understanding.")
    - **Unresolved decisions still blocking work:** (read the "Open decisions" section of `project_summit_summer_2026_gameplan.md` — surface Tier 1 items only, the ones blocking THIS week's work. Skip Tier 2/3 unless directly relevant to Taylor's question. Origin: Taylor 2026-05-04 — "every time I start a Claude session, remind me what things still need to be figured out that haven't yet.")
 4. **Then answer Taylor's actual question.**
 
@@ -33,6 +35,21 @@
 - **Stop and ask on decisions.** If a design decision comes up mid-build (architecture choices, how to handle edge cases, tradeoffs), stop and present the options to Taylor rather than making the call silently.
 - **No surprise complexity.** If a component is going to be more complex than expected, flag it and explain why before proceeding.
 - **Estimate assuming AI-assisted build, not solo.** When giving Taylor a time estimate for a task, assume Taylor is working with Claude Code (which is how work actually happens here), not writing every line himself. A "~1–2 hrs solo" task is typically ~15–30 min AI-assisted. Don't pad estimates with hand-coding time Taylor won't spend. If Taylor wants a solo estimate (e.g. for tasks where he's explicitly driving without AI — cold-reads, targeted manual rewrites), he'll ask.
+
+### Feature-creep filter — six questions (borrowed from gstack /office-hours)
+
+When a new feature is proposed mid-week that isn't in the Tier 1 work list, run these six questions before any code gets written. The framing is Garry Tan's gstack `/office-hours` skill (https://github.com/garrytan/gstack/blob/main/office-hours/SKILL.md) — well-honed YC pedigree, worth the friction. Lightly adapted for Summit + the Reynolds end-of-July deadline.
+
+1. **Demand reality.** What concrete behavior proves a faculty member, prof, or pilot user actually wants this? (Not "would be cool" — payment, expanded usage, panic when broken.)
+2. **Status quo.** What workaround are they living with today? What does that cost them in time, money, or pedagogy?
+3. **Desperate specificity.** Name the actual prof. Their title. What gets them promoted. What keeps them up at night.
+4. **Narrowest wedge.** What's the smallest version someone would say yes to *this week*, not after the full platform launches?
+5. **Observation & surprise.** Have you watched a pilot user use Summit without helping them? What did they do that surprised you?
+6. **Future-fit.** Does this feature make Summit *more* essential or less essential to the BYU sale by July?
+
+Vague answers get pushed back on (gstack's framing: *"love is not demand," "growth rate is not a vision"*). If a feature can't survive the six questions, it doesn't ship before July — log it to Tier 3 deferred work in `project_summit_summer_2026_gameplan.md`.
+
+**Why this is here:** the Reynolds reframe (2026-05-04) made feature-creep especially expensive. End-of-July is a hard wall. Anything that isn't audit engine v2 + Scott's rubric + score display + faculty outreach is opportunity-cost against the actual ship goal.
 
 ### Understanding Checks
 - After completing a major component, ask Taylor if he wants a /thinkDeep session to verify he understands the code before moving on. Don't skip ahead — Taylor needs to understand each piece to maintain and debug it later.
@@ -99,6 +116,22 @@ Two complementary tools for verifying Taylor understands AI-written code. Both o
 
 **Which to use:** cold-read (with pattern naming + quiz) for every component. Prediction drill additionally for load-bearing formula functions. Skip prediction for plumbing (require statements, wiring, boilerplate).
 
+### Summit-study session framing
+When proposing a Summit-study session (queued candidate from `summit_candidates.md` or new topic), frame the session around **AI-assisted dev** — not "learn to write from scratch." Taylor's load-bearing skill is **diagnose AI-written code**, not produce it by hand. Most of his code is Claude-written; sessions should build pattern recognition for AI failure modes, not API/syntax fluency.
+
+**Required prompt elements when drafting a session for Taylor:**
+1. **Anchor the tutor in Taylor's actual stack** (Node Express + the relevant lib — Anthropic SSE, Supabase, pg, fetch, etc.). No generic textbook examples.
+2. **Frame as "learn the failure modes," not "learn the API."** Ask the tutor to walk through what common BUGS in AI-written code in this area look like — unhandled rejections, swallowed errors, broken lifecycles, off-by-one boundaries, etc.
+3. **Request diagnostic quizzes (read-this-snippet-spot-the-bug) over write-from-scratch exercises.** Pattern-recognition reps, closer to `/prediction-drill` than to `/cold-read`.
+4. **Use Taylor's actual code patterns as the running example** wherever the topic permits — point the tutor at the specific files/functions where the gap surfaced.
+
+**What to avoid:**
+- ❌ "Teach me Promises and async/await in Node.js." (Generic, syntax-fluency framing — wastes the rep.)
+- ❌ "Walk me through Promises vs async iterators vs streams." (Conceptual but still write-from-scratch oriented.)
+- ✅ "I work AI-assisted in Node Express + Anthropic SSE. Walk through COMMON BUGS in AI-written async — unhandled rejections, swallowed `Promise.all` errors, broken stream lifecycles. Quiz me on diagnosing snippets, not writing them."
+
+**Why (origin Taylor 2026-05-06):** Default JS-async candidate framing was "what does `await` actually wait for in different contexts" — conceptual but write-oriented. Taylor pushed back: "ai assisted." Rationale: he doesn't write async code from scratch much, but he reads AI-written async constantly (4× recurrence in one cold-read = AI-written async slipping past him). The "diagnose AI-written code" skill is what CLAUDE.md flags as the most load-bearing technical skill in 2026 — Summit sessions should compound that skill, not generic syntax fluency.
+
 ### Edge-Case Coverage Checklist
 Before writing tests for a new component, run through this pre-test checklist. Goal is not exhaustive coverage — it's deliberate coverage. Catch what matters, skip what doesn't.
 
@@ -134,6 +167,62 @@ Before any tool-call sequence or operation, prefix with a label so Taylor knows 
 
 Default (no label) = quick operation, barely noticeable wait. Use labels sparingly — every operation tagged is noise; only the long, risky, or waiting-for-review cases need them.
 
+### Phone-remote alerts
+At the start of any task expected to run >5 minutes, evaluate whether it's a good fit for Claude Code's Remote Control feature (`claude --remote-control` on laptop → phone drives the local session via the Claude mobile app or claude.ai/code). If yes, add `[phone-remote OK — <1-line reason>]` so Taylor can set up the remote and walk away. Don't lecture about it — surface the option, Taylor decides. Don't flag tasks <5 min; setup overhead isn't worth it.
+
+**Fit criteria (ALL must hold):**
+- Watch- or Review-tier work — NOT Drive, NOT cold-read, NOT prediction drill, NOT debugging that needs Taylor's keyboard.
+- Mostly Claude-driven; Taylor's role is monitoring + short follow-ups.
+- No mid-flight detail-inspection needed (phone screen is small, scrolling diffs is painful).
+- Not destructive/risky — those should be watched on a real screen.
+
+**Setup reminder when flagging:** lid-close sleep kills the local session. Windows power settings → "When I close the lid: Do nothing" + plug in. Docs: https://code.claude.com/docs/en/remote-control
+
+Origin: Taylor 2026-05-08 — wants the harness to remind him when remote-control is the right call so he doesn't have to remember the criteria.
+
+### Daily time budgeting (8-hour day shape)
+
+Solo founder, two products, hard external deadlines. Without an explicit budget, the default is "deep work all day" — which compounds into burnout by week 2 and leaves tech debt + cold-read debt to rot. Use this shape as the default; deviate consciously.
+
+**Burnout rules (locked in `project_summit_summer_2026_gameplan.md`):**
+- No Sunday work.
+- <25 hr deep work per week (~5 hrs/day × 5 days). Past that is unsustainable.
+- One full off-day per week minimum.
+
+**Cognitive-load tiers — match to time-of-day:**
+
+| Tier | Load | What it is | When |
+|---|---|---|---|
+| 1 — Drive | Highest | New IP build: rubric, prompt iteration, agent design, scoring logic | Morning, while fresh. **3 hr/day cap.** Past 3 hrs, comprehension drops and you write code you can't defend. |
+| 2 — Watch | Medium-high | Claude writes plumbing, you observe + ask | Can do 2 hr stretches |
+| 3 — Cold-read / comprehension | Medium | Reading AI-written code from queue | Mid-morning or post-lunch |
+| 4 — Tech debt mechanical | Low-medium | Lint/typecheck fixes, test-debt conversion, npm audit cleanup, file-upload hardening | Afternoon — mechanical focus, lower creative demand |
+| 5 — Outreach / admin / strategy | Different mode | Faculty emails, gameplan updates, scheduling | Batch — morning warm-up + end-of-day reflection |
+| 6 — Summit-study | Different mode, recovery-shaped | Eat-your-own-dogfood learning sessions | 1-2 hr stretches. Counts toward CS-domain session data so isn't pure overhead. |
+
+**Default 8-hour shape (build-heavy day):**
+
+1. **Warm-up (30 min)** — Tier 5. Email, faculty outreach, scan queues + debt trackers.
+2. **Deep build (3 hr cap)** — Tier 1. Drive-tier IP work.
+3. **Lunch / hard break (1 hr)** — walk, no screens.
+4. **Build follow-up (1.5 hr)** — Tier 2 Watch work after morning's Drive, OR Tier 3 cold-read of code touched this morning.
+5. **Tech debt slot (1 hr)** — Tier 4. Lint/typecheck fixes, test-debt conversion, or other queued mechanical work. Mechanical-feeling work compounds heavily if skipped — this slot is non-negotiable on weeks where debt grew.
+6. **Summit-study (30-45 min)** — Tier 6. One topic from `summit_candidates.md`, framed AI-assisted (per "Summit-study session framing" rule above).
+7. **Wrap (15-30 min)** — Tier 5. Gameplan update, prompt_changelog entry if anything changed, scan tomorrow's queue.
+
+**Day-type variants:**
+- **Pre-demo day:** swap slot 2 (deep build) for Pre-demo polish pass (Tier 1 security + Tier 2 mobile QA + Tier 3 trust-boundary review). Mobile dry-runs need real-time iteration; don't background-agent these.
+- **Documentation day:** swap slot 2 (deep build) for IP doc work (decision logs, cofounder map with Scott). Lower cognitive load, batchable.
+- **Scott-meeting day:** protect the meeting + 30 min before for agenda prep + 30 min after for capture. Trim slot 4 or 5 to fit.
+
+**Hard rules — don't break:**
+- Drive-tier (Tier 1) deep work caps at 3 hr/day. Tracked weekly against the <25 hr rule.
+- Never skip slot 7 (wrap). Stale gameplan or unlogged prompt change = drift risk for next session.
+- If lint/typecheck/test debt is growing 3+ weeks in a row, dedicate a half-day clean-up. Don't let it compound past one slot/day.
+- One full off-day per week. Pick when, communicate to Scott, hold it.
+
+Origin: Taylor 2026-05-11 — asked for an explicit daily time budget. Without it, the default was "build all day, neglect debt, drift on gameplan."
+
 ### Background Subagents
 Background agents run async and notify when done. Tempting because they look like parallelism, but the parallel productivity is illusory if there isn't a real second task lined up — backgrounding then just defers Taylor's review without buying anything.
 
@@ -157,6 +246,7 @@ Not all code is created equal. Apply different oversight workflows depending on 
 **Drive (Taylor writes, Claude advises with snippets/answers).**
 - For: pedagogy logic, prompt content, scoring/audit rules, the actual product surface.
 - Why: Taylor must defend this in pitches, debug it under pressure, and own the reasoning. Comprehension here is non-negotiable.
+- **Pitch-surface test (operational).** Before classifying anything as Watch or Review, ask: *"would a BYU prof / dept chair / investor ask me about this in a pitch?"* If yes, Drive it — even if the implementation looks like plumbing. The IP-defining work must be Driven; reviewing AI output is not authorship of the IP. See "Honest authorship" (item 6) in `How to own AI-written code efficiently` for the legal/practical framing.
 - **How — outline-then-fill (the recommended pattern).** Taylor writes the *structural outline* (pseudocode + comments + intent for each step — the parts that compound for understanding). Claude fills in the *non-load-bearing syntax* (specific phrasing, JSON schema details, library-call wrapping, error handling boilerplate). Taylor owns the design, Claude handles the tedium. Avoids the slowdown of "Taylor writes every line" while preserving the comprehension lockdown of "Taylor decided every load-bearing structure."
 - **Claude's posture in Drive mode:** explain the structure → draft hints / pseudocode / outline → wait for Taylor's draft → review and suggest refinements. Do NOT write the implementation. Use the `[Drive — your turn]` wait-time label so it's clear Claude is intentionally hands-off.
 - **When NOT to use outline-then-fill:** truly straightforward Drive code (e.g. minor prompt tweaks Taylor knows by heart) where the outline is the implementation. Taylor just writes it directly. Don't ceremonialize.
@@ -189,9 +279,73 @@ Named synthesis so it's greppable. Four steps, sequenced — this is the workflo
 2. **Findings-driven pre-debug** — Claude analyzes for bug surfaces (empty / null / wrong-type / boundary / concurrency / environment) and surfaces ⚠ flags + 🧪 test gaps. Taylor reviews findings, doesn't predict — predict-mode is reserved for interview-relevant code OR domain-context cases (pedagogy, prompt logic, intent verification).
 3. **Tests** — write regression tests against the flag list while code is fresh. Each ⚠ becomes a fix + test; each 🧪 becomes a regression test.
 4. **Production runtime** — N sessions over M days without bugs is the actual confidence signal you can show others.
-5. **Defend check (shipping criterion for load-bearing code).** Before declaring load-bearing code shipped, ask: *"could I walk a hostile prof or interviewer through this in 5 minutes, without notes, and answer 'why this way and not the alternative?'"* If no, it's not shippable yet — regardless of test coverage. Distinct from the Oversight Policy's "I can debug this later" standard: that's about implementation fluency, this is about rationale fluency. The deploy gate blocks bad ships; the defend check blocks ships you can't *talk about* — the actual constraint for the BYU sale. Origin: Taylor 2026-05-05.
+5. **Defend check (shipping criterion for load-bearing code).** Before declaring load-bearing code shipped, ask: *"could I walk a hostile prof or interviewer through this in 5 minutes, without notes, and answer 'why this way and not the alternative?'"* If no, it's not shippable yet — regardless of test coverage. Three lenses, three different standards — all should pass for load-bearing IP code before shipping:
+   - **"I can debug this later"** (Oversight Policy) → implementation fluency
+   - **"I can defend why this way"** (defend check) → rationale fluency
+   - **"I can honestly claim authorship of this"** (honest-authorship check, item 6) → IP defensibility
+
+   The deploy gate blocks bad ships; the defend check blocks ships you can't *talk about* — the actual constraint for the BYU sale. Origin: Taylor 2026-05-05.
+
+6. **Honest authorship — what you can claim as your IP.** Three distinct claims with different bars; don't conflate them.
+   1. **Legal copyright.** US law (Thaler v. Perlmutter, 2023): purely AI-generated code is not copyrightable. Authorship requires creative contribution. **Cold-reading does not count as creative contribution. Driving does.** Architectural decisions you make and Claude implements probably count but are untested. Practical: don't claim copyright on the deploy gate; do claim it on the scoring engine you Drove.
+   2. **"I designed this and can defend every choice"** — the pitch standard for BYU profs, dept chairs, investors. Cold-read + you-made-the-design-decision is enough here. *"I chose X because Y, here's the tradeoff with Z"* — you don't need to have typed the SQL.
+   3. **"I wrote it line-by-line."** Wrong frame for AI-assisted dev. Don't make this claim.
+
+   **The pitch-surface test (decides Drive vs cold-read for IP purposes):**
+   > If a BYU prof / dept chair / investor would ask about it in a pitch, Drive it. If they wouldn't, cold-read is sufficient for honest authorship.
+
+   **Mapping for Summit:**
+   - **Drive (this is the IP):** scoring/audit engine, prompt content (`prompt.json`, `audit-prompt.json`, v2.2 encoding), pedagogy logic in Agent 2/3, scoring rubric implementation, anything encoding Scott's pedagogy spec.
+   - **Cold-read sufficient (infrastructure, not IP):** deploy gate, test runners, persistence layer (`db.js`, schema migrations), admin UI, CSS/banners, observability/token-counting, SSE plumbing, session storage mechanics.
+
+   **Cold-read alone is NOT enough for IP claims** on code that *is* the IP. Cold-read + design ownership IS enough for plumbing. The Drive-mode outline-then-fill pattern is the minimum bar for IP-defining work. Origin: Taylor 2026-05-05 — IP/authorship integrity check for the BYU sale.
+
+7. **IP documentation discipline — what to log, who writes it.**
+
+   For any **IP-defining decision** (Drive-tier work — scoring/audit engine, prompt content, pedagogy logic, anything you'd be asked about in a pitch), keep a short decision log at `summit/v1/notes/decisions/<date>-<topic>.md`. Template + index live in that directory.
+
+   **Who writes what — same split as Taylor-notes, stricter:**
+   - **Claude can scaffold:** template, index, supporting facts (date, files involved, related memory references). Not IP-defining content; just structure.
+   - **Taylor writes the rationale.** WHY / ALTERNATIVES / TRADEOFFS sections MUST be Taylor-written. An AI-generated document about AI-assisted code actively *damages* the IP claim — Thaler v. Perlmutter requires human creative contribution. Claude paraphrasing Taylor's verbal explanation also counts as AI-mediated authorship; transcribe verbatim instead.
+
+   **Why it pays off:** when an investor or dept chair asks *"who designed this?"* the log is your evidence. It only counts if it's actually yours. Doubles as the *"why this and not the alternative"* half of the defend-check (item 5) — pull up the log instead of reconstructing reasoning mid-pitch.
+
+   Origin: Taylor 2026-05-11 — surfaced the right question ("does Claude writing the logs defeat the purpose?"). Answer: yes for the IP claim; no for pitch reference. The split protects the load-bearing use case.
 
 Predictions are a personal comprehension tool, NOT a credibility signal. Tests + production runtime are what you point to when telling investors, collaborators, or interviewers "this code works." Don't conflate the two.
+
+### Pre-demo polish pass (borrowed from gstack /cso + /qa + /review)
+
+Three-tier audit. Run all three. Each tier produces a punch list; nothing ships to Bean, Reynolds, or any other external audience until each list is empty or explicitly waived. The structure + checklists below borrow heavily from Garry Tan's gstack skills, adapted for Summit:
+- `/cso` — Chief Security Officer audit (https://github.com/garrytan/gstack/blob/main/cso/SKILL.md)
+- `/qa` — Browser testing with regression generation (https://github.com/garrytan/gstack/blob/main/qa/SKILL.md)
+- `/review` — Pre-landing code review on PR diffs (https://github.com/garrytan/gstack/blob/main/review/SKILL.md)
+
+We chose to fold the checklists into CLAUDE.md rather than install gstack wholesale because gstack's build-phase tools (`/ship`, `/autoplan`, the CEO→Design→Eng pipeline) conflict with Drive/Watch/Review and the honest-authorship rule (item 6 above). Post-ship audit checklists are additive — they run on already-comprehended code where the design decisions are already locked in.
+
+#### Tier 1 — Security & privacy audit (from gstack /cso)
+Highest-priority phases for Summit:
+- **LLM/AI security.** Prompt injection vectors via uploaded files (PDF/docx/pptx parsed by pdf-parse / mammoth / officeparser). Unsanitized audit-engine JSON rendered to admin UI. Any place LLM output is written to DB or rendered as HTML.
+- **OWASP A01 (broken access control).** Every `/api/admin/*` endpoint behind `checkAdminPassword` at the function head, not after side effects. Session ID guessability. Admin-only routes that accidentally leak via misconfigured matchers.
+- **OWASP A02 (cryptographic failures).** Cookie flags (HttpOnly, Secure, SameSite). Secret handling — confirm `.env` not committed, no API keys in logs, no service-role keys in client-side JS.
+- **Pre-pilot risk register cross-check.** Every item in `project_summit_pilot_risks.md` § "Pre-pilot punch list" must have a status: done / waived-with-reason / blocking.
+- **FERPA-adjacent data handling.** Anonymization in transcripts, retention policy, what gets written to Supabase vs flat files.
+
+#### Tier 2 — Browser/mobile QA (from gstack /qa)
+- Run the existing `tests/browser/` Playwright suite — all pass.
+- **Mobile viewport check** on critical user paths (intro/consent, chat, summary, audit, admin). Origin: 2026-04-28 consent-box mobile bug.
+- **Keyboard-up overlap check** for fixed-position UI on iPhone Safari + Android Chrome.
+- **Failure-mode dry-runs:** Wifi drop mid-session, Anthropic outage (invalidated API key), Supabase outage (stopped service), 11MB+ file upload, .exe renamed to .pdf, blank/password-protected PDF.
+- Screenshot artifacts saved under `summit/v1/qa-reports/<date>/` (matches gstack `/qa` convention).
+
+#### Tier 3 — Trust-boundary code review (from gstack /review)
+NOT a full review — Claude/Taylor have already cold-read everything that lands here. Focused on the trust boundaries gstack `/review` calls out:
+- **LLM output trust boundaries.** Every place audit-engine output crosses into rendered HTML or a DB write. Schema-validate with Ajv (already in devDependencies) before trusting any LLM JSON.
+- **SQL parameterization.** Confirm Supabase pg client query call sites use parameter binding, not string interpolation.
+- **Auth/admin endpoints.** Every `checkAdminPassword` call site exists at function head, not after side effects.
+- **Race conditions** in session state — concurrent chat-exchange writes, concurrent token-usage writes, async ordering between SSE done event and DB flush.
+
+**When to run:** within 48 hr of any external demo (Bean, Reynolds, prof outreach demo). Not on every commit — that's what the deploy gate is for.
 
 ### Project Structure
 - Do NOT move node_modules, package.json, or package-lock.json from their default locations. Every Node.js tool and hosting platform expects them at the project root. Moving them breaks tooling.

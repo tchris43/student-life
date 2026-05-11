@@ -10,7 +10,10 @@
     "test:manual": "bash tests/run-all.sh",
     "test:server": "bash tests/regression.sh",
     "test:unit": "node tests/run-unit.js",
-    "test:live": "bash tests/live_verify.sh"
+    "test:live": "bash tests/live_verify.sh",
+    "test:browser": "playwright test",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
   },
   "keywords": [],
   "author": "",
@@ -28,6 +31,11 @@
     "pdf-parse": "^2.4.5"
   },
   "devDependencies": {
-    "cross-env": "^10.1.0"
+    "@playwright/test": "^1.59.1",
+    "ajv": "^8.20.0",
+    "cross-env": "^10.1.0",
+    "eslint": "^9.20.0",
+    "eslint-plugin-promise": "^7.2.0",
+    "typescript": "^5.7.0"
   }
 }
