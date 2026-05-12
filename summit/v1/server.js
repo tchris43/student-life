@@ -161,12 +161,15 @@ function upsertMeta(sessionId, testerName, consent, systemPromptChars) {
 const drafts = new Map();
 const DRAFT_TTL_MS = 24 * 60 * 60 * 1000; // 24h
 
+// AUDIT: .unref() so this timer doesn't pin the event loop open when server.js
+// is require()'d from a test file — tests assert + return, but Node would
+// otherwise wait for the interval to fire (up to 1hr) before exiting the worker.
 setInterval(() => {
   const now = Date.now();
   for (const [id, d] of drafts) {
     if (now - d.createdAt > DRAFT_TTL_MS) drafts.delete(id);
   }
-}, 60 * 60 * 1000);
+}, 60 * 60 * 1000).unref();
 
 function getDraftIdFromCookie(req) {
   // AUDIT: Manual cookie parsing — we don't pull in cookie-parser to avoid a new
