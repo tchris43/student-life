@@ -23,23 +23,30 @@ const {
 // Fixtures
 // =====================================================================
 
-// A valid gameplan that matches schemas/gameplan.json. Same shape as the
-// canned mock in callModelWithTool (server.js:429-446).
+// A valid gameplan that matches schemas/gameplan.json (v2.0.0 — Scott's
+// A1/A3 rehaul). Same shape as the canned mock in callModelWithTool.
 const VALID_GAMEPLAN = {
-  schema_version: '1.0.0',
+  schema_version: '2.0.0',
   mode: 'standalone',
   course_id: null,
   topic: 'JavaScript closures',
-  ceiling: 'Understands functions as values and basic scope, but has not connected lexical scoping to closures.',
-  mastery_level: 'basic_exposure',
-  posture: 'fill_in_gaps',
-  principle_hierarchy: [
-    { id: 'p1', label: 'Functions are values', depends_on: [] },
-    { id: 'p2', label: 'Closures capture enclosing scope', depends_on: ['p1'] },
-  ],
+  motivation: 'Wants to write cleaner React components.',
+  background_landscape: {
+    items: [
+      { name: 'carpentry', kind: 'interest', depth_notes: 'Has framed houses.' },
+    ],
+    verified_item: 'carpentry',
+    verification_status: 'verified',
+  },
+  observed_relationship_to_material: 'Can describe what a function returns but pauses on lexical scope.',
+  huge_vein: 'Treats functions as black boxes — closures will land hardest by reframing scope as a captured environment.',
+  what_didnt_surface: 'No prior exposure to higher-order functions.',
   analogical_domain: { domain: 'carpentry', depth_notes: 'Has framed houses.' },
-  misconceptions_noted: [],
-  open_threads: [],
+  posture: 'tier_3',
+  principle_hierarchy: [
+    { id: 'p1', label: 'Functions are values', depends_on: [], analogical_rating: 'workable' },
+    { id: 'p2', label: 'Closures capture enclosing scope', depends_on: ['p1'], analogical_rating: 'strong' },
+  ],
   source_material_refs: null,
 };
 

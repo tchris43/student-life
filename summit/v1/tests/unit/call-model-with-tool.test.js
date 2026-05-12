@@ -19,17 +19,16 @@ const server = require('../../server.js');
 // =====================================================================
 
 // Smoke test: in mock mode, callModelWithTool returns an Anthropic-shaped
-// tool-use response with all 12 required Gameplan fields. Asserts manually
-// (no ajv) — deeper schema validation lands when the validator is wired in
-// step 3 of the build sequence.
+// tool-use response with all 13 required Gameplan fields (v2.0.0 — Scott's
+// A1/A3 rehaul). Asserts manually (no ajv) — deeper schema validation runs
+// in three-agent.test.js via validateGameplan.
 //
 // Counter-examples:
 //   - Mock returns text content instead of tool_use → fails (no tool_use found).
 //   - Mock omits a required Gameplan field (e.g. forgets `posture`) → fails.
 //   - Mock-mode short-circuit removed and the function tries to hit Anthropic
 //     without an API key → fails (network/auth error from real SDK).
-//   - Mock pins schema_version to a value other than '1.0.0' → fails (downstream
-//     schema-version validation expects exactly '1.0.0').
+//   - Mock pins schema_version to a value other than '2.0.0' → fails.
 test('callModelWithTool: mock mode returns tool_use block with all required Gameplan fields', async () => {
   const tool = server.getGameplanTool();
   const result = await server.callModelWithTool(
@@ -51,19 +50,20 @@ test('callModelWithTool: mock mode returns tool_use block with all required Game
     'tool_use.input is an object'
   );
 
-  // All 12 required Gameplan fields present.
+  // All 13 required Gameplan fields present (v2.0.0).
   const required = [
     'schema_version',
     'mode',
     'course_id',
     'topic',
-    'ceiling',
-    'mastery_level',
+    'motivation',
+    'background_landscape',
+    'observed_relationship_to_material',
+    'huge_vein',
+    'what_didnt_surface',
+    'analogical_domain',
     'posture',
     'principle_hierarchy',
-    'analogical_domain',
-    'misconceptions_noted',
-    'open_threads',
     'source_material_refs',
   ];
   for (const field of required) {
@@ -76,8 +76,8 @@ test('callModelWithTool: mock mode returns tool_use block with all required Game
   // Pin specific values that downstream code depends on.
   assert.strictEqual(
     toolUseBlock.input.schema_version,
-    '1.0.0',
-    'schema_version must be "1.0.0"'
+    '2.0.0',
+    'schema_version must be "2.0.0"'
   );
   assert.ok(
     ['standalone', 'course'].includes(toolUseBlock.input.mode),

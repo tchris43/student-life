@@ -674,7 +674,7 @@
                 fullResponse += data.content;
                 // Remove cursor, update text, re-add cursor
                 if (cursorSpan.parentNode) cursorSpan.remove();
-                assistantBubble.textContent = fullResponse;
+                assistantBubble.textContent = stripAgentTag(fullResponse);
                 assistantBubble.appendChild(cursorSpan);
                 scrollToBottom();
               } else if (data.type === 'synthesizing') {
@@ -700,7 +700,7 @@
                   synthesizingLoader.remove();
                   synthesizingLoader = null;
                 }
-                renderToBubble(assistantBubble, data.fullResponse);
+                renderToBubble(assistantBubble, stripAgentTag(data.fullResponse));
 
                 // 3-agent: synthesis succeeded this turn — show the "Game Plan built"
                 // notice and flag for auto-continue into A3 (Option A' from §4).
@@ -730,7 +730,7 @@
                   synthesisFailed = true;
                   if (cursorSpan.parentNode) cursorSpan.remove();
                   // Preserve A1's response (already streamed); append error below.
-                  renderToBubble(assistantBubble, fullResponse);
+                  renderToBubble(assistantBubble, stripAgentTag(fullResponse));
                   const errBox = document.createElement('div');
                   errBox.className = 'synthesizing-loader';
                   errBox.style.color = '#c0392b';
@@ -990,7 +990,9 @@
       // Markdown render for tutor + summary content only; user/system/error stay
       // plain. marked escapes HTML in input by default, so XSS surface from tutor
       // output is limited to legitimate markdown structure.
-      if (role === 'assistant' || role === 'summary') {
+      if (role === 'assistant') {
+        renderToBubble(bubble, stripAgentTag(content));
+      } else if (role === 'summary') {
         renderToBubble(bubble, content);
       } else {
         bubble.textContent = content;
@@ -1015,6 +1017,18 @@
         console.warn('[markdown] parse failed, falling back to plain text:', err);
         bubble.textContent = content;
       }
+    }
+
+    // Strip the leading [Agent N — ...] tag that Scott's A1/A3 prompts mandate
+    // at the start of every assistant response. Tags are useful for logs and the
+    // admin viewer but should not be shown to the learner. Examples handled:
+    //   [Agent 1 — Intake — Priming]
+    //   [Agent 3 — Core Loop — Push Back — Tier 3]
+    //   [Agent 3 — Core Loop — Push Back — Tier 2 — Tier shifted from 3 to 2]
+    // No-op when text doesn't begin with such a tag.
+    function stripAgentTag(text) {
+      if (typeof text !== 'string') return text;
+      return text.replace(/^\[Agent \d[^\]]*\]\s*/, '');
     }
 
     function scrollToBottom() {

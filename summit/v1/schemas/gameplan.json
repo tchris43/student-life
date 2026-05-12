@@ -2,33 +2,34 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://summit-ai.dev/schemas/gameplan.json",
   "title": "Gameplan",
-  "description": "Output of Agent 2 (Synthesis), input to Agent 3 (Core loop). The entire interface between the intake phase and the teaching phase. Static for the duration of an Agent 3 session — Agent 3 reads but does NOT mutate this object. Mutable progress state (current_step, posture recalibration) lives outside this schema, on the Supabase course/session row. See summit/v1/notes/three_agent_architecture_taylor_notes.md for full architecture context.",
+  "description": "Output of Agent 2 (Synthesis), input to Agent 3 (Core loop). Encodes Scott's A1/A3 design: A1's six handoff fields (a-f) flow through as pass-through; A2 adds the principle_hierarchy, starting posture tier, and per-principle analogical ratings. Static for the duration of an Agent 3 session — Agent 3 reads but does NOT mutate this object. See summit/v1/prompts/agent1.md (Handoff section) and summit/v1/prompts/agent3.md (Posture Tiers + Analogical Reasoning sections) for the source design.",
   "type": "object",
   "required": [
     "schema_version",
     "mode",
     "course_id",
     "topic",
-    "ceiling",
-    "mastery_level",
+    "motivation",
+    "background_landscape",
+    "observed_relationship_to_material",
+    "huge_vein",
+    "what_didnt_surface",
+    "analogical_domain",
     "posture",
     "principle_hierarchy",
-    "analogical_domain",
-    "misconceptions_noted",
-    "open_threads",
     "source_material_refs"
   ],
   "additionalProperties": false,
   "properties": {
     "schema_version": {
       "type": "string",
-      "const": "1.0.0",
-      "description": "Pin to this version. Bump when the schema shape changes; Agent 2 / Agent 3 prompts and the validator are tied to it."
+      "const": "2.0.0",
+      "description": "Pin to this version. Bump when the schema shape changes; Agent 2 / Agent 3 prompts and the validator are tied to it. v2.0.0 = rehaul to Scott's A1/A3 design (2026-05-12)."
     },
     "mode": {
       "type": "string",
       "enum": ["standalone", "course"],
-      "description": "standalone = one-off session, ephemeral Gameplan. course = part of a course-umbrella, Gameplan persists across sessions in Supabase."
+      "description": "standalone = one-off session, ephemeral Gameplan. course = part of a course-umbrella, Gameplan persists across sessions in Supabase. Not part of Scott's design — infrastructure-only."
     },
     "course_id": {
       "type": ["string", "null"],
@@ -37,64 +38,68 @@
     "topic": {
       "type": "string",
       "minLength": 1,
-      "description": "What the learner is trying to learn. One sentence."
+      "description": "Agent 1 Handoff field (a): topic and scope. What the learner wants to learn. One sentence."
     },
-    "ceiling": {
+    "motivation": {
       "type": "string",
-      "minLength": 1,
-      "description": "Where the learner's genuine knowledge ends — the fact that lets Agent 3 pick up where Agent 1 left off. 2-3 sentences."
+      "description": "Agent 1 Handoff field (b): why they're learning it. May be empty string if Agent 1 didn't surface it."
     },
-    "mastery_level": {
-      "type": "string",
-      "enum": [
-        "brand_new",
-        "basic_exposure",
-        "some_practice",
-        "very_experienced",
-        "near_mastery"
-      ],
-      "description": "Agent 2's ASSESSMENT of how much the learner already knows about this topic. TODO: Scott to confirm vocabulary (open question #7 in three_agent_architecture_taylor_notes.md)."
-    },
-    "posture": {
-      "type": "string",
-      "enum": [
-        "connect_to_understanding",
-        "fill_in_gaps",
-        "drill",
-        "challenge",
-        "polish"
-      ],
-      "description": "Agent 2's PRESCRIPTION for how Agent 3 should behave. Conceptually distinct from mastery_level (assessment vs prescription) — see notes. TODO: Scott to confirm vocabulary; may also become multi-dimensional ({pace, difficulty, tone}). Open question #7."
-    },
-    "principle_hierarchy": {
-      "type": "array",
-      "minItems": 1,
-      "description": "Ordered list of sub-principles Agent 3 will work through. Each item has an id, a human-readable label, and depends_on (ids of prior items that must be understood first). Order matters; depends_on lets Agent 3 backtrack when the learner struggles.",
-      "items": {
-        "type": "object",
-        "required": ["id", "label", "depends_on"],
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Stable identifier referenced by depends_on. Conventional pattern: p1, p2, ... but any non-empty string is valid (e.g. ch1_intro for course material)."
-          },
-          "label": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Human-readable principle, one sentence. Example: 'A function captures variables from its enclosing scope'."
-          },
-          "depends_on": {
-            "type": "array",
-            "items": { "type": "string" },
-            "description": "ids of prior principles that this one builds on. Empty array is valid (foundational principles). NOTE: validator must check at runtime that all referenced ids exist earlier in the array — JSON Schema can't express this."
+    "background_landscape": {
+      "type": "object",
+      "required": ["items", "verified_item", "verification_status"],
+      "additionalProperties": false,
+      "description": "Agent 1 Handoff field (c): landscape of the learner's life — roles, interests, recent contexts, frameworks. Operation 1 of Background Surfacing produces the items list; Operation 2 attempts to verify one item for structural depth.",
+      "properties": {
+        "items": {
+          "type": "array",
+          "description": "Surfaced landscape items. Empty array is valid but unusual (Agent 1 should try to surface at least three).",
+          "items": {
+            "type": "object",
+            "required": ["name", "kind", "depth_notes"],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Short label for the item. Example: 'reselling business', 'parenting', 'high-school chemistry course'."
+              },
+              "kind": {
+                "type": "string",
+                "enum": ["role", "interest", "context", "framework"],
+                "description": "Which of Scott's four landscape-item categories this belongs to. role = job/parent/coach/etc. interest = sustained hobby. context = recent significant time investment. framework = system the learner has built or studied deeply."
+              },
+              "depth_notes": {
+                "type": "string",
+                "description": "What Agent 1 learned about the item. May be empty string if A1 didn't probe."
+              }
+            }
           }
+        },
+        "verified_item": {
+          "type": ["string", "null"],
+          "description": "Name of the item Agent 1 verified for structural depth (Operation 2). Null when verification was not attempted or failed."
+        },
+        "verification_status": {
+          "type": "string",
+          "enum": ["verified", "failed", "not_attempted"],
+          "description": "verified = Operation 2 produced real structure. failed = 'no domain verified after two attempts.' not_attempted = no items to verify."
         }
       }
     },
+    "observed_relationship_to_material": {
+      "type": "string",
+      "description": "Agent 1 Handoff field (d): the learner's generative-opening production on the topic, captured as it was given. The shape of what the learner produced — fluency, vocabulary, presence/absence of causal reasoning — is the data."
+    },
+    "huge_vein": {
+      "type": ["string", "null"],
+      "description": "Agent 1 Handoff field (e): anything that surfaced that should organize the first lesson. Null when nothing surfaced."
+    },
+    "what_didnt_surface": {
+      "type": "string",
+      "description": "Agent 1 Handoff field (f): explicit gaps Agent 1 couldn't fill. May be empty string if nothing was notably absent."
+    },
     "analogical_domain": {
-      "description": "The everyday domain Agent 1 surfaced for analogies (e.g. carpentry, cooking). Null if Agent 1 didn't find one (some intakes won't produce one).",
+      "description": "The domain Agent 3 may reach for during the Analogy Escalation Sequence. Derived by Agent 2 from background_landscape.verified_item (when verification succeeded) — same conceptual entity, surfaced separately for Agent 3's convenience. Null when verification failed and no domain is available.",
       "oneOf": [
         { "type": "null" },
         {
@@ -105,28 +110,55 @@
             "domain": {
               "type": "string",
               "minLength": 1,
-              "description": "Short name. Example: 'carpentry'."
+              "description": "Short name. Example: 'reselling business', 'carpentry'."
             },
             "depth_notes": {
               "type": "string",
-              "description": "What Agent 1 learned about the learner's depth in this domain. Example: 'Has framed houses; understands joinery; never used finger joints.' May be empty string if Agent 1 didn't probe deeply."
+              "description": "What Agent 1 learned about the learner's depth in this domain. May be empty string."
             }
           }
         }
       ]
     },
-    "misconceptions_noted": {
-      "type": "array",
-      "items": { "type": "string" },
-      "description": "Misconceptions Agent 1 caught during intake that have NOT yet been corrected. Agent 3 should address these as it works through the principle hierarchy. Empty array is valid (no misconceptions surfaced)."
+    "posture": {
+      "type": "string",
+      "enum": ["tier_1", "tier_2", "tier_3", "tier_4", "tier_5"],
+      "description": "Agent 2's starting posture tier for Agent 3, per Scott's A3 design: tier_1 = Conclusions Only / Low Reasoning Quality. tier_2 = Partial Reasoning. tier_3 = Rich Knowledge / Poor Architecture. tier_4 = Self-Built System (Safari Guide). tier_5 = Incorrect Reasoning. A2 chooses from indirect signals in the intake transcript; A3 continuously adapts."
     },
-    "open_threads": {
+    "principle_hierarchy": {
       "type": "array",
-      "items": { "type": "string" },
-      "description": "What the learner was actively working on when intake ended. Helps Agent 3's first turn feel continuous rather than restarting. Empty array is valid."
+      "minItems": 1,
+      "description": "Ordered list of sub-principles Agent 3 will work through. Each item has an id, a human-readable label, depends_on (ids of prior items that must be understood first), and analogical_rating (how well the analogical_domain maps to this principle, per Scott's A3 Analogy Escalation Sequence).",
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "depends_on", "analogical_rating"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Stable identifier referenced by depends_on. Conventional pattern: p1, p2, ... but any non-empty string is valid."
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Human-readable principle, one sentence."
+          },
+          "depends_on": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "ids of prior principles that this one builds on. Empty array is valid (foundational principles)."
+          },
+          "analogical_rating": {
+            "type": "string",
+            "enum": ["strong", "workable", "insufficient"],
+            "description": "How well the top-level analogical_domain maps to this principle, per Scott's A3 Analogy Escalation Sequence. strong = A3 begins at Nudge. workable = A3 begins at Concrete Scenario. insufficient = A3 falls back to universal domains or searches for an alternative in the moment. When analogical_domain is null, set this to 'insufficient' for every principle."
+          }
+        }
+      }
     },
     "source_material_refs": {
-      "description": "References to source material backing the principle hierarchy. Null when no material was uploaded. Array of pgvector chunk IDs (or similar) when material exists. Standalone mode may have null or a single-doc array; course mode usually has an array (course readings) but null is allowed for syllabus-only courses.",
+      "description": "References to source material backing the principle hierarchy. Null when no material was uploaded. Array of pgvector chunk IDs (or similar) when material exists.",
       "oneOf": [
         { "type": "null" },
         {
