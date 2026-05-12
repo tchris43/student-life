@@ -17,9 +17,19 @@ const POLL_INTERVAL_MS = 250;
 let serverProc = null;
 
 function killServer() {
-  if (serverProc && !serverProc.killed) {
-    try { serverProc.kill('SIGTERM'); } catch (_) {}
-  }
+  if (!serverProc || serverProc.killed) return;
+  // AUDIT: On Windows, child.kill('SIGTERM') is silently ignored by node
+  // children — the call returns true but the process keeps running, holding
+  // port 3000 and breaking the next gate invocation. Use taskkill /T /F to
+  // terminate the process tree. spawnSync so cleanup completes before the
+  // 'exit' handler returns; .pid can be undefined if spawn never succeeded.
+  try {
+    if (process.platform === 'win32' && serverProc.pid) {
+      spawnSync('taskkill', ['/pid', String(serverProc.pid), '/T', '/F'], { stdio: 'ignore' });
+    } else {
+      serverProc.kill('SIGTERM');
+    }
+  } catch (_) {}
 }
 
 // AUDIT: server child must die even on Ctrl-C / parent crash. Without these
