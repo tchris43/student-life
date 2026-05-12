@@ -38,17 +38,27 @@ test('getGameplanTool: returns object with name/description/input_schema', () =>
   );
 });
 
-// Test 2: schema equivalence — getGameplanTool().input_schema deep-equals
-// the contents of summit/v1/schemas/gameplan.json on disk. This is the
-// drift catcher.
+// Test 2: schema equivalence (modulo top-level allOf/oneOf/anyOf strip) —
+// getGameplanTool().input_schema deep-equals the contents of
+// summit/v1/schemas/gameplan.json on disk, EXCEPT that the top-level
+// allOf/oneOf/anyOf keys are stripped (Anthropic's tool_use API rejects
+// them at the top level — see server.js#getGameplanTool AUDIT comment).
 //
-// Counter-example: this test fails if someone hardcodes the schema inline
-// inside getGameplanTool instead of reading from disk, or if the file path
-// drifts. Without this test, gameplan.json could evolve while the tool
-// definition silently lags behind.
-test('getGameplanTool: input_schema matches gameplan.json on disk', () => {
+// Counter-example: this test fails if someone (a) hardcodes the schema
+// inline instead of reading from disk, (b) the file path drifts, or
+// (c) Anthropic later supports top-level allOf and someone forgets to
+// remove the strip (which would be a regression in feature usage, not
+// correctness — the test will pass even then, but in that case the
+// strip should be removed and this test updated).
+test('getGameplanTool: input_schema matches gameplan.json on disk except for top-level allOf/oneOf/anyOf', () => {
   const tool = server.getGameplanTool();
   const schemaPath = path.join(__dirname, '..', '..', 'schemas', 'gameplan.json');
   const onDisk = JSON.parse(fs.readFileSync(schemaPath, 'utf8'));
-  assert.deepStrictEqual(tool.input_schema, onDisk);
+  const { allOf, oneOf, anyOf, ...expected } = onDisk;
+  assert.deepStrictEqual(tool.input_schema, expected);
+
+  // Belt-and-suspenders: confirm top-level keys are NOT present in tool input_schema.
+  assert.strictEqual(tool.input_schema.allOf, undefined, 'allOf must not appear at top level (Anthropic 400 risk)');
+  assert.strictEqual(tool.input_schema.oneOf, undefined, 'oneOf must not appear at top level (Anthropic 400 risk)');
+  assert.strictEqual(tool.input_schema.anyOf, undefined, 'anyOf must not appear at top level (Anthropic 400 risk)');
 });

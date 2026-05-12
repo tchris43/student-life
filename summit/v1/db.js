@@ -48,6 +48,7 @@ async function _writeExchange({
   userContent,
   assistantContent,
   systemPromptChars,
+  agent,              // 'agent1' | 'agent3' | null/undefined for legacy / unspecified
 }) {
   const client = getClient();
   const now = new Date().toISOString();
@@ -102,6 +103,12 @@ async function _writeExchange({
   // Step 3: Insert both messages in a single multi-row insert.
   // AUDIT: Same timestamp on both — they belong to the same exchange. The
   // bigserial id column gives stable ordering (user before assistant).
+  // AUDIT: Tag BOTH user and assistant rows with the same `agent`. The agent
+  // represents "this turn was handled by agent1/agent3" — the user's input
+  // and the assistant's response belong to the same conversational turn,
+  // so they share the agent column. Admin viewer queries can group by agent
+  // to show "intake transcript" vs "loop transcript" cleanly. NULL is valid
+  // (pre-3-agent legacy rows AND any caller that doesn't pass an agent).
   const { error: msgErr } = await client.from('messages').insert([
     {
       session_id: sessionId,
@@ -109,6 +116,7 @@ async function _writeExchange({
       content: userContent,
       system_prompt_chars: systemPromptChars,
       timestamp: now,
+      agent: agent ?? null,
     },
     {
       session_id: sessionId,
@@ -116,6 +124,7 @@ async function _writeExchange({
       content: assistantContent,
       system_prompt_chars: systemPromptChars,
       timestamp: now,
+      agent: agent ?? null,
     },
   ]);
   if (msgErr) throw new Error(`insert messages: ${msgErr.message}`);
@@ -136,6 +145,46 @@ function recordChatExchange(args) {
 }
 
 // ============================================================
+// updateSession — awaited atomic UPDATE for 3-agent transitions
+// ============================================================
+//
+// Used by synthesizeAndStore (lib/three-agent.js) to atomically transition
+// a session from intake to loop phase. Three columns written in ONE UPDATE
+// statement, so a partial failure can't leave phase='loop' with gameplan=NULL
+// (which would crash A3 on the next turn).
+//
+// AUDIT: Awaited (NOT fire-and-forget) — synthesizeAndStore needs to know if
+// this fails so it can surface the error and keep phase='intake'.
+//
+// AUDIT: Pre-condition — the sessions row must exist. In production order:
+// recordChatExchange runs first (upserts the session row after the SSE done
+// event), THEN /api/chat detects end_intake and calls synthesizeAndStore which
+// calls this. If the row is missing (e.g. ordering bug), the defensive
+// 0-rows-matched throw below catches it instead of silently losing the gameplan.
+async function updateSession({ sessionId, gameplan, phase, synthesisDurationMs }) {
+  const client = getClient();
+  if (!client) {
+    throw new Error('updateSession requires Supabase to be configured (SUPABASE_URL unset)');
+  }
+
+  // .select() returns the updated rows so we can verify match count.
+  const { data, error } = await client
+    .from('sessions')
+    .update({
+      gameplan,
+      phase,
+      synthesis_duration_ms: synthesisDurationMs,
+    })
+    .eq('session_id', sessionId)
+    .select();
+
+  if (error) throw new Error(`updateSession failed: ${error.message}`);
+  if (!data || data.length === 0) {
+    throw new Error(`updateSession: no session found with session_id=${sessionId}`);
+  }
+}
+
+// ============================================================
 // Admin queries — awaited (callers send HTTP responses based on results)
 // ============================================================
 
@@ -150,7 +199,37 @@ function _sessionRowToMeta(row) {
     lastActivity: row.last_activity,
     messageCount: row.message_count,
     systemPromptCharsLastSeen: row.system_prompt_chars_last_seen,
+    // 3-agent fields (2026-05-12). NULL/undefined-safe — pre-3-agent rows
+    // and brand-new rows have these fields unset; consumer code defaults.
+    phase: row.phase ?? null,
+    gameplan: row.gameplan ?? null,
+    synthesisDurationMs: row.synthesis_duration_ms ?? null,
   };
+}
+
+// ============================================================
+// getSessionMeta — fast-path lookup for /api/chat phase routing
+// ============================================================
+//
+// /api/chat fires on every user turn and only needs phase + gameplan from the
+// session row — it does NOT need the full messages array (which getSession also
+// fetches). This is a single-row query, lighter than getSession.
+//
+// AUDIT: Returns null when SUPABASE_URL is unset OR the row doesn't exist.
+// Chat handler treats null as "new session, default phase=intake".
+async function getSessionMeta(sessionId) {
+  const client = getClient();
+  if (!client) return null;
+  const { data, error } = await client
+    .from('sessions')
+    .select('*')
+    .eq('session_id', sessionId)
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] getSessionMeta failed session=${sessionId}:`, error.message);
+    return null;
+  }
+  return data ? _sessionRowToMeta(data) : null;
 }
 
 function _messageRowToJson(row) {
@@ -352,8 +431,10 @@ async function healthCheck() {
 module.exports = {
   isEnabled,
   recordChatExchange,
+  updateSession,
   listSessions,
   getSession,
+  getSessionMeta,
   deleteSession,
   streamAllForCsv,
   recordTokenUsage,

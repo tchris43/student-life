@@ -23,6 +23,14 @@
        as globals. Loading it in <head> without defer guarantees it's parsed
        before any inline script runs. -->
   <script src="/auto-continue.js"></script>
+  <!-- marked v14.1.4 — markdown renderer for assistant/summary chat bubbles.
+       Bundled locally (not CDN) so we control updates and have no runtime
+       internet dependency. To upgrade: download from
+       https://cdn.jsdelivr.net/npm/marked@<ver>/marked.min.js and update the
+       version comment above. AUDIT: appendMessage() falls back to textContent
+       if window.marked is undefined, so a missing/broken file degrades to the
+       old plain-text behavior rather than breaking the chat. -->
+  <script src="/lib/marked.min.js"></script>
 </head>
 <body class="chat-page">
 
@@ -528,9 +536,15 @@
     // SEND MESSAGE
     // ============================================================
 
-    async function sendMessage() {
+    // 3-agent: `opts.syntheticUserMessage` lets the synthesis-success auto-continue
+    // (Option A' — see Three_agent_design.md) trigger another /api/chat turn without
+    // requiring real user input. The synthetic message is added to conversationHistory
+    // for Anthropic correctness (Sonnet needs the conversation to end with user) but
+    // the user bubble is NOT rendered — the phase transition feels seamless.
+    async function sendMessage(opts) {
       const input = document.getElementById('userInput');
-      const text = input.value.trim();
+      const syntheticUserMessage = opts && opts.syntheticUserMessage;
+      const text = syntheticUserMessage ?? input.value.trim();
 
       if (!text || isStreaming) return;
 
@@ -559,11 +573,14 @@
         return sendMessage();
       }
 
-      // Add user message to history and UI
+      // Add user message to history. Render the bubble ONLY for real user input —
+      // synthetic auto-continue messages skip the bubble for seamless phase transitions.
       conversationHistory.push({ role: 'user', content: text });
-      appendMessage('user', text);
-      input.value = '';
-      input.style.height = '44px';
+      if (!syntheticUserMessage) {
+        appendMessage('user', text);
+        input.value = '';
+        input.style.height = '44px';
+      }
 
       // Disable input while streaming
       isStreaming = true;
@@ -577,6 +594,20 @@
 
       const startTime = Date.now();
       let fullResponse = '';
+
+      // 3-agent: track the synthesis loader element so we can remove it on
+      // 'done' or 'error'. `synthesisFailed` is set true if the server sent
+      // an 'error' event during the synthesis phase — suppresses auto-continue
+      // (next turn would just re-trigger the same failed synthesis path).
+      // `synthesisShownThisTurn` tracks whether the loader was ever displayed
+      // (needed for success detection after the loader is removed in 'done').
+      // `synthesisSucceeded` is set in 'done' iff the loader was shown AND no
+      // error — triggers the Option A' auto-continue into A3's first turn.
+      // See Three_agent_design.md §4 and server.js synthesis path.
+      let synthesizingLoader = null;
+      let synthesisFailed = false;
+      let synthesisShownThisTurn = false;
+      let synthesisSucceeded = false;
 
       // AUDIT: We send the full conversation history on every request.
       // As conversations grow, this increases token count and cost.
@@ -646,10 +677,41 @@
                 assistantBubble.textContent = fullResponse;
                 assistantBubble.appendChild(cursorSpan);
                 scrollToBottom();
-              } else if (data.type === 'done') {
-                // Stream complete
+              } else if (data.type === 'synthesizing') {
+                // 3-agent: A1 just emitted end_intake; Agent 2 is running synthesis.
+                // Show a non-blocking loader below A1's response so the user knows
+                // the brief pause is intentional. Removed on 'done' or 'error'.
                 if (cursorSpan.parentNode) cursorSpan.remove();
-                assistantBubble.textContent = data.fullResponse;
+                synthesisShownThisTurn = true;
+                synthesizingLoader = document.createElement('div');
+                synthesizingLoader.className = 'synthesizing-loader';
+                synthesizingLoader.innerHTML =
+                  '<span>Putting together a plan</span>' +
+                  '<span class="dot"></span>' +
+                  '<span class="dot"></span>' +
+                  '<span class="dot"></span>';
+                assistantBubble.parentNode.appendChild(synthesizingLoader);
+                scrollToBottom();
+              } else if (data.type === 'done') {
+                // Stream complete — switch from textContent (used during streaming
+                // for performance) to rendered markdown.
+                if (cursorSpan.parentNode) cursorSpan.remove();
+                if (synthesizingLoader) {
+                  synthesizingLoader.remove();
+                  synthesizingLoader = null;
+                }
+                renderToBubble(assistantBubble, data.fullResponse);
+
+                // 3-agent: synthesis succeeded this turn — show the "Game Plan built"
+                // notice and flag for auto-continue into A3 (Option A' from §4).
+                if (synthesisShownThisTurn && !synthesisFailed) {
+                  const successNotice = document.createElement('div');
+                  successNotice.className = 'synth-complete';
+                  successNotice.textContent = 'Game Plan built';
+                  assistantBubble.parentNode.appendChild(successNotice);
+                  synthesisSucceeded = true;
+                  scrollToBottom();
+                }
                 // AUDIT: Capture server-side context size so shouldAutoContinue
                 // can budget for it on the next send. Uploaded files inflate
                 // the server's system prompt; this keeps the client in sync.
@@ -658,6 +720,25 @@
                 }
               } else if (data.type === 'error') {
                 streamError = true;
+                // 3-agent: if a synthesizing loader is showing, this 'error' is
+                // a synthesis failure — NOT a transient network error. Don't
+                // silently retry (would just re-trigger the same path). Show
+                // the message inline and let the user continue the conversation.
+                if (synthesizingLoader) {
+                  synthesizingLoader.remove();
+                  synthesizingLoader = null;
+                  synthesisFailed = true;
+                  if (cursorSpan.parentNode) cursorSpan.remove();
+                  // Preserve A1's response (already streamed); append error below.
+                  renderToBubble(assistantBubble, fullResponse);
+                  const errBox = document.createElement('div');
+                  errBox.className = 'synthesizing-loader';
+                  errBox.style.color = '#c0392b';
+                  errBox.style.fontStyle = 'normal';
+                  errBox.textContent = data.message || 'Synthesis failed — please continue the conversation.';
+                  assistantBubble.parentNode.appendChild(errBox);
+                  break;
+                }
                 // On first attempt, retry silently instead of showing error
                 if (attempt === 0) break;
                 if (cursorSpan.parentNode) cursorSpan.remove();
@@ -668,8 +749,10 @@
             if (streamError) break;
           }
 
-          // If we got a response or it's the last attempt, stop retrying
-          if (fullResponse || !streamError || attempt === 1) break;
+          // If we got a response or it's the last attempt, stop retrying.
+          // 3-agent: also bail if synthesis explicitly failed — silent retry
+          // would re-enter the same failed path on the next attempt.
+          if (fullResponse || synthesisFailed || !streamError || attempt === 1) break;
 
           // Silent retry — reset for next attempt
           fullResponse = '';
@@ -745,7 +828,9 @@
       // AUDIT: Post-response auto-continue check — safety net for cases where
       // server_side_context_chars changed mid-session (e.g. new file upload
       // between messages). Normally the pre-send check catches everything.
-      if (fullResponse && shouldAutoContinue({
+      // 3-agent: synthesisFailed suppresses auto-continue — re-triggering would
+      // just hit the same failed synthesis path on the next turn.
+      if (fullResponse && !synthesisFailed && shouldAutoContinue({
         conversationHistory: conversationHistory,
         newUserMessage: '',
         serverSideContextChars: lastServerSideContextChars,
@@ -753,6 +838,14 @@
         maxResponseChars: MAX_RESPONSE_CHARS_CLIENT,
       })) {
         await autoContinueSession();
+      }
+
+      // 3-agent Option A': synthesis just succeeded → auto-trigger A3's first turn
+      // with a synthetic (hidden) user message. The "Game Plan built" notice has
+      // already rendered; this kicks off A3's streaming response next.
+      // (See Three_agent_design.md §4 and the design discussion on 2026-05-12.)
+      if (synthesisSucceeded) {
+        await sendMessage({ syntheticUserMessage: 'Begin.' });
       }
     }
 
@@ -894,10 +987,34 @@
       const messagesDiv = document.getElementById('messages');
       const bubble = document.createElement('div');
       bubble.className = `message ${role}`;
-      bubble.textContent = content;
+      // Markdown render for tutor + summary content only; user/system/error stay
+      // plain. marked escapes HTML in input by default, so XSS surface from tutor
+      // output is limited to legitimate markdown structure.
+      if (role === 'assistant' || role === 'summary') {
+        renderToBubble(bubble, content);
+      } else {
+        bubble.textContent = content;
+      }
       messagesDiv.appendChild(bubble);
       scrollToBottom();
       return bubble;
+    }
+
+    function renderToBubble(bubble, content) {
+      if (typeof content !== 'string' || content.length === 0) {
+        bubble.textContent = '';
+        return;
+      }
+      if (typeof window.marked === 'undefined') {
+        bubble.textContent = content;
+        return;
+      }
+      try {
+        bubble.innerHTML = window.marked.parse(content);
+      } catch (err) {
+        console.warn('[markdown] parse failed, falling back to plain text:', err);
+        bubble.textContent = content;
+      }
     }
 
     function scrollToBottom() {

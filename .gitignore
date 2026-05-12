@@ -34,3 +34,9 @@ summit/v1/.agents/
 summit/v1/.aider-desk/
 summit/v1/test-sessions-tmp/
 summit/v1/skills-lock.json
+
+# Playwright artifacts (Summit)
+summit/v1/test-results/
+summit/v1/playwright-report/
+summit/v1/blob-report/
+summit/v1/playwright/.cache/

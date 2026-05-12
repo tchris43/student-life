@@ -10,6 +10,7 @@ const officeparser = require('officeparser');
 const crypto = require('crypto');
 const db = require('./db.js');
 const tokenUsage = require('./token-usage.js');
+const threeAgent = require('./lib/three-agent.js');
 
 // Load environment variables from .env file
 require('dotenv').config();
@@ -386,6 +387,17 @@ async function callModel(systemPrompt, messages, options = {}) {
     requestBody.temperature = options.temperature;
   }
 
+  // AUDIT: tools + tool_choice support added 2026-05-12 for Agent 1's
+  // end_intake signal (intake phase). A1 attaches the end_intake tool but
+  // does NOT set tool_choice — A1 decides when to call it. Forcing tool_use
+  // would make A1 call end_intake immediately, defeating intake.
+  if (options.tools !== undefined) {
+    requestBody.tools = options.tools;
+  }
+  if (options.tool_choice !== undefined) {
+    requestBody.tool_choice = options.tool_choice;
+  }
+
   return anthropicClient.messages.create(requestBody);
 }
 
@@ -397,11 +409,41 @@ async function callModel(systemPrompt, messages, options = {}) {
 // current wording is a working description, not the final pedagogical framing.
 function getGameplanTool() {
   const schemaPath = path.join(__dirname, 'schemas', 'gameplan.json');
-  const schema = JSON.parse(fs.readFileSync(schemaPath, 'utf8'));
+  const fullSchema = JSON.parse(fs.readFileSync(schemaPath, 'utf8'));
+  // AUDIT: Strip top-level allOf/oneOf/anyOf for Anthropic. Their tool_use
+  // API rejects these at the input_schema top level (400: "input_schema
+  // does not support oneOf, allOf, or anyOf at the top level"). The cross-field
+  // constraints expressed in our schema's allOf (mode=standalone → course_id=null)
+  // are still enforced server-side by validateGameplan (lib/three-agent.js),
+  // and the agent2.md prompt instructs the model on the same constraint. So
+  // the constraint is double-enforced on our side; we just can't push it to
+  // Anthropic. Nested oneOf inside properties (analogical_domain, source_material_refs)
+  // is fine — only TOP-level is rejected.
+  const { allOf, oneOf, anyOf, ...schemaForAnthropic } = fullSchema;
   return {
     name: 'produce_gameplan',
     description: 'Produce a structured Gameplan for Agent 3 to teach against. The Gameplan is the entire interface between Agent 1 (intake) and Agent 3 (core loop). It must capture topic, ceiling (where the learner\'s genuine knowledge ends), mastery_level (assessment), posture (prescribed agent behavior), principle_hierarchy (ordered sub-principles with dependencies), analogical_domain (everyday domain for analogies, or null), misconceptions_noted, open_threads, and source_material_refs.',
-    input_schema: schema,
+    input_schema: schemaForAnthropic,
+  };
+}
+
+// AUDIT: getEndIntakeTool returns the Anthropic tool-use definition for the
+// signal Agent 1 uses to mark intake complete. Signal-only — the model calls
+// it with {} as input; no arguments. The server detects the tool_use block
+// in A1's stream, runs Agent 2 (synthesis) synchronously, stores the gameplan,
+// and transitions the session phase from 'intake' to 'loop'.
+// AUDIT: Description text is also referenced by Agent 1's system prompt
+// (belt-and-suspenders). If Scott rewords the prompt's reference, keep this
+// description aligned or A1 may hesitate to call the tool.
+function getEndIntakeTool() {
+  return {
+    name: 'end_intake',
+    description: 'Call this tool when intake is complete — i.e. you have surfaced the analogical domain (if applicable), identified any misconceptions, and found the ceiling (where the learner\'s genuine knowledge ends). Calling this signals the system to synthesize a Gameplan and transition to the core teaching loop. Only call this when intake is genuinely complete — calling too early means the Gameplan is built from incomplete information.',
+    input_schema: {
+      type: 'object',
+      properties: {},
+      additionalProperties: false,
+    },
   };
 }
 
@@ -677,22 +719,51 @@ app.post('/api/chat', async (req, res) => {
     }
   }
 
-  // Load the system prompt fresh (so SSH edits take effect immediately)
+  // 3-agent: read session phase from DB → load matching agent prompt.
+  // See lib/three-agent.js for resolvePhase + buildA3SystemPrompt;
+  // see summit/v1/notes/Three_agent_design.md for the architecture.
+  //
+  // For LOOP phase, the gameplan from sessions.gameplan is appended to A3's
+  // system prompt via buildA3SystemPrompt (stringified JSON between sentinels).
+  //
+  // Admin draft override (Option B): if admin cookie matches a draft entry,
+  // that draft replaces WHICHEVER agent prompt would otherwise load this turn.
+  // Lets Scott/Taylor iterate A1 or A3 prompts without git-commit cycles.
+  // A2's prompt (synthesis) is not overridable here — iterate it via prompts/agent2.md.
+  let phase = 'intake';
+  let sessionGameplan = null;
+  if (sessionId && db.isEnabled()) {
+    try {
+      const sessionMeta = await db.getSessionMeta(sessionId);
+      phase = threeAgent.resolvePhase(sessionMeta);
+      sessionGameplan = sessionMeta?.gameplan ?? null;
+    } catch (err) {
+      console.error('Failed to read session meta for phase:', err.message);
+      // Fail safe: default to intake on read error.
+    }
+  }
+
   let systemPrompt;
   const _draftId = getDraftIdFromCookie(req);
   if (_draftId && drafts.has(_draftId)) {
-    // AUDIT: Per-admin draft prompt. Only this browser sees it; other users get
-    // the Live prompt from prompt.md. See POST /api/prompt for how drafts are set.
-    // If draft prompt is broken, admin clears the cookie via /admin.html "Clear Draft"
-    // or DELETE /api/prompt/draft. Drafts disappear on server restart (in-memory).
+    // Admin draft override — replaces whichever agent prompt would load.
     systemPrompt = drafts.get(_draftId).prompt;
   } else {
     try {
-      systemPrompt = loadSystemPrompt();
+      const promptFile = phase === 'intake' ? 'agent1.md' : 'agent3.md';
+      systemPrompt = fs.readFileSync(
+        path.join(__dirname, 'prompts', promptFile),
+        'utf8',
+      );
     } catch (err) {
-      console.error('Failed to load system prompt:', err.message);
-      return res.status(500).json({ error: 'Failed to load system prompt' });
+      console.error('Failed to load agent prompt:', err.message);
+      return res.status(500).json({ error: 'Failed to load agent prompt' });
     }
+  }
+
+  // For LOOP phase, inject the gameplan into A3's system prompt.
+  if (phase === 'loop') {
+    systemPrompt = threeAgent.buildA3SystemPrompt(systemPrompt, sessionGameplan);
   }
 
   // ---- Append uploaded file content to system prompt ----
@@ -804,7 +875,13 @@ app.post('/api/chat', async (req, res) => {
       return;
     }
 
-    const stream = await callModel(systemPrompt, processedMessages);
+    // 3-agent: for INTAKE phase, attach the end_intake tool so A1 can signal
+    // when intake is complete. No tool_choice — A1 decides when to call it.
+    // LOOP phase: no tools attached (A3 just teaches against the gameplan).
+    const callOptions = phase === 'intake'
+      ? { tools: [getEndIntakeTool()] }
+      : {};
+    const stream = await callModel(systemPrompt, processedMessages, callOptions);
 
     // AUDIT: Node 24 has a bug where for-await on the Anthropic SDK's Stream
     // class stalls inside Express route handlers. Workaround: convert to a
@@ -826,6 +903,12 @@ app.post('/api/chat', async (req, res) => {
     let usageCacheRead = 0;
     let usageModel = process.env.MODEL || 'claude-opus-4-6';
 
+    // 3-agent: track end_intake signal + final stop_reason during the stream.
+    // After the stream closes we check these to decide whether to enter the
+    // synthesis path (see lib/three-agent.js / Three_agent_design.md §4).
+    let endIntakeDetected = false;
+    let streamStopReason = null;
+
     // Now safe to listen for disconnect since the stream is already open
     req.on('close', () => {
       clientDisconnected = true;
@@ -843,6 +926,11 @@ app.post('/api/chat', async (req, res) => {
         if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
           fullResponse += event.delta.text;
           res.write(`data: ${JSON.stringify({ type: 'token', content: event.delta.text })}\n\n`);
+        } else if (event.type === 'content_block_start' && event.content_block
+                   && event.content_block.type === 'tool_use'
+                   && event.content_block.name === 'end_intake') {
+          // A1 emitted end_intake — set flag; post-stream code will trigger synthesis.
+          endIntakeDetected = true;
         } else if (event.type === 'message_start' && event.message && event.message.usage) {
           const u = event.message.usage;
           usageInput = u.input_tokens || 0;
@@ -852,14 +940,75 @@ app.post('/api/chat', async (req, res) => {
           // in message_delta. Capture it as a safety net only.
           if (u.output_tokens) usageOutput = u.output_tokens;
           if (event.message.model) usageModel = event.message.model;
-        } else if (event.type === 'message_delta' && event.usage) {
-          // message_delta carries the cumulative output_tokens at stream end.
-          if (typeof event.usage.output_tokens === 'number') {
+        } else if (event.type === 'message_delta') {
+          // message_delta carries cumulative output_tokens + final stop_reason at stream end.
+          if (event.usage && typeof event.usage.output_tokens === 'number') {
             usageOutput = event.usage.output_tokens;
+          }
+          if (event.delta && event.delta.stop_reason) {
+            streamStopReason = event.delta.stop_reason;
           }
         }
       } catch {
         // Non-JSON chunk (e.g. empty line), skip
+      }
+    }
+
+    // 3-agent: SYNTHESIS PATH — only when A1 emitted end_intake during INTAKE.
+    // Runs synchronously between A1's stream end and the SSE 'done' event so
+    // the next /api/chat request sees phase='loop' in the DB. On failure: send
+    // SSE 'error' event; phase stays 'intake' so A1 runs again next turn.
+    // (See lib/three-agent.js#synthesizeAndStore and Three_agent_design.md §4.)
+    if (
+      phase === 'intake'
+      && endIntakeDetected
+      && streamStopReason === 'tool_use'
+      && !clientDisconnected
+      && isValidSessionId(sessionId)
+    ) {
+      // Tell the client a loading state is appropriate while A2 runs.
+      res.write(`data: ${JSON.stringify({ type: 'synthesizing' })}\n\n`);
+
+      // Build intake transcript for A2: all messages PLUS A1's text response.
+      // A1's end_intake tool_use itself is not included — A2 only needs the prose.
+      //
+      // AUDIT: Sonnet 4.6+ rejects conversations ending with an assistant message
+      // ("does not support assistant message prefill"). When we append A1's response,
+      // the array ends assistant → we MUST append a synthetic trailing user message.
+      // Content is plumbing — tool_choice forces produce_gameplan regardless of what
+      // this user message says. Matches the pattern in /api/session/summary,
+      // /api/session/audit, /api/session/continue-summary. See DEBUGGING.md.
+      const intakeMessages = fullResponse
+        ? [
+            ...processedMessages,
+            { role: 'assistant', content: fullResponse },
+            { role: 'user', content: 'Please synthesize the gameplan now.' },
+          ]
+        : processedMessages; // already ends with user from /api/chat validation
+
+      const agent2Prompt = fs.readFileSync(
+        path.join(__dirname, 'prompts', 'agent2.md'),
+        'utf8',
+      );
+      const gameplanTool = getGameplanTool();
+      const callTool = ({ messages: msgs }) => callModelWithTool(agent2Prompt, msgs, gameplanTool);
+
+      try {
+        const result = await threeAgent.synthesizeAndStore({
+          intakeMessages,
+          sessionId,
+          callTool,
+          db,
+        });
+        if (!result.success) {
+          res.write(`data: ${JSON.stringify({ type: 'error', message: result.error })}\n\n`);
+        }
+      } catch (err) {
+        console.error('Synthesis failed unexpectedly:', err.message);
+        res.write(`data: ${JSON.stringify({
+          type: 'error',
+          message: 'Synthesis failed — please continue the conversation.',
+        })}\n\n`);
       }
     }
 
@@ -891,6 +1040,9 @@ app.post('/api/chat', async (req, res) => {
           if (db.isEnabled()) {
             // DB path: single fire-and-forget call (session upsert + both messages).
             // Errors are logged inside db.recordChatExchange — never block chat response.
+            // AUDIT: `agent` tag based on phase at REQUEST ENTRY (local `phase` var) —
+            // not the post-synthesis DB phase. THIS turn's messages were produced by
+            // agent1 if we entered as intake, agent3 if we entered as loop.
             db.recordChatExchange({
               sessionId,
               testerName,
@@ -898,6 +1050,7 @@ app.post('/api/chat', async (req, res) => {
               userContent,
               assistantContent: fullResponse,
               systemPromptChars: systemPrompt.length,
+              agent: phase === 'intake' ? 'agent1' : 'agent3',
             });
           } else {
             // File path (preserved for local dev without SUPABASE_URL + deploy-gate tests).
@@ -1534,7 +1687,7 @@ app.post('/api/session/audit', async (req, res) => {
     const response = await anthropicClient.messages.create({
       model: process.env.MODEL || 'claude-opus-4-6',
       max_tokens: 2048,
-      system: auditPrompt,
+      system: [{ type: 'text', text: auditPrompt, cache_control: { type: 'ephemeral' } }],
       messages: augmentedMessages,
     });
 
@@ -1630,6 +1783,7 @@ if (require.main === module) {
 module.exports = {
   AGENT_CONFIG,
   getGameplanTool,
+  getEndIntakeTool,
   callModelWithTool,
   callModel,
 };
