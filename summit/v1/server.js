@@ -314,6 +314,15 @@ app.use(express.static(path.join(__dirname, 'public')));
 // AWS Bedrock uses IAM credentials, not an API key.
 // See DEBUGGING.md for details on switching API providers.
 function hasApiKey() {
+  // AUDIT: TEST_MOCK_ANTHROPIC=1 short-circuits API-key checks across every
+  // hasApiKey() call site (chat, summary, continue-summary, audit endpoints).
+  // Without this, endpoints 503 BEFORE reaching their mock-mode branches and
+  // the deploy gate requires a real ANTHROPIC_API_KEY in the env to pass —
+  // which makes the gate environment-dependent and silently flakes in any
+  // clean shell. The real Anthropic client init at L320 gates on
+  // ANTHROPIC_API_KEY directly (not on this function), so mock mode never
+  // tries to call the real SDK.
+  if (process.env.TEST_MOCK_ANTHROPIC === '1') return true;
   return process.env.ANTHROPIC_API_KEY && process.env.ANTHROPIC_API_KEY !== 'your-api-key-here';
 }
 

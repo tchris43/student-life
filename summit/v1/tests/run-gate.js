@@ -68,8 +68,23 @@ async function main() {
   }
 
   console.log('Starting mock-mode server...');
+  // AUDIT: Force CSV storage (not Supabase) during gate runs.
+  // The token-usage integration test reads token-usage.csv to verify the
+  // capture path fired. If the server's dotenv pulls SUPABASE_URL +
+  // SUPABASE_SERVICE_KEY from .env, recordTokenUsage routes writes to the DB
+  // instead and the test sees no new CSV row → flakes. Passing empty strings
+  // here works because dotenv's default `override: false` does not replace
+  // existing keys, even when their values are empty, and db.isEnabled()
+  // treats empty strings as falsy (db.js#getClient: `if (!url || !key) return null`).
+  // Same env is inherited by the unit-test child process, so the test's own
+  // skip-when-Supabase-configured guard matches the server's storage choice.
   serverProc = spawn(process.execPath, ['server.js'], {
-    env: { ...process.env, TEST_MOCK_ANTHROPIC: '1' },
+    env: {
+      ...process.env,
+      TEST_MOCK_ANTHROPIC: '1',
+      SUPABASE_URL: '',
+      SUPABASE_SERVICE_KEY: '',
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
