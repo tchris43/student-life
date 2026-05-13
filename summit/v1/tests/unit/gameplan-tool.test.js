@@ -50,6 +50,26 @@ test('getGameplanTool: returns object with name/description/input_schema', () =>
 // remove the strip (which would be a regression in feature usage, not
 // correctness — the test will pass even then, but in that case the
 // strip should be removed and this test updated).
+// Test 3: strict-mode flag — getGameplanTool returns strict: true so Anthropic's
+// grammar-constrained sampling enforces our schema server-side. This is the
+// load-bearing guarantee that prevents A2 from emitting bad enum values, missing
+// required fields, or type mismatches.
+//
+// Counter-example: someone sets strict: false (or removes the field) thinking
+// it's redundant with Ajv validation. Anthropic stops enforcing the schema
+// during sampling, and we lose the guarantee that produce_gameplan inputs
+// match the schema before Ajv ever sees them. Ajv would still catch shape
+// errors and retry, but synthesis latency + cost go up and the demo path
+// becomes flakier.
+test('getGameplanTool: strict mode is enabled', () => {
+  const tool = server.getGameplanTool();
+  assert.strictEqual(
+    tool.strict,
+    true,
+    'strict must be true so Anthropic enforces the schema during grammar-constrained sampling'
+  );
+});
+
 test('getGameplanTool: input_schema matches gameplan.json on disk except for top-level allOf/oneOf/anyOf', () => {
   const tool = server.getGameplanTool();
   const schemaPath = path.join(__dirname, '..', '..', 'schemas', 'gameplan.json');

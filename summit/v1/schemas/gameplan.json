@@ -37,8 +37,7 @@
     },
     "topic": {
       "type": "string",
-      "minLength": 1,
-      "description": "Agent 1 Handoff field (a): topic and scope. What the learner wants to learn. One sentence."
+      "description": "Agent 1 Handoff field (a): topic and scope. What the learner wants to learn. One sentence. Must be non-empty (enforced by Ajv post-validation; minLength removed for strict-tool-use compatibility)."
     },
     "motivation": {
       "type": "string",
@@ -60,7 +59,6 @@
             "properties": {
               "name": {
                 "type": "string",
-                "minLength": 1,
                 "description": "Short label for the item. Example: 'reselling business', 'parenting', 'high-school chemistry course'."
               },
               "kind": {
@@ -100,7 +98,7 @@
     },
     "analogical_domain": {
       "description": "The domain Agent 3 may reach for during the Analogy Escalation Sequence. Derived by Agent 2 from background_landscape.verified_item (when verification succeeded) — same conceptual entity, surfaced separately for Agent 3's convenience. Null when verification failed and no domain is available.",
-      "oneOf": [
+      "anyOf": [
         { "type": "null" },
         {
           "type": "object",
@@ -109,7 +107,6 @@
           "properties": {
             "domain": {
               "type": "string",
-              "minLength": 1,
               "description": "Short name. Example: 'reselling business', 'carpentry'."
             },
             "depth_notes": {
@@ -136,12 +133,10 @@
         "properties": {
           "id": {
             "type": "string",
-            "minLength": 1,
             "description": "Stable identifier referenced by depends_on. Conventional pattern: p1, p2, ... but any non-empty string is valid."
           },
           "label": {
             "type": "string",
-            "minLength": 1,
             "description": "Human-readable principle, one sentence."
           },
           "depends_on": {
@@ -159,7 +154,7 @@
     },
     "source_material_refs": {
       "description": "References to source material backing the principle hierarchy. Null when no material was uploaded. Array of pgvector chunk IDs (or similar) when material exists.",
-      "oneOf": [
+      "anyOf": [
         { "type": "null" },
         {
           "type": "array",
@@ -186,7 +181,7 @@
         "required": ["mode"]
       },
       "then": {
-        "properties": { "course_id": { "type": "string", "minLength": 1 } }
+        "properties": { "course_id": { "type": "string" } }
       }
     }
   ]

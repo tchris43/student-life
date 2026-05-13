@@ -408,24 +408,35 @@ async function callModel(systemPrompt, messages, options = {}) {
 // Agent 2's structured Gameplan output. Hot-reloads the schema from disk on
 // every call (matches the prompt.json hot-reload pattern) so iterating on
 // summit/v1/schemas/gameplan.json doesn't require a server restart.
-// TODO: revise the `description` string once Scott provides the Agent 2 prompt;
-// current wording is a working description, not the final pedagogical framing.
+//
+// strict: true enables Anthropic's grammar-constrained sampling — A2's
+// tool_use input is guaranteed to match the schema exactly (correct enum
+// values, all required fields present, no type mismatches). This eliminates
+// the entire schema-drift class of synthesis failures and the Ajv retry
+// path in synthesizeAndStore now mostly catches CROSS-FIELD constraints
+// (the mode↔course_id rule) rather than schema-shape errors.
+//
+// See https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use
+// and the JSON Schema subset doc at structured-outputs#json-schema-limitations.
+// The schema in gameplan.json has been edited for strict-mode compatibility:
+// minLength constraints removed (not in the subset), oneOf replaced with anyOf
+// (oneOf is not in the subset; anyOf is, and is behaviorally equivalent for
+// our disjoint null/object branches). The if/then conditional inside top-level
+// allOf is still in the schema for Ajv but is stripped before sending to
+// Anthropic (if/then/else is not in the subset, and Anthropic also rejects
+// top-level allOf historically — double reason to strip).
 function getGameplanTool() {
   const schemaPath = path.join(__dirname, 'schemas', 'gameplan.json');
   const fullSchema = JSON.parse(fs.readFileSync(schemaPath, 'utf8'));
-  // AUDIT: Strip top-level allOf/oneOf/anyOf for Anthropic. Their tool_use
-  // API rejects these at the input_schema top level (400: "input_schema
-  // does not support oneOf, allOf, or anyOf at the top level"). The cross-field
-  // constraints expressed in our schema's allOf (mode=standalone → course_id=null)
-  // are still enforced server-side by validateGameplan (lib/three-agent.js),
-  // and the agent2.md prompt instructs the model on the same constraint. So
-  // the constraint is double-enforced on our side; we just can't push it to
-  // Anthropic. Nested oneOf inside properties (analogical_domain, source_material_refs)
-  // is fine — only TOP-level is rejected.
+  // Strip top-level allOf/oneOf/anyOf. Belt-and-suspenders: the schema as
+  // authored only has top-level allOf (the mode↔course_id conditional) — no
+  // top-level oneOf/anyOf — but the destructure protects against future drift.
+  // Ajv still enforces the cross-field rule server-side via validateGameplan.
   const { allOf, oneOf, anyOf, ...schemaForAnthropic } = fullSchema;
   return {
     name: 'produce_gameplan',
-    description: 'Produce a structured Gameplan for Agent 3 to teach against. The Gameplan is the entire interface between Agent 1 (intake) and Agent 3 (core loop). It must capture topic, ceiling (where the learner\'s genuine knowledge ends), mastery_level (assessment), posture (prescribed agent behavior), principle_hierarchy (ordered sub-principles with dependencies), analogical_domain (everyday domain for analogies, or null), misconceptions_noted, open_threads, and source_material_refs.',
+    description: 'Produce a structured Gameplan for Agent 3 to teach against. The Gameplan is the entire interface between Agent 1 (intake) and Agent 3 (core loop). It must capture topic and motivation (why the learner is here), the background_landscape Agent 1 surfaced (with verification status), observed_relationship_to_material (the learner\'s opening production on the topic), huge_vein and what_didnt_surface (Agent 1\'s notes on what stood out and what was missing), analogical_domain (the domain Agent 3 can reach for during analogical reasoning, or null), posture (starting tier_1 through tier_5 per Scott\'s A3 design), principle_hierarchy (ordered sub-principles with depends_on and per-principle analogical_rating), and source_material_refs.',
+    strict: true,
     input_schema: schemaForAnthropic,
   };
 }
