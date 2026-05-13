@@ -128,6 +128,3 @@ For Path B (bring-your-own with arbitrary topics) the current open prompt stays 
 - **Path A topic constraint:** must be one most profs don't already know (cross-disciplinary, satisfying "aha" in 7 min).
 
 ---
-
-## For Scott
-See `demo1_for_scott.md` (draft — needs Taylor's voice pass before sending).
