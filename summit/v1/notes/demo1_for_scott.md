@@ -48,7 +48,8 @@ If layer 1 works, layer 2 is academic confirmation. If layer 1 doesn't work, lay
 
 - **Rubric v0.1.** Placeholder fine — happy to scaffold a draft from the v2.2 spec for you to red-line if that's faster. Just need a defensible scoring shape by mid-week so I can hand-score Path A sessions.
 - **Path A topic.** Constraint: must be one most profs across most departments won't already know. Candidates I'm considering: Bayes' false-positive paradox, compound-interest nonlinearity, how vaccines train the immune system, why airplanes fly (Bernoulli vs Newton), how LLM prompt caching works. Need a sharp "aha" beat in 7 min. Which would you pick? Or something better?
-- **Anywhere the pedagogy direction above doesn't fit v2.2.** Push back hard.
+- **Intake's generative opening — broad or targeted?** Agent 1's current opening (Rule 3 in `agent1.md`) is intentionally broad: *"Walk me through what [topic] means to you — wherever you are with it."* The pedagogy logic is production over self-report — let the learner produce, observe the structure, calibrate from there. But the openness can produce thin data when the answer is vague. I'm considering hand-crafting a **sharper, topic-specific generative opening for Path A's curated topic** — still production-based, but concrete. Example for Bayes: *"Imagine a friend just got a positive COVID test. Walk me through how you'd think about whether they're actually positive."* That surfaces real structural data in 1-2 turns instead of needing several follow-ups against a vague answer. Is the sharper version still consistent with v2.2's intent for Rule 3, or does it cross into something Rule 3 was deliberately keeping out? I want your read before I touch the prompt.
+- **Anywhere else the pedagogy direction above doesn't fit v2.2.** Push back hard.
 
 ## Still open after we talk
 - Path A topic locked

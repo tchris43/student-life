@@ -82,6 +82,39 @@ TBD. To cover: Anthropic outage, weird prof topic, mobile glitches, 1-word respo
 ### Pricing and end-of-demo CTA
 The Reynolds anecdote (point a student at Summit, come back when it says they understand) opens pricing options beyond $X/semester/student. Per-topic, per-mastery-cert, prof-pays-flat, freemium are all on the table. Decide once the demo CTA is sharper.
 
+### Intake sharpness — generative opening targeted vs broad
+Current Agent 1 design (see `summit/v1/prompts/agent1.md` Rule 3) opens with "Walk me through what [topic] means to you — wherever you are with it." Pedagogically sound (production over self-report — Dunning-Kruger argues against asking learners to rate their own prep level), but the openness can produce thin data when the learner answers vaguely.
+
+Sharper version for Demo 1 Path A specifically: since the topic is curated, the generative opening can be **hand-crafted to be topic-specific and concrete** while staying production-based. Not "tell me what you know about Bayes' theorem" (broad, get one sentence), but "imagine a friend just got a positive COVID test — walk me through how you'd think about whether they're actually positive." Targeted production, sharper diagnostic, no self-report.
+
+For Path B (bring-your-own with arbitrary topics) the current open prompt stays — auto-generating sharp topic-specific openings is its own problem. (Origin: Taylor 2026-05-12 — wondered whether intake should ask more specific prep-level questions; reframed to "sharper observed-production prompts" because pedagogy disfavors self-report.)
+
+---
+
+## UX/output conventions in flight (2026-05-12)
+
+### Reveal the gameplan in the score+report (NOT before the session)
+
+**Decision in flight:** the gameplan Agent 2 builds is currently invisible to the learner end-to-end (per `agent1.md` "the learner does not see this agent"). Proposing to reveal it **at the end**, as part of the score+report — "here's the lesson Summit walked you through, and here's how you progressed through it."
+
+**Why this works:**
+- Preserves productive struggle during the session (Rule 1 — no recognition before generation; learner can't intellectually skip ahead if they see "principle hierarchy: 1, 2, 3" upfront).
+- Adds a concrete personalization artifact at exactly the legitimacy moment in the emotional arc.
+- For Path B (bring-your-own with real intake → real gameplan), this is the highest-leverage moment to show the personalization the prof just experienced.
+- For Path A (curated, pre-baked gameplan), framing shifts to "here's the lesson Summit just walked you through" rather than "Summit built for you" — still a concrete artifact, honest about it being pre-built.
+
+**Possible variant for Path B:** a one-line teaser between intake and session — "Summit just built you a 6-step lesson on X, let's go." Anticipation without spoilers.
+
+### Bolding convention in chat outputs — sparingly, only the question
+
+**Decision in flight:** keep Summit's chat outputs visually closer to conversation than to a textbook. Prompts themselves use heavy bolding (structural for the model), but learner-facing outputs should not.
+
+- ✅ Bold **the question** when Summit's turn ends in one — helps the learner's eye land on what they're being asked to produce. Reinforces the right pattern (you generate; I ask).
+- ❌ Don't bold concepts, terms, or information. Visual emphasis on content = Summit doing the generation for the learner. ChatGPT looks like a textbook; Summit shouldn't.
+- ❌ Don't use headers, bullet lists, or other "I am presenting structured information" formatting in normal teaching outputs. Exceptions: the score+report (which IS a presented artifact) and any explicit summary moments.
+
+(Origin: Taylor 2026-05-12 — noticed the prompts use heavy markdown bolding; wondered if outputs should too. Pedagogy answer: no — bolding information conflicts with Rule 1.)
+
 ---
 
 ## What's already settled (subject to change)
