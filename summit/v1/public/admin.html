@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Summit — Prompt Editor</title>
+  <title>Summit — Scott's coding domain 👨‍💻</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
@@ -231,7 +231,7 @@
   <div class="header">
     <div style="display:flex;align-items:center;">
       <h1>SUMMIT</h1>
-      <span class="header-subtitle">Prompt Editor</span>
+      <span class="header-subtitle">Scott's coding domain 👨‍💻</span>
     </div>
   </div>
 
@@ -247,17 +247,19 @@
   <div class="editor-screen" id="editorScreen">
     <div class="toolbar">
       <div class="toolbar-row">
+        <select class="version-select" id="agentSelect" onchange="loadAgent()" style="max-width:200px;">
+          <option value="agent1">Agent 1: Intake</option>
+          <option value="agent2">Agent 2: Synthesis</option>
+          <option value="agent3">Agent 3: Loop</option>
+        </select>
+        <div class="divider"></div>
         <button class="save-btn" id="saveBtn" onclick="savePrompt()">
           Save &amp; Test
           <span class="btn-sub">(test in your browser only)</span>
         </button>
-        <button class="publish-btn" id="publishBtn" onclick="publishPrompt()">
-          Publish
-          <span class="btn-sub">(commit &amp; redeploy live for everyone)</span>
-        </button>
         <button class="clear-draft-btn" id="clearDraftBtn" onclick="clearDraft()" disabled>
           Clear Draft
-          <span class="btn-sub">(return to live prompt)</span>
+          <span class="btn-sub">(return to live prompt for this agent)</span>
         </button>
         <div class="divider"></div>
         <button class="snapshot-btn" onclick="saveSnapshot()">Save Snapshot</button>
@@ -276,9 +278,16 @@
 
   <script>
     let password = '';
+
+    // The agent currently loaded in the editor. Switching agents via the
+    // agentSelect dropdown re-loads that agent's draft-or-live into the
+    // textarea and re-points snapshot storage. Default agent1 (intake) loads
+    // on login so the editor starts with the most-frequently-iterated agent.
+    let currentAgent = 'agent1';
+
     // Tracks the snapshot currently loaded in the editor. Set when admin loads
     // a snapshot via the version dropdown OR creates one via Save Snapshot.
-    // Cleared when admin loads "Current live prompt" or clicks Clear Draft.
+    // Cleared when admin loads live OR clicks Clear Draft OR switches agents.
     // Drives the enabled/disabled state of the Update Snapshot button.
     let currentSnapshotName = '';
 
@@ -315,11 +324,12 @@
 
     // AUDIT: Single banner element, two states. Warning (red) means the editor
     // is showing a loaded snapshot that's NOT been Save & Tested yet. Info (blue)
-    // means a draft is active for this browser. Warning takes precedence — once
-    // the admin clicks Save & Test, the warning hides and info takes over.
+    // is a per-agent draft summary (e.g. "Drafts active: A1, A3"). Warning takes
+    // precedence — once the admin clicks Save & Test, the warning hides and the
+    // info banner re-appears via refreshDraftActive.
     function showNotLiveBanner(name) {
       const el = document.getElementById('editorBanner');
-      el.textContent = `⚠ Editor showing "${name}" — NOT live yet. Click Save & Test to use it in your browser, or Publish to push it live.`;
+      el.textContent = `⚠ Editor showing "${name}" — NOT saved yet. Click Save & Test to use it in your browser for ${agentLabel(currentAgent)}.`;
       el.classList.remove('info');
       el.classList.add('warning', 'visible');
     }
@@ -327,24 +337,11 @@
     function hideNotLiveBanner() {
       const el = document.getElementById('editorBanner');
       el.classList.remove('warning', 'visible');
-      // If a draft is active, the info banner should still show. refreshDraftActive
-      // will re-add it. Calling here would race the fetch — caller should refresh.
+      // refreshDraftActive will re-add the info banner if any drafts exist.
     }
 
-    function showDraftActiveBanner() {
-      const el = document.getElementById('editorBanner');
-      // Don't clobber a warning banner — warning is the more urgent state.
-      if (el.classList.contains('warning')) return;
-      el.textContent = '🧪 Draft active for your browser — your chat sessions are using the draft, NOT the live prompt below. Click Save & Test to update, or Clear Draft to return to live.';
-      el.classList.remove('warning');
-      el.classList.add('info', 'visible');
-    }
-
-    function hideDraftActiveBanner() {
-      const el = document.getElementById('editorBanner');
-      if (el.classList.contains('info')) {
-        el.classList.remove('info', 'visible');
-      }
+    function agentLabel(agent) {
+      return { agent1: 'A1 (Intake)', agent2: 'A2 (Synthesis)', agent3: 'A3 (Loop)' }[agent] || agent;
     }
 
     async function login() {
@@ -352,19 +349,19 @@
       const status = document.getElementById('loginStatus');
 
       try {
-        const res = await fetch('/api/prompt', {
+        // Probe with a real ?agent= call so the server validates auth + the
+        // agent param at the same time. agent1 is the default landing.
+        const res = await fetch('/api/prompt?agent=agent1', {
           headers: { 'X-Admin-Password': password }
         });
 
         if (res.ok) {
-          const data = await res.json();
           document.getElementById('loginScreen').style.display = 'none';
           document.getElementById('editorScreen').classList.add('active');
-          document.getElementById('promptArea').value = data.prompt;
-          updateCharCount();
-          refreshVersions();
-          seedOriginalSnapshot();
-          refreshDraftActive();
+          migrateLegacySnapshots();
+          currentAgent = 'agent1';
+          document.getElementById('agentSelect').value = 'agent1';
+          await loadAgent();
         } else {
           status.textContent = 'Wrong password';
           status.className = 'status error';
@@ -375,12 +372,58 @@
       }
     }
 
-    // Snapshots stored in localStorage — survives Render deploys (per-browser)
-    const SNAPSHOTS_KEY = 'summit_prompt_snapshots';
+    // Snapshots are per-agent in localStorage. A "rule1-tighter" snapshot only
+    // makes sense for the agent it was authored against — sharing them across
+    // agents would let Scott accidentally load an A1 snapshot into A2.
+    function snapshotsKey(agent) {
+      return `summit_prompt_snapshots_${agent}`;
+    }
 
-    function getSnapshots() {
-      try { return JSON.parse(localStorage.getItem(SNAPSHOTS_KEY) || '[]'); }
+    // One-shot migration: the pre-3-agent editor used a single global
+    // `summit_prompt_snapshots` key. After the per-agent split (2026-05-13),
+    // existing snapshots became orphaned. Route them to agent3 — closest
+    // behavioral match to the old combined prompt, which lived in the chat
+    // loop. Idempotent: after migration the legacy key is removed.
+    function migrateLegacySnapshots() {
+      const legacy = localStorage.getItem('summit_prompt_snapshots');
+      if (!legacy) return;
+      try {
+        const legacyList = JSON.parse(legacy);
+        if (!Array.isArray(legacyList) || legacyList.length === 0) {
+          localStorage.removeItem('summit_prompt_snapshots');
+          return;
+        }
+        const a3Key = 'summit_prompt_snapshots_agent3';
+        const a3List = JSON.parse(localStorage.getItem(a3Key) || '[]');
+        const a3Names = new Set(a3List.map(s => s.name));
+        const migrated = legacyList.map(s => {
+          // Suffix collisions so an A3 snapshot named "rule1-tighter" doesn't
+          // get clobbered by a legacy one with the same name.
+          let name = s.name;
+          let suffix = 0;
+          while (a3Names.has(name)) {
+            suffix++;
+            name = `${s.name} (legacy${suffix > 1 ? '-' + suffix : ''})`;
+          }
+          a3Names.add(name);
+          return { ...s, name };
+        });
+        localStorage.setItem(a3Key, JSON.stringify([...migrated, ...a3List]));
+        localStorage.removeItem('summit_prompt_snapshots');
+        console.log(`Migrated ${legacyList.length} legacy snapshot(s) → ${a3Key}`);
+      } catch (e) {
+        // Leave the legacy key intact on parse failure so Scott can inspect.
+        console.warn('Snapshot migration failed:', e);
+      }
+    }
+
+    function getSnapshots(agent) {
+      try { return JSON.parse(localStorage.getItem(snapshotsKey(agent || currentAgent)) || '[]'); }
       catch { return []; }
+    }
+
+    function setSnapshots(agent, list) {
+      localStorage.setItem(snapshotsKey(agent), JSON.stringify(list));
     }
 
     function refreshVersions() {
@@ -392,6 +435,59 @@
         const date = new Date(s.timestamp).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
         select.innerHTML += `<option value="${s.name}">${s.name} (${date})</option>`;
       }
+    }
+
+    // Switching agents in the dropdown: load draft if one exists for the new
+    // agent, otherwise load live. Refresh snapshot list + banners + state.
+    // AUDIT: This silently discards unsaved textarea edits on the prior agent.
+    // We accept that — the Save & Test pattern means edits aren't "saved" until
+    // the user clicks Save. Warning the user on every switch would be noise.
+    async function loadAgent() {
+      currentAgent = document.getElementById('agentSelect').value;
+      setStatus(`Loading ${agentLabel(currentAgent)}...`, '');
+      currentSnapshotName = '';
+      setUpdateSnapshotButtonState();
+      document.getElementById('versionSelect').value = '';
+
+      // Check if this agent has a draft. If yes, load it. If no, load live.
+      let promptText = null;
+      let fromDraft = false;
+      try {
+        const draftRes = await fetch(`/api/prompt/draft?agent=${currentAgent}`, {
+          headers: { 'X-Admin-Password': password },
+        });
+        if (draftRes.ok) {
+          promptText = (await draftRes.json()).prompt;
+          fromDraft = true;
+        }
+      } catch (e) { /* fall through to live */ }
+
+      if (promptText === null) {
+        try {
+          const liveRes = await fetch(`/api/prompt?agent=${currentAgent}`, {
+            headers: { 'X-Admin-Password': password },
+          });
+          if (liveRes.ok) {
+            promptText = (await liveRes.json()).prompt;
+          }
+        } catch (e) {
+          setStatus(`Failed to load ${agentLabel(currentAgent)}`, 'error');
+          return;
+        }
+      }
+
+      if (promptText !== null) {
+        document.getElementById('promptArea').value = promptText;
+        updateCharCount();
+        setStatus(fromDraft
+          ? `Loaded ${agentLabel(currentAgent)} draft`
+          : `Loaded ${agentLabel(currentAgent)} live`, 'success');
+        hideNotLiveBanner();
+      } else {
+        setStatus(`Failed to load ${agentLabel(currentAgent)}`, 'error');
+      }
+      refreshVersions();
+      refreshDraftActive();
     }
 
     async function savePrompt() {
@@ -408,67 +504,36 @@
             'Content-Type': 'application/json',
             'X-Admin-Password': password,
           },
-          body: JSON.stringify({ prompt }),
+          body: JSON.stringify({ agent: currentAgent, prompt }),
         });
 
         if (res.ok) {
-          setStatus('Draft saved — testing in your browser only', 'success');
+          setStatus(`${agentLabel(currentAgent)} draft saved — testing in your browser only`, 'success');
           hideNotLiveBanner();
           refreshDraftActive();
         } else {
-          setStatus('Save failed', 'error');
+          // Surface the actual server response so intermittent failures are
+          // diagnosable. Without this, "Save failed" is the same opaque message
+          // whether the cause is auth (401), validation (400), rate-limit (429),
+          // or server error (500) — and the fix differs for each.
+          let detail = `HTTP ${res.status}`;
+          try {
+            const body = await res.json();
+            if (body && body.error) detail += ` — ${body.error}`;
+          } catch (_) { /* response wasn't JSON */ }
+          setStatus(`Save failed (${detail})`, 'error');
+          console.warn('Save failed:', res.status, await res.text().catch(() => '<no body>'));
         }
       } catch (err) {
-        setStatus('Connection error', 'error');
-      }
-
-      btn.disabled = false;
-    }
-
-    async function publishPrompt() {
-      const confirmed = window.confirm(
-        'Publish commits this prompt to GitHub and triggers a redeploy (~1-2 min).\n\n' +
-        'The site will briefly restart. Anyone mid-session will need to refresh.\n\n' +
-        'Only publish when you\'re happy with the prompt — use "Save Live" for quick testing.\n\n' +
-        'Publish now?'
-      );
-      if (!confirmed) return;
-
-      const btn = document.getElementById('publishBtn');
-      const prompt = document.getElementById('promptArea').value;
-
-      btn.disabled = true;
-      setStatus('Publishing to GitHub...', '');
-
-      try {
-        const res = await fetch('/api/prompt/publish', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Admin-Password': password,
-          },
-          body: JSON.stringify({ prompt }),
-        });
-
-        if (res.ok) {
-          setStatus('Published! Redeploy will finish in ~1-2 min.', 'success');
-          // AUDIT: Server clears the draft on publish; refresh UI so Clear Draft
-          // button disables and the info banner disappears.
-          hideNotLiveBanner();
-          refreshDraftActive();
-        } else {
-          const data = await res.json();
-          setStatus(`Publish failed: ${data.error}`, 'error');
-        }
-      } catch (err) {
-        setStatus('Connection error', 'error');
+        setStatus(`Connection error: ${err.message}`, 'error');
+        console.warn('Save fetch threw:', err);
       }
 
       btn.disabled = false;
     }
 
     function saveSnapshot() {
-      const name = window.prompt('Name this version (e.g. "v0.1-initial", "rule1-tighter"):');
+      const name = window.prompt(`Name this ${agentLabel(currentAgent)} snapshot (e.g. "v0.1-initial", "rule1-tighter"):`);
       if (!name) return;
 
       const promptText = document.getElementById('promptArea').value;
@@ -484,8 +549,8 @@
       }
 
       try {
-        localStorage.setItem(SNAPSHOTS_KEY, JSON.stringify(snapshots));
-        setStatus(`Snapshot "${name}" saved`, 'success');
+        setSnapshots(currentAgent, snapshots);
+        setStatus(`Snapshot "${name}" saved for ${agentLabel(currentAgent)}`, 'success');
         refreshVersions();
         // Track the just-saved snapshot so subsequent quick edits can use Update.
         currentSnapshotName = name;
@@ -499,7 +564,7 @@
     function updateSnapshot() {
       if (!currentSnapshotName) return;
       const name = currentSnapshotName;
-      if (!confirm(`Update snapshot "${name}" with the current editor contents?`)) return;
+      if (!confirm(`Update ${agentLabel(currentAgent)} snapshot "${name}" with the current editor contents?`)) return;
 
       const promptText = document.getElementById('promptArea').value;
       const snapshots = getSnapshots();
@@ -515,7 +580,7 @@
       }
 
       try {
-        localStorage.setItem(SNAPSHOTS_KEY, JSON.stringify(snapshots));
+        setSnapshots(currentAgent, snapshots);
         setStatus(`Snapshot "${name}" updated`, 'success');
         refreshVersions();
         document.getElementById('versionSelect').value = name;
@@ -524,11 +589,13 @@
       }
     }
 
+    // Clear the draft for the CURRENT agent only. Other agents' drafts stay
+    // active so iteration on one agent doesn't disrupt another.
     async function clearDraft() {
-      if (!confirm('Clear draft and return to the live prompt?')) return;
+      if (!confirm(`Clear ${agentLabel(currentAgent)} draft and return to its live prompt?`)) return;
       setStatus('Clearing draft...', '');
       try {
-        const res = await fetch('/api/prompt/draft', {
+        const res = await fetch(`/api/prompt/draft?agent=${currentAgent}`, {
           method: 'DELETE',
           headers: { 'X-Admin-Password': password },
         });
@@ -536,10 +603,10 @@
           setStatus('Clear failed', 'error');
           return;
         }
-        // AUDIT: After clearing the draft, refetch live prompt so the editor
-        // reflects what's actually in production. Otherwise admin sees their
-        // (now-discarded) draft text in the textarea.
-        const liveRes = await fetch('/api/prompt', {
+        // AUDIT: After clearing, refetch live for the current agent so the
+        // editor reflects what's actually in production. Otherwise admin sees
+        // the (now-discarded) draft text in the textarea.
+        const liveRes = await fetch(`/api/prompt?agent=${currentAgent}`, {
           headers: { 'X-Admin-Password': password },
         });
         if (liveRes.ok) {
@@ -548,57 +615,56 @@
           updateCharCount();
         }
         hideNotLiveBanner();
-        hideDraftActiveBanner();
-        setStatus('Cleared draft — editor showing live prompt', 'success');
+        setStatus(`Cleared ${agentLabel(currentAgent)} draft — editor showing live`, 'success');
         currentSnapshotName = '';
         setUpdateSnapshotButtonState();
         document.getElementById('versionSelect').value = '';
-        // AUDIT: await refreshDraftActive BEFORE setting the confirmation banner.
-        // Otherwise its async fetch resolves after the banner is set and its
-        // hideDraftActiveBanner() call wipes the just-set message (race condition).
+        // refreshDraftActive will re-render the info banner with the remaining
+        // drafts (if any). We don't paint a one-shot "cleared" banner because
+        // the per-agent banner is the persistent state-of-the-world.
         await refreshDraftActive();
-        const el = document.getElementById('editorBanner');
-        el.textContent = 'Cleared draft — your chat sessions are now using the live prompt.';
-        el.classList.remove('warning');
-        el.classList.add('info', 'visible');
       } catch (err) {
         setStatus('Connection error', 'error');
       }
     }
 
+    // Render the info banner with the per-agent draft summary. The clear-draft
+    // button enables when the CURRENT agent has a draft (the only one this
+    // button can clear). Other agents' draft status is surfaced in the banner.
     async function refreshDraftActive() {
       // AUDIT: No password needed — draft-status uses the cookie as auth.
       try {
         const res = await fetch('/api/prompt/draft-status');
-        if (!res.ok) return;
+        if (!res.ok) {
+          console.warn('draft-status fetch failed:', res.status);
+          return;
+        }
         const data = await res.json();
+        console.log('draft-status:', data);
         const btn = document.getElementById('clearDraftBtn');
-        if (data.active) {
-          btn.disabled = false;
-          showDraftActiveBanner();
+        btn.disabled = !data[currentAgent];
+
+        const el = document.getElementById('editorBanner');
+        // Don't clobber a warning banner — warning is the more urgent state.
+        if (el.classList.contains('warning')) {
+          console.log('banner: skipping info update — warning is active');
+          return;
+        }
+
+        const activeAgents = ['agent1', 'agent2', 'agent3'].filter(a => data[a]);
+        if (activeAgents.length === 0) {
+          el.classList.remove('info', 'visible');
+          el.textContent = '';
+          console.log('banner: cleared (no active drafts)');
         } else {
-          btn.disabled = true;
-          hideDraftActiveBanner();
+          const labels = activeAgents.map(agentLabel).join(', ');
+          el.textContent = `🧪 Drafts active for your browser: ${labels}. Chat sessions for those agents use your draft, not live.`;
+          el.classList.remove('warning');
+          el.classList.add('info', 'visible');
+          console.log('banner: showing info for', activeAgents, '— classes now:', el.className);
         }
       } catch (err) {
-        // Silent — banner state stays as-is on transient failure.
-      }
-    }
-
-    async function seedOriginalSnapshot() {
-      const snapshots = getSnapshots();
-      if (snapshots.find(s => s.name === 'original-default')) return;
-      try {
-        const res = await fetch('/api/prompt/original', {
-          headers: { 'X-Admin-Password': password }
-        });
-        if (!res.ok) return;
-        const data = await res.json();
-        snapshots.unshift({ name: 'original-default', prompt: data.prompt, timestamp: Date.now() });
-        localStorage.setItem(SNAPSHOTS_KEY, JSON.stringify(snapshots));
-        refreshVersions();
-      } catch (err) {
-        // Silent — original default is a nice-to-have, not critical.
+        console.warn('refreshDraftActive threw:', err);
       }
     }
 
@@ -610,16 +676,16 @@
       setStatus('Loading...', '');
 
       if (name === '__live__') {
-        // Load from server
+        // Load live for the current agent
         try {
-          const res = await fetch('/api/prompt', {
+          const res = await fetch(`/api/prompt?agent=${currentAgent}`, {
             headers: { 'X-Admin-Password': password }
           });
           if (res.ok) {
             const data = await res.json();
             document.getElementById('promptArea').value = data.prompt;
             updateCharCount();
-            setStatus('Loaded live prompt', 'success');
+            setStatus(`Loaded ${agentLabel(currentAgent)} live`, 'success');
             hideNotLiveBanner();
             refreshDraftActive();
             currentSnapshotName = '';
@@ -631,7 +697,7 @@
           setStatus('Connection error', 'error');
         }
       } else {
-        // Load from localStorage
+        // Load from localStorage (per-agent)
         const snapshots = getSnapshots();
         const snap = snapshots.find(s => s.name === name);
         if (snap) {

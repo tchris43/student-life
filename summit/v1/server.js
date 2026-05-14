@@ -155,19 +155,46 @@ function upsertMeta(sessionId, testerName, consent, systemPromptChars) {
 // PER-ADMIN DRAFT PROMPTS
 // ============================================================
 
-// In-memory map: draftId -> { prompt, createdAt }
+// In-memory map: draftId -> { agent1, agent2, agent3 } where each slot is
+// { prompt, createdAt } | null. Per-agent drafts under one cookie so Scott can
+// iterate A1, A2, A3 in parallel without juggling separate identities.
 // AUDIT: Drafts are per-admin-browser, scoped via the summit_draft_id cookie.
 // Lost on server restart — admin can re-load a snapshot from localStorage.
 const drafts = new Map();
 const DRAFT_TTL_MS = 24 * 60 * 60 * 1000; // 24h
+const VALID_AGENTS = new Set(['agent1', 'agent2', 'agent3']);
+
+function emptyDraftEntry() {
+  return { agent1: null, agent2: null, agent3: null };
+}
+
+// Returns the per-agent draft prompt for this request, or null if no draft is
+// active for that agent. Used by /api/chat (A1/A3) and synthesis (A2) to swap
+// in the admin's draft prompt without touching the live agent file.
+function getDraftPromptForAgent(req, agent) {
+  if (!VALID_AGENTS.has(agent)) return null;
+  const id = getDraftIdFromCookie(req);
+  if (!id) return null;
+  const entry = drafts.get(id);
+  if (!entry || !entry[agent]) return null;
+  return entry[agent].prompt;
+}
 
 // AUDIT: .unref() so this timer doesn't pin the event loop open when server.js
 // is require()'d from a test file — tests assert + return, but Node would
 // otherwise wait for the interval to fire (up to 1hr) before exiting the worker.
 setInterval(() => {
   const now = Date.now();
-  for (const [id, d] of drafts) {
-    if (now - d.createdAt > DRAFT_TTL_MS) drafts.delete(id);
+  for (const [id, entry] of drafts) {
+    for (const agent of VALID_AGENTS) {
+      if (entry[agent] && now - entry[agent].createdAt > DRAFT_TTL_MS) {
+        entry[agent] = null;
+      }
+    }
+    // Drop the entry entirely once all slots are stale.
+    if (!entry.agent1 && !entry.agent2 && !entry.agent3) {
+      drafts.delete(id);
+    }
   }
 }, 60 * 60 * 1000).unref();
 
@@ -237,10 +264,21 @@ const adminLimiter = rateLimit({
 // a single boolean — no sensitive payload to leak.
 app.get('/api/prompt/draft-status', (req, res) => {
   const id = getDraftIdFromCookie(req);
-  if (id && drafts.has(id)) {
-    return res.json({ active: true, length: drafts.get(id).prompt.length });
+  const entry = id ? drafts.get(id) : null;
+  // Per-agent status. `active` is true if ANY agent has a draft — kept for
+  // backward compat with public/index.html's checkDraftStatus banner, which
+  // only needs the boolean. The admin page reads the per-agent fields to
+  // render its detailed banner ("Drafts: A1, A3").
+  const status = { agent1: null, agent2: null, agent3: null, active: false };
+  if (entry) {
+    for (const agent of VALID_AGENTS) {
+      if (entry[agent]) {
+        status[agent] = { active: true, length: entry[agent].prompt.length };
+        status.active = true;
+      }
+    }
   }
-  res.json({ active: false });
+  res.json(status);
 });
 
 // Covers /api/prompt (GET + POST), /api/prompt/publish, /api/prompt/draft,
@@ -756,10 +794,11 @@ app.post('/api/chat', async (req, res) => {
   // For LOOP phase, the gameplan from sessions.gameplan is appended to A3's
   // system prompt via buildA3SystemPrompt (stringified JSON between sentinels).
   //
-  // Admin draft override (Option B): if admin cookie matches a draft entry,
-  // that draft replaces WHICHEVER agent prompt would otherwise load this turn.
-  // Lets Scott/Taylor iterate A1 or A3 prompts without git-commit cycles.
-  // A2's prompt (synthesis) is not overridable here — iterate it via prompts/agent2.md.
+  // Admin draft override: per-agent. If the admin's cookie has a draft for the
+  // agent that would load THIS turn (A1 for intake, A3 for loop), that draft
+  // replaces the live prompts/agent{N}.md file. A2's draft is consumed
+  // separately at the synthesis call site below. Lets Scott iterate any agent
+  // without git-commit cycles.
   let phase = 'intake';
   let sessionGameplan = null;
   if (sessionId && db.isEnabled()) {
@@ -773,16 +812,12 @@ app.post('/api/chat', async (req, res) => {
     }
   }
 
-  let systemPrompt;
-  const _draftId = getDraftIdFromCookie(req);
-  if (_draftId && drafts.has(_draftId)) {
-    // Admin draft override — replaces whichever agent prompt would load.
-    systemPrompt = drafts.get(_draftId).prompt;
-  } else {
+  const turnAgent = phase === 'intake' ? 'agent1' : 'agent3';
+  let systemPrompt = getDraftPromptForAgent(req, turnAgent);
+  if (!systemPrompt) {
     try {
-      const promptFile = phase === 'intake' ? 'agent1.md' : 'agent3.md';
       systemPrompt = fs.readFileSync(
-        path.join(__dirname, 'prompts', promptFile),
+        path.join(__dirname, 'prompts', `${turnAgent}.md`),
         'utf8',
       );
     } catch (err) {
@@ -1016,10 +1051,16 @@ app.post('/api/chat', async (req, res) => {
           ]
         : processedMessages; // already ends with user from /api/chat validation
 
-      const agent2Prompt = fs.readFileSync(
-        path.join(__dirname, 'prompts', 'agent2.md'),
-        'utf8',
-      );
+      // Admin A2 draft override mirrors the A1/A3 path above. Without this,
+      // Scott can't iterate synthesis prompts via the admin editor — he'd have
+      // to git-commit + redeploy to test a huge_vein-guidance tweak.
+      let agent2Prompt = getDraftPromptForAgent(req, 'agent2');
+      if (!agent2Prompt) {
+        agent2Prompt = fs.readFileSync(
+          path.join(__dirname, 'prompts', 'agent2.md'),
+          'utf8',
+        );
+      }
       const gameplanTool = getGameplanTool();
       const callTool = ({ messages: msgs }) => callModelWithTool(agent2Prompt, msgs, gameplanTool);
 
@@ -1170,44 +1211,102 @@ function checkAdminPassword(req, res) {
   return true;
 }
 
-// GET /api/prompt — read current prompt
+// GET /api/prompt?agent=agent1 — read the live file for that agent. Reads from
+// prompts/agent{N}.md fresh each time so admin always sees what's deployed.
+// AUDIT: This does NOT prefer the draft over the live file — the admin's
+// editor calls this to load the LIVE prompt as a baseline; the draft (if any)
+// is what their browser already has in its textarea after Save.
 app.get('/api/prompt', (req, res) => {
   if (!checkAdminPassword(req, res)) return;
+  const agent = req.query.agent;
+  if (!VALID_AGENTS.has(agent)) {
+    return res.status(400).json({ error: 'agent must be agent1, agent2, or agent3' });
+  }
   try {
-    const prompt = loadSystemPrompt();
-    res.json({ prompt });
+    const prompt = fs.readFileSync(
+      path.join(__dirname, 'prompts', `${agent}.md`),
+      'utf8',
+    );
+    res.json({ agent, prompt });
   } catch (err) {
-    res.status(500).json({ error: 'Failed to read prompt' });
+    res.status(500).json({ error: `Failed to read ${agent} prompt` });
   }
 });
 
-// POST /api/prompt — save a per-admin draft. Only the admin's own browser
-// (with the matching summit_draft_id cookie) will see this prompt via /api/chat.
-// Other users continue to see the Live prompt from prompt.md.
-// AUDIT: Replaces the old behavior of writing to prompt.md. The Publish flow
-// (POST /api/prompt/publish) is the only path that mutates the live prompt now.
+// POST /api/prompt — save a per-admin draft for the given agent. Only the
+// admin's own browser (matching summit_draft_id cookie) sees this prompt via
+// /api/chat (A1/A3) or synthesis (A2). Other users continue to see the live
+// prompts/agent{N}.md file.
+// AUDIT: Per-agent. Body must include both `agent` and `prompt`. Saving an
+// agent2 draft only affects synthesis; saving agent1 only affects intake.
 app.post('/api/prompt', (req, res) => {
   if (!checkAdminPassword(req, res)) return;
-  const { prompt } = req.body;
+  const { agent, prompt } = req.body;
+  if (!VALID_AGENTS.has(agent)) {
+    return res.status(400).json({ error: 'agent must be agent1, agent2, or agent3' });
+  }
   if (!prompt || typeof prompt !== 'string') {
     return res.status(400).json({ error: 'prompt string is required' });
   }
   let draftId = getDraftIdFromCookie(req);
   if (!draftId || !drafts.has(draftId)) {
     draftId = crypto.randomUUID();
+    drafts.set(draftId, emptyDraftEntry());
   }
-  drafts.set(draftId, { prompt, createdAt: Date.now() });
+  const entry = drafts.get(draftId);
+  entry[agent] = { prompt, createdAt: Date.now() };
   setDraftCookie(res, draftId);
-  console.log(`Draft saved (${prompt.length} chars, id=${draftId.slice(0, 8)}…)`);
-  res.json({ success: true, length: prompt.length });
+  console.log(`Draft saved (${agent}, ${prompt.length} chars, id=${draftId.slice(0, 8)}…)`);
+  res.json({ success: true, agent, length: prompt.length });
 });
 
-// DELETE /api/prompt/draft — admin clears their draft and returns to live.
+// GET /api/prompt/draft?agent=agent1 — read back the saved draft content for
+// this agent. 404 if no draft is active. Used by admin.html when switching
+// agents in the dropdown — without this, switching A1 → A2 → A1 would have
+// no way to restore the A1 draft into the textarea.
+// AUDIT: Password-protected. The cookie-only draft-status endpoint deliberately
+// does NOT include prompt content for the same reason — index.html calls
+// draft-status without admin auth.
+app.get('/api/prompt/draft', (req, res) => {
+  if (!checkAdminPassword(req, res)) return;
+  const agent = req.query.agent;
+  if (!VALID_AGENTS.has(agent)) {
+    return res.status(400).json({ error: 'agent must be agent1, agent2, or agent3' });
+  }
+  const prompt = getDraftPromptForAgent(req, agent);
+  if (prompt === null) {
+    return res.status(404).json({ error: 'no draft active for this agent' });
+  }
+  res.json({ agent, prompt });
+});
+
+// DELETE /api/prompt/draft?agent=agent1 — clear ONE agent's draft. The other
+// agents' drafts stay active. Pass ?agent=all to clear all three at once.
+// AUDIT: Cookie is only cleared when all three slots are empty after this
+// delete — otherwise the cookie stays so the remaining drafts keep matching.
 app.delete('/api/prompt/draft', (req, res) => {
   if (!checkAdminPassword(req, res)) return;
+  const agent = req.query.agent;
+  if (agent !== 'all' && !VALID_AGENTS.has(agent)) {
+    return res.status(400).json({ error: 'agent must be agent1, agent2, agent3, or all' });
+  }
   const id = getDraftIdFromCookie(req);
-  if (id) drafts.delete(id);
-  clearDraftCookie(res);
+  if (id && drafts.has(id)) {
+    const entry = drafts.get(id);
+    if (agent === 'all') {
+      drafts.delete(id);
+    } else {
+      entry[agent] = null;
+      if (!entry.agent1 && !entry.agent2 && !entry.agent3) {
+        drafts.delete(id);
+      }
+    }
+  }
+  // Only clear the cookie if no drafts remain for this id (so other agents'
+  // drafts keep working). drafts.has(id) returns false after a full clear.
+  if (!id || !drafts.has(id)) {
+    clearDraftCookie(res);
+  }
   res.json({ success: true });
 });
 
