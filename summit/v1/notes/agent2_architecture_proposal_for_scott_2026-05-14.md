@@ -15,6 +15,8 @@ A2 ── produce_gameplan({your 5-section brief}) ──► A3
 
 1. **A2 receives only the structured `end_intake` payload + a synthesis instruction.** No A1 transcript. This forces your "Gameplan-first, not transcript-first" brief construction discipline at the system level — A2 literally cannot lean on the transcript because it doesn't see one.
 2. **The gameplan does NOT echo the intake handoff inside itself.** The brief is the brief. A3 reads only the brief; whatever from the intake belongs in the brief gets *woven into the appropriate brief section* (e.g. the verified analogical domain shows up in Section 4's analogical map as a named bridge, not as a separate pass-through field).
+3. **A3 sees only the gameplan + the learner's first post-intake message.** A3 does NOT see A1's transcript. "You pick up seamlessly" comes from the brief, not from having literally seen what A1 and the learner said. **Implication for your brief:** whatever conversational continuity A3 needs (the verified analogical domain by name, the huge_vein, key landscape items) must be carried in the brief — A3 can't reach back to the transcript for it.
+4. **Two mitigations on A1's structured handoff** (both approved): (a) Ajv validation on `end_intake`'s input — required fields, exact enum strings, `verification_status` consistent with `verified_item` state; on validation failure, the system retries A1 with the error message; (b) A1 prompt nudge stating explicitly that this tool call is the only thing A2 sees — reinforces stakes so A1 doesn't lean on transcript-conveyed context.
 
 ## Three asks for you
 
@@ -49,15 +51,7 @@ Concretely, A3's `# YOUR ROLE` + `# SESSION FLOW` sections need to be updated to
 - Use Section 4's named bridges (not just the `strong/workable/insufficient` rating) at the start of Push Back
 - Read Section 3's per-sub-principle positioning for Upward Build calibration
 - Treat Section 2's permitted/non-permitted sidetracks as Scaffolding Boundary input
-
-## Open question for you
-
-**Does A3 see A1's transcript or only the gameplan?**
-
-- **Option A: Gameplan only.** A3's "you pick up seamlessly" line in [agent3.md:27](../prompts/agent3.md) draws from the brief, not from having seen A1's actual words. Cleanest separation. A3 cannot reference specific things the learner said in intake unless your brief carries them.
-- **Option B: Transcript + gameplan.** Today's behavior. A3 can say *"you mentioned your reselling business…"* because it literally saw A1's transcript. More natural conversational continuity, but A3 might lean on transcript and bypass your brief.
-
-This is a pedagogy call, not an engineering one — that's why it's for you.
+- **NOT reference the A1 transcript anywhere.** A3 doesn't see it (locked decision 3 above). "You pick up seamlessly" draws from the brief. Today's A3 prompt line *"Agent 1 already had that conversation"* is fine; any future language that implies A3 saw what was said is not.
 
 ## Why this matters for Demo 1
 
