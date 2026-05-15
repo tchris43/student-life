@@ -1329,7 +1329,9 @@ app.get('/api/prompt/original', (req, res) => {
 // Prompt snapshots are stored in the admin page's localStorage (client-side),
 // not on the server. This avoids Render's ephemeral filesystem wiping them on deploy.
 
-// POST /api/prompt/publish — commit prompt.md to GitHub, which triggers a Render redeploy.
+// POST /api/prompt/publish — commit prompts/agent{N}.md to GitHub, which
+// triggers a Render redeploy. Per-agent: body must include both `agent` and
+// `prompt`. Publishing A1 doesn't touch A2 or A3.
 // AUDIT: Requires GITHUB_TOKEN env var (personal access token with repo scope).
 // The prompt is committed to the repo so it survives future deploys.
 app.post('/api/prompt/publish', async (req, res) => {
@@ -1340,7 +1342,10 @@ app.post('/api/prompt/publish', async (req, res) => {
     return res.status(503).json({ error: 'GITHUB_TOKEN not configured' });
   }
 
-  const { prompt } = req.body;
+  const { agent, prompt } = req.body;
+  if (!VALID_AGENTS.has(agent)) {
+    return res.status(400).json({ error: 'agent must be agent1, agent2, or agent3' });
+  }
   if (!prompt || typeof prompt !== 'string') {
     return res.status(400).json({ error: 'prompt string is required' });
   }
@@ -1348,7 +1353,7 @@ app.post('/api/prompt/publish', async (req, res) => {
   // AUDIT: Repo details are hardcoded. If the repo moves, update these.
   const owner = process.env.GITHUB_OWNER || 'tchris43';
   const repo = process.env.GITHUB_REPO || 'student-life';
-  const filePath = 'summit/v1/prompt.md';
+  const filePath = `summit/v1/prompts/${agent}.md`;
   const apiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/${filePath}`;
 
   try {
@@ -1377,24 +1382,31 @@ app.post('/api/prompt/publish', async (req, res) => {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        message: 'Update prompt via Summit admin',
+        message: `Update ${agent} prompt via Summit admin`,
         content: content,
         sha: sha,
       }),
     });
 
     if (putRes.ok) {
-      // Also save locally so it takes effect before the redeploy finishes
-      const promptPath = path.join(__dirname, 'prompt.md');
-      fs.writeFileSync(promptPath, prompt, 'utf-8');
-      console.log(`Prompt published to GitHub (${prompt.length} chars)`);
-      // AUDIT: Clear the admin's draft — Live now equals what they published, so
-      // a stale draft would silently override the freshly-published prompt and
-      // confuse the admin. Cookie is cleared too so the chat-page banner goes away.
+      // Also save locally so it takes effect before the redeploy finishes.
+      const localPath = path.join(__dirname, 'prompts', `${agent}.md`);
+      fs.writeFileSync(localPath, prompt, 'utf-8');
+      console.log(`Prompt published to GitHub (${agent}, ${prompt.length} chars)`);
+      // AUDIT: Clear only THIS agent's draft — Live for this agent now equals
+      // what was published, so a stale draft would silently override the
+      // freshly-published prompt. Other agents' drafts stay active; the cookie
+      // is only cleared if no drafts remain at all.
       const _id = getDraftIdFromCookie(req);
-      if (_id) drafts.delete(_id);
-      clearDraftCookie(res);
-      res.json({ success: true });
+      if (_id && drafts.has(_id)) {
+        const entry = drafts.get(_id);
+        entry[agent] = null;
+        if (!entry.agent1 && !entry.agent2 && !entry.agent3) {
+          drafts.delete(_id);
+          clearDraftCookie(res);
+        }
+      }
+      res.json({ success: true, agent });
     } else {
       const err = await putRes.json();
       console.error('GitHub API error:', err.message);

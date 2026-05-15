@@ -257,6 +257,10 @@
           Save &amp; Test
           <span class="btn-sub">(test in your browser only)</span>
         </button>
+        <button class="publish-btn" id="publishBtn" onclick="publishPrompt()">
+          Publish
+          <span class="btn-sub">(commit this agent's prompt &amp; redeploy)</span>
+        </button>
         <button class="clear-draft-btn" id="clearDraftBtn" onclick="clearDraft()" disabled>
           Clear Draft
           <span class="btn-sub">(return to live prompt for this agent)</span>
@@ -527,6 +531,55 @@
       } catch (err) {
         setStatus(`Connection error: ${err.message}`, 'error');
         console.warn('Save fetch threw:', err);
+      }
+
+      btn.disabled = false;
+    }
+
+    async function publishPrompt() {
+      const label = agentLabel(currentAgent);
+      const confirmed = window.confirm(
+        `Publish ${label} to GitHub?\n\n` +
+        `This commits prompts/${currentAgent}.md to the repo and triggers a Render redeploy (~1-2 min).\n` +
+        `Anyone mid-session will keep their current prompt until they refresh; new sessions get the new prompt.\n\n` +
+        `Other agents are NOT touched — only ${label}.\n\n` +
+        `Only publish when you're happy with it. Use "Save & Test" for local-only iteration.\n\n` +
+        `Publish now?`
+      );
+      if (!confirmed) return;
+
+      const btn = document.getElementById('publishBtn');
+      const prompt = document.getElementById('promptArea').value;
+
+      btn.disabled = true;
+      setStatus(`Publishing ${label} to GitHub...`, '');
+
+      try {
+        const res = await fetch('/api/prompt/publish', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Admin-Password': password,
+          },
+          body: JSON.stringify({ agent: currentAgent, prompt }),
+        });
+
+        if (res.ok) {
+          setStatus(`${label} published! Redeploy will finish in ~1-2 min.`, 'success');
+          // AUDIT: Server cleared THIS agent's draft on publish. Refresh UI so
+          // Clear Draft button + per-agent banner reflect the new state.
+          hideNotLiveBanner();
+          refreshDraftActive();
+        } else {
+          let detail = `HTTP ${res.status}`;
+          try {
+            const body = await res.json();
+            if (body && body.error) detail += ` — ${body.error}`;
+          } catch (_) { /* response wasn't JSON */ }
+          setStatus(`Publish failed (${detail})`, 'error');
+        }
+      } catch (err) {
+        setStatus(`Connection error: ${err.message}`, 'error');
       }
 
       btn.disabled = false;
