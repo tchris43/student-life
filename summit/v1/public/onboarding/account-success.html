@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Summit — Account Created</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
+  <link rel="stylesheet" href="/theme.css">
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      color: #222;
+      line-height: 1.5;
+      background: white;
+    }
+    .success-container {
+      max-width: 480px;
+      margin: 0 auto;
+      padding: 80px 24px;
+      text-align: center;
+    }
+    .success-icon {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      background: #ecfdf5;
+      color: #10b981;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 2.4em;
+      margin: 0 auto 20px;
+    }
+    h1 {
+      font-size: 1.6em;
+      margin: 0 0 12px 0;
+      font-weight: 600;
+    }
+    .subtitle {
+      color: #555;
+      margin: 0 0 32px 0;
+      font-size: 1em;
+    }
+    button.cta {
+      padding: 14px 32px;
+      font-size: 1em;
+      background: #e85d4a;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 500;
+      min-height: 48px;
+    }
+    button.cta:hover { background: #d04a37; }
+    .status {
+      margin-top: 24px;
+      font-size: 0.85em;
+      color: #888;
+    }
+    @media (max-width: 600px) {
+      .success-container { padding: 60px 18px; }
+      h1 { font-size: 1.4em; }
+    }
+  </style>
+</head>
+<body>
+
+  <main class="success-container">
+    <div class="success-icon">✓</div>
+    <h1>You're signed in</h1>
+    <p class="subtitle">Welcome to Summit. Let's start learning.</p>
+    <button class="cta" id="continue-btn">Continue →</button>
+    <div class="status" id="auth-status"></div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    // CLAUDE INLINE NOTE:
+    // Magic-link landing page. Two entry points:
+    //   1. signin.html (Demo 1 flow) — user starts a fresh Summit session
+    //   2. paywall.html (legacy "see your score" flow) — pre-Demo-1 design
+    // In BOTH cases, post-auth lands at /chat. Supabase JS auto-detects the
+    // URL hash (#access_token=...) on this page load and creates the session
+    // in localStorage BEFORE /chat's sync auth-check redirect runs.
+    // If session detection fails, fall back to signin.html so user can retry.
+    const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
+    const client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    const status = document.getElementById('auth-status');
+    const continueBtn = document.getElementById('continue-btn');
+
+    (async () => {
+      const { data: { session } } = await client.auth.getSession();
+      if (session) {
+        status.textContent = 'Signed in as ' + session.user.email;
+      } else {
+        status.textContent = 'Auth state not detected. Try signing in again.';
+        continueBtn.textContent = 'Back to sign in';
+        continueBtn.onclick = () => window.location.href = '/onboarding/signin.html';
+        return;
+      }
+      continueBtn.onclick = () => window.location.href = '/';
+    })();
+  </script>
+
+</body>
+</html>

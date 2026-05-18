@@ -18,6 +18,53 @@
       }
     } catch (e) { /* localStorage unavailable; let the user proceed */ }
   </script>
+  <!-- AUDIT: Auth-check redirect. If the user has no Supabase session in
+       localStorage, bounce them to /onboarding/signin.html before the chat UI
+       paints. Synchronous check via the localStorage key Supabase JS uses
+       internally — faster than the async SDK getSession() call and runs pre-
+       DOM-paint. Server-side middleware does the REAL JWT validation; if the
+       stored token is stale/forged, server returns 401 and the existing
+       fetch-error handler at index.html:L771 redirects again.
+       Project ref `fqrbvnmkwabruuxeeyge` matches SUPABASE_URL. -->
+  <script>
+    try {
+      const authKey = 'sb-fqrbvnmkwabruuxeeyge-auth-token';
+      if (!localStorage.getItem(authKey)) {
+        window.location.replace('/onboarding/signin.html');
+      }
+    } catch (e) { /* localStorage unavailable; let server reject if no auth */ }
+  </script>
+  <!-- Supabase JS client (v2). Loaded in <head> so `window.supabaseClient`
+       and `window.authedFetch` are defined before any inline body script runs. -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    // AUDIT: Hardcoded URL + anon key, same as paywall.html. Anon key is
+    // public-by-design (it's in every Supabase JS-client bundle). Production
+    // cleanup: inject via server-side template if values ever need rotation.
+    const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
+    window.supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    // AUDIT: Wrapped fetch that attaches the user's JWT as a Bearer token on
+    // every API call. Reads the session via supabaseClient.auth.getSession()
+    // (handles refresh + expiry). If no session, no header is attached and
+    // the server's auth middleware leaves req.user_id = null — the gate at
+    // /api/chat returns 401, which the index.html:L771 handler redirects on.
+    // Pattern: thin wrapper around native fetch — same call signature, same
+    // return type.
+    window.authedFetch = async function authedFetch(url, options) {
+      const opts = options || {};
+      const headers = Object.assign({}, opts.headers || {});
+      try {
+        const { data } = await window.supabaseClient.auth.getSession();
+        const token = data && data.session && data.session.access_token;
+        if (token) headers['Authorization'] = 'Bearer ' + token;
+      } catch (e) {
+        // No session / SDK error — proceed unauthed, server handles 401.
+      }
+      return fetch(url, Object.assign({}, opts, { headers }));
+    };
+  </script>
   <!-- AUDIT: auto-continue.js must load before the inline <script> below since
        sendMessage() references shouldAutoContinue and buildContinuationState
        as globals. Loading it in <head> without defer guarantees it's parsed
@@ -189,7 +236,7 @@
       // analogical domain, and misconceptions so the new session picks up cleanly
       let summaryText = '';
       try {
-        const summaryRes = await fetch('/api/session/continue-summary', {
+        const summaryRes = await authedFetch('/api/session/continue-summary', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ messages: conversationHistory, sessionId }),
@@ -454,7 +501,7 @@
       // AUDIT: Surfaces a banner if this browser has an active admin draft cookie.
       // Silent failure — the banner is informational, not load-bearing.
       try {
-        const res = await fetch('/api/prompt/draft-status');
+        const res = await authedFetch('/api/prompt/draft-status');
         if (!res.ok) return;
         const data = await res.json();
         if (data.active) {
@@ -478,7 +525,7 @@
     async function init() {
       // Check if the API is configured
       try {
-        const statusRes = await fetch('/api/setup-status');
+        const statusRes = await authedFetch('/api/setup-status');
         const status = await statusRes.json();
 
         if (!status.ready) {
@@ -496,7 +543,7 @@
       // Check if a previously uploaded file still exists on the server
       // (it won't after a server restart/deploy)
       try {
-        const fileRes = await fetch(`/api/session-files/${sessionId}`);
+        const fileRes = await authedFetch(`/api/session-files/${sessionId}`);
         const fileData = await fileRes.json();
         if (fileData.hasFile) {
           // Files still exist — show the indicator
@@ -624,7 +671,7 @@
       // Attempt the API call with one silent retry for transient errors
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
-          const response = await fetch('/api/chat', {
+          const response = await authedFetch('/api/chat', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -674,7 +721,7 @@
                 fullResponse += data.content;
                 // Remove cursor, update text, re-add cursor
                 if (cursorSpan.parentNode) cursorSpan.remove();
-                assistantBubble.textContent = stripAgentTag(fullResponse);
+                assistantBubble.textContent = fullResponse;
                 assistantBubble.appendChild(cursorSpan);
                 scrollToBottom();
               } else if (data.type === 'synthesizing') {
@@ -700,7 +747,7 @@
                   synthesizingLoader.remove();
                   synthesizingLoader = null;
                 }
-                renderToBubble(assistantBubble, stripAgentTag(data.fullResponse));
+                renderToBubble(assistantBubble, data.fullResponse);
 
                 // 3-agent: synthesis succeeded this turn — show the "Game Plan built"
                 // notice and flag for auto-continue into A3 (Option A' from §4).
@@ -730,7 +777,7 @@
                   synthesisFailed = true;
                   if (cursorSpan.parentNode) cursorSpan.remove();
                   // Preserve A1's response (already streamed); append error below.
-                  renderToBubble(assistantBubble, stripAgentTag(fullResponse));
+                  renderToBubble(assistantBubble, fullResponse);
                   const errBox = document.createElement('div');
                   errBox.className = 'synthesizing-loader';
                   errBox.style.color = '#c0392b';
@@ -761,6 +808,19 @@
           continue;
 
         } catch (err) {
+          // Auth/paywall gates — redirect immediately, skip retry.
+          // 401 = no auth cookie (user signed out / never signed in).
+          // 402 = authed but credit_balance === 0 (paywall).
+          // AUDIT: Must come before the silent-retry branch — retrying a 401/402
+          // would just re-hit the same gate. Navigation halts execution.
+          if (err.status === 401) {
+            window.location.href = '/onboarding/signin.html';
+            return;
+          }
+          if (err.status === 402) {
+            window.location.href = '/onboarding/paywall';
+            return;
+          }
           // On first attempt with no partial response, retry silently
           if (attempt === 0 && !fullResponse) {
             fullResponse = '';
@@ -871,7 +931,7 @@
       formData.append('sessionId', sessionId);
 
       try {
-        const res = await fetch('/api/upload', {
+        const res = await authedFetch('/api/upload', {
           method: 'POST',
           body: formData,
         });
@@ -919,7 +979,7 @@
       document.getElementById('fileName').textContent = '';
       // Delete from server memory so it stops being appended to the system prompt
       try {
-        await fetch(`/api/upload/${sessionId}`, { method: 'DELETE' });
+        await authedFetch(`/api/upload/${sessionId}`, { method: 'DELETE' });
       } catch {
         // Server unreachable — indicator is hidden either way
       }
@@ -940,7 +1000,7 @@
 
       // --- STEP 1: Get summary for the user ---
       try {
-        const summaryRes = await fetch('/api/session/summary', {
+        const summaryRes = await authedFetch('/api/session/summary', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ messages: conversationHistory, sessionId }),
@@ -962,7 +1022,7 @@
       // is unaffected — they already got their summary. The audit failure is
       // only logged to the server console.
       try {
-        await fetch('/api/session/audit', {
+        await authedFetch('/api/session/audit', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ messages: conversationHistory, sessionId }),
@@ -991,7 +1051,7 @@
       // plain. marked escapes HTML in input by default, so XSS surface from tutor
       // output is limited to legitimate markdown structure.
       if (role === 'assistant') {
-        renderToBubble(bubble, stripAgentTag(content));
+        renderToBubble(bubble, content);
       } else if (role === 'summary') {
         renderToBubble(bubble, content);
       } else {
@@ -1017,18 +1077,6 @@
         console.warn('[markdown] parse failed, falling back to plain text:', err);
         bubble.textContent = content;
       }
-    }
-
-    // Strip the leading [Agent N — ...] tag that Scott's A1/A3 prompts mandate
-    // at the start of every assistant response. Tags are useful for logs and the
-    // admin viewer but should not be shown to the learner. Examples handled:
-    //   [Agent 1 — Intake — Priming]
-    //   [Agent 3 — Core Loop — Push Back — Tier 3]
-    //   [Agent 3 — Core Loop — Push Back — Tier 2 — Tier shifted from 3 to 2]
-    // No-op when text doesn't begin with such a tag.
-    function stripAgentTag(text) {
-      if (typeof text !== 'string') return text;
-      return text.replace(/^\[Agent \d[^\]]*\]\s*/, '');
     }
 
     function scrollToBottom() {

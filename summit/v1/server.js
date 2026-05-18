@@ -43,9 +43,69 @@ app.use((req, res, next) => {
   if (!origin || ALLOWED_ORIGINS.includes(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin || '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   }
   if (req.method === 'OPTIONS') return res.sendStatus(200);
+  next();
+});
+
+// ============================================================
+// AUTH MIDDLEWARE
+// ============================================================
+// AUDIT: Reads Supabase JWT from `Authorization: Bearer <jwt>` header,
+// validates via supabase.auth.getUser(jwt), attaches req.user_id when valid.
+// NON-BLOCKING — unauthed requests just have req.user_id = null. Route
+// handlers decide whether to require auth (e.g. gate at /api/chat first turn,
+// /api/session/score). Frontend reads the JWT from supabase.auth.getSession()
+// and attaches it to fetch as the Authorization header.
+//
+// We use a separate Supabase client here (not db.js's service-role client)
+// so auth validation is logically isolated from data operations. Same
+// SUPABASE_URL + SUPABASE_SERVICE_KEY — JWT validation works with either key
+// because Supabase verifies the JWT signature against the project secret,
+// not the API key.
+const { createClient: _createSupabaseAuthClient } = require('@supabase/supabase-js');
+let _authClient = null;
+function getAuthClient() {
+  if (_authClient) return _authClient;
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_KEY;
+  if (!url || !key) return null;
+  _authClient = _createSupabaseAuthClient(url, key, {
+    auth: { persistSession: false },
+  });
+  return _authClient;
+}
+
+app.use(async (req, res, next) => {
+  req.user_id = null;
+  req.user_email = null;
+
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) return next();
+
+  const jwt = authHeader.slice(7).trim();
+  if (!jwt) return next();
+
+  const client = getAuthClient();
+  // AUDIT: Local-dev fallback. If SUPABASE_URL/SERVICE_KEY are unset (deploy-gate
+  // tests, offline dev), skip JWT validation entirely. Route handlers must still
+  // gate properly when user_id is required — null user_id = unauthed regardless
+  // of why.
+  if (!client) return next();
+
+  try {
+    const { data, error } = await client.auth.getUser(jwt);
+    if (error || !data?.user) {
+      // Invalid/expired JWT — leave user_id null, let handlers decide
+      return next();
+    }
+    req.user_id = data.user.id;
+    req.user_email = data.user.email;
+  } catch (err) {
+    // Network error / Supabase down — log and continue unauthed
+    console.error('[auth] getUser failed:', err.message);
+  }
   next();
 });
 

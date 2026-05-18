@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign in to Summit</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
+  <link rel="stylesheet" href="/theme.css">
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      color: #222;
+      line-height: 1.5;
+      background: white;
+    }
+    .signin-container {
+      max-width: 520px;
+      margin: 0 auto;
+      padding: 60px 24px;
+    }
+    .signin-hero {
+      text-align: center;
+      margin-bottom: 32px;
+    }
+    .signin-hero svg {
+      width: 56px;
+      height: 56px;
+      margin-bottom: 16px;
+    }
+    .signin-hero h1 {
+      font-size: 1.6em;
+      margin: 0 0 12px 0;
+      font-weight: 600;
+    }
+    .signin-hero .subtitle {
+      color: #555;
+      margin: 0;
+      font-size: 1em;
+    }
+    .card {
+      background: white;
+      border: 1px solid #e5e5e5;
+      border-radius: 10px;
+      padding: 28px 24px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .card label {
+      display: block;
+      font-size: 0.95em;
+      font-weight: 500;
+      margin-bottom: 8px;
+      color: #333;
+    }
+    .card input[type="email"] {
+      width: 100%;
+      padding: 12px;
+      font-size: 16px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      box-sizing: border-box;
+      font-family: inherit;
+    }
+    .card button {
+      width: 100%;
+      margin-top: 16px;
+      padding: 14px;
+      font-size: 1em;
+      background: #e85d4a;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 500;
+      min-height: 48px;
+    }
+    .card button:hover:not(:disabled) { background: #d04a37; }
+    .card button:disabled { background: #ccc; cursor: not-allowed; }
+    .card .error {
+      color: #b91c1c;
+      font-size: 0.9em;
+      margin-top: 10px;
+      min-height: 1.2em;
+    }
+    .check-email {
+      text-align: center;
+      padding: 16px 0;
+    }
+    .check-email .checkmark {
+      font-size: 2.5em;
+      margin-bottom: 8px;
+    }
+    .hidden { display: none; }
+    .small-print {
+      font-size: 0.85em;
+      color: #888;
+      text-align: center;
+      margin-top: 20px;
+      line-height: 1.5;
+    }
+    @media (max-width: 600px) {
+      .signin-container { padding: 40px 18px; }
+      .signin-hero h1 { font-size: 1.4em; }
+    }
+  </style>
+</head>
+<body>
+
+  <main class="signin-container">
+
+    <div class="signin-hero">
+      <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Summit logo">
+        <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.6"/>
+        <polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
+        <polygon points="14,4 17,10 11,10" fill="#ffffff"/>
+        <line x1="14" y1="4" x2="14" y2="1" stroke="#ffffff" stroke-width="0.8"/>
+        <polygon points="14,1 19,2.5 14,4" fill="#e85d4a"/>
+      </svg>
+      <!-- PLACEHOLDER COPY — Scott to refine post-2026-05-18 meeting -->
+      <h1>Sign in to Summit</h1>
+      <p class="subtitle">Enter your email — we'll send you a magic link.</p>
+    </div>
+
+    <!-- Step 1: enter email -->
+    <div class="card" id="step-email">
+      <label for="email">Email address</label>
+      <input type="email" id="email" placeholder="your@email.com" autocomplete="email">
+      <button id="send-link">Send magic link</button>
+      <div class="error" id="error"></div>
+    </div>
+
+    <!-- Step 2: check email -->
+    <div class="card check-email hidden" id="step-sent">
+      <div class="checkmark">✉️</div>
+      <h2 style="margin: 0 0 8px 0; font-size: 1.2em;">Check your email</h2>
+      <p style="margin: 0; color: #555;">We sent a magic link to <strong id="sent-email"></strong>. Click it to sign in.</p>
+    </div>
+
+    <!-- PLACEHOLDER COPY — Scott to refine post-meeting. The free-session
+         framing is the gameplan-decided pricing model (2026-05-13) but exact
+         copy lands post-meeting. -->
+    <p class="small-print">
+      First session is free.
+    </p>
+
+  </main>
+
+  <!-- CLAUDE INLINE NOTE:
+       Magic-link via Supabase Auth — same pattern as paywall.html. This page
+       is the pre-chat sign-in surface (Scott's "account before experience"
+       direction, 2026-05-13). paywall.html stays in place as the post-chat
+       "out of credits" surface.
+       Hardcoded Supabase URL + anon key for sandbox. Production cleanup:
+       inject server-side. Anon key is public-by-design.
+       emailRedirectTo lands at account-success.html which Supabase JS auto-
+       detects the URL hash + creates the session in localStorage, THEN
+       redirects to /chat. Direct redirect to /chat would race with the
+       sync auth-check at /chat:head — Supabase hash detection runs AFTER
+       the redirect script, so user would bounce back here. -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
+    const client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    const els = {
+      email: document.getElementById('email'),
+      sendBtn: document.getElementById('send-link'),
+      error: document.getElementById('error'),
+      stepEmail: document.getElementById('step-email'),
+      stepSent: document.getElementById('step-sent'),
+      sentEmail: document.getElementById('sent-email'),
+    };
+
+    els.sendBtn.addEventListener('click', async () => {
+      const email = els.email.value.trim();
+      if (!email) {
+        els.error.textContent = 'Enter an email.';
+        return;
+      }
+      els.error.textContent = '';
+      els.sendBtn.disabled = true;
+      els.sendBtn.textContent = 'Sending...';
+
+      const { error } = await client.auth.signInWithOtp({
+        email,
+        options: { emailRedirectTo: window.location.origin + '/onboarding/account-success.html' },
+      });
+
+      els.sendBtn.disabled = false;
+      els.sendBtn.textContent = 'Send magic link';
+
+      if (error) {
+        els.error.textContent = error.message;
+        return;
+      }
+
+      els.sentEmail.textContent = email;
+      els.stepEmail.classList.add('hidden');
+      els.stepSent.classList.remove('hidden');
+    });
+
+    // Submit on Enter key in the email input — common UX expectation
+    els.email.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') els.sendBtn.click();
+    });
+  </script>
+
+</body>
+</html>
