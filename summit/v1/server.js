@@ -859,18 +859,100 @@ app.post('/api/chat', async (req, res) => {
   // replaces the live prompts/agent{N}.md file. A2's draft is consumed
   // separately at the synthesis call site below. Lets Scott iterate any agent
   // without git-commit cycles.
-  let phase = 'intake';
-  let sessionGameplan = null;
+  //
+  // Phase 2B paywall: this read also drives the session-start gate below.
+  // existingSessionMeta === null means "first turn of this session" → gate
+  // enforces auth + credit/bypass and stub-inserts the row with user_id +
+  // is_bypass_session stamped. Subsequent turns don't re-gate.
+  let existingSessionMeta = null;
   if (sessionId && db.isEnabled()) {
     try {
-      const sessionMeta = await db.getSessionMeta(sessionId);
-      phase = threeAgent.resolvePhase(sessionMeta);
-      sessionGameplan = sessionMeta?.gameplan ?? null;
+      existingSessionMeta = await db.getSessionMeta(sessionId);
     } catch (err) {
-      console.error('Failed to read session meta for phase:', err.message);
-      // Fail safe: default to intake on read error.
+      console.error('Failed to read session meta:', err.message);
+      // Fail safe: existingSessionMeta stays null → gate treats as first turn,
+      // phase defaults to 'intake'.
     }
   }
+  const isFirstTurn = (existingSessionMeta === null);
+
+  // ---- Session-start gate (Phase 2B paywall) ----
+  // First turn requires (a) auth via Bearer JWT, (b) credit > 0 OR is_bypass.
+  // Stub-inserts the session row so:
+  //   1. end_intake decrement can read is_bypass_session from the row
+  //   2. credit_refunds_owed FK to sessions has a row to point at
+  //   3. recordChatExchange's UPDATE branch (post-SSE) finds the existing row
+  //
+  // AUDIT: Gate only fires when db.isEnabled(). Local dev / deploy-gate tests
+  // run without Supabase, so paywall isn't enforced there — that's intentional.
+  // In production SUPABASE_URL is always set, so the gate always fires.
+  //
+  // AUDIT: sessionUserId + sessionIsBypass tracked at request scope so the
+  // end_intake decrement hook below can read them without re-querying the DB.
+  // On first turn they come from the gate; on subsequent turns from the
+  // existing session row.
+  let sessionUserId = null;
+  let sessionIsBypass = false;
+  if (isFirstTurn && db.isEnabled()) {
+    if (!req.user_id) {
+      return res.status(401).json({
+        error: 'sign_in_required',
+        message: 'Please sign in to start a session.',
+      });
+    }
+    if (!sessionId || !isValidSessionId(sessionId)) {
+      // Frontend must generate a valid session_id on load. Without it we
+      // can't track which session got the credit / FK refund rows to it.
+      return res.status(400).json({
+        error: 'invalid_session_id',
+        message: 'A valid session_id is required.',
+      });
+    }
+    const profile = await db.getProfile(req.user_id);
+    if (!profile) {
+      // The handle_new_auth_user trigger on auth.users INSERT auto-creates
+      // the profile — missing profile means either trigger failure or a
+      // pre-trigger user. Either way we can't gate safely without the row.
+      console.error(`[gate] profile missing for authenticated user ${req.user_id}`);
+      return res.status(500).json({
+        error: 'profile_missing',
+        message: 'Account state error — please contact support.',
+      });
+    }
+    if (profile.isBypass) {
+      sessionIsBypass = true;
+    } else if (profile.creditBalance > 0) {
+      sessionIsBypass = false;
+    } else {
+      return res.status(402).json({
+        error: 'no_credits',
+        message: 'No sessions remaining. Visit /onboarding/paywall.html to top up.',
+      });
+    }
+    sessionUserId = req.user_id;
+    try {
+      await db.insertSessionStub({
+        sessionId,
+        userId: req.user_id,
+        isBypassSession: sessionIsBypass,
+      });
+    } catch (err) {
+      console.error(
+        `[gate] insertSessionStub failed user=${req.user_id} session=${sessionId}:`,
+        err.message,
+      );
+      return res.status(500).json({ error: 'session_init_failed' });
+    }
+  } else {
+    // Not first turn — read paywall state from the existing row.
+    // Pre-paywall (legacy) sessions have userId=null + isBypassSession=false;
+    // end_intake decrement skips the credit math when userId is null.
+    sessionUserId = existingSessionMeta?.userId ?? null;
+    sessionIsBypass = !!existingSessionMeta?.isBypassSession;
+  }
+
+  const phase = threeAgent.resolvePhase(existingSessionMeta);
+  const sessionGameplan = existingSessionMeta?.gameplan ?? null;
 
   const turnAgent = phase === 'intake' ? 'agent1' : 'agent3';
   let systemPrompt = getDraftPromptForAgent(req, turnAgent);
@@ -1124,22 +1206,78 @@ app.post('/api/chat', async (req, res) => {
       const gameplanTool = getGameplanTool();
       const callTool = ({ messages: msgs }) => callModelWithTool(agent2Prompt, msgs, gameplanTool);
 
-      try {
-        const result = await threeAgent.synthesizeAndStore({
-          intakeMessages,
-          sessionId,
-          callTool,
-          db,
-        });
-        if (!result.success) {
-          res.write(`data: ${JSON.stringify({ type: 'error', message: result.error })}\n\n`);
+      // ---- Phase 2B credit decrement (end_intake = "commit the credit") ----
+      // Bypass + legacy/pre-paywall sessions (userId=null) skip the math.
+      // On decrement failure (race between 2 tabs both at end_intake, or DB
+      // drift), abort synthesis — phase stays 'intake' on the DB, user sees
+      // an SSE error explaining the state. Refund on any A2 fail path so the
+      // user isn't charged for a session that didn't produce a gameplan.
+      let creditDecremented = false;
+      let canSynthesize = true;
+
+      if (sessionUserId && !sessionIsBypass) {
+        try {
+          const decResult = await db.atomicDecrementCredit(sessionUserId);
+          if (decResult.success) {
+            creditDecremented = true;
+          } else {
+            // Gate at first turn confirmed credit > 0. Hitting this means
+            // either a 2-tab race or DB drift — surface to user, abort.
+            console.warn(
+              `[end_intake] decrement failed user=${sessionUserId} session=${sessionId} reason=${decResult.reason}`,
+            );
+            res.write(`data: ${JSON.stringify({
+              type: 'error',
+              message: 'Out of session credits — please refresh to start a new session.',
+            })}\n\n`);
+            canSynthesize = false;
+          }
+        } catch (err) {
+          console.error(
+            `[end_intake] decrement threw user=${sessionUserId}:`,
+            err.message,
+          );
+          res.write(`data: ${JSON.stringify({
+            type: 'error',
+            message: 'Service error during session start — please retry.',
+          })}\n\n`);
+          canSynthesize = false;
         }
-      } catch (err) {
-        console.error('Synthesis failed unexpectedly:', err.message);
-        res.write(`data: ${JSON.stringify({
-          type: 'error',
-          message: 'Synthesis failed — please continue the conversation.',
-        })}\n\n`);
+      }
+
+      if (canSynthesize) {
+        try {
+          const result = await threeAgent.synthesizeAndStore({
+            intakeMessages,
+            sessionId,
+            callTool,
+            db,
+          });
+          if (!result.success) {
+            // A2 validation failed twice. Refund (idempotent if no decrement happened).
+            if (creditDecremented) {
+              await db.refundCreditAndLog(
+                sessionUserId,
+                sessionId,
+                'synthesis_failed_validation',
+              );
+            }
+            res.write(`data: ${JSON.stringify({ type: 'error', message: result.error })}\n\n`);
+          }
+        } catch (err) {
+          console.error('Synthesis failed unexpectedly:', err.message);
+          if (creditDecremented) {
+            await db.refundCreditAndLog(
+              sessionUserId,
+              sessionId,
+              `synthesis_threw: ${err.message.slice(0, 200)}`,
+            );
+          }
+          res.write(`data: ${JSON.stringify({
+            type: 'error',
+            message: 'Synthesis failed — please continue the conversation.',
+          })}\n\n`);
+        }
       }
     }
 

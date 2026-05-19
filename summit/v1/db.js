@@ -88,6 +88,14 @@ async function _writeExchange({
       last_activity: now,
       system_prompt_chars_last_seen: systemPromptChars,
       message_count: (existing.message_count || 0) + 2,
+      // AUDIT: consent must be set in the UPDATE path because the Phase 2B
+      // session stub (insertSessionStub) creates the row with consent=false
+      // at gate-time, before the user's consent state is known here. Without
+      // this line, consenting sessions would stay consent=false in the DB
+      // forever. Safe to overwrite unconditionally because /api/chat only
+      // calls recordChatExchange when consent===true (see server.js gate at
+      // the recordChatExchange call site).
+      consent: !!consent,
     };
     // Preserve existing tester_name if already set; only fill if currently empty.
     if (!existing.tester_name && testerName) {
@@ -204,6 +212,10 @@ function _sessionRowToMeta(row) {
     phase: row.phase ?? null,
     gameplan: row.gameplan ?? null,
     synthesisDurationMs: row.synthesis_duration_ms ?? null,
+    // Phase 2B paywall fields (2026-05-19). NULL on pre-paywall sessions —
+    // end_intake decrement checks userId truthiness before attempting RPC.
+    userId: row.user_id ?? null,
+    isBypassSession: !!row.is_bypass_session,
   };
 }
 
@@ -408,6 +420,141 @@ async function listTokenUsage() {
 }
 
 // ============================================================
+// Paywall — profiles + credit operations (Phase 2B)
+// ============================================================
+//
+// The actual credit math lives in two Postgres functions (see
+// migrations/002_refund_credit_function.sql):
+//   - atomic_decrement_credit(user_id) → new balance, or NULL if not decremented
+//   - refund_credit_and_log(user_id, session_id, reason, credits) → void
+// These are RPC-called below so the check-and-subtract / log-and-credit pairs
+// happen in single SQL statements / transactions. Supabase JS .update() cannot
+// express value-relative writes (`credit_balance - 1`), and a two-write JS
+// version has a real partial-failure mode on a paywall trust boundary.
+
+// Reads the profile row for a user. Returns null when Supabase is unconfigured,
+// userId is missing, the row doesn't exist, or on a query error. Caller treats
+// null as "cannot determine credit state" — the session-start gate then 500s
+// (defensive — handle_new_auth_user trigger should make this never happen).
+async function getProfile(userId) {
+  const client = getClient();
+  if (!client || !userId) return null;
+  const { data, error } = await client
+    .from('profiles')
+    .select('user_id, credit_balance, total_paid_sessions, is_bypass')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] getProfile failed user=${userId}:`, error.message);
+    return null;
+  }
+  if (!data) return null;
+  return {
+    userId: data.user_id,
+    creditBalance: data.credit_balance,
+    totalPaidSessions: data.total_paid_sessions,
+    isBypass: data.is_bypass,
+  };
+}
+
+// Atomically decrements credit_balance by 1, only if the user has credits.
+// Returns { success: true, newBalance } on a successful decrement, or
+// { success: false, reason } when no decrement happened.
+//
+// AUDIT: The RPC returns the new balance (int) or NULL. NULL means either
+// the profile is missing OR credit_balance was 0 — caller treats both as
+// "decrement failed." In our call path the gate at first turn already
+// confirmed credit > 0 + profile exists, so this should only fail under
+// races (2 tabs both reaching end_intake) — those are expected and handled.
+async function atomicDecrementCredit(userId) {
+  const client = getClient();
+  if (!client) throw new Error('atomicDecrementCredit requires Supabase to be configured');
+  if (!userId) return { success: false, reason: 'missing_user_id' };
+
+  const { data, error } = await client.rpc('atomic_decrement_credit', {
+    p_user_id: userId,
+  });
+  if (error) {
+    console.error(`[db] atomicDecrementCredit failed user=${userId}:`, error.message);
+    throw new Error(`atomicDecrementCredit failed: ${error.message}`);
+  }
+  if (data === null || data === undefined) {
+    return { success: false, reason: 'insufficient_credits_or_missing_profile' };
+  }
+  return { success: true, newBalance: data };
+}
+
+// Refunds 1 credit (default) AND inserts a credit_refunds_owed audit row.
+// Both writes happen in a single Postgres transaction (see migration 002) —
+// partial failure cannot leave an orphan log row or silent credit loss.
+//
+// Returns true on success, false on error. AUDIT: This is a recovery path
+// (called after A2 has already failed), so on error we log + return false
+// rather than throw. The caller has nothing better to do than warn the user
+// "synthesis failed" — which is already happening regardless.
+async function refundCreditAndLog(userId, sessionId, reason, refundCredits = 1) {
+  const client = getClient();
+  if (!client) {
+    console.error('[db] refundCreditAndLog: Supabase not configured');
+    return false;
+  }
+  if (!userId || !sessionId || !reason) {
+    console.error(
+      `[db] refundCreditAndLog: missing args user=${userId} session=${sessionId} reason=${reason}`,
+    );
+    return false;
+  }
+
+  const { error } = await client.rpc('refund_credit_and_log', {
+    p_user_id: userId,
+    p_session_id: sessionId,
+    p_reason: reason,
+    p_credits: refundCredits,
+  });
+  if (error) {
+    console.error(
+      `[db] refundCreditAndLog failed user=${userId} session=${sessionId}:`,
+      error.message,
+    );
+    return false;
+  }
+  return true;
+}
+
+// Inserts a minimal session row at gate-time with user_id + is_bypass_session
+// stamped. Lets the row exist before recordChatExchange runs later (post-SSE
+// done) — needed because: (1) credit_refunds_owed has an FK to sessions, so
+// a refund mid-synthesis would fail without the row, (2) end_intake decrement
+// needs to read is_bypass_session to skip bypass users.
+//
+// recordChatExchange's existing branch logic finds this row and UPDATEs
+// message_count + tester_name + consent on it (no insert conflict).
+//
+// AUDIT: Idempotent via ON CONFLICT — if the row already exists (re-entry,
+// double-click, retry after network blip), we don't overwrite or error.
+async function insertSessionStub({ sessionId, userId, isBypassSession }) {
+  const client = getClient();
+  if (!client) throw new Error('insertSessionStub requires Supabase to be configured');
+  if (!sessionId || !userId) {
+    throw new Error(`insertSessionStub: sessionId and userId are required`);
+  }
+  const now = new Date().toISOString();
+  const { error } = await client.from('sessions').upsert(
+    {
+      session_id: sessionId,
+      user_id: userId,
+      is_bypass_session: !!isBypassSession,
+      created_at: now,
+      last_activity: now,
+      message_count: 0,
+      consent: false,
+    },
+    { onConflict: 'session_id', ignoreDuplicates: true },
+  );
+  if (error) throw new Error(`insertSessionStub failed: ${error.message}`);
+}
+
+// ============================================================
 // Health check
 // ============================================================
 
@@ -440,4 +587,9 @@ module.exports = {
   recordTokenUsage,
   listTokenUsage,
   healthCheck,
+  // Phase 2B paywall
+  getProfile,
+  atomicDecrementCredit,
+  refundCreditAndLog,
+  insertSessionStub,
 };
