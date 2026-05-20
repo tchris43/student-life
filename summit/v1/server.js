@@ -949,7 +949,16 @@ app.post('/api/chat', async (req, res) => {
         message: 'Account state error — please contact support.',
       });
     }
-    if (profile.isBypass) {
+    // TEMPORARY: PAYWALL_DISABLED env-var override treats everyone as bypass.
+    // Set in Render env vars during the window between paywall code shipping
+    // and Stripe Checkout landing (Phase 2C/Stripe queued Thu) — users can
+    // session freely without seeing the 402 paywall before "Link your card"
+    // is a working button. Unset (or remove the env var entirely) the moment
+    // Stripe is wired so credit math becomes load-bearing again. Cleaner
+    // than SQL-bypassing all profiles because: (a) no DB state to selectively
+    // un-bypass later, (b) auditable in code, (c) one-toggle in Render.
+    // Origin: Taylor 2026-05-20.
+    if (process.env.PAYWALL_DISABLED === '1' || profile.isBypass) {
       sessionIsBypass = true;
     } else if (profile.creditBalance > 0) {
       sessionIsBypass = false;
