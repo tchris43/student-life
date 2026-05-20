@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Summit — Out of credits</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
+  <link rel="stylesheet" href="/theme.css">
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      color: #222;
+      line-height: 1.5;
+      background: white;
+    }
+    .paywall-container {
+      max-width: 520px;
+      margin: 0 auto;
+      padding: 60px 24px;
+    }
+    .paywall-hero {
+      text-align: center;
+      margin-bottom: 32px;
+    }
+    .paywall-hero svg {
+      width: 56px;
+      height: 56px;
+      margin-bottom: 16px;
+    }
+    .paywall-hero h1 {
+      font-size: 1.6em;
+      margin: 0 0 12px 0;
+      font-weight: 600;
+    }
+    .paywall-hero .subtitle {
+      color: #555;
+      margin: 0;
+      font-size: 1em;
+    }
+    .card {
+      background: white;
+      border: 1px solid #e5e5e5;
+      border-radius: 10px;
+      padding: 28px 24px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .card label {
+      display: block;
+      font-size: 0.95em;
+      font-weight: 500;
+      margin-bottom: 8px;
+      color: #333;
+    }
+    .card input[type="email"] {
+      width: 100%;
+      padding: 12px;
+      font-size: 16px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      box-sizing: border-box;
+      font-family: inherit;
+    }
+    .card button {
+      width: 100%;
+      margin-top: 16px;
+      padding: 14px;
+      font-size: 1em;
+      background: #e85d4a;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 500;
+      min-height: 48px;
+    }
+    .card button:hover:not(:disabled) { background: #d04a37; }
+    .card button:disabled { background: #ccc; cursor: not-allowed; }
+    .card .error {
+      color: #b91c1c;
+      font-size: 0.9em;
+      margin-top: 10px;
+      min-height: 1.2em;
+    }
+    .check-email {
+      text-align: center;
+      padding: 16px 0;
+    }
+    .check-email .checkmark {
+      font-size: 2.5em;
+      margin-bottom: 8px;
+    }
+    .hidden { display: none; }
+    .small-print {
+      font-size: 0.85em;
+      color: #888;
+      text-align: center;
+      margin-top: 20px;
+      line-height: 1.5;
+    }
+    /* Mobile */
+    @media (max-width: 600px) {
+      .paywall-container {
+        padding: 40px 18px;
+      }
+      .paywall-hero h1 { font-size: 1.4em; }
+    }
+  </style>
+</head>
+<body>
+
+  <main class="paywall-container">
+
+    <div class="paywall-hero">
+      <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Summit logo">
+        <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.6"/>
+        <polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
+        <polygon points="14,4 17,10 11,10" fill="#ffffff"/>
+        <line x1="14" y1="4" x2="14" y2="1" stroke="#ffffff" stroke-width="0.8"/>
+        <polygon points="14,1 19,2.5 14,4" fill="#e85d4a"/>
+      </svg>
+      <h1>You've used all your credits</h1>
+      <p class="subtitle">Add a payment method to keep learning with Summit.</p>
+    </div>
+
+    <div class="card" id="step-payment">
+      <button id="add-payment-btn">Link your card</button>
+      <div class="error" id="error"></div>
+    </div>
+
+    <p class="small-print">
+      Your past sessions are saved to your account. They'll stay accessible once a payment method is linked.
+    </p>
+
+  </main>
+
+  <!-- TODO(stripe): the "Link your card" button is a placeholder until the
+       Stripe Checkout integration lands (Phase 2C/Stripe — queued Thu).
+       When that lands: replace the click handler with a fetch to
+       /api/stripe/create-checkout, get back a session URL, redirect.
+       For now the button surfaces an honest "coming soon" message so a prof
+       hitting the paywall on prod sees something coherent instead of a
+       broken signup form. Origin: Taylor 2026-05-20 — rewrote copy from
+       "Create an account to see your score" (wrong for credit-exhaustion
+       flow; user is already authed when they hit this page). -->
+  <script>
+    document.getElementById('add-payment-btn').addEventListener('click', () => {
+      document.getElementById('error').textContent =
+        'Payment setup launches later this week. We\'ll email you when it\'s live — your account is already saved.';
+    });
+  </script>
+
+</body>
+</html>
