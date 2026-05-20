@@ -574,6 +574,36 @@ function getEndIntakeTool() {
 // shape is a tool_use block, not a text stream, (b) the consumer parses
 // `input` rather than forwarding tokens to the browser via SSE.
 async function callModelWithTool(systemPrompt, messages, tool, options = {}) {
+  // TODO(phase2b-cleanup): DELETE these two FORCE_* env-var branches once the
+  // mock-mode scenario extension lands. Temporary smoke-test helpers for
+  // verifying the refund branches in /api/chat's end_intake decrement hook.
+  // Origin: Taylor 2026-05-20 — pre-push verification of A2-fail refund path
+  // without burning 10 min crafting prompts that break tool_choice override.
+  if (process.env.FORCE_A2_THROW === '1') {
+    throw new Error('FORCE_A2_THROW: simulated A2 throw for refund-branch smoke test');
+  }
+  if (process.env.FORCE_A2_FAIL === '1') {
+    // Returns tool_use with schema-invalid input. synthesizeAndStore's Ajv
+    // validation rejects, retries once (same canned response), returns
+    // { success: false } → refund branch fires in /api/chat.
+    return {
+      id: 'mock_msg_id',
+      type: 'message',
+      role: 'assistant',
+      model: process.env.MODEL || 'claude-opus-4-6',
+      stop_reason: 'tool_use',
+      content: [
+        {
+          type: 'tool_use',
+          id: 'mock_tool_use_id',
+          name: tool.name,
+          input: { schema_version: 'invalid_test_value' }, // missing required fields → Ajv fail
+        },
+      ],
+      usage: { input_tokens: 0, output_tokens: 0 },
+    };
+  }
+
   // AUDIT: Mock-mode short-circuit. Bypasses Anthropic so deploy-gate tests
   // don't burn API credits. Returns an Anthropic-shaped tool_use response with
   // a valid Gameplan (standalone mode + null course_id satisfies the schema's
