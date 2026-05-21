@@ -673,6 +673,121 @@ async function recordStripeEventIfNew(eventId) {
 }
 
 // ============================================================
+// User-scoped session reads (cross-device history)
+// ============================================================
+//
+// listMySessions(userId) and getMySession(userId, sessionId) are the
+// load-bearing user-scoped reads behind the /api/my-sessions endpoints.
+// SECURITY BOUNDARY: both filter by user_id at the query level so a user
+// can never read another user's sessions even if they know the session_id.
+//
+// Compare to listSessions() / getSession() (above) which are ADMIN-tier —
+// no user filter, used by the admin viewer.
+
+// Returns array of session metadata for ONE user, ordered by last_activity desc.
+// Includes a `preview` field built from the first user message of each session.
+// Returns null on error, empty array on no sessions.
+async function listMySessions(userId) {
+  const client = getClient();
+  if (!client || !userId) return null;
+
+  const { data: sessions, error: sessError } = await client
+    .from('sessions')
+    .select('session_id, created_at, last_activity, message_count, phase')
+    .eq('user_id', userId)
+    .order('last_activity', { ascending: false, nullsFirst: false });
+
+  if (sessError) {
+    console.error(`[db] listMySessions failed user=${userId}:`, sessError.message);
+    return null;
+  }
+  if (!sessions || sessions.length === 0) return [];
+
+  // Get first user message per session in ONE query (avoids N+1). Group by
+  // session_id and take the earliest user message as the preview.
+  const sessionIds = sessions.map((s) => s.session_id);
+  const { data: messages, error: msgError } = await client
+    .from('messages')
+    .select('session_id, content, timestamp, id')
+    .in('session_id', sessionIds)
+    .eq('role', 'user')
+    .order('timestamp', { ascending: true })
+    .order('id', { ascending: true });
+
+  // Continue without previews if message fetch fails (degraded mode, not fatal).
+  const firstBySession = {};
+  if (!msgError && messages) {
+    for (const msg of messages) {
+      if (!firstBySession[msg.session_id]) {
+        firstBySession[msg.session_id] = msg.content;
+      }
+    }
+  } else if (msgError) {
+    console.warn(`[db] listMySessions message-preview fetch failed user=${userId}:`, msgError.message);
+  }
+
+  return sessions.map((s) => {
+    const first = firstBySession[s.session_id];
+    const preview = first
+      ? first.substring(0, 80) + (first.length > 80 ? '...' : '')
+      : 'No messages yet';
+    return {
+      sessionId: s.session_id,
+      createdAt: s.created_at,
+      lastActivity: s.last_activity,
+      messageCount: s.message_count,
+      phase: s.phase,
+      preview,
+    };
+  });
+}
+
+// Returns { meta, messages } for one session ONLY IF user_id matches.
+// CRITICAL: the .eq('user_id', userId) filter is the security boundary.
+// Returns null if session not found OR belongs to a different user — same
+// response either way to avoid leaking existence of foreign sessions.
+async function getMySession(userId, sessionId) {
+  const client = getClient();
+  if (!client || !userId || !sessionId) return null;
+
+  const { data: metaData, error: metaError } = await client
+    .from('sessions')
+    .select('*')
+    .eq('session_id', sessionId)
+    .eq('user_id', userId)        // LOAD-BEARING: ownership check
+    .maybeSingle();
+
+  if (metaError) {
+    console.error(
+      `[db] getMySession meta failed user=${userId} session=${sessionId}:`,
+      metaError.message,
+    );
+    return null;
+  }
+  if (!metaData) return null;     // Session missing OR not owned by user — both → null
+
+  const { data: msgData, error: msgError } = await client
+    .from('messages')
+    .select('*')
+    .eq('session_id', sessionId)
+    .order('timestamp', { ascending: true })
+    .order('id', { ascending: true });
+
+  if (msgError) {
+    console.error(
+      `[db] getMySession messages failed user=${userId} session=${sessionId}:`,
+      msgError.message,
+    );
+    return null;
+  }
+
+  return {
+    meta: _sessionRowToMeta(metaData),
+    messages: (msgData || []).map(_messageRowToJson),
+  };
+}
+
+// ============================================================
 // Interest signups (Phase 2C beta posture — pre-LLC)
 // ============================================================
 //
@@ -761,4 +876,7 @@ module.exports = {
   recordStripeEventIfNew,
   // Phase 2C beta posture
   addInterestSignup,
+  // User-scoped session reads (cross-device history)
+  listMySessions,
+  getMySession,
 };

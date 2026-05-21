@@ -345,31 +345,49 @@
       }
     }
 
-    function loadSession(id) {
-      const sessions = getSavedSessions();
-      const session = sessions.find(s => s.id === id);
-      if (!session) return;
-
-      // Save current session before switching (if it has content)
+    async function loadSession(id) {
+      // Save current session before switching (if it has content). Falls back
+      // to localStorage; the server-side persistence happens via recordChatExchange
+      // as messages are sent, so we don't need to push to the server here.
       if (conversationHistory.length >= 2 && currentSessionId !== id) {
         saveCurrentSession();
       }
 
-      // Load the saved session
-      conversationHistory = [...session.messages];
-      currentSessionId = session.id;
+      // Try server first (cross-device load); fall back to localStorage on
+      // failure (offline / unauth / API down).
+      let sessionMessages = null;
+      try {
+        const res = await window.authedFetch(`/api/my-sessions/${encodeURIComponent(id)}`);
+        if (res.ok) {
+          const data = await res.json();
+          // Server messages have role + content + agent + timestamp. UI only
+          // needs role + content for conversationHistory.
+          sessionMessages = (data.messages || []).map(m => ({
+            role: m.role,
+            content: m.content,
+          }));
+        }
+      } catch (_) { /* fall through to localStorage */ }
+
+      // Local fallback
+      if (!sessionMessages) {
+        const sessions = getSavedSessions();
+        const session = sessions.find(s => s.id === id);
+        if (!session) return;
+        sessionMessages = session.messages;
+      }
+
+      conversationHistory = [...sessionMessages];
+      currentSessionId = id;
       sessionEnded = false;
 
-      // Rebuild the UI
       rebuildChatUI();
-      toggleHistory(); // Close the sidebar
+      toggleHistory();
 
-      // Show the Finished button if there are messages
       if (conversationHistory.length >= 2) {
         document.getElementById('finishBtn').classList.remove('hidden');
       }
 
-      // Re-enable input
       const input = document.getElementById('userInput');
       input.disabled = false;
       input.placeholder = 'Type your message...';
@@ -451,29 +469,66 @@
       }
     }
 
-    function renderHistoryList() {
-      const sessions = getSavedSessions();
+    async function renderHistoryList() {
       const list = document.getElementById('historyList');
       const clearBtn = document.getElementById('historyClearBtn');
 
-      if (sessions.length === 0) {
+      // Show loading state while we fetch
+      list.innerHTML = '<div class="history-empty">Loading…</div>';
+      clearBtn.style.display = 'none';
+
+      // Try server first (cross-device); fall back to localStorage on
+      // failure (offline / unauth / API down). Normalize both shapes to a
+      // common { id, timestamp, preview, messageCount } shape for the renderer.
+      let normalized = null;
+      try {
+        const res = await window.authedFetch('/api/my-sessions');
+        if (res.ok) {
+          const data = await res.json();
+          // Server shape: { sessions: [{ sessionId, createdAt, lastActivity,
+          //   messageCount, phase, preview }] }
+          normalized = (data.sessions || []).map(s => ({
+            id: s.sessionId,
+            timestamp: new Date(s.lastActivity || s.createdAt).getTime(),
+            preview: s.preview,
+            messageCount: s.messageCount,
+            source: 'server',
+          }));
+        }
+      } catch (_) { /* fall through to localStorage */ }
+
+      // Local fallback
+      if (!normalized) {
+        normalized = getSavedSessions().map(s => ({
+          id: s.id,
+          timestamp: s.timestamp,
+          preview: s.preview,
+          messageCount: s.messageCount,
+          source: 'local',
+        }));
+      }
+
+      if (normalized.length === 0) {
         list.innerHTML = '<div class="history-empty">No saved sessions yet.<br>Sessions are saved automatically as you chat.</div>';
         clearBtn.style.display = 'none';
         return;
       }
 
-      clearBtn.style.display = 'block';
-      list.innerHTML = sessions.map(s => {
+      // Only show "Clear All" button when source is local (clearing server-side
+      // sessions would require a separate endpoint + confirmation flow — not built).
+      clearBtn.style.display = (normalized[0].source === 'local') ? 'block' : 'none';
+
+      list.innerHTML = normalized.map(s => {
         const date = new Date(s.timestamp);
         const dateStr = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
         const timeStr = date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
         const isActive = s.id === currentSessionId;
-        const msgCount = Math.floor(s.messageCount / 2); // Roughly number of exchanges
+        const msgCount = Math.floor((s.messageCount || 0) / 2); // exchanges, not messages
 
         return `
           <div class="history-item${isActive ? ' active' : ''}" onclick="loadSession('${s.id}')">
             <div class="history-item-date">${dateStr} at ${timeStr}</div>
-            <div class="history-item-preview">${escapeHtml(s.preview)}</div>
+            <div class="history-item-preview">${escapeHtml(s.preview || '')}</div>
             <div class="history-item-count">${msgCount} exchange${msgCount !== 1 ? 's' : ''}</div>
           </div>
         `;

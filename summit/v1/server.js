@@ -2312,6 +2312,49 @@ function __setMockStripeClient(mockClient) {
   _stripeClient = mockClient;
 }
 
+// ============================================================
+// USER-SCOPED SESSION READS (cross-device history)
+// ============================================================
+//
+// Why these exist (separate from /api/admin/sessions):
+//   The chat UI's History panel used to read from localStorage only — sessions
+//   were saved per-browser and didn't follow the user across devices. These
+//   endpoints back the History panel with DB reads filtered by req.user_id,
+//   so a user signing in on a different device sees the same session list.
+//
+// SECURITY BOUNDARY: both endpoints require req.user_id (set by the JWT auth
+// middleware). The /:id variant also enforces user_id at the query level via
+// db.getMySession — a user cannot read another user's session even if they
+// guess the session_id.
+
+// GET /api/my-sessions — list sessions for the authenticated user.
+// Returns { sessions: [...] } ordered by last_activity desc, with a preview
+// field built from each session's first user message.
+app.get('/api/my-sessions', async (req, res) => {
+  if (!req.user_id) {
+    return res.status(401).json({ error: 'sign_in_required' });
+  }
+  const sessions = await db.listMySessions(req.user_id);
+  if (sessions === null) {
+    return res.status(500).json({ error: 'failed_to_list_sessions' });
+  }
+  return res.json({ sessions });
+});
+
+// GET /api/my-sessions/:id — full session w/ messages, ONLY if owned by user.
+// Returns 404 (not 403) if session exists but belongs to a different user —
+// avoids leaking existence of foreign sessions.
+app.get('/api/my-sessions/:id', async (req, res) => {
+  if (!req.user_id) {
+    return res.status(401).json({ error: 'sign_in_required' });
+  }
+  const session = await db.getMySession(req.user_id, req.params.id);
+  if (!session) {
+    return res.status(404).json({ error: 'session_not_found' });
+  }
+  return res.json(session);
+});
+
 // ---------------------------------------------
 // POST /api/interest — beta interest-capture (Phase 2C while LLC pending)
 //
