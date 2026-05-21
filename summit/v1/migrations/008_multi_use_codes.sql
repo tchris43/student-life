@@ -124,7 +124,7 @@ BEGIN
     v_grant_type := 'bypass';
     v_credits_added := NULL;
   ELSIF v_grant LIKE 'credits:%' THEN
-    BEGIN v_credits := substring(v_grant from 'credits:(\d+)$')::int;
+    BEGIN v_credits := substring(v_grant from 'credits:([0-9]+)$')::int;
     EXCEPTION WHEN OTHERS THEN v_credits := NULL; END;
     IF v_credits IS NULL OR v_credits < 1 OR v_credits > 1000 THEN
       RETURN jsonb_build_object('success', false, 'reason', 'invalid_credits_value');
