@@ -2356,6 +2356,57 @@ app.get('/api/my-sessions/:id', async (req, res) => {
 });
 
 // ---------------------------------------------
+// POST /api/redeem-code — bypass + credit code redemption
+//
+// Body: { code: string }
+// Auth: required (must be signed in to associate code with account).
+// Backed by db.atomicRedeemCode → atomic_redeem_code() in migration 006.
+// Race-safe via row-locked UPDATE in the SQL function.
+//
+// Response shapes:
+//   200 { success: true, grantType: 'bypass', code: '...' }
+//   200 { success: true, grantType: 'credits', creditsAdded: 5, code: '...' }
+//   400 { error: 'missing_code' }
+//   401 { error: 'sign_in_required' }
+//   404 { error: 'code_invalid_or_redeemed' }
+//   500 { error: 'redemption_failed' }
+//
+// AUDIT: 404 on invalid/already-redeemed (not 403/400) so we don't leak
+// existence of codes — same defense pattern as /api/my-sessions/:id.
+// ---------------------------------------------
+app.post('/api/redeem-code', async (req, res) => {
+  try {
+    if (!req.user_id) {
+      return res.status(401).json({ error: 'sign_in_required' });
+    }
+    const { code } = req.body || {};
+    if (!code || typeof code !== 'string') {
+      return res.status(400).json({ error: 'missing_code' });
+    }
+    const result = await db.atomicRedeemCode({ userId: req.user_id, code });
+    if (!result.success) {
+      if (result.reason === 'code_invalid_or_redeemed') {
+        return res.status(404).json({ error: 'code_invalid_or_redeemed' });
+      }
+      console.error(`[redeem-code] failed user=${req.user_id} reason=${result.reason}`);
+      return res.status(500).json({ error: 'redemption_failed' });
+    }
+    // AUDIT: allow-list logging — log grant_type + user_id + code, never any
+    // PII. Code is intentionally logged so ops can audit "which codes are
+    // actually being redeemed" without joining tables manually.
+    const grantType = result.grant_type;
+    const creditsAdded = result.credits_added;
+    console.log(`[redeem-code] user_id=${req.user_id} code=${code.trim().toUpperCase()} grant_type=${grantType}${creditsAdded ? ` credits_added=${creditsAdded}` : ''}`);
+    const payload = { success: true, grantType };
+    if (creditsAdded) payload.creditsAdded = creditsAdded;
+    return res.status(200).json(payload);
+  } catch (err) {
+    console.error('[redeem-code] unhandled error:', err.message);
+    return res.status(500).json({ error: 'redemption_failed' });
+  }
+});
+
+// ---------------------------------------------
 // POST /api/interest — beta interest-capture (Phase 2C while LLC pending)
 //
 // Captures email addresses from users who would pay for credits but can't

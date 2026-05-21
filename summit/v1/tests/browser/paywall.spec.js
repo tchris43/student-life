@@ -162,6 +162,76 @@ test('interest-capture form submits email and shows confirmation', async ({ page
 });
 
 // =====================================================
+// Test 2b/c: redeem-code form — happy paths (bypass + credits) + error path
+// =====================================================
+
+test('redeem-code form: bypass code → shows bypass-activated message', async ({ page }) => {
+  await page.route('**/api/redeem-code', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, grantType: 'bypass' }),
+    });
+  });
+
+  await page.goto('/onboarding/paywall.html');
+  await page.waitForFunction(() => typeof window.authedFetch === 'function', { timeout: 5000 });
+  await page.fill('#redeem-code', 'reynolds-demo');
+
+  const responsePromise = page.waitForResponse('**/api/redeem-code', { timeout: 5000 });
+  await page.click('#redeem-btn');
+  await responsePromise;
+
+  await expect(page.locator('#redeem-success')).toBeVisible({ timeout: 2000 });
+  await expect(page.locator('#redeem-success-msg')).toContainText('Bypass activated');
+  await expect(page.locator('#redeem-card')).toBeHidden();
+  await expect(page.locator('#interest-card')).toBeHidden();
+});
+
+test('redeem-code form: credits code → shows N-credits-added message', async ({ page }) => {
+  await page.route('**/api/redeem-code', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, grantType: 'credits', creditsAdded: 5 }),
+    });
+  });
+
+  await page.goto('/onboarding/paywall.html');
+  await page.waitForFunction(() => typeof window.authedFetch === 'function', { timeout: 5000 });
+  await page.fill('#redeem-code', 'SUMMIT-EARLY-5');
+
+  const responsePromise = page.waitForResponse('**/api/redeem-code', { timeout: 5000 });
+  await page.click('#redeem-btn');
+  await responsePromise;
+
+  await expect(page.locator('#redeem-success')).toBeVisible({ timeout: 2000 });
+  await expect(page.locator('#redeem-success-msg')).toContainText('5 credits added');
+});
+
+test('redeem-code form: invalid code → shows error message, card stays visible', async ({ page }) => {
+  await page.route('**/api/redeem-code', async (route) => {
+    await route.fulfill({
+      status: 404,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: 'code_invalid_or_redeemed' }),
+    });
+  });
+
+  await page.goto('/onboarding/paywall.html');
+  await page.waitForFunction(() => typeof window.authedFetch === 'function', { timeout: 5000 });
+  await page.fill('#redeem-code', 'FAKE-CODE-123');
+
+  const responsePromise = page.waitForResponse('**/api/redeem-code', { timeout: 5000 });
+  await page.click('#redeem-btn');
+  await responsePromise;
+
+  await expect(page.locator('#redeem-error')).toContainText('not found or already redeemed', { timeout: 2000 });
+  await expect(page.locator('#redeem-card')).toBeVisible(); // card stays for retry
+  await expect(page.locator('#redeem-btn')).toBeEnabled();
+});
+
+// =====================================================
 // Test 3: Stripe Buy click without session — fetch goes WITHOUT Authorization
 // =====================================================
 

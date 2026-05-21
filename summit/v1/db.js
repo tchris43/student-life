@@ -673,6 +673,52 @@ async function recordStripeEventIfNew(eventId) {
 }
 
 // ============================================================
+// Code redemption (Phase 2C — bypass + credit codes)
+// ============================================================
+//
+// Wraps atomic_redeem_code() from migration 006. The Postgres function
+// handles the race-safety (row-locked UPDATE on bypass_codes where
+// redeemed_by IS NULL — only the first redemption succeeds).
+//
+// Caller passes the authenticated userId + the raw code string. Code is
+// normalized to uppercase trimmed before lookup so users entering
+// "reynolds-demo" / "Reynolds-Demo" / " REYNOLDS-DEMO " all hit the same
+// row. NOTE: this means codes in the table should ALSO be stored uppercase
+// for the lookup to match. Admin INSERT examples in migration 006 follow
+// this convention.
+
+async function atomicRedeemCode({ userId, code }) {
+  const client = getClient();
+  if (!client) {
+    console.error('[db] atomicRedeemCode: Supabase not configured');
+    return { success: false, reason: 'db_not_configured' };
+  }
+  if (!userId) {
+    return { success: false, reason: 'missing_user_id' };
+  }
+  if (!code || typeof code !== 'string') {
+    return { success: false, reason: 'missing_code' };
+  }
+  const cleanCode = code.trim().toUpperCase();
+  if (cleanCode.length === 0 || cleanCode.length > 64) {
+    return { success: false, reason: 'invalid_code' };
+  }
+
+  const { data, error } = await client.rpc('atomic_redeem_code', {
+    p_user_id: userId,
+    p_code: cleanCode,
+  });
+  if (error) {
+    console.error(
+      `[db] atomicRedeemCode RPC failed user=${userId} code=${cleanCode}:`,
+      error.message,
+    );
+    return { success: false, reason: 'rpc_error' };
+  }
+  return data || { success: false, reason: 'no_response' };
+}
+
+// ============================================================
 // User-scoped session reads (cross-device history)
 // ============================================================
 //
@@ -879,4 +925,6 @@ module.exports = {
   // User-scoped session reads (cross-device history)
   listMySessions,
   getMySession,
+  // Code redemption (bypass + credit codes)
+  atomicRedeemCode,
 };
