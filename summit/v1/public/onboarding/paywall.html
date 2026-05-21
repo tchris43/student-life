@@ -6,6 +6,31 @@
   <title>Summit — Out of credits</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
   <link rel="stylesheet" href="/theme.css">
+
+  <!-- Supabase JS client (v2) + authedFetch helper — mirrors index.html.
+       Required so /api/stripe/create-checkout receives the Authorization
+       header. Without this, the server-side auth middleware leaves
+       req.user_id = null and the endpoint returns 401. -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
+    window.supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    window.authedFetch = async function authedFetch(url, options) {
+      const opts = options || {};
+      const headers = Object.assign({}, opts.headers || {});
+      try {
+        const { data } = await window.supabaseClient.auth.getSession();
+        const token = data && data.session && data.session.access_token;
+        if (token) headers['Authorization'] = 'Bearer ' + token;
+      } catch (e) {
+        // No session / SDK error — proceed unauthed; server returns 401.
+      }
+      return fetch(url, Object.assign({}, opts, { headers }));
+    };
+  </script>
+
   <style>
     body {
       margin: 0;
@@ -150,19 +175,13 @@
       btn.textContent = 'Redirecting to Stripe…';
       errorEl.textContent = '';
       try {
-        // Pull JWT from Supabase session (same pattern as authedFetch in index.html).
-        const session = window.supabase
-          ? (await window.supabase.auth.getSession()).data?.session
-          : null;
-        const headers = { 'Content-Type': 'application/json' };
-        if (session?.access_token) {
-          headers.Authorization = `Bearer ${session.access_token}`;
-        }
-
-        const res = await fetch('/api/stripe/create-checkout', {
+        // window.authedFetch attaches the user's JWT as a Bearer token via
+        // the Supabase client we initialized in <head>. Without this, the
+        // server's auth middleware leaves req.user_id = null and the
+        // endpoint returns 401.
+        const res = await window.authedFetch('/api/stripe/create-checkout', {
           method: 'POST',
-          headers,
-          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
         });
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
