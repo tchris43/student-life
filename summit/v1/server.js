@@ -222,7 +222,7 @@ function upsertMeta(sessionId, testerName, consent, systemPromptChars) {
 // Lost on server restart — admin can re-load a snapshot from localStorage.
 const drafts = new Map();
 const DRAFT_TTL_MS = 24 * 60 * 60 * 1000; // 24h
-const VALID_AGENTS = new Set(['agent1', 'agent2', 'agent3']);
+const VALID_AGENTS = new Set(['agent1', 'agent2', 'agent3', 'agent4']);
 
 function emptyDraftEntry() {
   return { agent1: null, agent2: null, agent3: null };
@@ -329,7 +329,7 @@ app.get('/api/prompt/draft-status', (req, res) => {
   // backward compat with public/index.html's checkDraftStatus banner, which
   // only needs the boolean. The admin page reads the per-agent fields to
   // render its detailed banner ("Drafts: A1, A3").
-  const status = { agent1: null, agent2: null, agent3: null, active: false };
+  const status = { agent1: null, agent2: null, agent3: null, agent4: null, active: false };
   if (entry) {
     for (const agent of VALID_AGENTS) {
       if (entry[agent]) {
@@ -1457,7 +1457,7 @@ app.get('/api/prompt', (req, res) => {
   if (!checkAdminPassword(req, res)) return;
   const agent = req.query.agent;
   if (!VALID_AGENTS.has(agent)) {
-    return res.status(400).json({ error: 'agent must be agent1, agent2, or agent3' });
+    return res.status(400).json({ error: 'agent must be agent1, agent2, agent3, or agent4' });
   }
   try {
     const prompt = fs.readFileSync(
@@ -1480,7 +1480,7 @@ app.post('/api/prompt', (req, res) => {
   if (!checkAdminPassword(req, res)) return;
   const { agent, prompt } = req.body;
   if (!VALID_AGENTS.has(agent)) {
-    return res.status(400).json({ error: 'agent must be agent1, agent2, or agent3' });
+    return res.status(400).json({ error: 'agent must be agent1, agent2, agent3, or agent4' });
   }
   if (!prompt || typeof prompt !== 'string') {
     return res.status(400).json({ error: 'prompt string is required' });
@@ -1508,7 +1508,7 @@ app.get('/api/prompt/draft', (req, res) => {
   if (!checkAdminPassword(req, res)) return;
   const agent = req.query.agent;
   if (!VALID_AGENTS.has(agent)) {
-    return res.status(400).json({ error: 'agent must be agent1, agent2, or agent3' });
+    return res.status(400).json({ error: 'agent must be agent1, agent2, agent3, or agent4' });
   }
   const prompt = getDraftPromptForAgent(req, agent);
   if (prompt === null) {
@@ -1525,7 +1525,7 @@ app.delete('/api/prompt/draft', (req, res) => {
   if (!checkAdminPassword(req, res)) return;
   const agent = req.query.agent;
   if (agent !== 'all' && !VALID_AGENTS.has(agent)) {
-    return res.status(400).json({ error: 'agent must be agent1, agent2, agent3, or all' });
+    return res.status(400).json({ error: 'agent must be agent1, agent2, agent3, agent4, or all' });
   }
   const id = getDraftIdFromCookie(req);
   if (id && drafts.has(id)) {
@@ -1581,7 +1581,7 @@ app.post('/api/prompt/publish', async (req, res) => {
 
   const { agent, prompt } = req.body;
   if (!VALID_AGENTS.has(agent)) {
-    return res.status(400).json({ error: 'agent must be agent1, agent2, or agent3' });
+    return res.status(400).json({ error: 'agent must be agent1, agent2, agent3, or agent4' });
   }
   if (!prompt || typeof prompt !== 'string') {
     return res.status(400).json({ error: 'prompt string is required' });
@@ -1886,6 +1886,100 @@ app.get('/api/admin/token-usage', async (req, res) => {
   } catch (err) {
     console.error('Token usage read failed:', err.message);
     res.status(500).json({ error: 'Failed to read token usage' });
+  }
+});
+
+// ============================================================
+// Agent 4 (scoring) prompt testbed — admin-only
+// ============================================================
+//
+// POST /api/admin/score-test
+// Body: { sessionId, prompt }
+// Loads a stored session transcript, runs the supplied prompt as the system
+// prompt of a one-shot Anthropic call with the transcript as the user message,
+// returns the raw text output. NO persistence — this is for Scott to iterate
+// the Agent 4 scoring prompt against real transcripts without spinning up
+// full 3-agent sessions.
+//
+// AUDIT: Non-streaming messages.create() instead of callModel() because
+// (a) testbed doesn't need streaming UX, (b) avoids SSE consumption complexity,
+// (c) the Node 24/Express 5 stream-helper hang documented at callModel doesn't
+// affect non-streaming calls. max_tokens=4096 stays well within HTTP timeout.
+//
+// AUDIT: When the Agent 4 tool schema lands (Scott pending — Tier 1 gap #1
+// per gameplan 2026-05-19), upgrade this to a tool_use call with forced
+// tool_choice per scoring_tool_call_architecture_pseudocode.md decision C8.
+app.post('/api/admin/score-test', async (req, res) => {
+  if (!checkAdminPassword(req, res)) return;
+  if (!hasApiKey()) {
+    return res.status(503).json({ error: 'API not configured' });
+  }
+
+  const { sessionId, prompt } = req.body;
+
+  if (!sessionId || typeof sessionId !== 'string') {
+    return res.status(400).json({ error: 'sessionId required (non-empty string)' });
+  }
+  if (!prompt || typeof prompt !== 'string' || prompt.trim().length === 0) {
+    return res.status(400).json({ error: 'prompt required (non-empty string)' });
+  }
+
+  let session;
+  try {
+    session = await db.getSession(sessionId);
+  } catch (err) {
+    console.error('[score-test] getSession threw:', err.message);
+    return res.status(500).json({ error: 'db_failed', detail: err.message });
+  }
+  if (!session || !session.meta) {
+    return res.status(404).json({ error: 'session_not_found' });
+  }
+  if (!session.messages || session.messages.length === 0) {
+    return res.status(400).json({ error: 'session_has_no_transcript' });
+  }
+
+  // Flatten transcript to a single string between markers. Agent 4 is given
+  // the whole session as a document to score, not a chat to continue.
+  const transcriptText = session.messages
+    .map((m) => `${(m.role || '').toUpperCase()}: ${m.content || ''}`)
+    .join('\n\n');
+
+  try {
+    const response = await anthropicClient.messages.create({
+      model: process.env.MODEL || 'claude-opus-4-6',
+      max_tokens: 4096,
+      system: [{ type: 'text', text: prompt }],
+      messages: [
+        {
+          role: 'user',
+          content:
+            'Score the following session transcript per the instructions in your system prompt.\n\n' +
+            '---TRANSCRIPT START---\n' +
+            transcriptText +
+            '\n---TRANSCRIPT END---',
+        },
+      ],
+    });
+
+    const text = response.content
+      .filter((b) => b.type === 'text')
+      .map((b) => b.text)
+      .join('\n');
+
+    return res.json({
+      sessionId,
+      sessionLabel:
+        (session.meta.testerName ? session.meta.testerName + ' — ' : '') +
+        (session.meta.createdAt || '').slice(0, 10),
+      messageCount: session.messages.length,
+      phase: session.meta.phase,
+      output: text,
+      usage: response.usage,
+      model: response.model,
+    });
+  } catch (err) {
+    console.error('[score-test] Anthropic call failed:', err.message);
+    return res.status(502).json({ error: 'anthropic_failed', detail: err.message });
   }
 });
 
