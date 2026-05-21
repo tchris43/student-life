@@ -171,9 +171,18 @@ const SERVER_CAP_CHARS = 500000;
 //     for reproducibility (snapshot tests) + schema-drift resistance
 //   - loop (Agent 3): conversational teaching — high temp
 // max_tokens is bounded above by Anthropic's per-model cap.
+// AUDIT: Per-agent model selection — A2 synthesis uses Haiku 4.5 (one-shot
+// structured-output JSON), ~10x cheaper input + ~3x cheaper output than Sonnet,
+// with ~15s latency win. A1/A3 keep the default model (Sonnet currently).
+// Verified compatible 2026-05-21 via /claude-api skill: tool_use + tool_choice
+// + cache_control: ephemeral patterns are identical; effort/output_config NOT
+// supported on Haiku 4.5 (we don't use those for A2 anyway). One Haiku gotcha:
+// minimum cacheable prefix is 4096 tokens (vs Sonnet's 2048) — when Scott's
+// real A2 prompt lands it should be ≥4096 tokens to trigger prompt caching.
+// Per `project_summit_per_agent_model_strategy.md` memory.
 const AGENT_CONFIG = {
   intake:    { max_tokens: 4096, temperature: 0.7 },
-  synthesis: { max_tokens: 2048, temperature: 0.1 },
+  synthesis: { max_tokens: 2048, temperature: 0.1, model: 'claude-haiku-4-5' },
   loop:      { max_tokens: 4096, temperature: 0.7 },
 };
 
@@ -681,7 +690,19 @@ async function callModelWithTool(systemPrompt, messages, tool, options = {}) {
   // without it the model might return free text instead of a tool_use block.
   // max_tokens + temperature default to AGENT_CONFIG.synthesis (low temp for
   // structured-output reproducibility); options arg lets callers override.
-  const model = process.env.MODEL || 'claude-opus-4-6';
+  //
+  // AUDIT: Model resolution priority:
+  //   1. options.model      — explicit override at the call site (rare)
+  //   2. process.env.A2_MODEL — env-var override (rollback hatch if Haiku
+  //      synthesis quality regresses; set A2_MODEL=claude-sonnet-4-6 to revert)
+  //   3. AGENT_CONFIG.synthesis.model — the per-agent default (claude-haiku-4-5)
+  //   4. process.env.MODEL  — legacy global model (kept for backward compat)
+  //   5. 'claude-opus-4-6'  — defensive fallback if all else fails
+  const model = options.model
+    || process.env.A2_MODEL
+    || AGENT_CONFIG.synthesis.model
+    || process.env.MODEL
+    || 'claude-opus-4-6';
   const max_tokens = options.max_tokens ?? AGENT_CONFIG.synthesis.max_tokens;
   const temperature = options.temperature ?? AGENT_CONFIG.synthesis.temperature;
 
