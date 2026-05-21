@@ -132,3 +132,18 @@ When all Tier 1 (M1-M4) pass, Phase 2B is ready to commit. M5 is Tier 2 — nice
 - [ ] M3 — 0 credits 402
 - [ ] M4 — A2 fail refund
 - [ ] M5 — 2-tab race (Tier 2, optional pre-ship)
+
+---
+
+## Cross-reference to deferred auto-test specs (2026-05-20)
+
+The end_intake-path specs from the 2026-05-19 Lightning Watch batch (test_debt.md specs 6-9) could not be auto-tested in the 2026-05-20 conversion pass because the mock-Anthropic SSE short-circuit at `server.js:1102` returns BEFORE the end_intake-detection logic fires — there is no `FORCE_END_INTAKE=1` mock branch yet. Until that branch is added, the manual checks above cover the same load-bearing behaviour:
+
+| Deferred auto-spec | Covered by manual check |
+|---|---|
+| spec 6 — bypass user, no decrement | **M1** (bypass no-decrement) |
+| spec 7 — A2 returns success:false → refund called with `synthesis_failed_validation` | **M4** (A2 fail refund) — variant: admin-draft-editor breaks A2 prompt instead of FORCE_A2_FAIL env var |
+| spec 8 — A2 throws → refund called with `synthesis_threw:` prefix | **M4** (A2 fail refund) — variant: use `FORCE_A2_THROW=1` env helper instead of broken draft |
+| spec 9 — decrement race → synthesizeAndStore NOT called | **M5** (2-tab race) |
+
+**When to delete this section:** when `FORCE_END_INTAKE=1` lands in the mock-Anthropic SSE short-circuit and the four specs above are converted to auto-tests in `tests/unit/paywall-gate.test.js`. After that the manual checks are insurance, not primary coverage — keep M1/M4/M5 anyway because they exercise real Supabase, the auto tests only exercise the harness.

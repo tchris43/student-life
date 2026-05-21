@@ -35,6 +35,13 @@ function isEnabled() {
   return !!getClient();
 }
 
+// Test-only: override the Supabase client with a mock for unit tests. Pass
+// `null` to clear and revert to lazy-init. Production code never calls this.
+// Origin: Taylor 2026-05-20, paywall test harness.
+function __setMockClient(mockClient) {
+  _client = mockClient;
+}
+
 // ============================================================
 // Chat exchange write — fire-and-forget
 // ============================================================
@@ -578,6 +585,7 @@ async function healthCheck() {
 module.exports = {
   isEnabled,
   recordChatExchange,
+  __setMockClient,
   updateSession,
   listSessions,
   getSession,

@@ -81,6 +81,15 @@ app.use(async (req, res, next) => {
   req.user_id = null;
   req.user_email = null;
 
+  // AUDIT: Test-only hook. When SUMMIT_TEST_AUTH=1 is set, an X-Test-User-Id
+  // header short-circuits real JWT validation. Lets unit tests inject any
+  // user_id without minting Supabase JWTs. Production env never sets this var.
+  // Origin: Taylor 2026-05-20, paywall test harness.
+  if (process.env.SUMMIT_TEST_AUTH === '1' && req.headers['x-test-user-id']) {
+    req.user_id = req.headers['x-test-user-id'];
+    return next();
+  }
+
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) return next();
 
@@ -2253,6 +2262,7 @@ if (require.main === module) {
 // require.main === module branch above and never reads these exports. Tests
 // `require('./server.js')` and pull these out for direct unit testing.
 module.exports = {
+  app,
   AGENT_CONFIG,
   getGameplanTool,
   getEndIntakeTool,
