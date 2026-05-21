@@ -2334,6 +2334,32 @@ function __setMockStripeClient(mockClient) {
 }
 
 // ============================================================
+// GET /api/me/credits — authenticated user's current credit balance
+// ============================================================
+//
+// Used by success.html (post-purchase polling) and the chat UI's
+// last-credit banner. Returns only what the frontend needs — credit_balance
+// + isBypass — not the full profile (don't leak user_id etc.).
+//
+// AUDIT: 401 if not signed in (frontend should not be calling this without
+// auth). 500 if db.getProfile returns null (handle_new_auth_user trigger
+// hasn't run for this user — infrastructure problem, not billing).
+app.get('/api/me/credits', async (req, res) => {
+  if (!req.user_id) {
+    return res.status(401).json({ error: 'sign_in_required' });
+  }
+  const profile = await db.getProfile(req.user_id);
+  if (!profile) {
+    console.error(`[me/credits] profile_missing user=${req.user_id}`);
+    return res.status(500).json({ error: 'profile_missing' });
+  }
+  return res.json({
+    creditBalance: profile.creditBalance,
+    isBypass: profile.isBypass,
+  });
+});
+
+// ============================================================
 // USER-SCOPED SESSION READS (cross-device history)
 // ============================================================
 //
