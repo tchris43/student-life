@@ -2313,6 +2313,46 @@ function __setMockStripeClient(mockClient) {
 }
 
 // ---------------------------------------------
+// POST /api/interest — beta interest-capture (Phase 2C while LLC pending)
+//
+// Captures email addresses from users who would pay for credits but can't
+// while we're in test mode + pre-LLC. Email may be different from auth.users
+// email (personal vs work address). user_id is set if signed in; null if not.
+//
+// Surface: paywall.html (default view when ?stripe=1 query param is absent).
+// ---------------------------------------------
+app.post('/api/interest', async (req, res) => {
+  try {
+    const { email, source, notes } = req.body || {};
+    if (!email || typeof email !== 'string') {
+      return res.status(400).json({ success: false, error: 'email_required' });
+    }
+    if (email.length > 254 || !email.includes('@')) {
+      return res.status(400).json({ success: false, error: 'invalid_email' });
+    }
+    const result = await db.addInterestSignup({
+      email,
+      userId: req.user_id || null,           // null for anonymous submissions
+      source: source || 'paywall_v1',
+      notes: notes || null,
+    });
+    if (!result.success) {
+      // AUDIT: sanitized error — don't leak DB internals. Email already
+      // validated above; failures here are infrastructure (DB down etc.).
+      console.error(`[interest] addInterestSignup failed reason=${result.reason} source=${source || 'paywall_v1'}`);
+      return res.status(500).json({ success: false, error: 'submission_failed' });
+    }
+    // AUDIT: allow-list logging — log the signup ID + source but NOT the
+    // email itself (PII). Email is in DB; query the table if you need it.
+    console.log(`[interest] signup id=${result.id} source=${source || 'paywall_v1'} user_id=${req.user_id || 'anon'}`);
+    return res.status(200).json({ success: true });
+  } catch (err) {
+    console.error('[interest] unhandled error:', err.message);
+    return res.status(500).json({ success: false, error: 'submission_failed' });
+  }
+});
+
+// ---------------------------------------------
 // POST /api/stripe/create-checkout
 // Authenticated. Creates a Stripe Checkout Session and returns its URL.
 // ---------------------------------------------

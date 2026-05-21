@@ -673,6 +673,50 @@ async function recordStripeEventIfNew(eventId) {
 }
 
 // ============================================================
+// Interest signups (Phase 2C beta posture — pre-LLC)
+// ============================================================
+//
+// Captures email addresses from users who hit the paywall but can't actually
+// pay yet (test mode + LLC pending). See migrations/005_interest_signups.sql.
+//
+// AUDIT: Email is whatever the user typed in the paywall form. May differ
+// from auth.users.email (different personal/work address). user_id is set
+// when the submitter is signed in; null for anonymous submissions (e.g.
+// landing page form before signup).
+async function addInterestSignup({ email, userId, source, notes }) {
+  const client = getClient();
+  if (!client) {
+    console.error('[db] addInterestSignup: Supabase not configured');
+    return { success: false, reason: 'db_not_configured' };
+  }
+  if (!email || typeof email !== 'string' || !email.includes('@')) {
+    return { success: false, reason: 'invalid_email' };
+  }
+  // Trim + lowercase for dedup-friendliness. Keep original case in notes if needed.
+  const cleanEmail = email.trim().toLowerCase();
+  if (cleanEmail.length > 254) {
+    // RFC 5321 max email length
+    return { success: false, reason: 'email_too_long' };
+  }
+
+  const { data, error } = await client
+    .from('interest_signups')
+    .insert({
+      email: cleanEmail,
+      user_id: userId || null,
+      source: source || 'paywall_v1',
+      notes: notes || null,
+    })
+    .select('id')
+    .single();
+  if (error) {
+    console.error(`[db] addInterestSignup failed email=${cleanEmail}:`, error.message);
+    return { success: false, reason: 'insert_failed' };
+  }
+  return { success: true, id: data.id };
+}
+
+// ============================================================
 // Health check
 // ============================================================
 
@@ -715,4 +759,6 @@ module.exports = {
   atomicGrantCredits,
   atomicStripeRefund,
   recordStripeEventIfNew,
+  // Phase 2C beta posture
+  addInterestSignup,
 };

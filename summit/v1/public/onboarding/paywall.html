@@ -108,6 +108,23 @@
       margin-top: 10px;
       min-height: 1.2em;
     }
+    .card input[type="email"] {
+      width: 100%;
+      padding: 12px;
+      font-size: 16px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      box-sizing: border-box;
+      font-family: inherit;
+      margin-bottom: 12px;
+    }
+    .card .success-msg {
+      color: #16a34a;
+      font-size: 1em;
+      text-align: center;
+      padding: 8px 0;
+    }
+    .hidden { display: none !important; }
     .check-email {
       text-align: center;
       padding: 16px 0;
@@ -145,13 +162,33 @@
         <line x1="14" y1="4" x2="14" y2="1" stroke="#ffffff" stroke-width="0.8"/>
         <polygon points="14,1 19,2.5 14,4" fill="#e85d4a"/>
       </svg>
-      <h1>You've used all your credits</h1>
-      <p class="subtitle">Get 5 more credits to keep learning &mdash; <strong>$1.60</strong> (about $0.32 per session).</p>
+      <!-- Hero copy is set dynamically below based on ?stripe=1 query param.
+           Default view = interest-capture; Stripe view = "Buy credits". -->
+      <h1 id="hero-title">Summit is in private beta</h1>
+      <p class="subtitle" id="hero-subtitle">Drop your email and we'll let you know when paid plans open. In the meantime, continue using Summit free.</p>
     </div>
 
-    <div class="card" id="step-payment">
+    <!-- Interest-capture form — DEFAULT view (no ?stripe=1 query param). -->
+    <div class="card" id="interest-card">
+      <label for="interest-email">Email for launch notification:</label>
+      <input type="email" id="interest-email" placeholder="you@example.com" autocomplete="email">
+      <button id="interest-btn">Notify me when paid plans launch</button>
+      <div class="error" id="interest-error"></div>
+    </div>
+
+    <!-- Success message — SIBLING of the card (not nested) so we can hide
+         the card and show this independently. -->
+    <div class="card hidden" id="interest-success" style="text-align:center;">
+      <div style="font-size:2em; color:#16a34a; margin-bottom:8px;">✓</div>
+      <div style="font-size:1.1em; margin-bottom:12px;">Thanks! We'll email you before paid billing opens.</div>
+      <a href="/" style="color:#16a34a; text-decoration:underline;">Continue using Summit →</a>
+    </div>
+
+    <!-- Stripe Checkout — SHOWN only with ?stripe=1 query param (testing only
+         while LLC is pending and live mode isn't active). -->
+    <div class="card hidden" id="stripe-card">
       <button id="add-payment-btn">Buy 5 credits &mdash; $1.60</button>
-      <div class="error" id="error"></div>
+      <div class="error" id="stripe-error"></div>
     </div>
 
     <p class="small-print">
@@ -164,21 +201,78 @@
   </main>
 
   <script>
-    // Stripe Checkout integration. Calls /api/stripe/create-checkout (which
-    // requires the auth cookie/JWT), receives a session URL, redirects.
-    // AUDIT: credentials: 'include' is required so the auth cookie flows
-    // with the request. Without it, server gates with 401.
-    const btn = document.getElementById('add-payment-btn');
-    const errorEl = document.getElementById('error');
-    btn.addEventListener('click', async () => {
-      btn.disabled = true;
-      btn.textContent = 'Redirecting to Stripe…';
-      errorEl.textContent = '';
+    // ============================================================
+    // View toggle — ?stripe=1 shows the Stripe Checkout flow (testing).
+    // No query param = interest-capture (default during private-beta phase).
+    // ============================================================
+    const isStripeView = new URLSearchParams(window.location.search).has('stripe');
+    if (isStripeView) {
+      document.getElementById('interest-card').classList.add('hidden');
+      document.getElementById('stripe-card').classList.remove('hidden');
+      document.getElementById('hero-title').textContent = "You've used all your credits";
+      document.getElementById('hero-subtitle').innerHTML =
+        'Get 5 more credits to keep learning &mdash; <strong>$1.60</strong> (about $0.32 per session).';
+    }
+
+    // ============================================================
+    // Interest-capture submission (default view)
+    // ============================================================
+    const interestBtn = document.getElementById('interest-btn');
+    const interestEmail = document.getElementById('interest-email');
+    const interestError = document.getElementById('interest-error');
+    const interestSuccess = document.getElementById('interest-success');
+
+    // Pre-fill email from Supabase session if signed in (saves a field for them).
+    (async () => {
       try {
-        // window.authedFetch attaches the user's JWT as a Bearer token via
-        // the Supabase client we initialized in <head>. Without this, the
-        // server's auth middleware leaves req.user_id = null and the
-        // endpoint returns 401.
+        const { data } = await window.supabaseClient.auth.getSession();
+        const userEmail = data?.session?.user?.email;
+        if (userEmail) interestEmail.value = userEmail;
+      } catch (_) { /* no session, leave empty */ }
+    })();
+
+    interestBtn.addEventListener('click', async () => {
+      const email = (interestEmail.value || '').trim();
+      interestError.textContent = '';
+      if (!email || !email.includes('@')) {
+        interestError.textContent = 'Please enter a valid email address.';
+        return;
+      }
+      interestBtn.disabled = true;
+      interestBtn.textContent = 'Submitting…';
+      try {
+        const res = await window.authedFetch('/api/interest', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, source: 'paywall_v1' }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+          interestError.textContent = 'Something went wrong. Please try again.';
+          interestBtn.disabled = false;
+          interestBtn.textContent = 'Notify me when paid plans launch';
+          return;
+        }
+        // Success — swap card content to confirmation message.
+        document.getElementById('interest-card').classList.add('hidden');
+        interestSuccess.classList.remove('hidden');
+      } catch (err) {
+        interestError.textContent = 'Network error. Please check your connection.';
+        interestBtn.disabled = false;
+        interestBtn.textContent = 'Notify me when paid plans launch';
+      }
+    });
+
+    // ============================================================
+    // Stripe Checkout (only fires when ?stripe=1)
+    // ============================================================
+    const stripeBtn = document.getElementById('add-payment-btn');
+    const stripeError = document.getElementById('stripe-error');
+    stripeBtn.addEventListener('click', async () => {
+      stripeBtn.disabled = true;
+      stripeBtn.textContent = 'Redirecting to Stripe…';
+      stripeError.textContent = '';
+      try {
         const res = await window.authedFetch('/api/stripe/create-checkout', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -186,28 +280,28 @@
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
           if (res.status === 401) {
-            errorEl.textContent = 'Please sign in again — your session may have expired.';
+            stripeError.textContent = 'Please sign in again — your session may have expired.';
           } else if (res.status === 503) {
-            errorEl.textContent = 'Payment system is being set up. Please try again later.';
+            stripeError.textContent = 'Payment system is being set up. Please try again later.';
           } else {
-            errorEl.textContent = data.error || 'Something went wrong. Please try again.';
+            stripeError.textContent = data.error || 'Something went wrong. Please try again.';
           }
-          btn.disabled = false;
-          btn.textContent = 'Buy 5 credits — $1.60';
+          stripeBtn.disabled = false;
+          stripeBtn.textContent = 'Buy 5 credits — $1.60';
           return;
         }
         const data = await res.json();
         if (data.url) {
           window.location.href = data.url;
         } else {
-          errorEl.textContent = 'Unexpected response. Please refresh and try again.';
-          btn.disabled = false;
-          btn.textContent = 'Buy 5 credits — $1.60';
+          stripeError.textContent = 'Unexpected response. Please refresh and try again.';
+          stripeBtn.disabled = false;
+          stripeBtn.textContent = 'Buy 5 credits — $1.60';
         }
       } catch (err) {
-        errorEl.textContent = 'Network error. Please check your connection and try again.';
-        btn.disabled = false;
-        btn.textContent = 'Buy 5 credits — $1.60';
+        stripeError.textContent = 'Network error. Please check your connection and try again.';
+        stripeBtn.disabled = false;
+        stripeBtn.textContent = 'Buy 5 credits — $1.60';
       }
     });
   </script>
