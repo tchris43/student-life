@@ -57,32 +57,35 @@ function mockSession() {
 }
 
 // =====================================================
-// Test 1a: default view (no ?stripe=1) — interest-capture form is shown
-// Per Option D (2026-05-21): redeem-code UI removed from default view;
-// email-or-decline is the only path forward.
+// Test 1a: default view (no ?stripe=1) — both redeem + interest forms visible
+// Per Option E (2026-05-21): redeem-code is the only continue path;
+// interest-capture is signal only (no grant, no continue from that path).
 // =====================================================
 
-test('paywall default view shows interest-capture form with decline link', async ({ page }) => {
+test('paywall default view shows redeem-code + interest-capture forms', async ({ page }) => {
   await page.goto('/onboarding/paywall.html');
 
-  // Hero copy reflects beta posture, not "out of credits"
+  // Hero copy reflects beta posture
   await expect(page.locator('#hero-title')).toContainText('private beta');
 
-  // Interest-capture card is visible; Stripe card is hidden
+  // Both default-view cards visible; Stripe card hidden
+  await expect(page.locator('#redeem-card')).toBeVisible();
   await expect(page.locator('#interest-card')).toBeVisible();
   await expect(page.locator('#stripe-card')).toBeHidden();
+
+  // Redeem-code controls
+  await expect(page.locator('#redeem-code')).toBeVisible();
+  await expect(page.locator('#redeem-btn')).toContainText('Redeem code');
+
+  // Interest-capture controls
   await expect(page.locator('#interest-email')).toBeVisible();
   await expect(page.locator('#interest-btn')).toContainText('Yes — email me');
 
-  // Decline link is visible (Option D — "no thanks" path)
+  // Decline link is visible (signal-only path)
   await expect(page.locator('#decline-link')).toBeVisible();
   await expect(page.locator('#decline-link')).toContainText('No thanks');
 
-  // Redeem-code UI is NOT present on default view (Option D)
-  await expect(page.locator('#redeem-card')).toHaveCount(0);
-
-  // Legal links present (regression — paywall.html is the main page that
-  // links to /legal/*; broken links would 404 on Reynolds' demo).
+  // Legal links present
   await expect(page.locator('a[href="/legal/refund-policy.html"]')).toBeVisible();
   await expect(page.locator('a[href="/legal/terms.html"]')).toBeVisible();
   await expect(page.locator('a[href="/legal/privacy.html"]')).toBeVisible();
@@ -110,7 +113,7 @@ test('paywall ?stripe=1 view shows Stripe Buy (not interest-capture)', async ({ 
 // Test 2: interest-capture submission with valid email → confirmation
 // =====================================================
 
-test('interest-capture: email submit grants credits + shows confirmation', async ({ page }) => {
+test('interest-capture: email submit records signal + shows confirmation (no continue link)', async ({ page }) => {
   let requestBody = null;
   await page.route('**/api/interest', async (route) => {
     try {
@@ -119,7 +122,8 @@ test('interest-capture: email submit grants credits + shows confirmation', async
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ success: true, declined: false, creditsAdded: 5 }),
+      // Option E: no auto-grant on email submit
+      body: JSON.stringify({ success: true, declined: false, creditsAdded: 0 }),
     });
   });
 
@@ -132,19 +136,52 @@ test('interest-capture: email submit grants credits + shows confirmation', async
   await responsePromise;
 
   await expect(page.locator('#interest-success')).toBeVisible({ timeout: 2000 });
+
+  // BOTH cards hidden after submit (redeem + interest)
   await expect(page.locator('#interest-card')).toBeHidden();
+  await expect(page.locator('#redeem-card')).toBeHidden();
 
-  // Confirmation copy includes the credit grant
-  await expect(page.locator('#interest-success-credits')).toContainText('5 credits added');
+  // CRITICAL (Option E hard gate): no top-level continue-to-Summit link.
+  // Only the "redeem it here" escape hatch link (href="#") inside the
+  // signal-only confirmation is allowed. Make sure no anchor pointing
+  // at "/" exists in the success state.
+  await expect(page.locator('#interest-success a[href="/"]')).toHaveCount(0);
 
-  // Continue-to-Summit link is present (email submit → user can continue)
-  await expect(page.locator('#interest-success a[href="/"]')).toBeVisible();
+  // Escape hatch link IS present (clicking it shows the redeem-code card again)
+  await expect(page.locator('#back-to-redeem-link')).toBeVisible();
 
   // Verify the request payload
   expect(requestBody).not.toBeNull();
   expect(requestBody.email).toBe('test-paywall-spec@example.com');
   expect(requestBody.source).toBe('paywall_v1');
   expect(requestBody.declined).toBe(false);
+});
+
+test('interest-capture: "redeem it here" link in success state restores redeem-card', async ({ page }) => {
+  await page.route('**/api/interest', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, declined: false, creditsAdded: 0 }),
+    });
+  });
+
+  await page.goto('/onboarding/paywall.html');
+  await page.waitForFunction(() => typeof window.authedFetch === 'function', { timeout: 5000 });
+  await page.fill('#interest-email', 'test-back-to-redeem@example.com');
+
+  const responsePromise = page.waitForResponse('**/api/interest', { timeout: 5000 });
+  await page.click('#interest-btn');
+  await responsePromise;
+
+  await expect(page.locator('#interest-success')).toBeVisible({ timeout: 2000 });
+
+  // Click "redeem it here" escape link
+  await page.click('#back-to-redeem-link');
+
+  // Redeem-card visible, interest-success hidden
+  await expect(page.locator('#redeem-card')).toBeVisible();
+  await expect(page.locator('#interest-success')).toBeHidden();
 });
 
 test('interest-capture: "No thanks" link records decline + blocks continue', async ({ page }) => {
@@ -183,11 +220,80 @@ test('interest-capture: "No thanks" link records decline + blocks continue', asy
 });
 
 // =====================================================
-// Redeem-code UI was removed from the default view 2026-05-21 (Option D).
-// The POST /api/redeem-code endpoint still exists in the backend (server-side
-// unit tests would cover that path). Will resurface when real payment ships,
-// at which point the UI tests should be re-added.
+// Redeem-code form tests — Option E (UI back on default view, hard-gate path)
 // =====================================================
+
+test('redeem-code form: bypass code → shows bypass-activated message', async ({ page }) => {
+  await page.route('**/api/redeem-code', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, grantType: 'bypass' }),
+    });
+  });
+
+  await page.goto('/onboarding/paywall.html');
+  await page.waitForFunction(() => typeof window.authedFetch === 'function', { timeout: 5000 });
+  await page.fill('#redeem-code', 'REYNOLDS-DEMO');
+
+  const responsePromise = page.waitForResponse('**/api/redeem-code', { timeout: 5000 });
+  await page.click('#redeem-btn');
+  await responsePromise;
+
+  await expect(page.locator('#redeem-success')).toBeVisible({ timeout: 2000 });
+  await expect(page.locator('#redeem-success-msg')).toContainText('Bypass activated');
+
+  // BOTH cards hidden after redeem (redeem + interest)
+  await expect(page.locator('#redeem-card')).toBeHidden();
+  await expect(page.locator('#interest-card')).toBeHidden();
+
+  // Continue-to-Summit link IS present (redeem = ONLY path with continue)
+  await expect(page.locator('#redeem-success a[href="/"]')).toBeVisible();
+});
+
+test('redeem-code form: credits code → shows N-credits-added message', async ({ page }) => {
+  await page.route('**/api/redeem-code', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, grantType: 'credits', creditsAdded: 5 }),
+    });
+  });
+
+  await page.goto('/onboarding/paywall.html');
+  await page.waitForFunction(() => typeof window.authedFetch === 'function', { timeout: 5000 });
+  await page.fill('#redeem-code', 'SUMMIT-EARLY-5');
+
+  const responsePromise = page.waitForResponse('**/api/redeem-code', { timeout: 5000 });
+  await page.click('#redeem-btn');
+  await responsePromise;
+
+  await expect(page.locator('#redeem-success')).toBeVisible({ timeout: 2000 });
+  await expect(page.locator('#redeem-success-msg')).toContainText('5 credits added');
+  await expect(page.locator('#redeem-success a[href="/"]')).toBeVisible();
+});
+
+test('redeem-code form: invalid code → shows error, redeem-card stays visible', async ({ page }) => {
+  await page.route('**/api/redeem-code', async (route) => {
+    await route.fulfill({
+      status: 404,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: 'code_invalid_or_redeemed' }),
+    });
+  });
+
+  await page.goto('/onboarding/paywall.html');
+  await page.waitForFunction(() => typeof window.authedFetch === 'function', { timeout: 5000 });
+  await page.fill('#redeem-code', 'FAKE-CODE-123');
+
+  const responsePromise = page.waitForResponse('**/api/redeem-code', { timeout: 5000 });
+  await page.click('#redeem-btn');
+  await responsePromise;
+
+  await expect(page.locator('#redeem-error')).toContainText('not found or already redeemed', { timeout: 2000 });
+  await expect(page.locator('#redeem-card')).toBeVisible(); // card stays for retry
+  await expect(page.locator('#redeem-btn')).toBeEnabled();
+});
 // Test 3: Stripe Buy click without session — fetch goes WITHOUT Authorization
 // =====================================================
 

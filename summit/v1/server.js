@@ -2468,12 +2468,12 @@ app.post('/api/redeem-code', async (req, res) => {
 //
 // Surface: paywall.html (default view when ?stripe=1 query param is absent).
 // ---------------------------------------------
-// 5 credits = ~5 more sessions per email submitter. Tight enough to filter
-// real interest (vs "free forever"), loose enough that legit beta users get
-// real value before hitting the paywall again. Tunable via env var without
-// redeploy.
+// Option E (2026-05-21): email submit captures interest signal WITHOUT
+// granting credits. Access via code redemption only — manually distributed
+// to forwarded profs via Reynolds. Defaults to 0; env var INTEREST_CREDITS_GRANT
+// lets us experiment with a grant amount in the future without a redeploy.
 const INTEREST_CREDITS_GRANT = parseInt(
-  process.env.INTEREST_CREDITS_GRANT || '5',
+  process.env.INTEREST_CREDITS_GRANT || '0',
   10,
 );
 
