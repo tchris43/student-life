@@ -168,37 +168,39 @@
       <p class="subtitle" id="hero-subtitle">Drop your email and we'll let you know when paid plans open. In the meantime, continue using Summit free.</p>
     </div>
 
-    <!-- Redeem-code card — DEFAULT view (no ?stripe=1). Shown above the
-         interest form because users with codes (forwarded profs, pilot
-         participants) shouldn't have to scroll past the interest CTA. -->
-    <div class="card" id="redeem-card" style="margin-bottom: 16px;">
-      <label for="redeem-code">Have a beta access code?</label>
-      <input type="text" id="redeem-code" placeholder="ACCESS-CODE-2026" autocapitalize="characters" autocomplete="off" spellcheck="false">
-      <button id="redeem-btn">Redeem code</button>
-      <div class="error" id="redeem-error"></div>
-    </div>
-
-    <!-- Interest-capture form — DEFAULT view (no ?stripe=1 query param). -->
+    <!-- Interest-capture form — DEFAULT view (no ?stripe=1 query param).
+         Option D (2026-05-21): email submit grants 25 credits + continues;
+         decline records the signal + does NOT continue. Redeem-code lives
+         in the backend (POST /api/redeem-code) but is intentionally NOT
+         surfaced here — deferred until real payment is set up. -->
     <div class="card" id="interest-card">
-      <label for="interest-email">Or get notified when paid plans launch:</label>
+      <label for="interest-email">Want to know when paid plans launch?</label>
       <input type="email" id="interest-email" placeholder="you@example.com" autocomplete="email">
-      <button id="interest-btn">Notify me when paid plans launch</button>
+      <button id="interest-btn">Yes — email me when available</button>
       <div class="error" id="interest-error"></div>
+      <div style="margin-top: 14px; text-align: center;">
+        <a href="#" id="decline-link" style="color:#888; font-size: 0.9em; text-decoration: underline;">No thanks &mdash; I'm not interested</a>
+      </div>
     </div>
 
-    <!-- Success messages — SIBLINGS of the cards (not nested) so we can hide
-         the card and show success independently (learned the hard way during
-         Playwright testing — nested success div inherits display:none from
-         its hidden parent). -->
+    <!-- Success messages — SIBLINGS of the cards so card-hide doesn't hide them. -->
+    <div class="card hidden" id="interest-success" style="text-align:center;">
+      <div style="font-size:2em; color:#16a34a; margin-bottom:8px;">✓</div>
+      <div style="font-size:1.1em; margin-bottom:8px;">Thanks! We'll email you before paid billing opens.</div>
+      <div style="font-size:0.95em; color:#555; margin-bottom:12px;" id="interest-success-credits"></div>
+      <a href="/" style="color:#16a34a; text-decoration:underline; font-weight:500;">Continue using Summit →</a>
+    </div>
+
+    <div class="card hidden" id="decline-state" style="text-align:center;">
+      <div style="font-size:2em; color:#888; margin-bottom:8px;">👋</div>
+      <div style="font-size:1.1em; margin-bottom:12px;">No problem. Come back anytime.</div>
+      <div style="font-size:0.9em; color:#888;">If you change your mind, just reload this page.</div>
+    </div>
+
+    <!-- Reserved for the ?stripe=1 testing path (kept for backwards compat) -->
     <div class="card hidden" id="redeem-success" style="text-align:center;">
       <div style="font-size:2em; color:#16a34a; margin-bottom:8px;">✓</div>
       <div style="font-size:1.1em; margin-bottom:12px;" id="redeem-success-msg">Code redeemed!</div>
-      <a href="/" style="color:#16a34a; text-decoration:underline;">Continue using Summit →</a>
-    </div>
-
-    <div class="card hidden" id="interest-success" style="text-align:center;">
-      <div style="font-size:2em; color:#16a34a; margin-bottom:8px;">✓</div>
-      <div style="font-size:1.1em; margin-bottom:12px;">Thanks! We'll email you before paid billing opens.</div>
       <a href="/" style="color:#16a34a; text-decoration:underline;">Continue using Summit →</a>
     </div>
 
@@ -222,10 +224,13 @@
     // ============================================================
     // View toggle — ?stripe=1 shows the Stripe Checkout flow (testing).
     // No query param = interest-capture (default during private-beta phase).
+    //
+    // NOTE: redeem-code UI was removed from the default view 2026-05-21
+    // (Option D) — the POST /api/redeem-code endpoint still exists in the
+    // backend for future use; we'll resurface it when real payment ships.
     // ============================================================
     const isStripeView = new URLSearchParams(window.location.search).has('stripe');
     if (isStripeView) {
-      document.getElementById('redeem-card').classList.add('hidden');
       document.getElementById('interest-card').classList.add('hidden');
       document.getElementById('stripe-card').classList.remove('hidden');
       document.getElementById('hero-title').textContent = "You've used all your credits";
@@ -234,67 +239,17 @@
     }
 
     // ============================================================
-    // Redeem-code submission (default view)
-    // ============================================================
-    const redeemBtn = document.getElementById('redeem-btn');
-    const redeemCodeInput = document.getElementById('redeem-code');
-    const redeemError = document.getElementById('redeem-error');
-    const redeemSuccess = document.getElementById('redeem-success');
-    const redeemSuccessMsg = document.getElementById('redeem-success-msg');
-
-    redeemBtn.addEventListener('click', async () => {
-      const code = (redeemCodeInput.value || '').trim();
-      redeemError.textContent = '';
-      if (!code) {
-        redeemError.textContent = 'Please enter a code.';
-        return;
-      }
-      redeemBtn.disabled = true;
-      redeemBtn.textContent = 'Redeeming…';
-      try {
-        const res = await window.authedFetch('/api/redeem-code', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.success) {
-          if (res.status === 401) {
-            redeemError.textContent = 'Please sign in to redeem a code.';
-          } else if (res.status === 404 || data.error === 'code_invalid_or_redeemed') {
-            redeemError.textContent = 'Code not found or already redeemed.';
-          } else {
-            redeemError.textContent = 'Something went wrong. Please try again.';
-          }
-          redeemBtn.disabled = false;
-          redeemBtn.textContent = 'Redeem code';
-          return;
-        }
-        // Success — hide both cards, show redeem-success with grant-specific copy.
-        if (data.grantType === 'bypass') {
-          redeemSuccessMsg.textContent = 'Bypass activated! You have unlimited access.';
-        } else if (data.grantType === 'credits' && data.creditsAdded) {
-          redeemSuccessMsg.textContent = `${data.creditsAdded} credits added to your account.`;
-        } else {
-          redeemSuccessMsg.textContent = 'Code redeemed!';
-        }
-        document.getElementById('redeem-card').classList.add('hidden');
-        document.getElementById('interest-card').classList.add('hidden');
-        redeemSuccess.classList.remove('hidden');
-      } catch (err) {
-        redeemError.textContent = 'Network error. Please check your connection.';
-        redeemBtn.disabled = false;
-        redeemBtn.textContent = 'Redeem code';
-      }
-    });
-
-    // ============================================================
-    // Interest-capture submission (default view)
+    // Interest-capture submission (default view) — Option D
+    //   Email submit → server records signup + grants 5 credits + user continues
+    //   Decline       → server records decline + user stays on page (no continue)
     // ============================================================
     const interestBtn = document.getElementById('interest-btn');
     const interestEmail = document.getElementById('interest-email');
     const interestError = document.getElementById('interest-error');
     const interestSuccess = document.getElementById('interest-success');
+    const interestSuccessCredits = document.getElementById('interest-success-credits');
+    const declineLink = document.getElementById('decline-link');
+    const declineState = document.getElementById('decline-state');
 
     // Pre-fill email from Supabase session if signed in (saves a field for them).
     (async () => {
@@ -318,22 +273,51 @@
         const res = await window.authedFetch('/api/interest', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, source: 'paywall_v1' }),
+          body: JSON.stringify({ email, source: 'paywall_v1', declined: false }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.success) {
           interestError.textContent = 'Something went wrong. Please try again.';
           interestBtn.disabled = false;
-          interestBtn.textContent = 'Notify me when paid plans launch';
+          interestBtn.textContent = 'Yes — email me when available';
           return;
         }
-        // Success — swap card content to confirmation message.
+        // Success — swap card to confirmation; show credit grant message
+        if (data.creditsAdded > 0) {
+          interestSuccessCredits.textContent =
+            `${data.creditsAdded} credits added so you can keep using Summit.`;
+        } else {
+          // Anonymous submitter (no user_id) — got no grant
+          interestSuccessCredits.textContent =
+            'Sign in to claim 5 free credits and continue using Summit.';
+        }
         document.getElementById('interest-card').classList.add('hidden');
         interestSuccess.classList.remove('hidden');
       } catch (err) {
         interestError.textContent = 'Network error. Please check your connection.';
         interestBtn.disabled = false;
-        interestBtn.textContent = 'Notify me when paid plans launch';
+        interestBtn.textContent = 'Yes — email me when available';
+      }
+    });
+
+    // ============================================================
+    // Decline submission (default view) — Option D
+    //   Records "no thanks" signal, hides cards, shows decline state.
+    //   No grant, no continue-to-Summit link.
+    // ============================================================
+    declineLink.addEventListener('click', async (e) => {
+      e.preventDefault();
+      try {
+        // Fire-and-forget — even if the server errors, we still show the
+        // decline UI. Logging the signal is best-effort.
+        await window.authedFetch('/api/interest', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ source: 'paywall_v1', declined: true }),
+        }).catch(() => {});
+      } finally {
+        document.getElementById('interest-card').classList.add('hidden');
+        declineState.classList.remove('hidden');
       }
     });
 

@@ -2454,39 +2454,72 @@ app.post('/api/redeem-code', async (req, res) => {
 });
 
 // ---------------------------------------------
-// POST /api/interest — beta interest-capture (Phase 2C while LLC pending)
+// POST /api/interest — beta interest-capture (Option D: soft gate with grant)
 //
-// Captures email addresses from users who would pay for credits but can't
-// while we're in test mode + pre-LLC. Email may be different from auth.users
-// email (personal vs work address). user_id is set if signed in; null if not.
+// Two modes per Option D (2026-05-21):
+//   1. Email submit (declined=false) — records signup + grants N credits to
+//      signed-in user (typically 25). User continues to Summit.
+//   2. Decline (declined=true)        — records decline + no grant. User cannot
+//      continue to Summit (frontend shows "OK, see you later" state).
+//
+// Both modes write a single atomic transaction via db.addInterestSignup →
+// atomic_record_interest() (migration 007). The grant only fires for
+// signed-in + email-submit cases.
 //
 // Surface: paywall.html (default view when ?stripe=1 query param is absent).
 // ---------------------------------------------
+// 5 credits = ~5 more sessions per email submitter. Tight enough to filter
+// real interest (vs "free forever"), loose enough that legit beta users get
+// real value before hitting the paywall again. Tunable via env var without
+// redeploy.
+const INTEREST_CREDITS_GRANT = parseInt(
+  process.env.INTEREST_CREDITS_GRANT || '5',
+  10,
+);
+
 app.post('/api/interest', async (req, res) => {
   try {
-    const { email, source, notes } = req.body || {};
-    if (!email || typeof email !== 'string') {
-      return res.status(400).json({ success: false, error: 'email_required' });
+    const { email, source, notes, declined } = req.body || {};
+    const isDecline = !!declined;
+
+    // Email submission requires a valid email; declines do not
+    if (!isDecline) {
+      if (!email || typeof email !== 'string') {
+        return res.status(400).json({ success: false, error: 'email_required' });
+      }
+      if (email.length > 254 || !email.includes('@')) {
+        return res.status(400).json({ success: false, error: 'invalid_email' });
+      }
     }
-    if (email.length > 254 || !email.includes('@')) {
-      return res.status(400).json({ success: false, error: 'invalid_email' });
-    }
+
     const result = await db.addInterestSignup({
-      email,
-      userId: req.user_id || null,           // null for anonymous submissions
+      email: isDecline ? null : email,
+      userId: req.user_id || null,
       source: source || 'paywall_v1',
       notes: notes || null,
+      declined: isDecline,
+      // Credits only granted if !decline + signed-in (SQL function enforces both)
+      creditsToGrant: isDecline ? 0 : INTEREST_CREDITS_GRANT,
     });
+
     if (!result.success) {
-      // AUDIT: sanitized error — don't leak DB internals. Email already
-      // validated above; failures here are infrastructure (DB down etc.).
-      console.error(`[interest] addInterestSignup failed reason=${result.reason} source=${source || 'paywall_v1'}`);
+      console.error(
+        `[interest] addInterestSignup failed declined=${isDecline} reason=${result.reason} source=${source || 'paywall_v1'}`,
+      );
       return res.status(500).json({ success: false, error: 'submission_failed' });
     }
-    // AUDIT: allow-list logging — log the signup ID + source but NOT the
-    // email itself (PII). Email is in DB; query the table if you need it.
-    console.log(`[interest] signup id=${result.id} source=${source || 'paywall_v1'} user_id=${req.user_id || 'anon'}`);
-    return res.status(200).json({ success: true });
+
+    // AUDIT: allow-list logging — log signup_id + declined flag + credits_added
+    // but NEVER the email itself (PII). Email is in DB; query the table if needed.
+    console.log(
+      `[interest] signup_id=${result.signup_id} declined=${isDecline} credits_added=${result.credits_added || 0} source=${source || 'paywall_v1'} user_id=${req.user_id || 'anon'}`,
+    );
+
+    return res.status(200).json({
+      success: true,
+      declined: isDecline,
+      creditsAdded: result.credits_added || 0,
+    });
   } catch (err) {
     console.error('[interest] unhandled error:', err.message);
     return res.status(500).json({ success: false, error: 'submission_failed' });

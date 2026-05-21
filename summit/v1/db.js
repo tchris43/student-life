@@ -842,39 +842,57 @@ async function getMySession(userId, sessionId) {
 //
 // AUDIT: Email is whatever the user typed in the paywall form. May differ
 // from auth.users.email (different personal/work address). user_id is set
-// when the submitter is signed in; null for anonymous submissions (e.g.
-// landing page form before signup).
-async function addInterestSignup({ email, userId, source, notes }) {
+// when the submitter is signed in; null for anonymous submissions.
+//
+// Two modes per Option D (2026-05-21):
+//   1. Email submit (declined=false) — record row + grant N credits to user
+//      (typically 25) → user continues to Summit
+//   2. Decline (declined=true)        — record row + no grant → user cannot continue
+//
+// Both modes write a single atomic transaction via atomic_record_interest()
+// (migration 007). The grant only fires for signed-in + email-submit cases.
+async function addInterestSignup({
+  email,
+  userId,
+  source,
+  notes,
+  declined = false,
+  creditsToGrant = 0,
+}) {
   const client = getClient();
   if (!client) {
     console.error('[db] addInterestSignup: Supabase not configured');
     return { success: false, reason: 'db_not_configured' };
   }
-  if (!email || typeof email !== 'string' || !email.includes('@')) {
-    return { success: false, reason: 'invalid_email' };
-  }
-  // Trim + lowercase for dedup-friendliness. Keep original case in notes if needed.
-  const cleanEmail = email.trim().toLowerCase();
-  if (cleanEmail.length > 254) {
-    // RFC 5321 max email length
-    return { success: false, reason: 'email_too_long' };
+
+  // Email validation only for non-decline submissions
+  let cleanEmail = null;
+  if (!declined) {
+    if (!email || typeof email !== 'string' || !email.includes('@')) {
+      return { success: false, reason: 'invalid_email' };
+    }
+    cleanEmail = email.trim().toLowerCase();
+    if (cleanEmail.length > 254) {
+      return { success: false, reason: 'email_too_long' };
+    }
   }
 
-  const { data, error } = await client
-    .from('interest_signups')
-    .insert({
-      email: cleanEmail,
-      user_id: userId || null,
-      source: source || 'paywall_v1',
-      notes: notes || null,
-    })
-    .select('id')
-    .single();
+  const { data, error } = await client.rpc('atomic_record_interest', {
+    p_email: cleanEmail,
+    p_user_id: userId || null,
+    p_source: source || 'paywall_v1',
+    p_notes: notes || null,
+    p_declined: !!declined,
+    p_credits_to_grant: creditsToGrant || 0,
+  });
   if (error) {
-    console.error(`[db] addInterestSignup failed email=${cleanEmail}:`, error.message);
-    return { success: false, reason: 'insert_failed' };
+    console.error(
+      `[db] addInterestSignup RPC failed declined=${declined} user=${userId || 'anon'}:`,
+      error.message,
+    );
+    return { success: false, reason: 'rpc_error' };
   }
-  return { success: true, id: data.id };
+  return data || { success: false, reason: 'no_response' };
 }
 
 // ============================================================
