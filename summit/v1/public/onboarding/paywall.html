@@ -121,33 +121,75 @@
         <polygon points="14,1 19,2.5 14,4" fill="#e85d4a"/>
       </svg>
       <h1>You've used all your credits</h1>
-      <p class="subtitle">Add a payment method to keep learning with Summit.</p>
+      <p class="subtitle">Get 5 more credits to keep learning &mdash; <strong>$1.60</strong> (about $0.32 per session).</p>
     </div>
 
     <div class="card" id="step-payment">
-      <button id="add-payment-btn">Link your card</button>
+      <button id="add-payment-btn">Buy 5 credits &mdash; $1.60</button>
       <div class="error" id="error"></div>
     </div>
 
     <p class="small-print">
-      Your past sessions are saved to your account. They'll stay accessible once a payment method is linked.
+      Your past sessions are saved to your account.<br>
+      <a href="/legal/refund-policy.html" style="color:#888;">Refund policy</a> &middot;
+      <a href="/legal/terms.html" style="color:#888;">Terms</a> &middot;
+      <a href="/legal/privacy.html" style="color:#888;">Privacy</a>
     </p>
 
   </main>
 
-  <!-- TODO(stripe): the "Link your card" button is a placeholder until the
-       Stripe Checkout integration lands (Phase 2C/Stripe — queued Thu).
-       When that lands: replace the click handler with a fetch to
-       /api/stripe/create-checkout, get back a session URL, redirect.
-       For now the button surfaces an honest "coming soon" message so a prof
-       hitting the paywall on prod sees something coherent instead of a
-       broken signup form. Origin: Taylor 2026-05-20 — rewrote copy from
-       "Create an account to see your score" (wrong for credit-exhaustion
-       flow; user is already authed when they hit this page). -->
   <script>
-    document.getElementById('add-payment-btn').addEventListener('click', () => {
-      document.getElementById('error').textContent =
-        'Payment setup launches later this week. We\'ll email you when it\'s live — your account is already saved.';
+    // Stripe Checkout integration. Calls /api/stripe/create-checkout (which
+    // requires the auth cookie/JWT), receives a session URL, redirects.
+    // AUDIT: credentials: 'include' is required so the auth cookie flows
+    // with the request. Without it, server gates with 401.
+    const btn = document.getElementById('add-payment-btn');
+    const errorEl = document.getElementById('error');
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      btn.textContent = 'Redirecting to Stripe…';
+      errorEl.textContent = '';
+      try {
+        // Pull JWT from Supabase session (same pattern as authedFetch in index.html).
+        const session = window.supabase
+          ? (await window.supabase.auth.getSession()).data?.session
+          : null;
+        const headers = { 'Content-Type': 'application/json' };
+        if (session?.access_token) {
+          headers.Authorization = `Bearer ${session.access_token}`;
+        }
+
+        const res = await fetch('/api/stripe/create-checkout', {
+          method: 'POST',
+          headers,
+          credentials: 'include',
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          if (res.status === 401) {
+            errorEl.textContent = 'Please sign in again — your session may have expired.';
+          } else if (res.status === 503) {
+            errorEl.textContent = 'Payment system is being set up. Please try again later.';
+          } else {
+            errorEl.textContent = data.error || 'Something went wrong. Please try again.';
+          }
+          btn.disabled = false;
+          btn.textContent = 'Buy 5 credits — $1.60';
+          return;
+        }
+        const data = await res.json();
+        if (data.url) {
+          window.location.href = data.url;
+        } else {
+          errorEl.textContent = 'Unexpected response. Please refresh and try again.';
+          btn.disabled = false;
+          btn.textContent = 'Buy 5 credits — $1.60';
+        }
+      } catch (err) {
+        errorEl.textContent = 'Network error. Please check your connection and try again.';
+        btn.disabled = false;
+        btn.textContent = 'Buy 5 credits — $1.60';
+      }
     });
   </script>
 

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Summit — Privacy Policy</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
+  <link rel="stylesheet" href="/theme.css">
+  <style>
+    body { margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; color: #222; line-height: 1.6; background: white; }
+    .legal { max-width: 720px; margin: 0 auto; padding: 60px 24px; }
+    h1 { font-size: 1.8em; margin: 0 0 8px 0; }
+    .effective { color: #888; margin: 0 0 24px 0; font-size: 0.9em; }
+    h2 { font-size: 1.15em; margin: 28px 0 8px 0; }
+    .draft-note { background: #fff8e1; border-left: 3px solid #f59e0b; padding: 12px 16px; margin: 16px 0 24px 0; font-size: 0.9em; }
+    a { color: #e85d4a; }
+    @media (max-width: 600px) { .legal { padding: 32px 18px; } h1 { font-size: 1.5em; } }
+  </style>
+</head>
+<body>
+  <main class="legal">
+    <h1>Privacy Policy</h1>
+    <p class="effective">Effective: 2026-05-21 &middot; <a href="/">Back to Summit</a></p>
+
+    <div class="draft-note">
+      <strong>Validation-phase draft.</strong> Summit is in an early validation phase with a small group of testers. This policy is honest about what we do today; it will be reviewed by a lawyer before broader pilot launch. Updates will be posted here with a new effective date.
+    </div>
+
+    <h2>Who we are</h2>
+    <p>Summit is an AI tutoring service operated by Taylor Christensen (sole proprietor, based in Utah, USA). Contact for privacy questions or data requests: <a href="mailto:christensenharkerlearning@gmail.com">christensenharkerlearning@gmail.com</a>.</p>
+
+    <h2>What we collect</h2>
+    <ul>
+      <li><strong>Account email</strong> — when you sign up via magic link.</li>
+      <li><strong>Session content</strong> — the transcripts of your tutoring sessions (your messages and the AI's responses), plus any documents you upload as source material.</li>
+      <li><strong>Usage data</strong> — token counts, session timestamps, system performance metrics. Used for cost tracking and debugging.</li>
+      <li><strong>Server logs</strong> — IP address, request paths, error messages. Standard web hosting logs.</li>
+      <li><strong>Credit balance and purchase history</strong> — how many credits you have, when you bought them, refund status.</li>
+    </ul>
+
+    <h2>What we do NOT collect</h2>
+    <ul>
+      <li><strong>Payment card details.</strong> Card numbers, CVV, and expiry never touch Summit's servers. Stripe handles payment processing entirely on their PCI-DSS Level 1 certified infrastructure.</li>
+      <li><strong>Identifiers we don't need.</strong> We don't ask for legal names, addresses, phone numbers, or government IDs.</li>
+    </ul>
+
+    <h2>Why we collect it</h2>
+    <p>To provide the tutoring service, bill you for credits you purchase, debug problems when they arise, and improve the pedagogy through anonymized review of session patterns. Validation-phase research may include reading session transcripts to improve the AI's behavior. If you'd prefer your transcripts not be used for research, email the address above and we'll mark your account.</p>
+
+    <h2>Third parties we share data with</h2>
+    <p>Summit is a small operation built on a few standard providers. We share the minimum necessary data with each:</p>
+    <ul>
+      <li><strong>Stripe</strong> — payment processing. Receives your email + payment details you enter on their checkout page. We receive only their <code>customer_id</code> and <code>payment_intent_id</code> back. <a href="https://stripe.com/privacy" target="_blank" rel="noopener">Stripe privacy policy</a>.</li>
+      <li><strong>Supabase</strong> — database hosting for accounts and session transcripts. Data is stored in the United States. <a href="https://supabase.com/privacy" target="_blank" rel="noopener">Supabase privacy policy</a>.</li>
+      <li><strong>Anthropic</strong> — the AI inference provider (Claude). Session content is sent to Anthropic for the tutoring AI to respond. Anthropic does not use API content for training by default. <a href="https://www.anthropic.com/privacy" target="_blank" rel="noopener">Anthropic privacy policy</a>.</li>
+      <li><strong>Render</strong> — application hosting. Standard server logs (IP, request paths) are visible to Render's infrastructure. <a href="https://render.com/privacy" target="_blank" rel="noopener">Render privacy policy</a>.</li>
+    </ul>
+
+    <h2>How long we keep it</h2>
+    <p>Account data and session transcripts are retained while your account is active. Server logs are retained for up to 30 days. Stripe retains payment records per their own policy (typically 7 years for compliance). If you delete your account, we delete your session content and credit balance from our database; Stripe payment records persist per their compliance requirements.</p>
+
+    <h2>Your rights</h2>
+    <ul>
+      <li><strong>Access</strong> — email us and we'll send you a copy of your data.</li>
+      <li><strong>Deletion</strong> — email us and we'll delete your account, transcripts, and credit balance. Stripe payment records persist per their policy.</li>
+      <li><strong>Correction</strong> — email us if any of your account data is wrong.</li>
+      <li><strong>Opt-out of research</strong> — email us to mark your account "research opt-out" — transcripts will not be reviewed for pedagogy improvement.</li>
+    </ul>
+
+    <h2>Children</h2>
+    <p>Summit is not designed for users under 13. We don't knowingly collect data from children. If you believe a child has signed up, email us and we'll remove the account.</p>
+
+    <h2>Updates</h2>
+    <p>We'll update this policy when our practices change. The effective date at the top will reflect the most recent update. Material changes (e.g. new third-party processors, broader data collection) will be communicated by email to active users.</p>
+  </main>
+</body>
+</html>

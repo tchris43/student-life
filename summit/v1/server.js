@@ -11,6 +11,7 @@ const crypto = require('crypto');
 const db = require('./db.js');
 const tokenUsage = require('./token-usage.js');
 const threeAgent = require('./lib/three-agent.js');
+const Stripe = require('stripe');
 
 // Load environment variables from .env file
 require('dotenv').config();
@@ -28,7 +29,22 @@ app.set('trust proxy', 1);
 // Raising to 2mb gives headroom for legit long conversations and uploaded
 // system-prompt text. Still bounded to protect against abusive payloads.
 // Discovered 2026-04-22 while wiring up tests/regression.sh Test B.
-app.use(express.json({ limit: '2mb' }));
+//
+// AUDIT: The `verify` callback captures the raw request body buffer on the
+// Stripe webhook URL ONLY. Stripe webhook signature verification (HMAC) is
+// computed over the byte-exact body — JSON parsing re-serialization would
+// change bytes (key order, whitespace, escaping) and break HMAC. `verify`
+// runs BEFORE parsing, so `req.rawBody` is the original bytes Stripe signed.
+// This is the standard Stripe + express.json pattern (vs registering
+// express.raw() before express.json which would require route hoisting).
+app.use(express.json({
+  limit: '2mb',
+  verify: (req, res, buf) => {
+    if (req.originalUrl === '/api/stripe/webhook') {
+      req.rawBody = buf;
+    }
+  },
+}));
 
 // AUDIT: CORS restricts which websites can call our API. Without this, any site
 // on the internet could make requests if they know the URL. The origin is set to
@@ -1252,7 +1268,26 @@ app.post('/api/chat', async (req, res) => {
         );
       }
       const gameplanTool = getGameplanTool();
-      const callTool = ({ messages: msgs }) => callModelWithTool(agent2Prompt, msgs, gameplanTool);
+      // Wrap callTool to record A2 synthesis token usage on each Anthropic call.
+      // Without this, A2 costs are invisible in token_usage — pricing decisions
+      // would be made on incomplete data. Each retry attempt records separately
+      // because each is a real Anthropic call (synthesizeAndStore retries up to
+      // 2× on Ajv schema-validation failure).
+      const callTool = async ({ messages: msgs }) => {
+        const response = await callModelWithTool(agent2Prompt, msgs, gameplanTool);
+        if (response && response.usage) {
+          tokenUsage.recordTokenUsage({
+            sessionId: isValidSessionId(sessionId) ? sessionId : null,
+            endpoint: 'synthesis',
+            model: response.model || process.env.MODEL || 'claude-opus-4-6',
+            inputTokens: response.usage.input_tokens || 0,
+            outputTokens: response.usage.output_tokens || 0,
+            cacheCreationInputTokens: response.usage.cache_creation_input_tokens || 0,
+            cacheReadInputTokens: response.usage.cache_read_input_tokens || 0,
+          });
+        }
+        return response;
+      };
 
       // ---- Phase 2B credit decrement (end_intake = "commit the credit") ----
       // Bypass + legacy/pre-paywall sessions (userId=null) skip the math.
@@ -2236,6 +2271,221 @@ app.post('/api/session/audit', async (req, res) => {
 });
 
 // ============================================================
+// STRIPE PAYMENTS — Checkout + Webhook (Phase 2C/Stripe)
+// ============================================================
+//
+// Flow:
+//   1. User hits paywall → clicks "Buy credits" → POST /api/stripe/create-checkout
+//   2. We create a Stripe Checkout Session with client_reference_id=user_id
+//   3. Browser redirects to session.url → user pays at Stripe-hosted page
+//   4. Stripe redirects user back to success_url
+//   5. Stripe POSTs checkout.session.completed event → /api/stripe/webhook
+//   6. We verify signature → call atomic_grant_credits (idempotent + atomic) → 200
+//
+// SECURITY:
+//   - sk_live_* must NEVER appear in git or chat. Env vars only.
+//   - Webhook signature verification is MANDATORY (rejects forged events).
+//   - client_reference_id links to Summit user_id (immutable). Never key on email.
+//   - Logging is allow-list: only event.id, user_id, credits, payment_intent_id.
+//     Full event body and customer.email are NEVER logged.
+//
+// IDEMPOTENCY (defense in depth):
+//   - atomic_grant_credits INSERTs into processed_stripe_events as its first
+//     step (migration 004). Same Postgres txn as the grant insert + balance
+//     update — if any step fails, all roll back. Stripe retry safe.
+//   - UNIQUE constraint on credit_grants.payment_intent_id is the secondary
+//     floor — even if event_id idempotency races, payment_intent UNIQUE
+//     prevents double-grant on the same payment.
+
+let _stripeClient = null;
+
+function getStripeClient() {
+  if (_stripeClient) return _stripeClient;
+  const key = process.env.STRIPE_SECRET_KEY;
+  if (!key) return null;
+  _stripeClient = new Stripe(key);
+  return _stripeClient;
+}
+
+// Test-only: override the Stripe client with a mock. Pass null to clear.
+function __setMockStripeClient(mockClient) {
+  _stripeClient = mockClient;
+}
+
+// ---------------------------------------------
+// POST /api/stripe/create-checkout
+// Authenticated. Creates a Stripe Checkout Session and returns its URL.
+// ---------------------------------------------
+app.post('/api/stripe/create-checkout', async (req, res) => {
+  try {
+    if (!req.user_id) {
+      return res.status(401).json({ error: 'sign_in_required' });
+    }
+    const stripe = getStripeClient();
+    const priceId = process.env.STRIPE_PRICE_5CREDITS;
+    if (!stripe || !priceId) {
+      console.error('[stripe/create-checkout] payment_not_configured: stripeClient=' + !!stripe + ' priceId=' + !!priceId);
+      return res.status(503).json({ error: 'payment_not_configured' });
+    }
+
+    // Resolve canonical public URL for redirect destinations. Prefer explicit
+    // PUBLIC_URL env var (set in Render); fall back to inferring from request
+    // headers (works locally + for unforeseen deploys).
+    const publicUrl = process.env.PUBLIC_URL
+      || `${req.protocol}://${req.get('host')}`;
+
+    const session = await stripe.checkout.sessions.create({
+      mode: 'payment',                       // one-time, NOT subscription
+      currency: 'usd',                       // explicit — defensive; defaults from Price object anyway
+      line_items: [{ price: priceId, quantity: 1 }],
+      client_reference_id: req.user_id,      // LOAD-BEARING: links payment to Summit user
+      success_url: `${publicUrl}/onboarding/success.html?session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url:  `${publicUrl}/onboarding/paywall.html`,
+      metadata: { summit_user_id: req.user_id },
+      // automatic_tax: { enabled: true }, // enable once Stripe Tax is activated (Live mode)
+    });
+
+    return res.json({ url: session.url });
+  } catch (err) {
+    // AUDIT: sanitized logging — don't echo Stripe error details to client.
+    console.error('[stripe/create-checkout] failed:', err.message);
+    return res.status(502).json({ error: 'payment_provider_error' });
+  }
+});
+
+// ---------------------------------------------
+// POST /api/stripe/webhook
+// Stripe POSTs events here. Signature-verified. Idempotent. Atomic credit grant.
+// ---------------------------------------------
+app.post('/api/stripe/webhook', async (req, res) => {
+  const signature = req.headers['stripe-signature'];
+  const secret = process.env.STRIPE_WEBHOOK_SECRET;
+  if (!signature || !secret) {
+    return res.status(400).json({ error: 'invalid_request' });
+  }
+  const stripe = getStripeClient();
+  if (!stripe) {
+    return res.status(503).json({ error: 'payment_not_configured' });
+  }
+
+  // ---- SIGNATURE VERIFICATION (load-bearing) ----
+  // Until this passes, every field of the body is attacker-controlled.
+  // Don't read event.id, event.type, ANYTHING until constructEvent returns.
+  let event;
+  try {
+    event = stripe.webhooks.constructEvent(req.rawBody, signature, secret);
+  } catch (err) {
+    // AUDIT: sanitized — do NOT log body or signature. Verification failure
+    // is the boundary; anything beyond it could be attacker-supplied.
+    console.error('[stripe/webhook] signature_verification_failed');
+    return res.status(400).json({ error: 'invalid_signature' });
+  }
+
+  // ---- AT THIS POINT: event is verified + parsed. Trustworthy from here. ----
+  try {
+    switch (event.type) {
+      case 'checkout.session.completed': {
+        const session = event.data.object;
+        const userId = session.client_reference_id;
+
+        if (!userId) {
+          // Missing client_reference_id means create-checkout didn't set it.
+          // Retry won't help — return 200 to stop Stripe retries.
+          console.warn(`[stripe/webhook] checkout_missing_client_ref event_id=${event.id}`);
+          // Still record idempotency so we don't repeatedly hit this path.
+          await db.recordStripeEventIfNew(event.id);
+          return res.status(200).json({ received: true, no_action: 'missing_client_ref' });
+        }
+
+        // Defensive currency check — log if unexpected (don't block).
+        if (session.currency && session.currency !== 'usd') {
+          console.warn(`[stripe/webhook] unexpected_currency=${session.currency} event_id=${event.id}`);
+        }
+
+        // Fetch line items to read metadata.credits.
+        const lineItems = await stripe.checkout.sessions.listLineItems(session.id, {
+          expand: ['data.price'],
+        });
+        const creditsRaw = lineItems.data?.[0]?.price?.metadata?.credits;
+        const credits = parseInt(creditsRaw, 10);
+        if (!credits || isNaN(credits) || credits < 1 || credits > 1000) {
+          // Metadata missing or out of sanity range — likely Dashboard typo.
+          // Return 500 so Stripe retries; if it's a real typo we'll see it
+          // in logs and fix it (sticky failure visible to ops).
+          console.error(`[stripe/webhook] invalid_credits_metadata event_id=${event.id} parsed=${creditsRaw}`);
+          return res.status(500).json({ error: 'processing_error' });
+        }
+
+        const result = await db.atomicGrantCredits({
+          userId,
+          paymentIntentId: session.payment_intent,
+          credits,
+          eventId: event.id,
+        });
+
+        if (!result.success) {
+          if (result.reason === 'duplicate') {
+            // Already processed — return 200, Stripe stops retrying.
+            console.log(`[stripe/webhook] duplicate event_id=${event.id}`);
+            return res.status(200).json({ received: true, duplicate: true });
+          }
+          // Real failure — return 500 so Stripe retries. Idempotency layer
+          // protects against double-grant on retry.
+          console.error(`[stripe/webhook] grant_failed event_id=${event.id} reason=${result.reason}`);
+          return res.status(500).json({ error: 'processing_error' });
+        }
+
+        // AUDIT: allow-list logging — event.id, user_id, credits, payment_intent
+        // are safe to log. Customer email, full event body, card details: never.
+        console.log(`[stripe/webhook] credits_granted user_id=${userId} credits=${credits} event_id=${event.id} pi=${session.payment_intent}`);
+        return res.status(200).json({ received: true });
+      }
+
+      case 'charge.refunded': {
+        const charge = event.data.object;
+        const paymentIntentId = charge.payment_intent;
+
+        const result = await db.atomicStripeRefund({
+          paymentIntentId,
+          eventId: event.id,
+        });
+
+        if (!result.success) {
+          if (result.reason === 'duplicate') {
+            console.log(`[stripe/webhook] refund_duplicate event_id=${event.id}`);
+            return res.status(200).json({ received: true, duplicate: true });
+          }
+          if (result.reason === 'no_matching_grant') {
+            // Refund event for unknown payment_intent — return 200 (idempotent).
+            console.warn(`[stripe/webhook] refund_no_matching_grant pi=${paymentIntentId} event_id=${event.id}`);
+            return res.status(200).json({ received: true, no_match: true });
+          }
+          console.error(`[stripe/webhook] refund_failed event_id=${event.id} reason=${result.reason}`);
+          return res.status(500).json({ error: 'processing_error' });
+        }
+
+        console.log(`[stripe/webhook] refund_processed user_id=${result.user_id} credits_returned=${result.credits_returned} decremented=${result.credits_decremented} partial_spend=${result.partial_spend} event_id=${event.id}`);
+        return res.status(200).json({ received: true });
+      }
+
+      default: {
+        // Unhandled event type — record idempotency, return 200 (don't retry).
+        const isNew = await db.recordStripeEventIfNew(event.id);
+        if (isNew) {
+          console.log(`[stripe/webhook] unhandled_event_type type=${event.type} event_id=${event.id}`);
+        }
+        return res.status(200).json({ received: true, unhandled: true });
+      }
+    }
+  } catch (err) {
+    // AUDIT: catch-all for post-verification errors. Log event_id (safe) +
+    // error message (safe — Stripe SDK doesn't include card data in error msgs).
+    console.error(`[stripe/webhook] processing_error event_id=${event.id}:`, err.message);
+    return res.status(500).json({ error: 'processing_error' });
+  }
+});
+
+// ============================================================
 // START SERVER
 // ============================================================
 
@@ -2268,4 +2518,5 @@ module.exports = {
   getEndIntakeTool,
   callModelWithTool,
   callModel,
+  __setMockStripeClient, // test-only Stripe client override
 };

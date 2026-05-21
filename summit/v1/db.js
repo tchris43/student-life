@@ -562,6 +562,117 @@ async function insertSessionStub({ sessionId, userId, isBypassSession }) {
 }
 
 // ============================================================
+// Stripe payments — atomic credit grant + refund (Phase 2C/Stripe)
+// ============================================================
+//
+// Both wrap Postgres SECURITY DEFINER functions from migration 003 + 004:
+//   - atomic_grant_credits: idempotency INSERT + grant INSERT + balance UPDATE,
+//     all in ONE Postgres transaction. If any step fails, all roll back.
+//     Eliminates the silent-failure window where JS-layer idempotency could
+//     commit but the grant could fail, leaving credits ungranted on retry.
+//   - atomic_stripe_refund: idempotency INSERT + mark grant refunded + decrement
+//     balance + (if partial-spend) log gap to credit_refunds_owed, all atomic.
+//
+// AUDIT: Both functions return jsonb with `success: boolean`. On success=false,
+// the `reason` field carries one of:
+//   - 'duplicate'           — event_id or payment_intent_id already processed
+//   - 'fk_violation'        — user_id missing (handle_new_auth_user not fired)
+//   - 'no_matching_grant'   — refund event for unknown payment_intent_id
+//   - SQLERRM string        — any other Postgres error
+// Caller short-circuits: 'duplicate' → 200 (Stripe stops retrying);
+//                        'no_matching_grant' → 200 (idempotent — nothing to refund);
+//                        others → 500 (Stripe retries, idempotency layer protects).
+
+// Grants `credits` to `userId` atomically. Idempotency is enforced inside
+// the SQL function (event_id INSERT happens first in the txn) — caller does
+// NOT need a separate idempotency check.
+async function atomicGrantCredits({ userId, paymentIntentId, credits, eventId }) {
+  const client = getClient();
+  if (!client) {
+    console.error('[db] atomicGrantCredits: Supabase not configured');
+    return { success: false, reason: 'db_not_configured' };
+  }
+  if (!userId || !paymentIntentId || !credits || !eventId) {
+    console.error(
+      `[db] atomicGrantCredits: missing args user=${userId} pi=${paymentIntentId} credits=${credits} event=${eventId}`,
+    );
+    return { success: false, reason: 'missing_args' };
+  }
+
+  const { data, error } = await client.rpc('atomic_grant_credits', {
+    p_user_id: userId,
+    p_payment_intent_id: paymentIntentId,
+    p_credits: credits,
+    p_event_id: eventId,
+  });
+  if (error) {
+    console.error(
+      `[db] atomicGrantCredits RPC failed user=${userId} event=${eventId}:`,
+      error.message,
+    );
+    return { success: false, reason: 'rpc_error' };
+  }
+  // data is the jsonb response from the function
+  return data || { success: false, reason: 'no_response' };
+}
+
+// Processes a Stripe refund event atomically. Idempotency, grant lookup,
+// balance decrement, and partial-spend signal capture all happen in one txn.
+async function atomicStripeRefund({ paymentIntentId, eventId }) {
+  const client = getClient();
+  if (!client) {
+    console.error('[db] atomicStripeRefund: Supabase not configured');
+    return { success: false, reason: 'db_not_configured' };
+  }
+  if (!paymentIntentId || !eventId) {
+    console.error(
+      `[db] atomicStripeRefund: missing args pi=${paymentIntentId} event=${eventId}`,
+    );
+    return { success: false, reason: 'missing_args' };
+  }
+
+  const { data, error } = await client.rpc('atomic_stripe_refund', {
+    p_payment_intent_id: paymentIntentId,
+    p_event_id: eventId,
+  });
+  if (error) {
+    console.error(
+      `[db] atomicStripeRefund RPC failed pi=${paymentIntentId} event=${eventId}:`,
+      error.message,
+    );
+    return { success: false, reason: 'rpc_error' };
+  }
+  return data || { success: false, reason: 'no_response' };
+}
+
+// Records a Stripe event_id in processed_stripe_events for events that don't
+// hit atomic_grant_credits or atomic_stripe_refund (e.g. unknown event types).
+// Without this, unhandled event types would keep being retried by Stripe.
+// Returns true if newly recorded, false if already present.
+async function recordStripeEventIfNew(eventId) {
+  const client = getClient();
+  if (!client) {
+    console.error('[db] recordStripeEventIfNew: Supabase not configured');
+    return false;
+  }
+  if (!eventId) {
+    console.error('[db] recordStripeEventIfNew: missing event_id');
+    return false;
+  }
+  // upsert with ignoreDuplicates: if row exists, returns empty array (no error).
+  const { data, error } = await client
+    .from('processed_stripe_events')
+    .upsert({ event_id: eventId }, { onConflict: 'event_id', ignoreDuplicates: true })
+    .select();
+  if (error) {
+    console.error(`[db] recordStripeEventIfNew failed event=${eventId}:`, error.message);
+    return false;
+  }
+  // data is array of inserted rows. Empty = duplicate (ignored). 1 row = new.
+  return Array.isArray(data) && data.length > 0;
+}
+
+// ============================================================
 // Health check
 // ============================================================
 
@@ -600,4 +711,8 @@ module.exports = {
   atomicDecrementCredit,
   refundCreditAndLog,
   insertSessionStub,
+  // Phase 2C/Stripe payments
+  atomicGrantCredits,
+  atomicStripeRefund,
+  recordStripeEventIfNew,
 };

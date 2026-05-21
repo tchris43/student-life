@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Summit — Payment received</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
+  <link rel="stylesheet" href="/theme.css">
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      color: #222;
+      line-height: 1.5;
+      background: white;
+    }
+    .success-container {
+      max-width: 520px;
+      margin: 0 auto;
+      padding: 60px 24px;
+    }
+    .success-hero {
+      text-align: center;
+      margin-bottom: 32px;
+    }
+    .success-hero svg {
+      width: 56px;
+      height: 56px;
+      margin-bottom: 16px;
+    }
+    .success-hero .checkmark {
+      font-size: 3em;
+      margin: 0 0 12px 0;
+      color: #16a34a;
+    }
+    .success-hero h1 {
+      font-size: 1.6em;
+      margin: 0 0 12px 0;
+      font-weight: 600;
+    }
+    .success-hero .subtitle {
+      color: #555;
+      margin: 0;
+      font-size: 1em;
+    }
+    .card {
+      background: white;
+      border: 1px solid #e5e5e5;
+      border-radius: 10px;
+      padding: 28px 24px;
+      text-align: center;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .card a.cta {
+      display: inline-block;
+      padding: 14px 28px;
+      font-size: 1em;
+      background: #e85d4a;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 500;
+      text-decoration: none;
+      min-height: 48px;
+    }
+    .card a.cta:hover { background: #d04a37; }
+    .small-print {
+      font-size: 0.85em;
+      color: #888;
+      text-align: center;
+      margin-top: 20px;
+      line-height: 1.5;
+    }
+    @media (max-width: 600px) {
+      .success-container { padding: 40px 18px; }
+      .success-hero h1 { font-size: 1.4em; }
+    }
+  </style>
+</head>
+<body>
+
+  <main class="success-container">
+
+    <div class="success-hero">
+      <div class="checkmark">✓</div>
+      <h1>Payment received</h1>
+      <p class="subtitle">5 credits will be added to your account momentarily.</p>
+    </div>
+
+    <div class="card">
+      <a href="/" class="cta">Start a session →</a>
+    </div>
+
+    <p class="small-print">
+      Credits are added when Stripe confirms the payment (usually within a few seconds).<br>
+      If your balance hasn't updated on your next session attempt, refresh once and try again.
+    </p>
+
+  </main>
+
+  <!-- AUDIT: Demo 1 success page is intentionally simple — no polling, no
+       balance check. The webhook handler grants credits server-side; the
+       user discovers the credit on their next session start. Polling adds
+       complexity for marginal Demo 1 value. Phase 3 polish: poll
+       /api/profile/credits with timeout fallback if needed.
+       Origin: Taylor 2026-05-21 Lightning Watch Frame 7 — "yeah let's go
+       simple for now" on the success page race. -->
+
+</body>
+</html>
