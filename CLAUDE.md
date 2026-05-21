@@ -82,6 +82,31 @@ Rule of thumb: notes are a backup to memory, not a substitute for it. Don't fake
 ### Architecture Documentation
 - When architecture decisions are discussed or made, update `summit/detailedREADME.md` with what was decided and why. This file should explain how things work in plain language so Taylor or a new developer can understand the system without reading every line of code.
 
+### Feedback registry — update on every real-feedback signal
+The single canonical home for session-derived feedback on Summit is `summit/v1/notes/feedback_registry.md`. Whenever real feedback emerges from ANY source, append it to the registry IMMEDIATELY — same turn, not batched. Stale feedback is harder to capture accurately because context drifts.
+
+**What counts as real feedback (DO log):**
+- Observation of how Summit actually behaved in a real session (good or bad) — Taylor's, Scott's, a tester's, or a pilot user's
+- Scott's pedagogical critique or refinement during a conversation
+- Tester or pilot user observation, even if informal
+- Diagnostic findings from analyzing session transcripts (like the 2026-05-14 Japanese + time-mgmt analysis)
+- Production bugs that affect learner experience
+
+**What does NOT count (skip — these belong elsewhere):**
+- Code design decisions → `summit/v1/notes/decisions/` (IP-defense logs, Taylor writes the WHY)
+- Implementation choices internal to Claude → code comments + PR descriptions
+- Strategic positioning ideas → gameplan or per-strategy memory file
+- Hypothetical "we should test if X" without a concrete observation backing it
+
+**Where to log:**
+1. **Registry row in `feedback_registry.md`** — date, finding (1-2 sentences), component section, source doc back-pointer, status tag (`⏳ Scott-pending` / `🛠 ready-to-ship` / `👁 monitor` / `✅ shipped` / `❓ unclear`).
+2. **Long-form context (if rich enough)** — also write in the relevant per-session doc (`session_feedback_<date>.md` or `scott_feedback_<topic>_<date>.md`). Registry row points to the long-form.
+3. **If Scott-pending** — also surface in `summit/v1/notes/demo1_for_scott.md` (or the equivalent Scott-handoff doc for the current sprint).
+
+**Surfacing rule:** when Taylor mentions a Scott interaction (text, meeting, voice convo, prompt-editor review) OR opens a Summit component file for edit (`prompts/agent[1|2|3].md`, onboarding flow, scoring code), proactively pull the relevant registry rows and present them inline. Don't wait to be asked. The registry exists so the surfacing burden lives on Claude, not Taylor.
+
+**Origin: Taylor 2026-05-14.** Feedback was getting scattered across `session_feedback_*.md` docs, `demo1_for_scott.md`, gameplan sections, and conversation memory. Taylor was the integration layer, which doesn't scale. The registry + this rule moves the integration to Claude.
+
 ### Testing Discipline (TDD)
 - **Test before fix.** Write the test, run it, watch it fail for the RIGHT reason, then write the fix to make it pass. A test that passes before the fix is testing nothing.
 - **Characterization tests** (retroactive coverage for working code that has no test). The "must fail first" rule doesn't apply — the code already works. Substitute discipline: the test must PASS against current code AND have a documented counter-example — the exact code change that would make the test fail. If you can't write the counter-example, the test pins nothing; drop it. The counter-example is what separates real characterization from theater.

@@ -257,6 +257,34 @@ Neither is heavy engineering. Both could ship Sunday.
 
 ---
 
+## Diagnostic findings 2026-05-14 (Japanese + time-mgmt sessions)
+
+**[Taylor + Claude analysis — NOT yet discussed with Scott]**
+
+Taylor ran two diagnostic Summit sessions Wed evening 2026-05-13 / Thu early-morning 2026-05-14: Japanese fluency recovery (`session_id 73ccb19b`) and personal task management (`session_id 7fba3cc3`). Both topics are out-of-scope for Summit by design — Japanese is skill-practice (output rebuilding), time-mgmt is borderline (real concept hierarchy but coaching-flavored). Both sessions ended in disengagement.
+
+**Decision already made (Taylor 2026-05-14): no scope expansion.** Don't build language-practice or life-coaching branches — six-question feature-creep filter fails. But the failure modes that surfaced will hit on in-scope topics too whenever a learner is impatient or low-effort. Surfacing them here for the prompt-tuning pass.
+
+### Five findings for prompt tuning
+
+1. **A1 doesn't exit fast enough when verified-domain lands early.** In the Japanese session, the verified analogical domain (golf) was confirmed by turn 5, but A1 continued probing for 9 more turns. The user asked for content three times — *"give me Japanese phrase to practice,"* *"give me some vocab now please"* — and got deflected each time with *"that's exactly where we're headed but I need a little more."* Suggested rule: when the verified-domain pass has succeeded AND the user has asked for content 2+ times, A1 hands off. Pedagogy question for Scott: is the current A1 trying to gather more than it strictly needs, or is the issue that it doesn't recognize "I already have enough"?
+
+2. **A3 doubles down when its analogy is being rejected.** Japanese-session example: A3 is using the golf-swing analogy to teach "monitoring interrupts flow." User says *"just focus on golf swing now."* A3 replies *"We're using the golf swing **to understand your Japanese problem** — and you just gave me a key piece."* That's the moment the user disengaged. Suggested rule: a clear-redirect signal from the learner (explicit "no," "stop X," "let's just do Y") → A3 drops the analogy and pivots, even if the analogy was working pedagogically. The redirect is a stronger signal than the analogy's pedagogical value.
+
+3. **A3 escalates pressure when the user gives terse responses.** Both sessions show A3 re-asking the same question with light rephrasing when the user answers in one word or "not sure." Time-mgmt example: user says *"not sure"* about why head-sorting leads to no progress, A3 launches another golf analogy, user says *"generate plan for me"* (which got Rule 1'd), user gone two turns later. Suggested rule: 2+ consecutive low-engagement responses → drop a level of abstraction or offer a concrete next step, don't re-ask. Open question for Scott: what's the right pivot? Concrete example? Direct teaching moment? Acknowledge fatigue and offer to wrap?
+
+4. **Rule 1 misfired on a worked-example request.** Time-mgmt user: *"generate plan for me."* A3: *"I'm a learning tool — I can only help you learn. What are you studying?"* But the user was studying task management, and plan-generation is exactly the scaffolding / worked-example moment you opened the door for on 2026-05-13. This is a real instance where the softened-Rule-1 framing has to land in the actual prompt, not just the spec — the current behavior is the un-softened version. Question: would *"here's a sample 3-tier capture system, walk me through what each tier is doing"* count as Rule-1-compliant under the softened framing? If yes, A3 needs explicit guidance that "show me X" / "give me a plan" is an opportunity for guided analysis, not a violation.
+
+5. **Topic-fit gate before intake (this one is also a build item, not just a prompt change).** When a user types a freeform topic that isn't a concept-mastery fit — Japanese practice, "organize my office," "improve my golf swing" — Summit should classify and redirect at the topic-selection screen, not burn 14 intake turns deflecting. Proposed: A1 silently classifies in-scope (concept-mastery) vs out-of-scope (skill-practice, life-coaching, open-ended-life-question), and out-of-scope gets a graceful redirect screen: *"Summit teaches concepts with deep structure. For [X], you want something like [Y]. Want to try a different topic?"* Drop-down options are pre-vetted in-scope so the gate only fires on freeform. **Pedagogy question for Scott:** where's the line? Some borderline topics (time-management, communication skills) have real conceptual content under them; should those go through Summit or get redirected? And: is the redirect copy something you want to author, or okay with Claude drafting from your principles?
+
+### What's already scheduled vs what's open
+
+- **Topic-fit gate (finding 5) → Demo 1 build list, this week.** Logged in `project_summit_summer_2026_gameplan.md` Demo 1 build list item 6a.
+- **Findings 1-4 → your prompt-tuning pass via the admin 3-agent prompt editor** (lands in your hands Fri 2026-05-15 per the gameplan). If they don't ship by Demo 1, they're high-priority for the post-Reynolds-feedback polish window.
+- **Open for you:** the pedagogy questions inline above (when A1 exits, A3 pivot mechanics, softened-Rule-1 boundaries on requests, topic-fit gate's exact line + redirect copy).
+
+---
+
 ## Still open after Scott's read
 
 - Default suggested topic for v1 (or do we ship with 3+ options day one?)
