@@ -230,6 +230,7 @@
     </div>
 
     <p class="small-print">
+      Beta access codes are temporary and will expire when paid plans launch.<br>
       Your past sessions are saved to your account.<br>
       <a href="/legal/refund-policy.html" style="color:#888;">Refund policy</a> &middot;
       <a href="/legal/terms.html" style="color:#888;">Terms</a> &middot;
@@ -284,8 +285,10 @@
         if (!res.ok || !data.success) {
           if (res.status === 401) {
             redeemError.textContent = 'Please sign in to redeem a code.';
+          } else if (res.status === 409 || data.error === 'already_redeemed_by_user') {
+            redeemError.textContent = "You've already redeemed this code. Ask for a new one if you'd like more.";
           } else if (res.status === 404 || data.error === 'code_invalid_or_redeemed') {
-            redeemError.textContent = 'Code not found or already redeemed.';
+            redeemError.textContent = 'Code not found or no longer available.';
           } else {
             redeemError.textContent = 'Something went wrong. Please try again.';
           }

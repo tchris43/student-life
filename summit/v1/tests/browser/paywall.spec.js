@@ -290,7 +290,7 @@ test('redeem-code form: invalid code → shows error, redeem-card stays visible'
   await page.click('#redeem-btn');
   await responsePromise;
 
-  await expect(page.locator('#redeem-error')).toContainText('not found or already redeemed', { timeout: 2000 });
+  await expect(page.locator('#redeem-error')).toContainText('not found', { timeout: 2000 });
   await expect(page.locator('#redeem-card')).toBeVisible(); // card stays for retry
   await expect(page.locator('#redeem-btn')).toBeEnabled();
 });

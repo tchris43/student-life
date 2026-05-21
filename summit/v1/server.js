@@ -2432,8 +2432,17 @@ app.post('/api/redeem-code', async (req, res) => {
     }
     const result = await db.atomicRedeemCode({ userId: req.user_id, code });
     if (!result.success) {
+      // Distinct error paths so the frontend can show clear messages:
+      //   - code_invalid_or_redeemed: code doesn't exist, max_redemptions reached,
+      //     or other "no slot available" condition
+      //   - already_redeemed_by_user: this user already redeemed this code once
+      //     (multi-use codes still enforce per-user single-redemption via the
+      //     UNIQUE(code, user_id) constraint on code_redemptions)
       if (result.reason === 'code_invalid_or_redeemed') {
         return res.status(404).json({ error: 'code_invalid_or_redeemed' });
+      }
+      if (result.reason === 'already_redeemed_by_user') {
+        return res.status(409).json({ error: 'already_redeemed_by_user' });
       }
       console.error(`[redeem-code] failed user=${req.user_id} reason=${result.reason}`);
       return res.status(500).json({ error: 'redemption_failed' });
