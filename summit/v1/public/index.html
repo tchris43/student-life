@@ -379,6 +379,14 @@
 
       conversationHistory = [...sessionMessages];
       currentSessionId = id;
+      // BUG FIX 2026-05-22: also update `sessionId` (the variable sent in API
+      // request bodies). Previously only `currentSessionId` (the History
+      // tracker) was updated here, so /api/chat continuations, /api/session/score,
+      // and /api/session/summary all sent the stale random-UUID sessionId from
+      // page-open instead of the loaded session's ID. Surfaced by Taylor's
+      // 2026-05-22 Agent 4 smoke test (404 "session_not_found" on Finished).
+      sessionId = id;
+      try { sessionStorage.setItem('summitSessionId', id); } catch (_) { /* private mode */ }
       sessionEnded = false;
 
       rebuildChatUI();
