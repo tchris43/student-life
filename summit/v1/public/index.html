@@ -1041,8 +1041,14 @@
     }
 
     // ============================================================
-    // END SESSION — Summary (user-facing) + Audit (internal)
+    // END SESSION — Summary (legacy) + Score (Agent 4, the demo payoff)
     // ============================================================
+    //
+    // AUDIT: Step 2 replaced the legacy silent /api/session/audit (violation
+    // detector) with /api/session/score (Agent 4 — visible score + reasoning
+    // + gaps). The score card IS the Demo 1 payoff moment — it shows the
+    // learner where they stand and frames gaps as next-Summit-session content
+    // per the anti-homework UX rule (see memory: project_summit_anti_homework_ux_rule).
 
     async function endSession() {
       if (isStreaming || conversationHistory.length < 2) return;
@@ -1072,18 +1078,52 @@
         appendMessage('summary', 'Could not generate session summary.');
       }
 
-      // --- STEP 2: Run audit (user never sees this) ---
-      // AUDIT: This runs in the background. If it fails, the user's experience
-      // is unaffected — they already got their summary. The audit failure is
-      // only logged to the server console.
+      // --- STEP 2: Score the session (Agent 4) and render the score card ---
+      // Animated-dots loader (~10-15s while Opus 4.7 runs). Reuses the
+      // .synthesizing-loader class for visual consistency with the
+      // "Putting together a plan" loader during Agent 2 synthesis.
+      const messagesDiv = document.getElementById('messages');
+      const scoringLoader = document.createElement('div');
+      scoringLoader.className = 'synthesizing-loader';
+      scoringLoader.innerHTML =
+        '<span>Scoring your session</span>' +
+        '<span class="dot"></span>' +
+        '<span class="dot"></span>' +
+        '<span class="dot"></span>';
+      messagesDiv.appendChild(scoringLoader);
+      scrollToBottom();
+
       try {
-        await authedFetch('/api/session/audit', {
+        const scoreRes = await authedFetch('/api/session/score', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ messages: conversationHistory, sessionId }),
+          body: JSON.stringify({ sessionId }),
         });
+        // Remove the loader regardless of outcome
+        if (scoringLoader.parentNode) {
+          scoringLoader.parentNode.removeChild(scoringLoader);
+        }
+        if (scoreRes.ok) {
+          const data = await scoreRes.json();
+          renderScoreCard(data.score);
+        } else {
+          const errBody = await scoreRes.json().catch(() => ({}));
+          // L1/L3 paths: surface auth error explicitly so user knows what to do.
+          if (scoreRes.status === 401) {
+            appendMessage('summary', 'Sign in to see your session score.');
+          } else if (scoreRes.status === 404) {
+            appendMessage('summary', "Couldn't load your session for scoring. Try refreshing the page.");
+          } else {
+            appendMessage('summary', 'Could not generate session score. Please try again.');
+            console.error('Score call non-ok:', scoreRes.status, errBody);
+          }
+        }
       } catch (err) {
-        console.error('Audit call failed:', err.message);
+        if (scoringLoader.parentNode) {
+          scoringLoader.parentNode.removeChild(scoringLoader);
+        }
+        console.error('Score call failed:', err.message);
+        appendMessage('summary', 'Could not generate session score. Please try again.');
       }
 
       // Disable further interaction — session is over
@@ -1092,6 +1132,60 @@
       isStreaming = false;
       sessionEnded = true;
       saveCurrentSession(); // Save final state including summary
+    }
+
+    // Renders the Agent 4 score card: trajectory (score → starting_point),
+    // reasoning, and gaps. Gaps are framed as "next-session content" per the
+    // anti-homework UX rule, not as external homework.
+    function renderScoreCard(scoreData) {
+      if (!scoreData || typeof scoreData.score !== 'number') {
+        appendMessage('summary', 'Score returned in an unexpected shape.');
+        return;
+      }
+      const { score, starting_point, reasoning, gaps } = scoreData;
+
+      const messagesDiv = document.getElementById('messages');
+      const card = document.createElement('div');
+      card.className = 'message score-card';
+
+      // Trajectory header: big score number + delta from starting point
+      const trajectory = document.createElement('div');
+      trajectory.className = 'score-trajectory';
+      const arrow = score > starting_point ? '↑' : score < starting_point ? '↓' : '→';
+      const trajectoryClass = score > starting_point ? 'up' : score < starting_point ? 'down' : 'flat';
+      trajectory.innerHTML =
+        '<span class="score-current">' + score + '</span>' +
+        '<span class="score-arrow ' + trajectoryClass + '">' + arrow + '</span>' +
+        '<span class="score-baseline">from ' + starting_point + '</span>';
+      card.appendChild(trajectory);
+
+      // Reasoning section — what the learner built (research-grounded)
+      const reasoningSection = document.createElement('div');
+      reasoningSection.className = 'score-section';
+      const reasoningHeader = document.createElement('h3');
+      reasoningHeader.textContent = 'What you built';
+      reasoningSection.appendChild(reasoningHeader);
+      const reasoningBody = document.createElement('div');
+      reasoningBody.className = 'score-body';
+      renderToBubble(reasoningBody, reasoning);
+      reasoningSection.appendChild(reasoningBody);
+      card.appendChild(reasoningSection);
+
+      // Gaps section — anti-homework framing per Scott's prompt + UX rule.
+      // Header explicitly frames gaps as next-Summit-session content.
+      const gapsSection = document.createElement('div');
+      gapsSection.className = 'score-section';
+      const gapsHeader = document.createElement('h3');
+      gapsHeader.textContent = 'Where this gets richer in your next Summit session';
+      gapsSection.appendChild(gapsHeader);
+      const gapsBody = document.createElement('div');
+      gapsBody.className = 'score-body';
+      renderToBubble(gapsBody, gaps);
+      gapsSection.appendChild(gapsBody);
+      card.appendChild(gapsSection);
+
+      messagesDiv.appendChild(card);
+      scrollToBottom();
     }
 
     // ============================================================

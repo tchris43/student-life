@@ -11,6 +11,7 @@ const crypto = require('crypto');
 const db = require('./db.js');
 const tokenUsage = require('./token-usage.js');
 const threeAgent = require('./lib/three-agent.js');
+const Ajv = require('ajv');
 const Stripe = require('stripe');
 
 // Load environment variables from .env file
@@ -330,7 +331,7 @@ const apiLimiter = rateLimit({
 // Apply rate limiting to all API routes that cost money
 app.use('/api/chat', apiLimiter);
 app.use('/api/session/summary', apiLimiter);
-app.use('/api/session/audit', apiLimiter);
+app.use('/api/session/score', apiLimiter);
 app.use('/api/session/continue-summary', apiLimiter);
 
 // AUDIT: Stricter limiter for the admin prompt editor. skipSuccessfulRequests means
@@ -1269,7 +1270,7 @@ app.post('/api/chat', async (req, res) => {
       // the array ends assistant → we MUST append a synthetic trailing user message.
       // Content is plumbing — tool_choice forces produce_gameplan regardless of what
       // this user message says. Matches the pattern in /api/session/summary,
-      // /api/session/audit, /api/session/continue-summary. See DEBUGGING.md.
+      // /api/session/continue-summary, /api/session/score. See DEBUGGING.md.
       const intakeMessages = fullResponse
         ? [
             ...processedMessages,
@@ -2049,15 +2050,51 @@ app.post('/api/admin/score-test', async (req, res) => {
 });
 
 // ============================================================
-// SESSION END — Summary + Audit
+// SESSION END — Summary + Scoring (Agent 4)
 // ============================================================
 
-// Loads a prompt from a JSON file (summary-prompt.json or audit-prompt.json)
+// Loads a prompt from a JSON file (summary-prompt.json — legacy audit-prompt.json
+// removed when /api/session/audit was replaced by /api/session/score, per
+// scoring_tool_call_architecture_pseudocode.md decision A2).
 function loadPromptFile(filename) {
   const filePath = path.join(__dirname, filename);
   const raw = fs.readFileSync(filePath, 'utf-8');
   return JSON.parse(raw);
 }
+
+// ============================================================
+// Agent 4 scoring — tool schema + Ajv validator (compiled once at startup)
+// ============================================================
+//
+// AUDIT: Schema is the contract between Scott's Agent 4 prompt and the rest of
+// Summit. Scott's prompt (prompts/agent4.md) says "produce a single JSON object";
+// the forced tool_choice on this schema IS the production mechanism. Field
+// shapes match Scott's prompt verbatim: score (0-100), starting_point (0-100),
+// reasoning (text), gaps (text). additionalProperties:false locks the surface
+// so Scott can't accidentally drift the schema via prompt iteration without an
+// Ajv fail surfacing it.
+// AUDIT: @type {any} widens the inferred 'type: string' to match Anthropic SDK's
+// 'type: "object"' literal-string requirement. Matches the codebase pattern
+// where gameplan.json is loaded via JSON.parse (also effectively any).
+/** @type {any} */
+const SCORING_TOOL_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['score', 'starting_point', 'reasoning', 'gaps'],
+  properties: {
+    score:          { type: 'integer', minimum: 0, maximum: 100 },
+    starting_point: { type: 'integer', minimum: 0, maximum: 100 },
+    reasoning:      { type: 'string',  pattern: '\\S' },
+    gaps:           { type: 'string',  pattern: '\\S' },
+  },
+};
+const _scoringAjv = new Ajv({ allErrors: true, strict: false });
+const validateScoreFn = _scoringAjv.compile(SCORING_TOOL_SCHEMA);
+
+// Rubric version string. Bumped manually when Scott's prompt encodes a
+// materially different rubric (curve shift, new dimensions, etc.). Stored
+// on each score row so re-score history is interpretable across revisions.
+const RUBRIC_VERSION = 'scott-v1-2026-05-22';
 
 // Session summary — visible to the learner
 app.post('/api/session/summary', async (req, res) => {
@@ -2196,99 +2233,236 @@ Be specific. Use the learner's actual words and concepts where possible. This su
 });
 
 // Session audit — internal only, logged to CSV
-app.post('/api/session/audit', async (req, res) => {
+// ============================================================
+// Agent 4 scoring — POST /api/session/score
+// ============================================================
+//
+// Replaces the legacy /api/session/audit endpoint (violation-detector, now
+// retired per scoring_tool_call_architecture_pseudocode.md decision A1).
+//
+// Flow:
+//   1. Validate request (sessionId shape + auth)
+//   2. Load session from DB (paywall gate, owner check, transcript check)
+//   3. Load Agent 4 prompt (per-agent draft override OR prompts/agent4.md)
+//   4. Build user message: tagged transcript + tagged-empty application slot
+//   5. Anthropic call with forced tool_use + Ajv-validate, up to 2 attempts
+//   6. Conditionally persist (always score, persist only if session.consent)
+//   7. Record token usage (fault-isolated)
+//   8. Return score to user
+//
+// Security boundaries (from 2026-05-22 pre-debug walkthrough with Taylor):
+//   - L1: req.user_id null → 401 account_required_for_score
+//   - L2: foreign session → 404 session_not_found (NOT 403 — avoids existence leak)
+//   - L3: session has no user_id → 401 account_required_for_score
+//
+// Privacy boundary:
+//   - L4: !session.meta.consent → score still runs + returns to user; persist skipped.
+//     Mirrors db.recordChatExchange consent: !!consent pattern.
+app.post('/api/session/score', async (req, res) => {
   if (!hasApiKey()) {
     return res.status(503).json({ error: 'API not configured' });
   }
 
-  const { messages, sessionId } = req.body;
-
-  if (!messages || !Array.isArray(messages)) {
-    return res.status(400).json({ error: 'messages array is required' });
+  const { sessionId } = req.body;
+  if (!sessionId || !isValidSessionId(sessionId)) {
+    return res.status(400).json({ error: 'invalid_session_id' });
   }
 
+  // L1 — paywall gate. Anonymous requests cannot score.
+  if (!req.user_id) {
+    return res.status(401).json({ error: 'account_required_for_score' });
+  }
+
+  // Load session
+  let session;
   try {
-    const { auditPrompt } = loadPromptFile('audit-prompt.json');
+    session = await db.getSession(sessionId);
+  } catch (err) {
+    console.error('[score] db.getSession threw:', err.message);
+    return res.status(500).json({ error: 'db_failed' });
+  }
+  if (!session || !session.meta) {
+    return res.status(404).json({ error: 'session_not_found' });
+  }
+  if (!session.messages || session.messages.length === 0) {
+    return res.status(400).json({ error: 'session_has_no_transcript' });
+  }
 
-    // AUDIT: The audit uses a completely separate prompt from the main
-    // system prompt. It's a different "personality" — an auditor, not a tutor.
-    // This prevents the audit from leaking into user-facing responses.
-    //
-    // AUDIT: Sonnet 4.6+ requires the messages array to end with a user message.
-    // See /api/session/summary for full context.
-    const augmentedMessages = [
-      ...messages,
-      { role: 'user', content: 'Please return the audit JSON now.' }
-    ];
+  // L3 — session predates Phase 2A (no user_id on session). Shouldn't happen
+  // for sessions created after 2026-05-19 but defense-in-depth.
+  // AUDIT: session.meta.userId is camelCase per _sessionRowToMeta in db.js.
+  // req.user_id stays snake_case (set by the auth middleware from JWT). Convention
+  // mismatch is intentional — meta fields are JS-side, req fields preserve the
+  // header wire format. Don't unify; it'd break every existing call site.
+  if (!session.meta.userId) {
+    return res.status(401).json({ error: 'account_required_for_score' });
+  }
 
-    const response = await anthropicClient.messages.create({
-      model: process.env.MODEL || 'claude-opus-4-6',
-      max_tokens: 2048,
-      system: [{ type: 'text', text: auditPrompt, cache_control: { type: 'ephemeral' } }],
-      messages: augmentedMessages,
+  // L2 — owner check. Same 404 response as "not found" to avoid leaking
+  // existence of foreign sessions. Mirrors /api/my-sessions/:id pattern
+  // (commit 7108bb3 from 2026-05-21).
+  if (session.meta.userId !== req.user_id) {
+    console.warn('[score] foreign session access blocked', {
+      session_id: sessionId,
+      requester: req.user_id,
+      owner: session.meta.userId,
     });
+    return res.status(404).json({ error: 'session_not_found' });
+  }
 
-    const auditText = response.content[0].text;
-
-    // Parse the violations JSON from the AI's response
-    let violations = [];
+  // Load Agent 4 prompt — admin draft override (if Scott has a draft active in
+  // the per-agent editor) wins over the on-disk file. Mirrors A2 synthesis
+  // pattern at server.js end_intake call site.
+  const draftPrompt = getDraftPromptForAgent(req, 'agent4');
+  let agent4Prompt;
+  if (draftPrompt) {
+    agent4Prompt = draftPrompt;
+  } else {
     try {
-      violations = JSON.parse(auditText);
-    } catch {
-      // AUDIT: If the AI doesn't return valid JSON, log the raw response
-      // so we can debug the audit prompt.
-      console.error('Audit response was not valid JSON:', auditText);
-      violations = [{ message_number: 0, violation_type: 'audit_parse_error', description: auditText }];
+      agent4Prompt = fs.readFileSync(
+        path.join(__dirname, 'prompts/agent4.md'),
+        'utf-8',
+      );
+    } catch (err) {
+      console.error('[score] agent4.md read failed:', err.message);
+      return res.status(500).json({ error: 'prompt_load_failed' });
     }
+  }
 
-    // Write to CSV
-    const csvPath = path.join(__dirname, 'audit-log.csv');
-    const timestamp = new Date().toISOString().replace('T', ' ').slice(0, 19);
-    const sessionMessages = messages.length;
+  // Build user message: tagged transcript + tagged-empty application slot.
+  // Scott's prompt expects application response as a separate tagged input;
+  // sending it tagged-empty (not absent) signals intentional absence so the
+  // model handles it per the "absent application evidence" branch of the
+  // prompt, rather than inferring data loss.
+  const transcriptText = session.messages
+    .map((m) => `${(m.role || '').toUpperCase()}: ${m.content || ''}`)
+    .join('\n\n');
 
-    // Create CSV header if file doesn't exist
-    if (!fs.existsSync(csvPath)) {
-      fs.writeFileSync(csvPath, 'timestamp,session_messages,violation_number,message_number,violation_type,description\n');
-    }
+  // AUDIT: Defensive log. Opus 4.7 has 1M context — we're 2 orders of magnitude
+  // under at typical session sizes. If this fires, Agent 3 cut-off broke.
+  const approxInputTokens = Math.ceil(transcriptText.length / 4);
+  if (approxInputTokens > 50000) {
+    console.warn('[score] unusually long transcript', {
+      session_id: sessionId,
+      approxInputTokens,
+    });
+  }
 
-    if (violations.length === 0) {
-      // No violations — log a clean session row
-      const row = `${timestamp},${sessionMessages},0,0,none,"No violations detected"\n`;
-      fs.appendFileSync(csvPath, row);
-    } else {
-      for (let i = 0; i < violations.length; i++) {
-        const v = violations[i];
-        // Escape quotes in description for CSV
-        const desc = String(v.description || '').replace(/"/g, '""');
-        const row = `${timestamp},${sessionMessages},${i + 1},${v.message_number || 0},${v.violation_type || 'unknown'},"${desc}"\n`;
-        fs.appendFileSync(csvPath, row);
-      }
-    }
+  const userMessage =
+    '---SESSION TRANSCRIPT START---\n' +
+    transcriptText +
+    '\n---SESSION TRANSCRIPT END---\n\n' +
+    '---APPLICATION PROBLEM RESPONSE---\n' +
+    '(not administered in this session — application-problem mechanic not yet implemented)\n' +
+    '---APPLICATION PROBLEM RESPONSE END---\n\n' +
+    'Score this session per your system prompt. Use the record_score tool.';
 
-    console.log(`Audit logged: ${violations.length} violation(s) from ${sessionMessages}-message session`);
-    res.json({ violations: violations.length, logged: true });
+  const scoringTool = {
+    name: 'record_score',
+    description:
+      'Record the score for this session per the rubric in your system prompt.',
+    input_schema: SCORING_TOOL_SCHEMA,
+  };
 
-    // AUDIT: Token-usage capture for the audit call. Audit prompt has no cache_control
-    // so cache_* counts will normally be zero. Recorded after res.json so the response
-    // never blocks on token-write IO.
+  // Anthropic call with forced tool_use + Ajv retry (up to 2 attempts).
+  // Mirrors the synthesizeAndStore retry pattern in lib/three-agent.js.
+  let scoreInput = null;
+  let lastErrors = null;
+  let lastResponse = null;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    let response;
     try {
-      const u = response.usage || {};
-      tokenUsage.recordTokenUsage({
-        sessionId: isValidSessionId(sessionId) ? sessionId : null,
-        endpoint: 'audit',
-        model: response.model || process.env.MODEL || 'claude-opus-4-6',
-        inputTokens: u.input_tokens || 0,
-        outputTokens: u.output_tokens || 0,
-        cacheCreationInputTokens: u.cache_creation_input_tokens || 0,
-        cacheReadInputTokens: u.cache_read_input_tokens || 0,
+      response = await anthropicClient.messages.create({
+        model: process.env.AGENT4_MODEL || 'claude-opus-4-7',
+        max_tokens: 4096,
+        output_config: { effort: 'high' },
+        system: [{ type: 'text', text: agent4Prompt }],
+        tools: [scoringTool],
+        tool_choice: { type: 'tool', name: 'record_score' },
+        messages: [{ role: 'user', content: userMessage }],
       });
     } catch (err) {
-      console.error('Token usage write failed (audit):', err.message);
+      console.error(`[score] Anthropic call failed attempt ${attempt}/2:`, err.message);
+      if (attempt === 2) {
+        return res.status(502).json({ error: 'anthropic_failed', detail: err.message });
+      }
+      continue;
     }
-  } catch (err) {
-    console.error('Audit error:', err.message);
-    res.status(500).json({ error: 'Failed to run audit' });
+    lastResponse = response;
+
+    // AUDIT: @type {any} cast — TS .find() narrowing through a predicate
+    // doesn't propagate to the result type. Matches three-agent.js pattern.
+    const toolUseBlock = /** @type {any} */ (response.content.find(
+      (b) => b.type === 'tool_use' && b.name === 'record_score',
+    ));
+    if (!toolUseBlock) {
+      lastErrors = 'no_tool_use_block';
+      console.warn(`[score] no tool_use attempt ${attempt}/2`, { session_id: sessionId });
+      continue;
+    }
+    if (validateScoreFn(toolUseBlock.input)) {
+      scoreInput = toolUseBlock.input;
+      break;
+    }
+    lastErrors = validateScoreFn.errors;
+    console.warn(`[score] Ajv fail attempt ${attempt}/2`, {
+      session_id: sessionId,
+      errors: lastErrors,
+    });
   }
+
+  if (!scoreInput) {
+    return res.status(500).json({ error: 'scoring_invalid_output', detail: lastErrors });
+  }
+
+  // L4 — consent-gated persistence. Score is the learner's; they always see it.
+  // DB write only fires if the user consented to research-data retention.
+  let persisted = false;
+  let scoreRowId = null;
+  if (session.meta.consent) {
+    try {
+      const newRow = await db.createScore({
+        sessionId,
+        scoreData: scoreInput,
+        rubricVersion: RUBRIC_VERSION,
+        consent: true,
+      });
+      persisted = true;
+      scoreRowId = newRow.id;
+    } catch (err) {
+      // L6 — return the score to the user even if persistence failed.
+      // The score IS the learner's; infra problems shouldn't deny them the result.
+      console.error('[score] persistence failed (returning score anyway):', err.message);
+    }
+  } else {
+    console.log('[score] no consent — score not persisted', { session_id: sessionId });
+  }
+
+  // Token usage — fault-isolated. Failure here NEVER blocks the user response.
+  try {
+    // AUDIT: @type {any} cast — Anthropic SDK's Usage shape varies by feature
+    // (cache fields are optional). Cast lets us pluck the fields with ||0 defaults.
+    const u = /** @type {any} */ (lastResponse.usage) || {};
+    tokenUsage.recordTokenUsage({
+      sessionId,
+      endpoint: 'score',
+      model: lastResponse.model || process.env.AGENT4_MODEL || 'claude-opus-4-7',
+      inputTokens: u.input_tokens || 0,
+      outputTokens: u.output_tokens || 0,
+      cacheCreationInputTokens: u.cache_creation_input_tokens || 0,
+      cacheReadInputTokens: u.cache_read_input_tokens || 0,
+    });
+  } catch (err) {
+    console.error('[score] token usage write failed:', err.message);
+  }
+
+  return res.json({
+    ok: true,
+    score: scoreInput,
+    score_id: scoreRowId,
+    persisted,
+    rubric_version: RUBRIC_VERSION,
+  });
 });
 
 // ============================================================

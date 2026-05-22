@@ -181,6 +181,106 @@ body.chat-page {
   border-radius: 8px;
 }
 
+/* Agent 4 score card — session-end payoff. Distinct from summary bubbles:
+   bigger, structured trajectory + reasoning + gaps. Anti-homework framing
+   in the gaps heading per project_summit_anti_homework_ux_rule memory. */
+.message.score-card {
+  align-self: stretch;
+  background: linear-gradient(180deg, #fbfbf8 0%, #f4f1ea 100%);
+  border: 1px solid #d8d2c4;
+  border-radius: 12px;
+  color: #2a2a2a;
+  max-width: 95%;
+  padding: 20px 24px;
+  box-shadow: 0 2px 8px rgba(60, 50, 30, 0.08);
+}
+
+.score-trajectory {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin-bottom: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #e0d8c8;
+}
+.score-current {
+  font-size: 48px;
+  font-weight: 700;
+  color: #2a2a2a;
+  line-height: 1;
+}
+.score-arrow {
+  font-size: 24px;
+  font-weight: 600;
+}
+.score-arrow.up { color: #2d8659; }
+.score-arrow.down { color: #a04848; }
+.score-arrow.flat { color: #8a8a8a; }
+.score-baseline {
+  font-size: 14px;
+  color: #6a6a6a;
+}
+
+.score-section {
+  margin-bottom: 16px;
+}
+.score-section:last-child {
+  margin-bottom: 0;
+}
+.score-section h3 {
+  margin: 0 0 8px 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: #3a3a3a;
+  letter-spacing: 0.01em;
+}
+.score-body {
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: #3a3a3a;
+}
+.score-body p {
+  margin: 0 0 0.7em 0;
+}
+.score-body p:last-child {
+  margin-bottom: 0;
+}
+.score-body ul,
+.score-body ol {
+  margin: 4px 0 8px 0;
+  padding-left: 22px;
+}
+.score-body li {
+  margin-bottom: 3px;
+}
+
+/* Mobile: narrower viewport, smaller score number, tighter padding.
+   Required per CLAUDE.md "mobile rendering is required failure mode" check. */
+@media (max-width: 600px) {
+  .message.score-card {
+    padding: 16px 16px;
+    max-width: 100%;
+  }
+  .score-current {
+    font-size: 38px;
+  }
+  .score-trajectory {
+    gap: 10px;
+  }
+  .score-arrow {
+    font-size: 20px;
+  }
+  .score-baseline {
+    font-size: 13px;
+  }
+  .score-section h3 {
+    font-size: 14px;
+  }
+  .score-body {
+    font-size: 14px;
+  }
+}
+
 /* System-style notice for file upload confirmations and other app-spoken messages */
 .message.system-notice {
   align-self: center;

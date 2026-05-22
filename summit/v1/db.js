@@ -730,6 +730,84 @@ async function atomicRedeemCode({ userId, code }) {
 // Compare to listSessions() / getSession() (above) which are ADMIN-tier —
 // no user filter, used by the admin viewer.
 
+// ============================================================
+// Agent 4 scoring — append-only score history (migration 009)
+// ============================================================
+//
+// Why append-only: every scoring run inserts a new row. Re-scoring as Scott
+// iterates the rubric (or as Agent 4 reasons differently on a re-run) preserves
+// full history. Frontend renders the latest; admin can diff revisions to debug
+// rubric drift. See scoring_tool_call_architecture_pseudocode.md decision C10.
+//
+// AUDIT: session_id is text (not uuid) — FK target is public.sessions(session_id)
+// per migration 001 schema-choice note. Don't try to UUID-ify the param.
+
+// Inserts a new score row for a session. Caller validates schema BEFORE this
+// call — db helper trusts the shape. Throws on failure so the endpoint can
+// degrade gracefully (return the score without persistence flag).
+async function createScore({ sessionId, scoreData, rubricVersion, consent }) {
+  const client = getClient();
+  if (!client) throw new Error('createScore requires Supabase to be configured');
+  if (!sessionId || !scoreData || !rubricVersion) {
+    throw new Error('createScore: sessionId, scoreData, rubricVersion required');
+  }
+  const { data, error } = await client
+    .from('scores')
+    .insert({
+      session_id: sessionId,
+      score: scoreData,
+      rubric_version: rubricVersion,
+      consent: !!consent,
+    })
+    .select('id, created_at')
+    .single();
+  if (error) {
+    console.error(`[db] createScore failed session=${sessionId}:`, error.message);
+    throw new Error(`createScore failed: ${error.message}`);
+  }
+  return data;
+}
+
+// Returns the most recent score row for a session, or null if none / on error.
+// Used by the frontend's score-display screen and admin viewer.
+async function getLatestScoreForSession(sessionId) {
+  const client = getClient();
+  if (!client || !sessionId) return null;
+  const { data, error } = await client
+    .from('scores')
+    .select('id, score, rubric_version, consent, created_at')
+    .eq('session_id', sessionId)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] getLatestScoreForSession failed session=${sessionId}:`, error.message);
+    return null;
+  }
+  return data;
+}
+
+// Returns full score history for a session (newest first), or null on error.
+// Used by admin viewer for rubric-iteration debugging.
+async function listScoresForSession(sessionId) {
+  const client = getClient();
+  if (!client || !sessionId) return null;
+  const { data, error } = await client
+    .from('scores')
+    .select('id, score, rubric_version, consent, created_at')
+    .eq('session_id', sessionId)
+    .order('created_at', { ascending: false });
+  if (error) {
+    console.error(`[db] listScoresForSession failed session=${sessionId}:`, error.message);
+    return null;
+  }
+  return data || [];
+}
+
+// ============================================================
+// User-scoped session reads (cross-device history)
+// ============================================================
+
 // Returns array of session metadata for ONE user, ordered by last_activity desc.
 // Includes a `preview` field built from the first user message of each session.
 // Returns null on error, empty array on no sessions.
@@ -945,4 +1023,8 @@ module.exports = {
   getMySession,
   // Code redemption (bypass + credit codes)
   atomicRedeemCode,
+  // Agent 4 scoring (migration 009)
+  createScore,
+  getLatestScoreForSession,
+  listScoresForSession,
 };
