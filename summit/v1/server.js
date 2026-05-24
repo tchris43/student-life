@@ -57,12 +57,31 @@ const ALLOWED_ORIGINS = [
 
 app.use((req, res, next) => {
   const origin = req.headers.origin;
-  if (!origin || ALLOWED_ORIGINS.includes(origin)) {
-    res.setHeader('Access-Control-Allow-Origin', origin || '*');
+  // AUDIT: Only set CORS headers when origin is in the allowlist. Previous
+  // `origin || '*'` fallback responded with wildcard for any request missing
+  // an Origin header — flagged by 2026-05-22 security audit. Requests without
+  // Origin (server-to-server, curl, Stripe webhook) don't need CORS headers
+  // anyway, so omitting them is safe.
+  if (origin && ALLOWED_ORIGINS.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   }
   if (req.method === 'OPTIONS') return res.sendStatus(200);
+  next();
+});
+
+// AUDIT: Defense-in-depth response headers. Browsers honor these to block the
+// classic web vectors (MIME sniffing, clickjacking via iframe embed, referer
+// leaks to other origins). Doesn't replace input validation but closes off the
+// browser-side attack surface a security scanner will flag. CSP intentionally
+// omitted — needs per-page review of inline scripts/styles in our HTML pages
+// before rolling out without breaking them.
+// Origin: 2026-05-22 security audit.
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'same-origin');
   next();
 });
 
@@ -1500,8 +1519,17 @@ function checkAdminPassword(req, res) {
     res.status(503).json({ error: 'Admin not configured — set ADMIN_PASSWORD env var' });
     return false;
   }
-  const provided = req.headers['x-admin-password'];
-  if (provided !== adminPassword) {
+  const provided = req.headers['x-admin-password'] || '';
+  // AUDIT: Constant-time compare via fixed-length sha256 hashes prevents
+  // character-by-character timing oracles. Hashing both sides yields equal
+  // 32-byte buffers, so timingSafeEqual never short-circuits on length and
+  // takes the same time whether the first byte matches or the last.
+  // The rate limiter (10/15min) already makes practical timing attacks ~impossible,
+  // but this closes the code-smell that security scanners flag.
+  // Origin: 2026-05-22 security audit.
+  const expectedHash = crypto.createHash('sha256').update(adminPassword).digest();
+  const providedHash = crypto.createHash('sha256').update(provided).digest();
+  if (!crypto.timingSafeEqual(providedHash, expectedHash)) {
     // AUDIT: Log failed admin auth so brute-force probing shows up in Render logs.
     // Paired with adminLimiter — if you ever see more than a handful of these from
     // an IP you don't recognize, someone is guessing passwords. The limiter will
@@ -1761,158 +1789,13 @@ app.get('/api/admin/sessions', async (req, res) => {
   }
 });
 
-// GET /api/admin/sessions/download-all.csv — bulk download as CSV.
-// One row per message. Columns: session_id, tester_name, session_created_at,
-// message_timestamp, message_index, role, content, system_prompt_chars.
-// AUDIT: Registered BEFORE /api/admin/sessions/:id so Express doesn't match
-// "download-all.csv" as the :id param. Order matters in Express routing.
-app.get('/api/admin/sessions/download-all.csv', async (req, res) => {
-  if (!checkAdminPassword(req, res)) return;
-
-  const escapeCsv = (val) => {
-    if (val == null) return '';
-    const s = String(val);
-    if (/[",\n\r]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
-    return s;
-  };
-  const csvHeader = 'session_id,tester_name,session_created_at,message_timestamp,message_index,role,content,system_prompt_chars\n';
-
-  // DB path
-  if (db.isEnabled()) {
-    try {
-      const rows = await db.streamAllForCsv();
-      if (rows === null) {
-        return res.status(500).end('error');
-      }
-      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-      res.setHeader('Content-Disposition', 'attachment; filename="summit-sessions.csv"');
-      res.write(csvHeader);
-      // AUDIT: rows are ordered by (session_id, id) so we can reset message_index
-      // when session_id changes — matches existing CSV's per-session 0-indexed counter.
-      let lastSessionId = null;
-      let idx = 0;
-      for (const row of rows) {
-        if (row.session_id !== lastSessionId) {
-          lastSessionId = row.session_id;
-          idx = 0;
-        }
-        // row.sessions is the relation-expanded join (tester_name, created_at)
-        const session = row.sessions || {};
-        res.write([
-          escapeCsv(row.session_id),
-          escapeCsv(session.tester_name),
-          escapeCsv(session.created_at),
-          escapeCsv(row.timestamp),
-          idx,
-          escapeCsv(row.role),
-          escapeCsv(row.content),
-          escapeCsv(row.system_prompt_chars),
-        ].join(',') + '\n');
-        idx++;
-      }
-      return res.end();
-    } catch (err) {
-      console.error('CSV download (DB) failed:', err.message);
-      return res.status(500).end('error');
-    }
-  }
-
-  // File path (preserved for local dev + tests)
-  try {
-    const files = fs.readdirSync(SESSIONS_DIR).filter(f => f.endsWith('.meta.json'));
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="summit-sessions.csv"');
-    res.write(csvHeader);
-    for (const f of files) {
-      let meta;
-      try { meta = JSON.parse(fs.readFileSync(path.join(SESSIONS_DIR, f), 'utf-8')); }
-      catch { continue; }
-      const logPath = sessionLogPath(meta.sessionId);
-      if (!fs.existsSync(logPath)) continue;
-      const lines = fs.readFileSync(logPath, 'utf-8').split('\n').filter(l => l.trim());
-      lines.forEach((l, idx) => {
-        let msg;
-        try { msg = JSON.parse(l); } catch { return; }
-        res.write([
-          escapeCsv(meta.sessionId),
-          escapeCsv(meta.testerName),
-          escapeCsv(meta.createdAt),
-          escapeCsv(msg.timestamp),
-          idx,
-          escapeCsv(msg.role),
-          escapeCsv(msg.content),
-          escapeCsv(msg.systemPromptChars),
-        ].join(',') + '\n');
-      });
-    }
-    res.end();
-  } catch (err) {
-    console.error('CSV download failed:', err.message);
-    res.status(500).end('error');
-  }
-});
-
-// GET /api/admin/sessions/:id — return meta + full transcript for one session.
-app.get('/api/admin/sessions/:id', async (req, res) => {
-  if (!checkAdminPassword(req, res)) return;
-  const id = req.params.id;
-  if (!isValidSessionId(id)) return res.status(400).json({ error: 'Invalid session id' });
-
-  // DB path
-  if (db.isEnabled()) {
-    const result = await db.getSession(id);
-    if (result === null) {
-      return res.status(500).json({ error: 'Failed to read session' });
-    }
-    if (!result.meta) {
-      return res.status(404).json({ error: 'Session not found' });
-    }
-    return res.json(result);
-  }
-
-  // File path (preserved for local dev + tests)
-  try {
-    const metaPath = sessionMetaPath(id);
-    const logPath = sessionLogPath(id);
-    if (!fs.existsSync(metaPath)) return res.status(404).json({ error: 'Session not found' });
-    const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
-    const messages = fs.existsSync(logPath)
-      ? fs.readFileSync(logPath, 'utf-8').split('\n').filter(l => l.trim()).map(l => JSON.parse(l))
-      : [];
-    res.json({ meta, messages });
-  } catch (err) {
-    console.error('Session read failed:', err.message);
-    res.status(500).json({ error: 'Failed to read session' });
-  }
-});
-
-// DELETE /api/admin/sessions/:id — remove meta + jsonl for one session.
-// AUDIT: Destructive — no undo. The admin page guards with confirm() before
-// calling. isValidSessionId blocks path traversal via the :id param.
-app.delete('/api/admin/sessions/:id', async (req, res) => {
-  if (!checkAdminPassword(req, res)) return;
-  const id = req.params.id;
-  if (!isValidSessionId(id)) return res.status(400).json({ error: 'Invalid session id' });
-
-  // DB path: ON DELETE CASCADE on messages.session_id wipes messages too.
-  if (db.isEnabled()) {
-    const ok = await db.deleteSession(id);
-    if (!ok) return res.status(500).json({ error: 'Failed to delete session' });
-    return res.json({ success: true });
-  }
-
-  // File path (preserved for local dev + tests)
-  try {
-    const metaPath = sessionMetaPath(id);
-    const logPath = sessionLogPath(id);
-    if (fs.existsSync(metaPath)) fs.unlinkSync(metaPath);
-    if (fs.existsSync(logPath)) fs.unlinkSync(logPath);
-    res.json({ success: true });
-  } catch (err) {
-    console.error('Session delete failed:', err.message);
-    res.status(500).json({ error: 'Failed to delete session' });
-  }
-});
+// NOTE: GET /api/admin/sessions/download-all.csv, GET /api/admin/sessions/:id,
+// and DELETE /api/admin/sessions/:id were removed 2026-05-23 (security audit).
+// They were the only paths that returned full transcripts or bulk session
+// dumps to admin auth — surfaced no-consent-filter FERPA risk + were dead
+// (only admin-sessions.html consumed them, which was also deleted).
+// GET /api/admin/sessions (list, metadata only) is preserved — Scott's Agent 4
+// testbed in admin.html still uses it for the session picker.
 
 // GET /api/admin/token-usage — aggregate stats or per-session breakdown.
 // No query params: returns totals + per-model + per-endpoint + session counts.
@@ -2384,7 +2267,10 @@ app.post('/api/session/score', async (req, res) => {
     } catch (err) {
       console.error(`[score] Anthropic call failed attempt ${attempt}/2:`, err.message);
       if (attempt === 2) {
-        return res.status(502).json({ error: 'anthropic_failed', detail: err.message });
+        // AUDIT: User-facing endpoint — don't leak err.message (Anthropic SDK
+        // internals, API key state, network specifics). Full error logged
+        // server-side above. Origin: 2026-05-22 security audit.
+        return res.status(502).json({ error: 'anthropic_failed' });
       }
       continue;
     }
@@ -2886,11 +2772,47 @@ app.post('/api/stripe/webhook', async (req, res) => {
 // START SERVER
 // ============================================================
 
+// AUDIT: Refuse to boot if a production-like env has any test-only backdoor
+// flag set. Each of these flags bypasses or short-circuits load-bearing
+// safety (auth, real API calls, A2 validation). They are for unit tests and
+// manual smoke ONLY — silently leaving one on in production = full compromise.
+// PAYWALL_DISABLED is intentionally NOT in this list: Taylor uses it as a
+// temporary operational bypass between paywall code shipping and Stripe live —
+// it's loud (every chat is free) so it can't be silently misconfigured. The
+// four flags below are silent (no UI signal), which is why they crash boot.
+// Origin: 2026-05-22 security audit.
+function assertNoBackdoorsInProduction() {
+  const isProductionish =
+    process.env.NODE_ENV === 'production' || process.env.RENDER === 'true';
+  if (!isProductionish) return;
+  const dangerousFlags = [
+    'SUMMIT_TEST_AUTH',
+    'TEST_MOCK_ANTHROPIC',
+    'FORCE_A2_FAIL',
+    'FORCE_A2_THROW',
+  ].filter((k) => process.env[k] === '1');
+  if (dangerousFlags.length > 0) {
+    console.error('═══════════════════════════════════════════════════════════');
+    console.error('FATAL: production-like env detected with test-only flags set:');
+    dangerousFlags.forEach((f) => console.error(`  - ${f}=1`));
+    console.error('Unset these in your hosting env vars (Render dashboard) and redeploy.');
+    console.error('═══════════════════════════════════════════════════════════');
+    process.exit(1);
+  }
+  if (process.env.PAYWALL_DISABLED === '1') {
+    console.warn('═══════════════════════════════════════════════════════════');
+    console.warn('WARN: PAYWALL_DISABLED=1 — every session treated as bypass (free).');
+    console.warn('Intentional during the Stripe-bridge window. Flip OFF post-smoke.');
+    console.warn('═══════════════════════════════════════════════════════════');
+  }
+}
+
 // AUDIT: Guard the listen with require.main check so requiring server.js
 // from unit tests doesn't start an HTTP server. The deploy gate's integration
 // test (token-usage.test.js) spawns server.js as a child process — that path
 // runs as require.main === module and keeps working.
 if (require.main === module) {
+  assertNoBackdoorsInProduction();
   app.listen(PORT, () => {
     console.log(`Summit v1 server running on http://localhost:${PORT}`);
     if (!hasApiKey()) {

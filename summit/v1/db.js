@@ -203,8 +203,8 @@ async function updateSession({ sessionId, gameplan, phase, synthesisDurationMs }
 // Admin queries — awaited (callers send HTTP responses based on results)
 // ============================================================
 
-// Maps a Postgres row (snake_case) to the existing API JSON shape (camelCase),
-// so admin-sessions.html keeps working without changes.
+// Maps a Postgres row (snake_case) to the existing API JSON shape (camelCase)
+// used by GET /api/admin/sessions (Scott's Agent 4 testbed in admin.html).
 function _sessionRowToMeta(row) {
   return {
     sessionId: row.session_id,
