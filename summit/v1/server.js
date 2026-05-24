@@ -1419,12 +1419,18 @@ app.post('/api/chat', async (req, res) => {
       })}\n\n`);
       res.end();
 
-      // AUDIT: Session logging — only writes when consent is explicitly true
-      // AND sessionId passes path-traversal validation. Logging failures are
-      // swallowed (logged to stderr) so a disk problem can never break the
-      // chat response. Order matters: response is already res.end()'d above,
-      // so even a synchronous write that throws can't affect the client.
-      if (consent === true && isValidSessionId(sessionId)) {
+      // AUDIT: Session logging — writes for EVERY session (consent flag now
+      // tagged on the row, not used as a write gate). Users always get their
+      // own data (history, scoring, cross-device resume) regardless of consent.
+      // Consent governs DOWNSTREAM read access (research export, prof analytics,
+      // future bulk endpoints) which MUST filter `WHERE consent = true` at the
+      // query site. Origin: Taylor 2026-05-23 — discovered consent-gate was
+      // blocking own-data access + breaking scoring for non-consenting users.
+      // Still gated on sessionId path-traversal validation. Logging failures are
+      // swallowed (logged to stderr) so a disk problem can never break the chat.
+      // Order matters: response is already res.end()'d above, so even a sync
+      // write that throws can't affect the client.
+      if (isValidSessionId(sessionId)) {
         try {
           const userMsg = messages[messages.length - 1];
           const userContent = userMsg && userMsg.role === 'user'
@@ -1436,10 +1442,12 @@ app.post('/api/chat', async (req, res) => {
             // AUDIT: `agent` tag based on phase at REQUEST ENTRY (local `phase` var) —
             // not the post-synthesis DB phase. THIS turn's messages were produced by
             // agent1 if we entered as intake, agent3 if we entered as loop.
+            // AUDIT: consent passed through verbatim from req.body — recorded as a
+            // signal on the row, not used to gate the write itself.
             db.recordChatExchange({
               sessionId,
               testerName,
-              consent: true,
+              consent: !!consent,
               userContent,
               assistantContent: fullResponse,
               systemPromptChars: systemPrompt.length,
@@ -1451,7 +1459,7 @@ app.post('/api/chat', async (req, res) => {
               appendMessageToLog(sessionId, 'user', userContent, systemPrompt.length);
             }
             appendMessageToLog(sessionId, 'assistant', fullResponse, systemPrompt.length);
-            upsertMeta(sessionId, testerName, true, systemPrompt.length);
+            upsertMeta(sessionId, testerName, !!consent, systemPrompt.length);
           }
         } catch (err) {
           console.error('Session log write failed:', err.message);
@@ -2301,27 +2309,27 @@ app.post('/api/session/score', async (req, res) => {
     return res.status(500).json({ error: 'scoring_invalid_output', detail: lastErrors });
   }
 
-  // L4 — consent-gated persistence. Score is the learner's; they always see it.
-  // DB write only fires if the user consented to research-data retention.
+  // L4 — score ALWAYS persists. User must be able to see their own score history
+  // regardless of consent state. Consent governs DOWNSTREAM read access (research
+  // export, prof analytics) which must filter `WHERE consent = true` at the query
+  // site. The consent flag is recorded on each row as a signal, not a write gate.
+  // Origin: Taylor 2026-05-23 — consent-gating-persistence was breaking own-data
+  // access. Aligned with /api/chat recordChatExchange change in same commit.
   let persisted = false;
   let scoreRowId = null;
-  if (session.meta.consent) {
-    try {
-      const newRow = await db.createScore({
-        sessionId,
-        scoreData: scoreInput,
-        rubricVersion: RUBRIC_VERSION,
-        consent: true,
-      });
-      persisted = true;
-      scoreRowId = newRow.id;
-    } catch (err) {
-      // L6 — return the score to the user even if persistence failed.
-      // The score IS the learner's; infra problems shouldn't deny them the result.
-      console.error('[score] persistence failed (returning score anyway):', err.message);
-    }
-  } else {
-    console.log('[score] no consent — score not persisted', { session_id: sessionId });
+  try {
+    const newRow = await db.createScore({
+      sessionId,
+      scoreData: scoreInput,
+      rubricVersion: RUBRIC_VERSION,
+      consent: !!session.meta.consent,
+    });
+    persisted = true;
+    scoreRowId = newRow.id;
+  } catch (err) {
+    // L6 — return the score to the user even if persistence failed.
+    // The score IS the learner's; infra problems shouldn't deny them the result.
+    console.error('[score] persistence failed (returning score anyway):', err.message);
   }
 
   // Token usage — fault-isolated. Failure here NEVER blocks the user response.

@@ -99,9 +99,11 @@ async function _writeExchange({
       // session stub (insertSessionStub) creates the row with consent=false
       // at gate-time, before the user's consent state is known here. Without
       // this line, consenting sessions would stay consent=false in the DB
-      // forever. Safe to overwrite unconditionally because /api/chat only
-      // calls recordChatExchange when consent===true (see server.js gate at
-      // the recordChatExchange call site).
+      // forever. As of 2026-05-23 /api/chat calls recordChatExchange for
+      // EVERY exchange (not consent-gated) — users need access to their own
+      // history regardless of consent. The flag is a downstream-filter signal,
+      // not a write gate. Downstream readers (research export, prof analytics)
+      // MUST filter `WHERE consent = true` at the query site.
       consent: !!consent,
     };
     // Preserve existing tester_name if already set; only fill if currently empty.
