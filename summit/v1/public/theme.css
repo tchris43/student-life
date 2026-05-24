@@ -181,66 +181,77 @@ body.chat-page {
   border-radius: 8px;
 }
 
-/* Agent 4 score card — session-end payoff. Distinct from summary bubbles:
-   bigger, structured trajectory + reasoning + gaps. Anti-homework framing
-   in the gaps heading per project_summit_anti_homework_ux_rule memory. */
+/* Agent 4 score card — session-end payoff.
+   Design principles (Taylor 2026-05-23 redesign):
+   - Flat background, no gradient, no shadow, no rounded border. Looks like a
+     letter or report, not a bordered "card."
+   - One accent (the score number) does the heavy lifting. Editorial serif weight.
+   - Subtle hairline rule under the trajectory — no full-bracket border.
+   - Reasoning section hidden by default behind a <details> toggle. Reasoning is
+     defensibility-content (research-grounded, prof-audience per Scott's prompt);
+     user-facing card emphasizes gaps + trajectory. Toggle stays as a demo-time
+     "show your work" reveal. Likely retired post-demo per Taylor 2026-05-23. */
 .message.score-card {
   align-self: stretch;
-  background: linear-gradient(180deg, #fbfbf8 0%, #f4f1ea 100%);
-  border: 1px solid #d8d2c4;
-  border-radius: 12px;
+  background: #fbfbf8;
   color: #2a2a2a;
   max-width: 95%;
-  padding: 20px 24px;
-  box-shadow: 0 2px 8px rgba(60, 50, 30, 0.08);
+  padding: 32px 36px 28px;
 }
 
 .score-trajectory {
   display: flex;
   align-items: baseline;
-  gap: 14px;
-  margin-bottom: 18px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid #e0d8c8;
+  gap: 16px;
+  margin-bottom: 28px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid #e8e3d5;
 }
 .score-current {
-  font-size: 48px;
-  font-weight: 700;
+  /* Editorial: serif weight + size carries the moment. Georgia is system-safe;
+     falls back through to serif if missing. */
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 64px;
+  font-weight: 400;
   color: #2a2a2a;
   line-height: 1;
+  letter-spacing: -0.02em;
 }
 .score-arrow {
-  font-size: 24px;
-  font-weight: 600;
+  font-size: 20px;
+  font-weight: 400;
+  color: #9a9a92;
 }
-.score-arrow.up { color: #2d8659; }
-.score-arrow.down { color: #a04848; }
-.score-arrow.flat { color: #8a8a8a; }
+.score-arrow.up { color: #5a7a5a; }
+.score-arrow.down { color: #8a5050; }
+.score-arrow.flat { color: #9a9a92; }
 .score-baseline {
   font-size: 14px;
-  color: #6a6a6a;
+  color: #7a7a72;
+  font-style: italic;
 }
 
 .score-section {
-  margin-bottom: 16px;
+  margin-bottom: 24px;
 }
 .score-section:last-child {
   margin-bottom: 0;
 }
 .score-section h3 {
-  margin: 0 0 8px 0;
-  font-size: 15px;
+  margin: 0 0 10px 0;
+  font-size: 12px;
   font-weight: 600;
-  color: #3a3a3a;
-  letter-spacing: 0.01em;
+  color: #6a6a62;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 .score-body {
-  font-size: 14.5px;
-  line-height: 1.55;
-  color: #3a3a3a;
+  font-size: 15px;
+  line-height: 1.6;
+  color: #2a2a2a;
 }
 .score-body p {
-  margin: 0 0 0.7em 0;
+  margin: 0 0 0.8em 0;
 }
 .score-body p:last-child {
   margin-bottom: 0;
@@ -251,33 +262,80 @@ body.chat-page {
   padding-left: 22px;
 }
 .score-body li {
-  margin-bottom: 3px;
+  margin-bottom: 4px;
+}
+
+/* Collapsible reasoning — text-button feel, no chrome */
+.score-collapsible {
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid #e8e3d5;
+}
+.score-collapsible > summary {
+  font-size: 13px;
+  color: #7a7a72;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.score-collapsible > summary::-webkit-details-marker { display: none; }
+.score-collapsible > summary:hover {
+  color: #2a2a2a;
+}
+.score-collapsible > summary::before {
+  content: '+';
+  font-size: 14px;
+  color: #9a9a92;
+  width: 12px;
+  display: inline-block;
+}
+.score-collapsible[open] > summary::before {
+  content: '–';
+}
+.score-collapsible[open] > summary {
+  margin-bottom: 12px;
+}
+.score-collapsible .score-body {
+  font-size: 14px;
+  color: #4a4a42;
 }
 
 /* Mobile: narrower viewport, smaller score number, tighter padding.
    Required per CLAUDE.md "mobile rendering is required failure mode" check. */
 @media (max-width: 600px) {
   .message.score-card {
-    padding: 16px 16px;
+    padding: 24px 20px 22px;
     max-width: 100%;
   }
   .score-current {
-    font-size: 38px;
+    font-size: 48px;
   }
   .score-trajectory {
-    gap: 10px;
+    gap: 12px;
+    margin-bottom: 22px;
+    padding-bottom: 16px;
   }
   .score-arrow {
-    font-size: 20px;
+    font-size: 18px;
   }
   .score-baseline {
     font-size: 13px;
   }
+  .score-section {
+    margin-bottom: 20px;
+  }
   .score-section h3 {
-    font-size: 14px;
+    font-size: 11px;
   }
   .score-body {
-    font-size: 14px;
+    font-size: 14.5px;
+  }
+  .score-collapsible {
+    margin-top: 22px;
+    padding-top: 16px;
   }
 }
 
@@ -292,6 +350,14 @@ body.chat-page {
   font-size: 13px;
   padding: 8px 14px;
   font-style: italic;
+}
+
+/* During streaming, the bubble holds raw textContent (no <p> wrapping).
+   pre-wrap preserves the blank lines between paragraphs so the layout doesn't
+   collapse-then-reflow when marked.parse runs on the 'done' event. The class
+   is removed in renderToBubble() before innerHTML is set. */
+.message.streaming {
+  white-space: pre-wrap;
 }
 
 /* Markdown-rendered content inside assistant + summary bubbles. Browser

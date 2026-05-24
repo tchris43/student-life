@@ -696,8 +696,12 @@
       isStreaming = true;
       document.getElementById('sendBtn').disabled = true;
 
-      // Create the assistant message bubble (will be filled by streaming)
+      // Create the assistant message bubble (will be filled by streaming).
+      // .streaming applies white-space: pre-wrap so blank lines between
+      // paragraphs stay visible during streaming and don't collapse-then-reflow
+      // when renderToBubble swaps in marked.parse output on 'done'.
       const assistantBubble = appendMessage('assistant', '');
+      assistantBubble.classList.add('streaming');
       const cursorSpan = document.createElement('span');
       cursorSpan.className = 'cursor';
       assistantBubble.appendChild(cursorSpan);
@@ -1142,9 +1146,17 @@
       saveCurrentSession(); // Save final state including summary
     }
 
-    // Renders the Agent 4 score card: trajectory (score → starting_point),
-    // reasoning, and gaps. Gaps are framed as "next-session content" per the
-    // anti-homework UX rule, not as external homework.
+    // Renders the Agent 4 score card.
+    //
+    // Design 2026-05-23 (Taylor redesign):
+    // - Trajectory header (score + arrow + baseline) is the visual anchor.
+    // - Gaps section is the PRIMARY user-facing content. Header framing
+    //   ("Where this gets richer in your next Summit session") enforces the
+    //   anti-homework UX rule per project_summit_anti_homework_ux_rule memory.
+    // - Reasoning lives in a collapsible <details> toggle ("View reasoning").
+    //   Reasoning is defensibility-content (research-grounded, prof-audience
+    //   per Scott's prompt) — useful for demos but not the primary learner
+    //   message. Toggle likely retires post-demo per Taylor 2026-05-23.
     function renderScoreCard(scoreData) {
       if (!scoreData || typeof scoreData.score !== 'number') {
         appendMessage('summary', 'Score returned in an unexpected shape.');
@@ -1156,7 +1168,7 @@
       const card = document.createElement('div');
       card.className = 'message score-card';
 
-      // Trajectory header: big score number + delta from starting point
+      // Trajectory header: score + subtle arrow + italic baseline
       const trajectory = document.createElement('div');
       trajectory.className = 'score-trajectory';
       const arrow = score > starting_point ? '↑' : score < starting_point ? '↓' : '→';
@@ -1164,23 +1176,10 @@
       trajectory.innerHTML =
         '<span class="score-current">' + score + '</span>' +
         '<span class="score-arrow ' + trajectoryClass + '">' + arrow + '</span>' +
-        '<span class="score-baseline">from ' + starting_point + '</span>';
+        '<span class="score-baseline">starting from ' + starting_point + '</span>';
       card.appendChild(trajectory);
 
-      // Reasoning section — what the learner built (research-grounded)
-      const reasoningSection = document.createElement('div');
-      reasoningSection.className = 'score-section';
-      const reasoningHeader = document.createElement('h3');
-      reasoningHeader.textContent = 'What you built';
-      reasoningSection.appendChild(reasoningHeader);
-      const reasoningBody = document.createElement('div');
-      reasoningBody.className = 'score-body';
-      renderToBubble(reasoningBody, reasoning);
-      reasoningSection.appendChild(reasoningBody);
-      card.appendChild(reasoningSection);
-
-      // Gaps section — anti-homework framing per Scott's prompt + UX rule.
-      // Header explicitly frames gaps as next-Summit-session content.
+      // Gaps section — PRIMARY user-facing content. Anti-homework framing.
       const gapsSection = document.createElement('div');
       gapsSection.className = 'score-section';
       const gapsHeader = document.createElement('h3');
@@ -1191,6 +1190,19 @@
       renderToBubble(gapsBody, gaps);
       gapsSection.appendChild(gapsBody);
       card.appendChild(gapsSection);
+
+      // Reasoning — collapsed by default behind a <details> toggle.
+      // Defensibility content; useful for demos when a prof asks "why this score?"
+      const reasoningDetails = document.createElement('details');
+      reasoningDetails.className = 'score-collapsible';
+      const reasoningSummary = document.createElement('summary');
+      reasoningSummary.textContent = 'View reasoning';
+      reasoningDetails.appendChild(reasoningSummary);
+      const reasoningBody = document.createElement('div');
+      reasoningBody.className = 'score-body';
+      renderToBubble(reasoningBody, reasoning);
+      reasoningDetails.appendChild(reasoningBody);
+      card.appendChild(reasoningDetails);
 
       messagesDiv.appendChild(card);
       scrollToBottom();
@@ -1220,6 +1232,7 @@
     }
 
     function renderToBubble(bubble, content) {
+      bubble.classList.remove('streaming');
       if (typeof content !== 'string' || content.length === 0) {
         bubble.textContent = '';
         return;
