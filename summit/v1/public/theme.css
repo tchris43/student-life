@@ -265,11 +265,11 @@ body.chat-page {
   margin-bottom: 4px;
 }
 
-/* Collapsible reasoning — text-button feel, no chrome */
+/* Collapsible reasoning — text-button feel, no chrome.
+   Positioned right under the trajectory (above the gaps section). The
+   trajectory already has a bottom border, so no top divider needed here. */
 .score-collapsible {
-  margin-top: 28px;
-  padding-top: 20px;
-  border-top: 1px solid #e8e3d5;
+  margin-bottom: 24px;
 }
 .score-collapsible > summary {
   font-size: 13px;
@@ -334,8 +334,7 @@ body.chat-page {
     font-size: 14.5px;
   }
   .score-collapsible {
-    margin-top: 22px;
-    padding-top: 16px;
+    margin-bottom: 20px;
   }
 }
 

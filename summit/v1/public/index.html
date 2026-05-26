@@ -1179,20 +1179,10 @@
         '<span class="score-baseline">starting from ' + starting_point + '</span>';
       card.appendChild(trajectory);
 
-      // Gaps section — PRIMARY user-facing content. Anti-homework framing.
-      const gapsSection = document.createElement('div');
-      gapsSection.className = 'score-section';
-      const gapsHeader = document.createElement('h3');
-      gapsHeader.textContent = 'Where this gets richer in your next Summit session';
-      gapsSection.appendChild(gapsHeader);
-      const gapsBody = document.createElement('div');
-      gapsBody.className = 'score-body';
-      renderToBubble(gapsBody, gaps);
-      gapsSection.appendChild(gapsBody);
-      card.appendChild(gapsSection);
-
-      // Reasoning — collapsed by default behind a <details> toggle.
-      // Defensibility content; useful for demos when a prof asks "why this score?"
+      // Reasoning — collapsed by default behind a <details> toggle, placed
+      // right under the trajectory so it's discoverable for demos
+      // ("why this score?") without competing visually with the gaps content.
+      // Defensibility content; likely retires post-demo per Taylor 2026-05-23.
       const reasoningDetails = document.createElement('details');
       reasoningDetails.className = 'score-collapsible';
       const reasoningSummary = document.createElement('summary');
@@ -1203,6 +1193,20 @@
       renderToBubble(reasoningBody, reasoning);
       reasoningDetails.appendChild(reasoningBody);
       card.appendChild(reasoningDetails);
+
+      // Gaps section — PRIMARY user-facing content. Anti-homework framing.
+      // Placed last so it's the final thing the learner reads — the
+      // "what's next" invitation lands as the closing thought.
+      const gapsSection = document.createElement('div');
+      gapsSection.className = 'score-section';
+      const gapsHeader = document.createElement('h3');
+      gapsHeader.textContent = 'Where this gets richer in your next Summit session';
+      gapsSection.appendChild(gapsHeader);
+      const gapsBody = document.createElement('div');
+      gapsBody.className = 'score-body';
+      renderToBubble(gapsBody, gaps);
+      gapsSection.appendChild(gapsBody);
+      card.appendChild(gapsSection);
 
       messagesDiv.appendChild(card);
       scrollToBottom();
