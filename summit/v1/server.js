@@ -1529,6 +1529,31 @@ app.post('/api/chat', async (req, res) => {
     }
   }
 
+  // ---- Append PROJECT source material (when session is in a project) ----
+  // Project-scoped source lives in DB (project_source_files), separate from
+  // the per-session sessionFiles in-memory store above. Inject into A3's
+  // system prompt so A3 can do deep Push Back referencing exact code lines.
+  // AUDIT: decomposed_source_material on the gameplan gives A3 STRUCTURE
+  // (key_facts, worked_examples, analogies) but raw source is still needed
+  // for "look at line N of getProject" granularity. Both coexist: gameplan
+  // = curriculum signal, raw source = the actual code under verification.
+  // Prompt caching makes this cheap after turn 1.
+  if (existingSessionMeta?.projectId && db.isEnabled()) {
+    try {
+      const projectSourceText = await db.getProjectSourceText(existingSessionMeta.projectId);
+      if (projectSourceText) {
+        systemPrompt += `\n\n--- PROJECT SOURCE MATERIAL ---\n${projectSourceText}\n--- END OF PROJECT SOURCE MATERIAL ---`;
+      }
+    } catch (err) {
+      console.error(
+        `[chat] project source fetch failed session=${sessionId} project=${existingSessionMeta.projectId}:`,
+        err.message,
+      );
+      // Non-fatal — A3 still has the gameplan + decomposed_source_material
+      // to work from; it just won't have raw source for line-level pointers.
+    }
+  }
+
   // ---- Char cap check ----
   // AUDIT: Reject payloads that would exceed Anthropic's context window after
   // budgeting for MAX_RESPONSE_CHARS of headroom. The client's shouldAutoContinue()
