@@ -10,6 +10,48 @@ A queue of prompt sections that need your pedagogical attention. Each entry show
 
 ---
 
+## 2026-05-27 — PROPOSAL: agent4.md dual scoring for project sessions (session_score + project_score)
+
+**Status:** ⏳ pending audit / not yet implemented
+
+**The problem (verified against real data 2026-05-27):**
+
+Current A4 produces a single `score` field per Scott's existing design: "Score is fluid. Reassessed whenever the learner engages with the topic. Can go up or down." Scoring is against the TOPIC, not the session.
+
+On the verify-AI-code project, sessions went:
+- Session 1: 35 → 58
+- Session 2: 55 → 68
+
+Pattern in the data: A4 anchored the next session's starting_point near the previous session's ending score (55 ≈ 58), and the next session's score crept up (58 → 68). The risk: A4 may drift lenient because it sees prior scores in context and treats them as ground truth rather than re-assessing from scratch.
+
+Taylor's instinct: per-session scores might feel artificially monotonic for project sessions; the architecture conflates "did I do well on TODAY's focus principles" with "where am I overall on the topic."
+
+**Proposed dual-scoring design:**
+
+For project sessions (mode = "course"), A4 produces TWO fields instead of one:
+
+1. **`session_score` (0-100, required for project sessions):** how well the learner demonstrated mastery on TODAY's focus_principles specifically (the curriculum entry's principles). Resets each session — only graded against what was on today's docket. No anchoring on prior scores.
+
+2. **`project_score` (0-100, required for project sessions):** cumulative state on the FULL project topic, re-assessed each session with rigor — A4 should challenge itself: "would this learner pass an unaided diagnosis on principles from sessions 1, 2, 3 even though today only covered 4?" Can go down if prior coverage erodes.
+
+Standalone sessions continue to produce just `score` (existing).
+
+**UI implication:** project detail page session rows show both: "Session 3 · score 72 · project mastery 64." Mountain fill could use project_score for smoother climbing visual rather than just session count.
+
+**Why dual-score over alternatives:**
+- Cumulative-only (current): lenient-drift risk + can't tell if today moved the needle
+- Per-session-only: clean signal per session but no overall mastery signal
+- Dual: clean session signal + cumulative mastery with explicit rigor on the cumulative side
+
+**Scott to decide:**
+- Is dual scoring pedagogically right for Summit's projects? Or is the single fluid score the better model and the drift just needs prompt-side rigor (e.g. anchor questions in agent4.md: "did learner demonstrate mastery on principles X, Y, Z from prior sessions?")?
+- If dual: refine the agent4.md prompt language to enforce both dimensions. Schema change required (SCORING_TOOL_SCHEMA gets session_score + project_score; existing `score` could stay as alias for backwards-compat or be deprecated).
+- UI change downstream: render both numbers; pick which one drives the mountain visualization.
+
+**Origin:** Taylor 2026-05-27 — surfaced the drift concern after seeing session 1 (35→58) and session 2 (55→68). Wanted dual scoring to separate "today's win" from "overall mastery."
+
+---
+
 ## 2026-05-27 — agent3.md: quote source from context, don't delegate lookup to learner
 
 **Status:** ⏳ pending audit
