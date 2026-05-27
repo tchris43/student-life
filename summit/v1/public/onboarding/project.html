@@ -417,6 +417,23 @@
       return d.toLocaleDateString();
     }
 
+    // Duration between two ISO timestamps. Returns short human form:
+    // "< 1 min", "23 min", "1h 17m". Empty string if either ts is missing
+    // or duration is negative (clock skew). Assumes one-sitting sessions —
+    // last_activity - created_at gives wall-clock time the learner was in
+    // the session. For multi-sitting sessions this overcounts the gap.
+    function formatDuration(startIso, endIso) {
+      if (!startIso || !endIso) return '';
+      const ms = new Date(endIso).getTime() - new Date(startIso).getTime();
+      if (!Number.isFinite(ms) || ms < 0) return '';
+      const totalMin = Math.round(ms / 60000);
+      if (totalMin < 1) return '< 1 min';
+      if (totalMin < 60) return totalMin + ' min';
+      const hours = Math.floor(totalMin / 60);
+      const mins = totalMin % 60;
+      return hours + 'h ' + (mins > 0 ? mins + 'm' : '');
+    }
+
     function getProjectId() {
       const params = new URLSearchParams(window.location.search);
       return params.get('id');
@@ -609,11 +626,16 @@
       }
       return sessions.map((s, idx) => {
         const sessionIndex = sessions.length - idx;  // newest first → highest index
+        // Show duration only for closed sessions (in-progress duration
+        // is misleading — learner may have walked away).
+        const duration = s.phase === 'closed' ? formatDuration(s.createdAt, s.lastActivity) : '';
+        const metaParts = [formatDate(s.createdAt), (s.messageCount || 0) + ' messages'];
+        if (duration) metaParts.push(duration);
         return ''
           + '<div class="session-row" onclick="window.location.href=\'/?sessionId=' + encodeURIComponent(s.sessionId) + '\'">'
           +   '<div class="left">'
           +     '<p class="index">Session ' + sessionIndex + '</p>'
-          +     '<p class="meta">' + formatDate(s.createdAt) + ' · ' + (s.messageCount || 0) + ' messages</p>'
+          +     '<p class="meta">' + metaParts.join(' · ') + '</p>'
           +   '</div>'
           +   '<div class="phase ' + (s.phase === 'closed' ? 'closed' : '') + '">' + (s.phase || '') + '</div>'
           + '</div>';
