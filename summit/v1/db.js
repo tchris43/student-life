@@ -290,6 +290,11 @@ function _sessionRowToMeta(row) {
     // Projects feature (2026-05-27, migration 012). NULL on standalone
     // sessions; UUID when the session belongs to a project.
     projectId: row.project_id ?? null,
+    // Standalone-in-project flag (migration 014, 2026-05-27). When true,
+    // session has project_id set (memories accumulate) but A2's project
+    // context block omits master_gameplan/curriculum/decomposed_source —
+    // A2 produces a fresh topic-driven gameplan. Default false.
+    bypassProjectCurriculum: !!row.bypass_project_curriculum,
   };
 }
 
@@ -606,7 +611,13 @@ async function refundCreditAndLog(userId, sessionId, reason, refundCredits = 1) 
 //
 // AUDIT: Idempotent via ON CONFLICT — if the row already exists (re-entry,
 // double-click, retry after network blip), we don't overwrite or error.
-async function insertSessionStub({ sessionId, userId, isBypassSession, projectId = null }) {
+async function insertSessionStub({
+  sessionId,
+  userId,
+  isBypassSession,
+  projectId = null,
+  bypassProjectCurriculum = false,
+}) {
   const client = getClient();
   if (!client) throw new Error('insertSessionStub requires Supabase to be configured');
   if (!sessionId || !userId) {
@@ -625,6 +636,10 @@ async function insertSessionStub({ sessionId, userId, isBypassSession, projectId
   // AUDIT: project_id is optional — null means standalone session. Only set
   // when the client passed a project_id in the first /api/chat request.
   if (projectId) row.project_id = projectId;
+  // AUDIT: bypass_project_curriculum is only meaningful when project_id is
+  // set. Frontend passes ?standalone=1 alongside ?projectId=X to mark a
+  // standalone-in-project session (shares memory, skips curriculum).
+  if (bypassProjectCurriculum) row.bypass_project_curriculum = true;
   const { error } = await client.from('sessions').upsert(
     row,
     { onConflict: 'session_id', ignoreDuplicates: true },

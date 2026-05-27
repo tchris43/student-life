@@ -92,9 +92,15 @@
       const params = new URLSearchParams(window.location.search);
       window.__projectIdFromUrl = params.get('projectId') || null;
       window.__sessionIdFromUrl = params.get('sessionId') || null;
+      // Standalone-in-project signal: /?projectId=X&standalone=1 marks
+      // an off-curriculum session that still shares project memory.
+      // Passed in first /api/chat body; server reads + writes to
+      // sessions.bypass_project_curriculum (migration 014).
+      window.__standaloneInProject = params.get('standalone') === '1';
     } catch (e) {
       window.__projectIdFromUrl = null;
       window.__sessionIdFromUrl = null;
+      window.__standaloneInProject = false;
     }
 
     window.authedFetch = async function authedFetch(url, options) {
@@ -871,6 +877,10 @@
               // turns send the same value but the column is already set;
               // server's existing UPSERT with ignoreDuplicates leaves it alone.
               projectId: window.__projectIdFromUrl || null,
+              // Standalone-in-project flag (also FIRST-turn only) — written
+              // to sessions.bypass_project_curriculum so A2 skips curriculum/
+              // master injection but project memories still flow.
+              bypassCurriculum: !!window.__standaloneInProject,
             }),
           });
 

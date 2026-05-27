@@ -987,6 +987,11 @@ app.delete('/api/upload/:sessionId', (req, res) => {
 async function selectAgent1Prompt(sessionMeta) {
   if (!sessionMeta || !sessionMeta.projectId) return 'agent1';
   if (!db.isEnabled()) return 'agent1';
+  // Standalone-in-project: learner is declaring a topic OUTSIDE the
+  // project's curriculum. They need a fresh intake (today's topic differs
+  // from the project's main topic), so run agent1.md not agent1_returning.
+  // Project memories still flow to A2 via buildA2ProjectContextBlock.
+  if (sessionMeta.bypassProjectCurriculum) return 'agent1';
   try {
     const master = await db.getProjectMasterGameplan(sessionMeta.projectId);
     return master ? 'agent1_returning' : 'agent1';
@@ -1065,6 +1070,28 @@ async function buildA2ProjectContextBlock(sessionMeta) {
   if (!sessionMeta || !sessionMeta.projectId || !db.isEnabled()) return '';
   const projectId = sessionMeta.projectId;
   try {
+    // Standalone-in-project: emit a minimal context block with ONLY
+    // scope_description + prior_session_summaries. No master, no
+    // curriculum, no decomposed_source_material — A2 produces a fresh
+    // topic-driven gameplan (mode='standalone' effectively) but still
+    // gets learner-context carryover from prior project memories.
+    if (sessionMeta.bypassProjectCurriculum) {
+      const project = await db.getProject(sessionMeta.userId, projectId);
+      const memories = await db.listProjectMemories({
+        userId: sessionMeta.userId,
+        projectId,
+        scope: 'project',
+        limit: 20,
+      });
+      const context = {
+        project_id: projectId,
+        standalone_in_project: true,
+        scope_description: project ? project.scopeDescription : null,
+        prior_session_summaries: (memories || []).map((m) => m.memoryText),
+      };
+      return `\n\n--- PROJECT CONTEXT (STANDALONE) ---\n${JSON.stringify(context, null, 2)}\n--- END OF PROJECT CONTEXT ---`;
+    }
+
     const master = await db.getProjectMasterGameplan(projectId);
 
     if (!master) {
@@ -1245,12 +1272,17 @@ app.post('/api/chat', async (req, res) => {
     // frontend should only reach this point after the user has already
     // passed through requireProjectOwnership on the dashboard.
     const projectIdFromBody = (req.body && req.body.projectId) || null;
+    // Standalone-in-project signal — when set with projectId, session
+    // belongs to the project (memories flow) but bypasses curriculum and
+    // decomposed source during A2 synthesis.
+    const bypassCurriculumFromBody = !!(req.body && req.body.bypassCurriculum);
     try {
       await db.insertSessionStub({
         sessionId,
         userId: req.user_id,
         isBypassSession: sessionIsBypass,
         projectId: projectIdFromBody,
+        bypassProjectCurriculum: bypassCurriculumFromBody,
       });
     } catch (err) {
       console.error(
