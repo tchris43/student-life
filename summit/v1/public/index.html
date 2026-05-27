@@ -6,6 +6,31 @@
   <title>Summit — Learning Through Struggle</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
   <link rel="stylesheet" href="theme.css">
+  <style>
+    /* Project context indicator in the chat header. Shown only when the
+       page was reached via /?projectId=<uuid>. Colors echo header-subtitle
+       so the indicator reads as muted-light against the dark navy header. */
+    .project-indicator {
+      font-size: 12px;
+      color: #a0a0c0;
+      letter-spacing: 0.5px;
+    }
+    .project-indicator a {
+      color: #ffb89a;
+      text-decoration: none;
+      font-weight: 500;
+    }
+    .project-indicator a:hover {
+      color: #ffffff;
+      text-decoration: underline;
+    }
+    .project-indicator[hidden] { display: none; }
+    @media (max-width: 600px) {
+      /* On phones, hide the "in project" label but keep the link so the
+         header doesn't wrap. The link itself is the affordance. */
+      .project-indicator .project-indicator-label { display: none; }
+    }
+  </style>
   <!-- AUDIT: First-visit redirect to /intro.html where consent is collected.
        Once `summit_consent` has any value in localStorage ('true' or 'false'),
        the user has been through intro and goes straight to chat. Runs FIRST
@@ -52,6 +77,16 @@
     // /api/chat returns 401, which the index.html:L771 handler redirects on.
     // Pattern: thin wrapper around native fetch — same call signature, same
     // return type.
+    // Project context — set when the user navigates here from project.html
+    // via /?projectId=<uuid>. First /api/chat call passes this through to
+    // insertSessionStub so the session row gets sessions.project_id set.
+    // Null for standalone sessions and for resumed sessions loaded by sessionId.
+    try {
+      window.__projectIdFromUrl = new URLSearchParams(window.location.search).get('projectId') || null;
+    } catch (e) {
+      window.__projectIdFromUrl = null;
+    }
+
     window.authedFetch = async function authedFetch(url, options) {
       const opts = options || {};
       const headers = Object.assign({}, opts.headers || {});
@@ -64,6 +99,30 @@
       }
       return fetch(url, Object.assign({}, opts, { headers }));
     };
+
+    // ---- Project indicator ----
+    // If the user reached this page via /?projectId=<uuid>, fetch the
+    // project name and reveal the "in project X" indicator in the
+    // header. Failure is silent — the chat works either way; only the
+    // visual affordance is lost.
+    if (window.__projectIdFromUrl) {
+      document.addEventListener('DOMContentLoaded', async () => {
+        try {
+          const res = await window.authedFetch('/api/projects/' + encodeURIComponent(window.__projectIdFromUrl));
+          if (!res.ok) return;
+          const { project } = await res.json();
+          const indicator = document.getElementById('project-indicator');
+          const link = document.getElementById('project-indicator-link');
+          if (indicator && link && project) {
+            link.textContent = project.name || 'project';
+            link.href = '/onboarding/project.html?id=' + encodeURIComponent(window.__projectIdFromUrl);
+            indicator.hidden = false;
+          }
+        } catch (err) {
+          // Silent — indicator stays hidden.
+        }
+      });
+    }
   </script>
   <!-- AUDIT: auto-continue.js must load before the inline <script> below since
        sendMessage() references shouldAutoContinue and buildContinuationState
@@ -106,6 +165,14 @@
       </svg>
       <h1>SUMMIT</h1>
       <span class="header-subtitle">Learning Through Struggle</span>
+      <!-- Project context indicator — shown when ?projectId=<uuid> is in URL.
+           Populated by populateProjectIndicator() after auth. Links back to
+           the project detail page so the learner can navigate out. -->
+      <span class="project-indicator" id="project-indicator" hidden>
+        <span class="project-indicator-sep"> · </span>
+        <span class="project-indicator-label">in project </span>
+        <a href="#" id="project-indicator-link">…</a>
+      </span>
     </div>
     <div class="header-actions">
       <button class="header-btn new-session" onclick="startNewSession()">
@@ -746,6 +813,11 @@
               sessionId,
               consent,
               testerName,
+              // AUDIT: Only meaningful on the FIRST turn — insertSessionStub
+              // reads this and writes to sessions.project_id once. Subsequent
+              // turns send the same value but the column is already set;
+              // server's existing UPSERT with ignoreDuplicates leaves it alone.
+              projectId: window.__projectIdFromUrl || null,
             }),
           });
 
