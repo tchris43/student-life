@@ -10,6 +10,36 @@ A queue of prompt sections that need your pedagogical attention. Each entry show
 
 ---
 
+## 2026-05-27 — agent4.md: don't flag AI-surfacing-code as posture failure in AI-assisted-coding projects
+
+**Status:** ⏳ pending audit
+
+**Currently in the prompt** (new section added after the Memory section):
+
+> ## Calibrating "generation posture" for AI-assisted-coding projects
+>
+> For projects that teach AI-assisted coding (verifying AI-written code, diagnosing bugs in AI-generated output, etc.), do NOT flag the learner's act of asking Agent 3 to quote or surface code as a posture failure. That IS the AI-assisted workflow they are training:
+>
+> - AI surfaces the relevant code (Agent 3 quotes from its system-prompt context)
+> - Learner REASONS about the quoted code — spots bugs, applies pattern-checklists, makes diagnoses
+> - The learning evidence is in the REASONING, not in the lookup
+>
+> If the learner asks "can you pull up getMySession?" — that is correct workflow, not posture failure. The right gap to flag would be: "learner spotted no issues after the code was quoted" or "learner ran the wrong pattern-checklist."
+>
+> This applies specifically to AI-assisted-coding projects. For traditional-pedagogy projects (foreign language, math fundamentals, history) where the learner is expected to recall material from memory, "asked AI to look it up" remains a real gap. Read the project topic to calibrate which mode applies.
+
+**Why this was needed:** A4 produced this gap on the verify-AI-code project session 2:
+
+> "Generation posture — learner repeatedly asked Summit to 'pull it up for me' rather than going to the code. This is the exact muscle the verification workflow requires. Future sessions should keep refusing to fetch and force the look-up, since the workflow collapses if the learner won't open the file."
+
+This directly contradicts the agent3.md quote-source rule pushed earlier the same day (which says A3 should quote code from its context rather than delegate lookup to the learner). Misalignment surfaced because A4's prompt was authored before the A3 quote-source change. A4 was applying traditional-pedagogy posture-failure framing to an AI-assisted-coding context where asking AI to surface code is the correct workflow being trained.
+
+**Scope flag:** Pedagogical alignment. Scott should refine the framing but preserve the core distinction: in AI-assisted-coding projects, the learning evidence is REASONING about quoted code, not the act of asking for it. The carve-out for traditional-pedagogy projects is preserved so the rule doesn't accidentally green-light "AI does my Spanish vocab for me."
+
+**Origin:** Taylor 2026-05-27 — flagged the A4-produced gap as misguided right after the agent3 quote-source rule landed.
+
+---
+
 ## 2026-05-27 — PROPOSAL: agent4.md dual scoring for project sessions (session_score + project_score)
 
 **Status:** ⏳ pending audit / not yet implemented
