@@ -1083,15 +1083,25 @@ app.post('/api/chat', async (req, res) => {
       });
     }
     sessionUserId = req.user_id;
+    // AUDIT: project_id is optional on session creation. Frontend passes
+    // it in the first /api/chat body when the user started this session
+    // from a project. Null/undefined → standalone session. Server does
+    // NOT verify ownership of the project here — db.insertSessionStub
+    // will silently fail the FK if the project_id is invalid (clean
+    // rejection at the DB layer). For project-scoped sessions, the
+    // frontend should only reach this point after the user has already
+    // passed through requireProjectOwnership on the dashboard.
+    const projectIdFromBody = (req.body && req.body.projectId) || null;
     try {
       await db.insertSessionStub({
         sessionId,
         userId: req.user_id,
         isBypassSession: sessionIsBypass,
+        projectId: projectIdFromBody,
       });
     } catch (err) {
       console.error(
-        `[gate] insertSessionStub failed user=${req.user_id} session=${sessionId}:`,
+        `[gate] insertSessionStub failed user=${req.user_id} session=${sessionId} project=${projectIdFromBody}:`,
         err.message,
       );
       return res.status(500).json({ error: 'session_init_failed' });
@@ -3082,6 +3092,259 @@ app.get('/api/my-sessions/:id', async (req, res) => {
     return res.status(404).json({ error: 'session_not_found' });
   }
   return res.json(session);
+});
+
+// =====================================================================
+// Projects API — cross-session learning containers (migrations 012/013)
+// =====================================================================
+//
+// Endpoints below all require auth (req.user_id set by JWT middleware).
+// :id-scoped endpoints run through requireProjectOwnership middleware
+// FIRST so the handler can trust that req.project is the user's project.
+//
+// Returns 404 (not 403) on ownership mismatch — don't leak existence of
+// foreign projects. Same defense pattern as /api/my-sessions/:id.
+//
+// Pattern B auth: middleware does ownership lookup ONCE per request,
+// attaches the project row to req.project, hands off to the handler.
+// db.js helpers that take user_id are defense-in-depth (also enforce).
+
+// Middleware: verify the authenticated user owns the project named in
+// :id. On success, attaches the loaded project to req.project and calls
+// next(). On failure, returns 401/404/500 directly — handler is skipped.
+async function requireProjectOwnership(req, res, next) {
+  if (!req.user_id) {
+    return res.status(401).json({ error: 'sign_in_required' });
+  }
+  const projectId = req.params.id;
+  if (!projectId) {
+    return res.status(400).json({ error: 'missing_project_id' });
+  }
+  if (!db.isEnabled()) {
+    return res.status(503).json({ error: 'db_unavailable' });
+  }
+  try {
+    const project = await db.getProject(req.user_id, projectId);
+    if (!project) {
+      // Either project doesn't exist OR user doesn't own it — same
+      // response either way to avoid leaking existence.
+      return res.status(404).json({ error: 'project_not_found' });
+    }
+    req.project = project;
+    next();
+  } catch (err) {
+    console.error(
+      `[requireProjectOwnership] failed user=${req.user_id} project=${projectId}:`,
+      err.message,
+    );
+    return res.status(500).json({ error: 'project_lookup_failed' });
+  }
+}
+
+// POST /api/projects — create a new project.
+// Body: { name: string (required), scope_description?: string }
+// Returns: { projectId, createdAt }
+app.post('/api/projects', async (req, res) => {
+  if (!req.user_id) {
+    return res.status(401).json({ error: 'sign_in_required' });
+  }
+  const body = req.body || {};
+  if (!body.name || typeof body.name !== 'string' || body.name.trim().length === 0) {
+    return res.status(400).json({ error: 'name_required' });
+  }
+  if (body.name.length > 200) {
+    return res.status(400).json({ error: 'name_too_long' });
+  }
+  if (body.scope_description !== undefined && body.scope_description !== null) {
+    if (typeof body.scope_description !== 'string') {
+      return res.status(400).json({ error: 'scope_description_must_be_string' });
+    }
+    if (body.scope_description.length > 4000) {
+      return res.status(400).json({ error: 'scope_description_too_long' });
+    }
+  }
+  if (!db.isEnabled()) {
+    return res.status(503).json({ error: 'db_unavailable' });
+  }
+  try {
+    const result = await db.createProject({
+      userId: req.user_id,
+      name: body.name.trim(),
+      scopeDescription: body.scope_description || null,
+    });
+    res.json({ projectId: result.projectId, createdAt: result.createdAt });
+  } catch (err) {
+    console.error(`[POST /api/projects] failed user=${req.user_id}:`, err.message);
+    res.status(500).json({ error: 'create_failed' });
+  }
+});
+
+// GET /api/projects — list current user's projects with session stats.
+app.get('/api/projects', async (req, res) => {
+  if (!req.user_id) {
+    return res.status(401).json({ error: 'sign_in_required' });
+  }
+  if (!db.isEnabled()) {
+    return res.status(503).json({ error: 'db_unavailable' });
+  }
+  const projects = await db.listProjects(req.user_id);
+  if (projects === null) {
+    return res.status(500).json({ error: 'list_failed' });
+  }
+  res.json({ projects });
+});
+
+// GET /api/projects/:id — one project with sources + sessions.
+app.get('/api/projects/:id', requireProjectOwnership, async (req, res) => {
+  // req.project is set by middleware (includes sourceFiles + sessions).
+  res.json({ project: req.project });
+});
+
+// PATCH /api/projects/:id — update name and/or scope_description.
+// master_gameplan is NOT mutable via this endpoint (owned by Agent 2).
+app.patch('/api/projects/:id', requireProjectOwnership, async (req, res) => {
+  const body = req.body || {};
+  const fields = {};
+  if (body.name !== undefined) {
+    if (typeof body.name !== 'string' || body.name.trim().length === 0) {
+      return res.status(400).json({ error: 'name_empty_or_invalid' });
+    }
+    if (body.name.length > 200) {
+      return res.status(400).json({ error: 'name_too_long' });
+    }
+    fields.name = body.name.trim();
+  }
+  if ('scope_description' in body) {
+    if (body.scope_description !== null && typeof body.scope_description !== 'string') {
+      return res.status(400).json({ error: 'scope_description_must_be_string_or_null' });
+    }
+    if (body.scope_description && body.scope_description.length > 4000) {
+      return res.status(400).json({ error: 'scope_description_too_long' });
+    }
+    fields.scopeDescription = body.scope_description;
+  }
+  if (Object.keys(fields).length === 0) {
+    return res.status(400).json({ error: 'no_fields_to_update' });
+  }
+  try {
+    const result = await db.updateProject({
+      userId: req.user_id,
+      projectId: req.params.id,
+      fields,
+    });
+    res.json({ updated: result.updated });
+  } catch (err) {
+    console.error(
+      `[PATCH /api/projects/:id] failed user=${req.user_id} project=${req.params.id}:`,
+      err.message,
+    );
+    res.status(500).json({ error: 'update_failed' });
+  }
+});
+
+// DELETE /api/projects/:id — delete project.
+// Cascades: project_source_files + learner_memories CASCADE deleted.
+// Sessions: sessions.project_id SET NULL (preserves scoring history).
+app.delete('/api/projects/:id', requireProjectOwnership, async (req, res) => {
+  try {
+    const result = await db.deleteProject({
+      userId: req.user_id,
+      projectId: req.params.id,
+    });
+    res.json({ deleted: result.deleted });
+  } catch (err) {
+    console.error(
+      `[DELETE /api/projects/:id] failed user=${req.user_id} project=${req.params.id}:`,
+      err.message,
+    );
+    res.status(500).json({ error: 'delete_failed' });
+  }
+});
+
+// POST /api/projects/:id/source — upload + parse + store a source file.
+// Body: multipart/form-data with file
+// Server parses via extractText (pdf-parse / mammoth / officeparser),
+// stores parsed_text only; raw bytes discarded after parsing.
+// Returns: { sourceFileId, filename, parsedTextLength, createdAt }
+app.post(
+  '/api/projects/:id/source',
+  requireProjectOwnership,
+  handleUpload,
+  async (req, res) => {
+    if (!req.file) {
+      return res.status(400).json({ error: 'no_file' });
+    }
+    const filename = req.file.originalname;
+    const ext = path.extname(filename).toLowerCase();
+
+    // AUDIT: Projects need text content for A2's gameplan synthesis.
+    // Images don't decompose into principle hierarchies — reject them
+    // here rather than storing useless parsed_text.
+    if (IMAGE_EXTENSIONS.includes(ext)) {
+      return res.status(400).json({ error: 'image_files_not_supported_in_projects' });
+    }
+
+    try {
+      let parsedText = await extractText(req.file.buffer, filename);
+      if (parsedText.length > MAX_TEXT_LENGTH) {
+        parsedText = parsedText.slice(0, MAX_TEXT_LENGTH);
+        console.log(
+          `[POST /api/projects/:id/source] truncated ${filename} to ${MAX_TEXT_LENGTH} chars`,
+        );
+      }
+
+      const mimeType = req.file.mimetype || 'application/octet-stream';
+
+      const result = await db.createProjectSourceFile({
+        projectId: req.params.id,
+        filename,
+        mimeType,
+        parsedText,
+      });
+
+      res.json({
+        sourceFileId: result.sourceFileId,
+        filename,
+        parsedTextLength: result.parsedTextLength,
+        createdAt: result.createdAt,
+      });
+    } catch (err) {
+      console.error(
+        `[POST /api/projects/:id/source] parse/store failed project=${req.params.id} file=${filename}:`,
+        err.message,
+      );
+      res.status(400).json({ error: 'parse_or_store_failed', detail: err.message });
+    }
+  },
+);
+
+// GET /api/projects/:id/source — list source files for a project.
+app.get('/api/projects/:id/source', requireProjectOwnership, async (req, res) => {
+  const files = await db.listProjectSourceFiles(req.params.id);
+  if (files === null) {
+    return res.status(500).json({ error: 'list_failed' });
+  }
+  res.json({ files });
+});
+
+// DELETE /api/projects/:id/source/:fileId — delete one source file.
+app.delete('/api/projects/:id/source/:fileId', requireProjectOwnership, async (req, res) => {
+  try {
+    const result = await db.deleteProjectSourceFile({
+      projectId: req.params.id,
+      fileId: req.params.fileId,
+    });
+    if (!result.deleted) {
+      return res.status(404).json({ error: 'file_not_found' });
+    }
+    res.json({ deleted: true });
+  } catch (err) {
+    console.error(
+      `[DELETE /api/projects/:id/source/:fileId] failed file=${req.params.fileId}:`,
+      err.message,
+    );
+    res.status(500).json({ error: 'delete_failed' });
+  }
 });
 
 // ---------------------------------------------

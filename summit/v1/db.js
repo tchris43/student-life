@@ -603,23 +603,27 @@ async function refundCreditAndLog(userId, sessionId, reason, refundCredits = 1) 
 //
 // AUDIT: Idempotent via ON CONFLICT — if the row already exists (re-entry,
 // double-click, retry after network blip), we don't overwrite or error.
-async function insertSessionStub({ sessionId, userId, isBypassSession }) {
+async function insertSessionStub({ sessionId, userId, isBypassSession, projectId = null }) {
   const client = getClient();
   if (!client) throw new Error('insertSessionStub requires Supabase to be configured');
   if (!sessionId || !userId) {
     throw new Error(`insertSessionStub: sessionId and userId are required`);
   }
   const now = new Date().toISOString();
+  const row = {
+    session_id: sessionId,
+    user_id: userId,
+    is_bypass_session: !!isBypassSession,
+    created_at: now,
+    last_activity: now,
+    message_count: 0,
+    consent: false,
+  };
+  // AUDIT: project_id is optional — null means standalone session. Only set
+  // when the client passed a project_id in the first /api/chat request.
+  if (projectId) row.project_id = projectId;
   const { error } = await client.from('sessions').upsert(
-    {
-      session_id: sessionId,
-      user_id: userId,
-      is_bypass_session: !!isBypassSession,
-      created_at: now,
-      last_activity: now,
-      message_count: 0,
-      consent: false,
-    },
+    row,
     { onConflict: 'session_id', ignoreDuplicates: true },
   );
   if (error) throw new Error(`insertSessionStub failed: ${error.message}`);
@@ -1058,6 +1062,430 @@ async function healthCheck() {
   return { status: 'ok' };
 }
 
+// ============================================================
+// Projects feature (migrations 012 + 013, 2026-05-27)
+// ============================================================
+// Cross-session learning projects: project CRUD, source files (parsed
+// text), master gameplan persistence, and learner memories (project-
+// scoped + learner-global).
+//
+// Pattern: helpers that ENUMERATE within a user's scope take user_id as
+// a load-bearing filter (listProjects, listProjectMemories). Helpers
+// that operate on a specific project_id trust the calling endpoint to
+// have ownership-checked via the requireProjectOwnership middleware
+// (Pattern B). getProject / updateProject / deleteProject include their
+// own user_id load-bearing filter for defense-in-depth.
+
+// ----- projects -----
+
+async function createProject({ userId, name, scopeDescription }) {
+  const client = getClient();
+  if (!client) throw new Error('createProject requires Supabase to be configured');
+  if (!userId || !name) {
+    throw new Error('createProject: userId and name required');
+  }
+  const { data, error } = await client
+    .from('projects')
+    .insert({
+      user_id: userId,
+      name,
+      scope_description: scopeDescription || null,
+    })
+    .select('id, created_at')
+    .single();
+  if (error) {
+    console.error(`[db] createProject failed user=${userId}:`, error.message);
+    throw new Error(`createProject failed: ${error.message}`);
+  }
+  return { projectId: data.id, createdAt: data.created_at };
+}
+
+// Returns array of project summaries for ONE user, ordered by created_at
+// desc. Each item includes sessionCount + lastActivity (from sessions).
+// Returns null on error, empty array on no projects.
+async function listProjects(userId) {
+  const client = getClient();
+  if (!client || !userId) return null;
+
+  const { data: projects, error } = await client
+    .from('projects')
+    .select('id, name, scope_description, master_gameplan, created_at')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    console.error(`[db] listProjects failed user=${userId}:`, error.message);
+    return null;
+  }
+  if (!projects || projects.length === 0) return [];
+
+  // Aggregate session counts + last_activity per project in ONE query.
+  // AUDIT: Avoids N+1. If projects table gets large (>500 per user),
+  // consider a materialized view or denormalized counts.
+  const projectIds = projects.map((p) => p.id);
+  const { data: sessions, error: sessError } = await client
+    .from('sessions')
+    .select('project_id, last_activity')
+    .in('project_id', projectIds)
+    .order('last_activity', { ascending: false, nullsFirst: false });
+
+  const statsByProject = {};
+  if (!sessError && sessions) {
+    for (const s of sessions) {
+      if (!statsByProject[s.project_id]) {
+        statsByProject[s.project_id] = { count: 0, lastActivity: null };
+      }
+      statsByProject[s.project_id].count++;
+      if (!statsByProject[s.project_id].lastActivity && s.last_activity) {
+        statsByProject[s.project_id].lastActivity = s.last_activity;
+      }
+    }
+  }
+
+  return projects.map((p) => ({
+    id: p.id,
+    name: p.name,
+    scopeDescription: p.scope_description,
+    createdAt: p.created_at,
+    hasMasterGameplan: p.master_gameplan !== null,
+    sessionCount: statsByProject[p.id]?.count || 0,
+    lastActivity: statsByProject[p.id]?.lastActivity || null,
+  }));
+}
+
+// Returns { id, name, ..., sourceFiles[], sessions[] } for one project ONLY
+// IF user_id matches. CRITICAL: the .eq('user_id', userId) filter is the
+// security boundary. Returns null if project not found OR belongs to a
+// different user — same response either way to avoid leaking existence.
+async function getProject(userId, projectId) {
+  const client = getClient();
+  if (!client || !userId || !projectId) return null;
+
+  const { data: project, error: projError } = await client
+    .from('projects')
+    .select('id, name, scope_description, master_gameplan, created_at')
+    .eq('id', projectId)
+    .eq('user_id', userId)        // LOAD-BEARING: ownership check
+    .maybeSingle();
+
+  if (projError) {
+    console.error(`[db] getProject failed user=${userId} project=${projectId}:`, projError.message);
+    return null;
+  }
+  if (!project) return null;
+
+  const { data: files, error: filesError } = await client
+    .from('project_source_files')
+    .select('id, filename, mime_type, parsed_text, created_at')
+    .eq('project_id', projectId)
+    .order('created_at', { ascending: true });
+
+  if (filesError) {
+    console.error(`[db] getProject source files failed project=${projectId}:`, filesError.message);
+  }
+
+  const { data: sessions, error: sessError } = await client
+    .from('sessions')
+    .select('session_id, created_at, last_activity, message_count, phase')
+    .eq('project_id', projectId)
+    .order('created_at', { ascending: false });
+
+  if (sessError) {
+    console.error(`[db] getProject sessions failed project=${projectId}:`, sessError.message);
+  }
+
+  return {
+    id: project.id,
+    name: project.name,
+    scopeDescription: project.scope_description,
+    masterGameplan: project.master_gameplan,
+    createdAt: project.created_at,
+    sourceFiles: (files || []).map((f) => ({
+      id: f.id,
+      filename: f.filename,
+      mimeType: f.mime_type,
+      parsedTextLength: f.parsed_text ? f.parsed_text.length : 0,
+      createdAt: f.created_at,
+    })),
+    sessions: (sessions || []).map((s) => ({
+      sessionId: s.session_id,
+      createdAt: s.created_at,
+      lastActivity: s.last_activity,
+      messageCount: s.message_count,
+      phase: s.phase,
+    })),
+  };
+}
+
+async function updateProject({ userId, projectId, fields }) {
+  const client = getClient();
+  if (!client) throw new Error('updateProject requires Supabase to be configured');
+  if (!userId || !projectId || !fields) {
+    throw new Error('updateProject: userId, projectId, fields required');
+  }
+  // AUDIT: Whitelist mutable fields. NEVER let updateProject touch
+  // master_gameplan, user_id, or created_at. master_gameplan is owned by
+  // Agent 2 (write path through setProjectMasterGameplan only).
+  const allowed = {};
+  if (typeof fields.name === 'string') allowed.name = fields.name;
+  if ('scopeDescription' in fields) allowed.scope_description = fields.scopeDescription;
+
+  if (Object.keys(allowed).length === 0) {
+    return { updated: false, reason: 'no_mutable_fields' };
+  }
+
+  const { data, error } = await client
+    .from('projects')
+    .update(allowed)
+    .eq('id', projectId)
+    .eq('user_id', userId)        // LOAD-BEARING: ownership check
+    .select('id')
+    .maybeSingle();
+
+  if (error) {
+    console.error(`[db] updateProject failed user=${userId} project=${projectId}:`, error.message);
+    throw new Error(`updateProject failed: ${error.message}`);
+  }
+  return { updated: !!data };
+}
+
+async function deleteProject({ userId, projectId }) {
+  const client = getClient();
+  if (!client) throw new Error('deleteProject requires Supabase to be configured');
+  if (!userId || !projectId) {
+    throw new Error('deleteProject: userId and projectId required');
+  }
+  // Cascades: project_source_files CASCADE delete; learner_memories
+  // CASCADE delete; sessions.project_id SET NULL (preserves scoring
+  // history). All defined in migration 012/013 FK actions.
+  const { data, error } = await client
+    .from('projects')
+    .delete()
+    .eq('id', projectId)
+    .eq('user_id', userId)        // LOAD-BEARING: ownership check
+    .select('id')
+    .maybeSingle();
+
+  if (error) {
+    console.error(`[db] deleteProject failed user=${userId} project=${projectId}:`, error.message);
+    throw new Error(`deleteProject failed: ${error.message}`);
+  }
+  return { deleted: !!data };
+}
+
+// ----- project source files -----
+
+async function createProjectSourceFile({ projectId, filename, mimeType, parsedText }) {
+  const client = getClient();
+  if (!client) throw new Error('createProjectSourceFile requires Supabase to be configured');
+  if (!projectId || !filename || !mimeType || !parsedText) {
+    throw new Error('createProjectSourceFile: projectId, filename, mimeType, parsedText required');
+  }
+  const { data, error } = await client
+    .from('project_source_files')
+    .insert({
+      project_id: projectId,
+      filename,
+      mime_type: mimeType,
+      parsed_text: parsedText,
+    })
+    .select('id, created_at')
+    .single();
+  if (error) {
+    console.error(`[db] createProjectSourceFile failed project=${projectId}:`, error.message);
+    throw new Error(`createProjectSourceFile failed: ${error.message}`);
+  }
+  return {
+    sourceFileId: data.id,
+    createdAt: data.created_at,
+    parsedTextLength: parsedText.length,
+  };
+}
+
+async function listProjectSourceFiles(projectId) {
+  const client = getClient();
+  if (!client || !projectId) return null;
+  const { data, error } = await client
+    .from('project_source_files')
+    .select('id, filename, mime_type, parsed_text, created_at')
+    .eq('project_id', projectId)
+    .order('created_at', { ascending: true });
+  if (error) {
+    console.error(`[db] listProjectSourceFiles failed project=${projectId}:`, error.message);
+    return null;
+  }
+  return (data || []).map((f) => ({
+    id: f.id,
+    filename: f.filename,
+    mimeType: f.mime_type,
+    parsedTextLength: f.parsed_text ? f.parsed_text.length : 0,
+    createdAt: f.created_at,
+  }));
+}
+
+async function deleteProjectSourceFile({ projectId, fileId }) {
+  const client = getClient();
+  if (!client) throw new Error('deleteProjectSourceFile requires Supabase to be configured');
+  if (!projectId || !fileId) {
+    throw new Error('deleteProjectSourceFile: projectId and fileId required');
+  }
+  const { data, error } = await client
+    .from('project_source_files')
+    .delete()
+    .eq('id', fileId)
+    .eq('project_id', projectId)  // scope to this project — file must belong here
+    .select('id')
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] deleteProjectSourceFile failed file=${fileId}:`, error.message);
+    throw new Error(`deleteProjectSourceFile failed: ${error.message}`);
+  }
+  return { deleted: !!data };
+}
+
+// Returns the concatenated parsed_text of all source files for a project,
+// separated by filename boundaries Agent 2 can read. Used by A2 on session
+// 1 of a project to build the master gameplan. Empty string if no sources.
+async function getProjectSourceText(projectId) {
+  const client = getClient();
+  if (!client || !projectId) return '';
+  const { data, error } = await client
+    .from('project_source_files')
+    .select('filename, parsed_text')
+    .eq('project_id', projectId)
+    .order('created_at', { ascending: true });
+  if (error) {
+    console.error(`[db] getProjectSourceText failed project=${projectId}:`, error.message);
+    return '';
+  }
+  if (!data || data.length === 0) return '';
+  return data.map((f) => `=== ${f.filename} ===\n${f.parsed_text}`).join('\n\n');
+}
+
+// ----- master gameplan -----
+
+async function getProjectMasterGameplan(projectId) {
+  const client = getClient();
+  if (!client || !projectId) return null;
+  const { data, error } = await client
+    .from('projects')
+    .select('master_gameplan')
+    .eq('id', projectId)
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] getProjectMasterGameplan failed project=${projectId}:`, error.message);
+    return null;
+  }
+  return data ? data.master_gameplan : null;
+}
+
+async function setProjectMasterGameplan({ projectId, gameplan }) {
+  const client = getClient();
+  if (!client) throw new Error('setProjectMasterGameplan requires Supabase to be configured');
+  if (!projectId || !gameplan) {
+    throw new Error('setProjectMasterGameplan: projectId and gameplan required');
+  }
+  const { data, error } = await client
+    .from('projects')
+    .update({ master_gameplan: gameplan })
+    .eq('id', projectId)
+    .select('id')
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] setProjectMasterGameplan failed project=${projectId}:`, error.message);
+    throw new Error(`setProjectMasterGameplan failed: ${error.message}`);
+  }
+  return { updated: !!data };
+}
+
+// ----- learner memories -----
+
+// Returns the N most recent memories for a user. `scope` selects:
+//   'global'  → only project_id IS NULL rows (cross-project learner facts)
+//   'project' → only rows for the given projectId (requires projectId)
+//   'all'     → BOTH this project's rows AND globals (default — A2 reads this
+//               on project session start). Without projectId, falls back to
+//               globals-only.
+// Append-only history; helpers do NOT dedupe or update in place.
+async function listProjectMemories({ userId, projectId = null, limit = 20, scope = 'all' }) {
+  const client = getClient();
+  if (!client || !userId) return null;
+
+  let query = client
+    .from('learner_memories')
+    .select('id, project_id, session_id, memory_text, consent, created_at')
+    .eq('user_id', userId)        // LOAD-BEARING: ownership filter
+    .order('created_at', { ascending: false })
+    .limit(limit);
+
+  if (scope === 'global') {
+    query = query.is('project_id', null);
+  } else if (scope === 'project') {
+    if (!projectId) {
+      console.warn('[db] listProjectMemories scope=project called without projectId');
+      return [];
+    }
+    query = query.eq('project_id', projectId);
+  } else if (scope === 'all' && projectId) {
+    // BOTH this project's memories AND learner-globals
+    query = query.or(`project_id.eq.${projectId},project_id.is.null`);
+  } else {
+    // scope=all without projectId → globals only
+    query = query.is('project_id', null);
+  }
+
+  const { data, error } = await query;
+  if (error) {
+    console.error(
+      `[db] listProjectMemories failed user=${userId} project=${projectId} scope=${scope}:`,
+      error.message,
+    );
+    return null;
+  }
+  return (data || []).map((m) => ({
+    id: m.id,
+    projectId: m.project_id,
+    sessionId: m.session_id,
+    memoryText: m.memory_text,
+    consent: m.consent,
+    createdAt: m.created_at,
+  }));
+}
+
+// Writes a memory row. projectId NULL = learner-global memory (written by
+// the server from A1's handoff on first-ever session close). projectId
+// set = project-scoped memory (written by A4 as memory_summary).
+// AUDIT: 4000-char hard cap is enforced here AND in A4's prompt — defense
+// in depth. If A4 ever returns a multi-thousand-char dump, this rejects it
+// rather than persisting transcript-shaped junk.
+async function recordMemory({ userId, projectId, sessionId, memoryText, consent }) {
+  const client = getClient();
+  if (!client) throw new Error('recordMemory requires Supabase to be configured');
+  if (!userId || !sessionId || !memoryText) {
+    throw new Error('recordMemory: userId, sessionId, memoryText required');
+  }
+  if (memoryText.length > 4000) {
+    throw new Error(`recordMemory: memory_text exceeds 4000-char hard cap (${memoryText.length} chars)`);
+  }
+  const { data, error } = await client
+    .from('learner_memories')
+    .insert({
+      user_id: userId,
+      project_id: projectId || null,
+      session_id: sessionId,
+      memory_text: memoryText,
+      consent: !!consent,
+    })
+    .select('id, created_at')
+    .single();
+  if (error) {
+    console.error(`[db] recordMemory failed user=${userId} session=${sessionId}:`, error.message);
+    throw new Error(`recordMemory failed: ${error.message}`);
+  }
+  return { memoryId: data.id, createdAt: data.created_at };
+}
+
+
 module.exports = {
   isEnabled,
   recordChatExchange,
@@ -1093,4 +1521,18 @@ module.exports = {
   createScore,
   getLatestScoreForSession,
   listScoresForSession,
+  // Projects feature (migrations 012 + 013)
+  createProject,
+  listProjects,
+  getProject,
+  updateProject,
+  deleteProject,
+  createProjectSourceFile,
+  listProjectSourceFiles,
+  deleteProjectSourceFile,
+  getProjectSourceText,
+  getProjectMasterGameplan,
+  setProjectMasterGameplan,
+  listProjectMemories,
+  recordMemory,
 };
