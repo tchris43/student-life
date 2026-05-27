@@ -82,51 +82,93 @@ A queue of prompt sections that need your pedagogical attention. Each entry show
 
 ---
 
-## Planned (not yet in the prompts — coming during Days 3-4 implementation)
+## 2026-05-27 — agent1.md: skip Op 1 + Op 2 when global learner context exists
 
-The next four entries describe placeholders Claude will insert during Days 3-4 build (Tuesday-Wednesday). Listed here so you can preempt the wording — if you'd rather draft the right version from scratch instead of refining a placeholder, send Taylor your version before then and we'll just insert yours.
+**Status:** ⏳ pending audit
 
-### agent1.md — skip Op 1 + Op 2 when global learner context exists
+**Currently in the prompt** (new section inserted just before SESSION FLOW around line 168):
 
-**Currently in the prompt:** *nothing yet — Day 3 placeholder*
+> # RETURNING-LEARNER CONTEXT (when provided)
+>
+> If a `--- GLOBAL LEARNER CONTEXT ---` block is present in your system prompt, you have already met this learner in a prior session somewhere on the platform. Their background landscape (Operation 1) and verified analogical domain (Operation 2) have already been surfaced and stored.
+>
+> When global learner context IS present:
+> - Do NOT re-run Operation 1 (broad surfacing) — you already have their landscape items
+> - Do NOT re-run Operation 2 (depth verification) — you already have their verified domain (or "no domain verified")
+> - Read the provided JSON as established fact and use it to inform Priming
+> - If the learner spontaneously mentions a new role, interest, framework, or recent context, note it briefly but do not pivot the conversation to re-eliciting
+>
+> When NO global learner context block is present, run the full Background Surfacing (Rule 4) as described below — this is the learner's first session on the platform.
 
-**Claude will insert something like:**
+**Intent:** Background landscape + analogical_domain are stable across topics and projects. Re-asking every session is a friction point you flagged in the 2026-05-27 meeting. Server extracts landscape + analogical_domain from A1's handoff at first-ever session close and writes as a learner-global memory; A1 receives this context on all subsequent sessions and skips re-surfacing.
 
-> If `global_learner_context` is provided in your input (a record of the learner's background landscape and verified analogical domain from a prior session), do NOT re-run Op 1 (broad surfacing) or Op 2 (depth verification). The learner has already been surveyed; re-eliciting wastes their time and signals you're not paying attention. Read the provided context as already-established and use it to inform Priming. If the learner spontaneously offers a new landscape item during the session, note it but do not pivot to re-eliciting.
+---
 
-**Intent:** Background landscape + analogical_domain are stable across topics and projects. Re-asking every session is a friction point you flagged in the 2026-05-27 meeting. Server extracts them from A1's handoff at first-ever session close and writes as a learner-global memory; A1 receives this context on all subsequent sessions and skips re-surfacing.
+## 2026-05-27 — agent1_returning.md: NEW FILE for session 2+ in a project
 
-### agent1_returning.md — NEW FILE for session 2+ in a project
+**Status:** ⏳ pending audit
 
-**Currently in the prompt:** *file doesn't exist yet — Day 3 placeholder*
-
-**Claude will draft a file roughly shaped:**
-- Welcome back (1 turn) — name today's focus from the per-session gameplan
-- Lighter priming (1-2 turns) — anchor today's principle to existing landscape (don't re-elicit it)
-- Targeted probe (1-2 turns) — Rule 3 generative opening on today's principle specifically (not broad-spectrum)
-- Handoff (1 turn)
-- Total: ~5-6 turns
-- Skip: Op 1 (landscape surfacing), Op 2 (depth verification) — already done in session 1
+**Currently in the prompt:** entire new file at `summit/v1/prompts/agent1_returning.md`. Roughly shaped:
+- Welcome back (1 turn) — reference one specific anchor from prior session memories
+- Lighter priming (1-2 turns, optional) — anchor today's principle to existing landscape, no re-elicitation
+- Targeted probe (1-2 turns) — Rule 3 generative opening on today's principle specifically
+- Handoff (1 turn) with four fields: today's focus, where learner stands on today's principle, new landscape items (if any), carry-forward gaps
+- Total: ~4-6 turns
+- Skips: Op 1 broad surfacing, Op 2 depth verification (both already done in session 1)
 
 **Intent:** Subsequent sessions in a project have the learner's landscape + verified depth from session 1's intake. Re-eliciting is redundant. The intake should still feel like real intake — not a perfunctory "hi, what do you want to learn today?" — because you flagged in the engaged-listener framing that returning learners shouldn't be ghosted. A real but calibrated intake.
 
-### agent2.md — curriculum production on session 1, refinement on session N
+**Heads-up:** The placeholder has a "WHY THIS PROMPT EXISTS" section at the bottom that names the mechanical requirements (must skip Op 1/Op 2, must produce handoff that A2 can consume). When you rewrite, those can move/be removed — they're orientation notes, not pedagogy.
 
-**Currently in the prompt:** *nothing yet — Day 3 placeholder*
+**Mechanical note:** `agent1_returning` is NOT in the admin draft system's VALID_AGENTS set yet. You edit the file directly during the placeholder phase. If you want admin-draft support, ping Taylor and we'll add it.
 
-**Claude will insert something like:**
+---
 
-> If `master_gameplan` is provided in your input, use its `decomposed_source_material`, `background_landscape`, and `analogical_domain` as already-established context (do not re-elicit). Use `prior_session_summaries` to inform learner_context. Use `gaps_from_previous` to bias `principle_hierarchy` toward what's still open.
+## 2026-05-27 — agent2.md: project context handling (session 1 curriculum + session N+ refinement)
+
+**Status:** ⏳ pending audit
+
+**Currently in the prompt** (new section inserted just before "YOUR OUTPUT — THE SESSION BRIEF" around line 159):
+
+> # YOUR INPUT — PROJECT CONTEXT (when present)
 >
-> On session 1 of a project, produce a `curriculum` field covering all planned sessions ahead. Curriculum is a target, not a contract — future A2 calls may deviate when learner gaps require revisiting earlier principles.
+> When the session belongs to a project, your system prompt will include a `--- PROJECT CONTEXT ---` block. This block carries information you would otherwise have to elicit from scratch each time. The shape of this block depends on whether this is the first session of the project (no master gameplan yet) or a subsequent session.
+>
+> ## Session 1 of a project (no master_gameplan yet)
+>
+> The project context will include:
+> - **scope_description** — learner-stated description of what the project covers (may be empty if they uploaded source files instead)
+> - **source_material** — concatenated parsed text from all uploaded source files
+>
+> Your job on session 1 of a project produces a Gameplan that serves TWO purposes:
+> 1. The master gameplan for the project — populate the `curriculum` field with an ordered list of session entries covering the whole project arc (3-7 sessions typical)
+> 2. The session-1 gameplan — `principle_hierarchy` field contains ONLY session 1's principles (from `curriculum[0].focus_principles`). Set `session_index = 1`.
+>
+> Populate `decomposed_source_material` RICHLY on session 1 — `key_facts`, `terminology`, `worked_examples`, `analogies` from source. This is the only time you see raw source; subsequent sessions read your decomposition.
+>
+> ## Session 2+ of a project (master_gameplan exists)
+>
+> Project context will include master_gameplan, prior_session_summaries, gaps_from_previous, session_index.
+>
+> Your job: refine TODAY's per-session Gameplan from the master. Read `master_gameplan.curriculum` for today's `focus_principles`. **Deviation authority:** if `gaps_from_previous` requires revisiting earlier principles, you may override the curriculum. Curriculum is a target, not a contract.
+>
+> Re-evaluate `posture` based on gap signal. Set `session_index` to today's index, keep `mode = "course"` and `course_id` to the project's UUID.
+>
+> ## Standalone sessions (no project context block)
+>
+> Standard gameplan from intake + topic. Set `mode = "standalone"`, leave the new project-only fields null/empty.
 
 **Intent:** A2 builds a multi-session curriculum on session 1 of a project (so the learner has a planned arc), then refines per-session from master + memories + gaps on subsequent sessions. Curriculum gives the system a coverage guarantee without making it rigid; A2 can deviate when gaps require it.
 
-### agent4.md — write memory_summary alongside score for project sessions
+**Question for you:** the placeholder I wrote leans heavily on the existing v2.2 `principle_hierarchy` semantics — `curriculum` is a NEW concept that sits ON TOP of your existing principle hierarchy work. Specifically I treated curriculum as "groups of principles per session," with the principle_hierarchy filtered per session. Worth checking whether that division makes sense to you, or whether curriculum should be its own pedagogical structure (with new guiding questions like the existing decomposition trio at lines 67-75).
 
-**Currently in the prompt:** *nothing yet — Day 4 placeholder*
+---
 
-**Claude will insert something like:**
+## 2026-05-27 — agent4.md: write memory_summary alongside score (Day 4 — not yet added)
+
+**Status:** ⏳ pending — Day 4 placeholder coming
+
+**Will be inserted during Day 4 build:**
 
 > When the session is part of a project (input will include `project_id`), produce a `memory_summary` field alongside your score. The memory_summary should capture, in 500-1000 characters (4000 char hard cap), what is worth remembering about THIS LEARNER from THIS SESSION for future sessions in this project. Specifically: any elements you drew on for your scoring analysis — learner-specific framings that worked, misconceptions you observed, prior knowledge surfaced, posture/effort dynamics, anything that would help a future A2 build a better-tailored gameplan. Do not include topical content (the principle hierarchy lives in the master gameplan); focus on the LEARNER.
 

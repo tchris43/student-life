@@ -956,6 +956,143 @@ app.delete('/api/upload/:sessionId', (req, res) => {
   res.json({ success: true });
 });
 
+// =====================================================================
+// Project context helpers — Day 3 of projects/memory feature build
+// =====================================================================
+//
+// Used by /api/chat to compose A1 and A2 system prompts with the right
+// project context. Each helper handles the no-project-context case
+// gracefully so standalone sessions are unaffected.
+
+// Selects which A1 prompt file to load based on project state.
+//   - No project_id OR no prior closed sessions in this project → 'agent1' (full intake)
+//   - 1+ closed sessions in this project                        → 'agent1_returning'
+// Falls back to 'agent1' on any error (safe default — runs full intake).
+async function selectAgent1Prompt(sessionMeta) {
+  if (!sessionMeta || !sessionMeta.projectId) return 'agent1';
+  if (!db.isEnabled()) return 'agent1';
+  try {
+    const closedCount = await db.countClosedSessions({ projectId: sessionMeta.projectId });
+    return closedCount > 0 ? 'agent1_returning' : 'agent1';
+  } catch (err) {
+    console.error(
+      `[selectAgent1Prompt] failed project=${sessionMeta.projectId}:`,
+      err.message,
+    );
+    return 'agent1';
+  }
+}
+
+// Loads the user's global learner memories (project_id IS NULL rows)
+// and formats them as a system-prompt block for A1. Returns empty string
+// when no globals exist (brand-new learner) or DB is unavailable.
+async function loadGlobalLearnerContextBlock(userId) {
+  if (!userId || !db.isEnabled()) return '';
+  try {
+    const memories = await db.listProjectMemories({
+      userId,
+      projectId: null,
+      scope: 'global',
+      limit: 10,
+    });
+    if (!memories || memories.length === 0) return '';
+    const payload = memories.map((m) => m.memoryText).join('\n\n');
+    return `\n\n--- GLOBAL LEARNER CONTEXT ---\n${payload}\n--- END OF GLOBAL LEARNER CONTEXT ---`;
+  } catch (err) {
+    console.error(`[loadGlobalLearnerContextBlock] failed user=${userId}:`, err.message);
+    return '';
+  }
+}
+
+// Builds the PROJECT CONTEXT block for A1 returning mode. Shape:
+//   { project_id, session_index, master_gameplan, prior_session_summaries[], gaps_from_previous[] }
+// Returns empty string when no project context applies (session 1, standalone,
+// or DB unavailable) — A1 will run standalone-mode intake in that case.
+async function buildA1ProjectContextBlock(sessionMeta) {
+  if (!sessionMeta || !sessionMeta.projectId || !db.isEnabled()) return '';
+  const projectId = sessionMeta.projectId;
+  try {
+    const master = await db.getProjectMasterGameplan(projectId);
+    if (!master) return '';  // session 1 — no master yet; standard A1 runs
+
+    const memories = await db.listProjectMemories({
+      userId: sessionMeta.userId,
+      projectId,
+      scope: 'project',
+      limit: 10,
+    });
+    const gaps = await db.getMostRecentScoreGaps(projectId);
+    const closedCount = await db.countClosedSessions({ projectId });
+    const context = {
+      project_id: projectId,
+      session_index: closedCount + 1,
+      master_gameplan: master,
+      prior_session_summaries: (memories || []).map((m) => m.memoryText),
+      gaps_from_previous: gaps || [],
+    };
+    return `\n\n--- PROJECT CONTEXT ---\n${JSON.stringify(context, null, 2)}\n--- END OF PROJECT CONTEXT ---`;
+  } catch (err) {
+    console.error(
+      `[buildA1ProjectContextBlock] failed project=${projectId}:`,
+      err.message,
+    );
+    return '';
+  }
+}
+
+// Builds the PROJECT CONTEXT block for A2 synthesis. Two shapes depending
+// on whether master_gameplan already exists:
+//   - Session 1: { project_id, scope_description, source_material, session_index: 1 }
+//   - Session N+: { project_id, session_index, master_gameplan, prior_session_summaries[], gaps_from_previous[] }
+// Returns empty string for standalone sessions or on error.
+async function buildA2ProjectContextBlock(sessionMeta) {
+  if (!sessionMeta || !sessionMeta.projectId || !db.isEnabled()) return '';
+  const projectId = sessionMeta.projectId;
+  try {
+    const master = await db.getProjectMasterGameplan(projectId);
+
+    if (!master) {
+      // Session 1 of a project — provide source + scope description.
+      // A2 will produce master_gameplan + curriculum + session-1 gameplan
+      // in one shot from this context.
+      const project = await db.getProject(sessionMeta.userId, projectId);
+      const sourceText = await db.getProjectSourceText(projectId);
+      const context = {
+        project_id: projectId,
+        scope_description: project ? project.scopeDescription : null,
+        source_material: sourceText,
+        session_index: 1,
+      };
+      return `\n\n--- PROJECT CONTEXT ---\n${JSON.stringify(context, null, 2)}\n--- END OF PROJECT CONTEXT ---`;
+    }
+
+    // Session N+ — provide master + memories + gaps. A2 will refine
+    // master.curriculum into today's per-session gameplan.
+    const memories = await db.listProjectMemories({
+      userId: sessionMeta.userId,
+      projectId,
+      scope: 'project',
+      limit: 20,
+    });
+    const gaps = await db.getMostRecentScoreGaps(projectId);
+    const closedCount = await db.countClosedSessions({ projectId });
+    const context = {
+      project_id: projectId,
+      session_index: closedCount + 1,
+      master_gameplan: master,
+      prior_session_summaries: (memories || []).map((m) => m.memoryText),
+      gaps_from_previous: gaps || [],
+    };
+    return `\n\n--- PROJECT CONTEXT ---\n${JSON.stringify(context, null, 2)}\n--- END OF PROJECT CONTEXT ---`;
+  } catch (err) {
+    console.error(
+      `[buildA2ProjectContextBlock] failed project=${projectId}:`,
+      err.message,
+    );
+    return '';
+  }
+}
+
 // Chat endpoint — receives messages, streams response back via SSE
 app.post('/api/chat', async (req, res) => {
   // Check for API key before attempting a call
@@ -1329,7 +1466,19 @@ app.post('/api/chat', async (req, res) => {
     return;
   }
 
-  const turnAgent = phase === 'intake' ? 'agent1' : 'agent3';
+  // ---- Choose the right A1 prompt for intake phase ----
+  // Standalone OR first session of a project → 'agent1' (full intake)
+  // Session 2+ in a project → 'agent1_returning' (shorter, knows the learner)
+  let turnAgent;
+  if (phase === 'intake') {
+    turnAgent = await selectAgent1Prompt(existingSessionMeta);
+  } else {
+    turnAgent = 'agent3';
+  }
+  // AUDIT: draft-prompt override only applies to the 4 agents in VALID_AGENTS.
+  // agent1_returning isn't in the set, so Scott edits the file directly during
+  // the placeholder phase. If we later add admin-draft support for the
+  // returning prompt, add 'agent1_returning' to VALID_AGENTS.
   let systemPrompt = getDraftPromptForAgent(req, turnAgent);
   if (!systemPrompt) {
     try {
@@ -1341,6 +1490,19 @@ app.post('/api/chat', async (req, res) => {
       console.error('Failed to load agent prompt:', err.message);
       return res.status(500).json({ error: 'Failed to load agent prompt' });
     }
+  }
+
+  // ---- Inject project + global context into A1's system prompt ----
+  // For project sessions (returning), A1 needs the project context (master
+  // gameplan, prior memories, gaps). For ANY A1 session, if the learner has
+  // global memories from prior sessions, A1 receives them and skips Op 1+2.
+  if (phase === 'intake') {
+    if (turnAgent === 'agent1_returning') {
+      const projCtx = await buildA1ProjectContextBlock(existingSessionMeta);
+      if (projCtx) systemPrompt += projCtx;
+    }
+    const globalCtx = await loadGlobalLearnerContextBlock(existingSessionMeta?.userId);
+    if (globalCtx) systemPrompt += globalCtx;
   }
 
   // For LOOP phase, inject the gameplan into A3's system prompt.
@@ -1841,6 +2003,19 @@ app.post('/api/chat', async (req, res) => {
           'utf8',
         );
       }
+
+      // Append project context to A2's system prompt when this session
+      // belongs to a project. The block carries either source + scope
+      // (session 1, building master) or master + memories + gaps
+      // (session 2+, refining for today). Empty string for standalone.
+      // AUDIT: Capture master existence BEFORE A2 runs so we know whether
+      // to persist master after success (only when master was null pre-A2).
+      const masterBeforeA2 = existingSessionMeta?.projectId
+        ? await db.getProjectMasterGameplan(existingSessionMeta.projectId)
+        : null;
+      const a2ProjectContext = await buildA2ProjectContextBlock(existingSessionMeta);
+      if (a2ProjectContext) agent2Prompt += a2ProjectContext;
+
       const gameplanTool = getGameplanTool();
       // Wrap callTool to record A2 synthesis token usage on each Anthropic call.
       // Without this, A2 costs are invisible in token_usage — pricing decisions
@@ -1910,6 +2085,37 @@ app.post('/api/chat', async (req, res) => {
             callTool,
             db,
           });
+          // ---- Master gameplan persistence (project session 1 only) ----
+          // When this is the FIRST session of a project (project_id set,
+          // master was null before A2), persist A2's gameplan as the
+          // project's master_gameplan. Subsequent sessions read this as
+          // the curriculum source-of-truth and refine per-session
+          // gameplans from it. Non-fatal: master persistence failure
+          // doesn't undo the session-level gameplan write — A3 still
+          // runs; we just lose the master reference for next session.
+          if (
+            result.success
+            && existingSessionMeta?.projectId
+            && !masterBeforeA2
+          ) {
+            try {
+              await db.setProjectMasterGameplan({
+                projectId: existingSessionMeta.projectId,
+                gameplan: result.gameplan,
+              });
+              console.log(
+                `[synthesis] master_gameplan persisted project=${existingSessionMeta.projectId} session=${sessionId}`,
+              );
+            } catch (err) {
+              console.error(
+                `[synthesis] master_gameplan persist failed project=${existingSessionMeta.projectId} session=${sessionId}:`,
+                err.message,
+              );
+              // Don't fail the response — session gameplan is already
+              // written; learner gets a working session. Master can be
+              // backfilled later if needed.
+            }
+          }
           if (!result.success) {
             // A2 validation failed twice. Refund (idempotent if no decrement happened).
             if (creditDecremented) {

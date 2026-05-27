@@ -287,6 +287,9 @@ function _sessionRowToMeta(row) {
     // brief_summary?} — A3's tool input persisted across the turn boundary
     // until the user's next message arrives as the unaided application response.
     pendingClose: row.pending_close ?? null,
+    // Projects feature (2026-05-27, migration 012). NULL on standalone
+    // sessions; UUID when the session belongs to a project.
+    projectId: row.project_id ?? null,
   };
 }
 
@@ -1398,6 +1401,67 @@ async function setProjectMasterGameplan({ projectId, gameplan }) {
   return { updated: !!data };
 }
 
+// ----- project session stats (Day 3 helpers) -----
+
+// Returns the number of sessions in this project with phase='closed'.
+// Used by selectAgent1Prompt to decide between agent1.md (first session)
+// and agent1_returning.md (session 2+). Returns 0 on error/no client.
+async function countClosedSessions({ projectId }) {
+  const client = getClient();
+  if (!client || !projectId) return 0;
+  const { count, error } = await client
+    .from('sessions')
+    .select('session_id', { count: 'exact', head: true })
+    .eq('project_id', projectId)
+    .eq('phase', 'closed');
+  if (error) {
+    console.error(`[db] countClosedSessions failed project=${projectId}:`, error.message);
+    return 0;
+  }
+  return count || 0;
+}
+
+// Returns the gaps array from the most recent scored session in this
+// project, or empty array if none. Used by A2 on session 2+ to bias the
+// next session's principle_hierarchy toward what's still open.
+async function getMostRecentScoreGaps(projectId) {
+  const client = getClient();
+  if (!client || !projectId) return [];
+  // Find the most recent session in this project that has a score.
+  // Join through sessions → scores. PostgREST doesn't do classic SQL joins,
+  // so do it in two queries: most recent session_id, then most recent score
+  // for that session.
+  const { data: sessions, error: sessError } = await client
+    .from('sessions')
+    .select('session_id')
+    .eq('project_id', projectId)
+    .order('last_activity', { ascending: false, nullsFirst: false })
+    .limit(20);
+  if (sessError || !sessions || sessions.length === 0) {
+    if (sessError) {
+      console.error(`[db] getMostRecentScoreGaps sessions failed project=${projectId}:`, sessError.message);
+    }
+    return [];
+  }
+  const sessionIds = sessions.map((s) => s.session_id);
+  const { data: scoreRow, error: scoreError } = await client
+    .from('scores')
+    .select('score')
+    .in('session_id', sessionIds)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (scoreError) {
+    console.error(`[db] getMostRecentScoreGaps score failed project=${projectId}:`, scoreError.message);
+    return [];
+  }
+  if (!scoreRow || !scoreRow.score) return [];
+  // A4's score jsonb has shape { score, starting_point, reasoning, gaps }.
+  // Defensive: gaps might be missing or non-array on older rows.
+  const gaps = scoreRow.score.gaps;
+  return Array.isArray(gaps) ? gaps : [];
+}
+
 // ----- learner memories -----
 
 // Returns the N most recent memories for a user. `scope` selects:
@@ -1535,4 +1599,7 @@ module.exports = {
   setProjectMasterGameplan,
   listProjectMemories,
   recordMemory,
+  // Day 3 helpers (project session stats)
+  countClosedSessions,
+  getMostRecentScoreGaps,
 };
