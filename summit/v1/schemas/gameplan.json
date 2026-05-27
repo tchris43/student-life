@@ -207,8 +207,7 @@
             "properties": {
               "session_index": {
                 "type": "integer",
-                "minimum": 1,
-                "description": "1-indexed session position in the project's planned arc."
+                "description": "1-indexed session position in the project's planned arc. (No minimum constraint — Anthropic strict-mode tool schemas don't support 'minimum' on integers; we validate post-tool-call in Ajv instead.)"
               },
               "focus_principles": {
                 "type": "array",

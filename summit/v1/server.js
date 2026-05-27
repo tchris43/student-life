@@ -413,7 +413,11 @@ const sessionFiles = new Map();
 // Max extracted text: ~50k chars ≈ 12k tokens. Enough for ~50 pages of notes.
 // AUDIT: If users hit this limit, they need RAG (retrieval), not a bigger cap.
 // Increasing this cap inflates every API call's cost for the whole conversation.
-const MAX_TEXT_LENGTH = 50000;
+// MAX_TEXT_LENGTH caps per-file parsed text. Bumped 50000 → 200000 on 2026-05-27
+// to fit Summit's own source files (server.js is 179K) for the verify-AI-code
+// project's triage skill. Opus 4.7 has 1M context, so 200K per file × a few files
+// is well within budget. The cap still protects against runaway large pastes.
+const MAX_TEXT_LENGTH = 200000;
 
 // Max upload file size: 10MB raw. Most PDFs/PPTX under 50 pages are well under this.
 const upload = multer({
