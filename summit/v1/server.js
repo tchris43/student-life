@@ -3455,7 +3455,20 @@ app.get('/api/my-sessions/:id', async (req, res) => {
   if (!session) {
     return res.status(404).json({ error: 'session_not_found' });
   }
-  return res.json(session);
+  // Include latest score so loadSession() in index.html can render the
+  // score card when opening a closed session from history/project pages.
+  // Non-fatal: if score fetch fails or no score exists, just omit it.
+  let latestScore = null;
+  try {
+    const scoreRow = await db.getLatestScoreForSession(req.params.id);
+    if (scoreRow && scoreRow.score) latestScore = scoreRow.score;
+  } catch (err) {
+    console.error(
+      `[my-sessions/:id] score fetch failed session=${req.params.id}:`,
+      err.message,
+    );
+  }
+  return res.json({ ...session, score: latestScore });
 });
 
 // =====================================================================

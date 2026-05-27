@@ -450,6 +450,8 @@
       // Try server first (cross-device load); fall back to localStorage on
       // failure (offline / unauth / API down).
       let sessionMessages = null;
+      let loadedSessionScore = null;
+      let loadedSessionPhase = null;
       try {
         const res = await window.authedFetch(`/api/my-sessions/${encodeURIComponent(id)}`);
         if (res.ok) {
@@ -460,6 +462,10 @@
             role: m.role,
             content: m.content,
           }));
+          // Capture score + phase so closed sessions can render the score
+          // card and lock the UI after rebuildChatUI runs below.
+          loadedSessionScore = data.score || null;
+          loadedSessionPhase = data.meta && data.meta.phase ? data.meta.phase : null;
         }
       } catch (_) { /* fall through to localStorage */ }
 
@@ -485,6 +491,26 @@
 
       rebuildChatUI();
       toggleHistory();
+
+      // For closed sessions, render the score card + lock the input — the
+      // session is done, no more chatting. Without this, a learner clicking
+      // an already-closed session row got an enabled input that would 404
+      // on the next /api/chat call (server returns session_closed for
+      // closed phase). Surfaced 2026-05-27 — score wasn't visible on
+      // loaded closed sessions and input felt "alive."
+      if (loadedSessionPhase === 'closed') {
+        if (loadedSessionScore && typeof renderScoreCard === 'function') {
+          try {
+            renderScoreCard(loadedSessionScore, { persisted: true });
+          } catch (err) {
+            console.error('[loadSession] renderScoreCard failed:', err);
+          }
+        }
+        if (typeof lockSessionEndedUI === 'function') {
+          lockSessionEndedUI('Session ended. Start a new session from the header.');
+        }
+        return;
+      }
 
       if (conversationHistory.length >= 2) {
         document.getElementById('finishBtn').classList.remove('hidden');

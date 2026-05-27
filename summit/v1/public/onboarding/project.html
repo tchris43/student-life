@@ -624,8 +624,30 @@
       if (sessions.length === 0) {
         return '<p class="empty-list">No sessions yet. Click "Start session 1" above to begin.</p>';
       }
+      // Pull master curriculum + principles for principle-name titling.
+      // sessions[0] is newest (created_at DESC); session index = position
+      // from the end (so the oldest session is index 1).
+      const curriculum = (project.masterGameplan && project.masterGameplan.curriculum) || [];
+      const principles = (project.masterGameplan && project.masterGameplan.principle_hierarchy) || [];
+      function principleLabels(sessionIndex) {
+        const entry = curriculum.find(e => e.session_index === sessionIndex);
+        if (!entry || !Array.isArray(entry.focus_principles)) return null;
+        const labels = entry.focus_principles
+          .map(id => {
+            const p = principles.find(pp => pp.id === id);
+            return p ? p.label : null;
+          })
+          .filter(Boolean)
+          // Take the first segment if the label is "Title — long description"
+          .map(label => label.split('—')[0].trim());
+        return labels.length > 0 ? labels.join(' · ') : null;
+      }
       return sessions.map((s, idx) => {
         const sessionIndex = sessions.length - idx;  // newest first → highest index
+        const labels = principleLabels(sessionIndex);
+        const title = labels
+          ? 'Session ' + sessionIndex + ': ' + labels
+          : 'Session ' + sessionIndex;
         // Show duration only for closed sessions (in-progress duration
         // is misleading — learner may have walked away).
         const duration = s.phase === 'closed' ? formatDuration(s.createdAt, s.lastActivity) : '';
@@ -634,7 +656,7 @@
         return ''
           + '<div class="session-row" onclick="window.location.href=\'/?sessionId=' + encodeURIComponent(s.sessionId) + '\'">'
           +   '<div class="left">'
-          +     '<p class="index">Session ' + sessionIndex + '</p>'
+          +     '<p class="index">' + escapeHtml(title) + '</p>'
           +     '<p class="meta">' + metaParts.join(' · ') + '</p>'
           +   '</div>'
           +   '<div class="phase ' + (s.phase === 'closed' ? 'closed' : '') + '">' + (s.phase || '') + '</div>'

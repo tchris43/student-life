@@ -536,7 +536,9 @@
           list.innerHTML = '<div class="empty-state">Couldn\'t load sessions.</div>';
           return;
         }
-        const sessions = await res.json();
+        // /api/my-sessions returns { sessions: [...] }, not a plain array.
+        const data = await res.json();
+        const sessions = data && Array.isArray(data.sessions) ? data.sessions : [];
         if (!sessions || sessions.length === 0) {
           list.innerHTML = '<div class="empty-state">No sessions yet. Start a standalone session above, or create a project.</div>';
           return;
