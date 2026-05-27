@@ -184,6 +184,8 @@ A queue of prompt sections that need your pedagogical attention. Each entry show
 
 **Status:** ⏳ pending audit
 
+**Hardened 2026-05-27 (same day):** initial placeholder used soft language ("you also produce a memory_summary field"). Verified against real data: session 1 of the verify-AI-code project DID produce memory_summary (Sonnet 4.6 included it stochastically), but session 2 OMITTED it. Same pattern as agent2.md before it was hardened. Replaced soft framing with MUST language + explicit failure-mode warning ("if you omit memory_summary on a project session, future sessions will have NO learner-specific context to refine from, and Agent 2 will be forced to rebuild the gameplan as if this learner were brand new — cross-session continuity collapses") + added a self-check directive ("did you populate memory_summary with substantive learner-specific observations?"). Scott: when refining, preserve the load-bearing constraint that memory_summary MUST populate on any project session — the projects feature's core promise (Summit remembers you across sessions) depends on it.
+
 **Currently in the prompt** (Output section bullet list extended + new Memory section added at the end):
 
 > ## Memory — project sessions only
