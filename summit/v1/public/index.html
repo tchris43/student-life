@@ -876,6 +876,15 @@
                 // used by endSession() so the visual is consistent across the
                 // Finished-button path and the A3 end_loop auto-call path.
                 if (cursorSpan.parentNode) cursorSpan.remove();
+                // If A3 produced no text this turn (the awaiting_close_response
+                // branch fires A4 directly with no A3 turn), remove the empty
+                // bubble NOW — before the scoring loader appears — so the user
+                // never sees a blank assistant message during the ~5-15s wait
+                // for A4 to finish. The duplicate check in the 'score' handler
+                // below is defense-in-depth.
+                if (!fullResponse && assistantBubble.parentNode) {
+                  assistantBubble.parentNode.removeChild(assistantBubble);
+                }
                 const messagesDiv = document.getElementById('messages');
                 const loader = document.createElement('div');
                 loader.className = 'synthesizing-loader';
