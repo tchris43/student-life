@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Summit Auth Sandbox</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 600px; margin: 60px auto; padding: 0 20px; color: #222; line-height: 1.5; }
+    h1 { font-size: 1.4em; margin-bottom: 4px; }
+    h2 { font-size: 1.1em; margin-top: 0; }
+    .subtitle { color: #666; margin-bottom: 32px; font-size: 0.9em; }
+    input[type="email"] { padding: 10px; font-size: 16px; width: 100%; box-sizing: border-box; border: 1px solid #ccc; border-radius: 4px; }
+    button { padding: 10px 20px; font-size: 15px; background: #2563eb; color: white; border: none; border-radius: 4px; cursor: pointer; margin-top: 12px; }
+    button:hover { background: #1d4ed8; }
+    button:disabled { background: #999; cursor: not-allowed; }
+    button.secondary { background: #6b7280; }
+    button.secondary:hover { background: #4b5563; }
+    .section { margin: 20px 0; padding: 20px; border: 1px solid #e5e5e5; border-radius: 6px; }
+    .signed-in { background: #ecfdf5; border-color: #10b981; }
+    .error { color: #b91c1c; margin-top: 10px; font-size: 0.9em; }
+    pre { background: #f5f5f5; padding: 12px; border-radius: 4px; overflow-x: auto; font-size: 12px; }
+    .hidden { display: none; }
+    .status { font-size: 0.85em; color: #666; margin-top: 16px; }
+  </style>
+</head>
+<body>
+  <h1>Summit Auth Sandbox</h1>
+  <div class="subtitle">Magic-link round-trip test. NOT wired into Summit's main flow.</div>
+
+  <div id="signed-out" class="section">
+    <h2>Sign in</h2>
+    <input type="email" id="email" placeholder="your@email.com" autocomplete="email">
+    <button id="send-btn">Send magic link</button>
+    <div id="error" class="error"></div>
+  </div>
+
+  <div id="email-sent" class="section hidden">
+    <h2>Check your email</h2>
+    <p>We sent a magic link to <strong id="sent-to"></strong>. Click it to sign in.</p>
+    <p style="font-size: 0.9em; color: #666;">The link will redirect back to this page when clicked.</p>
+    <button id="back-btn" class="secondary">Use a different email</button>
+  </div>
+
+  <div id="signed-in" class="section signed-in hidden">
+    <h2>Signed in ✓</h2>
+    <p>User: <strong id="user-email"></strong></p>
+    <pre id="user-info"></pre>
+    <button id="signout-btn" class="secondary">Sign out</button>
+  </div>
+
+  <div class="status" id="status"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    // SANDBOX NOTE: hardcoded for the test page. In real Summit integration,
+    // these will come from server-injected config. The anon key is safe to expose;
+    // RLS policies protect data, not the key.
+    const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
+
+    const client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    const els = {
+      signedOut: document.getElementById('signed-out'),
+      emailSent: document.getElementById('email-sent'),
+      signedIn: document.getElementById('signed-in'),
+      emailInput: document.getElementById('email'),
+      sendBtn: document.getElementById('send-btn'),
+      backBtn: document.getElementById('back-btn'),
+      signoutBtn: document.getElementById('signout-btn'),
+      sentTo: document.getElementById('sent-to'),
+      userEmail: document.getElementById('user-email'),
+      userInfo: document.getElementById('user-info'),
+      error: document.getElementById('error'),
+      status: document.getElementById('status'),
+    };
+
+    function showSection(name) {
+      els.signedOut.classList.add('hidden');
+      els.emailSent.classList.add('hidden');
+      els.signedIn.classList.add('hidden');
+      els[name].classList.remove('hidden');
+    }
+
+    function setStatus(msg) {
+      els.status.textContent = msg;
+    }
+
+    async function refreshSession() {
+      const { data: { session } } = await client.auth.getSession();
+      if (session) {
+        els.userEmail.textContent = session.user.email;
+        els.userInfo.textContent = JSON.stringify({
+          id: session.user.id,
+          email: session.user.email,
+          created_at: session.user.created_at,
+          last_sign_in_at: session.user.last_sign_in_at,
+        }, null, 2);
+        showSection('signedIn');
+        setStatus('Session active. Persisted in localStorage.');
+      } else {
+        showSection('signedOut');
+        setStatus('No session.');
+      }
+    }
+
+    els.sendBtn.addEventListener('click', async () => {
+      const email = els.emailInput.value.trim();
+      if (!email) {
+        els.error.textContent = 'Enter an email.';
+        return;
+      }
+      els.error.textContent = '';
+      els.sendBtn.disabled = true;
+      els.sendBtn.textContent = 'Sending...';
+      const { error } = await client.auth.signInWithOtp({
+        email,
+        options: { emailRedirectTo: 'http://localhost:3000/auth/test.html' },
+      });
+      els.sendBtn.disabled = false;
+      els.sendBtn.textContent = 'Send magic link';
+      if (error) {
+        els.error.textContent = error.message;
+        return;
+      }
+      els.sentTo.textContent = email;
+      showSection('emailSent');
+    });
+
+    els.backBtn.addEventListener('click', () => {
+      showSection('signedOut');
+    });
+
+    els.signoutBtn.addEventListener('click', async () => {
+      await client.auth.signOut();
+      refreshSession();
+    });
+
+    client.auth.onAuthStateChange((event, session) => {
+      setStatus('Auth event: ' + event);
+      refreshSession();
+    });
+
+    refreshSession();
+  </script>
+</body>
+</html>

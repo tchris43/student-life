@@ -622,6 +622,54 @@ function getEndIntakeTool() {
   };
 }
 
+// end_loop is A3's structured close signal — analog of end_intake for the core
+// loop. A3 calls it when the session reaches a designed finish line (per the
+// "The Close" section of prompts/agent3.md). Two modes:
+//   - transfer_problem: A3 just posed an unaided application problem. Backend
+//     waits for ONE more user message (the unaided response), then fires A4.
+//   - incomplete_session: session ended without testable ground (Tier 1 build
+//     only, fatigue close, etc.). Backend fires A4 immediately with no
+//     application response.
+// AUDIT: application_problem is required by behavior when close_type is
+// 'transfer_problem' but Anthropic input_schema can't express conditional
+// required — backend enforces this after the tool fires (graceful soft-fail:
+// log + stay in phase=loop, A3 retries next turn).
+// AUDIT: description is also referenced by A3's system prompt; if Scott
+// rewords the prompt's reference, keep this description aligned or A3 may
+// hesitate to call.
+function getEndLoopTool() {
+  return {
+    name: 'end_loop',
+    description: 'Call this tool when the session is ending. Use close_type="transfer_problem" when you have just posed the closing application problem to the learner (the unaided test described in your prompt). Use close_type="incomplete_session" when the session ends without reaching testable ground (Tier 1 progress finish, fatigue close, etc.). Calling this signals the system to score the session.',
+    input_schema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['close_type'],
+      properties: {
+        close_type: {
+          type: 'string',
+          enum: ['transfer_problem', 'incomplete_session'],
+          description: 'transfer_problem when posing the unaided closing application problem; incomplete_session for a designed-progress finish or fatigue close.',
+        },
+        application_problem: {
+          type: 'string',
+          description: 'When close_type=transfer_problem, the exact application problem you just posed to the learner. Backend uses this as a separate tagged input to the scoring agent. Omit when close_type=incomplete_session.',
+        },
+        tier: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 5,
+          description: 'The posture tier the session closed at (1-5). Used as scoring context.',
+        },
+        brief_summary: {
+          type: 'string',
+          description: 'One short paragraph naming what was built in this session. Used as scoring context.',
+        },
+      },
+    },
+  };
+}
+
 // AUDIT: callModelWithTool is the sibling of callModel for Agent 2's
 // structured-output call. Returns a single (non-streaming) tool-use response
 // rather than a stream. Different from callModel because (a) the response
@@ -1059,6 +1107,218 @@ app.post('/api/chat', async (req, res) => {
   const phase = threeAgent.resolvePhase(existingSessionMeta);
   const sessionGameplan = existingSessionMeta?.gameplan ?? null;
 
+  // ============================================================
+  // PHASE: awaiting_close_response → fire A4 directly (Slice D)
+  // ============================================================
+  //
+  // Set by the end_loop transfer_problem branch on the previous turn. The
+  // user's current message IS the unaided application response. Route to A4
+  // (scoreSession) instead of A3, transition to phase='closed', send SSE
+  // score event, and end.
+  //
+  // AUDIT: Skip A3 prompt loading, gameplan injection, char-cap check, and
+  // image processing — none apply to a scoring turn.
+  if (phase === 'awaiting_close_response') {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders();
+
+    const pendingClose = existingSessionMeta?.pendingClose ?? null;
+
+    // Defensive: phase says awaiting but pending_close was cleared somehow.
+    // Shouldn't happen — setSessionCloseState writes them together. If it does,
+    // roll back to loop so the user can keep chatting.
+    if (!pendingClose || !pendingClose.application_problem) {
+      console.error(
+        `[awaiting_close] phase=awaiting_close_response but pending_close missing session=${sessionId}`,
+      );
+      try {
+        await db.setSessionCloseState({ sessionId, phase: 'loop', pendingClose: null });
+      } catch (err) {
+        console.error(`[awaiting_close] rollback to loop failed: ${err.message}`);
+      }
+      res.write(`data: ${JSON.stringify({
+        type: 'error',
+        message: 'Session state was lost — please continue or click Finished.',
+      })}\n\n`);
+      res.write(`data: ${JSON.stringify({ type: 'done' })}\n\n`);
+      res.end();
+      return;
+    }
+
+    // The last message in `messages` should be the user's application response.
+    if (!messages.length || messages[messages.length - 1].role !== 'user') {
+      console.warn(
+        `[awaiting_close] no trailing user message session=${sessionId} — rolling back to loop`,
+      );
+      try {
+        await db.setSessionCloseState({ sessionId, phase: 'loop', pendingClose: null });
+      } catch (err) {
+        console.error(`[awaiting_close] rollback failed: ${err.message}`);
+      }
+      res.write(`data: ${JSON.stringify({
+        type: 'error',
+        message: 'No application response found — please send your answer to the transfer problem.',
+      })}\n\n`);
+      res.write(`data: ${JSON.stringify({ type: 'done' })}\n\n`);
+      res.end();
+      return;
+    }
+
+    const applicationResponse = messages[messages.length - 1].content;
+
+    // TODO(test-debt): persist the application response to messages table so
+    // cross-device history shows it. recordChatExchange inserts user+assistant
+    // together; we'd need a user-only helper. Scoring still works without
+    // persistence — A4 sees the response via scoreSession's applicationResponse
+    // param. The score row in `scores` table is the canonical record.
+
+    res.write(`data: ${JSON.stringify({ type: 'scoring' })}\n\n`);
+
+    // Load A4 prompt (admin draft override wins).
+    let agent4Prompt;
+    const draftPrompt = getDraftPromptForAgent(req, 'agent4');
+    if (draftPrompt) {
+      agent4Prompt = draftPrompt;
+    } else {
+      try {
+        agent4Prompt = fs.readFileSync(
+          path.join(__dirname, 'prompts/agent4.md'),
+          'utf-8',
+        );
+      } catch (err) {
+        console.error(`[awaiting_close] agent4.md read failed: ${err.message}`);
+        res.write(`data: ${JSON.stringify({
+          type: 'error',
+          message: 'Scoring prompt failed to load — try the Finished button.',
+        })}\n\n`);
+        res.write(`data: ${JSON.stringify({ type: 'done' })}\n\n`);
+        res.end();
+        return;
+      }
+    }
+
+    // Pull the full session (meta + messages) from DB. The transcript includes
+    // every prior turn including A3's close paragraph from the previous /api/chat
+    // call (persisted via recordChatExchange at end of that turn). The current
+    // user message (the application response) is NOT in the DB transcript —
+    // we pass it separately to scoreSession as applicationResponse, which A4
+    // sees as a tagged input distinct from the transcript per A4's prompt.
+    let fullSession;
+    try {
+      fullSession = await db.getSession(sessionId);
+    } catch (err) {
+      console.error(`[awaiting_close] getSession failed: ${err.message}`);
+      res.write(`data: ${JSON.stringify({
+        type: 'error',
+        message: 'Session load failed — try the Finished button.',
+      })}\n\n`);
+      res.write(`data: ${JSON.stringify({ type: 'done' })}\n\n`);
+      res.end();
+      return;
+    }
+    if (!fullSession || !fullSession.meta) {
+      res.write(`data: ${JSON.stringify({
+        type: 'error',
+        message: 'Session not found.',
+      })}\n\n`);
+      res.write(`data: ${JSON.stringify({ type: 'done' })}\n\n`);
+      res.end();
+      return;
+    }
+
+    try {
+      const result = await scoreSession({
+        session: fullSession,
+        agent4Prompt,
+        applicationProblem: pendingClose.application_problem,
+        applicationResponse,
+      });
+
+      if (result.success) {
+        // Transition to closed + clear pending_close atomically.
+        if (db.isEnabled()) {
+          try {
+            await db.setSessionCloseState({
+              sessionId,
+              phase: 'closed',
+              pendingClose: null,
+            });
+          } catch (err) {
+            console.error(
+              `[awaiting_close] close transition failed session=${sessionId}: ${err.message}`,
+            );
+            // Don't block the user-facing score — they can see their score.
+            // Worst case: phase is still awaiting_close_response. Frontend
+            // (Slice E) handles by treating closed-state as "session ended."
+          }
+        }
+        res.write(`data: ${JSON.stringify({
+          type: 'score',
+          payload: result.scoreInput,
+          score_id: result.scoreRowId,
+          persisted: result.persisted,
+          rubric_version: RUBRIC_VERSION,
+        })}\n\n`);
+      } else {
+        // Scoring failed. Roll back to phase=loop so the user isn't stuck —
+        // they can either continue chatting or use the Finished button. The
+        // pending_close is gone (acceptable cost vs being stuck).
+        console.warn(
+          `[awaiting_close] scoring failed session=${sessionId} error=${result.error}`,
+        );
+        try {
+          await db.setSessionCloseState({ sessionId, phase: 'loop', pendingClose: null });
+        } catch (err) {
+          console.error(`[awaiting_close] rollback after fail: ${err.message}`);
+        }
+        res.write(`data: ${JSON.stringify({
+          type: 'error',
+          message: 'Scoring failed — you can try again from the Finished button or keep chatting.',
+        })}\n\n`);
+      }
+    } catch (err) {
+      // Unexpected throw — same rollback so user isn't stuck.
+      console.error(`[awaiting_close] scoreSession threw session=${sessionId}: ${err.message}`);
+      try {
+        await db.setSessionCloseState({ sessionId, phase: 'loop', pendingClose: null });
+      } catch (e) {
+        console.error(`[awaiting_close] rollback after throw: ${e.message}`);
+      }
+      res.write(`data: ${JSON.stringify({
+        type: 'error',
+        message: 'Scoring failed unexpectedly — you can try again from the Finished button.',
+      })}\n\n`);
+    }
+
+    res.write(`data: ${JSON.stringify({ type: 'done' })}\n\n`);
+    res.end();
+    return;
+  }
+
+  // ============================================================
+  // PHASE: closed → tell user the session is done (Slice D bonus, frontend lock = Slice E)
+  // ============================================================
+  //
+  // Set after a successful score (incomplete or transfer-problem path). Any
+  // further /api/chat call returns a session_closed signal. Slice E will lock
+  // the input on the frontend so this branch becomes hard to reach via UI;
+  // today it's the server-side guard if frontend isn't locked yet.
+  if (phase === 'closed') {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders();
+    res.write(`data: ${JSON.stringify({
+      type: 'session_closed',
+      message: 'This session is complete. Start a new session to keep going — the next one will build on what you learned here.',
+    })}\n\n`);
+    res.write(`data: ${JSON.stringify({ type: 'done' })}\n\n`);
+    res.end();
+    return;
+  }
+
   const turnAgent = phase === 'intake' ? 'agent1' : 'agent3';
   let systemPrompt = getDraftPromptForAgent(req, turnAgent);
   if (!systemPrompt) {
@@ -1187,12 +1447,19 @@ app.post('/api/chat', async (req, res) => {
       return;
     }
 
-    // 3-agent: for INTAKE phase, attach the end_intake tool so A1 can signal
-    // when intake is complete. No tool_choice — A1 decides when to call it.
-    // LOOP phase: no tools attached (A3 just teaches against the gameplan).
-    const callOptions = phase === 'intake'
-      ? { tools: [getEndIntakeTool()] }
-      : {};
+    // 3-agent: per phase, attach the structured-close tool so the agent can
+    // signal an end-of-phase transition.
+    //   - intake phase → end_intake (A1 → triggers A2 synthesis)
+    //   - loop phase   → end_loop   (A3 → triggers A4 scoring; Slice B = detect only)
+    // No tool_choice — the agent decides when to call. Optional tools change
+    // the cached prefix; first request after this ships rewrites the loop-phase
+    // cache (one-time, not a correctness issue).
+    let callOptions = {};
+    if (phase === 'intake') {
+      callOptions = { tools: [getEndIntakeTool()] };
+    } else if (phase === 'loop') {
+      callOptions = { tools: [getEndLoopTool()] };
+    }
     const stream = await callModel(systemPrompt, processedMessages, callOptions);
 
     // AUDIT: Node 24 has a bug where for-await on the Anthropic SDK's Stream
@@ -1221,6 +1488,18 @@ app.post('/api/chat', async (req, res) => {
     let endIntakeDetected = false;
     let streamStopReason = null;
 
+    // 3-agent: track end_loop signal + accumulate the tool's structured input.
+    // Unlike end_intake (no input — flag only), end_loop carries a JSON payload
+    // (close_type, application_problem, tier, brief_summary) streamed across
+    // multiple content_block_delta events with delta.type='input_json_delta'.
+    // Concatenate partial_json chunks; parse the full string at content_block_stop.
+    // AUDIT: relies on Anthropic streamed-tool-use SSE shape — verified via
+    // /claude-api skill 2026-05-26. partial_json fragments concatenate to valid
+    // JSON; small inputs MAY arrive in one delta but don't assume that.
+    let endLoopDetected = false;
+    let endLoopInputJsonAcc = '';
+    let endLoopInput = null;
+
     // Now safe to listen for disconnect since the stream is already open
     req.on('close', () => {
       clientDisconnected = true;
@@ -1243,6 +1522,46 @@ app.post('/api/chat', async (req, res) => {
                    && event.content_block.name === 'end_intake') {
           // A1 emitted end_intake — set flag; post-stream code will trigger synthesis.
           endIntakeDetected = true;
+        } else if (event.type === 'content_block_start' && event.content_block
+                   && event.content_block.type === 'tool_use'
+                   && event.content_block.name === 'end_loop') {
+          // A3 emitted end_loop — start accumulating its structured input JSON.
+          // The JSON arrives across multiple content_block_delta events.
+          // AUDIT: Reset the accumulator even though the var defaults to ''.
+          // Defense against an A3 response that somehow emits end_loop twice
+          // (shouldn't happen with Anthropic's streaming, but cheap insurance).
+          endLoopDetected = true;
+          endLoopInputJsonAcc = '';
+        } else if (event.type === 'content_block_delta'
+                   && event.delta && event.delta.type === 'input_json_delta'
+                   && endLoopDetected && endLoopInput === null) {
+          // Accumulate end_loop's streamed tool input. Per Anthropic SSE spec,
+          // partial_json fragments concatenate to form valid JSON by content_block_stop.
+          // AUDIT: Guard with `endLoopInput === null` so a stray input_json_delta
+          // AFTER content_block_stop (shouldn't happen, but defensive) doesn't
+          // corrupt the parsed value.
+          if (typeof event.delta.partial_json === 'string') {
+            endLoopInputJsonAcc += event.delta.partial_json;
+          }
+        } else if (event.type === 'content_block_stop'
+                   && endLoopDetected && endLoopInput === null) {
+          // All partial_json for end_loop has arrived — parse and validate.
+          // On parse failure: log + reset endLoopDetected so post-stream code
+          // treats this as if end_loop didn't fire. Phase stays 'loop', A3
+          // will close cleanly on a future turn (soft-fail per design 2026-05-26).
+          try {
+            const parsed = JSON.parse(endLoopInputJsonAcc);
+            if (!parsed || typeof parsed !== 'object') {
+              throw new Error('end_loop input is not an object');
+            }
+            endLoopInput = parsed;
+          } catch (err) {
+            console.error(
+              `[end_loop] malformed tool input: ${err.message}`,
+              `acc=${endLoopInputJsonAcc.slice(0, 200)}`,
+            );
+            endLoopDetected = false;
+          }
         } else if (event.type === 'message_start' && event.message && event.message.usage) {
           const u = event.message.usage;
           usageInput = u.input_tokens || 0;
@@ -1263,6 +1582,210 @@ app.post('/api/chat', async (req, res) => {
         }
       } catch {
         // Non-JSON chunk (e.g. empty line), skip
+      }
+    }
+
+    // 3-agent: END_LOOP HANDLER — A3's structured close signal.
+    //
+    // Gate mirrors the end_intake synthesis gate (phase + detected + valid input
+    // + stop_reason=tool_use + connected client + valid session_id). Soft-fail
+    // on any branch we can't handle cleanly — phase stays 'loop' so A3 retries
+    // next turn. Origin: Taylor 2026-05-26.
+    //
+    // Branches:
+    //   - close_type=incomplete_session         → fire scoreSession, set phase=closed (Slice C)
+    //   - close_type=transfer_problem (no prob) → log + stay in loop (soft-fail)
+    //   - close_type=transfer_problem (valid)   → log "Slice D pending" (no action this slice)
+    //   - malformed input / parse failure       → log + stay in loop (handled above at content_block_stop)
+    if (
+      phase === 'loop'
+      && endLoopDetected
+      && endLoopInput !== null
+      && streamStopReason === 'tool_use'
+      && !clientDisconnected
+      && isValidSessionId(sessionId)
+    ) {
+      const closeType = endLoopInput.close_type;
+      const applicationProblem = endLoopInput.application_problem || null;
+
+      if (closeType === 'transfer_problem' && !applicationProblem) {
+        // Backend-enforced conditional required: application_problem MUST be
+        // present when close_type=transfer_problem. Soft-fail per design.
+        console.warn(
+          `[end_loop] transfer_problem without application_problem session=${sessionId} — staying in loop`,
+        );
+      } else if (closeType === 'transfer_problem') {
+        // Slice D: A3 posed a transfer problem and called end_loop. The next
+        // user message will be the unaided application response. Persist the
+        // close state + transition phase to awaiting_close_response so the
+        // next /api/chat call knows to route directly to A4 instead of A3.
+        //
+        // AUDIT: Atomic phase + pending_close write via setSessionCloseState.
+        // Important — if these two writes raced (e.g. separate updates), a
+        // user retrying mid-transition could land in awaiting_close_response
+        // with no application_problem, or land in loop with a stale
+        // pending_close. One UPDATE prevents that.
+        //
+        // AUDIT (Lightning Watch 2026-05-27 Finding 1 fix): only emit the
+        // awaiting_close_response SSE event when state was actually persisted.
+        // Emitting on every path produced an inconsistent client signal (error
+        // event AND ready-for-response event both fire on save failure).
+        let stateSaved = false;
+        if (db.isEnabled()) {
+          try {
+            await db.setSessionCloseState({
+              sessionId,
+              phase: 'awaiting_close_response',
+              pendingClose: {
+                application_problem: applicationProblem,
+                tier: typeof endLoopInput.tier === 'number' ? endLoopInput.tier : null,
+                brief_summary: typeof endLoopInput.brief_summary === 'string'
+                  ? endLoopInput.brief_summary
+                  : null,
+              },
+            });
+            stateSaved = true;
+          } catch (err) {
+            console.error(
+              `[end_loop] setSessionCloseState failed session=${sessionId}: ${err.message}`,
+            );
+            // Phase didn't transition — A3's transfer problem text already
+            // streamed to the user, but the system isn't ready to receive the
+            // application response. Surface an error so the user knows to
+            // refresh or click Finished manually.
+            res.write(`data: ${JSON.stringify({
+              type: 'error',
+              message: 'Session state save failed — try the Finished button.',
+            })}\n\n`);
+          }
+        } else {
+          // Local dev without Supabase — log only. Don't emit awaiting_close_response
+          // because there's no DB to fire A4 against — the signal would mislead.
+          console.warn(
+            `[end_loop] transfer_problem received but DB disabled session=${sessionId}`,
+          );
+        }
+        if (stateSaved) {
+          // Tell the client we're waiting for the application response. Slice E
+          // will use this hint to render a subtle UI cue (or not — pedagogy call
+          // deferred to Scott). For now, frontend just sees the event and may
+          // ignore it; A3's transfer problem text is already on screen.
+          res.write(`data: ${JSON.stringify({ type: 'awaiting_close_response' })}\n\n`);
+        }
+      } else if (closeType === 'incomplete_session') {
+        // Slice C: incomplete close — fire A4 with no application context,
+        // transition session to phase=closed. Per A4 prompt: "application
+        // response often absent — normal case, not an error."
+        res.write(`data: ${JSON.stringify({ type: 'scoring' })}\n\n`);
+
+        // Load agent4 prompt with admin draft override (mirrors /api/session/score
+        // at L2207). Without the override, Scott can't iterate the scoring prompt
+        // via the per-agent admin editor.
+        let agent4Prompt;
+        const draftPrompt = getDraftPromptForAgent(req, 'agent4');
+        if (draftPrompt) {
+          agent4Prompt = draftPrompt;
+        } else {
+          try {
+            agent4Prompt = fs.readFileSync(
+              path.join(__dirname, 'prompts/agent4.md'),
+              'utf-8',
+            );
+          } catch (err) {
+            console.error(`[end_loop] agent4.md read failed: ${err.message}`);
+            res.write(`data: ${JSON.stringify({
+              type: 'error',
+              message: 'Scoring prompt failed to load — try the Finished button.',
+            })}\n\n`);
+            // Fall through to 'done' — phase stays 'loop'.
+            agent4Prompt = null;
+          }
+        }
+
+        if (agent4Prompt) {
+          // Build the session shape scoreSession expects. The DB has earlier
+          // exchanges; the current turn's user message + A3's response aren't
+          // persisted yet (recordChatExchange fires below, after the 'done'
+          // event). Compose in-memory from req.body + fullResponse to avoid a
+          // read-after-write race on the DB.
+          // AUDIT: meta.consent uses req.body consent (matches recordChatExchange
+          // pattern at L1447). meta.sessionId is the canonical field
+          // _sessionRowToMeta emits (see db.js:212).
+          const transcriptForScoring = [
+            ...messages,
+            { role: 'assistant', content: fullResponse },
+          ];
+          const syntheticSession = {
+            meta: {
+              sessionId,
+              consent: !!consent,
+            },
+            messages: transcriptForScoring,
+          };
+
+          try {
+            const result = await scoreSession({
+              session: syntheticSession,
+              agent4Prompt,
+              applicationProblem: null,
+              applicationResponse: null,
+            });
+
+            if (result.success) {
+              // Transition phase to 'closed' so the next /api/chat call sees
+              // session is done (Slice E will lock input on the frontend).
+              if (db.isEnabled()) {
+                try {
+                  await db.updateSessionPhase({ sessionId, phase: 'closed' });
+                } catch (err) {
+                  console.error(
+                    `[end_loop] phase update failed session=${sessionId}: ${err.message}`,
+                  );
+                  // Don't block the user-facing score — phase update is a
+                  // session-state concern, not a correctness one. Frontend
+                  // can still render the score; worst case is the next
+                  // /api/chat call lets the user continue (Slice E handles).
+                }
+              }
+              res.write(`data: ${JSON.stringify({
+                type: 'score',
+                payload: result.scoreInput,
+                score_id: result.scoreRowId,
+                persisted: result.persisted,
+                rubric_version: RUBRIC_VERSION,
+              })}\n\n`);
+            } else {
+              // A4 failed (Anthropic error, Ajv fail, etc.). Don't transition
+              // phase — let user retry via Finished button.
+              // AUDIT: A4 does NOT decrement credits, so no refund needed
+              // (unlike end_intake's A2 path which mirrors synthesis_failed_validation).
+              console.warn(
+                `[end_loop] scoring failed session=${sessionId} error=${result.error}`,
+              );
+              res.write(`data: ${JSON.stringify({
+                type: 'error',
+                message: 'Scoring failed — you can try again from the Finished button.',
+              })}\n\n`);
+            }
+          } catch (err) {
+            // Defense: scoreSession returns {success: false} on Anthropic
+            // failure, but an unexpected throw (e.g. DB connection mid-call)
+            // would bubble here.
+            console.error(
+              `[end_loop] scoreSession threw session=${sessionId}: ${err.message}`,
+            );
+            res.write(`data: ${JSON.stringify({
+              type: 'error',
+              message: 'Scoring failed unexpectedly — you can try again from the Finished button.',
+            })}\n\n`);
+          }
+        }
+      } else {
+        // Unknown close_type. Shouldn't happen — schema enum should reject.
+        // Defensive log just in case A3 emits something unexpected.
+        console.warn(
+          `[end_loop] unknown close_type=${closeType} session=${sessionId} — staying in loop`,
+        );
       }
     }
 
@@ -1987,6 +2510,201 @@ const validateScoreFn = _scoringAjv.compile(SCORING_TOOL_SCHEMA);
 // on each score row so re-score history is interpretable across revisions.
 const RUBRIC_VERSION = 'scott-v1-2026-05-22';
 
+// ============================================================
+// scoreSession — shared A4 scoring helper
+// ============================================================
+//
+// Pure compute + DB write. Called from two surfaces:
+//   1. /api/session/score (Finished button) — applicationProblem/Response null
+//   2. /api/chat end_loop auto-call — applicationProblem/Response populated when
+//      A3 closed via transfer_problem; null when close_type=incomplete_session
+//
+// Caller MUST handle: HTTP auth (L1/L2/L3 owner check), session load,
+// agent4Prompt loading (admin draft override). This function takes the
+// already-validated session + already-loaded prompt as inputs.
+//
+// AUDIT — SECURITY BOUNDARY: scoreSession does NOT verify req.user_id matches
+// session.meta.userId. The Finished button (/api/session/score) and the
+// /api/chat end_loop auto-call both gate auth at their own entry. Any NEW
+// caller MUST do the same — calling scoreSession without owner-check would
+// allow scoring a foreign session. If this surface keeps growing, hoist the
+// owner check inside.
+//
+// applicationProblem / applicationResponse: optional. Both null → A4 sees the
+// existing "not administered" message (preserves Finished button behavior).
+// Either present → A4 sees a tagged application block (auto-call path).
+//
+// priorMemories: future-seam for cross-session memory. Currently unused;
+// threaded through so the call signature is stable when memory ships.
+//
+// Returns: { success: bool, scoreInput, scoreRowId, persisted, lastResponse, error, errorDetail }
+async function scoreSession({
+  session,
+  agent4Prompt,
+  applicationProblem = null,
+  applicationResponse = null,
+  // eslint-disable-next-line no-unused-vars
+  priorMemories = null,
+}) {
+  const sessionId = session.meta.sessionId || session.id;
+
+  // Build the application block. Two shapes:
+  //   - Default (Finished button): "not administered" placeholder, preserves
+  //     pre-refactor A4 behavior. Removing this would shift the scoring model
+  //     since A4 calibrates to this format.
+  //   - Auto-call: tagged application_problem + learner's unaided response.
+  //     When close_type=incomplete_session, applicationProblem stays null
+  //     and the default placeholder is used.
+  let applicationBlock;
+  if (applicationProblem) {
+    applicationBlock =
+      '---APPLICATION PROBLEM POSED BY AGENT 3---\n' +
+      applicationProblem +
+      '\n---APPLICATION PROBLEM POSED BY AGENT 3 END---\n\n' +
+      "---LEARNER'S UNAIDED RESPONSE---\n" +
+      (applicationResponse || '(learner did not respond — session ended before application response was captured)') +
+      "\n---LEARNER'S UNAIDED RESPONSE END---";
+  } else {
+    applicationBlock =
+      '---APPLICATION PROBLEM RESPONSE---\n' +
+      '(not administered in this session — application-problem mechanic not yet implemented)\n' +
+      '---APPLICATION PROBLEM RESPONSE END---';
+  }
+
+  const transcriptText = session.messages
+    .map((m) => `${(m.role || '').toUpperCase()}: ${m.content || ''}`)
+    .join('\n\n');
+
+  // AUDIT: Defensive log. Opus 4.7 has 1M context — we're 2 orders of magnitude
+  // under at typical session sizes. If this fires, Agent 3 cut-off broke.
+  const approxInputTokens = Math.ceil(transcriptText.length / 4);
+  if (approxInputTokens > 50000) {
+    console.warn('[score] unusually long transcript', {
+      session_id: sessionId,
+      approxInputTokens,
+    });
+  }
+
+  const userMessage =
+    '---SESSION TRANSCRIPT START---\n' +
+    transcriptText +
+    '\n---SESSION TRANSCRIPT END---\n\n' +
+    applicationBlock +
+    '\n\n' +
+    'Score this session per your system prompt. Use the record_score tool.';
+
+  const scoringTool = {
+    name: 'record_score',
+    description:
+      'Record the score for this session per the rubric in your system prompt.',
+    input_schema: SCORING_TOOL_SCHEMA,
+  };
+
+  // Anthropic call with forced tool_use + Ajv retry (up to 2 attempts).
+  // Mirrors the synthesizeAndStore retry pattern in lib/three-agent.js.
+  let scoreInput = null;
+  let lastErrors = null;
+  let lastResponse = null;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    let response;
+    try {
+      response = await anthropicClient.messages.create({
+        model: process.env.AGENT4_MODEL || 'claude-opus-4-7',
+        max_tokens: 4096,
+        output_config: { effort: 'high' },
+        system: [{ type: 'text', text: agent4Prompt }],
+        tools: [scoringTool],
+        tool_choice: { type: 'tool', name: 'record_score' },
+        messages: [{ role: 'user', content: userMessage }],
+      });
+    } catch (err) {
+      console.error(`[score] Anthropic call failed attempt ${attempt}/2:`, err.message);
+      if (attempt === 2) {
+        return { success: false, error: 'anthropic_failed', errorDetail: err.message };
+      }
+      continue;
+    }
+    lastResponse = response;
+
+    // AUDIT: @type {any} cast — TS .find() narrowing through a predicate
+    // doesn't propagate to the result type. Matches three-agent.js pattern.
+    const toolUseBlock = /** @type {any} */ (response.content.find(
+      (b) => b.type === 'tool_use' && b.name === 'record_score',
+    ));
+    if (!toolUseBlock) {
+      lastErrors = 'no_tool_use_block';
+      console.warn(`[score] no tool_use attempt ${attempt}/2`, { session_id: sessionId });
+      continue;
+    }
+    if (validateScoreFn(toolUseBlock.input)) {
+      scoreInput = toolUseBlock.input;
+      break;
+    }
+    lastErrors = validateScoreFn.errors;
+    console.warn(`[score] Ajv fail attempt ${attempt}/2`, {
+      session_id: sessionId,
+      errors: lastErrors,
+    });
+  }
+
+  if (!scoreInput) {
+    return {
+      success: false,
+      error: 'scoring_invalid_output',
+      errorDetail: lastErrors,
+      lastResponse,
+    };
+  }
+
+  // Score ALWAYS persists. User must be able to see their own score history
+  // regardless of consent state. Consent governs DOWNSTREAM read access (research
+  // export, prof analytics) which must filter `WHERE consent = true` at the query
+  // site. Origin: Taylor 2026-05-23 — consent-gating-persistence was breaking
+  // own-data access. Aligned with /api/chat recordChatExchange change.
+  let persisted = false;
+  let scoreRowId = null;
+  try {
+    const newRow = await db.createScore({
+      sessionId,
+      scoreData: scoreInput,
+      rubricVersion: RUBRIC_VERSION,
+      consent: !!session.meta.consent,
+    });
+    persisted = true;
+    scoreRowId = newRow.id;
+  } catch (err) {
+    // Return the score to the user even if persistence failed.
+    // The score IS the learner's; infra problems shouldn't deny them the result.
+    console.error('[score] persistence failed (returning score anyway):', err.message);
+  }
+
+  // Token usage — fault-isolated. Failure here NEVER blocks the user response.
+  try {
+    // AUDIT: @type {any} cast — Anthropic SDK's Usage shape varies by feature
+    // (cache fields are optional). Cast lets us pluck the fields with ||0 defaults.
+    const u = /** @type {any} */ (lastResponse.usage) || {};
+    tokenUsage.recordTokenUsage({
+      sessionId,
+      endpoint: 'score',
+      model: lastResponse.model || process.env.AGENT4_MODEL || 'claude-opus-4-7',
+      inputTokens: u.input_tokens || 0,
+      outputTokens: u.output_tokens || 0,
+      cacheCreationInputTokens: u.cache_creation_input_tokens || 0,
+      cacheReadInputTokens: u.cache_read_input_tokens || 0,
+    });
+  } catch (err) {
+    console.error('[score] token usage write failed:', err.message);
+  }
+
+  return {
+    success: true,
+    scoreInput,
+    scoreRowId,
+    persisted,
+    lastResponse,
+  };
+}
+
 // Session summary — visible to the learner
 app.post('/api/session/summary', async (req, res) => {
   if (!hasApiKey()) {
@@ -2220,141 +2938,37 @@ app.post('/api/session/score', async (req, res) => {
     }
   }
 
-  // Build user message: tagged transcript + tagged-empty application slot.
-  // Scott's prompt expects application response as a separate tagged input;
-  // sending it tagged-empty (not absent) signals intentional absence so the
-  // model handles it per the "absent application evidence" branch of the
-  // prompt, rather than inferring data loss.
-  const transcriptText = session.messages
-    .map((m) => `${(m.role || '').toUpperCase()}: ${m.content || ''}`)
-    .join('\n\n');
+  // Delegate the A4 call + persist + token-usage to the shared helper.
+  // Finished-button path → applicationProblem/Response null → A4 sees the
+  // existing "not administered" message (no behavior change).
+  const result = await scoreSession({
+    session,
+    agent4Prompt,
+    applicationProblem: null,
+    applicationResponse: null,
+  });
 
-  // AUDIT: Defensive log. Opus 4.7 has 1M context — we're 2 orders of magnitude
-  // under at typical session sizes. If this fires, Agent 3 cut-off broke.
-  const approxInputTokens = Math.ceil(transcriptText.length / 4);
-  if (approxInputTokens > 50000) {
-    console.warn('[score] unusually long transcript', {
-      session_id: sessionId,
-      approxInputTokens,
-    });
-  }
-
-  const userMessage =
-    '---SESSION TRANSCRIPT START---\n' +
-    transcriptText +
-    '\n---SESSION TRANSCRIPT END---\n\n' +
-    '---APPLICATION PROBLEM RESPONSE---\n' +
-    '(not administered in this session — application-problem mechanic not yet implemented)\n' +
-    '---APPLICATION PROBLEM RESPONSE END---\n\n' +
-    'Score this session per your system prompt. Use the record_score tool.';
-
-  const scoringTool = {
-    name: 'record_score',
-    description:
-      'Record the score for this session per the rubric in your system prompt.',
-    input_schema: SCORING_TOOL_SCHEMA,
-  };
-
-  // Anthropic call with forced tool_use + Ajv retry (up to 2 attempts).
-  // Mirrors the synthesizeAndStore retry pattern in lib/three-agent.js.
-  let scoreInput = null;
-  let lastErrors = null;
-  let lastResponse = null;
-  for (let attempt = 1; attempt <= 2; attempt++) {
-    let response;
-    try {
-      response = await anthropicClient.messages.create({
-        model: process.env.AGENT4_MODEL || 'claude-opus-4-7',
-        max_tokens: 4096,
-        output_config: { effort: 'high' },
-        system: [{ type: 'text', text: agent4Prompt }],
-        tools: [scoringTool],
-        tool_choice: { type: 'tool', name: 'record_score' },
-        messages: [{ role: 'user', content: userMessage }],
+  if (!result.success) {
+    if (result.error === 'anthropic_failed') {
+      // AUDIT: User-facing endpoint — don't leak err.message (Anthropic SDK
+      // internals, API key state, network specifics). Full error logged
+      // inside scoreSession. Origin: 2026-05-22 security audit.
+      return res.status(502).json({ error: 'anthropic_failed' });
+    }
+    if (result.error === 'scoring_invalid_output') {
+      return res.status(500).json({
+        error: 'scoring_invalid_output',
+        detail: result.errorDetail,
       });
-    } catch (err) {
-      console.error(`[score] Anthropic call failed attempt ${attempt}/2:`, err.message);
-      if (attempt === 2) {
-        // AUDIT: User-facing endpoint — don't leak err.message (Anthropic SDK
-        // internals, API key state, network specifics). Full error logged
-        // server-side above. Origin: 2026-05-22 security audit.
-        return res.status(502).json({ error: 'anthropic_failed' });
-      }
-      continue;
     }
-    lastResponse = response;
-
-    // AUDIT: @type {any} cast — TS .find() narrowing through a predicate
-    // doesn't propagate to the result type. Matches three-agent.js pattern.
-    const toolUseBlock = /** @type {any} */ (response.content.find(
-      (b) => b.type === 'tool_use' && b.name === 'record_score',
-    ));
-    if (!toolUseBlock) {
-      lastErrors = 'no_tool_use_block';
-      console.warn(`[score] no tool_use attempt ${attempt}/2`, { session_id: sessionId });
-      continue;
-    }
-    if (validateScoreFn(toolUseBlock.input)) {
-      scoreInput = toolUseBlock.input;
-      break;
-    }
-    lastErrors = validateScoreFn.errors;
-    console.warn(`[score] Ajv fail attempt ${attempt}/2`, {
-      session_id: sessionId,
-      errors: lastErrors,
-    });
-  }
-
-  if (!scoreInput) {
-    return res.status(500).json({ error: 'scoring_invalid_output', detail: lastErrors });
-  }
-
-  // L4 — score ALWAYS persists. User must be able to see their own score history
-  // regardless of consent state. Consent governs DOWNSTREAM read access (research
-  // export, prof analytics) which must filter `WHERE consent = true` at the query
-  // site. The consent flag is recorded on each row as a signal, not a write gate.
-  // Origin: Taylor 2026-05-23 — consent-gating-persistence was breaking own-data
-  // access. Aligned with /api/chat recordChatExchange change in same commit.
-  let persisted = false;
-  let scoreRowId = null;
-  try {
-    const newRow = await db.createScore({
-      sessionId,
-      scoreData: scoreInput,
-      rubricVersion: RUBRIC_VERSION,
-      consent: !!session.meta.consent,
-    });
-    persisted = true;
-    scoreRowId = newRow.id;
-  } catch (err) {
-    // L6 — return the score to the user even if persistence failed.
-    // The score IS the learner's; infra problems shouldn't deny them the result.
-    console.error('[score] persistence failed (returning score anyway):', err.message);
-  }
-
-  // Token usage — fault-isolated. Failure here NEVER blocks the user response.
-  try {
-    // AUDIT: @type {any} cast — Anthropic SDK's Usage shape varies by feature
-    // (cache fields are optional). Cast lets us pluck the fields with ||0 defaults.
-    const u = /** @type {any} */ (lastResponse.usage) || {};
-    tokenUsage.recordTokenUsage({
-      sessionId,
-      endpoint: 'score',
-      model: lastResponse.model || process.env.AGENT4_MODEL || 'claude-opus-4-7',
-      inputTokens: u.input_tokens || 0,
-      outputTokens: u.output_tokens || 0,
-      cacheCreationInputTokens: u.cache_creation_input_tokens || 0,
-      cacheReadInputTokens: u.cache_read_input_tokens || 0,
-    });
-  } catch (err) {
-    console.error('[score] token usage write failed:', err.message);
+    return res.status(500).json({ error: result.error || 'unknown_error' });
   }
 
   return res.json({
     ok: true,
-    score: scoreInput,
-    score_id: scoreRowId,
-    persisted,
+    score: result.scoreInput,
+    score_id: result.scoreRowId,
+    persisted: result.persisted,
     rubric_version: RUBRIC_VERSION,
   });
 });

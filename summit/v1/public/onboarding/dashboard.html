@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Summit — Dashboard</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
+  <link rel="stylesheet" href="/theme.css">
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      color: #222;
+      line-height: 1.5;
+      background: white;
+    }
+    .dashboard-header {
+      background: #f5f5f8;
+      border-bottom: 1px solid #e5e5e5;
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .dashboard-header .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .dashboard-header .brand svg {
+      width: 28px;
+      height: 28px;
+    }
+    .dashboard-header .brand h1 {
+      margin: 0;
+      font-size: 1.05em;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+    }
+    .dashboard-header .brand .tagline {
+      font-size: 0.8em;
+      color: #888;
+      margin-left: 8px;
+      font-style: italic;
+    }
+    .dashboard-header .user-info {
+      font-size: 0.9em;
+      color: #555;
+    }
+    .dashboard-header .signout {
+      background: none;
+      border: none;
+      color: #666;
+      cursor: pointer;
+      font-size: 0.9em;
+      margin-left: 16px;
+    }
+    .dashboard-header .signout:hover { color: #222; }
+
+    .dashboard-container {
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 40px 24px;
+    }
+    .welcome-line {
+      font-size: 1.5em;
+      font-weight: 600;
+      margin: 0 0 8px 0;
+    }
+    .welcome-sub {
+      color: #666;
+      margin: 0 0 32px 0;
+    }
+    .actions {
+      margin-bottom: 36px;
+    }
+    button.start-new {
+      padding: 14px 28px;
+      font-size: 1em;
+      background: #e85d4a;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 500;
+      min-height: 48px;
+    }
+    button.start-new:hover { background: #d04a37; }
+
+    .sessions-section h2 {
+      font-size: 1.15em;
+      margin: 0 0 16px 0;
+      color: #444;
+      font-weight: 600;
+    }
+    .session-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: white;
+      border: 1px solid #e5e5e5;
+      border-radius: 8px;
+      padding: 16px 20px;
+      margin-bottom: 12px;
+      transition: border-color 0.15s, background 0.15s;
+      cursor: pointer;
+    }
+    .session-card:hover {
+      border-color: #8a8ab0;
+      background: #fafaff;
+    }
+    .session-info .topic {
+      font-weight: 600;
+      margin: 0 0 4px 0;
+    }
+    .session-info .meta {
+      font-size: 0.85em;
+      color: #888;
+      margin: 0;
+    }
+    .session-card .score {
+      font-size: 1.1em;
+      color: #2563eb;
+      font-weight: 600;
+    }
+    .empty-state {
+      text-align: center;
+      padding: 40px 20px;
+      color: #888;
+      background: #f9fafb;
+      border-radius: 8px;
+    }
+    @media (max-width: 600px) {
+      .dashboard-container { padding: 28px 18px; }
+      .welcome-line { font-size: 1.25em; }
+      .session-card {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+      }
+      .dashboard-header .brand .tagline { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="dashboard-header">
+    <div class="brand">
+      <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Summit logo">
+        <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.6"/>
+        <polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
+        <polygon points="14,4 17,10 11,10" fill="#ffffff"/>
+        <line x1="14" y1="4" x2="14" y2="1" stroke="#ffffff" stroke-width="0.8"/>
+        <polygon points="14,1 19,2.5 14,4" fill="#e85d4a"/>
+      </svg>
+      <h1>SUMMIT</h1>
+      <span class="tagline">No shortcuts to the top</span>
+    </div>
+    <div>
+      <span class="user-info" id="user-info"></span>
+      <button class="signout" id="signout">Sign out</button>
+    </div>
+  </header>
+
+  <main class="dashboard-container">
+
+    <h1 class="welcome-line" id="welcome-line">Welcome</h1>
+    <p class="welcome-sub">Pick up where you left off, or start something new.</p>
+
+    <div class="actions">
+      <button class="start-new" id="start-new">+ Start a new session</button>
+    </div>
+
+    <div class="sessions-section">
+      <h2>Your sessions</h2>
+      <div id="sessions-list">
+        <!-- Populated by script. Empty state shown if no sessions. -->
+      </div>
+    </div>
+
+  </main>
+
+  <!-- CLAUDE INLINE NOTE:
+       Sessions list is currently SAMPLE DATA. Real implementation needs:
+       1. Backend endpoint that returns sessions for the authed user (by user_id)
+       2. Auth-gated query — only show sessions belonging to this user
+       3. Real session metadata (topic, score, date) from db.js
+       This is Saturday-Sunday integration work.
+  -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
+    const client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    const SAMPLE_SESSIONS = [
+      // PLACEHOLDER — real data comes from backend in production.
+      { topic: 'How compound interest works', date: 'Today', score: 'Just finished' },
+    ];
+
+    (async () => {
+      const { data: { session } } = await client.auth.getSession();
+      if (!session) {
+        // Not signed in — back to paywall.
+        window.location.href = '/onboarding/paywall.html';
+        return;
+      }
+      const email = session.user.email;
+      const name = email.split('@')[0];  // First-part-of-email as display name placeholder
+
+      document.getElementById('welcome-line').textContent = 'Welcome, ' + name;
+      document.getElementById('user-info').textContent = email;
+
+      // Render sessions
+      const list = document.getElementById('sessions-list');
+      if (SAMPLE_SESSIONS.length === 0) {
+        list.innerHTML = '<div class="empty-state">No sessions yet. Start your first one above.</div>';
+      } else {
+        list.innerHTML = SAMPLE_SESSIONS.map(s => `
+          <div class="session-card" onclick="window.location.href='/'">
+            <div class="session-info">
+              <p class="topic">${s.topic}</p>
+              <p class="meta">${s.date}</p>
+            </div>
+            <div class="score">${s.score}</div>
+          </div>
+        `).join('');
+      }
+    })();
+
+    document.getElementById('signout').addEventListener('click', async () => {
+      await client.auth.signOut();
+      window.location.href = '/onboarding/welcome.html';
+    });
+
+    document.getElementById('start-new').addEventListener('click', () => {
+      window.location.href = '/';
+    });
+  </script>
+
+</body>
+</html>

@@ -761,6 +761,12 @@
           const decoder = new TextDecoder();
           let buffer = '';
           let streamError = false;
+          // Slice E: tracks whether a 'score' or 'session_closed' event fired
+          // during this stream. If true, the 'done' handler's renderToBubble
+          // call is skipped — the bubble may have been removed (the score
+          // path doesn't produce A3 text) and rendering would either crash or
+          // create an empty bubble. Cleared per attempt.
+          let closeHandledThisStream = false;
 
           while (true) {
             const { done, value } = await reader.read();
@@ -814,7 +820,14 @@
                   synthesizingLoader.remove();
                   synthesizingLoader = null;
                 }
-                renderToBubble(assistantBubble, data.fullResponse);
+                // Slice E: skip renderToBubble when score/session_closed already
+                // handled the close. The bubble may have been removed (no A3
+                // text in the score-path turn), and re-rendering an empty
+                // fullResponse into a detached bubble would either crash or
+                // create a stray empty message.
+                if (!closeHandledThisStream && assistantBubble.parentNode) {
+                  renderToBubble(assistantBubble, data.fullResponse);
+                }
 
                 // 3-agent: synthesis succeeded this turn — show the "Game Plan built"
                 // notice and flag for auto-continue into A3 (Option A' from §4).
@@ -858,6 +871,60 @@
                 if (cursorSpan.parentNode) cursorSpan.remove();
                 assistantBubble.textContent = `Error: ${data.message}`;
                 assistantBubble.style.color = '#c0392b';
+              } else if (data.type === 'scoring') {
+                // Slice E: server is running A4. Show the same scoring loader
+                // used by endSession() so the visual is consistent across the
+                // Finished-button path and the A3 end_loop auto-call path.
+                if (cursorSpan.parentNode) cursorSpan.remove();
+                const messagesDiv = document.getElementById('messages');
+                const loader = document.createElement('div');
+                loader.className = 'synthesizing-loader';
+                loader.id = 'sse-scoring-loader';
+                loader.innerHTML =
+                  '<span>Scoring your session</span>' +
+                  '<span class="dot"></span>' +
+                  '<span class="dot"></span>' +
+                  '<span class="dot"></span>';
+                messagesDiv.appendChild(loader);
+                scrollToBottom();
+              } else if (data.type === 'score') {
+                // Slice E: A4 scoring finished via the auto-call path. Render
+                // the card using the same renderScoreCard helper as endSession,
+                // pass through the persisted flag for the Finding 2 warning,
+                // and lock the UI just like endSession does.
+                const loader = document.getElementById('sse-scoring-loader');
+                if (loader) loader.remove();
+                if (cursorSpan.parentNode) cursorSpan.remove();
+                // If A3 produced no text this turn (the awaiting_close_response
+                // branch fires A4 directly with no A3 turn), the empty bubble
+                // would otherwise render as a blank message. Remove it.
+                if (!fullResponse && assistantBubble.parentNode) {
+                  assistantBubble.parentNode.removeChild(assistantBubble);
+                }
+                renderScoreCard(data.payload, { persisted: data.persisted });
+                lockSessionEndedUI('Session ended. Start a new session from the header.');
+                closeHandledThisStream = true;
+              } else if (data.type === 'session_closed') {
+                // Slice E: user tried to chat on a closed session. Server short-
+                // circuited with this signal. Show a friendly notice + lock UI.
+                if (cursorSpan.parentNode) cursorSpan.remove();
+                if (!fullResponse && assistantBubble.parentNode) {
+                  assistantBubble.parentNode.removeChild(assistantBubble);
+                }
+                appendMessage(
+                  'summary',
+                  data.message || 'This session is complete. Start a new session to keep going.',
+                );
+                lockSessionEndedUI('Session ended. Start a new session from the header.');
+                closeHandledThisStream = true;
+              } else if (data.type === 'awaiting_close_response') {
+                // Slice E: A3 posed a transfer problem and is waiting for the
+                // user's unaided application response. No UI surface today —
+                // pedagogy call deferred to Scott per the end_loop design.
+                // Logged for debugging only; A3's transfer problem text is
+                // already streamed above.
+                // eslint-disable-next-line no-console
+                console.log('[client] awaiting_close_response received');
               }
             }
             if (streamError) break;
@@ -1139,11 +1206,27 @@
       }
 
       // Disable further interaction — session is over
-      document.getElementById('userInput').placeholder = 'Session ended. Start a new session from the header.';
-      document.getElementById('finishBtn').classList.add('hidden');
+      lockSessionEndedUI('Session ended. Start a new session from the header.');
       isStreaming = false;
+    }
+
+    // Lock UI when the session is over — used by:
+    //   (a) endSession() above (Finished button path)
+    //   (b) the SSE 'score' / 'session_closed' handlers (Slice E — auto-close
+    //       triggered by A3's end_loop tool call)
+    // Idempotent: calling twice is safe (placeholder/hidden/flag stay correct).
+    function lockSessionEndedUI(placeholderText) {
+      const userInput = document.getElementById('userInput');
+      if (userInput) {
+        userInput.placeholder = placeholderText || 'Session ended. Start a new session from the header.';
+        userInput.disabled = true;
+      }
+      const finishBtn = document.getElementById('finishBtn');
+      if (finishBtn) finishBtn.classList.add('hidden');
+      const sendBtn = document.getElementById('sendBtn');
+      if (sendBtn) sendBtn.disabled = true;
       sessionEnded = true;
-      saveCurrentSession(); // Save final state including summary
+      saveCurrentSession();
     }
 
     // Renders the Agent 4 score card.
@@ -1157,16 +1240,29 @@
     //   Reasoning is defensibility-content (research-grounded, prof-audience
     //   per Scott's prompt) — useful for demos but not the primary learner
     //   message. Toggle likely retires post-demo per Taylor 2026-05-23.
-    function renderScoreCard(scoreData) {
+    function renderScoreCard(scoreData, opts) {
       if (!scoreData || typeof scoreData.score !== 'number') {
         appendMessage('summary', 'Score returned in an unexpected shape.');
         return;
       }
       const { score, starting_point, reasoning, gaps } = scoreData;
+      // Slice E (Lightning Watch Finding 2 frontend half): when the server
+      // returns persisted=false, the score was generated successfully but the
+      // DB write silently failed. Surface a small "save failed" notice so the
+      // user knows to screenshot. Server-side stderr has the actual reason.
+      const persisted = !opts || opts.persisted !== false;
 
       const messagesDiv = document.getElementById('messages');
       const card = document.createElement('div');
       card.className = 'message score-card';
+
+      if (!persisted) {
+        const warn = document.createElement('div');
+        warn.className = 'score-persist-warning';
+        warn.style.cssText = 'background:#fff7ed;border:1px solid #fdba74;color:#9a3412;padding:8px 12px;border-radius:6px;margin-bottom:12px;font-size:0.875rem;';
+        warn.textContent = 'Your score was generated but not saved to your history. Please screenshot if you want to keep it.';
+        card.appendChild(warn);
+      }
 
       // Trajectory header: score + subtle arrow + italic baseline
       const trajectory = document.createElement('div');

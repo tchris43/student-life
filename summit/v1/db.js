@@ -201,6 +201,63 @@ async function updateSession({ sessionId, gameplan, phase, synthesisDurationMs }
   }
 }
 
+// Phase-only update — focused helper for end_loop and other phase transitions
+// that don't touch the gameplan. Used by the end_loop handler in /api/chat.
+//
+// AUDIT: Separate from updateSession because updateSession always writes
+// {gameplan, phase, synthesis_duration_ms} together — passing undefined for
+// gameplan via that path would risk clobbering the existing gameplan with
+// NULL. Origin: Taylor 2026-05-26 — Slice C of the end_loop wiring.
+async function updateSessionPhase({ sessionId, phase }) {
+  const client = getClient();
+  if (!client) {
+    throw new Error('updateSessionPhase requires Supabase to be configured (SUPABASE_URL unset)');
+  }
+
+  const { data, error } = await client
+    .from('sessions')
+    .update({ phase })
+    .eq('session_id', sessionId)
+    .select();
+
+  if (error) throw new Error(`updateSessionPhase failed: ${error.message}`);
+  if (!data || data.length === 0) {
+    throw new Error(`updateSessionPhase: no session found with session_id=${sessionId}`);
+  }
+}
+
+// Atomic phase + pending_close transition. Used by the end_loop handler for
+// the transfer_problem path and the awaiting_close_response handler in
+// /api/chat.
+//
+// Pass `pendingClose: null` to clear the field (e.g. transitioning
+// awaiting_close_response → closed). Pass an object to set it (e.g.
+// loop → awaiting_close_response).
+//
+// AUDIT: One UPDATE statement, no race window between phase set and
+// pending_close set. Important because a user retry mid-transition could
+// otherwise land in a state where phase says awaiting_close_response but
+// pending_close is still NULL (or vice versa).
+//
+// Origin: Taylor 2026-05-27 — Slice D of the end_loop wiring.
+async function setSessionCloseState({ sessionId, phase, pendingClose }) {
+  const client = getClient();
+  if (!client) {
+    throw new Error('setSessionCloseState requires Supabase to be configured (SUPABASE_URL unset)');
+  }
+
+  const { data, error } = await client
+    .from('sessions')
+    .update({ phase, pending_close: pendingClose })
+    .eq('session_id', sessionId)
+    .select();
+
+  if (error) throw new Error(`setSessionCloseState failed: ${error.message}`);
+  if (!data || data.length === 0) {
+    throw new Error(`setSessionCloseState: no session found with session_id=${sessionId}`);
+  }
+}
+
 // ============================================================
 // Admin queries — awaited (callers send HTTP responses based on results)
 // ============================================================
@@ -225,6 +282,11 @@ function _sessionRowToMeta(row) {
     // end_intake decrement checks userId truthiness before attempting RPC.
     userId: row.user_id ?? null,
     isBypassSession: !!row.is_bypass_session,
+    // end_loop transfer_problem state (2026-05-27, migration 011). NULL when
+    // no close is in flight. When set, contains {application_problem, tier?,
+    // brief_summary?} — A3's tool input persisted across the turn boundary
+    // until the user's next message arrives as the unaided application response.
+    pendingClose: row.pending_close ?? null,
   };
 }
 
@@ -1001,6 +1063,8 @@ module.exports = {
   recordChatExchange,
   __setMockClient,
   updateSession,
+  updateSessionPhase,
+  setSessionCloseState,
   listSessions,
   getSession,
   getSessionMeta,
