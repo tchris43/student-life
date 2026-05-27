@@ -128,6 +128,8 @@ A queue of prompt sections that need your pedagogical attention. Each entry show
 
 **Status:** ⏳ pending audit
 
+**Hardened 2026-05-27 (same day):** initial placeholder used soft language ("should be RICH," "your job is bigger than a standalone synthesis"). Sonnet 4.6 read these as suggestions, produced a valid gameplan with `principle_hierarchy` populated but left both `curriculum` and `decomposed_source_material` null. Result: A3 had no source content to teach from, asked the learner to paste code mid-session. Hardened to MUST language + explicit failure-mode warning ("If you leave decomposed_source_material null, Agent 3 will have NO source content to teach from and will be forced to ask the learner to paste code mid-session — a fatal failure") + added a self-check directive before the tool call. Scott: when refining, preserve the load-bearing constraint that both fields MUST populate on project session 1 with source — without those, the entire cross-session memory architecture collapses to standalone sessions.
+
 **Currently in the prompt** (new section inserted just before "YOUR OUTPUT — THE SESSION BRIEF" around line 159):
 
 > # YOUR INPUT — PROJECT CONTEXT (when present)

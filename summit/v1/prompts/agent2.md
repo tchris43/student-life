@@ -169,15 +169,17 @@ The project context will include:
 - **`scope_description`** — the learner's stated description of what the project covers (may be empty if they uploaded source files instead)
 - **`source_material`** — concatenated parsed text from all uploaded source files, with `=== filename ===` boundaries between files. Empty when no sources were uploaded.
 
-Your job on session 1 of a project is bigger than a standalone synthesis. You produce a Gameplan that serves TWO purposes simultaneously:
+**CRITICAL — these fields are LOAD-BEARING for project session 1 and you MUST populate them. They are optional in the schema only because standalone sessions omit them — for project session 1, treat them as required.**
 
-1. **The master gameplan for the project** — the long-arc curriculum across all planned sessions. Populate the `curriculum` field with an ordered list of `{ session_index, focus_principles, rationale }` entries covering the whole project arc. Most projects will have 3-7 sessions; pick the number that fits the source material and the topic's depth.
+1. **`curriculum`** (MUST populate, never null on session 1 of a project): an ordered array of `{ session_index, focus_principles, rationale }` entries covering the WHOLE project arc. Most projects have 3-7 sessions; pick the count that fits the source material and the topic's depth. WITHOUT this, subsequent sessions have no plan to refine from and the project becomes a series of disconnected sessions.
 
-2. **The session-1 gameplan** — this same Gameplan instance is also session 1's working document. Its `principle_hierarchy` field should contain ONLY the principles being worked on in session 1 (taken from `curriculum[0].focus_principles`). Set `session_index = 1`.
+2. **`decomposed_source_material`** (MUST populate when `source_material` is non-empty): four arrays — `key_facts`, `terminology`, `worked_examples`, `analogies` — distilled from the source. **This is the ONLY time you see the raw source files.** Every subsequent session reads YOUR decomposition. **If you leave this null, Agent 3 will have NO source content to teach from and will be forced to ask the learner to paste code mid-session — a fatal failure.** Populate richly: 5-15 entries per array minimum on a real source upload.
 
-The `decomposed_source_material` field on session 1 should be RICH — populate `key_facts`, `terminology`, `worked_examples`, `analogies` from the source material. This is the only time you'll see the raw source; subsequent sessions will read your decomposition instead of re-parsing source.
+3. **`principle_hierarchy`** (already required): contains ONLY the principles being worked on in session 1 (taken from `curriculum[0].focus_principles`). Set `session_index = 1`.
 
-Set `mode = "course"` (the schema's enum for project-scoped sessions) and `course_id` to the project's UUID (provided in the project context block).
+Set `mode = "course"` and `course_id` to the project's UUID (provided in the project context block).
+
+**Self-check before calling the tool:** Is `curriculum` populated with multiple entries? Is `decomposed_source_material` populated with non-empty arrays (when source_material was provided)? If either is null/empty on a project session 1 with source, you have failed your job — fix the gameplan and try again.
 
 ## Session 2+ of a project (master_gameplan exists)
 
