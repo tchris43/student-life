@@ -23,10 +23,11 @@ const {
 // Fixtures
 // =====================================================================
 
-// A valid gameplan that matches schemas/gameplan.json (v2.0.0 — Scott's
-// A1/A3 rehaul). Same shape as the canned mock in callModelWithTool.
+// A valid gameplan that matches schemas/gameplan.json (v2.1.0 — Scott's
+// A1/A3 rehaul + projects/memory additive extension 2026-05-27).
+// Same shape as the canned mock in callModelWithTool.
 const VALID_GAMEPLAN = {
-  schema_version: '2.0.0',
+  schema_version: '2.1.0',
   mode: 'standalone',
   course_id: null,
   topic: 'JavaScript closures',

@@ -192,7 +192,7 @@ If Agent 1 surfaces thin data on these, Agent 2 inherits the thin data. Scott's 
 
 #### Tier 3 — infrastructure (defaults usually correct, low pedagogical content)
 
-- **`schema_version`** — literal string `"2.0.0"`.
+- **`schema_version`** — literal string `"2.1.0"`.
 - **`mode`** — `"standalone"` unless the intake clearly references an ongoing course. Default `"standalone"`.
 - **`course_id`** — `null` when `mode = "standalone"`. Non-empty string when `mode = "course"`. Defaults to `null`.
 - **`source_material_refs`** — `null` for now (RAG not wired in for Demo 1).

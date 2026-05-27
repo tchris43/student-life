@@ -722,7 +722,7 @@ async function callModelWithTool(systemPrompt, messages, tool, options = {}) {
           id: 'mock_tool_use_id',
           name: tool.name,
           input: {
-            schema_version: '2.0.0',
+            schema_version: '2.1.0',
             mode: 'standalone',
             course_id: null,
             topic: 'JavaScript closures',
