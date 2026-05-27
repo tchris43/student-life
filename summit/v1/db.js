@@ -1457,9 +1457,14 @@ async function getMostRecentScoreGaps(projectId) {
   }
   if (!scoreRow || !scoreRow.score) return [];
   // A4's score jsonb has shape { score, starting_point, reasoning, gaps }.
-  // Defensive: gaps might be missing or non-array on older rows.
+  // SCORING_TOOL_SCHEMA defines gaps as a single string. Gameplan schema's
+  // gaps_from_previous expects an array of strings, so we wrap.
+  // Defensive: if a future A4 version returns an array, pass through; if
+  // it returns null/missing, return empty array.
   const gaps = scoreRow.score.gaps;
-  return Array.isArray(gaps) ? gaps : [];
+  if (Array.isArray(gaps)) return gaps;
+  if (typeof gaps === 'string' && gaps.trim().length > 0) return [gaps];
+  return [];
 }
 
 // ----- learner memories -----
