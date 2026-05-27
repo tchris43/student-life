@@ -6,6 +6,7 @@
   <title>Summit — Dashboard</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
   <link rel="stylesheet" href="/theme.css">
+  <script src="/lib/mountain.js"></script>
   <style>
     body {
       margin: 0;
@@ -15,6 +16,7 @@
       line-height: 1.5;
       background: white;
     }
+
     .dashboard-header {
       background: #f5f5f8;
       border-bottom: 1px solid #e5e5e5;
@@ -59,7 +61,7 @@
     .dashboard-header .signout:hover { color: #222; }
 
     .dashboard-container {
-      max-width: 800px;
+      max-width: 960px;
       margin: 0 auto;
       padding: 40px 24px;
     }
@@ -72,22 +74,137 @@
       color: #666;
       margin: 0 0 32px 0;
     }
-    .actions {
-      margin-bottom: 36px;
+
+    /* ---- Section heading row (title + action button) ---- */
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
     }
-    button.start-new {
-      padding: 14px 28px;
-      font-size: 1em;
+    .section-header h2 {
+      font-size: 1.15em;
+      margin: 0;
+      color: #444;
+      font-weight: 600;
+    }
+
+    /* ---- Buttons ---- */
+    button.primary {
+      padding: 10px 18px;
+      font-size: 0.95em;
       background: #e85d4a;
       color: white;
       border: none;
       border-radius: 6px;
       cursor: pointer;
       font-weight: 500;
-      min-height: 48px;
+      min-height: 40px;
     }
-    button.start-new:hover { background: #d04a37; }
+    button.primary:hover { background: #d04a37; }
+    button.primary:disabled {
+      background: #ccc;
+      cursor: not-allowed;
+    }
+    button.secondary {
+      padding: 10px 18px;
+      font-size: 0.95em;
+      background: white;
+      color: #444;
+      border: 1px solid #cfcfd6;
+      border-radius: 6px;
+      cursor: pointer;
+      min-height: 40px;
+    }
+    button.secondary:hover { background: #f5f5f8; }
 
+    /* ---- Projects section ---- */
+    .projects-section { margin-bottom: 40px; }
+
+    /* Desktop: 2-column tile grid. Mobile: stacked rows (flex column). */
+    .projects-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+    }
+    @media (max-width: 700px) {
+      .projects-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .project-card {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      background: white;
+      border: 1px solid #e5e5e5;
+      border-radius: 10px;
+      padding: 18px 20px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s, transform 0.15s;
+      text-decoration: none;
+      color: inherit;
+    }
+    .project-card:hover {
+      border-color: #8a8ab0;
+      background: #fafaff;
+      transform: translateY(-1px);
+    }
+    .project-card .mountain {
+      flex-shrink: 0;
+    }
+    .project-card .info { min-width: 0; flex-grow: 1; }
+    .project-card .info .name {
+      font-weight: 600;
+      margin: 0 0 4px 0;
+      font-size: 1.02em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .project-card .info .meta {
+      font-size: 0.85em;
+      color: #777;
+      margin: 0;
+    }
+    .project-card .info .progress-text {
+      font-size: 0.8em;
+      color: #888;
+      margin: 4px 0 0 0;
+    }
+
+    /* ---- Empty state (no projects yet) ---- */
+    .projects-empty {
+      text-align: center;
+      padding: 48px 24px 56px;
+      background: linear-gradient(180deg, #fafaff 0%, #ffffff 100%);
+      border-radius: 12px;
+      border: 1px dashed #d8d8e0;
+    }
+    .projects-empty .hero-mountain {
+      margin: 0 auto 20px;
+      width: 200px;
+      height: 200px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .projects-empty .hero-headline {
+      font-size: 1.6em;
+      font-weight: 600;
+      margin: 0 0 8px 0;
+      color: #1a1a3e;
+      letter-spacing: 0.01em;
+    }
+    .projects-empty .hero-sub {
+      font-size: 0.95em;
+      color: #666;
+      max-width: 480px;
+      margin: 0 auto 24px;
+    }
+
+    /* ---- Standalone sessions ---- */
     .sessions-section h2 {
       font-size: 1.15em;
       margin: 0 0 16px 0;
@@ -101,8 +218,8 @@
       background: white;
       border: 1px solid #e5e5e5;
       border-radius: 8px;
-      padding: 16px 20px;
-      margin-bottom: 12px;
+      padding: 14px 18px;
+      margin-bottom: 10px;
       transition: border-color 0.15s, background 0.15s;
       cursor: pointer;
     }
@@ -120,26 +237,116 @@
       margin: 0;
     }
     .session-card .score {
-      font-size: 1.1em;
+      font-size: 1.05em;
       color: #2563eb;
       font-weight: 600;
     }
     .empty-state {
       text-align: center;
-      padding: 40px 20px;
+      padding: 32px 20px;
       color: #888;
       background: #f9fafb;
       border-radius: 8px;
     }
+
+    /* ---- Standalone session action ---- */
+    .standalone-action {
+      margin-bottom: 36px;
+    }
+
+    /* ---- Modal (new project form) ---- */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(26, 26, 62, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      z-index: 1000;
+    }
+    .modal-backdrop[hidden] { display: none; }
+    .modal-content {
+      background: white;
+      border-radius: 12px;
+      max-width: 520px;
+      width: 100%;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 28px;
+      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.2);
+    }
+    .modal-content h2 {
+      font-size: 1.3em;
+      margin: 0 0 4px 0;
+      color: #1a1a3e;
+    }
+    .modal-content .modal-sub {
+      color: #666;
+      font-size: 0.92em;
+      margin: 0 0 20px 0;
+    }
+    .modal-content label {
+      display: block;
+      margin-bottom: 16px;
+      font-size: 0.9em;
+      color: #333;
+      font-weight: 500;
+    }
+    .modal-content input[type="text"],
+    .modal-content textarea {
+      display: block;
+      width: 100%;
+      padding: 10px 12px;
+      margin-top: 6px;
+      border: 1px solid #d0d0d8;
+      border-radius: 6px;
+      font-size: 0.95em;
+      font-family: inherit;
+      box-sizing: border-box;
+    }
+    .modal-content textarea {
+      resize: vertical;
+      min-height: 80px;
+    }
+    .modal-content input[type="file"] {
+      display: block;
+      margin-top: 6px;
+      font-size: 0.9em;
+    }
+    .modal-content .file-hint {
+      font-size: 0.8em;
+      color: #888;
+      font-weight: 400;
+      margin-top: 4px;
+    }
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 24px;
+    }
+    .modal-content .upload-progress {
+      font-size: 0.85em;
+      color: #555;
+      margin-top: 8px;
+    }
+    .modal-content .upload-error {
+      font-size: 0.85em;
+      color: #c0392b;
+      margin-top: 8px;
+    }
+
     @media (max-width: 600px) {
       .dashboard-container { padding: 28px 18px; }
       .welcome-line { font-size: 1.25em; }
+      .dashboard-header .brand .tagline { display: none; }
       .session-card {
         flex-direction: column;
         align-items: flex-start;
         gap: 8px;
       }
-      .dashboard-header .brand .tagline { display: none; }
+      .modal-content { padding: 20px; }
     }
   </style>
 </head>
@@ -166,77 +373,302 @@
   <main class="dashboard-container">
 
     <h1 class="welcome-line" id="welcome-line">Welcome</h1>
-    <p class="welcome-sub">Pick up where you left off, or start something new.</p>
+    <p class="welcome-sub">Pick a project, or start a standalone session.</p>
 
-    <div class="actions">
-      <button class="start-new" id="start-new">+ Start a new session</button>
-    </div>
-
-    <div class="sessions-section">
-      <h2>Your sessions</h2>
-      <div id="sessions-list">
-        <!-- Populated by script. Empty state shown if no sessions. -->
+    <!-- ---- Projects section ---- -->
+    <section class="projects-section">
+      <div class="section-header">
+        <h2>Your projects</h2>
+        <button class="primary" id="open-new-project">+ New project</button>
       </div>
+      <div id="projects-container">
+        <!-- Populated by loadProjects(): either .projects-grid with cards
+             or .projects-empty with the hero mountain + "Pick a peak" CTA. -->
+      </div>
+    </section>
+
+    <!-- ---- Standalone session ---- -->
+    <div class="standalone-action">
+      <button class="secondary" id="start-standalone">+ Start a standalone session</button>
     </div>
+
+    <!-- ---- Standalone sessions list ---- -->
+    <section class="sessions-section">
+      <h2>Recent sessions</h2>
+      <div id="sessions-list">
+        <!-- Populated by loadSessions(). Empty state if no sessions. -->
+      </div>
+    </section>
 
   </main>
 
-  <!-- CLAUDE INLINE NOTE:
-       Sessions list is currently SAMPLE DATA. Real implementation needs:
-       1. Backend endpoint that returns sessions for the authed user (by user_id)
-       2. Auth-gated query — only show sessions belonging to this user
-       3. Real session metadata (topic, score, date) from db.js
-       This is Saturday-Sunday integration work.
-  -->
+  <!-- ---- New project modal ---- -->
+  <div class="modal-backdrop" id="new-project-modal" hidden>
+    <div class="modal-content">
+      <h2>Pick a peak</h2>
+      <p class="modal-sub">Name your project, describe what it covers, and optionally upload source material. Source files are parsed at upload time — raw files are discarded after parsing.</p>
+      <form id="new-project-form">
+        <label>
+          Name
+          <input type="text" name="name" required maxlength="200" placeholder="e.g. Diagnosing AI-written code">
+        </label>
+        <label>
+          What does this project cover? <span style="color:#888; font-weight:400;">(optional)</span>
+          <textarea name="scope_description" maxlength="4000" rows="4" placeholder="Briefly describe the topic and scope. Skip this if you uploaded source files that already describe it."></textarea>
+        </label>
+        <label>
+          Source files <span style="color:#888; font-weight:400;">(optional, multiple)</span>
+          <input type="file" name="files" id="project-files" multiple accept=".pdf,.docx,.pptx,.txt,.md">
+          <div class="file-hint">PDF, DOCX, PPTX, TXT, or MD. Total parsed text is capped — large files get truncated.</div>
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="secondary" id="cancel-new-project">Cancel</button>
+          <button type="submit" class="primary" id="submit-new-project">Create project</button>
+        </div>
+        <div class="upload-progress" id="upload-progress" style="display:none;"></div>
+        <div class="upload-error" id="upload-error" style="display:none;"></div>
+      </form>
+    </div>
+  </div>
+
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
+    // AUDIT: Same anon key as index.html / other onboarding pages. Server-side
+    // service role key never appears in client. RLS + service_role pattern in
+    // db.js handles the security boundary.
     const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
     const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
     const client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-    const SAMPLE_SESSIONS = [
-      // PLACEHOLDER — real data comes from backend in production.
-      { topic: 'How compound interest works', date: 'Today', score: 'Just finished' },
-    ];
+    // Wrapped fetch that attaches the user's JWT as Bearer token. Mirrors
+    // the pattern in index.html — see that file for the full audit comment.
+    async function authedFetch(url, options) {
+      const opts = options || {};
+      const headers = Object.assign({}, opts.headers || {});
+      try {
+        const { data } = await client.auth.getSession();
+        const token = data && data.session && data.session.access_token;
+        if (token) headers['Authorization'] = 'Bearer ' + token;
+      } catch (e) { /* server handles unauth via 401 */ }
+      return fetch(url, Object.assign({}, opts, { headers }));
+    }
 
-    (async () => {
-      const { data: { session } } = await client.auth.getSession();
-      if (!session) {
-        // Not signed in — back to paywall.
-        window.location.href = '/onboarding/paywall.html';
-        return;
+    // Compute fill percent for a project's mountain.
+    // hasMasterGameplan=false → 0 (not even session 1 yet, mountain is bare)
+    // sessionCount=N where master.curriculum has K sessions → N/K * 100
+    // If curriculum length unknown (older projects), use a heuristic: 5 sessions = 100%
+    function computeFillPercent(project) {
+      if (!project.hasMasterGameplan) return 0;
+      // We don't have curriculum.length on the list payload — getProject(:id)
+      // would. For the dashboard list, use sessionCount with default ceiling of 5.
+      // Refined in the detail page where we have the master gameplan.
+      const ceiling = 5;
+      return Math.min(100, Math.round((project.sessionCount / ceiling) * 100));
+    }
+
+    function formatDate(iso) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      const now = new Date();
+      const diffDays = Math.floor((now - d) / (1000 * 60 * 60 * 24));
+      if (diffDays === 0) return 'Today';
+      if (diffDays === 1) return 'Yesterday';
+      if (diffDays < 7) return diffDays + ' days ago';
+      return d.toLocaleDateString();
+    }
+
+    async function loadProjects() {
+      const container = document.getElementById('projects-container');
+      try {
+        const res = await authedFetch('/api/projects');
+        if (!res.ok) {
+          container.innerHTML = '<div class="empty-state">Couldn\'t load projects. Try refreshing.</div>';
+          return;
+        }
+        const { projects } = await res.json();
+
+        if (!projects || projects.length === 0) {
+          // Empty state: hero mountain + brand-voice CTA
+          container.innerHTML =
+            '<div class="projects-empty">' +
+              '<div class="hero-mountain">' + mountainSVG({ fillPercent: 0, size: 'large' }) + '</div>' +
+              '<h3 class="hero-headline">Pick a peak. Start your first climb.</h3>' +
+              '<p class="hero-sub">A project lets you tackle a topic across multiple sessions. Summit decomposes your source material into a curriculum, remembers what you\'ve built each session, and adapts.</p>' +
+              '<button class="primary" onclick="document.getElementById(\'open-new-project\').click()">+ Create your first project</button>' +
+            '</div>';
+          return;
+        }
+
+        // Render project grid
+        const grid = document.createElement('div');
+        grid.className = 'projects-grid';
+        for (const p of projects) {
+          const fillPct = computeFillPercent(p);
+          const tint = projectTint(p.id);
+          const card = document.createElement('a');
+          card.className = 'project-card';
+          card.href = '/onboarding/project.html?id=' + encodeURIComponent(p.id);
+          card.innerHTML =
+            '<div class="mountain">' + mountainSVG({ fillPercent: fillPct, flagColor: tint, size: 'medium' }) + '</div>' +
+            '<div class="info">' +
+              '<p class="name">' + escapeHtml(p.name) + '</p>' +
+              '<p class="meta">' +
+                (p.sessionCount === 0 ? 'No sessions yet' : p.sessionCount + ' session' + (p.sessionCount === 1 ? '' : 's')) +
+                (p.lastActivity ? ' · last ' + formatDate(p.lastActivity) : '') +
+              '</p>' +
+              (fillPct > 0 ? '<p class="progress-text">' + fillPct + '% climbed</p>' : '') +
+            '</div>';
+          grid.appendChild(card);
+        }
+        container.innerHTML = '';
+        container.appendChild(grid);
+      } catch (err) {
+        console.error('[dashboard] loadProjects failed:', err);
+        container.innerHTML = '<div class="empty-state">Couldn\'t load projects. Try refreshing.</div>';
       }
-      const email = session.user.email;
-      const name = email.split('@')[0];  // First-part-of-email as display name placeholder
+    }
 
-      document.getElementById('welcome-line').textContent = 'Welcome, ' + name;
-      document.getElementById('user-info').textContent = email;
-
-      // Render sessions
+    async function loadSessions() {
       const list = document.getElementById('sessions-list');
-      if (SAMPLE_SESSIONS.length === 0) {
-        list.innerHTML = '<div class="empty-state">No sessions yet. Start your first one above.</div>';
-      } else {
-        list.innerHTML = SAMPLE_SESSIONS.map(s => `
-          <div class="session-card" onclick="window.location.href='/'">
-            <div class="session-info">
-              <p class="topic">${s.topic}</p>
-              <p class="meta">${s.date}</p>
-            </div>
-            <div class="score">${s.score}</div>
-          </div>
-        `).join('');
+      try {
+        const res = await authedFetch('/api/my-sessions');
+        if (!res.ok) {
+          list.innerHTML = '<div class="empty-state">Couldn\'t load sessions.</div>';
+          return;
+        }
+        const sessions = await res.json();
+        if (!sessions || sessions.length === 0) {
+          list.innerHTML = '<div class="empty-state">No sessions yet. Start a standalone session above, or create a project.</div>';
+          return;
+        }
+        list.innerHTML = sessions.slice(0, 10).map(s => (
+          '<div class="session-card" onclick="window.location.href=\'/?sessionId=' + encodeURIComponent(s.sessionId) + '\'">' +
+            '<div class="session-info">' +
+              '<p class="topic">' + escapeHtml(s.preview || 'Untitled session') + '</p>' +
+              '<p class="meta">' + formatDate(s.lastActivity || s.createdAt) + ' · ' + (s.messageCount || 0) + ' messages</p>' +
+            '</div>' +
+            '<div class="score">' + (s.phase === 'closed' ? 'Closed' : (s.phase || '')) + '</div>' +
+          '</div>'
+        )).join('');
+      } catch (err) {
+        console.error('[dashboard] loadSessions failed:', err);
+        list.innerHTML = '<div class="empty-state">Couldn\'t load sessions.</div>';
       }
-    })();
+    }
 
+    function escapeHtml(s) {
+      if (s == null) return '';
+      return String(s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    // ---- New project modal ----
+    const modal = document.getElementById('new-project-modal');
+    const modalForm = document.getElementById('new-project-form');
+    const progressEl = document.getElementById('upload-progress');
+    const errorEl = document.getElementById('upload-error');
+    const submitBtn = document.getElementById('submit-new-project');
+
+    document.getElementById('open-new-project').addEventListener('click', () => {
+      modalForm.reset();
+      progressEl.style.display = 'none';
+      errorEl.style.display = 'none';
+      submitBtn.disabled = false;
+      modal.hidden = false;
+      document.querySelector('input[name=name]').focus();
+    });
+    document.getElementById('cancel-new-project').addEventListener('click', () => {
+      modal.hidden = true;
+    });
+    // Click outside modal to close
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) modal.hidden = true;
+    });
+
+    modalForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errorEl.style.display = 'none';
+      progressEl.style.display = 'block';
+      submitBtn.disabled = true;
+
+      const name = modalForm.name.value.trim();
+      const scopeDescription = modalForm.scope_description.value.trim();
+      const files = Array.from(document.getElementById('project-files').files || []);
+
+      try {
+        // Step 1: create project
+        progressEl.textContent = 'Creating project...';
+        const createRes = await authedFetch('/api/projects', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name,
+            scope_description: scopeDescription || null,
+          }),
+        });
+        if (!createRes.ok) {
+          const err = await createRes.json().catch(() => ({}));
+          throw new Error(err.error || 'create_failed');
+        }
+        const { projectId } = await createRes.json();
+
+        // Step 2: upload source files sequentially
+        for (let i = 0; i < files.length; i++) {
+          const f = files[i];
+          progressEl.textContent = 'Uploading ' + f.name + ' (' + (i + 1) + ' of ' + files.length + ')...';
+          const fd = new FormData();
+          fd.append('file', f);
+          const upRes = await authedFetch('/api/projects/' + encodeURIComponent(projectId) + '/source', {
+            method: 'POST',
+            body: fd,
+          });
+          if (!upRes.ok) {
+            const err = await upRes.json().catch(() => ({}));
+            throw new Error('Upload of ' + f.name + ' failed: ' + (err.detail || err.error || 'unknown'));
+          }
+        }
+
+        progressEl.textContent = 'Project created. Redirecting...';
+        window.location.href = '/onboarding/project.html?id=' + encodeURIComponent(projectId);
+      } catch (err) {
+        console.error('[dashboard] new project failed:', err);
+        progressEl.style.display = 'none';
+        errorEl.style.display = 'block';
+        errorEl.textContent = err.message || 'Something went wrong. Try again.';
+        submitBtn.disabled = false;
+      }
+    });
+
+    // ---- Standalone session ----
+    document.getElementById('start-standalone').addEventListener('click', () => {
+      // No projectId → server creates a standalone session
+      window.location.href = '/';
+    });
+
+    // ---- Sign out ----
     document.getElementById('signout').addEventListener('click', async () => {
       await client.auth.signOut();
       window.location.href = '/onboarding/welcome.html';
     });
 
-    document.getElementById('start-new').addEventListener('click', () => {
-      window.location.href = '/';
-    });
+    // ---- Boot ----
+    (async () => {
+      const { data: { session } } = await client.auth.getSession();
+      if (!session) {
+        window.location.href = '/onboarding/paywall.html';
+        return;
+      }
+      const email = session.user.email;
+      const name = email.split('@')[0];
+      document.getElementById('welcome-line').textContent = 'Welcome, ' + name;
+      document.getElementById('user-info').textContent = email;
+
+      await Promise.all([loadProjects(), loadSessions()]);
+    })();
   </script>
 
 </body>
