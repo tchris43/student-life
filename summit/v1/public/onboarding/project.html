@@ -424,13 +424,29 @@
 
     // Render the full project page.
     function render(project) {
-      const closedSessions = (project.sessions || []).filter(s => s.phase === 'closed').length;
+      const sessions = project.sessions || [];
+      const closedSessions = sessions.filter(s => s.phase === 'closed').length;
       const curriculum = project.masterGameplan && project.masterGameplan.curriculum;
       const totalSessions = (curriculum && Array.isArray(curriculum) && curriculum.length > 0)
         ? curriculum.length
-        : Math.max(5, (project.sessions || []).length);
+        : Math.max(5, sessions.length);
       const fillPercent = totalSessions === 0 ? 0 : Math.min(100, Math.round((closedSessions / totalSessions) * 100));
       const tint = projectTint(project.id);
+
+      // AUDIT: Resume logic. Find the most recent session whose phase is NOT
+      // 'closed' — that's the in-progress one to resume. project.sessions is
+      // ordered created_at DESC by getProject(), so sessions[0] is newest.
+      // If found, primary button resumes via /?sessionId=. Otherwise, primary
+      // button starts a fresh session in this project via /?projectId=.
+      // 'Start a fresh session' is always available as a secondary button
+      // (escape hatch when the in-progress session is broken).
+      const inProgress = sessions.find(s => s.phase && s.phase !== 'closed');
+      const primaryLabel = inProgress
+        ? 'Resume in-progress session'
+        : (closedSessions === 0 ? 'Start session 1' : 'Start next session');
+      const primaryHref = inProgress
+        ? '/?sessionId=' + encodeURIComponent(inProgress.sessionId)
+        : '/?projectId=' + encodeURIComponent(project.id);
 
       const container = document.getElementById('container');
       container.innerHTML = ''
@@ -447,7 +463,10 @@
                 : 'Curriculum not built yet — start session 1 to begin.')
         +     '</p>'
         +     '<div class="actions">'
-        +       '<a class="primary" href="/?projectId=' + encodeURIComponent(project.id) + '">' + (closedSessions === 0 ? 'Start session 1' : 'Start next session') + '</a>'
+        +       '<a class="primary" href="' + primaryHref + '">' + primaryLabel + '</a>'
+        +       (inProgress
+                ? '<a class="secondary" href="/?projectId=' + encodeURIComponent(project.id) + '">Start a fresh session</a>'
+                : '')
         +       '<button class="secondary" id="open-edit">Edit project</button>'
         +     '</div>'
         +   '</div>'
@@ -538,25 +557,48 @@
       if (!project.masterGameplan) {
         return '<div class="gameplan-card"><p class="no-master">No master gameplan yet. Agent 2 will build it on session 1.</p></div>';
       }
-      const curriculum = project.masterGameplan.curriculum;
-      if (!Array.isArray(curriculum) || curriculum.length === 0) {
-        return '<div class="gameplan-card"><p class="no-master">Master gameplan exists but no curriculum was set. Standalone-shaped project.</p></div>';
-      }
-      // Find the next un-done session — first curriculum entry whose
-      // session_index hasn't been completed yet.
+      const master = project.masterGameplan;
+      const curriculum = master.curriculum;
+      const principles = master.principle_hierarchy || [];
       const closedCount = (project.sessions || []).filter(s => s.phase === 'closed').length;
-      const nextEntry = curriculum.find(e => e.session_index > closedCount) || curriculum[curriculum.length - 1];
-      const principles = project.masterGameplan.principle_hierarchy || [];
-      const nextPrincipleLabels = (nextEntry.focus_principles || [])
-        .map(id => {
-          const p = principles.find(pp => pp.id === id);
-          return p ? p.label : id;
-        })
-        .join(', ');
+
+      // Curriculum-present path: show next-up principles + progress.
+      if (Array.isArray(curriculum) && curriculum.length > 0) {
+        const nextEntry = curriculum.find(e => e.session_index > closedCount) || curriculum[curriculum.length - 1];
+        const nextPrincipleLabels = (nextEntry.focus_principles || [])
+          .map(id => {
+            const p = principles.find(pp => pp.id === id);
+            return p ? p.label : id;
+          })
+          .join(', ');
+        return ''
+          + '<div class="gameplan-card">'
+          +   '<p class="next-up">Next up: ' + escapeHtml(nextPrincipleLabels || 'unspecified') + '</p>'
+          +   '<p class="session-count">' + closedCount + ' of ' + curriculum.length + ' sessions complete</p>'
+          + '</div>';
+      }
+
+      // Curriculum-missing path: A2 built a master but didn't populate the
+      // curriculum field. Show the principle hierarchy and topic so the
+      // learner can see what A2 captured. Don't mislead with "standalone-
+      // shaped" — this IS a project; A2 just didn't follow the curriculum
+      // instruction. Worth surfacing to Scott (prompt iteration).
+      const principlesPreview = principles.slice(0, 5)
+        .map(p => '<li>' + escapeHtml(p.label) + '</li>')
+        .join('');
+      const moreCount = Math.max(0, principles.length - 5);
       return ''
         + '<div class="gameplan-card">'
-        +   '<p class="next-up">Next up: ' + escapeHtml(nextPrincipleLabels || 'unspecified') + '</p>'
-        +   '<p class="session-count">' + closedCount + ' of ' + curriculum.length + ' sessions complete</p>'
+        +   '<p style="margin:0 0 6px 0; font-weight:600;">Master gameplan built'
+        +     (master.topic ? ' for: ' + escapeHtml(master.topic) : '')
+        +   '</p>'
+        +   '<p style="font-size:0.88em; color:#777; margin:0 0 10px 0;">'
+        +     principles.length + ' principle' + (principles.length === 1 ? '' : 's') + ' identified · curriculum field not populated by A2 (prompt iteration may be needed)'
+        +   '</p>'
+        +   (principles.length > 0
+              ? '<ul style="margin:0; padding-left:20px; font-size:0.9em; color:#444;">' + principlesPreview + '</ul>'
+                + (moreCount > 0 ? '<p style="font-size:0.82em; color:#888; margin:6px 0 0 0;">+ ' + moreCount + ' more</p>' : '')
+              : '')
         + '</div>';
     }
 
