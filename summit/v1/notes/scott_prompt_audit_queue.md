@@ -164,15 +164,35 @@ A queue of prompt sections that need your pedagogical attention. Each entry show
 
 ---
 
-## 2026-05-27 — agent4.md: write memory_summary alongside score (Day 4 — not yet added)
+## 2026-05-27 — agent4.md: write memory_summary alongside score for project sessions
 
-**Status:** ⏳ pending — Day 4 placeholder coming
+**Status:** ⏳ pending audit
 
-**Will be inserted during Day 4 build:**
+**Currently in the prompt** (Output section bullet list extended + new Memory section added at the end):
 
-> When the session is part of a project (input will include `project_id`), produce a `memory_summary` field alongside your score. The memory_summary should capture, in 500-1000 characters (4000 char hard cap), what is worth remembering about THIS LEARNER from THIS SESSION for future sessions in this project. Specifically: any elements you drew on for your scoring analysis — learner-specific framings that worked, misconceptions you observed, prior knowledge surfaced, posture/effort dynamics, anything that would help a future A2 build a better-tailored gameplan. Do not include topical content (the principle hierarchy lives in the master gameplan); focus on the LEARNER.
+> ## Memory — project sessions only
+>
+> When this session is part of a project, you also produce a `memory_summary` field alongside the score. Standalone sessions omit this field.
+>
+> **Purpose:** future sessions in this project will be built by Agent 2 using `prior_session_summaries` (your memory_summaries from earlier sessions) to tailor the gameplan to THIS learner. Your memory_summary is the bridge.
+>
+> **What to capture (500-1000 characters, 4000 character hard cap):**
+> - Learner-specific framings that worked
+> - Misconceptions you observed
+> - Prior knowledge surfaced
+> - Posture and effort dynamics
+> - Anything else you drew on for scoring that would help a future Agent 2 build a better-tailored gameplan for THIS LEARNER on THIS PROJECT
+>
+> **What NOT to capture:**
+> - Topical content (the principle hierarchy lives in the master gameplan)
+> - Session-by-session minutiae
+> - Anything that would be true of any learner studying this topic
+>
+> The memory is about the LEARNER, not the topic.
 
 **Intent:** A4 doubles as the memory writer for project sessions. Anything A4 used in its scoring analysis also gets persisted as a memory, so future A2 calls have learner-specific context to draw on. Memory structure is intentionally loose right now (free text) — you'll refine the structure when you see real examples and decide what's worth remembering.
+
+**Mechanical:** schema (SCORING_TOOL_SCHEMA in server.js) has `memory_summary` as an optional field with `maxLength: 4000`. Server's scoreSession() persists the memory_summary to learner_memories.project_id=<projectId> after the score row writes. Non-fatal: memory write failure doesn't undo the score.
 
 ---
 

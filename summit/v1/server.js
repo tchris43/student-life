@@ -2716,6 +2716,11 @@ const SCORING_TOOL_SCHEMA = {
     starting_point: { type: 'integer', minimum: 0, maximum: 100 },
     reasoning:      { type: 'string',  pattern: '\\S' },
     gaps:           { type: 'string',  pattern: '\\S' },
+    // Optional — A4 produces this on project sessions to capture learner-
+    // specific context worth remembering for future sessions in the project.
+    // Standalone sessions omit it. 4000-char hard cap enforced here AND in
+    // db.recordMemory (defense in depth). Day 4 of projects/memory feature.
+    memory_summary: { type: 'string', maxLength: 4000 },
   },
 };
 const _scoringAjv = new Ajv({ allErrors: true, strict: false });
@@ -2892,6 +2897,118 @@ async function scoreSession({
     // Return the score to the user even if persistence failed.
     // The score IS the learner's; infra problems shouldn't deny them the result.
     console.error('[score] persistence failed (returning score anyway):', err.message);
+  }
+
+  // ============================================================
+  // Day 4 — Memory writes (projects/memory feature, 2026-05-27)
+  // ============================================================
+  //
+  // Two memory writes can fire here, both non-fatal:
+  //   1. Project-scoped memory  — A4's memory_summary tool output, only
+  //      when session.meta.projectId is set
+  //   2. Learner-global memory  — extracted from session.meta.gameplan's
+  //      background_landscape + analogical_domain, only on the user's
+  //      FIRST-EVER closed session (any kind — standalone or project)
+  //
+  // Both gated on `persisted` — no memory writes if score didn't land.
+  // Both wrapped in try/catch — score is the canonical learner artifact;
+  // memory failures must never bubble up to break the user response.
+
+  // ---- (1) Project-scoped memory ----
+  if (
+    persisted
+    && session.meta.projectId
+    && session.meta.userId
+    && scoreInput.memory_summary
+    && typeof scoreInput.memory_summary === 'string'
+    && scoreInput.memory_summary.trim().length > 0
+  ) {
+    try {
+      await db.recordMemory({
+        userId: session.meta.userId,
+        projectId: session.meta.projectId,
+        sessionId,
+        memoryText: scoreInput.memory_summary,
+        consent: !!session.meta.consent,
+      });
+    } catch (err) {
+      console.error(
+        `[score] project memory write failed session=${sessionId}:`,
+        err.message,
+      );
+    }
+  }
+
+  // ---- (2) Global background memory (first-ever session close) ----
+  // Read existing globals; if zero, extract background + analogical
+  // domain from the session's gameplan and persist as a global memory
+  // (project_id = NULL). All future A1 calls — standalone OR project —
+  // will read this and skip Op 1 + Op 2 re-elicitation.
+  if (
+    persisted
+    && session.meta.userId
+    && session.meta.gameplan
+    && db.isEnabled()
+  ) {
+    try {
+      const existingGlobals = await db.listProjectMemories({
+        userId: session.meta.userId,
+        projectId: null,
+        scope: 'global',
+        limit: 1,
+      });
+      if (existingGlobals && existingGlobals.length === 0) {
+        // First-ever close for this user. Build the global memory payload
+        // from the gameplan's background_landscape + analogical_domain.
+        // AUDIT: only writes when the gameplan actually has landscape data.
+        // If A2 couldn't surface landscape (empty items, failed verification,
+        // etc.) we skip — A1 will re-attempt full intake next session, which
+        // is the correct fallback rather than persisting empty context.
+        const gameplan = session.meta.gameplan;
+        const landscape = gameplan.background_landscape;
+        const analogicalDomain = gameplan.analogical_domain;
+        const hasUsefulLandscape = !!(
+          landscape
+          && ((Array.isArray(landscape.items) && landscape.items.length > 0)
+              || landscape.verified_item)
+        );
+        if (hasUsefulLandscape) {
+          const payload = JSON.stringify(
+            {
+              background_landscape: landscape,
+              analogical_domain: analogicalDomain,
+            },
+            null,
+            2,
+          );
+          // Defense in depth: hard cap on payload size. A normal landscape
+          // is ~500-1500 chars stringified, well under 4000. If we hit the
+          // cap, log and skip rather than truncate (truncating JSON would
+          // break A1's parsing).
+          if (payload.length <= 4000) {
+            await db.recordMemory({
+              userId: session.meta.userId,
+              projectId: null,             // null = learner-global
+              sessionId,
+              memoryText: payload,
+              consent: !!session.meta.consent,
+            });
+            console.log(
+              `[score] global background memory written user=${session.meta.userId} session=${sessionId} bytes=${payload.length}`,
+            );
+          } else {
+            console.warn(
+              `[score] global memory payload exceeded cap user=${session.meta.userId} session=${sessionId} bytes=${payload.length} — skipping`,
+            );
+          }
+        }
+      }
+    } catch (err) {
+      console.error(
+        `[score] global memory check/write failed session=${sessionId}:`,
+        err.message,
+      );
+    }
   }
 
   // Token usage — fault-isolated. Failure here NEVER blocks the user response.
