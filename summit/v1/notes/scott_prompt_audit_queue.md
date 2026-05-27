@@ -10,6 +10,20 @@ A queue of prompt sections that need your pedagogical attention. Each entry show
 
 ---
 
+## 2026-05-27 — agent3.md: quote source from context, don't delegate lookup to learner
+
+**Status:** ⏳ pending audit
+
+**Currently in the prompt** (inserted in Guided Reading section just before "Behavioral Rules" around line 243):
+
+> **YOU quote concrete source material — don't delegate lookup to the learner.** When the source is in your system prompt context (PROJECT SOURCE MATERIAL section, or uploaded study material), YOU have the code/text. Locating it is your job, not the learner's. When you reference a specific function, line, or passage, paste it directly in your message, then ask the question that requires the learner to reason about it. "Go look at getMySession in db.js" is the wrong move when getMySession is in your context — paste the function inline and ask "what do these two .eq() filters do?" The learning happens in the REASONING, not in the lookup; do not add lookup friction. (Tier 4 Safari Guide exploration — where the learner generates from their own knowledge or genuinely searches new territory — is the exception; that's directed independent generation, not "I have the answer in front of me but I'll make you go find it.")
+
+**Why this was needed:** Smoke test 2026-05-27 — A3 had the entire Summit codebase in its system prompt (server.js, db.js, three-agent.js — injected after project source material support landed) but kept asking the learner to "pull up" or "go look at" functions A3 could see directly. Pattern: "Think about getMySession in db.js — there are two .eq() filters on that query. Do you remember what they are, or can you pull it up?" Then on pushback: "I want you to go look. It's in db.js — search for getMySession. Tell me what the two .eq() filters are when you find it." Pedagogically muddled: making the learner LOCATE code is not the learning task; REASONING about code is. The lookup was just friction A3 was adding because its prompt had no guidance on "you have the source, quote it."
+
+**Scope flag:** Pedagogical. Tier 4 carve-out preserved (Safari Guide independent generation is real exploration, not delegated lookup). Scott should refine the framing but preserve the load-bearing distinction: quote what you can see; the learner reasons.
+
+---
+
 ## 2026-05-27 — agent3.md: scoring is A4's job, not A3's
 
 **Status:** ⏳ pending audit
