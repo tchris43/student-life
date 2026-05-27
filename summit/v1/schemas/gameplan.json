@@ -23,8 +23,8 @@
   "properties": {
     "schema_version": {
       "type": "string",
-      "const": "2.0.0",
-      "description": "Pin to this version. Bump when the schema shape changes; Agent 2 / Agent 3 prompts and the validator are tied to it. v2.0.0 = rehaul to Scott's A1/A3 design (2026-05-12)."
+      "const": "2.1.0",
+      "description": "Pin to this version. Bump when the schema shape changes; Agent 2 / Agent 3 prompts and the validator are tied to it. v2.0.0 = rehaul to Scott's A1/A3 design (2026-05-12). v2.1.0 = additive extension for projects/memory feature (2026-05-27): adds decomposed_source_material, curriculum, session_index, prior_session_summaries, gaps_from_previous; repurposes source_material_refs from pgvector IDs to project_source_files.id values."
     },
     "mode": {
       "type": "string",
@@ -153,7 +153,7 @@
       }
     },
     "source_material_refs": {
-      "description": "References to source material backing the principle hierarchy. Null when no material was uploaded. Array of pgvector chunk IDs (or similar) when material exists.",
+      "description": "References to source material backing the principle hierarchy. Null when no material was uploaded. Array of project_source_files.id values when material exists (one id per uploaded file). For projects, these IDs trace back to the rows in project_source_files for the project_id this gameplan belongs to. decomposed_source_material below holds the distilled content; source_material_refs is the provenance trail.",
       "anyOf": [
         { "type": "null" },
         {
@@ -161,6 +161,82 @@
           "items": { "type": "string" }
         }
       ]
+    },
+    "decomposed_source_material": {
+      "description": "Distilled content extracted from project source files by Agent 2 during master-gameplan synthesis. Populated on master gameplans (project session 1) and inherited into per-session gameplans (the relevant slice for today's principles). Null for standalone sessions and for projects with no uploaded source. A3 uses this as the foundation for teaching — A3 never re-reads the raw source.",
+      "anyOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "key_facts": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "Anchor facts the learner should be able to generate by session end. Concise, single-sentence."
+            },
+            "terminology": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "Domain vocabulary worth labeling. A3 should let the learner generate these where possible, not pre-label."
+            },
+            "worked_examples": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "Concrete examples A3 can reach for during Push Back or the close. Drawn from source material, not invented."
+            },
+            "analogies": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "Pre-identified analogies that map well to principles in the hierarchy. A3 may use these instead of or alongside the learner's analogical_domain — see agent3.md ANALOGICAL REASONING."
+            }
+          }
+        }
+      ]
+    },
+    "curriculum": {
+      "description": "Master-gameplan-only: multi-session arc plan. Each entry names a session_index, focus_principles (ids from principle_hierarchy), and rationale. Curriculum is a target, not a contract — Agent 2 may deviate on subsequent sessions when learner gaps require revisiting earlier principles. Null on per-session gameplans (only present on master) and on standalone-mode gameplans.",
+      "anyOf": [
+        { "type": "null" },
+        {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["session_index", "focus_principles", "rationale"],
+            "additionalProperties": false,
+            "properties": {
+              "session_index": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "1-indexed session position in the project's planned arc."
+              },
+              "focus_principles": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "principle_hierarchy.id values targeted for this session."
+              },
+              "rationale": {
+                "type": "string",
+                "description": "Why these principles in this order — one sentence."
+              }
+            }
+          }
+        }
+      ]
+    },
+    "session_index": {
+      "description": "Per-session gameplans (project mode): which session in the project's sequence this gameplan is for (1, 2, 3, ...). Null on master gameplans and standalone-mode gameplans.",
+      "type": ["integer", "null"]
+    },
+    "prior_session_summaries": {
+      "description": "Per-session gameplans (project session 2+): Agent 2's curated summaries of prior sessions in this project, drawn from learner_memories rows. Empty array on session 1 and on standalone-mode gameplans. Agent 3 reads these as already-established learner context — does not re-elicit.",
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "gaps_from_previous": {
+      "description": "Per-session gameplans (project session 2+): structured gaps surfaced by the previous session's Agent 4 scoring. Agent 2 uses these to bias principle_hierarchy toward what's still open. Empty array on session 1 and on standalone-mode gameplans. Shape mirrors Agent 4's score.gaps output.",
+      "type": "array",
+      "items": { "type": "object" }
     }
   },
   "allOf": [
