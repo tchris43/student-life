@@ -132,9 +132,11 @@
 
     function selectRole(role) {
       localStorage.setItem('summit_role', role);
-      // Both roles currently route to the main chat page.
-      // The existing /api/chat flow handles topic discovery in A1 intake.
-      window.location.href = '/';
+      // Post-onboarding lands on the dashboard (home base). User picks
+      // a project there, or starts a standalone session. Was '/' (chat
+      // page directly) but that bypassed projects — dashboard is the
+      // real entry point now (2026-05-27).
+      window.location.href = '/onboarding/dashboard.html';
     }
   </script>
 

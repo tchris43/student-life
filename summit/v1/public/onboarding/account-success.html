@@ -103,7 +103,9 @@
         continueBtn.onclick = () => window.location.href = '/onboarding/signin.html';
         return;
       }
-      continueBtn.onclick = () => window.location.href = '/';
+      // Post-signin lands on the dashboard (home base) — projects + sessions
+      // live there. Was '/' (chat page) but that bypassed projects.
+      continueBtn.onclick = () => window.location.href = '/onboarding/dashboard.html';
     })();
   </script>
 

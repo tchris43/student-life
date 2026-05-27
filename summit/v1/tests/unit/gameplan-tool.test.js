@@ -61,12 +61,16 @@ test('getGameplanTool: returns object with name/description/input_schema', () =>
 // match the schema before Ajv ever sees them. Ajv would still catch shape
 // errors and retry, but synthesis latency + cost go up and the demo path
 // becomes flakier.
-test('getGameplanTool: strict mode is enabled', () => {
+test('getGameplanTool: strict mode is NOT set (grammar size limit, 2026-05-27)', () => {
   const tool = server.getGameplanTool();
-  assert.strictEqual(
+  // strict: true was dropped on 2026-05-27 because the v2.1.0 schema
+  // pushed the compiled grammar past Anthropic's size limit. Ajv
+  // post-validation in synthesizeAndStore catches schema-invalid output
+  // and retries. See the audit comment in server.js#getGameplanTool.
+  assert.notStrictEqual(
     tool.strict,
     true,
-    'strict must be true so Anthropic enforces the schema during grammar-constrained sampling'
+    'strict must NOT be true — schema is too large for grammar-constrained sampling. Ajv catches drift on retry.'
   );
 });
 

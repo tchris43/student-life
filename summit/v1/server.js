@@ -574,22 +574,25 @@ async function callModel(systemPrompt, messages, options = {}) {
 // every call (matches the prompt.json hot-reload pattern) so iterating on
 // summit/v1/schemas/gameplan.json doesn't require a server restart.
 //
-// strict: true enables Anthropic's grammar-constrained sampling — A2's
-// tool_use input is guaranteed to match the schema exactly (correct enum
-// values, all required fields present, no type mismatches). This eliminates
-// the entire schema-drift class of synthesis failures and the Ajv retry
-// path in synthesizeAndStore now mostly catches CROSS-FIELD constraints
-// (the mode↔course_id rule) rather than schema-shape errors.
+// strict: true WAS enabled here but had to be dropped on 2026-05-27 after
+// the v2.1.0 schema additions (curriculum, decomposed_source_material,
+// session_index, prior_session_summaries, gaps_from_previous) pushed the
+// compiled grammar past Anthropic's size limit:
+//   "The compiled grammar is too large, which would cause performance
+//    issues. Simplify your tool schemas or reduce the number of strict tools."
 //
-// See https://platform.claude.com/docs/en/agents-and-tools/tool-use/strict-tool-use
-// and the JSON Schema subset doc at structured-outputs#json-schema-limitations.
-// The schema in gameplan.json has been edited for strict-mode compatibility:
-// minLength constraints removed (not in the subset), oneOf replaced with anyOf
-// (oneOf is not in the subset; anyOf is, and is behaviorally equivalent for
-// our disjoint null/object branches). The if/then conditional inside top-level
-// allOf is still in the schema for Ajv but is stripped before sending to
-// Anthropic (if/then/else is not in the subset, and Anthropic also rejects
-// top-level allOf historically — double reason to strip).
+// Mitigation: synthesizeAndStore already runs Ajv validation post-tool-call
+// and retries up to 2× on invalid output. We lose Anthropic's grammar-
+// constrained guarantee (model could produce schema-invalid JSON, caught
+// by Ajv on attempt 1), but the retry path was already exercised and
+// proven in production. Trade-off: ~10% more retries, ~minor latency
+// bump on synthesis. Schema-shape drift would now be caught on retry
+// rather than prevented at sampling time.
+//
+// Strict-mode-compatibility notes still apply if we ever re-enable:
+// minLength removed, oneOf replaced with anyOf, top-level allOf/oneOf/anyOf
+// stripped before sending. If the v3 schema simplifies, consider strict
+// again, but verify against current grammar-size limit first.
 function getGameplanTool() {
   const schemaPath = path.join(__dirname, 'schemas', 'gameplan.json');
   const fullSchema = JSON.parse(fs.readFileSync(schemaPath, 'utf8'));
@@ -601,7 +604,6 @@ function getGameplanTool() {
   return {
     name: 'produce_gameplan',
     description: 'Produce a structured Gameplan for Agent 3 to teach against. The Gameplan is the entire interface between Agent 1 (intake) and Agent 3 (core loop). It must capture topic and motivation (why the learner is here), the background_landscape Agent 1 surfaced (with verification status), observed_relationship_to_material (the learner\'s opening production on the topic), huge_vein and what_didnt_surface (Agent 1\'s notes on what stood out and what was missing), analogical_domain (the domain Agent 3 can reach for during analogical reasoning, or null), posture (starting tier_1 through tier_5 per Scott\'s A3 design), principle_hierarchy (ordered sub-principles with depends_on and per-principle analogical_rating), and source_material_refs.',
-    strict: true,
     input_schema: schemaForAnthropic,
   };
 }
