@@ -971,15 +971,25 @@ app.delete('/api/upload/:sessionId', (req, res) => {
 // gracefully so standalone sessions are unaffected.
 
 // Selects which A1 prompt file to load based on project state.
-//   - No project_id OR no prior closed sessions in this project → 'agent1' (full intake)
-//   - 1+ closed sessions in this project                        → 'agent1_returning'
-// Falls back to 'agent1' on any error (safe default — runs full intake).
+//   - No project_id                       → 'agent1' (full intake — standalone session)
+//   - project_id set, master_gameplan NULL → 'agent1' (session 1 of project; full intake produces master)
+//   - project_id set, master_gameplan SET  → 'agent1_returning' (session 2+; lighter intake)
+// Falls back to 'agent1' on any error (safe default).
+//
+// AUDIT: switched 2026-05-27 from countClosedSessions() to master_gameplan
+// existence check. The closed-count signal was wrong: if session 1 was
+// stuck in 'loop' (never formally closed) and the user opened session 2,
+// we'd run fresh-mode A1 again — even though the project HAS a master
+// gameplan and the learner has been through full intake. master_gameplan
+// presence is the cleaner semantic: "has A2 ever synthesized a master
+// for this project? if yes, this is a returning session regardless of
+// prior-session phase."
 async function selectAgent1Prompt(sessionMeta) {
   if (!sessionMeta || !sessionMeta.projectId) return 'agent1';
   if (!db.isEnabled()) return 'agent1';
   try {
-    const closedCount = await db.countClosedSessions({ projectId: sessionMeta.projectId });
-    return closedCount > 0 ? 'agent1_returning' : 'agent1';
+    const master = await db.getProjectMasterGameplan(sessionMeta.projectId);
+    return master ? 'agent1_returning' : 'agent1';
   } catch (err) {
     console.error(
       `[selectAgent1Prompt] failed project=${sessionMeta.projectId}:`,

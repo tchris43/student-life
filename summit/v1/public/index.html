@@ -81,10 +81,20 @@
     // via /?projectId=<uuid>. First /api/chat call passes this through to
     // insertSessionStub so the session row gets sessions.project_id set.
     // Null for standalone sessions and for resumed sessions loaded by sessionId.
+    //
+    // Session deep-link — set when navigating from dashboard or project
+    // detail via /?sessionId=<uuid>. Triggers loadSession() on
+    // DOMContentLoaded so the chat populates with that session's history
+    // instead of opening blank. (Was an existing bug — dashboard/project
+    // cards linked to /?sessionId=X but the page only read sessionStorage,
+    // not the URL.)
     try {
-      window.__projectIdFromUrl = new URLSearchParams(window.location.search).get('projectId') || null;
+      const params = new URLSearchParams(window.location.search);
+      window.__projectIdFromUrl = params.get('projectId') || null;
+      window.__sessionIdFromUrl = params.get('sessionId') || null;
     } catch (e) {
       window.__projectIdFromUrl = null;
+      window.__sessionIdFromUrl = null;
     }
 
     window.authedFetch = async function authedFetch(url, options) {
@@ -120,6 +130,22 @@
           }
         } catch (err) {
           // Silent — indicator stays hidden.
+        }
+      });
+    }
+
+    // ---- Session deep-link ----
+    // If the user reached this page via /?sessionId=<uuid>, call
+    // loadSession() (defined later in the body script) after the page
+    // boots so the chat populates with that session's full history
+    // instead of opening blank. Uses window.load so loadSession is
+    // guaranteed to be defined and the chat UI is mounted.
+    if (window.__sessionIdFromUrl) {
+      window.addEventListener('load', () => {
+        if (typeof loadSession === 'function') {
+          loadSession(window.__sessionIdFromUrl).catch((err) => {
+            console.error('[deep-link] loadSession failed:', err);
+          });
         }
       });
     }
