@@ -6,6 +6,8 @@
   <title>Summit — Learning Through Struggle</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
   <link rel="stylesheet" href="theme.css">
+  <!-- Vendored Driver.js (coach-mark / modal tours) — served same-origin, no CDN. -->
+  <link rel="stylesheet" href="/lib/driver.css">
   <style>
     /* Project context indicator in the chat header. Shown only when the
        page was reached via /?projectId=<uuid>. Colors echo header-subtitle
@@ -29,6 +31,26 @@
       /* On phones, hide the "in project" label but keep the link so the
          header doesn't wrap. The link itself is the affordance. */
       .project-indicator .project-indicator-label { display: none; }
+    }
+
+    /* ---- Driver.js popover, themed to Summit (pre-session brief) ---- */
+    .driver-popover.summit-popover { border-radius: 10px; }
+    .driver-popover.summit-popover .driver-popover-title { color: #1a1a3e; font-weight: 600; }
+    .driver-popover.summit-popover .driver-popover-description { color: #555; }
+    .driver-popover.summit-popover .driver-popover-next-btn,
+    .driver-popover.summit-popover .driver-popover-prev-btn {
+      background-color: #e85d4a;
+      color: #fff;
+      text-shadow: none;
+      border: none;
+      border-radius: 6px;
+      font-size: 0.9em;
+      padding: 6px 14px;
+    }
+    .driver-popover.summit-popover .driver-popover-prev-btn {
+      background-color: #fff;
+      color: #777;
+      border: 1px solid #ddd;
     }
   </style>
   <!-- AUDIT: First-visit redirect to /intro.html where consent is collected.
@@ -196,6 +218,7 @@
        if window.marked is undefined, so a missing/broken file degrades to the
        old plain-text behavior rather than breaking the chat. -->
   <script src="/lib/marked.min.js"></script>
+  <script src="/lib/driver.js.iife.js"></script>
 </head>
 <body class="chat-page">
 
@@ -240,7 +263,7 @@
       </button>
       <button class="header-btn" onclick="window.location.href='/onboarding/dashboard.html'">Dashboard</button>
       <button class="header-btn" onclick="toggleHistory()">History</button>
-      <a href="intro.html" class="header-link">About</a>
+      <a href="settings.html" class="header-link">Settings</a>
     </div>
   </div>
 
@@ -741,12 +764,13 @@
     // ============================================================
     // CONSENT + TESTER NAME (read-only from localStorage)
     // ============================================================
-    // AUDIT: Consent is collected on /intro.html (the About page) before the
-    // user reaches chat. The redirect at the top of <head> guarantees that by
-    // the time chat loads, localStorage has either 'true' or 'false'. This
-    // page only READS those values per send — never writes them. To change
-    // consent mid-flight, user navigates back to About via the header link,
-    // unchecks, and the next send picks up consent=false from localStorage.
+    // AUDIT: Consent is first collected on /intro.html (first-visit flow)
+    // before the user reaches chat. The redirect at the top of <head>
+    // guarantees that by the time chat loads, localStorage has either 'true'
+    // or 'false'. This page only READS those values per send — never writes
+    // them. To change consent later, the user opens the header "Settings" link
+    // (/settings.html), which writes the SAME summit_consent key; the next
+    // send picks up the updated value from localStorage.
     const CONSENT_KEY = 'summit_consent';
     const TESTERNAME_KEY = 'summit_tester_name';
 
@@ -1552,6 +1576,67 @@
     document.getElementById('userInput').addEventListener('input', (e) => {
       e.target.style.height = '44px';
       e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px';
+    });
+
+    // ============================================================
+    // PRE-SESSION BRIEF (T3) — first fresh session only, modal carousel
+    // ============================================================
+    // Fires once ever (summit_pre_session_seen) on a FRESH session start
+    // (skipped when resuming via ?sessionId). Branches project vs standalone on
+    // window.__projectIdFromUrl. Built as centered Driver steps (no element =
+    // modal-style slides), consistent with intro.html / dashboard.html.
+    // COPY: placeholder — refine with Scott. The depth line is a neutral
+    // placeholder; Scott decides whether the intro sets depth or the agent asks
+    // (see notes/onboarding_walkthrough_followups.md #5).
+    function runPreSessionBrief() {
+      let memoryOn = false;
+      try { memoryOn = localStorage.getItem('summit_consent_memory') === 'true'; } catch (e) { /* ignore */ }
+      const isProject = !!window.__projectIdFromUrl;
+
+      const steps = [
+        { popover: { title: 'What to expect', description: 'Summit guides you to figure things out — it won\'t just hand you answers. Give it about 10 minutes; the "aha" usually lands later in the session, not at the very start. Trust the build.' } },
+        { popover: { title: 'How it starts', description: 'Summit begins by asking about your background and interests. That\'s so it can bridge this new idea to things you already understand — the more honestly you answer, the better the connection.' } },
+      ];
+      if (memoryOn) {
+        steps.push({ popover: { title: 'It remembers you', description: 'Summit saves what it learns about how you think, so you won\'t have to re-answer the same things next time.' } });
+      }
+      steps.push(
+        isProject
+          ? { popover: { title: 'Your climb', description: 'This first session builds your overall game plan; each session after carves out that day\'s leg of the climb. Summit calibrates how deep to go as you progress.' } }
+          : { popover: { title: 'One focused ascent', description: 'A standalone session is a single, bounded climb — keep your topic narrow and Summit can take you deep on it. Summit calibrates how deep to go as you progress.' } }
+      );
+      steps.push({ popover: { title: 'The payoff', description: 'At the end, Summit gives you an application problem and a mastery score — so you can see how well your understanding actually holds up.' } });
+
+      // Driver teardown gotcha (see intro.html): onDestroyStarted overrides the
+      // default close, so we must call tour.destroy() ourselves. done() is
+      // guarded so the onDestroyStarted → onDestroyed double-fire is a no-op.
+      let tour;
+      let ended = false;
+      function done() {
+        if (ended) return;
+        ended = true;
+        try { localStorage.setItem('summit_pre_session_seen', 'true'); } catch (e) { /* ignore */ }
+      }
+      tour = window.driver.js.driver({
+        showProgress: true,
+        popoverClass: 'summit-popover',
+        nextBtnText: 'Next',
+        prevBtnText: 'Back',
+        doneBtnText: 'Let\'s go',
+        onDestroyStarted: function () { done(); tour.destroy(); },
+        onDestroyed: done,
+        steps: steps,
+      });
+      tour.drive();
+    }
+
+    // Fire the brief once, on a fresh (non-resumed) session start.
+    window.addEventListener('load', () => {
+      if (window.__sessionIdFromUrl) return; // resuming a session — no brief
+      try {
+        if (localStorage.getItem('summit_pre_session_seen') === 'true') return;
+      } catch (e) { return; }
+      if (window.driver && window.driver.js) runPreSessionBrief();
     });
 
     // ============================================================

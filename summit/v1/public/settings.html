@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Summit — Settings</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
+  <link rel="stylesheet" href="/theme.css">
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      color: #222;
+      line-height: 1.5;
+      background: #f5f5f7;
+    }
+
+    /* ---- Header (navy, matches chat page + dashboard + project) ---- */
+    .page-header {
+      background: linear-gradient(135deg, #1a1a3e 0%, #2a2a52 100%);
+      border-bottom: 1px solid #3a3a5e;
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .page-header .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: inherit;
+    }
+    .page-header .brand svg { width: 28px; height: 28px; }
+    .page-header .brand h1 {
+      margin: 0;
+      font-size: 1.05em;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      color: #ffffff;
+    }
+    .page-header .back-link {
+      font-size: 0.9em;
+      color: #a0a0c0;
+      text-decoration: none;
+    }
+    .page-header .back-link:hover { color: #ffffff; text-decoration: underline; }
+
+    /* ---- Container ---- */
+    .container {
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 40px 24px 64px;
+    }
+    .page-title {
+      font-size: 1.6em;
+      font-weight: 600;
+      margin: 0 0 4px 0;
+      color: #1a1a3e;
+    }
+    .page-sub {
+      color: #666;
+      margin: 0 0 32px 0;
+      font-size: 0.95em;
+    }
+    .section-title {
+      font-size: 1.05em;
+      font-weight: 600;
+      color: #444;
+      margin: 0 0 12px 0;
+    }
+
+    /* ---- Consent toggles (mirror intro.html) ---- */
+    .consent { margin-bottom: 40px; }
+    .consent-item {
+      border: 1px solid #e5e5ea;
+      border-radius: 10px;
+      padding: 16px 18px;
+      margin-bottom: 12px;
+      background: white;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .consent-item:hover { border-color: #cfcfd8; background: #fafaff; }
+    .consent-head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      cursor: pointer;
+    }
+    .consent-head input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+      accent-color: #d4a745;
+      cursor: pointer;
+    }
+    .consent-head strong { font-weight: 600; }
+    .consent-desc {
+      margin-top: 8px;
+      padding-left: 30px;
+      font-size: 0.9em;
+      color: #555;
+    }
+    .consent-desc p { margin: 0 0 10px 0; }
+    .consent-desc .opt { color: #999; font-style: italic; }
+    .consent-desc a { color: #2563eb; text-decoration: underline; }
+    .name-input {
+      display: block;
+      width: 100%;
+      max-width: 320px;
+      padding: 8px 10px;
+      border: 1px solid #d0d0d8;
+      border-radius: 6px;
+      font-size: 0.95em;
+      font-family: inherit;
+      box-sizing: border-box;
+    }
+    .saved-hint {
+      font-size: 0.82em;
+      color: #2e7d32;
+      margin-left: 8px;
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+    .saved-hint.show { opacity: 1; }
+
+    /* ---- Account / sign out ---- */
+    .account-section {
+      border-top: 1px solid #e5e5ea;
+      padding-top: 24px;
+    }
+    .account-email {
+      font-size: 0.9em;
+      color: #666;
+      margin: 0 0 14px 0;
+    }
+    button.signout {
+      padding: 10px 18px;
+      font-size: 0.95em;
+      background: white;
+      color: #c0392b;
+      border: 1px solid #f0c4bf;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 500;
+      min-height: 40px;
+    }
+    button.signout:hover { background: #fff5f5; border-color: #e0998f; }
+
+    @media (max-width: 600px) {
+      .container { padding: 28px 18px 48px; }
+      .page-title { font-size: 1.35em; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="page-header">
+    <a class="brand" href="/onboarding/dashboard.html">
+      <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Summit logo">
+        <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.6"/>
+        <polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
+        <polygon points="14,4 17,10 11,10" fill="#ffffff"/>
+        <line x1="14" y1="4" x2="14" y2="1" stroke="#ffffff" stroke-width="0.8"/>
+        <polygon points="14,1 19,2.5 14,4" fill="#e85d4a"/>
+      </svg>
+      <h1>SUMMIT</h1>
+    </a>
+    <a class="back-link" href="/">&larr; Back to Summit</a>
+  </header>
+
+  <main class="container">
+    <h1 class="page-title">Settings</h1>
+    <p class="page-sub">Manage your preferences. Changes save automatically.</p>
+
+    <!-- ---- Consent toggles (same localStorage keys as the intro flow) ---- -->
+    <section class="consent" aria-label="Privacy preferences">
+      <p class="section-title">Privacy <span class="saved-hint" id="saved-hint">Saved</span></p>
+
+      <div class="consent-item" id="consent-memory">
+        <label class="consent-head">
+          <input type="checkbox" id="memory-checkbox">
+          <strong>Remember me across sessions.</strong>
+        </label>
+        <div class="consent-desc">
+          <p>Summit saves what it learns about how you think so each session builds on the last. This is what makes multi-session <strong>Projects</strong> work — without it you can still do one-off sessions, but nothing carries over. <span class="opt">Optional.</span></p>
+        </div>
+      </div>
+
+      <div class="consent-item" id="consent-research">
+        <label class="consent-head">
+          <input type="checkbox" id="research-checkbox">
+          <strong>Help improve Summit.</strong>
+        </label>
+        <div class="consent-desc">
+          <p>Let our team review your <strong>session transcripts</strong> to refine the teaching and support research. (Anonymous usage stats are always collected to run the service; this is only about your conversation content.) <a href="/legal/privacy.html" id="privacy-link">Privacy policy</a>. <span class="opt">Optional.</span></p>
+          <input type="text" id="tester-name" class="name-input" placeholder="Your first name (optional)" maxlength="40" autocomplete="given-name">
+        </div>
+      </div>
+    </section>
+
+    <!-- ---- Account ---- -->
+    <section class="account-section">
+      <p class="section-title">Account</p>
+      <p class="account-email" id="account-email"></p>
+      <button class="signout" id="signout">Sign out</button>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    // AUDIT: same public anon key as the other pages. Service-role key never
+    // appears client-side. Sign-out only needs the client; the consent toggles
+    // are pure localStorage and work even without a session.
+    const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
+    const client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    const memoryCheckbox = document.getElementById('memory-checkbox');
+    const researchCheckbox = document.getElementById('research-checkbox');
+    const testerNameInput = document.getElementById('tester-name');
+    const savedHint = document.getElementById('saved-hint');
+
+    let hintTimer = null;
+    function flashSaved() {
+      savedHint.classList.add('show');
+      clearTimeout(hintTimer);
+      hintTimer = setTimeout(() => savedHint.classList.remove('show'), 1200);
+    }
+
+    // --- Persist consent choices ---
+    // Writes the SAME load-bearing keys as intro.html: `summit_consent`
+    // (research flag — index.html's first-visit gate redirects to /intro.html
+    // whenever this is null, and reads it per message) and
+    // `summit_consent_memory`. A user reaching Settings has already passed the
+    // gate, so the key is already non-null; we just keep it in sync here.
+    function persistConsent() {
+      try {
+        localStorage.setItem('summit_consent', researchCheckbox.checked ? 'true' : 'false');
+        localStorage.setItem('summit_consent_memory', memoryCheckbox.checked ? 'true' : 'false');
+        flashSaved();
+      } catch (e) { /* localStorage unavailable — ignore */ }
+    }
+    memoryCheckbox.addEventListener('change', persistConsent);
+    researchCheckbox.addEventListener('change', persistConsent);
+    testerNameInput.addEventListener('input', () => {
+      try {
+        localStorage.setItem('summit_tester_name', testerNameInput.value.trim());
+        flashSaved();
+      } catch (e) { /* ignore */ }
+    });
+
+    // --- Restore current values on load ---
+    try {
+      if (localStorage.getItem('summit_consent') === 'true') researchCheckbox.checked = true;
+      if (localStorage.getItem('summit_consent_memory') === 'true') memoryCheckbox.checked = true;
+      testerNameInput.value = localStorage.getItem('summit_tester_name') || '';
+    } catch (e) { /* ignore */ }
+
+    // --- Account email + sign out ---
+    (async () => {
+      try {
+        const { data: { session } } = await client.auth.getSession();
+        const emailEl = document.getElementById('account-email');
+        if (session && session.user && session.user.email) {
+          emailEl.textContent = 'Signed in as ' + session.user.email;
+        } else {
+          emailEl.textContent = 'Not signed in.';
+        }
+      } catch (e) { /* leave blank */ }
+    })();
+
+    document.getElementById('signout').addEventListener('click', async () => {
+      try { await client.auth.signOut(); } catch (e) { /* sign out anyway */ }
+      window.location.href = '/onboarding/signin.html';
+    });
+  </script>
+
+</body>
+</html>
