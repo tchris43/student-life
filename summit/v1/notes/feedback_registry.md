@@ -3,7 +3,7 @@
 **Single canonical home for all session-derived feedback on Summit.** Sourced from Taylor's own Summit sessions, Scott's sessions, tester sessions, and conversations about them. Aggregated here so Taylor doesn't have to remember which doc holds which finding.
 
 **How to use:**
-- Before sitting down with Scott → scan the `⏳ Scott-pending` rows.
+- Before sitting down with Scott → scan the `⏳ Scott-pending` rows. The **pedagogy subset** is also collected, owner-organized and Scott-meeting-ready, in `scott_pedagogy_queue.md`.
 - Before editing a component (Agent 1, Agent 3, onboarding, scoring, rendering) → scan that component's section.
 - When new feedback emerges from any session → append it here AND to the relevant Scott-handoff doc if Scott-pending. Source docs stay as the long form; the registry is the index.
 
