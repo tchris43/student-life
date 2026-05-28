@@ -17,9 +17,11 @@
       background: white;
     }
 
+    /* Navy header matching the chat page (theme.css .header). Brand
+       text white, muted/secondary text #a0a0c0, gold accent #d4a745. */
     .dashboard-header {
-      background: #f5f5f8;
-      border-bottom: 1px solid #e5e5e5;
+      background: linear-gradient(135deg, #1a1a3e 0%, #2a2a52 100%);
+      border-bottom: 1px solid #3a3a5e;
       padding: 16px 24px;
       display: flex;
       align-items: center;
@@ -39,26 +41,27 @@
       font-size: 1.05em;
       font-weight: 600;
       letter-spacing: 0.05em;
+      color: #ffffff;
     }
     .dashboard-header .brand .tagline {
       font-size: 0.8em;
-      color: #888;
+      color: #d4a745;
       margin-left: 8px;
       font-style: italic;
     }
     .dashboard-header .user-info {
       font-size: 0.9em;
-      color: #555;
+      color: #a0a0c0;
     }
     .dashboard-header .signout {
       background: none;
       border: none;
-      color: #666;
+      color: #a0a0c0;
       cursor: pointer;
       font-size: 0.9em;
       margin-left: 16px;
     }
-    .dashboard-header .signout:hover { color: #222; }
+    .dashboard-header .signout:hover { color: #ffffff; }
 
     .dashboard-container {
       max-width: 960px;
@@ -379,7 +382,11 @@
     <section class="projects-section">
       <div class="section-header">
         <h2>Your projects</h2>
-        <button class="primary" id="open-new-project">+ New project</button>
+        <!-- Hidden until loadProjects() confirms the user has at least one
+             project. In the empty state the hero CTA ("Create your first
+             project") is the only create action; once projects exist this
+             header button becomes the single create entry point. -->
+        <button class="primary" id="open-new-project" style="display:none;">+ New project</button>
       </div>
       <div id="projects-container">
         <!-- Populated by loadProjects(): either .projects-grid with cards
@@ -479,6 +486,12 @@
 
     async function loadProjects() {
       const container = document.getElementById('projects-container');
+      // Single-create-action rule: the header "+ New project" button is only
+      // shown in the populated state. The empty state's hero CTA is the sole
+      // create action there. Default hidden, then revealed below if projects
+      // exist. Keeps exactly one create button visible in every state.
+      const headerNewBtn = document.getElementById('open-new-project');
+      headerNewBtn.style.display = 'none';
       try {
         const res = await authedFetch('/api/projects');
         if (!res.ok) {
@@ -522,6 +535,8 @@
         }
         container.innerHTML = '';
         container.appendChild(grid);
+        // Populated state: header "+ New project" is now the single create action.
+        headerNewBtn.style.display = '';
       } catch (err) {
         console.error('[dashboard] loadProjects failed:', err);
         container.innerHTML = '<div class="empty-state">Couldn\'t load projects. Try refreshing.</div>';

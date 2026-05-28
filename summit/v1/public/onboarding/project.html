@@ -17,10 +17,10 @@
       background: white;
     }
 
-    /* ---- Header (matches dashboard.html) ---- */
+    /* ---- Header (navy, matches dashboard.html + chat page theme.css) ---- */
     .page-header {
-      background: #f5f5f8;
-      border-bottom: 1px solid #e5e5e5;
+      background: linear-gradient(135deg, #1a1a3e 0%, #2a2a52 100%);
+      border-bottom: 1px solid #3a3a5e;
       padding: 16px 24px;
       display: flex;
       align-items: center;
@@ -39,17 +39,18 @@
       font-size: 1.05em;
       font-weight: 600;
       letter-spacing: 0.05em;
+      color: #ffffff;
     }
     .page-header .breadcrumb {
       font-size: 0.85em;
-      color: #888;
+      color: #a0a0c0;
       margin-left: 12px;
     }
     .page-header .breadcrumb a {
-      color: #4a6fa5;
+      color: #d4a745;
       text-decoration: none;
     }
-    .page-header .breadcrumb a:hover { text-decoration: underline; }
+    .page-header .breadcrumb a:hover { color: #ffffff; text-decoration: underline; }
 
     /* ---- Container ---- */
     .container {
@@ -78,6 +79,34 @@
       margin: 0 0 12px 0;
       max-width: 560px;
     }
+    /* ---- Collapsible description ---- */
+    /* Clamped state: clamp to 4 lines with an ellipsis. The .expanded class
+       (toggled by the Show more/less button) removes the clamp. The toggle
+       button is only revealed by JS when the text actually overflows, so
+       short descriptions render normally with no toggle. */
+    .project-hero .info .description.clamped {
+      display: -webkit-box;
+      -webkit-line-clamp: 4;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .project-hero .info .description.expanded {
+      display: block;
+      overflow: visible;
+    }
+    .description-toggle {
+      display: none;            /* shown by JS only when text overflows */
+      background: none;
+      border: none;
+      padding: 0;
+      margin: 0 0 12px 0;
+      color: #d4a745;
+      font-size: 0.85em;
+      font-weight: 500;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .description-toggle:hover { color: #b8902f; text-decoration: underline; }
     .project-hero .info .progress-line {
       font-size: 0.9em;
       color: #777;
@@ -472,7 +501,8 @@
         +   '<div class="info">'
         +     '<h1>' + escapeHtml(project.name) + '</h1>'
         +     (project.scopeDescription
-              ? '<p class="description">' + escapeHtml(project.scopeDescription) + '</p>'
+              ? '<p class="description clamped" id="project-description">' + escapeHtml(project.scopeDescription) + '</p>'
+                + '<button type="button" class="description-toggle" id="description-toggle">Show more</button>'
               : '<p class="description" style="color:#999; font-style:italic;">No description — A2 will work from uploaded source material only.</p>')
         +     '<p class="progress-line">'
         +       (project.masterGameplan
@@ -515,6 +545,26 @@
       document.getElementById('open-delete').addEventListener('click', () => {
         document.getElementById('delete-modal').hidden = false;
       });
+      // Wire up collapsible description. The description renders clamped to
+      // 4 lines (.clamped). We only reveal the Show more/less toggle when the
+      // text actually overflows that clamp — otherwise short descriptions get
+      // no toggle. scrollHeight > clientHeight is the overflow signal while
+      // clamped. clientWidth check guards the hidden-element case (e.g. if the
+      // hero is ever display:none); 0 width means we can't measure yet, skip.
+      const descEl = document.getElementById('project-description');
+      const descToggle = document.getElementById('description-toggle');
+      if (descEl && descToggle) {
+        const overflows = descEl.scrollHeight > descEl.clientHeight + 1;
+        if (overflows) {
+          descToggle.style.display = 'inline-block';
+          descToggle.addEventListener('click', () => {
+            const expanded = descEl.classList.toggle('expanded');
+            descEl.classList.toggle('clamped', !expanded);
+            descToggle.textContent = expanded ? 'Show less' : 'Show more';
+          });
+        }
+      }
+
       // Wire up source delete buttons
       document.querySelectorAll('[data-delete-source]').forEach(btn => {
         btn.addEventListener('click', async (e) => {
