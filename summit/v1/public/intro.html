@@ -3,151 +3,346 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Summit — About</title>
+  <title>Welcome to Summit</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
-  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="/theme.css">
+  <!-- Vendored Driver.js (coach-mark tours) — served same-origin, no CDN. -->
+  <link rel="stylesheet" href="/lib/driver.css">
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      color: #222;
+      line-height: 1.5;
+    }
+    .welcome-container {
+      max-width: 560px;
+      margin: 0 auto;
+      padding: 64px 24px;
+      min-height: calc(100vh - 128px);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .hero {
+      text-align: center;
+      margin-bottom: 40px;
+    }
+    .hero svg {
+      width: 88px;
+      height: 88px;
+      margin-bottom: 16px;
+    }
+    .hero h1 {
+      font-size: 2.2em;
+      margin: 0 0 8px 0;
+      font-weight: 600;
+      color: #222;
+    }
+    .hero .tagline {
+      font-size: 1.05em;
+      color: #666;
+      margin: 0;
+      font-style: italic;
+    }
+
+    /* ---- Consent (two optional toggles) ---- */
+    .consent {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin: 8px 0 28px;
+    }
+    .consent-item {
+      background: #f9fafb;
+      border: 1px solid #e5e5e5;
+      border-radius: 8px;
+      padding: 14px 16px;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .consent-item:hover { border-color: #cfcfd8; background: #f5f5f8; }
+    .consent-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      font-size: 0.96em;
+      color: #222;
+    }
+    .consent-head input[type="checkbox"] {
+      flex-shrink: 0;
+      width: 18px;
+      height: 18px;
+      cursor: pointer;
+    }
+    .consent-head strong { font-weight: 600; }
+    .consent-desc {
+      margin-top: 10px;
+      padding-left: 28px;
+      font-size: 0.9em;
+      color: #555;
+      line-height: 1.5;
+    }
+    .consent-desc p { margin: 0 0 10px 0; }
+    .consent-desc .opt { color: #999; font-style: italic; }
+    .consent-desc a { color: #2563eb; text-decoration: underline; }
+    .name-input {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid #d0d0d8;
+      border-radius: 6px;
+      font-size: 0.95em;
+      font-family: inherit;
+      box-sizing: border-box;
+    }
+    /* While the tour runs, hide the descriptions so the page and the tour
+       popover aren't saying the same thing at once. Toggles stay visible so
+       the coach-marks still have something to point at. Revealed onDestroyed. */
+    body.tour-active .consent-desc { display: none; }
+
+    .cta-wrap { text-align: center; }
+    button.cta {
+      padding: 14px 36px;
+      font-size: 1.05em;
+      background: #e85d4a;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 500;
+      min-height: 48px;
+    }
+    button.cta:hover { background: #d04a37; }
+    .tour-link {
+      display: inline-block;
+      margin-top: 18px;
+      color: #8a8ab0;
+      font-size: 0.9em;
+      text-decoration: none;
+      cursor: pointer;
+      background: none;
+      border: none;
+      font-family: inherit;
+    }
+    .tour-link:hover { text-decoration: underline; color: #6a6a90; }
+
+    .footer-note {
+      text-align: center;
+      color: #999;
+      font-size: 0.85em;
+      padding: 24px;
+    }
+
+    /* ---- Driver.js popover, themed to Summit ---- */
+    .driver-popover.summit-popover { border-radius: 10px; }
+    .driver-popover.summit-popover .driver-popover-title { color: #1a1a3e; font-weight: 600; }
+    .driver-popover.summit-popover .driver-popover-description { color: #555; }
+    .driver-popover.summit-popover .driver-popover-next-btn,
+    .driver-popover.summit-popover .driver-popover-prev-btn {
+      background-color: #e85d4a;
+      color: #fff;
+      text-shadow: none;
+      border: none;
+      border-radius: 6px;
+      font-size: 0.9em;
+      padding: 6px 14px;
+    }
+    .driver-popover.summit-popover .driver-popover-prev-btn {
+      background-color: #fff;
+      color: #777;
+      border: 1px solid #ddd;
+    }
+
+    @media (max-width: 600px) {
+      .welcome-container { padding: 40px 18px; }
+      .hero h1 { font-size: 1.7em; }
+      .hero svg { width: 72px; height: 72px; }
+    }
+  </style>
 </head>
 <body>
 
-  <!-- HEADER -->
-  <div class="header">
-    <div class="header-left">
-      <!-- Mountain + flag logo matching summit_marketing.pdf -->
-      <svg class="header-logo" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <main class="welcome-container">
+
+    <!-- Hero: mountain logo + welcome + tagline -->
+    <div class="hero">
+      <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Summit logo">
         <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.6"/>
         <polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
         <polygon points="14,4 17,10 11,10" fill="#ffffff"/>
         <line x1="14" y1="4" x2="14" y2="1" stroke="#ffffff" stroke-width="0.8"/>
         <polygon points="14,1 19,2.5 14,4" fill="#e85d4a"/>
       </svg>
-      <h1>SUMMIT</h1>
-      <span class="header-subtitle">Learning Through Struggle</span>
+      <h1>Welcome to Summit</h1>
+      <p class="tagline">No shortcuts to the top</p>
     </div>
-    <a href="/" class="header-link">Back to Chat</a>
-  </div>
 
-  <!-- CONTENT (populated from intro-content.json) -->
-  <div class="content" id="content">
-    <div class="loading">Loading...</div>
-  </div>
+    <!-- COPY: placeholder text below — refine with Scott. -->
+    <!-- Two OPTIONAL consents. Neither gates "Get started". Descriptions are
+         hidden while the tour runs (see body.tour-active rule). -->
+    <div class="consent" id="consent-block">
+      <div class="consent-item" id="consent-memory">
+        <label class="consent-head">
+          <input type="checkbox" id="memory-checkbox">
+          <strong>Remember me across sessions.</strong>
+        </label>
+        <div class="consent-desc">
+          <p>Summit remembers what it learns about your background so each session builds on the last. This is what makes multi-session <strong>Projects</strong> work — without it you can still do one-off sessions, but nothing carries over. <span class="opt">Optional.</span></p>
+        </div>
+      </div>
+      <div class="consent-item" id="consent-research">
+        <label class="consent-head">
+          <input type="checkbox" id="research-checkbox">
+          <strong>Help improve Summit.</strong>
+        </label>
+        <div class="consent-desc">
+          <p>Let our team review your <strong>session transcripts</strong> to refine the teaching and support research. (Anonymous usage stats are always collected to run the service; this is only about your conversation content.) <a href="#" id="privacy-link">Privacy policy</a>. <span class="opt">Optional.</span></p>
+          <input type="text" id="tester-name" class="name-input" placeholder="Your first name (optional)" maxlength="40" autocomplete="given-name">
+        </div>
+      </div>
+    </div>
+
+    <!-- Get started CTA (always enabled — consents are optional) -->
+    <div class="cta-wrap">
+      <button class="cta" id="get-started">Get started &rarr;</button>
+      <br>
+      <button type="button" class="tour-link" id="replay-tour">Take a quick tour</button>
+    </div>
+
+  </main>
 
   <div class="footer-note">
     Summit is a learning tool, not a counselor.
   </div>
 
+  <!-- Vendored Driver.js — global is window.driver.js.driver -->
+  <script src="/lib/driver.js.iife.js"></script>
   <script>
-    // AUDIT: Intro content is loaded from intro-content.json so it can be
-    // edited without touching HTML. If the JSON file is malformed or missing,
-    // the page shows a generic fallback.
+    const memoryCheckbox = document.getElementById('memory-checkbox');
+    const researchCheckbox = document.getElementById('research-checkbox');
+    const testerNameInput = document.getElementById('tester-name');
+    const getStartedBtn = document.getElementById('get-started');
 
-    async function loadIntro() {
-      const container = document.getElementById('content');
-
+    // --- Persist consent choices ---
+    // `summit_consent` is the LOAD-BEARING key: index.html's first-visit gate
+    // redirects here whenever it is null, and reads it per message as the
+    // research-consent flag. We MUST write it (any non-null value) before the
+    // user returns to "/", or they infinite-loop back here. persistConsent()
+    // runs on every change AND on the Get-started click, so by the time the
+    // user reaches "/" the key is always set.
+    //
+    // `summit_tester_name` is read by index.html and sent per message for
+    // tester attribution. Optional — empty string is fine.
+    //
+    // NOTE (flagged follow-up): consent is recorded but not yet *enforced* —
+    // transcripts are written-then-tagged (consent-decoupling 2026-05-23) and
+    // rely on query-time filtering (WHERE consent = true) until the research
+    // view ships. Memory-off does not yet gate Projects. `summit_consent_memory`
+    // is brand-new and not wired server-side. See
+    // notes/onboarding_walkthrough_followups.md.
+    function persistConsent() {
       try {
-        const res = await fetch('/intro-content.json');
-        if (!res.ok) throw new Error('Failed to load');
-        const data = await res.json();
+        localStorage.setItem('summit_consent', researchCheckbox.checked ? 'true' : 'false');
+        localStorage.setItem('summit_consent_memory', memoryCheckbox.checked ? 'true' : 'false');
+      } catch (e) { /* localStorage unavailable — ignore */ }
+    }
+    memoryCheckbox.addEventListener('change', persistConsent);
+    researchCheckbox.addEventListener('change', persistConsent);
+    testerNameInput.addEventListener('input', () => {
+      try { localStorage.setItem('summit_tester_name', testerNameInput.value.trim()); } catch (e) { /* ignore */ }
+    });
 
-        let html = '';
+    // Restore prior choices on reload (also covers the "About" re-visit path).
+    try {
+      if (localStorage.getItem('summit_consent') === 'true') researchCheckbox.checked = true;
+      if (localStorage.getItem('summit_consent_memory') === 'true') memoryCheckbox.checked = true;
+      testerNameInput.value = localStorage.getItem('summit_tester_name') || '';
+    } catch (e) { /* ignore */ }
 
-        // Hero section
-        html += `
-          <div class="hero">
-            <h2>${data.headline}</h2>
-            <div class="subtitle">${data.subtitle}</div>
-            <div class="tagline">${data.tagline}</div>
-          </div>
-        `;
+    getStartedBtn.addEventListener('click', () => {
+      persistConsent(); // guarantees summit_consent is non-null → gate clears
+      window.location.href = '/';
+    });
 
-        // Content sections
-        for (const section of data.sections) {
-          html += `<div class="section"><h3>${section.title}</h3>`;
+    // ---- Coach-mark tour (Driver.js) ----
+    const TOUR_SEEN_KEY = 'summit_tour_welcome_seen';
+    const driverFn = window.driver.js.driver;
 
-          if (section.body) {
-            html += `<p>${section.body}</p>`;
-          }
+    // COPY: placeholder tour text — refine with Scott.
+    const TOUR_STEPS = [
+      {
+        popover: {
+          title: 'Welcome to Summit 🏔️',
+          description: 'A 20-second tour before you start. Summit teaches by guiding you to figure things out — not by handing you answers.',
+        },
+      },
+      {
+        element: '#consent-memory',
+        popover: {
+          title: 'Remember me (optional)',
+          description: 'Turn this on and Summit remembers what it learns about your background across sessions. It\'s what makes multi-session Projects possible. Leave it off and you can still do one-off sessions — nothing carries over.',
+          side: 'bottom',
+          align: 'start',
+        },
+      },
+      {
+        element: '#consent-research',
+        popover: {
+          title: 'Help improve Summit (optional)',
+          description: 'Lets our team review your conversation transcripts to refine the teaching. Anonymous usage stats are always collected to run the service — this toggle is only about your conversation content. You can leave your first name here too, if you like.',
+          side: 'bottom',
+          align: 'start',
+        },
+      },
+      {
+        element: '#get-started',
+        popover: {
+          title: 'Start climbing',
+          description: 'Both toggles are optional — pick whatever you\'re comfortable with, then jump in.',
+          side: 'top',
+          align: 'center',
+        },
+      },
+    ];
 
-          if (section.items) {
-            html += '<ul>';
-            for (const item of section.items) {
-              html += `<li>${item}</li>`;
-            }
-            html += '</ul>';
-          }
-
-          html += '</div>';
-        }
-
-        // Call to action — consent block is injected inside .cta so the user
-        // sees and confirms it before clicking Start Learning. AUDIT: this is
-        // the ONLY place consent is collected — index.html no longer renders
-        // a consent UI, it reads the value from localStorage on each send.
-        html += `
-          <div class="cta">
-            <p>${data.callToAction}</p>
-            ${consentBlockHtml()}
-            <a href="${data.chatLink}">Start Learning</a>
-          </div>
-        `;
-
-        container.innerHTML = html;
-        initConsent();
-
-      } catch (err) {
-        // Fallback if JSON fails to load — must include consent block so a
-        // JSON-load failure doesn't strand the user with no consent UI.
-        container.innerHTML = `
-          <div class="hero">
-            <h2>SUMMIT</h2>
-            <div class="subtitle">Learning Through Struggle</div>
-            <div class="tagline">No shortcuts to the top.</div>
-          </div>
-          <div class="cta">
-            ${consentBlockHtml()}
-            <a href="/">Start Learning</a>
-          </div>
-        `;
-        initConsent();
+    // Run the tour: hide descriptions for the duration, then build + drive.
+    // Driver routes the close (X), final "Got it", overlay-click and Esc through
+    // onDestroyStarted (NOT onDestroyed); defining onDestroyStarted overrides the
+    // default close, so we MUST call tour.destroy() ourselves. cleanup() reveals
+    // the descriptions + marks the tour seen, guarded so the onDestroyStarted →
+    // onDestroyed double-fire is a no-op.
+    function runTour() {
+      document.body.classList.add('tour-active');
+      let tour;
+      let ended = false;
+      function cleanup() {
+        if (ended) return;
+        ended = true;
+        document.body.classList.remove('tour-active');
+        try { localStorage.setItem(TOUR_SEEN_KEY, 'true'); } catch (e) { /* ignore */ }
       }
-    }
-
-    function consentBlockHtml() {
-      return `
-        <div class="intro-consent">
-          <label class="consent-row">
-            <input type="checkbox" id="introConsentCheckbox">
-            <span>Help Summit improve — let our team review this session</span>
-          </label>
-          <input type="text" id="introTesterNameInput" placeholder="Your first name (optional)" maxlength="40">
-        </div>
-      `;
-    }
-
-    function initConsent() {
-      // AUDIT: Persists default consent ('true') to localStorage on first visit
-      // so the index.html redirect-on-null check doesn't loop the user back
-      // here forever. Default-on matches prior behavior.
-      const consentEl = document.getElementById('introConsentCheckbox');
-      const nameEl = document.getElementById('introTesterNameInput');
-      if (!consentEl || !nameEl) return;
-
-      const savedConsent = localStorage.getItem('summit_consent');
-      consentEl.checked = savedConsent === null ? true : savedConsent === 'true';
-      nameEl.value = localStorage.getItem('summit_tester_name') || '';
-
-      if (savedConsent === null) {
-        localStorage.setItem('summit_consent', 'true');
-      }
-
-      consentEl.addEventListener('change', (e) => {
-        localStorage.setItem('summit_consent', String(e.target.checked));
+      tour = driverFn({
+        showProgress: true,
+        popoverClass: 'summit-popover',
+        nextBtnText: 'Next',
+        prevBtnText: 'Back',
+        doneBtnText: 'Got it',
+        onDestroyStarted: () => { cleanup(); tour.destroy(); },
+        onDestroyed: cleanup,
+        steps: TOUR_STEPS,
       });
-      nameEl.addEventListener('input', (e) => {
-        localStorage.setItem('summit_tester_name', e.target.value);
-      });
+      tour.drive();
     }
 
-    loadIntro();
+    // Manual replay (always available)
+    document.getElementById('replay-tour').addEventListener('click', runTour);
+
+    // Auto-run once on first visit
+    try {
+      if (localStorage.getItem(TOUR_SEEN_KEY) !== 'true') runTour();
+    } catch (e) { /* localStorage blocked — skip auto-tour */ }
   </script>
+
 </body>
 </html>

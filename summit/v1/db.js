@@ -403,6 +403,56 @@ async function deleteSession(sessionId) {
   return true;
 }
 
+// Owner-scoped session delete (user-facing "delete this chat"). The
+// .eq('user_id', userId) filter IS the security boundary — without it any
+// user could delete any session by id. Cascades (migrations 009/013/015):
+// messages, scores, learner_memories are CASCADE-deleted;
+// credit_refunds_owed.session_id is SET NULL (financial audit row preserved).
+// Returns { deleted: boolean } — false when no owned row matched
+// (foreign/missing), so the endpoint can answer 404 without leaking existence.
+// ✅ COLD-READ VERIFIED 2026-05-28 — security boundary (owner-scoped delete)
+async function deleteMySession({ userId, sessionId }) {
+  const client = getClient();
+  if (!client) throw new Error('deleteMySession requires Supabase to be configured');
+  if (!userId || !sessionId) throw new Error('deleteMySession: userId and sessionId required');
+  const { data, error } = await client
+    .from('sessions')
+    .delete()
+    .eq('session_id', sessionId)
+    .eq('user_id', userId)        // LOAD-BEARING: ownership check
+    .select('session_id')
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] deleteMySession failed user=${userId} session=${sessionId}:`, error.message);
+    throw new Error(`deleteMySession failed: ${error.message}`);
+  }
+  return { deleted: !!data };
+}
+
+// Owner-scoped session rename. Same .eq('user_id', userId) boundary as
+// deleteMySession. Writes sessions.title (migration 015). Returns
+// { updated: boolean } — false when no owned row matched.
+// ✅ COLD-READ VERIFIED 2026-05-28 — security boundary (owner-scoped rename)
+async function renameMySession({ userId, sessionId, title }) {
+  const client = getClient();
+  if (!client) throw new Error('renameMySession requires Supabase to be configured');
+  if (!userId || !sessionId || typeof title !== 'string') {
+    throw new Error('renameMySession: userId, sessionId, title required');
+  }
+  const { data, error } = await client
+    .from('sessions')
+    .update({ title })
+    .eq('session_id', sessionId)
+    .eq('user_id', userId)        // LOAD-BEARING: ownership check
+    .select('session_id')
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] renameMySession failed user=${userId} session=${sessionId}:`, error.message);
+    throw new Error(`renameMySession failed: ${error.message}`);
+  }
+  return { updated: !!data };
+}
+
 // Returns ALL messages joined with their session's metadata, ordered for CSV.
 // Returns null on error.
 // AUDIT: Single query, full fetch. Fine at 5-10 testers (~500 rows total).
@@ -903,7 +953,7 @@ async function listMySessions(userId) {
 
   const { data: sessions, error: sessError } = await client
     .from('sessions')
-    .select('session_id, created_at, last_activity, message_count, phase')
+    .select('session_id, created_at, last_activity, message_count, phase, title')
     .eq('user_id', userId)
     .order('last_activity', { ascending: false, nullsFirst: false });
 
@@ -947,6 +997,7 @@ async function listMySessions(userId) {
       lastActivity: s.last_activity,
       messageCount: s.message_count,
       phase: s.phase,
+      title: s.title || null,
       preview,
     };
   });
@@ -1599,6 +1650,9 @@ module.exports = {
   // User-scoped session reads (cross-device history)
   listMySessions,
   getMySession,
+  // User-scoped session rename/delete (owner-checked)
+  deleteMySession,
+  renameMySession,
   // Code redemption (bypass + credit codes)
   atomicRedeemCode,
   // Agent 4 scoring (migration 009)

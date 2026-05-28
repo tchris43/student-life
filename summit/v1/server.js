@@ -202,7 +202,18 @@ const SERVER_CAP_CHARS = 500000;
 // Per `project_summit_per_agent_model_strategy.md` memory.
 const AGENT_CONFIG = {
   intake:    { max_tokens: 4096, temperature: 0.7 },
-  synthesis: { max_tokens: 2048, temperature: 0.1, model: 'claude-haiku-4-5' },
+  // AUDIT: synthesis max_tokens was 2048 until 2026-05-28. Project gameplans
+  // (with decomposed_source_material + curriculum) can serialize to ~2048+
+  // output tokens; hitting the cap truncates the produce_gameplan tool_use JSON
+  // mid-structure → Ajv validation fails → synthesis returns failure and the
+  // user must retry (Scott hit this 3× on 2026-05-28, session 913001e5).
+  // max_tokens is NOT surfaced to the model, so it gets chopped with no graceful
+  // wrap-up — the only fix is enough headroom. Haiku 4.5's real output ceiling
+  // is 64K; the non-streaming SDK guard makes ~16K the practical ceiling for
+  // this (non-streaming) call, so 8192 is safe. Don't shrink without checking
+  // actual gameplan sizes: SELECT output_tokens FROM token_usage WHERE
+  // endpoint='synthesis'. See DEBUGGING.md > Three-Agent Synthesis.
+  synthesis: { max_tokens: 8192, temperature: 0.1, model: 'claude-haiku-4-5' },
   loop:      { max_tokens: 4096, temperature: 0.7 },
 };
 
@@ -3521,6 +3532,70 @@ app.get('/api/my-sessions/:id', async (req, res) => {
   return res.json({ ...session, score: latestScore });
 });
 
+// PATCH /api/my-sessions/:id — rename a session (owner-scoped).
+// Ownership is enforced inside db.renameMySession (WHERE session_id AND
+// user_id); a non-owned/missing session yields {updated:false} → 404, the same
+// response as missing, so existence of foreign sessions isn't leaked.
+// ✅ COLD-READ VERIFIED 2026-05-28 — security boundary (auth + owner→404)
+app.patch('/api/my-sessions/:id', async (req, res) => {
+  if (!req.user_id) {
+    return res.status(401).json({ error: 'sign_in_required' });
+  }
+  if (!db.isEnabled()) {
+    return res.status(503).json({ error: 'db_unavailable' });
+  }
+  const title = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
+  if (!title || title.length > 200) {
+    return res.status(400).json({ error: 'invalid_title' });
+  }
+  try {
+    const result = await db.renameMySession({
+      userId: req.user_id,
+      sessionId: req.params.id,
+      title,
+    });
+    if (!result.updated) {
+      return res.status(404).json({ error: 'session_not_found' });
+    }
+    return res.json({ ok: true, title });
+  } catch (err) {
+    console.error(
+      `[PATCH /api/my-sessions/:id] failed user=${req.user_id} session=${req.params.id}:`,
+      err.message,
+    );
+    return res.status(500).json({ error: 'rename_failed' });
+  }
+});
+
+// DELETE /api/my-sessions/:id — delete a session (owner-scoped).
+// Ownership enforced inside db.deleteMySession; {deleted:false} → 404 (no leak).
+// Cascades messages/scores/learner_memories; nulls the credit_refunds_owed link.
+// ✅ COLD-READ VERIFIED 2026-05-28 — security boundary (auth + owner→404)
+app.delete('/api/my-sessions/:id', async (req, res) => {
+  if (!req.user_id) {
+    return res.status(401).json({ error: 'sign_in_required' });
+  }
+  if (!db.isEnabled()) {
+    return res.status(503).json({ error: 'db_unavailable' });
+  }
+  try {
+    const result = await db.deleteMySession({
+      userId: req.user_id,
+      sessionId: req.params.id,
+    });
+    if (!result.deleted) {
+      return res.status(404).json({ error: 'session_not_found' });
+    }
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error(
+      `[DELETE /api/my-sessions/:id] failed user=${req.user_id} session=${req.params.id}:`,
+      err.message,
+    );
+    return res.status(500).json({ error: 'delete_failed' });
+  }
+});
+
 // =====================================================================
 // Projects API — cross-session learning containers (migrations 012/013)
 // =====================================================================
@@ -4149,6 +4224,7 @@ module.exports = {
   getEndIntakeTool,
   callModelWithTool,
   callModel,
+  selectAgent1Prompt, // exported for unit tests (returning-session prompt selection)
   __setMockStripeClient, // test-only Stripe client override
   __setMockAnthropicClient, // test-only Anthropic client override
 };

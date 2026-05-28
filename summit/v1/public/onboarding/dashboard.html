@@ -6,7 +6,10 @@
   <title>Summit — Dashboard</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
   <link rel="stylesheet" href="/theme.css">
+  <!-- Vendored Driver.js (coach-mark tours) — served same-origin, no CDN. -->
+  <link rel="stylesheet" href="/lib/driver.css">
   <script src="/lib/mountain.js"></script>
+  <script src="/lib/driver.js.iife.js"></script>
   <style>
     body {
       margin: 0;
@@ -244,6 +247,26 @@
       color: #2563eb;
       font-weight: 600;
     }
+    /* Right side of a session card: phase label + row actions */
+    .session-card .session-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .row-action {
+      background: none;
+      border: 1px solid #d8d8e0;
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 0.82em;
+      color: #555;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .row-action:hover { background: #f0f0f5; color: #222; }
+    .row-action.danger { color: #c0392b; border-color: #f0d0d4; }
+    .row-action.danger:hover { background: #fff5f5; }
     .empty-state {
       text-align: center;
       padding: 32px 20px;
@@ -351,6 +374,37 @@
       }
       .modal-content { padding: 20px; }
     }
+
+    /* ---- Coach-mark tour (Driver.js) theming + replay link ---- */
+    .wt-help-link {
+      background: none;
+      border: none;
+      padding: 0;
+      color: #8a8ab0;
+      font-size: 0.9em;
+      font-family: inherit;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+    .wt-help-link:hover { color: #6a6a90; }
+    .driver-popover.summit-popover { border-radius: 10px; }
+    .driver-popover.summit-popover .driver-popover-title { color: #1a1a3e; font-weight: 600; }
+    .driver-popover.summit-popover .driver-popover-description { color: #555; }
+    .driver-popover.summit-popover .driver-popover-next-btn,
+    .driver-popover.summit-popover .driver-popover-prev-btn {
+      background-color: #e85d4a;
+      color: #fff;
+      text-shadow: none;
+      border: none;
+      border-radius: 6px;
+      font-size: 0.9em;
+      padding: 6px 14px;
+    }
+    .driver-popover.summit-popover .driver-popover-prev-btn {
+      background-color: #fff;
+      color: #777;
+      border: 1px solid #ddd;
+    }
   </style>
 </head>
 <body>
@@ -376,7 +430,7 @@
   <main class="dashboard-container">
 
     <h1 class="welcome-line" id="welcome-line">Welcome</h1>
-    <p class="welcome-sub">Pick a project, or start a standalone session.</p>
+    <p class="welcome-sub">Pick a project, or start a standalone session. <button type="button" class="wt-help-link" id="dash-tour-replay">How Summit works</button></p>
 
     <!-- ---- Projects section ---- -->
     <section class="projects-section">
@@ -417,7 +471,7 @@
       <form id="new-project-form">
         <label>
           Name
-          <input type="text" name="name" required maxlength="200" placeholder="e.g. Diagnosing AI-written code">
+          <input type="text" name="name" required maxlength="200" placeholder="e.g. Leadership">
         </label>
         <label>
           What does this project cover? <span style="color:#888; font-weight:400;">(optional)</span>
@@ -435,6 +489,36 @@
         <div class="upload-progress" id="upload-progress" style="display:none;"></div>
         <div class="upload-error" id="upload-error" style="display:none;"></div>
       </form>
+    </div>
+  </div>
+
+  <!-- ---- Rename session modal ---- -->
+  <div class="modal-backdrop" id="rename-session-modal" hidden>
+    <div class="modal-content">
+      <h2>Rename chat</h2>
+      <form id="rename-session-form">
+        <label>
+          Name
+          <input type="text" name="title" required maxlength="200" placeholder="Name this chat">
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="secondary" id="cancel-rename-session">Cancel</button>
+          <button type="submit" class="primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ---- Delete session confirm modal ---- -->
+  <div class="modal-backdrop" id="delete-session-modal" hidden>
+    <div class="modal-content">
+      <h2>Delete this chat?</h2>
+      <p style="color:#555; margin:0 0 8px 0;" id="delete-session-label"></p>
+      <p style="color:#888; font-size:0.9em; margin:0 0 16px 0;">This permanently deletes the conversation and its score. This can't be undone.</p>
+      <div class="modal-actions">
+        <button type="button" class="secondary" id="cancel-delete-session">Cancel</button>
+        <button type="button" class="primary" id="confirm-delete-session" style="background:#c0392b;">Delete</button>
+      </div>
     </div>
   </div>
 
@@ -507,7 +591,7 @@
               '<div class="hero-mountain">' + mountainSVG({ fillPercent: 0, size: 'large' }) + '</div>' +
               '<h3 class="hero-headline">Pick a peak. Start your first climb.</h3>' +
               '<p class="hero-sub">A project lets you tackle a topic across multiple sessions. Summit decomposes your source material into a curriculum, remembers what you\'ve built each session, and adapts.</p>' +
-              '<button class="primary" onclick="document.getElementById(\'open-new-project\').click()">+ Create your first project</button>' +
+              '<button class="primary" id="empty-create-project" onclick="document.getElementById(\'open-new-project\').click()">+ Create your first project</button>' +
             '</div>';
           return;
         }
@@ -558,15 +642,25 @@
           list.innerHTML = '<div class="empty-state">No sessions yet. Start a standalone session above, or create a project.</div>';
           return;
         }
-        list.innerHTML = sessions.slice(0, 10).map(s => (
-          '<div class="session-card" onclick="window.location.href=\'/?sessionId=' + encodeURIComponent(s.sessionId) + '\'">' +
-            '<div class="session-info">' +
-              '<p class="topic">' + escapeHtml(s.preview || 'Untitled session') + '</p>' +
-              '<p class="meta">' + formatDate(s.lastActivity || s.createdAt) + ' · ' + (s.messageCount || 0) + ' messages</p>' +
-            '</div>' +
-            '<div class="score">' + (s.phase === 'closed' ? 'Closed' : (s.phase || '')) + '</div>' +
-          '</div>'
-        )).join('');
+        // Navigation + rename/delete are handled by a delegated click listener
+        // on #sessions-list (wired once, below) — survives these re-renders.
+        // ✅ COLD-READ VERIFIED 2026-05-28 (render: escaping + fallback + re-drive)
+        list.innerHTML = sessions.slice(0, 10).map(s => {
+          const displayName = s.title || s.preview || 'Untitled session';
+          const phaseLabel = s.phase === 'closed' ? 'Closed' : (s.phase || '');
+          return '' +
+            '<div class="session-card" data-session-id="' + escapeHtml(s.sessionId) + '">' +
+              '<div class="session-info">' +
+                '<p class="topic">' + escapeHtml(displayName) + '</p>' +
+                '<p class="meta">' + formatDate(s.lastActivity || s.createdAt) + ' · ' + (s.messageCount || 0) + ' messages</p>' +
+              '</div>' +
+              '<div class="session-right">' +
+                (phaseLabel ? '<span class="score">' + phaseLabel + '</span>' : '') +
+                '<button class="row-action" data-rename="' + escapeHtml(s.sessionId) + '" data-current-title="' + escapeHtml(s.title || '') + '">Rename</button>' +
+                '<button class="row-action danger" data-delete="' + escapeHtml(s.sessionId) + '" data-label="' + escapeHtml(displayName) + '">Delete</button>' +
+              '</div>' +
+            '</div>';
+        }).join('');
       } catch (err) {
         console.error('[dashboard] loadSessions failed:', err);
         list.innerHTML = '<div class="empty-state">Couldn\'t load sessions.</div>';
@@ -597,6 +691,8 @@
       submitBtn.disabled = false;
       modal.hidden = false;
       document.querySelector('input[name=name]').focus();
+      // First time the modal opens, run the field mini-tour.
+      maybeRunNewProjectTour();
     });
     document.getElementById('cancel-new-project').addEventListener('click', () => {
       modal.hidden = true;
@@ -669,7 +765,164 @@
     // ---- Sign out ----
     document.getElementById('signout').addEventListener('click', async () => {
       await client.auth.signOut();
-      window.location.href = '/onboarding/welcome.html';
+      window.location.href = '/intro.html';
+    });
+
+    // ✅ COLD-READ VERIFIED 2026-05-28 (event delegation + owner-scoped fetch wiring)
+    // ---- Session rename / delete (owner-checked via /api/my-sessions/:id) ----
+    // Event delegation on the (re-rendered) sessions list: a click on a Rename/
+    // Delete button opens the matching modal; a click anywhere else on a card
+    // navigates to that session. Delegation survives loadSessions() re-renders,
+    // so it's wired ONCE here (not per render).
+    let pendingDeleteSessionId = null;
+    const renameSessionModal = document.getElementById('rename-session-modal');
+    const renameSessionForm = document.getElementById('rename-session-form');
+    const deleteSessionModal = document.getElementById('delete-session-modal');
+
+    document.getElementById('sessions-list').addEventListener('click', (e) => {
+      const renameBtn = e.target.closest('[data-rename]');
+      if (renameBtn) {
+        renameSessionForm.title.value = renameBtn.getAttribute('data-current-title') || '';
+        renameSessionForm.dataset.sessionId = renameBtn.getAttribute('data-rename');
+        renameSessionModal.hidden = false;
+        renameSessionForm.title.focus();
+        return;
+      }
+      const deleteBtn = e.target.closest('[data-delete]');
+      if (deleteBtn) {
+        pendingDeleteSessionId = deleteBtn.getAttribute('data-delete');
+        document.getElementById('delete-session-label').textContent = deleteBtn.getAttribute('data-label') || '';
+        deleteSessionModal.hidden = false;
+        return;
+      }
+      const card = e.target.closest('.session-card');
+      if (card && card.dataset.sessionId) {
+        window.location.href = '/?sessionId=' + encodeURIComponent(card.dataset.sessionId);
+      }
+    });
+
+    // Rename submit → PATCH /api/my-sessions/:id
+    renameSessionForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const sessionId = renameSessionForm.dataset.sessionId;
+      const title = renameSessionForm.title.value.trim();
+      if (!sessionId || !title) return;
+      const res = await authedFetch('/api/my-sessions/' + encodeURIComponent(sessionId), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title }),
+      });
+      if (res.ok) {
+        renameSessionModal.hidden = true;
+        await loadSessions();
+      } else {
+        alert('Rename failed.');
+      }
+    });
+    document.getElementById('cancel-rename-session').addEventListener('click', () => { renameSessionModal.hidden = true; });
+    renameSessionModal.addEventListener('click', (e) => { if (e.target === renameSessionModal) renameSessionModal.hidden = true; });
+
+    // Delete confirm → DELETE /api/my-sessions/:id
+    document.getElementById('confirm-delete-session').addEventListener('click', async () => {
+      if (!pendingDeleteSessionId) return;
+      const res = await authedFetch('/api/my-sessions/' + encodeURIComponent(pendingDeleteSessionId), { method: 'DELETE' });
+      if (res.ok) {
+        deleteSessionModal.hidden = true;
+        pendingDeleteSessionId = null;
+        await loadSessions();
+      } else {
+        alert('Delete failed.');
+      }
+    });
+    document.getElementById('cancel-delete-session').addEventListener('click', () => { deleteSessionModal.hidden = true; pendingDeleteSessionId = null; });
+    deleteSessionModal.addEventListener('click', (e) => { if (e.target === deleteSessionModal) { deleteSessionModal.hidden = true; pendingDeleteSessionId = null; } });
+
+    // ---- Coach-mark tours (Driver.js) ----
+    // Same teardown gotcha as intro.html: Driver routes close / final "Got it" /
+    // overlay-click / Esc through onDestroyStarted (NOT onDestroyed), and defining
+    // onDestroyStarted overrides the default close — so each tour must call
+    // tour.destroy() itself. done() is guarded so the double-fire is a no-op.
+    const driverFn = window.driver.js.driver;
+    const DASH_TOUR_SEEN = 'summit_tour_dashboard_seen';
+    const NEWPROJ_TOUR_SEEN = 'summit_tour_newproject_seen';
+
+    function runDriverTour(steps, onEnd) {
+      let tour;
+      let ended = false;
+      function done() {
+        if (ended) return;
+        ended = true;
+        if (onEnd) { try { onEnd(); } catch (e) { /* ignore */ } }
+      }
+      tour = driverFn({
+        showProgress: true,
+        popoverClass: 'summit-popover',
+        nextBtnText: 'Next',
+        prevBtnText: 'Back',
+        doneBtnText: 'Got it',
+        onDestroyStarted: function () { done(); tour.destroy(); },
+        onDestroyed: done,
+        steps: steps,
+      });
+      tour.drive();
+    }
+
+    // COPY: placeholder tour text — refine with Scott.
+    // Projects (masterclass) vs standalone (lecture). The "+ New project" button
+    // is hidden in the empty state, so point at whichever create affordance is
+    // actually rendered (the empty-state hero CTA for new users).
+    function dashboardTourSteps() {
+      const createTarget =
+        document.getElementById('empty-create-project') ||
+        document.getElementById('open-new-project');
+      const steps = [
+        { popover: { title: 'This is your base camp', description: 'Your projects and one-off sessions live here. Quick tour of the two ways to climb.' } },
+      ];
+      if (createTarget) {
+        steps.push({
+          element: createTarget,
+          popover: {
+            title: 'Projects = a masterclass',
+            description: 'A deep topic you climb over several sessions. Upload your syllabus, readings, or code and Summit builds a curriculum, remembers what you\'ve built, and adapts. (Needs "Remember me across sessions" turned on.)',
+            side: 'bottom',
+            align: 'start',
+          },
+        });
+      }
+      steps.push({
+        element: '#start-standalone',
+        popover: {
+          title: 'Standalone = a lecture',
+          description: 'One focused, bounded session. Pick a VERY specific topic — not "leadership" but "how to give corrective feedback without triggering defensiveness." A narrow scope lets Summit go deep fast.',
+          side: 'bottom',
+          align: 'start',
+        },
+      });
+      return steps;
+    }
+
+    // New-project modal mini-tour — how to set up for the best curriculum.
+    function newProjectTourSteps() {
+      return [
+        { element: 'input[name="name"]', popover: { title: 'Name your climb', description: 'A clear topic name — you can rename it later.', side: 'bottom', align: 'start' } },
+        { element: 'textarea[name="scope_description"]', popover: { title: 'Describe the scope', description: 'Tell Summit what to cover and how deep. The sharper the scope, the better the curriculum. Skip it if your uploaded files already describe the topic.', side: 'top', align: 'start' } },
+        { element: '#project-files', popover: { title: 'Upload source material', description: 'Syllabus, readings, slides, or your code. Summit parses these into the curriculum; raw files are discarded after parsing.', side: 'top', align: 'start' } },
+      ];
+    }
+
+    function maybeRunNewProjectTour() {
+      try {
+        if (localStorage.getItem(NEWPROJ_TOUR_SEEN) !== 'true') {
+          runDriverTour(newProjectTourSteps(), function () {
+            try { localStorage.setItem(NEWPROJ_TOUR_SEEN, 'true'); } catch (e) { /* ignore */ }
+          });
+        }
+      } catch (e) { /* localStorage blocked — skip */ }
+    }
+
+    // "How Summit works" replay link (always available).
+    document.getElementById('dash-tour-replay').addEventListener('click', function () {
+      runDriverTour(dashboardTourSteps());
     });
 
     // ---- Boot ----
@@ -685,6 +938,16 @@
       document.getElementById('user-info').textContent = email;
 
       await Promise.all([loadProjects(), loadSessions()]);
+
+      // First dashboard visit — run the orientation tour once, after projects
+      // render so the empty-state create button exists to point at.
+      try {
+        if (localStorage.getItem(DASH_TOUR_SEEN) !== 'true') {
+          runDriverTour(dashboardTourSteps(), function () {
+            try { localStorage.setItem(DASH_TOUR_SEEN, 'true'); } catch (e) { /* ignore */ }
+          });
+        }
+      } catch (e) { /* localStorage blocked — skip */ }
     })();
   </script>
 
