@@ -115,6 +115,33 @@ Slice D shipped the awaiting_close_response state machine for A3's transfer_prob
 - 2026-05-27: server.js `/api/chat` closed phase branch — returns SSE `session_closed` event and ends WITHOUT calling Anthropic. **Counter-example:** if the early-return was missing, the request would fall through to A3 streaming on a closed session → cost a chat turn for nothing. — [auto, Tier 1] — queued
 - 2026-05-27: scoreSession-caller-contract — when `result.success === true && result.persisted === false`, current behavior is to transition phase=closed anyway (Finding 2). **Counter-example for the inversion:** gating phase=closed on persisted=true would keep user in loop when persistence transiently fails (could be desired). **DECISION DEFERRED — bring to Scott/Taylor. Pin behavior whichever direction we land on; do not test both.** — [decision pending] — queued
 
+## From projects-feature retroactive coverage 2026-05-28 (Tier 1 shipped; Tier 2 deferred)
+
+Tier 1 load-bearing coverage for the projects sprint (migrations 012/013) SHIPPED 2026-05-28:
+`tests/unit/projects-db.test.js` (D1-D13: ownership filters, updateProject whitelist, recordMemory
+cap/scope/consent, getMostRecentScoreGaps normalization, listProjectMemories scope logic) and
+`tests/unit/projects-api.test.js` (A1-A5: requireProjectOwnership middleware incl. 404-not-403;
+A10-A12: A4 memory-write gate via /api/session/score, using the new `__setMockAnthropicClient` seam).
+28/28 green. Mutation-verified non-vacuous on D1 (ownership) + A12 (persisted-gate).
+
+The Tier 2 specs below are cheaper-to-regenerate input-validation plumbing — deferred by Taylor
+on 2026-05-28. Convert in a tech-debt slot; same code-context cluster as the Tier 1 batch above.
+
+- 2026-05-28: server.js POST /api/projects validation (~L3556) — missing/blank `name` → 400 `name_required`; `name`>200 → 400 `name_too_long`; `scope_description` non-string → 400 `scope_description_must_be_string`; `scope_description`>4000 → 400 `scope_description_too_long`; no JWT → 401 `sign_in_required`. **Counter-example:** dropping the length guards lets an unbounded name/scope reach the DB (or a non-string scope corrupts the row). — [auto, Tier 2, via in-process app] — queued
+- 2026-05-28: server.js PATCH /api/projects/:id validation (~L3614) — empty/whitespace `name` → 400 `name_empty_or_invalid`; `scope_description` non-string-non-null → 400; body with no recognized fields → 400 `no_fields_to_update`. **Counter-example:** missing the no-fields guard issues an empty UPDATE (no-op write) or 500s. — [auto, Tier 2, via in-process app] — queued
+- 2026-05-28: server.js POST /api/projects/:id/source (~L3678) — image extension (in `IMAGE_EXTENSIONS`) → 400 `image_files_not_supported_in_projects` BEFORE any parse/store; `parsedText` > `MAX_TEXT_LENGTH` is truncated (not rejected). **Counter-example:** dropping the image guard stores useless parsed_text from an image (or crashes the parser); dropping truncation lets an oversized doc blow the gameplan context. — [auto, Tier 2, needs handleUpload multipart mock] — queued
+- 2026-05-28: db.js `createProject` (~L1099) — throws when `userId` or `name` missing (before insert). **Counter-example:** removing the guard inserts a row with a null user_id/name → orphaned/unnamed project. — [auto, Tier 2, mock-client] — queued
+- 2026-05-28: db.js `listProjects` (~L1124) — returns `null` on query error, `[]` on no projects (NOT null-vs-empty confusion). **Counter-example:** returning `[]` on error would make the dashboard show "no projects" instead of an error state, hiding DB failures. — [auto, Tier 2, mock-client] — queued
+- 2026-05-28: db.js `deleteProjectSourceFile` (~L1344) — scopes the DELETE by BOTH `.eq('id', fileId)` AND `.eq('project_id', projectId)`. **Counter-example:** dropping the project_id scope lets a caller delete a source file belonging to a different project by id alone (the middleware ownership-checks the project, not the file). — [auto, Tier 2, mock-client] — queued
+
+## From returning-session + resume-indicator bug fixes 2026-05-28
+
+Two fixes landed for project-session resume/return. Correctness boundary (which A1 prompt loads), but loud-not-silent (wrong greeting is immediately visible), so logged rather than blocking. Convert when the projects-*.test.js WIP files are working — same code-context cluster.
+
+- 2026-05-28: server.js `/api/chat` first-turn gate (~L1303) — on the first turn of a project session whose project HAS a master gameplan, after `insertSessionStub` the re-read `existingSessionMeta = await db.getSessionMeta(sessionId)` makes `selectAgent1Prompt` return `'agent1_returning'` (NOT `'agent1'`). **Counter-example:** removing the re-read line leaves existingSessionMeta null for turn 1, so selectAgent1Prompt returns 'agent1' → returning sessions open with full-intake Priming instead of WelcomeBack (the original bug). **High-value** (the exact regression Taylor reported). — [auto, needs mock db with getSessionMeta returning a project stub] — queued
+- 2026-05-28: server.js `/api/chat` first-turn gate — for a STANDALONE session (no projectId), the re-read existingSessionMeta has projectId=null → selectAgent1Prompt returns 'agent1'. **Counter-example:** if the re-read somehow set a projectId, standalone sessions would wrongly use agent1_returning. Pins that the fix didn't regress standalone. — [auto] — queued
+- 2026-05-28: index.html `loadSession()` — when `/api/my-sessions/:id` returns `meta.projectId`, the project header indicator is revealed via `window.showProjectIndicator`. **Counter-example:** dropping the loadSession indicator call (or gating on the URL param only) reproduces the "no project heading on resume" bug. — [browser/Playwright, needs a project-session fixture] — queued
+
 ## From Scott's 2026-05-06 Isaiah 5 session (eval-suite fixtures — Agent 2 + Agent 3 not yet built)
 
 These tests are blocked on the 3-agent architecture shipping. Logged here so they're not forgotten. When Agent 2 / Agent 3 are real, promote these into the live-API eval suite per `three_agent_architecture_taylor_notes.md` § "Tests and legibility per agent."
