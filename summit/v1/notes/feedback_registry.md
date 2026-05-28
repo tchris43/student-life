@@ -25,6 +25,7 @@
 
 ## Agent 2 (Synthesis)
 
+- **2026-05-28 — Synthesis truncated on a large project gameplan; Scott had to retry 3× before it worked.** Session `913001e5` fired 5 A2 calls (3 HTTP retries), every output pinned at 2043-2048 against the old `max_tokens: 2048` cap → `produce_gameplan` JSON truncated mid-structure → Ajv fails → user re-triggers. Root cause: 2048 was a stale guess from the May 12 build (when A2 was Sonnet) that projects outgrew (`decomposed_source_material` + `curriculum` push project gameplans to ~2048+ output tokens; standalone gameplans stay 700-1500). Fix: raised `AGENT_CONFIG.synthesis.max_tokens` → 8192 (ceiling not a charge; Haiku 4.5 supports 64K; this non-streaming call stays ≤16K SDK guard). **Status: ✅ shipped.** Source: Supabase forensics 2026-05-28 (`token_usage` endpoint='synthesis'); DEBUGGING.md § Three-Agent Synthesis.
 - **2026-05-13 — Real Agent 2 prompt is still placeholder.** `summit/v1/prompts/agent2.md` is schema-aware placeholder. **The single most important field is `huge_vein`** — it drives the analogical bridge that is Summit's load-bearing differentiator. Scott's prompt needs explicit guidance on what makes a strong huge_vein, fallback patterns when no good bridge exists, expand-vs-pass-through behavior during synthesis. **Status: ⏳ Scott-pending.** Source: gameplan § "Implications for Tier 1 open decisions" + `demo1_for_scott.md` § "Agent 2 — the current placeholder prompt."
 
 ## Agent 3 (Core Loop)
