@@ -490,6 +490,15 @@ if (hasApiKey()) {
   });
 }
 
+// Test-only: override the Anthropic client with a mock. Pass null to clear.
+// Mirrors __setMockStripeClient — lets endpoints that call
+// anthropicClient.messages.create directly (e.g. /api/session/score, which has
+// no TEST_MOCK_ANTHROPIC short-circuit of its own) be driven end-to-end in
+// tests. Guarded in production by assertNoBackdoorsInProduction.
+function __setMockAnthropicClient(mockClient) {
+  anthropicClient = mockClient;
+}
+
 // ============================================================
 // PROMPT LOADING
 // ============================================================
@@ -1291,6 +1300,15 @@ app.post('/api/chat', async (req, res) => {
       );
       return res.status(500).json({ error: 'session_init_failed' });
     }
+    // Re-read the freshly-inserted stub so the REST of this first-turn request
+    // sees the session's project context (projectId, bypassProjectCurriculum,
+    // userId). Without this, existingSessionMeta stayed null for all of turn 1,
+    // so selectAgent1Prompt() couldn't see projectId and always loaded
+    // agent1.md (full intake → Priming) — even for a returning project session
+    // that should open with agent1_returning (WelcomeBack). isFirstTurn was
+    // captured above the gate, so credit/decrement logic is unaffected; phase
+    // resolves to 'intake' for the fresh stub (resolvePhase defaults to intake).
+    existingSessionMeta = await db.getSessionMeta(sessionId);
   } else {
     // Not first turn — read paywall state from the existing row.
     // Pre-paywall (legacy) sessions have userId=null + isBypassSession=false;
@@ -4132,4 +4150,5 @@ module.exports = {
   callModelWithTool,
   callModel,
   __setMockStripeClient, // test-only Stripe client override
+  __setMockAnthropicClient, // test-only Anthropic client override
 };

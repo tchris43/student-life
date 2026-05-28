@@ -116,26 +116,53 @@
       return fetch(url, Object.assign({}, opts, { headers }));
     };
 
-    // ---- Project indicator ----
-    // If the user reached this page via /?projectId=<uuid>, fetch the
-    // project name and reveal the "in project X" indicator in the
-    // header. Failure is silent — the chat works either way; only the
-    // visual affordance is lost.
-    if (window.__projectIdFromUrl) {
-      document.addEventListener('DOMContentLoaded', async () => {
-        try {
-          const res = await window.authedFetch('/api/projects/' + encodeURIComponent(window.__projectIdFromUrl));
-          if (!res.ok) return;
-          const { project } = await res.json();
-          const indicator = document.getElementById('project-indicator');
-          const link = document.getElementById('project-indicator-link');
-          if (indicator && link && project) {
-            link.textContent = project.name || 'project';
-            link.href = '/onboarding/project.html?id=' + encodeURIComponent(window.__projectIdFromUrl);
-            indicator.hidden = false;
-          }
-        } catch (err) {
-          // Silent — indicator stays hidden.
+    // ---- Project indicator helper ----
+    // Populate + reveal the "in project X" header indicator for a projectId,
+    // and return the fetched project (or null) so callers can inspect it
+    // (e.g. masterGameplan, to decide returning-session auto-greet). Shared by
+    // the ?projectId= deep-link block (below) and loadSession() — on resume
+    // via ?sessionId= the projectId isn't in the URL, so loadSession needs
+    // this too. Failure is silent: the chat works either way; only the visual
+    // affordance is lost.
+    window.showProjectIndicator = async function showProjectIndicator(projectId) {
+      if (!projectId) return null;
+      try {
+        const res = await window.authedFetch('/api/projects/' + encodeURIComponent(projectId));
+        if (!res.ok) return null;
+        const { project } = await res.json();
+        const indicator = document.getElementById('project-indicator');
+        const link = document.getElementById('project-indicator-link');
+        if (indicator && link && project) {
+          link.textContent = project.name || 'project';
+          link.href = '/onboarding/project.html?id=' + encodeURIComponent(projectId);
+          indicator.hidden = false;
+        }
+        return project;
+      } catch (err) {
+        return null; // Silent — indicator stays hidden.
+      }
+    };
+
+    // ---- Project indicator + returning-session auto-greet ----
+    // Reached via /?projectId=<uuid> = starting a NEW session in a project
+    // (session 1, or session N+1 — resume of an in-progress session uses
+    // /?sessionId= instead, handled by loadSession). Reveal the indicator.
+    // For a RETURNING session (project already has a master gameplan) that is
+    // NOT a standalone-in-project session, auto-fire the opening turn so the
+    // agent greets with agent1_returning's WelcomeBack, instead of waiting for
+    // the learner to type — which previously surfaced the generic agent1
+    // Priming ("what are you working on?") as the first message.
+    if (window.__projectIdFromUrl && !window.__sessionIdFromUrl) {
+      window.addEventListener('load', async () => {
+        const project = await window.showProjectIndicator(window.__projectIdFromUrl);
+        const isReturning = !!(project && project.masterGameplan);
+        if (isReturning && !window.__standaloneInProject && typeof sendMessage === 'function') {
+          // Synthetic 'Begin.' kickoff — same pattern as the synthesis
+          // auto-continue (Option A'). The bubble is suppressed; only the
+          // agent's WelcomeBack renders.
+          sendMessage({ syntheticUserMessage: 'Begin.' }).catch((err) => {
+            console.error('[auto-greet] returning-session kickoff failed:', err);
+          });
         }
       });
     }
@@ -458,6 +485,7 @@
       let sessionMessages = null;
       let loadedSessionScore = null;
       let loadedSessionPhase = null;
+      let loadedProjectId = null;
       try {
         const res = await window.authedFetch(`/api/my-sessions/${encodeURIComponent(id)}`);
         if (res.ok) {
@@ -472,6 +500,10 @@
           // card and lock the UI after rebuildChatUI runs below.
           loadedSessionScore = data.score || null;
           loadedSessionPhase = data.meta && data.meta.phase ? data.meta.phase : null;
+          // Capture projectId so we can restore the "in project X" header
+          // indicator below — on resume via ?sessionId= the projectId isn't
+          // in the URL, so the header deep-link block can't reveal it.
+          loadedProjectId = data.meta && data.meta.projectId ? data.meta.projectId : null;
         }
       } catch (_) { /* fall through to localStorage */ }
 
@@ -497,6 +529,13 @@
 
       rebuildChatUI();
       toggleHistory();
+
+      // Restore the "in project X" header indicator when resuming a project
+      // session. meta.projectId comes from the session row; standalone
+      // sessions have null projectId → indicator stays hidden.
+      if (loadedProjectId && window.showProjectIndicator) {
+        window.showProjectIndicator(loadedProjectId);
+      }
 
       // For closed sessions, render the score card + lock the input — the
       // session is done, no more chatting. Without this, a learner clicking
