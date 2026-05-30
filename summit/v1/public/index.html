@@ -262,7 +262,6 @@
         <span class="btn-text-short">+</span>
       </button>
       <button class="header-btn" onclick="window.location.href='/onboarding/dashboard.html'">Dashboard</button>
-      <button class="header-btn" onclick="toggleHistory()">History</button>
       <a href="settings.html" class="header-link">Settings</a>
     </div>
   </div>
@@ -313,17 +312,6 @@
         Summit is a learning tool, not a counselor.
       </div>
     </div>
-  </div>
-
-  <!-- SESSION HISTORY SIDEBAR -->
-  <div class="history-overlay" id="historyOverlay" onclick="toggleHistory()"></div>
-  <div class="history-panel" id="historyPanel">
-    <div class="history-panel-header">
-      <h3>Session History</h3>
-      <button class="history-close-btn" onclick="toggleHistory()">&times;</button>
-    </div>
-    <div class="history-list" id="historyList"></div>
-    <button class="history-clear-btn" id="historyClearBtn" onclick="clearAllHistory()">Clear All History</button>
   </div>
 
   <script>
@@ -551,7 +539,6 @@
       sessionEnded = false;
 
       rebuildChatUI();
-      toggleHistory();
 
       // Restore the "in project X" header indicator when resuming a project
       // session. meta.projectId comes from the session row; standalone
@@ -648,100 +635,6 @@
       document.getElementById('sendBtn').disabled = false;
       document.getElementById('finishBtn').disabled = false;
       input.focus();
-    }
-
-    function toggleHistory() {
-      const panel = document.getElementById('historyPanel');
-      const overlay = document.getElementById('historyOverlay');
-      const isOpen = panel.classList.contains('open');
-
-      if (isOpen) {
-        panel.classList.remove('open');
-        overlay.classList.remove('open');
-      } else {
-        renderHistoryList();
-        panel.classList.add('open');
-        overlay.classList.add('open');
-      }
-    }
-
-    async function renderHistoryList() {
-      const list = document.getElementById('historyList');
-      const clearBtn = document.getElementById('historyClearBtn');
-
-      // Show loading state while we fetch
-      list.innerHTML = '<div class="history-empty">Loading…</div>';
-      clearBtn.style.display = 'none';
-
-      // Try server first (cross-device); fall back to localStorage on
-      // failure (offline / unauth / API down). Normalize both shapes to a
-      // common { id, timestamp, preview, messageCount } shape for the renderer.
-      let normalized = null;
-      try {
-        const res = await window.authedFetch('/api/my-sessions');
-        if (res.ok) {
-          const data = await res.json();
-          // Server shape: { sessions: [{ sessionId, createdAt, lastActivity,
-          //   messageCount, phase, preview }] }
-          normalized = (data.sessions || []).map(s => ({
-            id: s.sessionId,
-            timestamp: new Date(s.lastActivity || s.createdAt).getTime(),
-            preview: s.preview,
-            messageCount: s.messageCount,
-            source: 'server',
-          }));
-        }
-      } catch (_) { /* fall through to localStorage */ }
-
-      // Local fallback
-      if (!normalized) {
-        normalized = getSavedSessions().map(s => ({
-          id: s.id,
-          timestamp: s.timestamp,
-          preview: s.preview,
-          messageCount: s.messageCount,
-          source: 'local',
-        }));
-      }
-
-      if (normalized.length === 0) {
-        list.innerHTML = '<div class="history-empty">No saved sessions yet.<br>Sessions are saved automatically as you chat.</div>';
-        clearBtn.style.display = 'none';
-        return;
-      }
-
-      // Only show "Clear All" button when source is local (clearing server-side
-      // sessions would require a separate endpoint + confirmation flow — not built).
-      clearBtn.style.display = (normalized[0].source === 'local') ? 'block' : 'none';
-
-      list.innerHTML = normalized.map(s => {
-        const date = new Date(s.timestamp);
-        const dateStr = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-        const timeStr = date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-        const isActive = s.id === currentSessionId;
-        const msgCount = Math.floor((s.messageCount || 0) / 2); // exchanges, not messages
-
-        return `
-          <div class="history-item${isActive ? ' active' : ''}" onclick="loadSession('${s.id}')">
-            <div class="history-item-date">${dateStr} at ${timeStr}</div>
-            <div class="history-item-preview">${escapeHtml(s.preview || '')}</div>
-            <div class="history-item-count">${msgCount} exchange${msgCount !== 1 ? 's' : ''}</div>
-          </div>
-        `;
-      }).join('');
-    }
-
-    function escapeHtml(text) {
-      const div = document.createElement('div');
-      div.textContent = text;
-      return div.innerHTML;
-    }
-
-    function clearAllHistory() {
-      if (!confirm('Delete all saved sessions? This cannot be undone.')) return;
-      localStorage.removeItem(STORAGE_KEY);
-      currentSessionId = null;
-      renderHistoryList();
     }
 
     // ============================================================
