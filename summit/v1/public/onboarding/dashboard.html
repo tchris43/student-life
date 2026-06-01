@@ -210,6 +210,75 @@
       margin: 0 auto 24px;
     }
 
+    /* ---- Courses section ---- */
+    .courses-section { margin-bottom: 40px; }
+    .course-card {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      background: white;
+      border: 1px solid #e5e5e5;
+      border-radius: 10px;
+      padding: 16px 20px;
+      margin-bottom: 10px;
+    }
+    /* Managed course cards link to the config page; enrolled cards are plain
+       info (student course view is a later slice). Reset anchor styling. */
+    a.course-card { text-decoration: none; color: inherit; cursor: pointer; }
+    a.course-card:hover { border-color: #8a8ab0; background: #fafaff; }
+    .course-card .info { min-width: 0; flex-grow: 1; }
+    .course-card .info .name {
+      font-weight: 600;
+      margin: 0 0 4px 0;
+      font-size: 1.02em;
+    }
+    .course-card .info .desc {
+      font-size: 0.88em;
+      color: #666;
+      margin: 0;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .course-card .join-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.9em;
+      color: #1a1a3e;
+      margin: 8px 0 0 0;
+    }
+    .course-card .join-code .label {
+      color: #999;
+      font-family: system-ui, sans-serif;
+      font-size: 0.8em;
+    }
+    .course-card .meta-col { flex-shrink: 0; text-align: right; }
+    .course-card .role-badge {
+      display: inline-block;
+      font-size: 0.72em;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 3px 8px;
+      border-radius: 999px;
+    }
+    .course-card .role-badge.manager { background: #fdeee9; color: #c0492f; }
+    .course-card .role-badge.student { background: #eef0fb; color: #4a4a90; }
+    .courses-empty {
+      color: #888;
+      background: #f9fafb;
+      border-radius: 8px;
+      padding: 24px 20px;
+      text-align: center;
+    }
+    /* Two-button row above the courses box (Create + Join). */
+    .courses-actions {
+      display: flex;
+      gap: 10px;
+    }
+
     /* ---- Standalone sessions ---- */
     .sessions-section h2 {
       font-size: 1.15em;
@@ -432,6 +501,22 @@
     <h1 class="welcome-line" id="welcome-line">Welcome</h1>
     <p class="welcome-sub">Pick a project, or start a standalone session. <button type="button" class="wt-help-link" id="dash-tour-replay">How Summit works</button></p>
 
+    <!-- ---- Courses section ---- -->
+    <!-- Two buttons (Create / Join) above a box of courses you manage or are
+         enrolled in. Join is wired in the next slice; Create is live now. -->
+    <section class="courses-section">
+      <div class="section-header">
+        <h2>Your courses</h2>
+        <div class="courses-actions">
+          <button class="primary" id="open-new-course">+ Create a course</button>
+          <button class="secondary" id="open-join-course">Join a course</button>
+        </div>
+      </div>
+      <div id="courses-container">
+        <!-- Populated by loadCourses(). -->
+      </div>
+    </section>
+
     <!-- ---- Projects section ---- -->
     <section class="projects-section">
       <div class="section-header">
@@ -488,6 +573,50 @@
         </div>
         <div class="upload-progress" id="upload-progress" style="display:none;"></div>
         <div class="upload-error" id="upload-error" style="display:none;"></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ---- New course modal ---- -->
+  <div class="modal-backdrop" id="new-course-modal" hidden>
+    <div class="modal-content">
+      <h2>Create a course</h2>
+      <p class="modal-sub">Name your course and describe what it covers. You'll get a join code to share with students. You can preconfigure its sessions next.</p>
+      <form id="new-course-form">
+        <label>
+          Title
+          <input type="text" name="title" required maxlength="200" placeholder="e.g. Intro to Leadership">
+        </label>
+        <label>
+          Description <span style="color:#888; font-weight:400;">(optional)</span>
+          <textarea name="description" maxlength="4000" rows="4" placeholder="What does this course cover?"></textarea>
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="secondary" id="cancel-new-course">Cancel</button>
+          <button type="submit" class="primary" id="submit-new-course">Create course</button>
+        </div>
+        <div class="upload-progress" id="course-progress" style="display:none;"></div>
+        <div class="upload-error" id="course-error" style="display:none;"></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ---- Join course modal ---- -->
+  <div class="modal-backdrop" id="join-course-modal" hidden>
+    <div class="modal-content">
+      <h2>Join a course</h2>
+      <p class="modal-sub">Enter the join code your instructor shared with you.</p>
+      <form id="join-course-form">
+        <label>
+          Join code
+          <input type="text" name="code" required maxlength="32" placeholder="e.g. AB3K9P" style="text-transform:uppercase;">
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="secondary" id="cancel-join-course">Cancel</button>
+          <button type="submit" class="primary" id="submit-join-course">Join</button>
+        </div>
+        <div class="upload-progress" id="join-progress" style="display:none;"></div>
+        <div class="upload-error" id="join-error" style="display:none;"></div>
       </form>
     </div>
   </div>
@@ -580,7 +709,7 @@
         const res = await authedFetch('/api/projects');
         if (!res.ok) {
           container.innerHTML = '<div class="empty-state">Couldn\'t load projects. Try refreshing.</div>';
-          return;
+          return null;  // error → don't gate tour as "new user"
         }
         const { projects } = await res.json();
 
@@ -593,7 +722,7 @@
               '<p class="hero-sub">A project lets you tackle a topic across multiple sessions. Summit decomposes your source material into a curriculum, remembers what you\'ve built each session, and adapts.</p>' +
               '<button class="primary" id="empty-create-project" onclick="document.getElementById(\'open-new-project\').click()">+ Create your first project</button>' +
             '</div>';
-          return;
+          return 0;
         }
 
         // Render project grid
@@ -621,26 +750,30 @@
         container.appendChild(grid);
         // Populated state: header "+ New project" is now the single create action.
         headerNewBtn.style.display = '';
+        return projects.length;
       } catch (err) {
         console.error('[dashboard] loadProjects failed:', err);
         container.innerHTML = '<div class="empty-state">Couldn\'t load projects. Try refreshing.</div>';
+        return null;
       }
     }
 
     async function loadSessions() {
       const list = document.getElementById('sessions-list');
       try {
-        const res = await authedFetch('/api/my-sessions');
+        // ?standalone=1 → exclude project sessions (personal + course copies).
+        // Project work lives on the project page; this list is one-off sessions.
+        const res = await authedFetch('/api/my-sessions?standalone=1');
         if (!res.ok) {
           list.innerHTML = '<div class="empty-state">Couldn\'t load sessions.</div>';
-          return;
+          return null;  // null = error → don't treat as "new user" for tour gating
         }
         // /api/my-sessions returns { sessions: [...] }, not a plain array.
         const data = await res.json();
         const sessions = data && Array.isArray(data.sessions) ? data.sessions : [];
         if (!sessions || sessions.length === 0) {
           list.innerHTML = '<div class="empty-state">No sessions yet. Start a standalone session above, or create a project.</div>';
-          return;
+          return 0;
         }
         // Navigation + rename/delete are handled by a delegated click listener
         // on #sessions-list (wired once, below) — survives these re-renders.
@@ -661,9 +794,57 @@
               '</div>' +
             '</div>';
         }).join('');
+        return sessions.length;
       } catch (err) {
         console.error('[dashboard] loadSessions failed:', err);
         list.innerHTML = '<div class="empty-state">Couldn\'t load sessions.</div>';
+        return null;
+      }
+    }
+
+    async function loadCourses() {
+      const container = document.getElementById('courses-container');
+      try {
+        const res = await authedFetch('/api/courses');
+        if (!res.ok) {
+          container.innerHTML = '<div class="courses-empty">Couldn\'t load courses. Try refreshing.</div>';
+          return null;
+        }
+        const data = await res.json();
+        const courses = data && Array.isArray(data.courses) ? data.courses : [];
+        if (courses.length === 0) {
+          container.innerHTML = '<div class="courses-empty">No courses yet. Create one to preconfigure sessions for your students, or join one with a code.</div>';
+          return 0;
+        }
+        container.innerHTML = courses.map(c => {
+          const isManager = c.role === 'manager';
+          const badge = isManager
+            ? '<span class="role-badge manager">Manage</span>'
+            : '<span class="role-badge student">Enrolled</span>';
+          // join_code is only present for managed courses (server hides it
+          // from enrolled students) — show it so the manager can share it.
+          const joinCode = (isManager && c.joinCode)
+            ? '<p class="join-code"><span class="label">Join code:</span> ' + escapeHtml(c.joinCode) + '</p>'
+            : '';
+          const inner =
+            '<div class="info">' +
+              '<p class="name">' + escapeHtml(c.title) + '</p>' +
+              (c.description ? '<p class="desc">' + escapeHtml(c.description) + '</p>' : '') +
+              joinCode +
+            '</div>' +
+            '<div class="meta-col">' + badge + '</div>';
+          // Managers click through to the course config page; enrolled
+          // students click through to the student view (course-student.html).
+          const href = isManager
+            ? '/onboarding/course.html?id=' + encodeURIComponent(c.id)
+            : '/onboarding/course-student.html?id=' + encodeURIComponent(c.id);
+          return '<a class="course-card" href="' + href + '">' + inner + '</a>';
+        }).join('');
+        return courses.length;
+      } catch (err) {
+        console.error('[dashboard] loadCourses failed:', err);
+        container.innerHTML = '<div class="courses-empty">Couldn\'t load courses. Try refreshing.</div>';
+        return null;
       }
     }
 
@@ -756,6 +937,109 @@
       }
     });
 
+    // ---- New course modal ----
+    const courseModal = document.getElementById('new-course-modal');
+    const courseForm = document.getElementById('new-course-form');
+    const courseProgress = document.getElementById('course-progress');
+    const courseError = document.getElementById('course-error');
+    const courseSubmit = document.getElementById('submit-new-course');
+
+    document.getElementById('open-new-course').addEventListener('click', () => {
+      courseForm.reset();
+      courseProgress.style.display = 'none';
+      courseError.style.display = 'none';
+      courseSubmit.disabled = false;
+      courseModal.hidden = false;
+      courseForm.title.focus();
+    });
+    document.getElementById('cancel-new-course').addEventListener('click', () => {
+      courseModal.hidden = true;
+    });
+    courseModal.addEventListener('click', (e) => {
+      if (e.target === courseModal) courseModal.hidden = true;
+    });
+    courseForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      courseError.style.display = 'none';
+      courseProgress.style.display = 'block';
+      courseProgress.textContent = 'Creating course...';
+      courseSubmit.disabled = true;
+      try {
+        const res = await authedFetch('/api/courses', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: courseForm.title.value.trim(),
+            description: courseForm.description.value.trim() || null,
+          }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || 'create_failed');
+        }
+        // Go straight to the course config page so they can add sessions.
+        const { courseId } = await res.json();
+        window.location.href = '/onboarding/course.html?id=' + encodeURIComponent(courseId);
+      } catch (err) {
+        console.error('[dashboard] new course failed:', err);
+        courseProgress.style.display = 'none';
+        courseError.style.display = 'block';
+        courseError.textContent = err.message || 'Something went wrong. Try again.';
+        courseSubmit.disabled = false;
+      }
+    });
+
+    // ---- Join course modal ----
+    const joinModal = document.getElementById('join-course-modal');
+    const joinForm = document.getElementById('join-course-form');
+    const joinProgress = document.getElementById('join-progress');
+    const joinError = document.getElementById('join-error');
+    const joinSubmit = document.getElementById('submit-join-course');
+
+    document.getElementById('open-join-course').addEventListener('click', () => {
+      joinForm.reset();
+      joinProgress.style.display = 'none';
+      joinError.style.display = 'none';
+      joinSubmit.disabled = false;
+      joinModal.hidden = false;
+      joinForm.code.focus();
+    });
+    document.getElementById('cancel-join-course').addEventListener('click', () => {
+      joinModal.hidden = true;
+    });
+    joinModal.addEventListener('click', (e) => {
+      if (e.target === joinModal) joinModal.hidden = true;
+    });
+    joinForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      joinError.style.display = 'none';
+      joinProgress.style.display = 'block';
+      joinProgress.textContent = 'Joining...';
+      joinSubmit.disabled = true;
+      try {
+        const res = await authedFetch('/api/courses/join', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code: joinForm.code.value.trim() }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          if (err.error === 'code_not_found') {
+            throw new Error('That join code didn\'t match any course. Double-check it.');
+          }
+          throw new Error(err.error || 'join_failed');
+        }
+        joinModal.hidden = true;
+        await loadCourses();
+      } catch (err) {
+        console.error('[dashboard] join course failed:', err);
+        joinProgress.style.display = 'none';
+        joinError.style.display = 'block';
+        joinError.textContent = err.message || 'Something went wrong. Try again.';
+        joinSubmit.disabled = false;
+      }
+    });
+
     // ---- Standalone session ----
     document.getElementById('start-standalone').addEventListener('click', () => {
       // No projectId → server creates a standalone session
@@ -845,6 +1129,10 @@
     const driverFn = window.driver.js.driver;
     const DASH_TOUR_SEEN = 'summit_tour_dashboard_seen';
     const NEWPROJ_TOUR_SEEN = 'summit_tour_newproject_seen';
+    // Set in boot after we know the user's DB-activity counts. Used by BOTH
+    // the dashboard tour auto-show AND the new-project mini-tour, so a
+    // returning user with cleared localStorage doesn't get re-toured.
+    let userIsNew = false;
 
     function runDriverTour(steps, onEnd) {
       let tour;
@@ -871,19 +1159,34 @@
     // Projects (masterclass) vs standalone (lecture). The "+ New project" button
     // is hidden in the empty state, so point at whichever create affordance is
     // actually rendered (the empty-state hero CTA for new users).
+    // ✅ COLD-READ VERIFIED 2026-05-29 (courses step inserted; targets existing #open-new-course)
     function dashboardTourSteps() {
       const createTarget =
         document.getElementById('empty-create-project') ||
         document.getElementById('open-new-project');
       const steps = [
-        { popover: { title: 'This is your base camp', description: 'Your projects and one-off sessions live here. Quick tour of the two ways to climb.' } },
+        { popover: { title: 'This is your base camp', description: 'Your courses, projects, and one-off sessions live here. Three quick stops on what each one is.' } },
       ];
+      // Courses step (Slice 4). Point at the Create button; the Join button is
+      // right next to it, so it reads naturally without a separate step.
+      const coursesCreateBtn = document.getElementById('open-new-course');
+      if (coursesCreateBtn) {
+        steps.push({
+          element: coursesCreateBtn,
+          popover: {
+            title: 'Courses = a class',
+            description: 'A structured set of sessions a professor preconfigured. Create one if you\'re teaching — you\'ll get a join code to share. If you\'re a student, hit "Join a course" with the code your instructor gave you.',
+            side: 'bottom',
+            align: 'start',
+          },
+        });
+      }
       if (createTarget) {
         steps.push({
           element: createTarget,
           popover: {
             title: 'Projects = a masterclass',
-            description: 'A deep topic you climb over several sessions. Upload your syllabus, readings, or code and Summit builds a curriculum, remembers what you\'ve built, and adapts. (Needs "Remember me across sessions" turned on.)',
+            description: 'Your own multi-session climb on a topic. Upload your syllabus, readings, or code and Summit builds a curriculum, remembers what you\'ve built, and adapts. (Needs "Remember me across sessions" turned on.)',
             side: 'bottom',
             align: 'start',
           },
@@ -912,6 +1215,10 @@
 
     function maybeRunNewProjectTour() {
       try {
+        // Only auto-fire for genuinely-new users (same gate as the dashboard
+        // tour). A returning user with cleared localStorage shouldn't get
+        // re-toured just for clicking New project.
+        if (!userIsNew) return;
         if (localStorage.getItem(NEWPROJ_TOUR_SEEN) !== 'true') {
           runDriverTour(newProjectTourSteps(), function () {
             try { localStorage.setItem(NEWPROJ_TOUR_SEEN, 'true'); } catch (e) { /* ignore */ }
@@ -926,6 +1233,7 @@
     });
 
     // ---- Boot ----
+    // ✅ COLD-READ VERIFIED 2026-05-29 (tour gating: isNewUser AND not-yet-seen; errors default to "skip tour")
     (async () => {
       const { data: { session } } = await client.auth.getSession();
       if (!session) {
@@ -937,12 +1245,34 @@
       document.getElementById('welcome-line').textContent = 'Welcome, ' + name;
       document.getElementById('user-info').textContent = email;
 
-      await Promise.all([loadProjects(), loadSessions()]);
-
-      // First dashboard visit — run the orientation tour once, after projects
-      // render so the empty-state create button exists to point at.
+      // Server-side consent gate (migration 018). If the user has never
+      // accepted consent, bounce to /intro.html. Stop the rest of boot.
       try {
-        if (localStorage.getItem(DASH_TOUR_SEEN) !== 'true') {
+        const stateRes = await authedFetch('/api/me/state');
+        if (stateRes.ok) {
+          const state = await stateRes.json();
+          if (state && !state.consentSeenAt) {
+            window.location.replace('/intro.html');
+            return;
+          }
+        }
+        // If the state call fails, fall through and let dashboard load —
+        // /chat will catch missing consent on the next session start.
+      } catch (e) { /* transient — fall through */ }
+
+      const counts = await Promise.all([loadCourses(), loadProjects(), loadSessions()]);
+
+      // Tour gating: only auto-show for genuinely-NEW users (no courses + no
+      // projects + no sessions) AND not seen yet in this browser. A returning
+      // user whose localStorage got cleared still won't get the tour, because
+      // existing DB activity is the durable "this is not their first visit"
+      // signal. If any load errored (returned null), default to "not new" so
+      // we don't surprise existing users when the API hiccups.
+      try {
+        const hasLoadError = counts.some((c) => c === null);
+        const totalActivity = counts.reduce((s, c) => s + (typeof c === 'number' ? c : 0), 0);
+        userIsNew = !hasLoadError && totalActivity === 0;
+        if (userIsNew && localStorage.getItem(DASH_TOUR_SEEN) !== 'true') {
           runDriverTour(dashboardTourSteps(), function () {
             try { localStorage.setItem(DASH_TOUR_SEEN, 'true'); } catch (e) { /* ignore */ }
           });

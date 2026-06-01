@@ -8,6 +8,17 @@
   <link rel="stylesheet" href="/theme.css">
   <!-- Vendored Driver.js (coach-mark tours) — served same-origin, no CDN. -->
   <link rel="stylesheet" href="/lib/driver.css">
+  <!-- Sync auth check (matches the pattern in index.html). intro.html is
+       per-account now — a not-signed-in user must sign in first, then comes
+       back here for the consent gate. -->
+  <script>
+    try {
+      const authKey = 'sb-fqrbvnmkwabruuxeeyge-auth-token';
+      if (!localStorage.getItem(authKey)) {
+        window.location.replace('/onboarding/signin.html');
+      }
+    } catch (e) { /* localStorage unavailable; server-side check will catch unauth */ }
+  </script>
   <style>
     body {
       margin: 0;
@@ -208,6 +219,12 @@
       <button class="cta" id="get-started">Get started &rarr;</button>
       <br>
       <button type="button" class="tour-link" id="replay-tour">Take a quick tour</button>
+      <!-- Shown only if the consent POST fails. Consent is load-bearing for
+           every downstream gate, so we block on failure rather than
+           silently continuing with stale state. -->
+      <p id="consent-error" hidden style="color:#c0392b; font-size:0.9em; margin-top:14px;">
+        Couldn't save your consent — check your connection and try again.
+      </p>
     </div>
 
   </main>
@@ -218,6 +235,27 @@
 
   <!-- Vendored Driver.js — global is window.driver.js.driver -->
   <script src="/lib/driver.js.iife.js"></script>
+
+  <!-- Supabase JS client (v2). Loaded BEFORE the inline script so we can
+       gate intro on a real session and POST consent to /api/me/consent. -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    // Same hardcoded URL + anon key pattern as dashboard.html / paywall.html.
+    const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
+    const sbClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    async function authedFetch(url, options) {
+      const opts = options || {};
+      const headers = Object.assign({}, opts.headers || {});
+      try {
+        const { data } = await sbClient.auth.getSession();
+        const token = data && data.session && data.session.access_token;
+        if (token) headers['Authorization'] = 'Bearer ' + token;
+      } catch (e) { /* server handles unauth via 401 */ }
+      return fetch(url, Object.assign({}, opts, { headers }));
+    }
+  </script>
+
   <script>
     const memoryCheckbox = document.getElementById('memory-checkbox');
     const researchCheckbox = document.getElementById('research-checkbox');
@@ -260,9 +298,40 @@
       testerNameInput.value = localStorage.getItem('summit_tester_name') || '';
     } catch (e) { /* ignore */ }
 
-    getStartedBtn.addEventListener('click', () => {
-      persistConsent(); // guarantees summit_consent is non-null → gate clears
-      window.location.href = '/';
+    const consentError = document.getElementById('consent-error');
+    getStartedBtn.addEventListener('click', async () => {
+      // Write localStorage too — settings.html reads it and intro.html
+      // restore-on-reload uses it as a fallback. Server is the trusted
+      // source of truth (consent_seen_at gate).
+      persistConsent();
+      consentError.hidden = true;
+      getStartedBtn.disabled = true;
+      try {
+        const res = await authedFetch('/api/me/consent', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            research: !!researchCheckbox.checked,
+            memory: !!memoryCheckbox.checked,
+          }),
+        });
+        if (!res.ok) {
+          // Consent is load-bearing — block + surface the error rather than
+          // silently continuing with stale server state (the alternative
+          // would let the user proceed and get bounced back here by /chat).
+          console.error('[intro] consent POST failed status=' + res.status);
+          consentError.hidden = false;
+          getStartedBtn.disabled = false;
+          return;
+        }
+      } catch (err) {
+        console.error('[intro] consent POST threw:', err);
+        consentError.hidden = false;
+        getStartedBtn.disabled = false;
+        return;
+      }
+      // Success — go to the dashboard (the user's base camp), not /chat.
+      window.location.href = '/onboarding/dashboard.html';
     });
 
     // ---- Coach-mark tour (Driver.js) ----
@@ -338,10 +407,37 @@
     // Manual replay (always available)
     document.getElementById('replay-tour').addEventListener('click', runTour);
 
-    // Auto-run once on first visit
-    try {
-      if (localStorage.getItem(TOUR_SEEN_KEY) !== 'true') runTour();
-    } catch (e) { /* localStorage blocked — skip auto-tour */ }
+    // Async init: pre-populate consent from server (it's the source of truth),
+    // then decide whether to auto-fire the welcome tour. A returning user
+    // (server consent_seen_at is set) should NOT see the welcome tour again,
+    // even if their localStorage got cleared — that was the Slice 4 bug.
+    (async () => {
+      let serverConsentSeen = false;
+      try {
+        const res = await authedFetch('/api/me/state');
+        if (res.ok) {
+          const state = await res.json();
+          if (state && state.consentSeenAt) {
+            serverConsentSeen = true;
+            // Server wins over the localStorage restore done above.
+            if (state.consentResearch !== null && state.consentResearch !== undefined) {
+              researchCheckbox.checked = !!state.consentResearch;
+            }
+            if (state.consentMemory !== null && state.consentMemory !== undefined) {
+              memoryCheckbox.checked = !!state.consentMemory;
+            }
+          }
+        }
+      } catch (e) { /* fall back to the localStorage restore already applied */ }
+
+      // Auto-fire the welcome tour only for genuinely-new users (no server
+      // consent on record) AND not yet seen in this browser.
+      try {
+        if (!serverConsentSeen && localStorage.getItem(TOUR_SEEN_KEY) !== 'true') {
+          runTour();
+        }
+      } catch (e) { /* localStorage blocked — skip auto-tour */ }
+    })();
   </script>
 
 </body>

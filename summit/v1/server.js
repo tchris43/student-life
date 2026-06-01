@@ -364,6 +364,21 @@ app.use('/api/session/summary', apiLimiter);
 app.use('/api/session/score', apiLimiter);
 app.use('/api/session/continue-summary', apiLimiter);
 
+// Stricter limiter for /api/courses/join — defends against join-code
+// enumeration. With a 6-char/31-char-alphabet code (~887M combos) plain
+// brute-force is impractical anyway, but a tight limit is cheap defense in
+// depth. skipSuccessfulRequests=true means a legitimate join never burns
+// the budget. 10 failures per 5 min per IP ≈ 2880 guesses/day at the cap.
+const joinLimiter = rateLimit({
+  windowMs: 5 * 60 * 1000,
+  max: 10,
+  skipSuccessfulRequests: true,
+  message: { error: 'Too many join attempts. Try again in a few minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+app.use('/api/courses/join', joinLimiter);
+
 // AUDIT: Stricter limiter for the admin prompt editor. skipSuccessfulRequests means
 // only failed responses (401 wrong password, 500 errors) count against the budget —
 // legitimate admin editing (200 responses) does NOT burn the limit. 10 failures per
@@ -3476,6 +3491,55 @@ app.get('/api/me/credits', async (req, res) => {
   });
 });
 
+// =====================================================================
+// Per-user state + consent (migration 018)
+// =====================================================================
+// `consent_seen_at` is the load-bearing per-account gate that replaces the
+// localStorage-based consent check. `hasActivity` is used by index.html to
+// skip the pre-session brief for returning users (parallel to the
+// dashboard's userIsNew gating).
+
+// GET /api/me/state — returns { consentSeenAt, consentResearch, consentMemory, hasActivity }.
+// ✅ COLD-READ VERIFIED 2026-05-30 (consent gate + activity for brief gating; 401/503/500)
+app.get('/api/me/state', async (req, res) => {
+  if (!req.user_id) {
+    return res.status(401).json({ error: 'sign_in_required' });
+  }
+  if (!db.isEnabled()) {
+    return res.status(503).json({ error: 'db_unavailable' });
+  }
+  const state = await db.getMyState(req.user_id);
+  if (!state) {
+    return res.status(500).json({ error: 'state_load_failed' });
+  }
+  return res.json(state);
+});
+
+// POST /api/me/consent — persist consent. Body: { research?: bool, memory?: bool }.
+// First successful POST stamps consent_seen_at = now() and never overwrites it
+// on subsequent calls (so the "first time" gate stays accurate across revisits).
+// Returns the resulting consent row.
+// ✅ COLD-READ VERIFIED 2026-05-30 (null/undefined fields preserved; first-stamp-wins via setConsent)
+app.post('/api/me/consent', async (req, res) => {
+  if (!req.user_id) {
+    return res.status(401).json({ error: 'sign_in_required' });
+  }
+  if (!db.isEnabled()) {
+    return res.status(503).json({ error: 'db_unavailable' });
+  }
+  const body = req.body || {};
+  // Coerce only when actually present — undefined/null = "leave as is."
+  const research = body.research === undefined || body.research === null ? null : !!body.research;
+  const memory = body.memory === undefined || body.memory === null ? null : !!body.memory;
+  try {
+    const result = await db.setConsent(req.user_id, { research, memory });
+    return res.json(result);
+  } catch (err) {
+    console.error(`[POST /api/me/consent] failed user=${req.user_id}:`, err.message);
+    return res.status(500).json({ error: 'set_consent_failed' });
+  }
+});
+
 // ============================================================
 // USER-SCOPED SESSION READS (cross-device history)
 // ============================================================
@@ -3498,7 +3562,9 @@ app.get('/api/my-sessions', async (req, res) => {
   if (!req.user_id) {
     return res.status(401).json({ error: 'sign_in_required' });
   }
-  const sessions = await db.listMySessions(req.user_id);
+  // ?standalone=1 → exclude project sessions (personal + course copies).
+  const standaloneOnly = req.query.standalone === '1' || req.query.standalone === 'true';
+  const sessions = await db.listMySessions(req.user_id, { standaloneOnly });
   if (sessions === null) {
     return res.status(500).json({ error: 'failed_to_list_sessions' });
   }
@@ -3804,6 +3870,15 @@ app.post(
         parsedText,
       });
 
+      // Template-sync: if this project is a course-item template, drop
+      // zero-session student copies so they re-instantiate with the new
+      // source file on next access.
+      if (req.project && req.project.isTemplate) {
+        db.deleteZeroSessionCopiesByTemplate(req.params.id).catch((e) => {
+          console.error('[template-sync] POST source background sync failed:', e.message);
+        });
+      }
+
       res.json({
         sourceFileId: result.sourceFileId,
         filename,
@@ -3839,6 +3914,13 @@ app.delete('/api/projects/:id/source/:fileId', requireProjectOwnership, async (r
     if (!result.deleted) {
       return res.status(404).json({ error: 'file_not_found' });
     }
+    // Template-sync: same as POST source — propagate the source-file change
+    // to zero-session copies via lazy rebuild on next student access.
+    if (req.project && req.project.isTemplate) {
+      db.deleteZeroSessionCopiesByTemplate(req.params.id).catch((e) => {
+        console.error('[template-sync] DELETE source background sync failed:', e.message);
+      });
+    }
     res.json({ deleted: true });
   } catch (err) {
     console.error(
@@ -3846,6 +3928,461 @@ app.delete('/api/projects/:id/source/:fileId', requireProjectOwnership, async (r
       err.message,
     );
     res.status(500).json({ error: 'delete_failed' });
+  }
+});
+
+// =====================================================================
+// Courses API — prof-owned course containers (migration 016)
+// =====================================================================
+// Slice 1: create a course + list "courses you manage or are enrolled in".
+// All endpoints require auth (req.user_id from JWT middleware). Ownership
+// for :id-scoped course endpoints will use a requireCourseOwnership
+// middleware in a later slice (mirrors requireProjectOwnership).
+
+// Human-typeable join code: uppercase, no confusable chars (no I/O/0/1/L).
+// 6 chars over a 32-char alphabet ≈ 1B combos — collisions are vanishingly
+// rare, but the create endpoint retries on the UNIQUE-violation anyway.
+function generateJoinCode() {
+  const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  let code = '';
+  for (let i = 0; i < 6; i++) {
+    code += alphabet[Math.floor(Math.random() * alphabet.length)];
+  }
+  return code;
+}
+
+// POST /api/courses — create a course owned by the current user.
+// Body: { title: string (required), description?: string }
+// Returns: { courseId, joinCode, createdAt }
+app.post('/api/courses', async (req, res) => {
+  if (!req.user_id) {
+    return res.status(401).json({ error: 'sign_in_required' });
+  }
+  const body = req.body || {};
+  if (!body.title || typeof body.title !== 'string' || body.title.trim().length === 0) {
+    return res.status(400).json({ error: 'title_required' });
+  }
+  if (body.title.length > 200) {
+    return res.status(400).json({ error: 'title_too_long' });
+  }
+  if (body.description !== undefined && body.description !== null) {
+    if (typeof body.description !== 'string') {
+      return res.status(400).json({ error: 'description_must_be_string' });
+    }
+    if (body.description.length > 4000) {
+      return res.status(400).json({ error: 'description_too_long' });
+    }
+  }
+  if (!db.isEnabled()) {
+    return res.status(503).json({ error: 'db_unavailable' });
+  }
+
+  // Generate a unique join code, retrying on the rare collision (the
+  // join_code UNIQUE constraint rejects dupes with PG code 23505).
+  const MAX_TRIES = 5;
+  for (let attempt = 0; attempt < MAX_TRIES; attempt++) {
+    try {
+      const result = await db.createCourse({
+        userId: req.user_id,
+        title: body.title.trim(),
+        description: body.description ? body.description.trim() : null,
+        joinCode: generateJoinCode(),
+      });
+      return res.json({
+        courseId: result.courseId,
+        joinCode: result.joinCode,
+        createdAt: result.createdAt,
+      });
+    } catch (err) {
+      if (err.code === '23505' && attempt < MAX_TRIES - 1) {
+        continue;  // join_code collision — regenerate and retry
+      }
+      console.error(`[POST /api/courses] failed user=${req.user_id}:`, err.message);
+      return res.status(500).json({ error: 'create_failed' });
+    }
+  }
+});
+
+// GET /api/courses — list courses the user manages or is enrolled in.
+app.get('/api/courses', async (req, res) => {
+  if (!req.user_id) {
+    return res.status(401).json({ error: 'sign_in_required' });
+  }
+  if (!db.isEnabled()) {
+    return res.status(503).json({ error: 'db_unavailable' });
+  }
+  const courses = await db.listCoursesForUser(req.user_id);
+  if (courses === null) {
+    return res.status(500).json({ error: 'failed_to_list_courses' });
+  }
+  return res.json({ courses });
+});
+
+// POST /api/courses/join — enroll the current user in a course by join code.
+// Body: { code: string }
+// Returns: { courseId, title, alreadyEnrolled, alreadyManager }
+// AUDIT: not rate-limited yet. Join codes are 6 chars over a 31-char
+// alphabet (~887M combos), so enumeration is impractical, but a
+// express-rate-limit guard on this route is a cheap follow-up hardening.
+app.post('/api/courses/join', async (req, res) => {
+  if (!req.user_id) {
+    return res.status(401).json({ error: 'sign_in_required' });
+  }
+  const body = req.body || {};
+  if (!body.code || typeof body.code !== 'string' || body.code.trim().length === 0) {
+    return res.status(400).json({ error: 'code_required' });
+  }
+  if (body.code.length > 32) {
+    return res.status(400).json({ error: 'code_too_long' });
+  }
+  if (!db.isEnabled()) {
+    return res.status(503).json({ error: 'db_unavailable' });
+  }
+  try {
+    const result = await db.enrollByCode({ userId: req.user_id, code: body.code });
+    if (!result.success) {
+      if (result.reason === 'code_not_found') {
+        return res.status(404).json({ error: 'code_not_found' });
+      }
+      return res.status(500).json({ error: 'join_failed' });
+    }
+    return res.json({
+      courseId: result.courseId,
+      title: result.title,
+      alreadyEnrolled: !!result.alreadyEnrolled,
+      alreadyManager: !!result.alreadyManager,
+    });
+  } catch (err) {
+    console.error(`[POST /api/courses/join] failed user=${req.user_id}:`, err.message);
+    return res.status(500).json({ error: 'join_failed' });
+  }
+});
+
+// Middleware: verify the authenticated user OWNS the course in :id. Mirrors
+// requireProjectOwnership (Pattern B). 404 (not 403) on mismatch — don't leak
+// existence of foreign courses. On success, attaches req.course and continues.
+// ✅ COLD-READ VERIFIED 2026-05-29 (ownership middleware — mirrors requireProjectOwnership)
+async function requireCourseOwnership(req, res, next) {
+  if (!req.user_id) {
+    return res.status(401).json({ error: 'sign_in_required' });
+  }
+  const courseId = req.params.id;
+  if (!courseId) {
+    return res.status(400).json({ error: 'missing_course_id' });
+  }
+  if (!db.isEnabled()) {
+    return res.status(503).json({ error: 'db_unavailable' });
+  }
+  try {
+    const course = await db.getCourseForOwner(req.user_id, courseId);
+    if (!course) {
+      return res.status(404).json({ error: 'course_not_found' });
+    }
+    req.course = course;
+    next();
+  } catch (err) {
+    console.error(
+      `[requireCourseOwnership] failed user=${req.user_id} course=${courseId}:`,
+      err.message,
+    );
+    return res.status(500).json({ error: 'course_lookup_failed' });
+  }
+}
+
+// GET /api/courses/:id — course detail + configured items (manager view).
+app.get('/api/courses/:id', requireCourseOwnership, async (req, res) => {
+  const items = await db.listCourseItems(req.course.id);
+  if (items === null) {
+    return res.status(500).json({ error: 'failed_to_list_items' });
+  }
+  return res.json({
+    course: {
+      id: req.course.id,
+      title: req.course.title,
+      description: req.course.description,
+      joinCode: req.course.join_code,
+      createdAt: req.course.created_at,
+    },
+    items,
+  });
+});
+
+// PATCH /api/courses/:id — edit course title / description.
+app.patch('/api/courses/:id', requireCourseOwnership, async (req, res) => {
+  const body = req.body || {};
+  const fields = {};
+  if (body.title !== undefined) {
+    if (typeof body.title !== 'string' || body.title.trim().length === 0) {
+      return res.status(400).json({ error: 'title_empty_or_invalid' });
+    }
+    if (body.title.length > 200) return res.status(400).json({ error: 'title_too_long' });
+    fields.title = body.title.trim();
+  }
+  if (body.description !== undefined) {
+    if (body.description !== null && typeof body.description !== 'string') {
+      return res.status(400).json({ error: 'description_must_be_string' });
+    }
+    if (typeof body.description === 'string' && body.description.length > 4000) {
+      return res.status(400).json({ error: 'description_too_long' });
+    }
+    fields.description = body.description ? body.description.trim() : null;
+  }
+  if (Object.keys(fields).length === 0) {
+    return res.status(400).json({ error: 'no_fields_to_update' });
+  }
+  try {
+    const result = await db.updateCourse({ ownerId: req.user_id, courseId: req.course.id, fields });
+    return res.json({ updated: result.updated });
+  } catch (err) {
+    console.error(`[PATCH /api/courses/:id] failed course=${req.course.id}:`, err.message);
+    return res.status(500).json({ error: 'update_failed' });
+  }
+});
+
+// DELETE /api/courses/:id — delete a course (templates cleaned up, student
+// copies detached + preserved per migration 016 deletion semantics).
+app.delete('/api/courses/:id', requireCourseOwnership, async (req, res) => {
+  try {
+    const result = await db.deleteCourse({ ownerId: req.user_id, courseId: req.course.id });
+    if (!result.deleted) {
+      return res.status(404).json({ error: 'course_not_found' });
+    }
+    return res.json({ deleted: true });
+  } catch (err) {
+    console.error(`[DELETE /api/courses/:id] failed course=${req.course.id}:`, err.message);
+    return res.status(500).json({ error: 'delete_failed' });
+  }
+});
+
+// POST /api/courses/:id/items — add a course item (template project).
+// Body: { name (required), item_type ('project'|'standalone'), scope_description?, unlock_at? }
+app.post('/api/courses/:id/items', requireCourseOwnership, async (req, res) => {
+  const body = req.body || {};
+  if (!body.name || typeof body.name !== 'string' || body.name.trim().length === 0) {
+    return res.status(400).json({ error: 'name_required' });
+  }
+  if (body.name.length > 200) {
+    return res.status(400).json({ error: 'name_too_long' });
+  }
+  if (body.item_type !== undefined && body.item_type !== 'project' && body.item_type !== 'standalone') {
+    return res.status(400).json({ error: 'invalid_item_type' });
+  }
+  if (body.scope_description !== undefined && body.scope_description !== null) {
+    if (typeof body.scope_description !== 'string') {
+      return res.status(400).json({ error: 'scope_description_must_be_string' });
+    }
+    if (body.scope_description.length > 4000) {
+      return res.status(400).json({ error: 'scope_description_too_long' });
+    }
+  }
+  // unlock_at: optional. Accept an ISO string or null/empty; validate parseable.
+  let unlockAt = null;
+  if (body.unlock_at !== undefined && body.unlock_at !== null && body.unlock_at !== '') {
+    const t = Date.parse(body.unlock_at);
+    if (Number.isNaN(t)) {
+      return res.status(400).json({ error: 'invalid_unlock_at' });
+    }
+    unlockAt = new Date(t).toISOString();
+  }
+  try {
+    const result = await db.createCourseItem({
+      ownerId: req.user_id,
+      courseId: req.course.id,
+      name: body.name.trim(),
+      itemType: body.item_type || 'project',
+      scopeDescription: body.scope_description ? body.scope_description.trim() : null,
+      unlockAt,
+    });
+    return res.json({ itemId: result.itemId, createdAt: result.createdAt });
+  } catch (err) {
+    console.error(`[POST /api/courses/:id/items] failed course=${req.course.id}:`, err.message);
+    return res.status(500).json({ error: 'create_item_failed' });
+  }
+});
+
+// PATCH /api/courses/:id/items/:itemId — edit a course item.
+app.patch('/api/courses/:id/items/:itemId', requireCourseOwnership, async (req, res) => {
+  const body = req.body || {};
+  const fields = {};
+  if (body.name !== undefined) {
+    if (typeof body.name !== 'string' || body.name.trim().length === 0) {
+      return res.status(400).json({ error: 'name_empty_or_invalid' });
+    }
+    fields.name = body.name.trim();
+  }
+  if (body.scope_description !== undefined) {
+    if (body.scope_description !== null && typeof body.scope_description !== 'string') {
+      return res.status(400).json({ error: 'scope_description_must_be_string' });
+    }
+    fields.scopeDescription = body.scope_description ? body.scope_description.trim() : null;
+  }
+  if (body.item_type !== undefined) {
+    if (body.item_type !== 'project' && body.item_type !== 'standalone') {
+      return res.status(400).json({ error: 'invalid_item_type' });
+    }
+    fields.itemType = body.item_type;
+  }
+  if (body.unlock_at !== undefined) {
+    if (body.unlock_at === null || body.unlock_at === '') {
+      fields.unlockAt = null;
+    } else {
+      const t = Date.parse(body.unlock_at);
+      if (Number.isNaN(t)) {
+        return res.status(400).json({ error: 'invalid_unlock_at' });
+      }
+      fields.unlockAt = new Date(t).toISOString();
+    }
+  }
+  if (Object.keys(fields).length === 0) {
+    return res.status(400).json({ error: 'no_fields_to_update' });
+  }
+  try {
+    const result = await db.updateCourseItem({
+      courseId: req.course.id,
+      itemId: req.params.itemId,
+      fields,
+    });
+    if (!result.updated) {
+      return res.status(404).json({ error: 'item_not_found' });
+    }
+    // Template-sync: nuke any zero-session student copies of this template
+    // so the next student access rebuilds them from the new template state.
+    // Best-effort; failure is logged inside the helper and doesn't fail the
+    // endpoint (the prof's edit already succeeded).
+    db.deleteZeroSessionCopiesByTemplate(req.params.itemId).catch((e) => {
+      console.error('[template-sync] PATCH item background sync failed:', e.message);
+    });
+    return res.json({ updated: true });
+  } catch (err) {
+    console.error(
+      `[PATCH /api/courses/:id/items/:itemId] failed course=${req.course.id} item=${req.params.itemId}:`,
+      err.message,
+    );
+    return res.status(500).json({ error: 'update_item_failed' });
+  }
+});
+
+// DELETE /api/courses/:id/items/:itemId — delete a course item.
+app.delete('/api/courses/:id/items/:itemId', requireCourseOwnership, async (req, res) => {
+  try {
+    const result = await db.deleteCourseItem({
+      courseId: req.course.id,
+      itemId: req.params.itemId,
+    });
+    if (!result.deleted) {
+      return res.status(404).json({ error: 'item_not_found' });
+    }
+    return res.json({ deleted: true });
+  } catch (err) {
+    console.error(
+      `[DELETE /api/courses/:id/items/:itemId] failed course=${req.course.id} item=${req.params.itemId}:`,
+      err.message,
+    );
+    return res.status(500).json({ error: 'delete_item_failed' });
+  }
+});
+
+// =====================================================================
+// Courses — student-facing view + start (migration 016, slice 3)
+// =====================================================================
+// Two access-control layers coexist for course endpoints:
+//   - requireCourseOwnership (slice 2): manager-only (config view, mutations)
+//   - requireCourseAccess (slice 3): owner OR enrolled (student view, start)
+// Both 404 on miss, never 403 — no existence leak.
+
+// Middleware: verify the user has ACCESS to the course (owner OR enrolled).
+// Attaches req.course and req.isCourseOwner. 404 (not 403) on no access.
+// ✅ COLD-READ VERIFIED 2026-05-29 (owner-or-enrolled access middleware — 404 on no access)
+async function requireCourseAccess(req, res, next) {
+  if (!req.user_id) {
+    return res.status(401).json({ error: 'sign_in_required' });
+  }
+  const courseId = req.params.id;
+  if (!courseId) {
+    return res.status(400).json({ error: 'missing_course_id' });
+  }
+  if (!db.isEnabled()) {
+    return res.status(503).json({ error: 'db_unavailable' });
+  }
+  try {
+    const course = await db.getCourseLight(courseId);
+    if (!course) {
+      return res.status(404).json({ error: 'course_not_found' });
+    }
+    const isOwner = course.owner_id === req.user_id;
+    if (!isOwner) {
+      const enrolled = await db.isEnrolledIn(req.user_id, courseId);
+      if (!enrolled) {
+        // Same opaque 404 as a missing course — don't leak existence.
+        return res.status(404).json({ error: 'course_not_found' });
+      }
+    }
+    req.course = course;
+    req.isCourseOwner = isOwner;
+    next();
+  } catch (err) {
+    console.error(
+      `[requireCourseAccess] failed user=${req.user_id} course=${courseId}:`,
+      err.message,
+    );
+    return res.status(500).json({ error: 'course_access_check_failed' });
+  }
+}
+
+// GET /api/courses/:id/student-view — course + items + per-user copy status.
+// Accessible to enrolled students AND the owner (for "Preview as student").
+app.get('/api/courses/:id/student-view', requireCourseAccess, async (req, res) => {
+  const view = await db.getCourseStudentView(req.user_id, req.course.id);
+  if (!view) {
+    return res.status(500).json({ error: 'failed_to_load_view' });
+  }
+  return res.json(view);
+});
+
+// POST /api/courses/:id/items/:itemId/start — get-or-create the user's copy
+// of this item and return its projectId so the frontend can redirect to
+// /?projectId=<copyId>. Enforces the unlock gate (owner bypasses).
+//
+// 423 Locked = item exists but isn't unlocked yet (with the unlockAt time
+// for the UI to message). 404 = item doesn't exist in this course (or you
+// don't have access).
+// ✅ COLD-READ VERIFIED 2026-05-29 (unlock gate w/ owner bypass; 423 Locked w/ unlockAt; get-or-create copy)
+app.post('/api/courses/:id/items/:itemId/start', requireCourseAccess, async (req, res) => {
+  const itemId = req.params.itemId;
+  if (!itemId) {
+    return res.status(400).json({ error: 'missing_item_id' });
+  }
+  if (!db.isEnabled()) {
+    return res.status(503).json({ error: 'db_unavailable' });
+  }
+  try {
+    // Scoped template load (course_id + is_template guards).
+    const template = await db.getCourseTemplateItem(req.course.id, itemId);
+    if (!template) {
+      return res.status(404).json({ error: 'item_not_found' });
+    }
+    // Unlock gate — owner always bypasses (so the prof can preview anytime).
+    if (!req.isCourseOwner && template.unlock_at) {
+      const unlockTime = new Date(template.unlock_at).getTime();
+      if (Number.isFinite(unlockTime) && unlockTime > Date.now()) {
+        return res.status(423).json({ error: 'locked', unlockAt: template.unlock_at });
+      }
+    }
+    // Get-or-create the user's copy (copies parsed source files).
+    const result = await db.getOrCreateStudentCopy({
+      userId: req.user_id,
+      templateProjectId: itemId,
+    });
+    if (!result.copyId) {
+      return res.status(404).json({ error: result.reason || 'instantiation_failed' });
+    }
+    return res.json({ copyId: result.copyId, created: !!result.created });
+  } catch (err) {
+    console.error(
+      `[POST /api/courses/:id/items/:itemId/start] failed course=${req.course.id} item=${itemId}:`,
+      err.message,
+    );
+    return res.status(500).json({ error: 'start_failed' });
   }
 });
 

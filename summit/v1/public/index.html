@@ -53,18 +53,10 @@
       border: 1px solid #ddd;
     }
   </style>
-  <!-- AUDIT: First-visit redirect to /intro.html where consent is collected.
-       Once `summit_consent` has any value in localStorage ('true' or 'false'),
-       the user has been through intro and goes straight to chat. Runs FIRST
-       in <head> so the chat UI never paints if we're redirecting. Wrapped in
-       try/catch in case localStorage is unavailable (private browsing). -->
-  <script>
-    try {
-      if (localStorage.getItem('summit_consent') === null) {
-        window.location.replace('/intro.html');
-      }
-    } catch (e) { /* localStorage unavailable; let the user proceed */ }
-  </script>
+  <!-- Consent is now per-account + server-side (migration 018) — gated by an
+       async /api/me/state check below, NOT the old localStorage check. The
+       sync auth-check below still redirects unauthed users to signin first. -->
+
   <!-- AUDIT: Auth-check redirect. If the user has no Supabase session in
        localStorage, bounce them to /onboarding/signin.html before the chat UI
        paints. Synchronous check via the localStorage key Supabase JS uses
@@ -137,6 +129,33 @@
       }
       return fetch(url, Object.assign({}, opts, { headers }));
     };
+
+    // ---- Per-user state: consent gate + activity-based brief gate (migration 018) ----
+    // Replaces the old localStorage-based consent redirect. Resolves to the
+    // server-side state once; other code (pre-session brief) awaits this
+    // promise so the gate is consistent and there's exactly one round-trip.
+    //
+    // Behavior:
+    //  - state.consentSeenAt is null → user has never accepted consent →
+    //    redirect to /intro.html. The chat UI may flash briefly; acceptable.
+    //  - state.hasActivity is true → returning user → pre-session brief
+    //    skipped even after a site-data clear (Slice 4 standalone-brief bug).
+    window.__statePromise = (async () => {
+      try {
+        const res = await window.authedFetch('/api/me/state');
+        if (!res.ok) return null;
+        const state = await res.json();
+        window.__userState = state;
+        if (state && !state.consentSeenAt) {
+          window.location.replace('/intro.html');
+        }
+        return state;
+      } catch (e) {
+        // Silent: server unreachable / transient. The brief defaults to
+        // its localStorage-flag-only behavior in that case.
+        return null;
+      }
+    })();
 
     // ---- Project indicator helper ----
     // Populate + reveal the "in project X" header indicator for a projectId,
@@ -1523,12 +1542,23 @@
       tour.drive();
     }
 
-    // Fire the brief once, on a fresh (non-resumed) session start.
-    window.addEventListener('load', () => {
+    // Fire the brief once, on a fresh (non-resumed) session start. Skip for
+    // returning users (server-side hasActivity from /api/me/state) — fixes
+    // the Slice 4 "tour still fires on standalone after site-data clear" bug.
+    window.addEventListener('load', async () => {
       if (window.__sessionIdFromUrl) return; // resuming a session — no brief
       try {
         if (localStorage.getItem('summit_pre_session_seen') === 'true') return;
       } catch (e) { return; }
+      // Wait on the state promise set up at top-of-script. If state arrived
+      // and the user has any DB activity, they're not new → skip the brief.
+      // If the fetch failed (null), fall through to the original localStorage-
+      // flag-only behavior so we don't suppress a real first-timer on a
+      // transient API hiccup.
+      try {
+        const state = await window.__statePromise;
+        if (state && state.hasActivity) return;
+      } catch (e) { /* fall through */ }
       if (window.driver && window.driver.js) runPreSessionBrief();
     });
 

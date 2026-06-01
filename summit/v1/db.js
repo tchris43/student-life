@@ -586,6 +586,97 @@ async function getProfile(userId) {
   };
 }
 
+// Per-user state used by /api/me/state for (a) the post-sign-in consent gate
+// and (b) the pre-session-brief gating in index.html. consentSeenAt is the
+// load-bearing "user has been through the consent flow" flag (NULL → redirect
+// to /intro.html). hasActivity is true if the user has ANY sessions, personal
+// projects, owned courses, or course enrollments — used by index.html to skip
+// the pre-session brief for returning users (parallel to the dashboard's
+// userIsNew gating). Returns null on DB error.
+// ✅ COLD-READ VERIFIED 2026-05-30 (per-user state: consent gate + activity for brief gating)
+async function getMyState(userId) {
+  const client = getClient();
+  if (!client || !userId) return null;
+  try {
+    const { data: profile, error: pErr } = await client
+      .from('profiles')
+      .select('consent_seen_at, consent_research, consent_memory')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (pErr) {
+      console.error(`[db] getMyState profile failed user=${userId}:`, pErr.message);
+      return null;
+    }
+    // Activity counts via HEAD count(*) — cheap, no row data transfer.
+    const head = { count: 'exact', head: true };
+    const [sessRes, projRes, courseOwnedRes, enrolledRes] = await Promise.all([
+      client.from('sessions').select('*', head).eq('user_id', userId),
+      client.from('projects').select('*', head).eq('user_id', userId).is('course_id', null).eq('is_template', false),
+      client.from('courses').select('*', head).eq('owner_id', userId),
+      client.from('course_enrollments').select('*', head).eq('user_id', userId),
+    ]);
+    const total =
+      (sessRes.count || 0) +
+      (projRes.count || 0) +
+      (courseOwnedRes.count || 0) +
+      (enrolledRes.count || 0);
+    return {
+      consentSeenAt: profile ? profile.consent_seen_at : null,
+      consentResearch: profile ? profile.consent_research : null,
+      consentMemory: profile ? profile.consent_memory : null,
+      hasActivity: total > 0,
+    };
+  } catch (err) {
+    console.error(`[db] getMyState failed user=${userId}:`, err.message);
+    return null;
+  }
+}
+
+// Persist consent to profiles. consent_seen_at is set once (the first time
+// the user submits) and preserved forever after — that's the per-account
+// "consent UI has been shown" gate. The research/memory flags are
+// rewritable (they can come back to /intro.html or /settings.html and
+// change them). Returns the resulting state row. Throws on DB error.
+// ✅ COLD-READ VERIFIED 2026-05-30 (first-POST stamps consent_seen_at forever; flags rewritable)
+async function setConsent(userId, { research, memory }) {
+  const client = getClient();
+  if (!client) throw new Error('setConsent requires Supabase to be configured');
+  if (!userId) throw new Error('setConsent: userId required');
+  const { data: existing, error: rErr } = await client
+    .from('profiles')
+    .select('consent_seen_at')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (rErr) {
+    console.error(`[db] setConsent read failed user=${userId}:`, rErr.message);
+    throw new Error(`setConsent read failed: ${rErr.message}`);
+  }
+  const seenAt =
+    existing && existing.consent_seen_at
+      ? existing.consent_seen_at
+      : new Date().toISOString();
+  const update = {
+    consent_seen_at: seenAt,
+    updated_at: new Date().toISOString(),
+  };
+  // Only overwrite a flag if the caller actually sent it (null/undefined → leave as is).
+  if (research !== null && research !== undefined) update.consent_research = !!research;
+  if (memory !== null && memory !== undefined) update.consent_memory = !!memory;
+  const { error: uErr } = await client
+    .from('profiles')
+    .update(update)
+    .eq('user_id', userId);
+  if (uErr) {
+    console.error(`[db] setConsent update failed user=${userId}:`, uErr.message);
+    throw new Error(`setConsent update failed: ${uErr.message}`);
+  }
+  return {
+    consentSeenAt: seenAt,
+    consentResearch: update.consent_research !== undefined ? update.consent_research : null,
+    consentMemory: update.consent_memory !== undefined ? update.consent_memory : null,
+  };
+}
+
 // Atomically decrements credit_balance by 1, only if the user has credits.
 // Returns { success: true, newBalance } on a successful decrement, or
 // { success: false, reason } when no decrement happened.
@@ -947,14 +1038,21 @@ async function listScoresForSession(sessionId) {
 // Returns array of session metadata for ONE user, ordered by last_activity desc.
 // Includes a `preview` field built from the first user message of each session.
 // Returns null on error, empty array on no sessions.
-async function listMySessions(userId) {
+// ✅ COLD-READ VERIFIED 2026-05-29 (opt-in standaloneOnly filter; default preserves existing callers)
+async function listMySessions(userId, { standaloneOnly = false } = {}) {
   const client = getClient();
   if (!client || !userId) return null;
 
-  const { data: sessions, error: sessError } = await client
+  let q = client
     .from('sessions')
-    .select('session_id, created_at, last_activity, message_count, phase, title')
-    .eq('user_id', userId)
+    .select('session_id, created_at, last_activity, message_count, phase, title, project_id')
+    .eq('user_id', userId);
+  // Recent-sessions on the dashboard now shows ONLY standalone sessions — ones
+  // owned by a project (personal OR course-instantiated copy) live under their
+  // project, not in the global recent list. Filter is opt-in so other callers
+  // keep full visibility.
+  if (standaloneOnly) q = q.is('project_id', null);
+  const { data: sessions, error: sessError } = await q
     .order('last_activity', { ascending: false, nullsFirst: false });
 
   if (sessError) {
@@ -1172,14 +1270,24 @@ async function createProject({ userId, name, scopeDescription }) {
 // Returns array of project summaries for ONE user, ordered by created_at
 // desc. Each item includes sessionCount + lastActivity (from sessions).
 // Returns null on error, empty array on no projects.
+// ✅ COLD-READ VERIFIED 2026-05-29 (personal-box isolation filter)
 async function listProjects(userId) {
   const client = getClient();
   if (!client || !userId) return null;
 
+  // LOAD-BEARING FILTER (migration 016): the personal "Your projects" box
+  // shows ONLY personal projects — NOT course templates (is_template=true,
+  // prof-owned) and NOT student copies (course_id set). `course_id IS NULL`
+  // already excludes both (templates + copies always carry a course_id); the
+  // is_template guard is defense-in-depth for a template that somehow lands
+  // with a null course_id. Without this, course rows leak into the personal
+  // dashboard.
   const { data: projects, error } = await client
     .from('projects')
     .select('id, name, scope_description, master_gameplan, created_at')
     .eq('user_id', userId)
+    .is('course_id', null)
+    .eq('is_template', false)
     .order('created_at', { ascending: false });
 
   if (error) {
@@ -1232,7 +1340,7 @@ async function getProject(userId, projectId) {
 
   const { data: project, error: projError } = await client
     .from('projects')
-    .select('id, name, scope_description, master_gameplan, created_at')
+    .select('id, name, scope_description, master_gameplan, is_template, course_id, created_at')
     .eq('id', projectId)
     .eq('user_id', userId)        // LOAD-BEARING: ownership check
     .maybeSingle();
@@ -1268,6 +1376,8 @@ async function getProject(userId, projectId) {
     name: project.name,
     scopeDescription: project.scope_description,
     masterGameplan: project.master_gameplan,
+    isTemplate: !!project.is_template,
+    courseId: project.course_id,
     createdAt: project.created_at,
     sourceFiles: (files || []).map((f) => ({
       id: f.id,
@@ -1621,6 +1731,666 @@ async function recordMemory({ userId, projectId, sessionId, memoryText, consent 
 }
 
 
+// ============================================================
+// Courses feature (migration 016, 2026-05-28)
+// ============================================================
+// A course is a prof-owned container of preconfigured learning items
+// (project + standalone templates) that students join with a code. This
+// slice covers course creation + the dashboard list ("courses you manage
+// or are enrolled in"). Enrollment, item config, and student-copy
+// instantiation land in later slices.
+//
+// Scoping pattern mirrors projects: enumerations are user-scoped (a course
+// is returned only if the user owns it OR is enrolled). owner_id is the
+// "manager" relationship; course_enrollments is the "student/enrolled"
+// relationship. A user can be both (prof previewing their own course).
+
+function _courseRowToSummary(c) {
+  return {
+    id: c.id,
+    title: c.title,
+    description: c.description,
+    joinCode: c.join_code,
+    createdAt: c.created_at,
+  };
+}
+
+// Insert a course owned by userId. joinCode must be pre-generated by the
+// caller (server side, with collision-retry). Throws on error; the thrown
+// error carries `.code` so the caller can detect a join_code unique
+// violation (PG 23505) and retry with a fresh code.
+async function createCourse({ userId, title, description, joinCode }) {
+  const client = getClient();
+  if (!client) throw new Error('createCourse requires Supabase to be configured');
+  if (!userId || !title) {
+    throw new Error('createCourse: userId and title required');
+  }
+  const { data, error } = await client
+    .from('courses')
+    .insert({
+      owner_id: userId,
+      title,
+      description: description || null,
+      join_code: joinCode || null,
+    })
+    .select('id, join_code, created_at')
+    .single();
+  if (error) {
+    console.error(`[db] createCourse failed user=${userId}:`, error.message);
+    const e = new Error(`createCourse failed: ${error.message}`);
+    /** @type {any} */ (e).code = error.code;  // expose PG code (23505 = join_code collision) for caller retry
+    throw e;
+  }
+  return { courseId: data.id, joinCode: data.join_code, createdAt: data.created_at };
+}
+
+// Returns courses the user OWNS (role 'manager') + courses they're ENROLLED
+// in (role from the enrollment row). Deduped: a course you own AND are
+// enrolled in (e.g. after previewing your own course) appears ONCE, as
+// 'manager'. The owner_id / enrollment-user_id scoping is the security
+// boundary — only courses linked to this user are ever returned. join_code
+// is exposed only for managed courses (students don't need it). Returns
+// null on error, [] on none.
+// ✅ COLD-READ VERIFIED 2026-05-29 (owner + enrollment access-scoping)
+async function listCoursesForUser(userId) {
+  const client = getClient();
+  if (!client || !userId) return null;
+
+  // 1. Courses I own → role 'manager'.
+  const { data: owned, error: ownedErr } = await client
+    .from('courses')
+    .select('id, title, description, join_code, created_at')
+    .eq('owner_id', userId)
+    .order('created_at', { ascending: false });
+  if (ownedErr) {
+    console.error(`[db] listCoursesForUser owned failed user=${userId}:`, ownedErr.message);
+    return null;
+  }
+
+  // 2. My enrollment rows → course_ids + role.
+  const { data: enrollments, error: enrErr } = await client
+    .from('course_enrollments')
+    .select('course_id, role')
+    .eq('user_id', userId);
+  if (enrErr) {
+    console.error(`[db] listCoursesForUser enrollments failed user=${userId}:`, enrErr.message);
+    return null;
+  }
+
+  const ownedIds = new Set((owned || []).map((c) => c.id));
+  const byId = {};
+  for (const c of owned || []) {
+    byId[c.id] = { ..._courseRowToSummary(c), role: 'manager' };
+  }
+
+  // 3. Fetch enrolled courses I don't already own (dedupe: owned wins).
+  const roleByCourse = {};
+  for (const e of enrollments || []) roleByCourse[e.course_id] = e.role;
+  const enrolledIds = (enrollments || [])
+    .map((e) => e.course_id)
+    .filter((id) => !ownedIds.has(id));
+
+  if (enrolledIds.length > 0) {
+    const { data: enrolledCourses, error: ecErr } = await client
+      .from('courses')
+      .select('id, title, description, join_code, created_at')
+      .in('id', enrolledIds)
+      .order('created_at', { ascending: false });
+    if (ecErr) {
+      console.error(`[db] listCoursesForUser enrolledCourses failed user=${userId}:`, ecErr.message);
+      return null;
+    }
+    for (const c of enrolledCourses || []) {
+      // Hide join_code from non-managers — only the owner needs it to share.
+      byId[c.id] = { ..._courseRowToSummary(c), joinCode: null, role: roleByCourse[c.id] || 'student' };
+    }
+  }
+
+  // Newest-first across the merged set (owned + enrolled).
+  return Object.values(byId).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+}
+
+// Enroll the user in the course matching `code` (role 'student'). The code
+// is normalized to uppercase before lookup — join codes are generated
+// uppercase, and the join_code column is case-sensitive (text UNIQUE), so
+// this lets a learner type 'abc' and still match 'ABC'. Idempotent: a
+// second join of the same course is a no-op success (UNIQUE(course_id,
+// user_id) → PG 23505 caught here). Owner joining their own course by code
+// is a no-op (they already manage it; no student row created). Returns a
+// {success, reason?} result object — does NOT throw on the expected paths.
+// ✅ COLD-READ VERIFIED 2026-05-29 (join-by-code: case-norm + idempotency + owner-noop)
+async function enrollByCode({ userId, code }) {
+  const client = getClient();
+  if (!client) throw new Error('enrollByCode requires Supabase to be configured');
+  if (!userId || !code) return { success: false, reason: 'missing_args' };
+
+  const cleanCode = code.trim().toUpperCase();
+  const { data: course, error: findErr } = await client
+    .from('courses')
+    .select('id, title, owner_id')
+    .eq('join_code', cleanCode)
+    .maybeSingle();
+  if (findErr) {
+    console.error('[db] enrollByCode lookup failed:', findErr.message);
+    return { success: false, reason: 'lookup_error' };
+  }
+  if (!course) return { success: false, reason: 'code_not_found' };
+
+  // Owner joining their own course → no-op (already manages it).
+  if (course.owner_id === userId) {
+    return { success: true, courseId: course.id, title: course.title, alreadyManager: true };
+  }
+
+  const { error: enrErr } = await client
+    .from('course_enrollments')
+    .insert({ course_id: course.id, user_id: userId, role: 'student' });
+  if (enrErr) {
+    if (enrErr.code === '23505') {
+      // Already enrolled — idempotent success.
+      return { success: true, courseId: course.id, title: course.title, alreadyEnrolled: true };
+    }
+    console.error(`[db] enrollByCode insert failed user=${userId} course=${course.id}:`, enrErr.message);
+    return { success: false, reason: 'enroll_error' };
+  }
+  return { success: true, courseId: course.id, title: course.title };
+}
+
+// ----- course items (templates) + course edit/delete (migration 016, slice 2) -----
+// A course "item" is a projects row with is_template=true + course_id set +
+// item_type ('project' | 'standalone'). Items are owned (user_id) by the
+// course's prof. These helpers are called only AFTER requireCourseOwnership
+// has verified the requester owns the course, so item-level queries scope by
+// course_id (+ is_template guard) rather than re-checking user_id.
+
+// Light owner-checked course load for the requireCourseOwnership middleware.
+// Returns the course row or null (not-found OR not-owned — same, no leak).
+// ✅ COLD-READ VERIFIED 2026-05-29 (owner-scoped course load for middleware)
+async function getCourseForOwner(ownerId, courseId) {
+  const client = getClient();
+  if (!client || !ownerId || !courseId) return null;
+  const { data, error } = await client
+    .from('courses')
+    .select('id, title, description, join_code, owner_id, created_at')
+    .eq('id', courseId)
+    .eq('owner_id', ownerId)        // LOAD-BEARING: ownership boundary
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] getCourseForOwner failed owner=${ownerId} course=${courseId}:`, error.message);
+    return null;
+  }
+  return data || null;
+}
+
+// Items for a course, with a source-file count each. Owner already verified
+// by the middleware, so scope is course_id + is_template only. Returns [] on
+// none, null on error.
+async function listCourseItems(courseId) {
+  const client = getClient();
+  if (!client || !courseId) return null;
+  const { data: items, error } = await client
+    .from('projects')
+    .select('id, name, scope_description, item_type, unlock_at, master_gameplan, created_at')
+    .eq('course_id', courseId)
+    .eq('is_template', true)
+    .order('created_at', { ascending: true });
+  if (error) {
+    console.error(`[db] listCourseItems failed course=${courseId}:`, error.message);
+    return null;
+  }
+  if (!items || items.length === 0) return [];
+
+  // Source-file counts in ONE query (avoid N+1).
+  const itemIds = items.map((i) => i.id);
+  const fileCountByItem = {};
+  const { data: files } = await client
+    .from('project_source_files')
+    .select('project_id')
+    .in('project_id', itemIds);
+  for (const f of files || []) {
+    fileCountByItem[f.project_id] = (fileCountByItem[f.project_id] || 0) + 1;
+  }
+
+  return items.map((i) => ({
+    id: i.id,
+    name: i.name,
+    scopeDescription: i.scope_description,
+    itemType: i.item_type,
+    unlockAt: i.unlock_at,
+    hasMasterGameplan: i.master_gameplan !== null,
+    sourceFileCount: fileCountByItem[i.id] || 0,
+    createdAt: i.created_at,
+  }));
+}
+
+// Create a course item (template project) owned by the prof.
+async function createCourseItem({ ownerId, courseId, name, itemType, scopeDescription, unlockAt }) {
+  const client = getClient();
+  if (!client) throw new Error('createCourseItem requires Supabase to be configured');
+  if (!ownerId || !courseId || !name) {
+    throw new Error('createCourseItem: ownerId, courseId, name required');
+  }
+  const type = itemType === 'standalone' ? 'standalone' : 'project';
+  const { data, error } = await client
+    .from('projects')
+    .insert({
+      user_id: ownerId,
+      course_id: courseId,
+      is_template: true,
+      item_type: type,
+      name,
+      scope_description: scopeDescription || null,
+      unlock_at: unlockAt || null,
+    })
+    .select('id, created_at')
+    .single();
+  if (error) {
+    console.error(`[db] createCourseItem failed course=${courseId}:`, error.message);
+    throw new Error(`createCourseItem failed: ${error.message}`);
+  }
+  return { itemId: data.id, createdAt: data.created_at };
+}
+
+// Update a course item. Whitelists name / scope_description / item_type /
+// unlock_at. The .eq('is_template', true) guard is LOAD-BEARING: it makes it
+// impossible for this course-item endpoint to mutate a student COPY (which is
+// is_template=false), even if a copy's id were passed. Scoped to course_id so
+// you can only edit items of the course the middleware verified.
+// ✅ COLD-READ VERIFIED 2026-05-29 (is_template guard — no path to mutate a student copy)
+async function updateCourseItem({ courseId, itemId, fields }) {
+  const client = getClient();
+  if (!client) throw new Error('updateCourseItem requires Supabase to be configured');
+  if (!courseId || !itemId || !fields) {
+    throw new Error('updateCourseItem: courseId, itemId, fields required');
+  }
+  const allowed = {};
+  if (typeof fields.name === 'string') allowed.name = fields.name;
+  if ('scopeDescription' in fields) allowed.scope_description = fields.scopeDescription;
+  if (fields.itemType === 'project' || fields.itemType === 'standalone') allowed.item_type = fields.itemType;
+  if ('unlockAt' in fields) allowed.unlock_at = fields.unlockAt;  // null clears it
+  if (Object.keys(allowed).length === 0) {
+    return { updated: false, reason: 'no_mutable_fields' };
+  }
+  const { data, error } = await client
+    .from('projects')
+    .update(allowed)
+    .eq('id', itemId)
+    .eq('course_id', courseId)      // scope to this course
+    .eq('is_template', true)        // LOAD-BEARING: never touch a student copy
+    .select('id')
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] updateCourseItem failed course=${courseId} item=${itemId}:`, error.message);
+    throw new Error(`updateCourseItem failed: ${error.message}`);
+  }
+  return { updated: !!data };
+}
+
+// Delete a course item (template). is_template guard ensures a student copy
+// can never be deleted through this path. Source files cascade (FK).
+// ✅ COLD-READ VERIFIED 2026-05-29 (is_template guard — no path to delete a student copy)
+async function deleteCourseItem({ courseId, itemId }) {
+  const client = getClient();
+  if (!client) throw new Error('deleteCourseItem requires Supabase to be configured');
+  if (!courseId || !itemId) throw new Error('deleteCourseItem: courseId, itemId required');
+  const { data, error } = await client
+    .from('projects')
+    .delete()
+    .eq('id', itemId)
+    .eq('course_id', courseId)
+    .eq('is_template', true)        // LOAD-BEARING: never delete a student copy
+    .select('id')
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] deleteCourseItem failed course=${courseId} item=${itemId}:`, error.message);
+    throw new Error(`deleteCourseItem failed: ${error.message}`);
+  }
+  return { deleted: !!data };
+}
+
+// Template-sync: delete the student copies of `templateId` that have ZERO
+// sessions. Idea: when the prof edits a template (fields or source files),
+// any copy a student instantiated but never started gets nuked, so on next
+// access the student's getOrCreateStudentCopy rebuilds a fresh copy from
+// the new template state. Copies WITH sessions are left alone — they're
+// the student's in-progress work and shouldn't churn mid-flight.
+//
+// Best-effort: failure to delete is logged but doesn't throw — the prof's
+// edit shouldn't fail because of a sync side-effect. Returns
+// { deletedCount } for observability.
+async function deleteZeroSessionCopiesByTemplate(templateId) {
+  const client = getClient();
+  if (!client || !templateId) return { deletedCount: 0 };
+
+  // 1. All copies of this template (composite index on (template_project_id,
+  //    user_id) makes this cheap).
+  const { data: copies, error: cErr } = await client
+    .from('projects')
+    .select('id')
+    .eq('template_project_id', templateId)
+    .eq('is_template', false);
+  if (cErr) {
+    console.error(`[db] deleteZeroSessionCopiesByTemplate list failed template=${templateId}:`, cErr.message);
+    return { deletedCount: 0 };
+  }
+  if (!copies || copies.length === 0) return { deletedCount: 0 };
+
+  const copyIds = copies.map((c) => c.id);
+
+  // 2. Which of those copies have AT LEAST one session? Those we keep.
+  const { data: sessRows, error: sErr } = await client
+    .from('sessions')
+    .select('project_id')
+    .in('project_id', copyIds);
+  if (sErr) {
+    console.error(`[db] deleteZeroSessionCopiesByTemplate sessions failed template=${templateId}:`, sErr.message);
+    return { deletedCount: 0 };
+  }
+  const startedSet = new Set((sessRows || []).map((s) => s.project_id));
+  const idsToDelete = copyIds.filter((id) => !startedSet.has(id));
+  if (idsToDelete.length === 0) return { deletedCount: 0 };
+
+  // 3. Delete the zero-session copies. project_source_files cascade via the
+  //    FK from migration 012; sessions don't apply (we already verified zero).
+  const { error: dErr } = await client
+    .from('projects')
+    .delete()
+    .in('id', idsToDelete);
+  if (dErr) {
+    console.error(`[db] deleteZeroSessionCopiesByTemplate delete failed template=${templateId}:`, dErr.message);
+    return { deletedCount: 0 };
+  }
+  return { deletedCount: idsToDelete.length };
+}
+
+// Edit course metadata (title / description). Owner-scoped.
+async function updateCourse({ ownerId, courseId, fields }) {
+  const client = getClient();
+  if (!client) throw new Error('updateCourse requires Supabase to be configured');
+  if (!ownerId || !courseId || !fields) {
+    throw new Error('updateCourse: ownerId, courseId, fields required');
+  }
+  const allowed = {};
+  if (typeof fields.title === 'string') allowed.title = fields.title;
+  if ('description' in fields) allowed.description = fields.description;
+  if (Object.keys(allowed).length === 0) {
+    return { updated: false, reason: 'no_mutable_fields' };
+  }
+  const { data, error } = await client
+    .from('courses')
+    .update(allowed)
+    .eq('id', courseId)
+    .eq('owner_id', ownerId)        // LOAD-BEARING: ownership boundary
+    .select('id')
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] updateCourse failed owner=${ownerId} course=${courseId}:`, error.message);
+    throw new Error(`updateCourse failed: ${error.message}`);
+  }
+  return { updated: !!data };
+}
+
+// Delete a course. Template-cleanup ordering is LOAD-BEARING:
+//   1. Delete template items FIRST (is_template=true), while course_id still
+//      links them — this cascades their source files. Student copies
+//      (is_template=false) are NOT matched, so they're untouched here.
+//   2. Delete the course row. Enrollments cascade (FK); student copies'
+//      course_id is SET NULL (FK), detaching them as personal projects so the
+//      learner keeps their work + scoring history.
+// ✅ COLD-READ VERIFIED 2026-05-29 (template-cleanup ordering preserves student work as review)
+async function deleteCourse({ ownerId, courseId }) {
+  const client = getClient();
+  if (!client) throw new Error('deleteCourse requires Supabase to be configured');
+  if (!ownerId || !courseId) throw new Error('deleteCourse: ownerId, courseId required');
+
+  // 1. Template items first (cascades their source files).
+  const { error: tErr } = await client
+    .from('projects')
+    .delete()
+    .eq('course_id', courseId)
+    .eq('is_template', true);
+  if (tErr) {
+    console.error(`[db] deleteCourse template cleanup failed course=${courseId}:`, tErr.message);
+    throw new Error(`deleteCourse template cleanup failed: ${tErr.message}`);
+  }
+
+  // 2. The course row (owner-scoped). Enrollments cascade; copies detach.
+  const { data, error } = await client
+    .from('courses')
+    .delete()
+    .eq('id', courseId)
+    .eq('owner_id', ownerId)        // LOAD-BEARING: ownership boundary
+    .select('id')
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] deleteCourse failed owner=${ownerId} course=${courseId}:`, error.message);
+    throw new Error(`deleteCourse failed: ${error.message}`);
+  }
+  return { deleted: !!data };
+}
+
+// ----- student-copy instantiation + student view (migration 016, slice 3) -----
+// When a student (or prof previewing) opens a course item, we lazily create a
+// per-user COPY of the template projects row (is_template=false,
+// template_project_id back-pointer, user_id=student, course_id linked back).
+// Parsed source files are COPIED, not referenced — each student instance is
+// self-contained (Taylor 2026-05-28 design call). Template drift after
+// instantiation is accepted MVP behavior (re-sync pass deferred).
+
+// Find an existing student copy of `templateProjectId` for `userId`, or create
+// one (copying name / scope / item_type / master_gameplan / parsed source
+// files). The composite index (template_project_id, user_id) makes the lookup
+// O(1). Returns { copyId, created } on success or { copyId: null, reason } on
+// missing-template. Throws on DB errors.
+//
+// Race note: not transactional. A double-click on Start could race-create two
+// copies (the partial index isn't UNIQUE). The first-call-wins single-row
+// behavior assumed elsewhere will need a UNIQUE constraint or upsert if this
+// becomes user-visible. Logged in the slice plan as deferred hardening.
+// ✅ COLD-READ VERIFIED 2026-05-29 (lazy instantiation: name/scope/type/master copied, sources copied by value, rollback on partial failure)
+async function getOrCreateStudentCopy({ userId, templateProjectId }) {
+  const client = getClient();
+  if (!client) throw new Error('getOrCreateStudentCopy requires Supabase to be configured');
+  if (!userId || !templateProjectId) {
+    throw new Error('getOrCreateStudentCopy: userId and templateProjectId required');
+  }
+
+  // 1. Already have a copy?
+  const { data: existing, error: findErr } = await client
+    .from('projects')
+    .select('id')
+    .eq('template_project_id', templateProjectId)
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (findErr) {
+    console.error(
+      `[db] getOrCreateStudentCopy find failed user=${userId} template=${templateProjectId}:`,
+      findErr.message,
+    );
+    throw new Error(`getOrCreateStudentCopy find failed: ${findErr.message}`);
+  }
+  if (existing) return { copyId: existing.id, created: false };
+
+  // 2. Load the template. is_template guard is defense-in-depth — the caller
+  //    has already verified course access, but we don't want to copy a row
+  //    that isn't actually a template (e.g. another student's copy id passed
+  //    in by mistake).
+  const { data: template, error: tErr } = await client
+    .from('projects')
+    .select('id, name, scope_description, item_type, master_gameplan, course_id, is_template')
+    .eq('id', templateProjectId)
+    .eq('is_template', true)
+    .maybeSingle();
+  if (tErr) {
+    console.error(`[db] getOrCreateStudentCopy template load failed:`, tErr.message);
+    throw new Error(`getOrCreateStudentCopy template load failed: ${tErr.message}`);
+  }
+  if (!template) return { copyId: null, reason: 'template_not_found' };
+
+  // 3. Create the copy.
+  const { data: copy, error: cErr } = await client
+    .from('projects')
+    .insert({
+      user_id: userId,
+      course_id: template.course_id,
+      template_project_id: template.id,
+      is_template: false,
+      item_type: template.item_type,
+      name: template.name,
+      scope_description: template.scope_description,
+      // Copy the master_gameplan if the prof pre-built one; null otherwise → A2
+      // fills it on the student's session 1.
+      master_gameplan: template.master_gameplan,
+    })
+    .select('id')
+    .single();
+  if (cErr) {
+    console.error(
+      `[db] getOrCreateStudentCopy insert failed user=${userId} template=${templateProjectId}:`,
+      cErr.message,
+    );
+    throw new Error(`getOrCreateStudentCopy insert failed: ${cErr.message}`);
+  }
+
+  // 4. Copy parsed source files (not references) so the student instance is
+  //    self-contained. If the source copy fails, roll back the project copy
+  //    so we don't leave a half-created student instance whose subsequent
+  //    get-or-create calls would treat as a successful copy.
+  const { data: srcFiles, error: sErr } = await client
+    .from('project_source_files')
+    .select('filename, mime_type, parsed_text')
+    .eq('project_id', template.id);
+  if (sErr) {
+    await client.from('projects').delete().eq('id', copy.id);
+    console.error(`[db] getOrCreateStudentCopy source load failed template=${template.id}:`, sErr.message);
+    throw new Error(`getOrCreateStudentCopy source load failed: ${sErr.message}`);
+  }
+  if (srcFiles && srcFiles.length > 0) {
+    const inserts = srcFiles.map((f) => ({
+      project_id: copy.id,
+      filename: f.filename,
+      mime_type: f.mime_type,
+      parsed_text: f.parsed_text,
+    }));
+    const { error: insErr } = await client.from('project_source_files').insert(inserts);
+    if (insErr) {
+      await client.from('projects').delete().eq('id', copy.id);
+      console.error(`[db] getOrCreateStudentCopy source copy failed copy=${copy.id}:`, insErr.message);
+      throw new Error(`getOrCreateStudentCopy source copy failed: ${insErr.message}`);
+    }
+  }
+
+  return { copyId: copy.id, created: true };
+}
+
+// Light course load WITHOUT owner-scoping (caller verifies enrolled-OR-owner).
+// Returns { id, title, description, owner_id, created_at } or null. Used by
+// requireCourseAccess.
+async function getCourseLight(courseId) {
+  const client = getClient();
+  if (!client || !courseId) return null;
+  const { data, error } = await client
+    .from('courses')
+    .select('id, title, description, owner_id, created_at')
+    .eq('id', courseId)
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] getCourseLight failed course=${courseId}:`, error.message);
+    return null;
+  }
+  return data || null;
+}
+
+// Is this user enrolled in this course?
+async function isEnrolledIn(userId, courseId) {
+  const client = getClient();
+  if (!client || !userId || !courseId) return false;
+  const { data, error } = await client
+    .from('course_enrollments')
+    .select('id')
+    .eq('user_id', userId)
+    .eq('course_id', courseId)
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] isEnrolledIn failed user=${userId} course=${courseId}:`, error.message);
+    return false;
+  }
+  return !!data;
+}
+
+// Student-facing course view: course + items + per-user copy id. Frontend
+// computes locked/unlocked from unlock_at + isOwner. The caller (endpoint)
+// has already verified access (owner OR enrolled). Returns null on error.
+async function getCourseStudentView(userId, courseId) {
+  const client = getClient();
+  if (!client || !userId || !courseId) return null;
+
+  const course = await getCourseLight(courseId);
+  if (!course) return null;
+
+  const { data: templates, error: tErr } = await client
+    .from('projects')
+    .select('id, name, scope_description, item_type, unlock_at, created_at')
+    .eq('course_id', courseId)
+    .eq('is_template', true)
+    .order('created_at', { ascending: true });
+  if (tErr) {
+    console.error(`[db] getCourseStudentView templates failed course=${courseId}:`, tErr.message);
+    return null;
+  }
+
+  // Per-user copy lookup, one query.
+  let copyByTemplate = {};
+  if (templates && templates.length > 0) {
+    const templateIds = templates.map((t) => t.id);
+    const { data: copies, error: copErr } = await client
+      .from('projects')
+      .select('id, template_project_id')
+      .eq('user_id', userId)
+      .in('template_project_id', templateIds);
+    if (copErr) {
+      console.error(`[db] getCourseStudentView copies failed user=${userId}:`, copErr.message);
+    } else {
+      for (const c of copies || []) copyByTemplate[c.template_project_id] = c.id;
+    }
+  }
+
+  return {
+    id: course.id,
+    title: course.title,
+    description: course.description,
+    isOwner: course.owner_id === userId,
+    items: (templates || []).map((t) => ({
+      id: t.id,
+      name: t.name,
+      scopeDescription: t.scope_description,
+      itemType: t.item_type,
+      unlockAt: t.unlock_at,
+      copyId: copyByTemplate[t.id] || null,
+    })),
+  };
+}
+
+// Scoped template-item load for the /start endpoint. is_template + course_id
+// guards are LOAD-BEARING: a student copy id (is_template=false) or another
+// course's item id must NOT match. Returns the row or null.
+// ✅ COLD-READ VERIFIED 2026-05-29 (course_id + is_template guards reject student-copy ids)
+async function getCourseTemplateItem(courseId, itemId) {
+  const client = getClient();
+  if (!client || !courseId || !itemId) return null;
+  const { data, error } = await client
+    .from('projects')
+    .select('id, course_id, unlock_at, item_type, is_template')
+    .eq('id', itemId)
+    .eq('course_id', courseId)
+    .eq('is_template', true)
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] getCourseTemplateItem failed course=${courseId} item=${itemId}:`, error.message);
+    return null;
+  }
+  return data || null;
+}
+
 module.exports = {
   isEnabled,
   recordChatExchange,
@@ -1638,6 +2408,9 @@ module.exports = {
   healthCheck,
   // Phase 2B paywall
   getProfile,
+  // Server-side consent persistence + per-user state (migration 018)
+  getMyState,
+  setConsent,
   atomicDecrementCredit,
   refundCreditAndLog,
   insertSessionStub,
@@ -1676,4 +2449,22 @@ module.exports = {
   // Day 3 helpers (project session stats)
   countClosedSessions,
   getMostRecentScoreGaps,
+  // Courses feature (migration 016)
+  createCourse,
+  listCoursesForUser,
+  enrollByCode,
+  getCourseForOwner,
+  listCourseItems,
+  createCourseItem,
+  updateCourseItem,
+  deleteCourseItem,
+  deleteZeroSessionCopiesByTemplate,
+  updateCourse,
+  deleteCourse,
+  // Slice 3: student-copy instantiation + student view
+  getOrCreateStudentCopy,
+  getCourseLight,
+  isEnrolledIn,
+  getCourseStudentView,
+  getCourseTemplateItem,
 };

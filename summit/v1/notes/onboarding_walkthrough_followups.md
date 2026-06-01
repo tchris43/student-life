@@ -13,6 +13,23 @@ Work: read the flag server-side, gate memory writes, and hide/disable project cr
 - **Memory** (`summit_consent_memory`): brand-new, read by nothing. Needs a server-side home once #1 is designed.
 - Both are written client-side in `intro.html` `persistConsent()`. `summit_consent` is load-bearing for the index.html redirect gate (must be non-null or the user loops).
 
+### 2a. Move the consent gate to AFTER sign-in + persist server-side  (Taylor 2026-05-29, refining #2)
+**Symptom Taylor observed during Slice 4:** a returning user who clears site data and then tries to start a session gets bounced back to /intro.html and re-sees the consent UI + welcome tour, because `summit_consent` is null in localStorage and the [index.html:63-64](summit/v1/public/index.html#L63) redirect fires. Same happens across browsers (signing in on a 2nd device re-triggers consent). Consent is treated as per-browser state, not per-account state.
+
+**Intent:** consent prompt should fire **once per user account, after first sign-in**, never again — even after a site-data clear, a new browser, or a new device.
+
+**Required changes:**
+1. **Schema:** add `consent_seen_at`, `consent_research`, `consent_memory` columns to `public.profiles` (or a new `user_consents` table). `consent_seen_at` is the one-time gate; the two booleans persist the choices.
+2. **Server endpoint:** `POST /api/me/consent` writes the three fields for `req.user_id`; `GET /api/me/consent` reads them.
+3. **intro.html:** on Save, POST to `/api/me/consent` instead of (or in addition to) writing localStorage.
+4. **index.html redirect logic** (L56-65): drop the localStorage gate. After auth, check `consent_seen_at` server-side; redirect to /intro.html only if null.
+5. **dashboard.html / paywall flow:** same — consent check happens once post-sign-in.
+6. **Backfill:** anyone who has already passed the localStorage gate can have `consent_seen_at` backfilled lazily on first authed page-load (read localStorage values into the server once, then trust server).
+
+**Interaction with the Slice 4 tour-gating fix:** the dashboard tour itself + the new-project mini-tour are both now gated on "no DB activity" (Slice 4). But the intro.html *welcome* tour fires on every visit to /intro.html — so the only way a returning user stops seeing it is to stop being bounced to /intro.html. That bounce is what 2a fixes.
+
+**Estimated effort:** small schema (~10 min), endpoint pair (~30 min), client wiring (~30 min), test pass (~30 min). ~1.5–2 hr total. **No Scott dependency** — pure infra, not pedagogy. Intersects with #1: when both land, the `summit_consent_memory` localStorage flag becomes a write-through cache of the server state, not source of truth.
+
 ## 3. Make research-consent scope explicit AND enforced  (privacy / BYU-FERPA posture)
 - Copy now states research consent covers **session transcripts/content**, and that anonymous usage stats are always collected to run the service. Token-usage/operational data is NOT gated by consent (confirmed 2026-05-28).
 - Enforcement is still query-time discipline (`WHERE consent = true`) per the 2026-05-23 consent-decoupling — there is no write-gate. Tightening this is the [[scott-research-data-view-plus-restricted-token]] work (CREATE VIEW consenting_sessions + restricted key).
