@@ -65,6 +65,27 @@
       margin-left: 16px;
     }
     .dashboard-header .signout:hover { color: #ffffff; }
+    /* Right-side header controls: prominent Join button + email + sign out. */
+    .dashboard-header .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    /* "Join a course" is promoted to the header because it's the most common
+       way students enter — coral filled to read as the primary action. */
+    .dashboard-header .join-course-btn {
+      background: #e85d4a;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 8px 16px;
+      font-size: 0.9em;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      min-height: 36px;
+    }
+    .dashboard-header .join-course-btn:hover { background: #d04a37; }
 
     .dashboard-container {
       max-width: 960px;
@@ -435,7 +456,10 @@
     @media (max-width: 600px) {
       .dashboard-container { padding: 28px 18px; }
       .welcome-line { font-size: 1.25em; }
+      .dashboard-header { flex-wrap: wrap; gap: 12px; }
       .dashboard-header .brand .tagline { display: none; }
+      /* Drop the email on narrow screens so the Join button + Sign out fit. */
+      .dashboard-header .user-info { display: none; }
       .session-card {
         flex-direction: column;
         align-items: flex-start;
@@ -490,7 +514,8 @@
       <h1>SUMMIT</h1>
       <span class="tagline">The climb is the point</span>
     </div>
-    <div>
+    <div class="header-actions">
+      <button class="join-course-btn" id="header-join-course">Join a course</button>
       <span class="user-info" id="user-info"></span>
       <button class="signout" id="signout">Sign out</button>
     </div>
@@ -509,7 +534,7 @@
         <h2>Your courses</h2>
         <div class="courses-actions">
           <button class="primary" id="open-new-course">+ Create a course</button>
-          <button class="secondary" id="open-join-course">Join a course</button>
+          <!-- "Join a course" moved to the header top bar (most common entry). -->
         </div>
       </div>
       <div id="courses-container">
@@ -996,14 +1021,17 @@
     const joinError = document.getElementById('join-error');
     const joinSubmit = document.getElementById('submit-join-course');
 
-    document.getElementById('open-join-course').addEventListener('click', () => {
+    function openJoinModal() {
       joinForm.reset();
       joinProgress.style.display = 'none';
       joinError.style.display = 'none';
       joinSubmit.disabled = false;
       joinModal.hidden = false;
       joinForm.code.focus();
-    });
+    }
+    // Join entry point lives in the header top bar (most common way students
+    // get in). Extracted to a function in case other surfaces reuse it later.
+    document.getElementById('header-join-course').addEventListener('click', openJoinModal);
     document.getElementById('cancel-join-course').addEventListener('click', () => {
       joinModal.hidden = true;
     });
