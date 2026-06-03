@@ -62,7 +62,9 @@ EOD4: First conversations underway.
 
 ## Day 5 (Fri, 8 hr) — Buffer + secondary features
 
-Whatever didn't fit Day 1-3 (dual scoring, no session limit, stand-alone removal, file upload robustness, cold-read debt) plus continuing prof conversations.
+Whatever didn't fit Day 1-3 (dual scoring, no session limit, stand-alone removal, file upload robustness, cold-read debt, **returning-user paywall-after-report — see below**) plus continuing prof conversations.
+
+- **Returning-user: paywall after the probe REPORT, not after the taste (LOCKED 2026-06-03).** First-timer gets the free taste once; a returning user who already tasted hits the offer right after the report (no second free taste, or they close one gap free forever). Mechanism: `has_completed_taste` flag on `profiles`, set on `taste_complete`; branch the report CTA. Deferred from Day 1 because it adds state + a routing branch and is invisible in a first-time prof demo. Full detail in the "Still deferred to Week 2+" section below. Origin: Taylor 2026-06-03.
 
 ---
 
@@ -91,9 +93,23 @@ Reintroduced from 3-day compressed plan:
 - ✅ Admin panel updates for all new prompts (Today)
 
 Still deferred to Week 2+ (reintroduce based on prof conversation feedback):
+- **Returning-user: paywall after the probe REPORT, not after the taste (LOCKED 2026-06-03, build Week 2).** The free taste (close one gap) is a one-time first-timer conversion hook. A *returning* user who already tasted should hit the offer right after the report — no second free taste — else they close one gap free forever and never pay. Mechanism: `has_completed_taste` boolean on `profiles`, set true on `taste_complete`; on the report screen, branch the CTA (first-timer → "Close my first gap" taste; returning → straight to offer/checkout). Deferred because it adds state + a routing branch and is INVISIBLE in a first-time prof demo (the demo always shows a fresh funnel). Origin: Taylor 2026-06-03.
 - Stand-alone removal (current works)
 - No session limit on projects (small, slot anytime)
 - Dual scoring (single score works for demos)
 - File upload robustness / RAG (no upload in demo)
 - Cold-read debt (less urgent post-pivot)
 - Mobile polish (laptop is demo surface; phone is "would be nice")
+
+---
+
+## Shipped 2026-06-03 (pulled forward from Day 3 dashboard work)
+
+- **Dashboard "Join a course" promoted to the header top bar** (commit `fab4bec`) — most students enter by joining a course.
+- **First-run welcome page + role-based post-login routing** (commit `37d6387`; cold-read queued in `cold_read_debt.md`). New users land on `/onboarding/welcome.html` (modal flow: learner/instructor → join-a-course / try-Summit / create-a-course), **plus a "Have an access code?" path** that redeems a code for full Summit instead of Probe. Returning users route via one server-side decision (`lib/landing.js` `decideLanding`, reached through `GET /api/me/landing`): no consent → intro; not onboarded → welcome; free explorer (0 credits, no bypass, no course) → chat/Probe; paid/bypass/enrolled/instructor → dashboard. **Migration 022 (`profiles.onboarding_completed`) applied to Supabase.** No role is stored — routing derives from credits + bypass + has-any-course.
+
+### Open follow-ups from the 2026-06-03 onboarding build
+
+- **⚠ Migration 021 (credit default → 0) NOT yet applied.** Until it is, new signups get the OLD default of 1 credit, so "Try Summit" gives them a free *full* session instead of Probe. Apply `021_probe_default_zero_credits.sql` in Supabase + commit the file when ready for Probe-default behavior. (021 is still uncommitted in the working tree.)
+- **Manual smoke pending:** new signup → consent → welcome → each of the 4 paths (Try Summit / Join / Create / access code).
+- Future: locked-down view for free users — see gameplan § "Deferred product ideas (post-validation)".
