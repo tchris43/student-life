@@ -1258,21 +1258,12 @@ app.post('/api/chat', async (req, res) => {
   // probe session, which the existing gate also reads on first turn — so
   // effectively zero overhead.
   if (db.isEnabled() && req.user_id) {
-    if (existingSessionMeta && probeChat.PROBE_PHASES.has(existingSessionMeta.phase)) {
-      return probeChat.handleProbeChat(req, res, {
-        db,
-        isValidSessionId,
-        callModel,
-        PROBE_REPORT_TOOL_SCHEMA,
-        MARK_GAP_CLOSED_TOOL_SCHEMA,
-        validateProbeReportFn,
-        validateMarkGapClosedFn,
-        endIntakeTool: getEndIntakeTool(),
-      });
-    }
-    if (isFirstTurn) {
-      const routingProfile = await db.getProfile(req.user_id);
-      if (routingProfile && routingProfile.creditBalance === 0 && !routingProfile.isBypass) {
+    // AUDIT: skip routing when first turn has invalid sessionId — let the
+    // existing gate's 400 invalid_session_id response fire without
+    // unnecessary DB work (paywall-gate.test.js spec 2 pins this).
+    const sessionIdInvalidOnFirstTurn = isFirstTurn && (!sessionId || !isValidSessionId(sessionId));
+    if (!sessionIdInvalidOnFirstTurn) {
+      if (existingSessionMeta && probeChat.PROBE_PHASES.has(existingSessionMeta.phase)) {
         return probeChat.handleProbeChat(req, res, {
           db,
           isValidSessionId,
@@ -1283,6 +1274,21 @@ app.post('/api/chat', async (req, res) => {
           validateMarkGapClosedFn,
           endIntakeTool: getEndIntakeTool(),
         });
+      }
+      if (isFirstTurn) {
+        const routingProfile = await db.getProfile(req.user_id);
+        if (routingProfile && routingProfile.creditBalance === 0 && !routingProfile.isBypass) {
+          return probeChat.handleProbeChat(req, res, {
+            db,
+            isValidSessionId,
+            callModel,
+            PROBE_REPORT_TOOL_SCHEMA,
+            MARK_GAP_CLOSED_TOOL_SCHEMA,
+            validateProbeReportFn,
+            validateMarkGapClosedFn,
+            endIntakeTool: getEndIntakeTool(),
+          });
+        }
       }
     }
   }
