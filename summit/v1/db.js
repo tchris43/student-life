@@ -2391,6 +2391,148 @@ async function getCourseTemplateItem(courseId, itemId) {
   return data || null;
 }
 
+// ---------------------------------------------
+// Probe experiment helpers (migration 019)
+// ---------------------------------------------
+// Read the cohort tag for a user. NULL = not in any cohort (main flow);
+// non-null routes the chat handler to the variant flow per the isolation
+// discipline in probe_taste_first_design.md. Returns null on missing
+// userId / DB disabled / error — the chat handler treats null as "not in
+// a cohort" and falls through to the existing main path, so a transient
+// DB error fails safe to the main flow rather than breaking it.
+async function getCohortForUser(userId) {
+  const client = getClient();
+  if (!client || !userId) return null;
+  const { data, error } = await client
+    .from('profiles')
+    .select('experiment_cohort')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] getCohortForUser failed user=${userId}:`, error.message);
+    return null;
+  }
+  return data ? data.experiment_cohort : null;
+}
+
+// Log a funnel event for a cohort participant. Fire-and-forget pattern:
+// returns null on any failure (DB disabled, missing required field, insert
+// error) rather than throwing — telemetry must not break the user flow.
+// 'paid' is intentionally NOT in the allowed event_types (see migration
+// 019 CHECK constraint); Stripe webhook is the source of truth for paid.
+async function recordExperimentEvent({ userId, cohort, eventType, sessionId = null, metadata = null }) {
+  const client = getClient();
+  if (!client) return null;
+  if (!userId || !cohort || !eventType) {
+    console.error(`[db] recordExperimentEvent missing field user=${!!userId} cohort=${!!cohort} type=${!!eventType}`);
+    return null;
+  }
+  const { data, error } = await client
+    .from('experiment_events')
+    .insert({
+      user_id: userId,
+      cohort,
+      event_type: eventType,
+      session_id: sessionId,
+      metadata: metadata || null,
+    })
+    .select('id, created_at')
+    .single();
+  if (error) {
+    console.error(`[db] recordExperimentEvent failed user=${userId} cohort=${cohort} type=${eventType}:`, error.message);
+    return null;
+  }
+  return data;
+}
+
+// Persist the structured Probe report on a session. Load-bearing for the
+// taste-first flow: Agent 3 single-gap mode reads this to know which gap
+// to target, and the frontend renders it as the gap-list display. Throws
+// on error — a missing Probe report means the taste session can't run, so
+// silent persistence failure would corrupt the flow.
+async function setProbeReport(sessionId, report) {
+  const client = getClient();
+  if (!client) throw new Error('setProbeReport requires Supabase to be configured');
+  if (!sessionId || !report) {
+    throw new Error('setProbeReport: sessionId and report required');
+  }
+  const { error } = await client
+    .from('sessions')
+    .update({ probe_report: report })
+    .eq('session_id', sessionId);
+  if (error) {
+    console.error(`[db] setProbeReport failed session=${sessionId}:`, error.message);
+    throw new Error(`setProbeReport failed: ${error.message}`);
+  }
+  return true;
+}
+
+// Read the structured Probe report for a session. Returns the JSONB value
+// (whatever shape Scott's prompt produces, currently expected to include
+// a `gaps` array per probe_taste_first_design.md). Returns null on
+// missing sessionId / DB disabled / error / no report stored — callers
+// treat null as "no Probe report available" and handle accordingly.
+async function getProbeReport(sessionId) {
+  const client = getClient();
+  if (!client || !sessionId) return null;
+  const { data, error } = await client
+    .from('sessions')
+    .select('probe_report')
+    .eq('session_id', sessionId)
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] getProbeReport failed session=${sessionId}:`, error.message);
+    return null;
+  }
+  return data ? data.probe_report : null;
+}
+
+// ---------------------------------------------
+// Cohort routing helpers (migration 020)
+// ---------------------------------------------
+// Read the metadata JSONB for a bypass code. Returns null on code not
+// found / no metadata / DB disabled / error. Used by /api/redeem-code's
+// post-success hook to check for a `cohort` tag and, if present, copy it
+// to profiles.experiment_cohort via setExperimentCohort. Normalizes the
+// code the same way atomicRedeemCode does (trim + uppercase) so the
+// lookup matches the row the RPC just redeemed.
+async function getBypassCodeMetadata(code) {
+  const client = getClient();
+  if (!client || !code) return null;
+  const cleanCode = code.trim().toUpperCase();
+  const { data, error } = await client
+    .from('bypass_codes')
+    .select('metadata')
+    .eq('code', cleanCode)
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] getBypassCodeMetadata failed code=${cleanCode}:`, error.message);
+    return null;
+  }
+  return data ? data.metadata : null;
+}
+
+// Write the experiment_cohort tag on a profile (migration 019 column).
+// Throws on error — the cohort tag controls flow routing at session
+// start, so silent persistence failure would leave the user in the main
+// flow despite the redemption intending to enroll them. /api/redeem-code
+// catches and logs (best-effort post-success), other callers may want to
+// propagate.
+async function setExperimentCohort(userId, cohort) {
+  const client = getClient();
+  if (!client) throw new Error('setExperimentCohort requires Supabase to be configured');
+  if (!userId || !cohort) throw new Error('setExperimentCohort: userId and cohort required');
+  const { error } = await client
+    .from('profiles')
+    .update({ experiment_cohort: cohort })
+    .eq('user_id', userId);
+  if (error) {
+    console.error(`[db] setExperimentCohort failed user=${userId} cohort=${cohort}:`, error.message);
+    throw new Error(`setExperimentCohort failed: ${error.message}`);
+  }
+  return true;
+}
+
 module.exports = {
   isEnabled,
   recordChatExchange,
@@ -2467,4 +2609,12 @@ module.exports = {
   isEnrolledIn,
   getCourseStudentView,
   getCourseTemplateItem,
+  // Probe experiment (migration 019)
+  getCohortForUser,
+  recordExperimentEvent,
+  setProbeReport,
+  getProbeReport,
+  // Cohort routing (migration 020)
+  getBypassCodeMetadata,
+  setExperimentCohort,
 };

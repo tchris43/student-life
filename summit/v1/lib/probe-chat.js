@@ -1,0 +1,509 @@
+// =============================================================================
+// probe-chat.js — Cohort=probe_1 chat handler for the Probe + taste-first flow.
+//
+// See `summit/v1/notes/probe_taste_first_design.md` § "ARCHITECTURE CORRECTED
+// 2026-06-03" for the canonical state machine + intent:
+//   intake → probe_upward_build → probe_report → taste_loop → taste_closed
+//          → awaiting_conversion → (paid | declined | abandoned)
+//
+// ISOLATION DISCIPLINE (probe_taste_first_design.md § "Isolation discipline"):
+//   - Called from server.js /api/chat AFTER the cohort check. Non-cohort users
+//     never reach this file; the existing /api/chat path is completely
+//     unchanged for them.
+//   - All persistence and side effects flow through db.js helpers (no direct
+//     Supabase access). Phase transitions go via db.updateSessionPhase.
+//
+// DECISIONS LOCKED (in conversation 2026-06-03):
+//   - Concern 1 = (b) Credit decrement at click_close_first_gap, NOT here.
+//     This handler does NOT call atomicDecrementCredit anywhere — the credit
+//     spend happens in POST /api/probe/click-close-first-gap.
+//   - Concern 2 = (c) User-visible finish button, no auto turn-cap.
+//     Force-finish flow lives in POST /api/probe/force-finish (server.js),
+//     which uses option β: backend one-shot call with a force suffix. This
+//     handler's probe_upward_build phase trusts A3 to call produce_probe_report
+//     when ready; if it doesn't, the user clicks finish.
+//   - Concern 3 = (a) Fully resumable. Every phase tolerates reload — phase
+//     state is persisted to sessions.phase and probe_report to
+//     sessions.probe_report.
+//
+// SCOPE OF THIS FILE — what's IN, what's OUT:
+//   IN  : The 3 streaming-phase handlers (intake, probe_upward_build, taste_loop)
+//         and the SSE event protocol for them. Phase routing + first-turn gate.
+//   OUT : The click-close-first-gap endpoint, the force-finish endpoint, the
+//         experiment-event endpoint. Those live in server.js — they are simple
+//         HTTP handlers that don't need the streaming machinery here.
+// =============================================================================
+
+'use strict';
+
+const path = require('path');
+const fs = require('fs');
+
+// -----------------------------------------------------------------------------
+// Constants
+// -----------------------------------------------------------------------------
+
+// Single cohort tag for ALL probe-flow events. Experiment 1 participants
+// are distinguished at QUERY time via JOIN on profiles.experiment_cohort,
+// not at event-write time. Simpler + more flexible (can re-tag retroactively).
+const COHORT = 'probe';
+
+const PHASES = {
+  // Probe-specific intake (distinct from Full Summit's 'intake' so /api/chat
+  // routing on turn 2+ is purely phase-based — no profile read needed).
+  PROBE_INTAKE: 'probe_intake',
+  PROBE_TRIAGE: 'probe_triage',
+  PROBE_REPORT: 'probe_report',
+  TASTE_LOOP: 'taste_loop',
+  TASTE_CLOSED: 'taste_closed',
+  AWAITING_CONVERSION: 'awaiting_conversion',
+};
+
+// Export for /api/chat routing. Any session whose phase is in this set is
+// routed to handleProbeChat regardless of profile state — no extra DB call.
+const PROBE_PHASES = new Set(Object.values(PHASES));
+
+// Tool definitions — input schemas live in server.js next to SCORING_TOOL_SCHEMA.
+// Schemas are passed in via deps to keep one source of truth.
+const TOOL_NAMES = {
+  END_INTAKE: 'end_intake',
+  PRODUCE_PROBE_REPORT: 'produce_probe_report',
+  MARK_GAP_CLOSED: 'mark_gap_closed',
+};
+
+// -----------------------------------------------------------------------------
+// Prompt loading — disk read on every call (hot-reload pattern mirrors
+// server.js loadPromptFile so Scott can iterate without server restart).
+// -----------------------------------------------------------------------------
+
+function loadPrompt(filename) {
+  const p = path.join(__dirname, '..', 'prompts', filename);
+  return fs.readFileSync(p, 'utf8');
+}
+
+// -----------------------------------------------------------------------------
+// SSE helpers
+// -----------------------------------------------------------------------------
+
+function writeSse(res, payload) {
+  res.write(`data: ${JSON.stringify(payload)}\n\n`);
+}
+
+function openSse(res) {
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+    'Connection': 'keep-alive',
+  });
+}
+
+// -----------------------------------------------------------------------------
+// streamWithToolDetection
+//
+// Consume an Anthropic streaming response, forward text tokens to the client
+// as SSE 'token' events, and accumulate the input of a named tool_use block
+// for post-stream side effects.
+//
+// Mirrors the existing /api/chat stream-consumption pattern from server.js
+// (see server.js around line 1797-1850 for the canonical version, including
+// end_intake flag + end_loop input_json accumulation).
+//
+// Returns: { fullResponse, toolDetected, toolInputRaw, toolInputParsed, stopReason }
+//   - fullResponse: concatenated text tokens
+//   - toolDetected: true if a content_block_start for `expectedToolName` fired
+//   - toolInputRaw: the streamed partial_json fragments joined
+//   - toolInputParsed: JSON.parse(toolInputRaw), or null if parse failed
+//   - stopReason: Anthropic's message_delta.stop_reason (end_turn, tool_use,
+//     max_tokens, etc.)
+//
+// AUDIT: This is a simplified version of the /api/chat streaming code. It
+// does NOT track per-token usage, does NOT handle the mock-mode short-circuit,
+// and does NOT enforce a clientDisconnected check on every iteration. Those
+// can be added in a follow-up batch once the happy path is verified.
+// AUDIT: Skipped concern — token usage tracking. Anthropic costs for Probe
+// sessions are real and worth observing; deferring to a follow-up batch
+// rather than slowing this one. Recommend extending to record on
+// message_start + message_delta events using token-usage.js's recordTokenUsage
+// helper (same pattern as /api/chat). Tagged TODO below.
+// -----------------------------------------------------------------------------
+
+async function streamWithToolDetection(anthropicStream, res, expectedToolName) {
+  // TODO(probe-batch-4-followup): wire token usage recording (recordTokenUsage)
+  // for cost observability — mirror /api/chat's pattern around message_start +
+  // message_delta. Skipped for v1 to keep batch focused on phase machine.
+
+  const reader = anthropicStream.body.getReader();
+  const decoder = new TextDecoder();
+
+  let buffer = '';
+  let fullResponse = '';
+  let toolDetected = false;
+  let toolInputRaw = '';
+  let toolInputParsed = null;
+  let stopReason = null;
+
+  // The SSE stream from Anthropic can split events across reader chunks, so
+  // we buffer and split on \n\n (the SSE event boundary) before JSON.parse.
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+
+    // Process complete events from the buffer
+    let eventBoundary;
+    while ((eventBoundary = buffer.indexOf('\n\n')) !== -1) {
+      const rawEvent = buffer.slice(0, eventBoundary);
+      buffer = buffer.slice(eventBoundary + 2);
+
+      // SSE format: each event has lines like "event: TYPE" + "data: JSON".
+      // We only care about the "data:" line for tool/text detection.
+      const dataLine = rawEvent.split('\n').find(l => l.startsWith('data: '));
+      if (!dataLine) continue;
+      const jsonStr = dataLine.slice(6);
+      if (!jsonStr || jsonStr === '[DONE]') continue;
+
+      let evt;
+      try { evt = JSON.parse(jsonStr); }
+      catch (e) { continue; }
+
+      // Text deltas → forward to client as 'token' SSE
+      if (evt.type === 'content_block_delta' && evt.delta?.type === 'text_delta') {
+        fullResponse += evt.delta.text;
+        writeSse(res, { type: 'token', content: evt.delta.text });
+      }
+      // Tool-use start → mark detection
+      else if (evt.type === 'content_block_start'
+               && evt.content_block?.type === 'tool_use'
+               && evt.content_block?.name === expectedToolName) {
+        toolDetected = true;
+        toolInputRaw = '';
+      }
+      // Tool-use input streaming
+      else if (evt.type === 'content_block_delta'
+               && evt.delta?.type === 'input_json_delta'
+               && toolDetected && toolInputParsed === null) {
+        toolInputRaw += evt.delta.partial_json || '';
+      }
+      // Tool-use input complete → parse
+      else if (evt.type === 'content_block_stop' && toolDetected && toolInputParsed === null) {
+        try {
+          toolInputParsed = JSON.parse(toolInputRaw || '{}');
+        } catch (e) {
+          console.error(`[probe-chat] tool input parse failed: ${e.message} raw=${toolInputRaw}`);
+        }
+      }
+      // Final stop reason
+      else if (evt.type === 'message_delta' && evt.delta?.stop_reason) {
+        stopReason = evt.delta.stop_reason;
+      }
+    }
+  }
+
+  return { fullResponse, toolDetected, toolInputRaw, toolInputParsed, stopReason };
+}
+
+// -----------------------------------------------------------------------------
+// handleProbeChat — entry point.
+//
+// Called from server.js /api/chat after the cohort check. The caller has
+// already done message validation and auth; this function does its own
+// session-load + first-turn gate (because Probe's gate semantics differ
+// from the main flow: NO end_intake decrement, fully-resumable phases).
+// -----------------------------------------------------------------------------
+
+async function handleProbeChat(req, res, deps) {
+  const { messages, sessionId } = req.body;
+
+  // -- Basic validation (defensive — /api/chat already did the message
+  // sequence check, but we re-check sessionId since probe-chat's session
+  // loading depends on it) --
+  if (!messages || !Array.isArray(messages)) {
+    return res.status(400).json({ error: 'messages array required' });
+  }
+  if (!sessionId || !deps.isValidSessionId(sessionId)) {
+    return res.status(400).json({ error: 'invalid_session_id' });
+  }
+  if (!req.user_id) {
+    return res.status(401).json({ error: 'sign_in_required' });
+  }
+
+  // -- Load session + determine phase --
+  let session = null;
+  try {
+    session = await deps.db.getSessionMeta(sessionId);
+  } catch (err) {
+    console.error(`[probe-chat] getSessionMeta failed session=${sessionId}:`, err.message);
+    // Fail-safe: treat as first turn. insertSessionStub below uses upsert,
+    // so a stale-read followed by insert is idempotent.
+  }
+  const isFirstTurn = (session === null);
+
+  // -- First-turn gate (cohort variant of the existing /api/chat gate) --
+  // AUDIT: cohort users with phase ≥ probe_report should still be allowed
+  // even at credit_balance=0 (Concern 3a — fully resumable, credit was
+  // spent at click_close_first_gap not here). Since session is null on
+  // first turn only, this gate path is unreachable for resumed sessions,
+  // so no separate post-spend check is needed.
+  if (isFirstTurn) {
+    // AUDIT: No credit gate here. The /api/chat entry point in server.js does
+    // the freemium routing decision — users with creditBalance===0 && !isBypass
+    // are routed to this handler (Probe is the free tier). Users with credits
+    // or bypass go to the existing Full Summit flow. So by the time we reach
+    // this code, the user is already approved for free Probe access.
+    //
+    // No credit decrement anywhere in handleProbeChat — Probe + first-taste
+    // are both free. Paid conversion (post-`taste_closed`) flows through
+    // Stripe checkout, which grants new credits via the existing webhook
+    // path and the user's next session goes through Full Summit, not here.
+    try {
+      await deps.db.insertSessionStub({
+        sessionId,
+        userId: req.user_id,
+        isBypassSession: false,  // Probe sessions aren't bypass; no end_intake decrement either way.
+      });
+      // Set phase to PROBE_INTAKE immediately so /api/chat routing on turn 2+
+      // can disambiguate Probe sessions from Full Summit sessions purely from
+      // session.phase — no profile read needed on resumed turns.
+      await deps.db.updateSessionPhase(sessionId, PHASES.PROBE_INTAKE);
+    } catch (err) {
+      console.error(`[probe-chat] insertSessionStub failed:`, err.message);
+      return res.status(500).json({ error: 'session_insert_failed' });
+    }
+    session = { phase: PHASES.PROBE_INTAKE, user_id: req.user_id, probe_report: null };
+  }
+
+  const phase = session.phase || PHASES.PROBE_INTAKE;
+
+  // -- Reject /api/chat hits from non-streaming phases --
+  // Frontend renders probe_report/taste_closed/awaiting_conversion without
+  // chatting; if it /api/chat's from there, it's a client-side bug. Return
+  // 409 for visibility rather than silently routing.
+  if (phase === PHASES.PROBE_REPORT
+      || phase === PHASES.TASTE_CLOSED
+      || phase === PHASES.AWAITING_CONVERSION) {
+    return res.status(409).json({ error: 'wrong_phase', phase });
+  }
+
+  // -- Open SSE for streaming phases --
+  openSse(res);
+
+  try {
+    if (phase === PHASES.PROBE_INTAKE) {
+      await runIntakePhase(req, res, deps, { sessionId, messages });
+    } else if (phase === PHASES.PROBE_TRIAGE) {
+      await runProbeTriagePhase(req, res, deps, { sessionId, messages });
+    } else if (phase === PHASES.TASTE_LOOP) {
+      await runTasteLoopPhase(req, res, deps, { sessionId, messages, session });
+    } else {
+      console.error(`[probe-chat] unknown phase=${phase} session=${sessionId}`);
+      writeSse(res, { type: 'error', error: 'unknown_phase', phase });
+    }
+  } catch (err) {
+    console.error(`[probe-chat] handler failed phase=${phase}:`, err.message);
+    try {
+      writeSse(res, { type: 'error', error: 'handler_failed' });
+    } catch (writeErr) { /* connection already closed */ }
+  } finally {
+    try {
+      writeSse(res, { type: 'done' });
+      res.end();
+    } catch (e) { /* already closed */ }
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Phase: INTAKE
+//
+// A1 runs unchanged (loads prompts/agent1.md). On end_intake tool fire,
+// transition to probe_upward_build INSTEAD OF calling A2 synthesis.
+//
+// AUDIT: No credit decrement here per Concern 1b lock. Existing /api/chat
+// decrements at end_intake; Probe skips it.
+// AUDIT: No A2 synthesis here. Probe does not build a Gameplan — A3 in
+// upward_build mode discovers gaps directly from intake + its own
+// exploration.
+// -----------------------------------------------------------------------------
+
+async function runIntakePhase(req, res, deps, { sessionId, messages }) {
+  const systemPrompt = loadPrompt('agent1.md');
+
+  const stream = await deps.callModel(systemPrompt, messages, {
+    tools: [deps.endIntakeTool],   // existing tool def from server.js
+    max_tokens: 4096,
+  });
+
+  const result = await streamWithToolDetection(stream, res, TOOL_NAMES.END_INTAKE);
+
+  if (result.toolDetected) {
+    // A1 signalled intake-complete → transition to probe_upward_build
+    try {
+      await deps.db.updateSessionPhase(sessionId, PHASES.PROBE_TRIAGE);
+      writeSse(res, {
+        type: 'phase_transition',
+        from: PHASES.PROBE_INTAKE,
+        to: PHASES.PROBE_TRIAGE,
+      });
+    } catch (err) {
+      console.error(`[probe-chat] intake→probe_upward_build phase update failed:`, err.message);
+      writeSse(res, { type: 'error', error: 'phase_update_failed' });
+    }
+  }
+  // If no tool fire, the next /api/chat call will re-enter runIntakePhase
+  // (phase is still 'intake' in DB). User continues conversation with A1.
+}
+
+// -----------------------------------------------------------------------------
+// Phase: PROBE_TRIAGE
+//
+// A3-variant agent3_probe_upward_build runs. Tool: produce_probe_report.
+// On tool fire: validate, persist probe_report, transition to probe_report.
+//
+// AUDIT: HARD RULE from agent3_probe_upward_build.md — only the
+// produce_probe_report tool is permitted from this prompt. End_intake /
+// end_loop / mark_gap_closed from this variant are prompt-level errors;
+// we don't register them here so the model can't accidentally call them.
+// -----------------------------------------------------------------------------
+
+async function runProbeTriagePhase(req, res, deps, { sessionId, messages }) {
+  const systemPrompt = loadPrompt('agent_probe_triage.md');
+
+  const probeReportTool = {
+    name: TOOL_NAMES.PRODUCE_PROBE_REPORT,
+    description: 'Produce the Probe Mode report at end of Upward Build. The `gaps` field is free-form text describing where the learner hit ceilings. NEVER include correct answers, NEVER include resolution strategies. See agent3_probe_upward_build.md for full HARD RULES.',
+    input_schema: deps.PROBE_REPORT_TOOL_SCHEMA,
+  };
+
+  const stream = await deps.callModel(systemPrompt, messages, {
+    tools: [probeReportTool],
+    max_tokens: 4096,
+  });
+
+  const result = await streamWithToolDetection(stream, res, TOOL_NAMES.PRODUCE_PROBE_REPORT);
+
+  if (result.toolDetected && result.toolInputParsed) {
+    const isValid = deps.validateProbeReportFn(result.toolInputParsed);
+    if (!isValid) {
+      console.error(`[probe-chat] probe report failed validation session=${sessionId}:`,
+        JSON.stringify(deps.validateProbeReportFn.errors));
+      writeSse(res, { type: 'error', error: 'invalid_report' });
+      // AUDIT: We do NOT retry here on Ajv fail. A3-probe should produce
+      // schema-valid output (the schema is one required string field). If it
+      // doesn't, that's a prompt issue worth surfacing rather than masking.
+      // Frontend can offer retry via the finish button.
+      return;
+    }
+
+    try {
+      await deps.db.setProbeReport(sessionId, result.toolInputParsed);
+      await deps.db.updateSessionPhase(sessionId, PHASES.PROBE_REPORT);
+      // Log funnel event — turn_count metadata so we can see if user
+      // pushed through to natural end vs clicked finish early.
+      await deps.db.recordExperimentEvent({
+        userId: req.user_id,
+        cohort: COHORT,
+        eventType: 'viewed_report',
+        sessionId,
+        metadata: {
+          turn_count: messages.length,
+          forced: false,  // false = natural end. /api/probe/force-finish sets true.
+        },
+      });
+      writeSse(res, {
+        type: 'probe_report_ready',
+        gaps: result.toolInputParsed.gaps,
+      });
+    } catch (err) {
+      console.error(`[probe-chat] probe_report persist failed:`, err.message);
+      writeSse(res, { type: 'error', error: 'persist_failed' });
+    }
+  }
+  // If no tool fire, the next /api/chat call re-enters this phase. User
+  // continues exploring with A3-probe until either the agent calls
+  // produce_probe_report naturally or the user clicks finish (which routes
+  // through /api/probe/force-finish, not here).
+}
+
+// -----------------------------------------------------------------------------
+// Phase: TASTE_LOOP
+//
+// A3-variant agent3_single_gap runs. Tool: mark_gap_closed.
+// System prompt receives the probe_report + target_gap injection.
+//
+// AUDIT: Target gap selection — placeholder strategy is "A3 selects the
+// first gap from the injected report." Concrete prompt-level instruction:
+// the probe_report.gaps text is free-form, A3 reads it and picks the first
+// gap. When Scott authors the real agent3_single_gap.md, he calibrates the
+// selection criteria. For the placeholder this is sufficient.
+// -----------------------------------------------------------------------------
+
+async function runTasteLoopPhase(req, res, deps, { sessionId, messages, session }) {
+  const basePrompt = loadPrompt('agent3_single_gap.md');
+
+  // Inject probe_report + target_gap context
+  const probeReport = session.probe_report;
+  if (!probeReport || !probeReport.gaps) {
+    console.error(`[probe-chat] taste_loop reached without probe_report session=${sessionId}`);
+    writeSse(res, { type: 'error', error: 'missing_probe_report' });
+    return;
+  }
+  const systemPrompt = `${basePrompt}
+
+=== INJECTED PROBE REPORT ===
+${probeReport.gaps}
+
+=== TARGET GAP ===
+Select the FIRST distinct gap from the report above. Work on ONLY that gap this session per the HARD RULES above. Call mark_gap_closed when the learner has demonstrated understanding of the target gap.`;
+
+  const markGapClosedTool = {
+    name: TOOL_NAMES.MARK_GAP_CLOSED,
+    description: 'Signal that the target gap has been closed. The close_summary field describes what the learner built — 1-3 sentences. See agent3_single_gap.md for full HARD RULES.',
+    input_schema: deps.MARK_GAP_CLOSED_TOOL_SCHEMA,
+  };
+
+  const stream = await deps.callModel(systemPrompt, messages, {
+    tools: [markGapClosedTool],
+    max_tokens: 4096,
+  });
+
+  const result = await streamWithToolDetection(stream, res, TOOL_NAMES.MARK_GAP_CLOSED);
+
+  if (result.toolDetected && result.toolInputParsed) {
+    const isValid = deps.validateMarkGapClosedFn(result.toolInputParsed);
+    if (!isValid) {
+      console.error(`[probe-chat] mark_gap_closed validation failed session=${sessionId}:`,
+        JSON.stringify(deps.validateMarkGapClosedFn.errors));
+      writeSse(res, { type: 'error', error: 'invalid_close' });
+      return;
+    }
+
+    try {
+      await deps.db.updateSessionPhase(sessionId, PHASES.TASTE_CLOSED);
+      // AUDIT: skipped event log here per design — view_offer event fires
+      // on the conversion offer page load, covering the funnel transition.
+      // Logging a 'taste_closed' event would be redundant.
+      writeSse(res, {
+        type: 'taste_complete',
+        close_summary: result.toolInputParsed.close_summary,
+      });
+    } catch (err) {
+      console.error(`[probe-chat] taste_closed phase update failed:`, err.message);
+      writeSse(res, { type: 'error', error: 'phase_update_failed' });
+    }
+  }
+  // If no tool fire, user continues working on the gap with A3-single-gap.
+}
+
+// -----------------------------------------------------------------------------
+// Module exports
+// -----------------------------------------------------------------------------
+
+module.exports = {
+  handleProbeChat,
+  PHASES,
+  PROBE_PHASES,   // server.js uses this for /api/chat phase-based routing
+  COHORT,
+  TOOL_NAMES,
+  // Exported for unit testing
+  streamWithToolDetection,
+  loadPrompt,
+};

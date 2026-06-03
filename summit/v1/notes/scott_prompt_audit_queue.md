@@ -10,6 +10,40 @@ A queue of prompt sections that need your pedagogical attention. Each entry show
 
 ---
 
+## 2026-06-03 — agent3_probe_upward_build.md: NEW FILE for Probe Mode (Upward Build only)
+
+**Status:** ⏳ pending audit
+
+**Currently in the prompt** (entire new file at `summit/v1/prompts/agent3_probe_upward_build.md`):
+- HARD RULES (load-bearing, must NOT be relaxed across rewrites): never reveal correct answers; never explain gap content; no resolution strategies; no teaching during Probe; only `produce_probe_report` tool allowed (no end_intake, no end_loop, no mark_gap_closed)
+- Calls `produce_probe_report` with `gaps` text field at end of Upward Build. Schema is inline in server.js next to SCORING_TOOL_SCHEMA, reusing A4's `gaps` text shape so the existing score-card UI renders without modification (score block hidden for cohort users per design lock 2026-06-01)
+- Light placeholder Upward Build mechanics — runs a minimum viable gap-discovery loop
+
+**Intent:** A3 variant for Probe Mode, per Probe summary: *"Agent 1 intake + Upward Build portion of Agent 3 — diagnostic only — find the ceiling, identify gaps. Stops before Push Back."* Scott authors the pedagogy refinement: full Upward Build mechanics, ceiling-detection criteria ("when have you mapped enough"), gap-prioritization (which gap goes first when multiple surface), posture tier calibration in Probe context, opening move. **The HARD RULES are non-negotiable** — they encode the prof-facing positioning ("we don't replace your teaching; we map student gaps") AND the anti-Anki ethic. Everything else is Scott's pedagogy domain.
+
+**Why this was needed:** Probe Mode requires a Drive-tier A3 variant that gates the entire Probe + taste-first conversion flow. Without it, Probe collapses to "intake + synthesis from intake alone" which doesn't surface gaps via the Upward Build mechanic the summary describes. Placeholder lands so the chat handler phase machine can wire end-to-end; Scott replaces with real pedagogy when available.
+
+**Origin:** Taylor + Claude 2026-06-03 during probe_taste_first_design.md correction pass.
+
+---
+
+## 2026-06-03 — agent3_single_gap.md: NEW FILE for taste-first conversion (one gap close)
+
+**Status:** ⏳ pending audit
+
+**Currently in the prompt** (entire new file at `summit/v1/prompts/agent3_single_gap.md`):
+- HARD RULES (load-bearing experiment contract, must NOT be relaxed): work on ONLY the target gap (deflect if learner brings up another); no `end_loop` with `close_type='transfer_problem'`; no `end_loop` at all (chat handler treats end_loop from this variant as an error); MUST call `mark_gap_closed` when learner demonstrates understanding
+- Context injection at session start: `probe_report` text (full report for reference) + `target_gap` (first gap from report — the ONE gap this session works on)
+- Calls `mark_gap_closed` with `close_summary` text — server transitions taste_loop → taste_closed → awaiting_conversion and renders the conversion offer screen
+
+**Intent:** A3 variant for the taste-first conversion experiment — learner closes ONE gap with Summit as a free taste before deciding whether to pay for closing the rest. Scott calibrates the pedagogy: Push Back depth for single-gap mode (shorter than full Loop, but how short?), "what counts as closed" criteria (lenient enough to keep conversion offer credible, strict enough that the close feels real to the learner), derail-handling (learner pulling toward another gap), opening move (different from full A3 — no Upward Build needed since gap is pre-specified), how to handle if the target gap reveals a deeper prerequisite. **The HARD RULES encode the experiment contract** — Scott can refine pedagogy freely but the structural constraints (one gap, no transfer_problem, terminate via mark_gap_closed only) survive.
+
+**Why this was needed:** Per Concern 1 LOCKED option c in probe_taste_first_design.md (Taylor + Scott aligned 2026-06-01), A3 needs a dedicated single-gap variant that terminates via a new `mark_gap_closed` tool — NOT the overloaded `end_loop` close_type machinery. Without this, the taste-first flow has no clean stop signal between "gap closed" and "show conversion offer."
+
+**Origin:** Taylor + Claude 2026-06-03 during probe_taste_first_design.md correction pass.
+
+---
+
 ## 2026-05-27 — agent4.md: don't flag AI-surfacing-code as posture failure in AI-assisted-coding projects
 
 **Status:** ⏳ pending audit

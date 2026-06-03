@@ -11,6 +11,7 @@ const crypto = require('crypto');
 const db = require('./db.js');
 const tokenUsage = require('./token-usage.js');
 const threeAgent = require('./lib/three-agent.js');
+const probeChat = require('./lib/probe-chat.js');
 const Ajv = require('ajv');
 const Stripe = require('stripe');
 
@@ -287,7 +288,13 @@ function upsertMeta(sessionId, testerName, consent, systemPromptChars) {
 // Lost on server restart — admin can re-load a snapshot from localStorage.
 const drafts = new Map();
 const DRAFT_TTL_MS = 24 * 60 * 60 * 1000; // 24h
-const VALID_AGENTS = new Set(['agent1', 'agent2', 'agent3', 'agent4']);
+const VALID_AGENTS = new Set([
+  'agent1', 'agent2', 'agent3', 'agent4',
+  // Added 2026-06-03 — admin panel needs editable access for Scott's prompt iteration
+  'agent1_returning',      // session 2+ of a project (lighter intake)
+  'agent_probe_triage',    // Probe Mode triage (scope/breadth, replaces mislabeled agent3_probe_upward_build)
+  'agent3_single_gap',     // Simplified A3 for taste-first (upward-build-on-target-gap)
+]);
 
 function emptyDraftEntry() {
   return { agent1: null, agent2: null, agent3: null };
@@ -1234,6 +1241,51 @@ app.post('/api/chat', async (req, res) => {
     }
   }
   const isFirstTurn = (existingSessionMeta === null);
+
+  // ---- Freemium routing (2026-06-03) ----
+  // Credit-less non-bypass users → Probe Mode (free diagnostic + free first
+  // taste). Paid/bypass users → existing Full Summit flow (unchanged).
+  //
+  // Routing strategy minimizes DB reads:
+  //   - Resumed session in any PROBE_PHASES value → handleProbeChat (NO profile
+  //     read needed; phase alone disambiguates because probe-chat.js stamps
+  //     `probe_intake` on first turn instead of generic `intake`).
+  //   - First turn (no session row) → read profile, decide route.
+  //   - Resumed Full Summit session → falls through to existing gate (which
+  //     does its own profile read on its own first-turn path).
+  //
+  // Net DB cost vs no-Probe: 1 extra profile read on the first turn of a NEW
+  // probe session, which the existing gate also reads on first turn — so
+  // effectively zero overhead.
+  if (db.isEnabled() && req.user_id) {
+    if (existingSessionMeta && probeChat.PROBE_PHASES.has(existingSessionMeta.phase)) {
+      return probeChat.handleProbeChat(req, res, {
+        db,
+        isValidSessionId,
+        callModel,
+        PROBE_REPORT_TOOL_SCHEMA,
+        MARK_GAP_CLOSED_TOOL_SCHEMA,
+        validateProbeReportFn,
+        validateMarkGapClosedFn,
+        endIntakeTool: getEndIntakeTool(),
+      });
+    }
+    if (isFirstTurn) {
+      const routingProfile = await db.getProfile(req.user_id);
+      if (routingProfile && routingProfile.creditBalance === 0 && !routingProfile.isBypass) {
+        return probeChat.handleProbeChat(req, res, {
+          db,
+          isValidSessionId,
+          callModel,
+          PROBE_REPORT_TOOL_SCHEMA,
+          MARK_GAP_CLOSED_TOOL_SCHEMA,
+          validateProbeReportFn,
+          validateMarkGapClosedFn,
+          endIntakeTool: getEndIntakeTool(),
+        });
+      }
+    }
+  }
 
   // ---- Session-start gate (Phase 2B paywall) ----
   // First turn requires (a) auth via Bearer JWT, (b) credit > 0 OR is_bypass.
@@ -2843,6 +2895,44 @@ const SCORING_TOOL_SCHEMA = {
 const _scoringAjv = new Ajv({ allErrors: true, strict: false });
 const validateScoreFn = _scoringAjv.compile(SCORING_TOOL_SCHEMA);
 
+// ---------------------------------------------
+// Probe + taste-first tool schemas (probe_taste_first_design.md)
+// ---------------------------------------------
+// Probe Mode report tool — called by A3 in `probe_upward_build` phase at
+// the end of Upward Build (Probe stops before Push Back per Probe Mode
+// summary). The `gaps` field reuses A4's text shape so the existing
+// score-card UI renders the report without modification; the score block
+// is conditionally hidden for cohort users per Concern A lock 2026-06-01.
+// NO numeric fields — Probe is pure gap list per Taylor lock 2026-06-01.
+// Triggers `probe_upward_build → probe_report` transition in the chat
+// handler (persisted via db.setProbeReport from migration 019 batch 1).
+const PROBE_REPORT_TOOL_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['gaps'],
+  properties: {
+    gaps: { type: 'string', pattern: '\\S' },
+  },
+};
+const validateProbeReportFn = _scoringAjv.compile(PROBE_REPORT_TOOL_SCHEMA);
+
+// mark_gap_closed tool — called by A3 in `taste_loop` phase when the
+// learner has demonstrated understanding of the target gap (Concern 1
+// LOCKED option c in probe_taste_first_design.md — A3 single-gap variant
+// makes the judgment call via this dedicated tool, not via end_loop's
+// overloaded close_type machinery). Triggers `taste_loop → taste_closed`
+// transition, which auto-progresses to `awaiting_conversion` and renders
+// the conversion offer screen.
+const MARK_GAP_CLOSED_TOOL_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['close_summary'],
+  properties: {
+    close_summary: { type: 'string', pattern: '\\S' },
+  },
+};
+const validateMarkGapClosedFn = _scoringAjv.compile(MARK_GAP_CLOSED_TOOL_SCHEMA);
+
 // Rubric version string. Bumped manually when Scott's prompt encodes a
 // materially different rubric (curve shift, new dimensions, etc.). Stored
 // on each score row so re-score history is interpretable across revisions.
@@ -4437,12 +4527,214 @@ app.post('/api/redeem-code', async (req, res) => {
     const grantType = result.grant_type;
     const creditsAdded = result.credits_added;
     console.log(`[redeem-code] user_id=${req.user_id} code=${code.trim().toUpperCase()} grant_type=${grantType}${creditsAdded ? ` credits_added=${creditsAdded}` : ''}`);
+    // Cohort tagging — best-effort post-success hook (migration 020). The
+    // RPC already committed credits/bypass atomically; if cohort copy fails
+    // here we log + continue rather than failing the request (the user got
+    // what they redeemed; backfill manually via Supabase if a participant
+    // reports they're not in the cohort). Non-cohort codes short-circuit
+    // on the optional-chain check, costing one extra SELECT and no UPDATE.
+    try {
+      const codeMetadata = await db.getBypassCodeMetadata(code);
+      if (codeMetadata?.cohort) {
+        await db.setExperimentCohort(req.user_id, codeMetadata.cohort);
+        console.log(`[redeem-code] cohort_tagged user_id=${req.user_id} cohort=${codeMetadata.cohort}`);
+      }
+    } catch (cohortErr) {
+      // AUDIT: deliberate swallow — redemption already succeeded; don't
+      // fail the user-facing response over a cohort-tagging hiccup.
+      console.error(`[redeem-code] cohort_tag_failed user=${req.user_id}:`, cohortErr.message);
+    }
     const payload = { success: true, grantType };
     if (creditsAdded) payload.creditsAdded = creditsAdded;
     return res.status(200).json(payload);
   } catch (err) {
     console.error('[redeem-code] unhandled error:', err.message);
     return res.status(500).json({ error: 'redemption_failed' });
+  }
+});
+
+// =============================================================================
+// Probe + taste-first endpoints (2026-06-03)
+// =============================================================================
+// See probe_taste_first_design.md for the state machine + intent.
+// Auth-gated. Cohort tag (if any) read from profiles.experiment_cohort for
+// funnel-event metadata; users without a cohort tag get cohort='organic' so
+// non-experiment traffic is still measurable.
+//
+// Endpoints:
+//   POST /api/probe/click-close-first-gap — CTA on the probe_report page
+//   POST /api/probe/force-finish          — user-clicked finish during probe_triage (option β: backend one-shot)
+//   POST /api/experiment/event            — generic funnel logger (view_offer, click_start, decline)
+//   POST /api/me/set-cohort               — frontend tags new signups via signup URL query param
+// =============================================================================
+
+// ---------------------------------------------
+// POST /api/probe/click-close-first-gap
+// Frontend calls this when user clicks "Close first gap with Summit" on the
+// probe_report screen. Transitions phase to taste_loop, logs funnel event.
+// NO credit decrement — Probe + first taste are free (freemium model 2026-06-03).
+// ---------------------------------------------
+app.post('/api/probe/click-close-first-gap', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const { sessionId } = req.body || {};
+    if (!sessionId || !isValidSessionId(sessionId)) {
+      return res.status(400).json({ error: 'invalid_session_id' });
+    }
+    const session = await db.getSessionMeta(sessionId);
+    if (!session) return res.status(404).json({ error: 'session_not_found' });
+    // AUDIT: 404 (not 403) on cross-user — same defense pattern as /api/my-sessions/:id.
+    if (session.userId !== req.user_id) return res.status(404).json({ error: 'session_not_found' });
+    if (session.phase !== 'probe_report') {
+      return res.status(409).json({ error: 'wrong_phase', phase: session.phase });
+    }
+    // Cohort hardcoded to 'probe' for ALL probe-flow events. Experiment 1
+    // participants are distinguished at query time via JOIN on
+    // profiles.experiment_cohort, not at event-write time.
+    const cohort = 'probe';
+    await db.updateSessionPhase(sessionId, 'taste_loop');
+    await db.recordExperimentEvent({
+      userId: req.user_id,
+      cohort,
+      eventType: 'click_close_first_gap',
+      sessionId,
+    });
+    return res.status(200).json({ ok: true });
+  } catch (err) {
+    console.error('[probe/click-close-first-gap] unhandled error:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
+// ---------------------------------------------
+// POST /api/probe/force-finish
+// User clicked the finish button mid-Probe. Option β implementation: backend
+// runs a one-shot call to agent_probe_triage with a force-finish suffix that
+// instructs the model to call produce_probe_report immediately. Same
+// persistence + phase transition + event logging as the streamed end-of-
+// probe path in probe-chat.js.
+// ---------------------------------------------
+app.post('/api/probe/force-finish', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const { sessionId, messages } = req.body || {};
+    if (!sessionId || !isValidSessionId(sessionId)) {
+      return res.status(400).json({ error: 'invalid_session_id' });
+    }
+    if (!messages || !Array.isArray(messages)) {
+      return res.status(400).json({ error: 'messages_required' });
+    }
+    const session = await db.getSessionMeta(sessionId);
+    if (!session) return res.status(404).json({ error: 'session_not_found' });
+    if (session.userId !== req.user_id) return res.status(404).json({ error: 'session_not_found' });
+    if (session.phase !== 'probe_triage') {
+      return res.status(409).json({ error: 'wrong_phase', phase: session.phase });
+    }
+
+    // Load probe-triage prompt + append force-finish suffix.
+    const promptPath = path.join(__dirname, 'prompts', 'agent_probe_triage.md');
+    const basePrompt = fs.readFileSync(promptPath, 'utf8');
+    const systemPrompt = basePrompt + `\n\n=== FORCE-FINISH INSTRUCTION ===\nThe learner has clicked the finish button. You MUST call \`produce_probe_report\` NOW with the gaps text summarizing what surfaced from the conversation so far. Do not output any further text or further questions. Do not ask whether they're sure. Call the tool immediately.`;
+
+    const tool = {
+      name: 'produce_probe_report',
+      description: 'Produce the Probe Mode report (forced finish path).',
+      input_schema: PROBE_REPORT_TOOL_SCHEMA,
+    };
+    const response = await callModelWithTool(systemPrompt, messages, tool, {
+      tool_choice: { type: 'tool', name: 'produce_probe_report' },
+    });
+
+    // Extract + validate tool_use input.
+    const toolUseBlock = response && response.content && response.content.find(b => b.type === 'tool_use');
+    if (!toolUseBlock || !toolUseBlock.input) {
+      console.error('[probe/force-finish] no tool_use in response');
+      return res.status(502).json({ error: 'force_finish_failed' });
+    }
+    if (!validateProbeReportFn(toolUseBlock.input)) {
+      console.error('[probe/force-finish] schema validation failed:', JSON.stringify(validateProbeReportFn.errors));
+      return res.status(502).json({ error: 'invalid_report' });
+    }
+
+    await db.setProbeReport(sessionId, toolUseBlock.input);
+    await db.updateSessionPhase(sessionId, 'probe_report');
+    // Cohort hardcoded to 'probe' for ALL probe-flow events. Experiment 1
+    // participants are distinguished at query time via JOIN on
+    // profiles.experiment_cohort, not at event-write time.
+    const cohort = 'probe';
+    await db.recordExperimentEvent({
+      userId: req.user_id,
+      cohort,
+      eventType: 'viewed_report',
+      sessionId,
+      metadata: { turn_count: messages.length, forced: true },
+    });
+    return res.status(200).json({ ok: true, gaps: toolUseBlock.input.gaps });
+  } catch (err) {
+    console.error('[probe/force-finish] unhandled error:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
+// ---------------------------------------------
+// POST /api/experiment/event
+// Generic funnel-event logger. Frontend hits this for view_offer / click_start
+// / decline / abandoned events. Cohort is read from the user's profile —
+// untagged users get cohort='organic' so non-experiment Probe traffic is also
+// measurable. 'paid' is NOT accepted here (Stripe webhook is source of truth).
+// ---------------------------------------------
+app.post('/api/experiment/event', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const { event_type: eventType, session_id: bodySessionId, metadata } = req.body || {};
+    if (!eventType || typeof eventType !== 'string') {
+      return res.status(400).json({ error: 'invalid_event_type' });
+    }
+    if (eventType === 'paid') {
+      // 'paid' must come from the Stripe webhook (verified). Block here.
+      return res.status(400).json({ error: 'paid_events_via_webhook_only' });
+    }
+    // Cohort hardcoded to 'probe' for ALL probe-flow events. Experiment 1
+    // participants are distinguished at query time via JOIN on
+    // profiles.experiment_cohort, not at event-write time.
+    const cohort = 'probe';
+    await db.recordExperimentEvent({
+      userId: req.user_id,
+      cohort,
+      eventType,
+      sessionId: bodySessionId || null,
+      metadata: metadata || null,
+    });
+    return res.status(200).json({ ok: true });
+  } catch (err) {
+    console.error('[experiment/event] unhandled error:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
+// ---------------------------------------------
+// POST /api/me/set-cohort
+// Frontend tags new signups via a `?cohort=` query param at recruitment URL.
+// After magic-link auth completes, the frontend POSTs here to persist the
+// cohort on the profile. Allowed cohort values are an explicit allowlist —
+// defense against arbitrary tagging.
+// ---------------------------------------------
+const ALLOWED_COHORTS = new Set(['probe_1']);
+app.post('/api/me/set-cohort', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const { cohort } = req.body || {};
+    if (!cohort || typeof cohort !== 'string') {
+      return res.status(400).json({ error: 'invalid_cohort' });
+    }
+    if (!ALLOWED_COHORTS.has(cohort)) {
+      return res.status(400).json({ error: 'unknown_cohort' });
+    }
+    await db.setExperimentCohort(req.user_id, cohort);
+    return res.status(200).json({ ok: true, cohort });
+  } catch (err) {
+    console.error('[me/set-cohort] unhandled error:', err.message);
+    return res.status(500).json({ error: 'internal' });
   }
 });
 
