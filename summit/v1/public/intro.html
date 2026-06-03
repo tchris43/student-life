@@ -330,8 +330,18 @@
         getStartedBtn.disabled = false;
         return;
       }
-      // Success — go to the dashboard (the user's base camp), not /chat.
-      window.location.href = '/onboarding/dashboard.html';
+      // Consent is now set — let the server-side router decide the next stop
+      // (GET /api/me/landing → welcome for first-run users, else dashboard/chat).
+      // Falls back to the dashboard if the call fails.
+      let dest = '/onboarding/dashboard.html';
+      try {
+        const landingRes = await authedFetch('/api/me/landing');
+        if (landingRes.ok) {
+          const data = await landingRes.json();
+          if (data && data.landing) dest = data.landing;
+        }
+      } catch (e) { /* fall back to dashboard */ }
+      window.location.href = dest;
     });
 
     // ---- Coach-mark tour (Driver.js) ----

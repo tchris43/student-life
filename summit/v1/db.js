@@ -570,7 +570,7 @@ async function getProfile(userId) {
   if (!client || !userId) return null;
   const { data, error } = await client
     .from('profiles')
-    .select('user_id, credit_balance, total_paid_sessions, is_bypass')
+    .select('user_id, credit_balance, total_paid_sessions, is_bypass, onboarding_completed')
     .eq('user_id', userId)
     .maybeSingle();
   if (error) {
@@ -583,7 +583,52 @@ async function getProfile(userId) {
     creditBalance: data.credit_balance,
     totalPaidSessions: data.total_paid_sessions,
     isBypass: data.is_bypass,
+    onboardingCompleted: !!data.onboarding_completed,
   };
+}
+
+// Mark the user as having completed the first-run welcome flow (learner/
+// instructor choice, course join/create, or access-code redemption). Called by
+// POST /api/me/complete-onboarding. Idempotent — flipping an already-true flag
+// is a harmless no-op. Throws on DB error so the endpoint surfaces a 500 rather
+// than silently leaving the user stuck re-seeing the welcome page.
+async function setOnboardingCompleted(userId) {
+  const client = getClient();
+  if (!client) throw new Error('setOnboardingCompleted requires Supabase to be configured');
+  if (!userId) throw new Error('setOnboardingCompleted: userId required');
+  const { error } = await client
+    .from('profiles')
+    .update({ onboarding_completed: true, updated_at: new Date().toISOString() })
+    .eq('user_id', userId);
+  if (error) {
+    console.error(`[db] setOnboardingCompleted failed user=${userId}:`, error.message);
+    throw new Error(`setOnboardingCompleted failed: ${error.message}`);
+  }
+  return true;
+}
+
+// True if the user OWNS (manager) OR is ENROLLED in at least one course.
+// The post-login router (lib/landing.js decideLanding) uses this as the durable
+// substitute for a stored learner/instructor role: any course → dashboard; a
+// free user with no course + no credits → chat/Probe. HEAD count(*) on both
+// tables — cheap, no row transfer.
+// AUDIT: returns false on DB error (safe default). A transient error only ever
+// downgrades a free user to Probe; it never blocks the dashboard for a paying
+// or bypass user, because those decideLanding branches don't depend on this.
+async function userHasAnyCourse(userId) {
+  const client = getClient();
+  if (!client || !userId) return false;
+  try {
+    const head = { count: 'exact', head: true };
+    const [ownedRes, enrolledRes] = await Promise.all([
+      client.from('courses').select('*', head).eq('owner_id', userId),
+      client.from('course_enrollments').select('*', head).eq('user_id', userId),
+    ]);
+    return (ownedRes.count || 0) + (enrolledRes.count || 0) > 0;
+  } catch (err) {
+    console.error(`[db] userHasAnyCourse failed user=${userId}:`, err.message);
+    return false;
+  }
 }
 
 // Per-user state used by /api/me/state for (a) the post-sign-in consent gate
@@ -2550,6 +2595,8 @@ module.exports = {
   healthCheck,
   // Phase 2B paywall
   getProfile,
+  setOnboardingCompleted,
+  userHasAnyCourse,
   // Server-side consent persistence + per-user state (migration 018)
   getMyState,
   setConsent,

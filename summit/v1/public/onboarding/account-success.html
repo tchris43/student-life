@@ -103,9 +103,22 @@
         continueBtn.onclick = () => window.location.href = '/onboarding/signin.html';
         return;
       }
-      // Post-signin lands on the dashboard (home base) — projects + sessions
-      // live there. Was '/' (chat page) but that bypassed projects.
-      continueBtn.onclick = () => window.location.href = '/onboarding/dashboard.html';
+      // Post-signin landing is decided server-side by GET /api/me/landing
+      // (lib/landing.js decideLanding): consent → welcome → dashboard/chat.
+      // Falls back to the dashboard if the call fails.
+      continueBtn.onclick = async () => {
+        let dest = '/onboarding/dashboard.html';
+        try {
+          const res = await fetch('/api/me/landing', {
+            headers: { Authorization: 'Bearer ' + session.access_token },
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data && data.landing) dest = data.landing;
+          }
+        } catch (e) { /* fall back to dashboard */ }
+        window.location.href = dest;
+      };
     })();
   </script>
 

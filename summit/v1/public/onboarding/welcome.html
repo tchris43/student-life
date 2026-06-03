@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Welcome to Summit</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
+  <link rel="stylesheet" href="/theme.css">
+
+  <!-- Auth-check redirect (same sync pattern as index.html / intro.html): no
+       Supabase session in localStorage → bounce to sign-in before paint. -->
+  <script>
+    try {
+      const authKey = 'sb-fqrbvnmkwabruuxeeyge-auth-token';
+      if (!localStorage.getItem(authKey)) {
+        window.location.replace('/onboarding/signin.html');
+      }
+    } catch (e) { /* localStorage unavailable; server will reject if no auth */ }
+  </script>
+
+  <style>
+    body {
+      margin: 0; padding: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      color: #222; line-height: 1.5;
+      /* Branded navy gradient so the centered card reads as a deliberate
+         entry screen, matching the dashboard header palette. */
+      background: linear-gradient(135deg, #1a1a3e 0%, #2a2a52 100%);
+      min-height: 100vh;
+    }
+    .welcome-wrap {
+      max-width: 520px;
+      margin: 0 auto;
+      padding: 64px 24px;
+    }
+    .brand {
+      text-align: center;
+      margin-bottom: 28px;
+    }
+    .brand svg { width: 52px; height: 52px; }
+    .brand h1 {
+      margin: 12px 0 4px;
+      font-size: 1.4em; font-weight: 600;
+      letter-spacing: 0.05em; color: #fff;
+    }
+    .brand .tagline { color: #d4a745; font-style: italic; font-size: 0.9em; }
+
+    /* Each "modal" is a card; only one is shown at a time via .active. They
+       live on the page (no overlay) — the page IS the decision surface. */
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      padding: 28px 24px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.25);
+      display: none;
+    }
+    .card.active { display: block; }
+    .card h2 { margin: 0 0 8px; font-size: 1.3em; font-weight: 600; }
+    .card .sub { color: #555; margin: 0 0 20px; font-size: 0.95em; }
+
+    .choice-row { display: flex; flex-direction: column; gap: 12px; }
+    button.choice {
+      width: 100%;
+      text-align: left;
+      padding: 16px 18px;
+      font-size: 1em; font-family: inherit;
+      background: #fff; color: #1a1a3e;
+      border: 1.5px solid #d6d6e2; border-radius: 8px;
+      cursor: pointer;
+    }
+    button.choice:hover { border-color: #e85d4a; background: #fff7f5; }
+    button.choice .label { font-weight: 600; display: block; }
+    button.choice .hint { color: #777; font-size: 0.88em; margin-top: 2px; display: block; }
+
+    label { display: block; font-size: 0.95em; font-weight: 500; margin-bottom: 8px; color: #333; }
+    input[type="text"] {
+      width: 100%; padding: 12px; font-size: 16px;
+      border: 1px solid #ccc; border-radius: 6px;
+      box-sizing: border-box; font-family: inherit;
+    }
+    button.primary {
+      width: 100%; margin-top: 16px; padding: 14px;
+      font-size: 1em; background: #e85d4a; color: #fff;
+      border: none; border-radius: 6px; cursor: pointer;
+      font-weight: 600; min-height: 48px;
+    }
+    button.primary:hover:not(:disabled) { background: #d04a37; }
+    button.primary:disabled { background: #ccc; cursor: not-allowed; }
+    .row-error { color: #b91c1c; font-size: 0.9em; margin-top: 10px; min-height: 1.2em; }
+
+    .footer-link {
+      display: block; text-align: center; margin-top: 18px;
+      background: none; border: none; font-family: inherit;
+      color: #8a8ab0; font-size: 0.9em; cursor: pointer; text-decoration: underline;
+    }
+    .footer-link:hover { color: #6a6a90; }
+    .back-link {
+      background: none; border: none; padding: 0; font-family: inherit;
+      color: #888; font-size: 0.9em; cursor: pointer; margin-bottom: 14px;
+    }
+    .back-link:hover { color: #555; }
+
+    @media (max-width: 600px) {
+      .welcome-wrap { padding: 40px 16px; }
+      .card { padding: 22px 18px; }
+    }
+  </style>
+</head>
+<body>
+
+  <main class="welcome-wrap">
+    <div class="brand">
+      <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Summit logo">
+        <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.6"/>
+        <polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
+        <polygon points="14,4 17,10 11,10" fill="#ffffff"/>
+        <line x1="14" y1="4" x2="14" y2="1" stroke="#ffffff" stroke-width="0.8"/>
+        <polygon points="14,1 19,2.5 14,4" fill="#e85d4a"/>
+      </svg>
+      <h1>SUMMIT</h1>
+      <span class="tagline">The climb is the point</span>
+    </div>
+
+    <!-- Card 1: role choice (shown first) -->
+    <section class="card active" id="card-role">
+      <h2>How will you use Summit?</h2>
+      <p class="sub">This just points you to the right place — you can do both later.</p>
+      <div class="choice-row">
+        <button class="choice" id="choose-learner">
+          <span class="label">I want to learn</span>
+          <span class="hint">Join a course or explore a topic on your own.</span>
+        </button>
+        <button class="choice" id="choose-instructor">
+          <span class="label">I teach a course</span>
+          <span class="hint">Set up a course your students can join.</span>
+        </button>
+      </div>
+      <button class="footer-link" id="open-promo">Have an access code?</button>
+    </section>
+
+    <!-- Card 2: learner sub-choice -->
+    <section class="card" id="card-learner">
+      <button class="back-link" data-back="card-role">← Back</button>
+      <h2>How do you want to start?</h2>
+      <p class="sub">Pick one — you can always do the other from your dashboard.</p>
+      <div class="choice-row">
+        <button class="choice" id="choose-join">
+          <span class="label">Join a course</span>
+          <span class="hint">Use the join code your instructor gave you.</span>
+        </button>
+        <button class="choice" id="choose-explore">
+          <span class="label">Just explore Summit</span>
+          <span class="hint">Start a session and see how it works.</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Card 3: join a course -->
+    <section class="card" id="card-join">
+      <button class="back-link" data-back="card-learner">← Back</button>
+      <h2>Join a course</h2>
+      <p class="sub">Enter the join code your instructor shared with you.</p>
+      <form id="join-form">
+        <label for="join-code">Join code</label>
+        <input type="text" id="join-code" name="code" required maxlength="32" placeholder="e.g. AB3K9P" style="text-transform:uppercase;" autocomplete="off">
+        <button type="submit" class="primary" id="join-submit">Join course</button>
+        <div class="row-error" id="join-error"></div>
+      </form>
+    </section>
+
+    <!-- Card 4: create a course (instructor) -->
+    <section class="card" id="card-create">
+      <button class="back-link" data-back="card-role">← Back</button>
+      <h2>Create your course</h2>
+      <p class="sub">Name it and describe what it covers. You'll get a join code to share, and can preconfigure sessions next.</p>
+      <form id="create-form">
+        <label for="create-title">Title</label>
+        <input type="text" id="create-title" name="title" required maxlength="200" placeholder="e.g. Intro to Leadership" autocomplete="off">
+        <label for="create-desc" style="margin-top:14px;">Description <span style="color:#888;font-weight:400;">(optional)</span></label>
+        <input type="text" id="create-desc" name="description" maxlength="4000" placeholder="What does this course cover?" autocomplete="off">
+        <button type="submit" class="primary" id="create-submit">Create course</button>
+        <div class="row-error" id="create-error"></div>
+      </form>
+    </section>
+
+    <!-- Card 5: access code (full Summit) -->
+    <section class="card" id="card-promo">
+      <button class="back-link" data-back="card-role">← Back</button>
+      <h2>Enter your access code</h2>
+      <p class="sub">Have a code for full Summit? Enter it here to unlock it.</p>
+      <form id="promo-form">
+        <label for="promo-code">Access code</label>
+        <input type="text" id="promo-code" name="code" required maxlength="64" placeholder="e.g. BYU-PROFS-2026" style="text-transform:uppercase;" autocomplete="off">
+        <button type="submit" class="primary" id="promo-submit">Apply code</button>
+        <div class="row-error" id="promo-error"></div>
+      </form>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    // Same hardcoded URL + anon key pattern as index.html / intro.html /
+    // dashboard.html. Anon key is public-by-design.
+    const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
+    const client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    async function authedFetch(url, options) {
+      const opts = options || {};
+      const headers = Object.assign({}, opts.headers || {});
+      try {
+        const { data } = await client.auth.getSession();
+        const token = data && data.session && data.session.access_token;
+        if (token) headers['Authorization'] = 'Bearer ' + token;
+      } catch (e) { /* proceed unauthed; server returns 401 */ }
+      return fetch(url, Object.assign({}, opts, { headers }));
+    }
+
+    // ---- Card navigation (only one card visible at a time) ----
+    function showCard(id) {
+      document.querySelectorAll('.card').forEach((c) => c.classList.remove('active'));
+      const el = document.getElementById(id);
+      if (el) el.classList.add('active');
+    }
+    document.querySelectorAll('[data-back]').forEach((btn) => {
+      btn.addEventListener('click', () => showCard(btn.getAttribute('data-back')));
+    });
+
+    // Mark the welcome flow complete (so the router stops sending the user
+    // here), then go to the destination. We redirect even if the flag-write
+    // fails: the user's action (join/create/redeem) already persisted
+    // server-side, and re-seeing this page once is recoverable — better than
+    // trapping them on a transient write error.
+    async function finishOnboarding(dest) {
+      try {
+        await authedFetch('/api/me/complete-onboarding', { method: 'POST' });
+      } catch (e) {
+        console.error('[welcome] complete-onboarding failed (continuing):', e);
+      }
+      window.location.href = dest;
+    }
+
+    // ---- Card 1: role choice ----
+    document.getElementById('choose-learner').addEventListener('click', () => showCard('card-learner'));
+    document.getElementById('choose-instructor').addEventListener('click', () => showCard('card-create'));
+    document.getElementById('open-promo').addEventListener('click', () => showCard('card-promo'));
+
+    // ---- Card 2: learner sub-choice ----
+    document.getElementById('choose-join').addEventListener('click', () => {
+      showCard('card-join');
+      document.getElementById('join-code').focus();
+    });
+    document.getElementById('choose-explore').addEventListener('click', () => {
+      // Free explorer → chat. Server-side routing sends a 0-credit user to Probe.
+      finishOnboarding('/');
+    });
+
+    // ---- Card 3: join a course ----
+    const joinForm = document.getElementById('join-form');
+    const joinError = document.getElementById('join-error');
+    const joinSubmit = document.getElementById('join-submit');
+    joinForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      joinError.textContent = '';
+      joinSubmit.disabled = true;
+      try {
+        const res = await authedFetch('/api/courses/join', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code: document.getElementById('join-code').value.trim() }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          if (err.error === 'code_not_found') {
+            throw new Error("That join code didn't match any course. Double-check it.");
+          }
+          throw new Error('Something went wrong joining. Try again.');
+        }
+        // Enrolled → dashboard (router will keep them there on future logins).
+        await finishOnboarding('/onboarding/dashboard.html');
+      } catch (err) {
+        console.error('[welcome] join failed:', err);
+        joinError.textContent = err.message || 'Something went wrong. Try again.';
+        joinSubmit.disabled = false;
+      }
+    });
+
+    // ---- Card 4: create a course (instructor) ----
+    const createForm = document.getElementById('create-form');
+    const createError = document.getElementById('create-error');
+    const createSubmit = document.getElementById('create-submit');
+    createForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      createError.textContent = '';
+      createSubmit.disabled = true;
+      try {
+        const res = await authedFetch('/api/courses', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: document.getElementById('create-title').value.trim(),
+            description: document.getElementById('create-desc').value.trim() || null,
+          }),
+        });
+        if (!res.ok) throw new Error('Could not create the course. Try again.');
+        const { courseId } = await res.json();
+        // Straight to the course config page so they can add sessions.
+        await finishOnboarding('/onboarding/course.html?id=' + encodeURIComponent(courseId));
+      } catch (err) {
+        console.error('[welcome] create failed:', err);
+        createError.textContent = err.message || 'Something went wrong. Try again.';
+        createSubmit.disabled = false;
+      }
+    });
+
+    // ---- Card 5: access code → full Summit ----
+    const promoForm = document.getElementById('promo-form');
+    const promoError = document.getElementById('promo-error');
+    const promoSubmit = document.getElementById('promo-submit');
+    promoForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      promoError.textContent = '';
+      promoSubmit.disabled = true;
+      try {
+        const res = await authedFetch('/api/redeem-code', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code: document.getElementById('promo-code').value.trim() }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          if (err.error === 'code_invalid_or_redeemed') {
+            throw new Error("That code isn't valid or has already been used.");
+          }
+          if (err.error === 'already_redeemed_by_user') {
+            throw new Error("You've already redeemed this code.");
+          }
+          throw new Error('Could not apply that code. Try again.');
+        }
+        // Code granted credits/bypass → full Summit. Dashboard is base camp.
+        await finishOnboarding('/onboarding/dashboard.html');
+      } catch (err) {
+        console.error('[welcome] redeem failed:', err);
+        promoError.textContent = err.message || 'Something went wrong. Try again.';
+        promoSubmit.disabled = false;
+      }
+    });
+  </script>
+
+</body>
+</html>

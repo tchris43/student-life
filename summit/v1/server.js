@@ -12,6 +12,7 @@ const db = require('./db.js');
 const tokenUsage = require('./token-usage.js');
 const threeAgent = require('./lib/three-agent.js');
 const probeChat = require('./lib/probe-chat.js');
+const { decideLanding } = require('./lib/landing.js');
 const Ajv = require('ajv');
 const Stripe = require('stripe');
 
@@ -3609,6 +3610,62 @@ app.get('/api/me/state', async (req, res) => {
     return res.status(500).json({ error: 'state_load_failed' });
   }
   return res.json(state);
+});
+
+// GET /api/me/landing — compute where to send the user after sign-in / consent.
+// =====================================================================
+// Used by account-success.html (post magic-link) and intro.html (post consent)
+// so the redirect target is decided in ONE place (lib/landing.js decideLanding)
+// instead of being hardcoded per page. Returns { landing: '<path>' }.
+//
+// AUDIT: db-disabled (local dev / some deploy-gate paths) defaults to the
+// dashboard rather than 503 — there's no profile state to route on, and the
+// dashboard is the safe base camp. getMyState returning null (transient DB
+// error) collapses to consentSeenAt=null, which routes to /intro.html; the
+// first-stamp-wins consent write means a re-consent is a harmless no-op, so
+// the worst case is one extra trip through the consent screen.
+app.get('/api/me/landing', async (req, res) => {
+  if (!req.user_id) {
+    return res.status(401).json({ error: 'sign_in_required' });
+  }
+  if (!db.isEnabled()) {
+    return res.json({ landing: '/onboarding/dashboard.html' });
+  }
+  const profile = await db.getProfile(req.user_id);
+  if (!profile) {
+    console.error(`[me/landing] profile_missing user=${req.user_id}`);
+    return res.status(500).json({ error: 'profile_missing' });
+  }
+  const state = await db.getMyState(req.user_id);
+  const hasAnyCourse = await db.userHasAnyCourse(req.user_id);
+  const landing = decideLanding({
+    consentSeenAt: state ? state.consentSeenAt : null,
+    onboardingCompleted: profile.onboardingCompleted,
+    creditBalance: profile.creditBalance,
+    isBypass: profile.isBypass,
+    hasAnyCourse,
+  });
+  return res.json({ landing });
+});
+
+// POST /api/me/complete-onboarding — mark the first-run welcome flow done so the
+// router stops sending the user to /onboarding/welcome.html. Called by
+// welcome.html at each terminal action (try Summit / join course / create
+// course / redeem code). Idempotent.
+app.post('/api/me/complete-onboarding', async (req, res) => {
+  if (!req.user_id) {
+    return res.status(401).json({ error: 'sign_in_required' });
+  }
+  if (!db.isEnabled()) {
+    return res.status(503).json({ error: 'db_unavailable' });
+  }
+  try {
+    await db.setOnboardingCompleted(req.user_id);
+    return res.json({ success: true });
+  } catch (err) {
+    console.error(`[POST /api/me/complete-onboarding] failed user=${req.user_id}:`, err.message);
+    return res.status(500).json({ error: 'complete_onboarding_failed' });
+  }
 });
 
 // POST /api/me/consent — persist consent. Body: { research?: bool, memory?: bool }.
