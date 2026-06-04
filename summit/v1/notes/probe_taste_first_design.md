@@ -104,8 +104,10 @@ Stripe webhook path is the existing one — no probe-specific branch needed (we'
 - `summit/v1/public/index.html` — render new phase states (probe_report rendered inline or redirect to /probe/report.html); SSE event handlers for new phase transitions
 - `summit/v1/prompts/agent1.md` — minimal change: in cohort='probe_1' system prompt, `end_intake` semantics shift (intake completion routes to Probe report, not A2 synthesis). May be expressible via system-prompt prefix injected at chat handler, no agent1.md edit needed — TBD during build.
 
-### CONCERN A — UX shape for the report display — LOCKED 2026-06-01
+### CONCERN A — UX shape for the report display — LOCKED 2026-06-01, EXTENDED 2026-06-03
 Reuse the existing Agent 4 score-card component in `index.html` and pull it sooner in the flow. Same rendering primitives Scott has already iterated on; consistent visual language between Probe report and full-session score; saves frontend work. Adaptation: hide the numerical score field. **LOCKED 2026-06-01 (Taylor): pure gap list, no numeric signal at all.** Reuses A4 score-card layout/CSS but with the score block conditionally suppressed for cohort=probe_1 reports. Implication for `agent_probe_report.md` placeholder: tool schema does NOT include a score field — only `gaps[]` with location-on-map + evidence-from-transcript per gap. Scott's prompt rewrite preserves this constraint.
+
+**⚠ 2026-06-03 — conversion offer is now INLINE, not a standalone page (supersedes the standalone `/probe/offer.html` lock below).** Taylor's flow decision (demo-sprint Day 1): when the taste session closes (`taste_complete`), the chat screen re-renders the **same gap list with the just-closed gap struck through** (the close summary on top), then presents the two options inline — "Keep closing gaps with Summit" / "Close them on my own." No redirect, no `/probe/offer.html`, no `thanks.html`. Rationale: matches Taylor's mental model ("pull up their list of gaps with the one they just closed crossed off"), less to build, and the `?p=<participant_id>` attribution the standalone page was carrying is not load-bearing yet — today's smoke account is auth'd so the funnel is tracked by `user_id` in `experiment_events` regardless. Implemented in `public/index.html` under `// === PROBE COHORT FLOW` (`renderConversionOffer` / `strikeFirstGap`). **Known placeholder constraint:** report `gaps` is a free-form string (tool schema `gaps: string`), so "cross off the first gap" is best-effort — strikes the first `<li>` if the text rendered as a list (aligns with backend target-gap = "first distinct gap"), else falls back to a banner. Clean structured-gaps treatment is Scott's prompt-schema domain. **Decline** = inline farewell that keeps the map on screen + `decline` funnel event; no separate destination page.
 
 ---
 
@@ -167,15 +169,18 @@ body: { event_type, session_id?, metadata? }
 
 ---
 
-## Frontend phase handling
+## Frontend phase handling — SHIPPED 2026-06-03 (demo-sprint Day 1, Batch 1)
 
-`public/index.html` SSE event listeners get new branches:
-- `probe_report_ready` — fetch + render the report inline (per Concern A), show "Close first gap with Summit" button
-- On button click: POST `/api/experiment/event` with `click_close_first_gap`, then send a chat message that triggers taste_loop start
-- `taste_complete` — fetch updated session meta, redirect to `/probe/offer.html`
-- On `/probe/offer.html` load: POST `view_offer` event, render two buttons
-- "Start paid session" click: POST `click_start`, then POST `/api/stripe/create-checkout` (existing), redirect to Stripe URL
-- "Take map elsewhere" click: POST `decline`, redirect to `/probe/thanks.html`
+`public/index.html` SSE event listeners got new branches (under `// === PROBE COHORT FLOW`):
+- `phase_transition` — flips client `probeMode`; on `→probe_triage` hides Full-Summit "Finished" and shows the Probe "Show my map" finish control.
+- `probe_report_ready` — renders the report inline (`renderProbeReport`, reuses `.score-card`, no score block), shows "Close my first gap with Summit" CTA, locks the composer (server 409s if you `/api/chat` from `probe_report`).
+- CTA click (`onCloseFirstGap`) — POST `/api/probe/click-close-first-gap` (sets phase=taste_loop + logs `click_close_first_gap`) THEN `sendMessage({syntheticUserMessage:'Begin.'})` to kick off A3-single-gap. Order matters — kickoff must land after the phase flip.
+- Finish control (`onFinishProbe`) — POST `/api/probe/force-finish` {sessionId, messages}; renders the report from the returned `gaps`.
+- `taste_complete` — renders the conversion offer INLINE (`renderConversionOffer`): close summary + gap list with first gap struck + two buttons. Fires `view_offer` on render.
+- "Keep closing gaps with Summit" (`onStartPaid`) — POST `click_start`, then POST `/api/stripe/create-checkout` (existing), redirect to Stripe URL.
+- "Close them on my own" (`onDecline`) — POST `decline`, inline farewell (no redirect).
+
+**Superseded design (pre-2026-06-03):** standalone `/probe/offer.html` + `/probe/thanks.html` with redirects. See Concern A for the inline override rationale. Those pages are NOT built.
 
 ---
 

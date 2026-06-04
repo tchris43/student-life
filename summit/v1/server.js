@@ -2236,7 +2236,7 @@ app.post('/api/chat', async (req, res) => {
             );
             res.write(`data: ${JSON.stringify({
               type: 'error',
-              message: 'Out of session credits — please refresh to start a new session.',
+              message: 'Sorry, we hit a snag starting your session. Please refresh and try again.',
             })}\n\n`);
             canSynthesize = false;
           }
@@ -4655,7 +4655,7 @@ app.post('/api/probe/click-close-first-gap', async (req, res) => {
     // participants are distinguished at query time via JOIN on
     // profiles.experiment_cohort, not at event-write time.
     const cohort = 'probe';
-    await db.updateSessionPhase(sessionId, 'taste_loop');
+    await db.updateSessionPhase({ sessionId, phase: 'taste_loop' });
     await db.recordExperimentEvent({
       userId: req.user_id,
       cohort,
@@ -4720,7 +4720,7 @@ app.post('/api/probe/force-finish', async (req, res) => {
     }
 
     await db.setProbeReport(sessionId, toolUseBlock.input);
-    await db.updateSessionPhase(sessionId, 'probe_report');
+    await db.updateSessionPhase({ sessionId, phase: 'probe_report' });
     // Cohort hardcoded to 'probe' for ALL probe-flow events. Experiment 1
     // participants are distinguished at query time via JOIN on
     // profiles.experiment_cohort, not at event-write time.

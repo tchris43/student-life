@@ -295,6 +295,12 @@ function _sessionRowToMeta(row) {
     // context block omits master_gameplan/curriculum/decomposed_source —
     // A2 produces a fresh topic-driven gameplan. Default false.
     bypassProjectCurriculum: !!row.bypass_project_curriculum,
+    // Probe Mode report (migration 019). jsonb {gaps:string} produced by the
+    // probe_triage agent; the taste_loop phase reads it to target one gap.
+    // NULL until produce_probe_report fires. CAMELCASE — consumers read
+    // session.probeReport (reading session.probe_report returns undefined and
+    // was the taste-loop "blank on Close the gap" bug, 2026-06-04).
+    probeReport: row.probe_report ?? null,
   };
 }
 

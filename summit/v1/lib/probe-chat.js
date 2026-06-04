@@ -132,70 +132,62 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName) {
   // for cost observability — mirror /api/chat's pattern around message_start +
   // message_delta. Skipped for v1 to keep batch focused on phase machine.
 
-  const reader = anthropicStream.body.getReader();
+  // AUDIT: callModel returns the Anthropic SDK Stream (messages.create
+  // {stream:true}), NOT a fetch Response — it has no `.body`. On Node 24,
+  // for-await on the SDK Stream stalls inside Express handlers, so the
+  // canonical workaround (server.js ~L1816) is toReadableStream() +
+  // getReader(), where each reader chunk decodes to ONE complete JSON event
+  // (the SDK re-frames it — no `data:`/`\n\n` SSE parsing needed). Mirror
+  // that exactly; the earlier `.body.getReader()` + SSE-text parse was the
+  // bug ("Cannot read properties of undefined (reading 'getReader')").
+  const readable = anthropicStream.toReadableStream();
+  const reader = readable.getReader();
   const decoder = new TextDecoder();
 
-  let buffer = '';
   let fullResponse = '';
   let toolDetected = false;
   let toolInputRaw = '';
   let toolInputParsed = null;
   let stopReason = null;
 
-  // The SSE stream from Anthropic can split events across reader chunks, so
-  // we buffer and split on \n\n (the SSE event boundary) before JSON.parse.
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
-    buffer += decoder.decode(value, { stream: true });
+    const chunk = decoder.decode(value, { stream: true });
 
-    // Process complete events from the buffer
-    let eventBoundary;
-    while ((eventBoundary = buffer.indexOf('\n\n')) !== -1) {
-      const rawEvent = buffer.slice(0, eventBoundary);
-      buffer = buffer.slice(eventBoundary + 2);
+    let evt;
+    try { evt = JSON.parse(chunk); }
+    catch (e) { continue; }
 
-      // SSE format: each event has lines like "event: TYPE" + "data: JSON".
-      // We only care about the "data:" line for tool/text detection.
-      const dataLine = rawEvent.split('\n').find(l => l.startsWith('data: '));
-      if (!dataLine) continue;
-      const jsonStr = dataLine.slice(6);
-      if (!jsonStr || jsonStr === '[DONE]') continue;
-
-      let evt;
-      try { evt = JSON.parse(jsonStr); }
-      catch (e) { continue; }
-
-      // Text deltas → forward to client as 'token' SSE
-      if (evt.type === 'content_block_delta' && evt.delta?.type === 'text_delta') {
-        fullResponse += evt.delta.text;
-        writeSse(res, { type: 'token', content: evt.delta.text });
+    // Text deltas → forward to client as 'token' SSE
+    if (evt.type === 'content_block_delta' && evt.delta?.type === 'text_delta') {
+      fullResponse += evt.delta.text;
+      writeSse(res, { type: 'token', content: evt.delta.text });
+    }
+    // Tool-use start → mark detection
+    else if (evt.type === 'content_block_start'
+             && evt.content_block?.type === 'tool_use'
+             && evt.content_block?.name === expectedToolName) {
+      toolDetected = true;
+      toolInputRaw = '';
+    }
+    // Tool-use input streaming
+    else if (evt.type === 'content_block_delta'
+             && evt.delta?.type === 'input_json_delta'
+             && toolDetected && toolInputParsed === null) {
+      toolInputRaw += evt.delta.partial_json || '';
+    }
+    // Tool-use input complete → parse
+    else if (evt.type === 'content_block_stop' && toolDetected && toolInputParsed === null) {
+      try {
+        toolInputParsed = JSON.parse(toolInputRaw || '{}');
+      } catch (e) {
+        console.error(`[probe-chat] tool input parse failed: ${e.message} raw=${toolInputRaw}`);
       }
-      // Tool-use start → mark detection
-      else if (evt.type === 'content_block_start'
-               && evt.content_block?.type === 'tool_use'
-               && evt.content_block?.name === expectedToolName) {
-        toolDetected = true;
-        toolInputRaw = '';
-      }
-      // Tool-use input streaming
-      else if (evt.type === 'content_block_delta'
-               && evt.delta?.type === 'input_json_delta'
-               && toolDetected && toolInputParsed === null) {
-        toolInputRaw += evt.delta.partial_json || '';
-      }
-      // Tool-use input complete → parse
-      else if (evt.type === 'content_block_stop' && toolDetected && toolInputParsed === null) {
-        try {
-          toolInputParsed = JSON.parse(toolInputRaw || '{}');
-        } catch (e) {
-          console.error(`[probe-chat] tool input parse failed: ${e.message} raw=${toolInputRaw}`);
-        }
-      }
-      // Final stop reason
-      else if (evt.type === 'message_delta' && evt.delta?.stop_reason) {
-        stopReason = evt.delta.stop_reason;
-      }
+    }
+    // Final stop reason
+    else if (evt.type === 'message_delta' && evt.delta?.stop_reason) {
+      stopReason = evt.delta.stop_reason;
     }
   }
 
@@ -264,7 +256,7 @@ async function handleProbeChat(req, res, deps) {
       // Set phase to PROBE_INTAKE immediately so /api/chat routing on turn 2+
       // can disambiguate Probe sessions from Full Summit sessions purely from
       // session.phase — no profile read needed on resumed turns.
-      await deps.db.updateSessionPhase(sessionId, PHASES.PROBE_INTAKE);
+      await deps.db.updateSessionPhase({ sessionId, phase: PHASES.PROBE_INTAKE });
     } catch (err) {
       console.error(`[probe-chat] insertSessionStub failed:`, err.message);
       return res.status(500).json({ error: 'session_insert_failed' });
@@ -337,7 +329,7 @@ async function runIntakePhase(req, res, deps, { sessionId, messages }) {
   if (result.toolDetected) {
     // A1 signalled intake-complete → transition to probe_upward_build
     try {
-      await deps.db.updateSessionPhase(sessionId, PHASES.PROBE_TRIAGE);
+      await deps.db.updateSessionPhase({ sessionId, phase: PHASES.PROBE_TRIAGE });
       writeSse(res, {
         type: 'phase_transition',
         from: PHASES.PROBE_INTAKE,
@@ -395,7 +387,7 @@ async function runProbeTriagePhase(req, res, deps, { sessionId, messages }) {
 
     try {
       await deps.db.setProbeReport(sessionId, result.toolInputParsed);
-      await deps.db.updateSessionPhase(sessionId, PHASES.PROBE_REPORT);
+      await deps.db.updateSessionPhase({ sessionId, phase: PHASES.PROBE_REPORT });
       // Log funnel event — turn_count metadata so we can see if user
       // pushed through to natural end vs clicked finish early.
       await deps.db.recordExperimentEvent({
@@ -440,7 +432,7 @@ async function runTasteLoopPhase(req, res, deps, { sessionId, messages, session 
   const basePrompt = loadPrompt('agent3_single_gap.md');
 
   // Inject probe_report + target_gap context
-  const probeReport = session.probe_report;
+  const probeReport = session.probeReport;
   if (!probeReport || !probeReport.gaps) {
     console.error(`[probe-chat] taste_loop reached without probe_report session=${sessionId}`);
     writeSse(res, { type: 'error', error: 'missing_probe_report' });
@@ -477,7 +469,7 @@ Select the FIRST distinct gap from the report above. Work on ONLY that gap this 
     }
 
     try {
-      await deps.db.updateSessionPhase(sessionId, PHASES.TASTE_CLOSED);
+      await deps.db.updateSessionPhase({ sessionId, phase: PHASES.TASTE_CLOSED });
       // AUDIT: skipped event log here per design — view_offer event fires
       // on the conversion offer page load, covering the funnel transition.
       // Logging a 'taste_closed' event would be redundant.

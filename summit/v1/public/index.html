@@ -324,6 +324,10 @@
           ></textarea>
           <button class="send-btn" id="sendBtn" onclick="sendMessage()">Send</button>
           <button class="finish-btn hidden" id="finishBtn" onclick="endSession()">Finished</button>
+          <!-- PROBE FLOW: shown during probe_triage only; ends the scan on demand
+               via /api/probe/force-finish. Replaces the Full-Summit "Finished"
+               button for Probe sessions. -->
+          <button class="finish-btn hidden" id="finishProbeBtn" onclick="onFinishProbe()">Show my map</button>
         </div>
       </div>
 
@@ -345,6 +349,15 @@
     let isStreaming = false;
     let currentSessionId = null; // Tracks which saved session is loaded (null = new unsaved)
     let sessionEnded = false; // Tracks if the current session was ended via Finished button
+
+    // PROBE FLOW (cohort=probe_1) state. The client doesn't know it's a Probe
+    // session up front — intake looks identical to Full Summit until A1 fires
+    // end_intake. We discover Probe mode at the first `phase_transition` SSE
+    // event and flip `probeMode` then. `probeReportGaps` retains the gap text
+    // from `probe_report_ready` so the conversion screen can re-render the same
+    // list (with the closed gap struck) without a server round-trip.
+    let probeMode = false;
+    let probeReportGaps = null;
 
     // Session ID — persists across refreshes via sessionStorage, links uploaded files
     // to this conversation. A new tab/window gets a new session.
@@ -935,8 +948,13 @@
                 // text in the score-path turn), and re-rendering an empty
                 // fullResponse into a detached bubble would either crash or
                 // create a stray empty message.
+                // PROBE FLOW: the probe dispatcher sends a bare {type:'done'}
+                // with no fullResponse field. Fall back to the text we already
+                // accumulated from 'token' events so the bubble isn't blanked
+                // (renderToBubble(undefined) clears it). Main flow still uses
+                // the server-sent data.fullResponse.
                 if (!closeHandledThisStream && assistantBubble.parentNode) {
-                  renderToBubble(assistantBubble, data.fullResponse);
+                  renderToBubble(assistantBubble, data.fullResponse ?? fullResponse);
                 }
 
                 // 3-agent: synthesis succeeded this turn — show the "Game Plan built"
@@ -979,7 +997,12 @@
                 // On first attempt, retry silently instead of showing error
                 if (attempt === 0) break;
                 if (cursorSpan.parentNode) cursorSpan.remove();
-                assistantBubble.textContent = `Error: ${data.message}`;
+                // Friendly, action-oriented copy. Errors that reach here after
+                // the silent retry are almost always transient (Anthropic
+                // overloaded / network blip) and re-sending succeeds. Keep the
+                // raw message in the console for debugging; don't show it raw.
+                console.warn('[chat] error after retry:', data.message);
+                assistantBubble.textContent = 'Sorry, we hit a snag. Please send your message again.';
                 assistantBubble.style.color = '#c0392b';
               } else if (data.type === 'scoring') {
                 // Slice E: server is running A4. Show the same scoring loader
@@ -1044,6 +1067,43 @@
                 // already streamed above.
                 // eslint-disable-next-line no-console
                 console.log('[client] awaiting_close_response received');
+              }
+              // === PROBE COHORT FLOW (cohort=probe_1) ===
+              // New phases emitted by lib/probe-chat.js. These mirror the
+              // 'score' / 'session_closed' handlers above: drop the empty
+              // streaming bubble if the agent emitted only a tool call, render
+              // the Probe surface, and set closeHandledThisStream so the 'done'
+              // handler skips renderToBubble (the bubble may be detached).
+              else if (data.type === 'phase_transition') {
+                // Breadcrumb only — phase is persisted server-side; the DB is
+                // the source of truth. We use it to learn we're in a Probe
+                // session and swap the Full-Summit "Finished" button for the
+                // Probe finish control.
+                console.log('[probe] phase', data.from, '->', data.to);
+                probeMode = true;
+                if (data.to === 'probe_triage') {
+                  document.getElementById('finishBtn').classList.add('hidden');
+                  showFinishProbeBtn();
+                }
+              } else if (data.type === 'probe_report_ready') {
+                if (cursorSpan.parentNode) cursorSpan.remove();
+                if (!fullResponse && assistantBubble.parentNode) {
+                  assistantBubble.parentNode.removeChild(assistantBubble);
+                }
+                probeReportGaps = data.gaps;
+                renderProbeReport(data.gaps);
+                showCloseFirstGapCTA();
+                hideFinishProbeBtn();
+                lockSessionEndedUI('Review your map, then close your first gap below.');
+                closeHandledThisStream = true;
+              } else if (data.type === 'taste_complete') {
+                if (cursorSpan.parentNode) cursorSpan.remove();
+                if (!fullResponse && assistantBubble.parentNode) {
+                  assistantBubble.parentNode.removeChild(assistantBubble);
+                }
+                renderConversionOffer(probeReportGaps, data.close_summary);
+                lockSessionEndedUI('Choose how you want to keep going.');
+                closeHandledThisStream = true;
               }
             }
             if (streamError) break;
@@ -1130,13 +1190,24 @@
         conversationHistory.pop();
       }
 
-      // Re-enable input and show Finished button after first exchange
+      // Re-enable input and show Finished button after first exchange.
+      // PROBE FLOW guards: don't re-enable a session that locked itself this
+      // stream (sessionEnded — probe report / taste close / score / session
+      // closed), and never surface the Full-Summit "Finished" button in a
+      // Probe session (probeMode uses the Probe finish control instead).
+      // AUDIT (Day 2 dependency): the 'score' path is terminal TODAY, so the
+      // !sessionEnded guard correctly keeps it locked. When score_review_chat
+      // lands (A4 chat-after-score), the score stops being terminal — the
+      // composer must stay open. Revisit BOTH this guard and the
+      // lockSessionEndedUI() call in the 'score' SSE handler when wiring it.
       isStreaming = false;
-      document.getElementById('sendBtn').disabled = false;
-      if (conversationHistory.length >= 2) {
-        document.getElementById('finishBtn').classList.remove('hidden');
+      if (!sessionEnded) {
+        document.getElementById('sendBtn').disabled = false;
+        if (!probeMode && conversationHistory.length >= 2) {
+          document.getElementById('finishBtn').classList.remove('hidden');
+        }
+        input.focus();
       }
-      input.focus();
 
       // AUDIT: Post-response auto-continue check — safety net for cases where
       // server_side_context_chars changed mid-session (e.g. new file upload
@@ -1425,6 +1496,241 @@
 
       messagesDiv.appendChild(card);
       scrollToBottom();
+    }
+
+    // ============================================================
+    // PROBE COHORT FLOW (cohort=probe_1)
+    // ============================================================
+    // Day 1 frontend for Probe Mode. Reuses the score-card visual language
+    // (.score-card / .score-body) but DELIBERATELY omits the numeric
+    // trajectory block — Probe shows gaps only, no score (locked 2026-06-01,
+    // Concern A: "pure gap list, no numeric signal"). All buttons use inline
+    // styles for isolation; pretty CSS is Day 3 polish.
+
+    const PROBE_BTN_PRIMARY =
+      'display:inline-block;margin:8px 10px 8px 0;padding:11px 20px;cursor:pointer;' +
+      'background:#4a6fa5;color:#fff;border:none;border-radius:6px;font-size:15px;';
+    const PROBE_BTN_SECONDARY =
+      'display:inline-block;margin:8px 0;padding:11px 20px;cursor:pointer;' +
+      'background:#fff;color:#4a6fa5;border:1px solid #4a6fa5;border-radius:6px;font-size:15px;';
+
+    // Fire-and-forget funnel logging. Never blocks the UX on a failed log —
+    // experiment_events is measurement infra, not a correctness boundary.
+    function logExperimentEvent(eventType, metadata) {
+      authedFetch('/api/experiment/event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ event_type: eventType, session_id: sessionId, metadata: metadata || {} }),
+      }).catch((err) => console.warn('[probe] event log failed:', eventType, err.message));
+    }
+
+    // Renders the Probe diagnostic surface: the learner's gap map, no score.
+    function renderProbeReport(gaps) {
+      const messagesDiv = document.getElementById('messages');
+      const card = document.createElement('div');
+      card.className = 'message score-card';
+
+      const header = document.createElement('h3');
+      header.textContent = 'Your understanding map';
+      card.appendChild(header);
+
+      const intro = document.createElement('p');
+      intro.textContent = 'Here are the gaps Summit found while scanning what you know:';
+      card.appendChild(intro);
+
+      const gapsBody = document.createElement('div');
+      gapsBody.className = 'score-body';
+      renderToBubble(gapsBody, gaps);
+      card.appendChild(gapsBody);
+
+      messagesDiv.appendChild(card);
+      scrollToBottom();
+    }
+
+    function showCloseFirstGapCTA() {
+      const messagesDiv = document.getElementById('messages');
+      const wrap = document.createElement('div');
+      wrap.id = 'closeFirstGapCta';
+      wrap.className = 'message';
+      const btn = document.createElement('button');
+      btn.style.cssText = PROBE_BTN_PRIMARY;
+      btn.textContent = 'Close my first gap with Summit';
+      btn.onclick = onCloseFirstGap;
+      wrap.appendChild(btn);
+      messagesDiv.appendChild(wrap);
+      scrollToBottom();
+    }
+    function hideCloseFirstGapCTA() {
+      const el = document.getElementById('closeFirstGapCta');
+      if (el) el.remove();
+    }
+
+    // CTA click: set phase=taste_loop server-side (and log the funnel event),
+    // then kick off A3-single-gap's first turn. The order matters — the kickoff
+    // /api/chat must land AFTER phase=taste_loop or the server 409s wrong_phase.
+    async function onCloseFirstGap() {
+      hideCloseFirstGapCTA();
+      let res;
+      try {
+        res = await authedFetch('/api/probe/click-close-first-gap', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sessionId }),
+        });
+      } catch (err) {
+        console.error('[probe] click-close-first-gap failed:', err.message);
+        res = null;
+      }
+      if (!res || !res.ok) {
+        appendMessage('summary', 'Something went wrong starting your session. Please refresh and try again.');
+        showCloseFirstGapCTA();
+        return;
+      }
+      // Unlock the composer the report lock disabled, then kick off the taste
+      // loop with a synthetic (hidden) user message — mirrors the synthesis→A3
+      // 'Begin.' kickoff at the Option A' path.
+      sessionEnded = false;
+      const userInput = document.getElementById('userInput');
+      if (userInput) { userInput.disabled = false; userInput.placeholder = 'Type your message...'; }
+      document.getElementById('sendBtn').disabled = false;
+      await sendMessage({ syntheticUserMessage: 'Begin.' });
+    }
+
+    // Probe finish control — ends the triage scan on demand.
+    function showFinishProbeBtn() {
+      const el = document.getElementById('finishProbeBtn');
+      if (el) el.classList.remove('hidden');
+    }
+    function hideFinishProbeBtn() {
+      const el = document.getElementById('finishProbeBtn');
+      if (el) el.classList.add('hidden');
+    }
+    async function onFinishProbe() {
+      if (isStreaming) return;
+      hideFinishProbeBtn();
+      const messagesDiv = document.getElementById('messages');
+      const loader = document.createElement('div');
+      loader.className = 'synthesizing-loader';
+      loader.id = 'probe-finish-loader';
+      loader.innerHTML =
+        '<span>Building your map</span>' +
+        '<span class="dot"></span><span class="dot"></span><span class="dot"></span>';
+      messagesDiv.appendChild(loader);
+      scrollToBottom();
+
+      let res;
+      try {
+        res = await authedFetch('/api/probe/force-finish', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sessionId, messages: conversationHistory }),
+        });
+      } catch (err) {
+        console.error('[probe] force-finish failed:', err.message);
+        res = null;
+      }
+      loader.remove();
+      if (!res || !res.ok) {
+        appendMessage('summary', "Couldn't build your map yet. Keep exploring, or try again.");
+        showFinishProbeBtn();
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      probeReportGaps = data.gaps;
+      renderProbeReport(data.gaps);
+      showCloseFirstGapCTA();
+      lockSessionEndedUI('Review your map, then close your first gap below.');
+    }
+
+    // Conversion offer — Taylor's flow (2026-06-03): on taste close, re-show the
+    // full gap list with the just-closed gap struck through, then the two
+    // options. Inline (overrides the 2026-06-01 standalone /probe/offer.html
+    // lock — see probe_taste_first_design.md Concern A).
+    function renderConversionOffer(gaps, closeSummary) {
+      logExperimentEvent('view_offer', {});
+
+      const messagesDiv = document.getElementById('messages');
+      const card = document.createElement('div');
+      card.className = 'message score-card';
+
+      if (closeSummary) {
+        const done = document.createElement('p');
+        done.style.cssText = 'font-weight:600;color:#2e7d32;';
+        done.textContent = '✓ ' + closeSummary;
+        card.appendChild(done);
+      }
+
+      const header = document.createElement('h3');
+      header.textContent = 'Your map — one gap down';
+      card.appendChild(header);
+
+      const gapsBody = document.createElement('div');
+      gapsBody.className = 'score-body';
+      renderToBubble(gapsBody, gaps || '');
+      strikeFirstGap(gapsBody);
+      card.appendChild(gapsBody);
+
+      const opts = document.createElement('div');
+      const keep = document.createElement('button');
+      keep.style.cssText = PROBE_BTN_PRIMARY;
+      keep.textContent = 'Keep closing gaps with Summit';
+      keep.onclick = onStartPaid;
+      const leave = document.createElement('button');
+      leave.style.cssText = PROBE_BTN_SECONDARY;
+      leave.textContent = 'Close them on my own';
+      leave.onclick = onDecline;
+      opts.appendChild(keep);
+      opts.appendChild(leave);
+      card.appendChild(opts);
+
+      messagesDiv.appendChild(card);
+      scrollToBottom();
+    }
+
+    // Best-effort "cross off the closed gap". The report `gaps` is a free-form
+    // string (tool schema: gaps:string, reusing A4's text shape), so this can't
+    // be a clean array op. If it rendered as a list, strike the FIRST <li>
+    // (aligns with the backend target-gap = "first distinct gap" selection).
+    // Otherwise fall back to a banner. Revisit when Scott structures the gaps.
+    function strikeFirstGap(container) {
+      const firstLi = container.querySelector('li');
+      if (firstLi) {
+        firstLi.style.textDecoration = 'line-through';
+        firstLi.style.opacity = '0.55';
+        firstLi.innerHTML = '✓ ' + firstLi.innerHTML;
+        return;
+      }
+      const banner = document.createElement('div');
+      banner.style.cssText = 'font-weight:600;color:#2e7d32;margin-bottom:8px;';
+      banner.textContent = '✓ You just closed your first gap.';
+      container.insertBefore(banner, container.firstChild);
+    }
+
+    async function onStartPaid() {
+      logExperimentEvent('click_start', {});
+      let res;
+      try {
+        res = await authedFetch('/api/stripe/create-checkout', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+        });
+      } catch (err) {
+        console.error('[probe] create-checkout failed:', err.message);
+        res = null;
+      }
+      if (!res || !res.ok) {
+        appendMessage('summary', "Couldn't open checkout. Please try again.");
+        return;
+      }
+      const { url } = await res.json();
+      window.location.href = url;
+    }
+
+    function onDecline() {
+      logExperimentEvent('decline', {});
+      // Inline farewell — keep the map on screen per Taylor's flow intent.
+      appendMessage('summary', 'Your map is yours to keep. Come back anytime to close the rest with Summit.');
+      lockSessionEndedUI('Session ended. Start a new session from the header.');
     }
 
     // ============================================================

@@ -32,11 +32,14 @@ EOD1: Demo-able product end-to-end, placeholder-prompt quality.
 ## Day 2 (Tue, 8 hr) — A4 chat mode + transfer-problem bug + UI cleanup
 
 - **AM (3.5 hr):** A4 → chat mode. New phase `score_review_chat` after the taste session. Extend A4 prompt for back-and-forth. Frontend renders the score, then chat continues until user clicks "Done" or skips
+- **Probe message persistence (PULLED FORWARD from Week 2 — Taylor 2026-06-04, ~45 min):** the Probe path (`lib/probe-chat.js`) streams + tracks `phase`/`probe_report` but does **NOT** call `recordChatExchange`, so probe sessions show `message_count=0` and no transcript lands in Supabase. Fix: persist user+assistant messages per probe turn (mirror the main `/api/chat` `recordChatExchange` call) with the per-row `consent` flag. **Prerequisite for the consent research views (migration 023):** `consenting_sessions` filters by consent, but with no probe transcript persisted there's nothing for Scott to query regardless of consent. Also unblocks probe **session resume**. Discovered during Day-1 smoke (sessions at `probe_intake` with `message_count=0`).
+- **Free-taste-offer decline logging + yes/no buttons (Taylor 2026-06-04, funnel instrumentation):** at the probe report → "Close my first gap" stage, add an explicit **"No, not now"** button alongside the CTA so a decline/stop is captured, not just silent drop-off. Fire an experiment event for it. NOTE: `experiment_events.event_type` CHECK only allows 6 values — either reuse `'decline'` with `metadata:{stage:'free_taste'}` (no migration, recommended) or add a `decline_free_taste` type (migration to widen the CHECK, like 024 did for phases). Distinct from the *paid*-offer decline we already log. Matters for Experiment 1 drop-off measurement.
+- **Probe intake → triage auto-advance (batched here per Taylor 2026-06-04):** after `end_intake`, auto-kick the triage scan (mirror the synthesis→A3 `'Begin.'` auto-continue) so there's no dead beat after A1's "give me one second" line. Also flag A1's Probe-context closing copy for Scott (it currently promises a full-Summit synthesis that Probe doesn't do).
 - **Mid (1.5 hr):** Transfer-problem deletion bug — diagnose + fix + verify
 - **PM (1.5 hr):** Chat UI cleanup (Scott's "messy" feedback — headers, spacing)
 - **Buffer (1.5 hr)**
 
-EOD2: A4 chat mode shipped, bug fixed, UI cleaner.
+EOD2: A4 chat mode shipped, probe transcripts persisting (consent-tagged), bug fixed, UI cleaner.
 
 ---
 
@@ -94,6 +97,8 @@ Reintroduced from 3-day compressed plan:
 
 Still deferred to Week 2+ (reintroduce based on prof conversation feedback):
 - **Returning-user: paywall after the probe REPORT, not after the taste (LOCKED 2026-06-03, build Week 2).** The free taste (close one gap) is a one-time first-timer conversion hook. A *returning* user who already tasted should hit the offer right after the report — no second free taste — else they close one gap free forever and never pay. Mechanism: `has_completed_taste` boolean on `profiles`, set true on `taste_complete`; on the report screen, branch the CTA (first-timer → "Close my first gap" taste; returning → straight to offer/checkout). Deferred because it adds state + a routing branch and is INVISIBLE in a first-time prof demo (the demo always shows a fresh funnel). Origin: Taylor 2026-06-03.
+- **Post-conversion → seeded full 3-agent session (Req A, LOCKED 2026-06-04, build Week 2 — needs design pass).** When a user clicks "Keep closing gaps with Summit" → pays → Stripe webhook grants credits, their NEXT session must NOT be a blank Full-Summit intake. It should open like a PROJECT with their background already remembered: A2 builds the gameplan from their **Probe gaps + any remaining intake**, then A3 picks up from there. This is the conversion *payoff* — the paid experience that justifies the $10. Reachable only after Stripe checkout completes, so it's post-funnel. Leans on the projects/learner-memory machinery + Scott's "A4-owns-memory" architecture. **Needs a proper design pass (pseudocode + Taylor sign-off) before building** — it's a real state/data flow, not plumbing. Origin: Taylor 2026-06-04.
+- **Research access obeys consent (Req B — IN PROGRESS in a parallel convo, target before fall pilot).** Scott's + Taylor's research/admin queries must only see consenting rows. Data is already written regardless of consent (decoupled 2026-05-23); the gate belongs at READ time: a `WHERE consent = true` Postgres VIEW + a restricted Supabase token scoped to the view (per the queued `project_scott_research_view` plan). **Being built in a separate conversation — do not double-build here.** Not demo-blocking, but should land before real student data accumulates at scale (pre-pilot). Origin: Taylor 2026-06-04.
 - Stand-alone removal (current works)
 - No session limit on projects (small, slot anytime)
 - Dual scoring (single score works for demos)
@@ -102,6 +107,17 @@ Still deferred to Week 2+ (reintroduce based on prof conversation feedback):
 - Mobile polish (laptop is demo surface; phone is "would be nice")
 
 ---
+
+## Shipped 2026-06-04 (Day 1 — Probe frontend flow, verified end-to-end)
+
+**Status: Day 1 DONE.** Full Probe chain verified live (placeholder-prompt quality): A1 intake → `end_intake` → `probe_triage` scan → "Show my map"/`produce_probe_report` → gap map renders (no score) → "Close my first gap" → `taste_loop` (A3-single-gap drills one gap) → `mark_gap_closed` → inline conversion offer (struck first gap + two buttons) → "Keep closing" calls Stripe checkout.
+
+- **Frontend (`public/index.html`):** PROBE COHORT FLOW section — SSE handlers (`phase_transition`, `probe_report_ready`, `taste_complete`), `renderProbeReport` (reuses score-card, no score block), close-first-gap CTA + kickoff, "Show my map" finish control, inline `renderConversionOffer` (gap list w/ first struck + Stripe/decline buttons), funnel events. Friendlier transient-error copy.
+- **Migrations applied to PROD Supabase:** 021 (new users → 0 credits → Probe is the default free tier; trigger + column default) and 024 (widen `sessions_phase_check` to allow the 6 probe phases).
+- **5 bugs fixed (all in DEBUGGING.md):** positional `updateSessionPhase` (×6 → object form), missing phase CHECK constraint, SDK stream consumed as fetch-Response (`toReadableStream` fix), `done`-event blank (fullResponse fallback), `probeReport` camelCase mapping in `_sessionRowToMeta` (taste-loop blank).
+- **NOT done locally:** Stripe TEST keys — checkout returns `503 payment_not_configured` without `STRIPE_SECRET_KEY` + `STRIPE_PRICE_5CREDITS` in `.env` (Render likely has them). The funnel works up to the checkout call.
+- **Scott can test Probe** via a `+alias` (e.g. `scottrharker+probe@gmail.com`) — new account = 0 credits + non-bypass → routes to Probe. His main account is bypass and would skip Probe. Requires this code DEPLOYED to Render.
+- **Day 2 is next** (see Day 2 section): A4 chat-after-score, **probe message persistence** (prereq for consent views 023 + resume), **free-taste decline buttons**, **intake→triage auto-advance + A1 Probe copy for Scott**, transfer-problem bug, UI cleanup.
 
 ## Shipped 2026-06-03 (pulled forward from Day 3 dashboard work)
 
