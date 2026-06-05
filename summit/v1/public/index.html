@@ -1710,11 +1710,15 @@
     // full gap list with the just-closed gap struck through, then the two
     // options. Inline (overrides the 2026-06-01 standalone /probe/offer.html
     // lock — see probe_taste_first_design.md Concern A).
-    function renderConversionOffer(gaps, closeSummary, opts) {
+    function renderConversionOffer(gaps, closeSummary, renderOpts) {
       // logEvent defaults true for the live flow (taste_complete handler). On
       // RESUME we re-render the offer without re-firing view_offer, so the
       // funnel isn't inflated by reloads. Pass { logEvent: false } there.
-      const logEvent = !opts || opts.logEvent !== false;
+      // NOTE: param is renderOpts (NOT opts) — the body already declares a
+      // `const opts` for the button container; reusing the name is a fatal
+      // "Identifier 'opts' has already been declared" syntax error that kills
+      // the whole inline script. Regression from commit 3f1b3ed, fixed here.
+      const logEvent = !renderOpts || renderOpts.logEvent !== false;
       if (logEvent) logExperimentEvent('view_offer', {});
 
       const messagesDiv = document.getElementById('messages');
