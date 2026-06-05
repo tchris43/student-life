@@ -576,7 +576,7 @@ async function getProfile(userId) {
   if (!client || !userId) return null;
   const { data, error } = await client
     .from('profiles')
-    .select('user_id, credit_balance, total_paid_sessions, is_bypass, onboarding_completed')
+    .select('user_id, credit_balance, total_paid_sessions, is_bypass, onboarding_completed, consent_research')
     .eq('user_id', userId)
     .maybeSingle();
   if (error) {
@@ -590,6 +590,12 @@ async function getProfile(userId) {
     totalPaidSessions: data.total_paid_sessions,
     isBypass: data.is_bypass,
     onboardingCompleted: !!data.onboarding_completed,
+    // Per-account research consent (migration 018). Surfaced here so the Probe
+    // flow can stamp sessions.consent on persisted probe rows (the probe chat
+    // body doesn't carry a per-session consent flag). Feeds migration 023's
+    // consent-filtered research views. NULL until the user hits the consent
+    // screen; treat NULL as "not consenting" at the write site.
+    consentResearch: data.consent_research,
   };
 }
 

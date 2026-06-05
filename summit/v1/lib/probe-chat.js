@@ -98,6 +98,54 @@ function openSse(res) {
 }
 
 // -----------------------------------------------------------------------------
+// persistProbeExchange — fire-and-forget transcript write for ONE probe turn.
+//
+// Probe sessions previously persisted NOTHING (no recordChatExchange call), so
+// `messages` stayed empty, `message_count=0`, resume showed "no messages yet",
+// and migration 023's consent-filtered research views had nothing to return.
+// This mirrors the main /api/chat persistence call (server.js ~L2362) exactly:
+// session-row upsert + both messages in one fire-and-forget db helper.
+//
+// CONSENT (intent decision — Taylor 2026-06-04): the per-row `consent` flag is
+// sourced from the user's PER-ACCOUNT research consent (profiles.consent_research,
+// migration 018), NOT from req.body — the probe chat send (index.html:412) does
+// not carry a per-session consent flag, so mirroring main's req.body.consent
+// would mark every probe row consent=false. The account-level flag is the exact
+// signal migration 023's `consenting_sessions` view filters on.
+//
+// AUDIT: recordChatExchange is fire-and-forget (returns immediately, errors
+// logged inside db.js) — never awaited, so a slow/failed DB write can't block
+// or break the SSE response. Matches the main flow.
+// AUDIT: skipped concern — empty assistantContent. If the agent went straight
+// to a tool call with no preceding text, fullResponse is ''. We still persist
+// the (empty) assistant row, same as the main flow, so the user turn + turn
+// count stay correct. Harmless; the map/score live in their own columns.
+// -----------------------------------------------------------------------------
+
+function persistProbeExchange(deps, { sessionId, messages, fullResponse, systemPromptChars, agent, consent, testerName }) {
+  try {
+    // Probe routing is already gated on db.isEnabled() in server.js, but guard
+    // anyway so a misconfigured local run no-ops instead of throwing.
+    if (!deps.db.isEnabled || !deps.db.isEnabled()) return;
+    const userMsg = messages[messages.length - 1];
+    const userContent = userMsg && userMsg.role === 'user' && typeof userMsg.content === 'string'
+      ? userMsg.content
+      : '';
+    deps.db.recordChatExchange({
+      sessionId,
+      testerName: testerName || null,
+      consent: !!consent,
+      userContent,
+      assistantContent: fullResponse || '',
+      systemPromptChars,
+      agent,
+    });
+  } catch (err) {
+    console.error(`[probe-chat] persistProbeExchange failed session=${sessionId}:`, err.message);
+  }
+}
+
+// -----------------------------------------------------------------------------
 // streamWithToolDetection
 //
 // Consume an Anthropic streaming response, forward text tokens to the client
@@ -276,16 +324,31 @@ async function handleProbeChat(req, res, deps) {
     return res.status(409).json({ error: 'wrong_phase', phase });
   }
 
+  // -- Resolve persistence context (consent + tester name) BEFORE opening SSE --
+  // Per-account research consent is the source for the per-row consent flag on
+  // persisted probe messages (see persistProbeExchange). One cheap single-row
+  // read per streaming turn; non-streaming phases already returned above so we
+  // never pay for it on a 409. Defaults to non-consenting on any read failure.
+  let consentResearch = false;
+  try {
+    const prof = await deps.db.getProfile(req.user_id);
+    consentResearch = !!(prof && prof.consentResearch);
+  } catch (err) {
+    console.error(`[probe-chat] consent read failed session=${sessionId}:`, err.message);
+  }
+  const testerName = (req.body && typeof req.body.testerName === 'string') ? req.body.testerName : null;
+  const persistCtx = { consent: consentResearch, testerName };
+
   // -- Open SSE for streaming phases --
   openSse(res);
 
   try {
     if (phase === PHASES.PROBE_INTAKE) {
-      await runIntakePhase(req, res, deps, { sessionId, messages });
+      await runIntakePhase(req, res, deps, { sessionId, messages, ...persistCtx });
     } else if (phase === PHASES.PROBE_TRIAGE) {
-      await runProbeTriagePhase(req, res, deps, { sessionId, messages });
+      await runProbeTriagePhase(req, res, deps, { sessionId, messages, ...persistCtx });
     } else if (phase === PHASES.TASTE_LOOP) {
-      await runTasteLoopPhase(req, res, deps, { sessionId, messages, session });
+      await runTasteLoopPhase(req, res, deps, { sessionId, messages, session, ...persistCtx });
     } else {
       console.error(`[probe-chat] unknown phase=${phase} session=${sessionId}`);
       writeSse(res, { type: 'error', error: 'unknown_phase', phase });
@@ -316,7 +379,7 @@ async function handleProbeChat(req, res, deps) {
 // exploration.
 // -----------------------------------------------------------------------------
 
-async function runIntakePhase(req, res, deps, { sessionId, messages }) {
+async function runIntakePhase(req, res, deps, { sessionId, messages, consent, testerName }) {
   const systemPrompt = loadPrompt('agent1.md');
 
   const stream = await deps.callModel(systemPrompt, messages, {
@@ -325,6 +388,13 @@ async function runIntakePhase(req, res, deps, { sessionId, messages }) {
   });
 
   const result = await streamWithToolDetection(stream, res, TOOL_NAMES.END_INTAKE);
+
+  // Persist this turn (user + A1 response) so resume shows the transcript and
+  // message_count is accurate. Fire-and-forget; runs regardless of tool fire.
+  persistProbeExchange(deps, {
+    sessionId, messages, fullResponse: result.fullResponse,
+    systemPromptChars: systemPrompt.length, agent: 'agent1', consent, testerName,
+  });
 
   if (result.toolDetected) {
     // A1 signalled intake-complete → transition to probe_upward_build
@@ -356,7 +426,7 @@ async function runIntakePhase(req, res, deps, { sessionId, messages }) {
 // we don't register them here so the model can't accidentally call them.
 // -----------------------------------------------------------------------------
 
-async function runProbeTriagePhase(req, res, deps, { sessionId, messages }) {
+async function runProbeTriagePhase(req, res, deps, { sessionId, messages, consent, testerName }) {
   const systemPrompt = loadPrompt('agent_probe_triage.md');
 
   const probeReportTool = {
@@ -371,6 +441,13 @@ async function runProbeTriagePhase(req, res, deps, { sessionId, messages }) {
   });
 
   const result = await streamWithToolDetection(stream, res, TOOL_NAMES.PRODUCE_PROBE_REPORT);
+
+  // Persist this triage turn (user + A3-probe response). The map itself lands
+  // in sessions.probe_report below; this captures the conversational transcript.
+  persistProbeExchange(deps, {
+    sessionId, messages, fullResponse: result.fullResponse,
+    systemPromptChars: systemPrompt.length, agent: 'agent3', consent, testerName,
+  });
 
   if (result.toolDetected && result.toolInputParsed) {
     const isValid = deps.validateProbeReportFn(result.toolInputParsed);
@@ -428,7 +505,7 @@ async function runProbeTriagePhase(req, res, deps, { sessionId, messages }) {
 // selection criteria. For the placeholder this is sufficient.
 // -----------------------------------------------------------------------------
 
-async function runTasteLoopPhase(req, res, deps, { sessionId, messages, session }) {
+async function runTasteLoopPhase(req, res, deps, { sessionId, messages, session, consent, testerName }) {
   const basePrompt = loadPrompt('agent3_single_gap.md');
 
   // Inject probe_report + target_gap context
@@ -458,6 +535,12 @@ Select the FIRST distinct gap from the report above. Work on ONLY that gap this 
   });
 
   const result = await streamWithToolDetection(stream, res, TOOL_NAMES.MARK_GAP_CLOSED);
+
+  // Persist this taste-loop turn (user + A3-single-gap response).
+  persistProbeExchange(deps, {
+    sessionId, messages, fullResponse: result.fullResponse,
+    systemPromptChars: systemPrompt.length, agent: 'agent3', consent, testerName,
+  });
 
   if (result.toolDetected && result.toolInputParsed) {
     const isValid = deps.validateMarkGapClosedFn(result.toolInputParsed);
@@ -497,5 +580,6 @@ module.exports = {
   TOOL_NAMES,
   // Exported for unit testing
   streamWithToolDetection,
+  persistProbeExchange,
   loadPrompt,
 };

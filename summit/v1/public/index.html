@@ -529,6 +529,7 @@
       let loadedSessionScore = null;
       let loadedSessionPhase = null;
       let loadedProjectId = null;
+      let loadedProbeReport = null;
       try {
         const res = await window.authedFetch(`/api/my-sessions/${encodeURIComponent(id)}`);
         if (res.ok) {
@@ -547,6 +548,10 @@
           // indicator below — on resume via ?sessionId= the projectId isn't
           // in the URL, so the header deep-link block can't reveal it.
           loadedProjectId = data.meta && data.meta.projectId ? data.meta.projectId : null;
+          // Probe map (sessions.probe_report → meta.probeReport). Needed to
+          // re-render the gap map / conversion offer when resuming a probe
+          // session — the live flow only renders it from the SSE stream.
+          loadedProbeReport = data.meta && data.meta.probeReport ? data.meta.probeReport : null;
         }
       } catch (_) { /* fall through to localStorage */ }
 
@@ -577,6 +582,42 @@
       // sessions have null projectId → indicator stays hidden.
       if (loadedProjectId && window.showProjectIndicator) {
         window.showProjectIndicator(loadedProjectId);
+      }
+
+      // PROBE FLOW resume. Probe sessions don't re-render their surfaces from
+      // the transcript alone — the gap map / conversion offer live in
+      // sessions.probe_report (meta.probeReport) and the live flow only paints
+      // them off the SSE stream. Mirror the SSE handlers (probe_report_ready /
+      // taste_complete) so a resumed probe session shows its map + correct
+      // lock state instead of a bare (or empty) transcript.
+      const PROBE_RESUME_PHASES = ['probe_intake', 'probe_triage', 'probe_report', 'taste_loop', 'taste_closed', 'awaiting_conversion'];
+      if (PROBE_RESUME_PHASES.includes(loadedSessionPhase)) {
+        probeMode = true;
+        // The Full-Summit "Finished" button is never used in Probe — keep it
+        // hidden so the enable-input fall-through below doesn't reveal it.
+        document.getElementById('finishBtn').classList.add('hidden');
+        if (loadedProbeReport && loadedProbeReport.gaps) probeReportGaps = loadedProbeReport.gaps;
+
+        // Non-chat phases: render the surface + lock the composer, then stop.
+        if (loadedSessionPhase === 'probe_report') {
+          if (probeReportGaps) { renderProbeReport(probeReportGaps); showCloseFirstGapCTA(); }
+          lockSessionEndedUI('Review your map, then close your first gap below.');
+          return;
+        }
+        if (loadedSessionPhase === 'taste_closed' || loadedSessionPhase === 'awaiting_conversion') {
+          // close_summary isn't persisted — pass null (the offer card omits the
+          // "✓ <summary>" line when it's falsy). logEvent:false so a reload
+          // doesn't inflate the view_offer funnel count.
+          if (probeReportGaps) renderConversionOffer(probeReportGaps, null, { logEvent: false });
+          lockSessionEndedUI('Choose how you want to keep going.');
+          return;
+        }
+        // Active chat phases (probe_intake / probe_triage / taste_loop): fall
+        // through to the enable-input path so the user keeps going. probe_triage
+        // gets its finish control back.
+        if (loadedSessionPhase === 'probe_triage') {
+          showFinishProbeBtn();
+        }
       }
 
       // For closed sessions, render the score card + lock the input — the
@@ -1646,8 +1687,12 @@
     // full gap list with the just-closed gap struck through, then the two
     // options. Inline (overrides the 2026-06-01 standalone /probe/offer.html
     // lock — see probe_taste_first_design.md Concern A).
-    function renderConversionOffer(gaps, closeSummary) {
-      logExperimentEvent('view_offer', {});
+    function renderConversionOffer(gaps, closeSummary, opts) {
+      // logEvent defaults true for the live flow (taste_complete handler). On
+      // RESUME we re-render the offer without re-firing view_offer, so the
+      // funnel isn't inflated by reloads. Pass { logEvent: false } there.
+      const logEvent = !opts || opts.logEvent !== false;
+      if (logEvent) logExperimentEvent('view_offer', {});
 
       const messagesDiv = document.getElementById('messages');
       const card = document.createElement('div');
