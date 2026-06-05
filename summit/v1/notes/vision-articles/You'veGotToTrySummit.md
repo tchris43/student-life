@@ -1,0 +1,2 @@
+Dr. Jones,
+I just had two BYU students come to my office and show me an AI tool that they have been working on. It is supposed to find how well students understand a given topic based on uploaded material and then it gives a report back to the professor about how well the class understands each concept so that we can know what to focus on in order to help our students where they need it the most. This is what I've been looking for since I don't have time to sit down with my students 1 0n 1 and see where all of them are at. They call it Summit, you've got to go try it!
