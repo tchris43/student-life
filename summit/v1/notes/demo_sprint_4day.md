@@ -112,6 +112,12 @@ Still deferred to Week 2+ (reintroduce based on prof conversation feedback):
 
 ---
 
+## Shipped 2026-06-05 (Day 2 partial — probe persistence + quick cluster)
+
+- **Probe message persistence + resume rendering** (commit `3f1b3ed`, pushed). Both halves of the resume bug: `lib/probe-chat.js` now `recordChatExchange`s every turn (consent ← per-account `consent_research`); `loadSession()` re-renders the map/offer + lock state for resumed probe phases. Unblocks migration 023 (verified fully applied: views + `research_readonly` role + grant boundary). Pending: deploy + manual smoke.
+- **Intake→triage auto-advance** (uncommitted) — frontend `probeTriageKickoff` flag mirrors the synthesis→A3 `'Begin.'` auto-continue; on the intake→triage `phase_transition`, the triage scan auto-kicks after the stream closes (no dead beat after A1's closing line). A1's Probe-context closing copy flagged for Scott (`scott_prompt_audit_queue.md` 2026-06-05 — it still promises a Full-Summit synthesis Probe doesn't do).
+- **Free-taste decline button** (uncommitted) — "No, not now" secondary button on the probe-report CTA, logs `decline` + `metadata:{stage:'free_taste'}` (no migration; reuses the existing event_type). Paid-offer `onDecline` retagged `{stage:'paid_offer'}` so the two declines separate cleanly in the Experiment 1 funnel.
+
 ## Shipped 2026-06-04 (Day 1 — Probe frontend flow, verified end-to-end)
 
 **Status: Day 1 DONE.** Full Probe chain verified live (placeholder-prompt quality): A1 intake → `end_intake` → `probe_triage` scan → "Show my map"/`produce_probe_report` → gap map renders (no score) → "Close my first gap" → `taste_loop` (A3-single-gap drills one gap) → `mark_gap_closed` → inline conversion offer (struck first gap + two buttons) → "Keep closing" calls Stripe checkout.

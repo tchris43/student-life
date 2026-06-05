@@ -877,6 +877,11 @@
       let synthesisFailed = false;
       let synthesisShownThisTurn = false;
       let synthesisSucceeded = false;
+      // PROBE: set when the intake→triage phase_transition arrives. After the
+      // stream closes, kicks off the triage scan with a synthetic 'Begin.' —
+      // mirrors the synthesis→A3 Option A' auto-continue, so there's no dead
+      // beat between A1's closing line and the triage agent's first response.
+      let probeTriageKickoff = false;
 
       // AUDIT: We send the full conversation history on every request.
       // As conversations grow, this increases token count and cost.
@@ -1125,6 +1130,9 @@
                 if (data.to === 'probe_triage') {
                   document.getElementById('finishBtn').classList.add('hidden');
                   showFinishProbeBtn();
+                  // Auto-advance into the triage scan once this stream closes,
+                  // instead of waiting for the user to send a message.
+                  probeTriageKickoff = true;
                 }
               } else if (data.type === 'probe_report_ready') {
                 if (cursorSpan.parentNode) cursorSpan.remove();
@@ -1270,6 +1278,13 @@
       // already rendered; this kicks off A3's streaming response next.
       // (See Three_agent_design.md §4 and the design discussion on 2026-05-12.)
       if (synthesisSucceeded) {
+        await sendMessage({ syntheticUserMessage: 'Begin.' });
+      }
+
+      // PROBE intake→triage: same Option A' kickoff. A1 just fired end_intake
+      // and the server flipped phase to probe_triage; auto-send 'Begin.' to
+      // stream the triage agent's first scan turn (no synthesis hop in Probe).
+      if (probeTriageKickoff) {
         await sendMessage({ syntheticUserMessage: 'Begin.' });
       }
     }
@@ -1598,6 +1613,14 @@
       btn.textContent = 'Close my first gap with Summit';
       btn.onclick = onCloseFirstGap;
       wrap.appendChild(btn);
+      // Explicit decline so a "stop here" is CAPTURED, not just silent drop-off.
+      // Distinct from the paid-offer decline — both log event_type='decline' but
+      // are separated by metadata.stage for Experiment 1 funnel analysis.
+      const declineBtn = document.createElement('button');
+      declineBtn.style.cssText = PROBE_BTN_SECONDARY;
+      declineBtn.textContent = 'No, not now';
+      declineBtn.onclick = onDeclineFreeTaste;
+      wrap.appendChild(declineBtn);
       messagesDiv.appendChild(wrap);
       scrollToBottom();
     }
@@ -1772,9 +1795,20 @@
     }
 
     function onDecline() {
-      logExperimentEvent('decline', {});
+      // Paid-offer decline (post-taste). Tagged stage so it's distinguishable
+      // from the free-taste decline below in the funnel (both event_type=decline).
+      logExperimentEvent('decline', { stage: 'paid_offer' });
       // Inline farewell — keep the map on screen per Taylor's flow intent.
       appendMessage('summary', 'Your map is yours to keep. Come back anytime to close the rest with Summit.');
+      lockSessionEndedUI('Session ended. Start a new session from the header.');
+    }
+
+    // Free-taste decline (on the probe-report screen, before any gap is closed).
+    // Captures the "I don't want to close a gap right now" drop-off explicitly.
+    function onDeclineFreeTaste() {
+      logExperimentEvent('decline', { stage: 'free_taste' });
+      hideCloseFirstGapCTA();
+      appendMessage('summary', 'Your map is yours to keep. Come back anytime to close your gaps with Summit.');
       lockSessionEndedUI('Session ended. Start a new session from the header.');
     }
 

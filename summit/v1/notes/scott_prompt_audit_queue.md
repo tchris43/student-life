@@ -10,6 +10,20 @@ A queue of prompt sections that need your pedagogical attention. Each entry show
 
 ---
 
+## 2026-06-05 — agent1.md: Probe-context closing copy promises a Full-Summit synthesis that Probe doesn't do
+
+**Status:** ⏳ pending audit
+
+**The issue:** `agent1.md` is SHARED between Full Summit and Probe Mode. When A1 fires `end_intake`, its closing line (the "give me one second…" beat) is written for the Full-Summit flow, where it's followed by A2 synthesis building a gameplan. In **Probe Mode there is no synthesis and no gameplan** — `end_intake` transitions straight to the triage scan (`agent_probe_triage.md`). So a Probe learner hears A1 promise a "full learning plan" / synthesis that never arrives; the next thing they see is the triage agent scanning for gaps.
+
+**Currently in the prompt:** A1's `end_intake` closing copy (the line A1 says right before calling the tool) assumes a synthesis hop. Grep `agent1.md` for the intake-close / "one second" framing.
+
+**Intent / what to decide (Scott's call):** A1 needs Probe-context-aware closing copy. Two shapes to choose between: (a) make the closing line generic enough to fit BOTH flows ("give me a moment to look at where you're at"), or (b) branch the copy by context if the prompt has a way to know it's a Probe session. The Probe framing should set up a *diagnostic scan* ("I'm going to map where your understanding is strong and where it thins out"), NOT a full plan. Keep it honest to the Probe positioning — Probe diagnoses, it doesn't resolve.
+
+**Why flagged now (Taylor 2026-06-05):** surfaced while wiring the intake→triage auto-advance (the frontend now auto-kicks the triage scan with no dead beat, which makes the mismatched promise more visible — the scan starts immediately after the full-plan promise). Not blocking; placeholder copy works, just sounds wrong for Probe.
+
+---
+
 ## 2026-06-03 — agent3_probe_upward_build.md: NEW FILE for Probe Mode (Upward Build only)
 
 **Status:** ⏳ pending audit
