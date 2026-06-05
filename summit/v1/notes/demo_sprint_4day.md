@@ -6,6 +6,32 @@
 
 ---
 
+## ⚡ PRIORITIES REASSESSED 2026-06-05 — read this first
+
+Two inputs reshaped priorities since this sprint was written: (a) the prof-dashboard vision work (**Canvas A′** — `vision-articles/v1/vpc_prof_dashboard_canvas_v1.md`), and (b) Taylor's goal of being **demo-ready within ~10 hours**. Net read: the demo path is essentially built; the real build risk is **Req A (the paid payoff), not the dashboard.**
+
+### Demo-ready in ~10 hours — punch list (student-facing Probe funnel, laptop surface)
+The funnel is already verified end-to-end (Day 1 done 2026-06-04). Demo-blocking work remaining:
+1. **Deploy today's Day-2 work** — commit the two uncommitted changes (intake→triage auto-advance, free-taste decline button), push, Render deploy. (`3f1b3ed` already pushed, pending deploy + smoke per the Day-2 shipped note below.)
+2. **Verify Stripe checkout fires on Render (not 503)** — confirm `STRIPE_SECRET_KEY` + `STRIPE_PRICE_5CREDITS` are set in Render env. The "Keep closing" button is the demo's climax; a 503 ends the demo on a broken button.
+3. **Manual smoke the full chain on the deployed surface** — fresh 0-credit account → A1 intake → triage → map → taste → offer → checkout. This IS the demo dry-run.
+4. **A1 Probe-closing copy** — either accept placeholder quality for the demo, or a 5-min Taylor tweak so it stops promising a Full-Summit synthesis Probe doesn't do (flagged for Scott; visible to a prof if unfixed).
+
+**Nice-to-have, not demo-blocking:** UI cleanup (Scott's "messy" — headers/spacing); 90-sec Loom (only if forwarding vs. live); the A′ mocked class gap-map (see below — ~30 min, do it if there's slack since the demo's purpose is prof conversations).
+**NOT in the 10-hr demo (correctly deferred — invisible in a first-time prof demo):** A4 chat mode, Req A seeded session, prof dashboard, returning-user paywall, mobile polish.
+
+### A′ re-sequencing (the broader arc)
+1. **THIS WEEK — prof-dashboard-demand probe (free; do it in the Day-4 prof conversations).** Put a 1-page **mocked** class gap-map (reuse the report-card styling) in front of each prof + ask: *"Would this change how you run a review session?"* and *"Would you require a free 20-min tool to get this each midterm?"* Tests the A′ thesis at zero build cost. Most urgent A′ action.
+2. **WEEK 2 — Req A (post-conversion seeded session) is the real critical-path build.** It's the operational form of *"paid delivers durable transfer"* (Taylor confirmed 2026-06-05) — the paid payoff that justifies $10 AND the precondition for the fall pilot's conversion number (step 34) meaning anything. Drive-tier, needs pseudocode + sign-off, leans on Scott's A4-memory architecture (step 30, Scott-gated). Protect its design pass early.
+3. **PILOT — concierge the prof dashboard.** Manual Supabase query over `consenting_sessions` → hand-built class report for 2-3 profs. Do NOT build it before Aug 15.
+
+### Locked decisions (2026-06-05)
+- **Monetization = model (b)** — free Probe → $10 Full Summit conversion. Ratified by the shipped funnel; revisit B2B prof-dashboard revenue (Canvas A′ option a/c) only post-validation if conversion is weak.
+- **Completion-not-score** — prof sees who completed (concierge for the pilot), never individual scores. Already supported: probe report renders no-score; consent views (023) gate research reads.
+- **Aug 15 holds** — A′ adds nothing to the build critical path.
+
+---
+
 ## Today (2-2.5 hr)
 
 1. **Prompt revisions** — kill `agent3_probe_upward_build.md` (mislabeled), write `agent_probe_triage.md` (Probe = scope/triage per Scott's framing), reframe `agent3_single_gap.md` as upward-build-on-target-gap
@@ -100,7 +126,7 @@ Reintroduced from 3-day compressed plan:
 
 Still deferred to Week 2+ (reintroduce based on prof conversation feedback):
 - **Returning-user: paywall after the probe REPORT, not after the taste (LOCKED 2026-06-03, build Week 2).** The free taste (close one gap) is a one-time first-timer conversion hook. A *returning* user who already tasted should hit the offer right after the report — no second free taste — else they close one gap free forever and never pay. Mechanism: `has_completed_taste` boolean on `profiles`, set true on `taste_complete`; on the report screen, branch the CTA (first-timer → "Close my first gap" taste; returning → straight to offer/checkout). Deferred because it adds state + a routing branch and is INVISIBLE in a first-time prof demo (the demo always shows a fresh funnel). Origin: Taylor 2026-06-03.
-- **Post-conversion → seeded full 3-agent session (Req A, LOCKED 2026-06-04, build Week 2 — needs design pass).** When a user clicks "Keep closing gaps with Summit" → pays → Stripe webhook grants credits, their NEXT session must NOT be a blank Full-Summit intake. It should open like a PROJECT with their background already remembered: A2 builds the gameplan from their **Probe gaps + any remaining intake**, then A3 picks up from there. This is the conversion *payoff* — the paid experience that justifies the $10. Reachable only after Stripe checkout completes, so it's post-funnel. Leans on the projects/learner-memory machinery + Scott's "A4-owns-memory" architecture. **Needs a proper design pass (pseudocode + Taylor sign-off) before building** — it's a real state/data flow, not plumbing. Origin: Taylor 2026-06-04.
+- **Post-conversion → seeded full 3-agent session (Req A, LOCKED 2026-06-04, build Week 2 — needs design pass).** ⭐ **REVENUE-THESIS LINCHPIN (reassessed 2026-06-05):** this is the operational form of *"paid delivers durable transfer"* — the paid payoff that justifies $10 AND the precondition for the fall-pilot conversion number (step 34) meaning anything. It, not the prof dashboard, is the real critical-path build between now and the pilot. When a user clicks "Keep closing gaps with Summit" → pays → Stripe webhook grants credits, their NEXT session must NOT be a blank Full-Summit intake. It should open like a PROJECT with their background already remembered: A2 builds the gameplan from their **Probe gaps + any remaining intake**, then A3 picks up from there. This is the conversion *payoff* — the paid experience that justifies the $10. Reachable only after Stripe checkout completes, so it's post-funnel. Leans on the projects/learner-memory machinery + Scott's "A4-owns-memory" architecture. **Needs a proper design pass (pseudocode + Taylor sign-off) before building** — it's a real state/data flow, not plumbing. Origin: Taylor 2026-06-04.
 - **Research access obeys consent (Req B — IN PROGRESS in a parallel convo, target before fall pilot).** Scott's + Taylor's research/admin queries must only see consenting rows. Data is already written regardless of consent (decoupled 2026-05-23); the gate belongs at READ time: a `WHERE consent = true` Postgres VIEW + a restricted Supabase token scoped to the view (per the queued `project_scott_research_view` plan). **Being built in a separate conversation — do not double-build here.** Not demo-blocking, but should land before real student data accumulates at scale (pre-pilot). Origin: Taylor 2026-06-04.
 - **Probe Mode as an option WITHIN paid Summit (idea, Taylor 2026-06-04).** Today Probe is the free diagnostic tier and Full Summit is the paid resolution product — they're separate cohort paths. Taylor's note: a paid/bypass user will *also* likely want to run Probe on demand (diagnose-only, "where am I weak across this material" before deciding what to resolve), not just get routed to it because they have 0 credits. So Probe should become a *mode* a paying user can choose, not just the free-tier fallback. Open design questions for later: (a) does running Probe cost a credit or is it free-within-paid; (b) entry point (dashboard "Diagnose" vs "Learn" choice?); (c) how it composes with the post-conversion seeded full session (Req A) — Probe → pick a gap → resolve. Decouples "Probe" from "free cohort routing." Deferred — not demo-blocking; revisit after the free→paid funnel is validated. Origin: Taylor 2026-06-04.
 - Stand-alone removal (current works)
@@ -112,11 +138,16 @@ Still deferred to Week 2+ (reintroduce based on prof conversation feedback):
 
 ---
 
-## Shipped 2026-06-05 (Day 2 partial — probe persistence + quick cluster)
+## Shipped 2026-06-05 (Day 2 partial — probe persistence + quick cluster — VERIFIED on deploy)
 
-- **Probe message persistence + resume rendering** (commit `3f1b3ed`, pushed). Both halves of the resume bug: `lib/probe-chat.js` now `recordChatExchange`s every turn (consent ← per-account `consent_research`); `loadSession()` re-renders the map/offer + lock state for resumed probe phases. Unblocks migration 023 (verified fully applied: views + `research_readonly` role + grant boundary). Pending: deploy + manual smoke.
-- **Intake→triage auto-advance** (uncommitted) — frontend `probeTriageKickoff` flag mirrors the synthesis→A3 `'Begin.'` auto-continue; on the intake→triage `phase_transition`, the triage scan auto-kicks after the stream closes (no dead beat after A1's closing line). A1's Probe-context closing copy flagged for Scott (`scott_prompt_audit_queue.md` 2026-06-05 — it still promises a Full-Summit synthesis Probe doesn't do).
-- **Free-taste decline button** (uncommitted) — "No, not now" secondary button on the probe-report CTA, logs `decline` + `metadata:{stage:'free_taste'}` (no migration; reuses the existing event_type). Paid-offer `onDecline` retagged `{stage:'paid_offer'}` so the two declines separate cleanly in the Experiment 1 funnel.
+**Status: all three shipped, pushed, and smoke-verified on the Render deploy 2026-06-05.** Commits: `3f1b3ed` (persistence + resume), `9788f62` (auto-advance + decline), `ea76c48` (syntax-error fix), `3d9b8e2` (DEBUGGING doc). Migration 023 confirmed fully applied (views + `research_readonly` role + grant boundary) — the persistence work was its data prerequisite.
+
+- **Probe message persistence + resume rendering** (`3f1b3ed`). Both halves of the resume bug: `lib/probe-chat.js` now `recordChatExchange`s every turn (consent ← per-account `consent_research`, sourced via `getProfile().consentResearch`); `loadSession()` re-renders the map/offer + lock state for resumed probe phases (reads `meta.probeReport`). Resume now shows transcript + map instead of "no messages yet." Test specs logged in `test_debt.md` (5 specs, 3 Tier-1 privacy-boundary — not yet converted).
+- **Intake→triage auto-advance** (`9788f62`) — frontend `probeTriageKickoff` flag mirrors the synthesis→A3 `'Begin.'` auto-continue; on the intake→triage `phase_transition`, the triage scan auto-kicks after the stream closes (no dead beat after A1's closing line). A1's Probe-context closing copy flagged for Scott (`scott_prompt_audit_queue.md` 2026-06-05 — it still promises a Full-Summit synthesis Probe doesn't do; punch-list item 4 = accept-for-demo or 5-min tweak).
+- **Free-taste decline button** (`9788f62`) — "No, not now" secondary button on the probe-report CTA, logs `decline` + `metadata:{stage:'free_taste'}` (no migration; reuses the existing event_type). Paid-offer `onDecline` retagged `{stage:'paid_offer'}` so the two declines separate cleanly in the Experiment 1 funnel.
+- **⚠ Regression found + fixed during smoke (`ea76c48`):** `3f1b3ed` shipped a fatal `Identifier 'opts' has already been declared` SyntaxError in `renderConversionOffer` (new param `opts` collided with the body's `const opts`). A SyntaxError in the main inline `<script>` kills the WHOLE block → no handlers wired → chat page inert for ALL users (Send dead, Enter newlines, nothing renders) until fixed. Surfaced via the browser console during smoke. Lesson captured in `DEBUGGING.md` (Chat UI) + memory `feedback_verify_inline_html_js`: verify index.html inline-JS edits with `node --check` on the sed-extracted `<script>` block, NOT a regex/`vm.Script` splitter (truncates on the literal `<script` in an HTML comment → false results).
+
+**Top punch-list (lines ~13-21) status:** item 1 (deploy Day-2 work + smoke) = ✅ DONE. Still open: item 2 (verify Stripe env on Render — `STRIPE_SECRET_KEY` + `STRIPE_PRICE_5CREDITS` — so the "Keep closing" climax doesn't 503), item 3 (full-chain smoke through checkout = the demo dry-run), item 4 (A1 Probe-closing copy).
 
 ## Shipped 2026-06-04 (Day 1 — Probe frontend flow, verified end-to-end)
 
