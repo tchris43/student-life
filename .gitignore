@@ -41,3 +41,7 @@ summit/v1/playwright-report/
 summit/v1/blob-report/
 summit/v1/playwright/.cache/
 summit/v1/project-uploads-staging/
+
+# Restricted research role secret + Scott handoff (never commit)
+.research-pw.txt
+scott-claude-config.json

@@ -6,26 +6,10 @@
 
 1. **Read the active gameplan memory file:** `project_summit_summer_2026_gameplan.md`. This is the umbrella strategic plan — phases, deadlines, decision gates, burnout rules, and the current top-priority parallel tracks (e.g. Momentum backend with the Reynolds deadline).
 2. **Check today's date** against any deadlines in the gameplan. Surface anything urgent.
-3. **Open with a brief "where Taylor stands today" summary** before responding to whatever Taylor asked. Format:
-   - **This week's hard deadlines:** (any committed external dates — Reynolds, Scott meetings, etc.)
-   - **Current phase:** (Phase A/B/C/D from the gameplan)
-   - **Top priority right now:** (the single most important thing to be working on)
-   - **Demo sprint day plan:** (read `summit/v1/notes/demo_sprint_4day.md` if it exists; surface what's planned for TODAY by date + what's planned for TOMORROW. This file is the day-by-day operational plan during the pre-prof-demo sprint and SUPERSEDES the gameplan's broader strategy for day-by-day work. Skip this line ONLY when `demo_sprint_4day.md` no longer exists / has been archived after first prof conversations land. Origin: Taylor 2026-06-03 — replaced the now-retired Reynolds 2-demo gate. The strategy shifted at the Scott meeting that day: fall pilot is the real validation gate, pre-fall is prof conversations + demo-able product. See `scott_meeting_2026-06-03.md` + `scott_handoff_2026-06-03.md` for full context.)
-   - **Burnout watch:** (any rule being violated — e.g. Sunday work, >25 hr deep work week)
-   - **Cold-read debt:** (read `summit/v1/notes/cold_read_debt.md` if it exists; surface anything queued >7 days as drift risk; otherwise "none")
-   - **Test debt:** (read `summit/v1/notes/test_debt.md` if it exists; surface entry count + date of most recent batch. Two thresholds matter: **<7 days old = "convert NOW before code context decays from your head"** (tests pair best with cold-reads in same sitting; fresh code-context is the limiting reagent), **>14 days = drift risk** (debt is rotting). Otherwise show count. Origin: Taylor 2026-05-06 — "let's add the test-debt visibility" + "make sure I know next session that I should start on the test debt.")
-   - **Summit-study candidates:** (read `summit/v1/notes/summit_candidates.md` if it exists; surface anything queued >14 days as drift risk; otherwise "none". These are foundational concept gaps surfaced by recurring `📚 summit:` flags during cold-reads. They decay slower than cold-read debt because they're for focused study sessions, not file reviews. Origin: Taylor 2026-05-06 — "tell me when I need to use Summit to strengthen my understanding.")
-   - **Unresolved decisions still blocking work:** (read the "Open decisions" section of `project_summit_summer_2026_gameplan.md` — surface Tier 1 items only, the ones blocking THIS week's work. Skip Tier 2/3 unless directly relevant to Taylor's question. Origin: Taylor 2026-05-04 — "every time I start a Claude session, remind me what things still need to be figured out that haven't yet.")
-4. **Then answer Taylor's actual question.**
-
-**Why this exists:** Taylor is a solo founder running two products with real deadlines and high burnout risk. He cannot hold the full priority stack in his head reliably. Claude has persistent memory and should be the system of record for "what matters most this week." Taylor explicitly asked for this on 2026-04-08 — he wants to start each session by being told what to work on, not by remembering it himself.
 
 **Keeping the gameplan current:** Whenever Taylor mentions a new commitment, deadline, decision, or shift, update `project_summit_summer_2026_gameplan.md` immediately. The gameplan is only useful if it reflects reality. Stale priorities are worse than no priorities.
 
-**What NOT to do:**
-- Don't skip the session-start summary even if Taylor's question seems unrelated to Summit. The summary takes 30 seconds and prevents drift.
-- Don't lecture Taylor about burnout rules he's already following. Only flag rule violations, not compliance.
-- Don't invent priorities. If the gameplan doesn't say something is urgent, don't make it urgent.
+**The current timeline is at: C:\Users\taych\projects\student-life\summit\v1\notes\demo_sprint_4day.md along with C:\Users\taych\projects\student-life\summit\v1\notes\probe_experiments_plan.md along with the gameplan** so if Taylor references the timeline, check here.
 
 ---
 
