@@ -515,6 +515,7 @@
       <span class="tagline">The climb is the point</span>
     </div>
     <div class="header-actions">
+      <button class="join-course-btn" id="header-probe" title="Run a quick problem-seeded diagnostic — finds your gaps, no teaching">Probe</button>
       <button class="join-course-btn" id="header-join-course">Join a course</button>
       <span class="user-info" id="user-info"></span>
       <button class="signout" id="signout">Sign out</button>
@@ -1032,6 +1033,13 @@
     // Join entry point lives in the header top bar (most common way students
     // get in). Extracted to a function in case other surfaces reuse it later.
     document.getElementById('header-join-course').addEventListener('click', openJoinModal);
+    // Probe button — on-demand problem-seeded diagnosis (spec cl. 7a): free even
+    // for paid/bypass. ?probe=1 makes the chat page mint a fresh session + auto-
+    // pose the seed problem; the server routes it to the free Probe via the
+    // explicit probe flag regardless of credit/bypass.
+    document.getElementById('header-probe').addEventListener('click', () => {
+      window.location.href = '/?probe=1';
+    });
     document.getElementById('cancel-join-course').addEventListener('click', () => {
       joinModal.hidden = true;
     });

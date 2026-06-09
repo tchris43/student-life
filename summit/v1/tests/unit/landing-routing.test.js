@@ -149,8 +149,10 @@ test('GET /api/me/landing: onboarded free explorer → / (wires decideLanding to
   const res = await fetch(`${baseUrl}/api/me/landing`, { headers: { 'X-Test-User-Id': 'u1' } });
   assert.equal(res.status, 200);
   // Counter-example: if the endpoint passed hasAnyCourse=true by mistake, or
-  // ignored onboardingCompleted, this would be dashboard/welcome instead of '/'.
-  assert.equal((await res.json()).landing, '/');
+  // ignored onboardingCompleted, this would be dashboard/welcome instead of the
+  // Probe funnel. (Free explorer lands on the Probe funnel — ?probe=1 since
+  // 2026-06-09 so the problem-seeded probe auto-opens.)
+  assert.equal((await res.json()).landing, '/?probe=1');
 });
 
 test('GET /api/me/landing: not-yet-onboarded → /onboarding/welcome.html', async (t) => {

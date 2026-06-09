@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Summit — Class Understanding Map</title>
+  <!-- Reuse the shared theme for the navy header + base palette so this looks
+       like the same product a prof would see. Gap-map-specific styles inline. -->
+  <link rel="stylesheet" href="/theme.css">
+  <style>
+    /* ============================================================
+       MOCK: prof-facing cohort gap-map (demo artifact, 2026-06-09).
+       Static 1-pager for prof conversations this week. Content is
+       PLACEHOLDER (Taylor owns the copy + concept data — edit CONCEPTS
+       below). Tests the Canvas A' / vision-doc §2 prof-layer thesis:
+       "what your class owns, what's hollow — so you know what to teach next."
+       ============================================================ */
+    body {
+      display: flex;
+      flex-direction: column;
+      background: #f5f5f7;
+    }
+    .gapmap-main {
+      width: 100%;
+      max-width: 780px;
+      margin: 28px auto 48px;
+      padding: 0 20px;
+      box-sizing: border-box;
+    }
+    .demo-ribbon {
+      font-size: 12px;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      color: #8a8a92;
+      text-align: center;
+      margin-bottom: 14px;
+    }
+    .gapmap-card {
+      background: #fbfbf8;
+      color: #2a2a2a;
+      border-radius: 14px;
+      padding: 34px 38px 30px;
+      box-shadow: 0 2px 18px rgba(26, 26, 62, 0.08);
+    }
+    .gapmap-card h1 {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+      margin-bottom: 4px;
+    }
+    .gapmap-card .context {
+      font-size: 13.5px;
+      color: #7a7a72;
+      margin-bottom: 18px;
+    }
+    .gapmap-card .framing {
+      font-size: 15.5px;
+      line-height: 1.55;
+      color: #3a3a36;
+      margin-bottom: 26px;
+      padding-bottom: 22px;
+      border-bottom: 1px solid #ececea;
+    }
+
+    /* One concept row: name + %, a mastery bar, and a short qualitative note. */
+    .concept-row { margin-bottom: 22px; }
+    .concept-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 7px;
+    }
+    .concept-name { font-size: 15.5px; font-weight: 600; }
+    .concept-pct { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .bar-track {
+      background: #ececec;
+      border-radius: 999px;
+      height: 10px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.4s ease;
+    }
+    .own-high { background: #4a9e6f; }   /* class owns it */
+    .own-mid  { background: #d9a441; }   /* shaky */
+    .own-low  { background: #cf5b4e; }   /* hollow */
+    .concept-note {
+      font-size: 13.5px;
+      line-height: 1.5;
+      color: #6a6a62;
+      margin-top: 7px;
+    }
+    .concept-pct.own-high-t { color: #3c8a5f; }
+    .concept-pct.own-mid-t  { color: #b9892f; }
+    .concept-pct.own-low-t  { color: #c14b3e; }
+
+    /* "What to teach next" callout — the prof's actual takeaway. */
+    .teach-next {
+      margin-top: 28px;
+      padding: 18px 20px;
+      background: #f1f1ec;
+      border-left: 3px solid #1a1a3e;
+      border-radius: 6px;
+      font-size: 14.5px;
+      line-height: 1.55;
+      color: #2a2a2a;
+    }
+    .teach-next strong { font-weight: 700; }
+
+    .footnote {
+      margin-top: 22px;
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: #9a9a92;
+    }
+
+    @media (max-width: 600px) {
+      .gapmap-card { padding: 24px 20px 22px; }
+      .gapmap-card h1 { font-size: 19px; }
+      .gapmap-main { margin-top: 18px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="header-left">
+      <svg class="header-logo" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Summit logo">
+        <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.6"/>
+        <polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
+      </svg>
+      <h1>SUMMIT</h1>
+      <span class="header-subtitle">Class Insight</span>
+    </div>
+  </header>
+
+  <main class="gapmap-main">
+    <div class="demo-ribbon">Illustrative example · mocked data</div>
+    <div class="gapmap-card">
+      <h1 id="courseTitle"></h1>
+      <p class="context" id="courseContext"></p>
+      <p class="framing" id="framing"></p>
+
+      <div id="concepts"></div>
+
+      <div class="teach-next" id="teachNext"></div>
+
+      <p class="footnote" id="footnote"></p>
+    </div>
+  </main>
+
+  <script>
+    // ============================================================
+    // EDIT HERE — all demo content lives in these few constants.
+    // Taylor owns the copy + concept data (Drive-tier positioning).
+    // `own` = % of the class that demonstrated real ownership of the
+    // concept on Probe (aggregate, anonymous — no individual scores).
+    // ============================================================
+    const COURSE_TITLE = 'ECON 110 · Section 2 — Class Understanding Map';
+    const COURSE_CONTEXT = '32 students completed the Probe · 2 weeks before Midterm 2';
+    const FRAMING = 'What your class actually owns, and what only sounds familiar — so you know what to reinforce before the exam.';
+
+    const CONCEPTS = [
+      { name: 'Supply & demand',                 own: 84, note: 'Solid across the class. They can set up the model and predict shifts.' },
+      { name: 'Market equilibrium & shifts',     own: 76, note: 'Mostly solid; a few stumble when two curves shift at once.' },
+      { name: 'Comparative advantage & trade',   own: 69, note: 'Can compute it, but reasoning about who-gains is uneven.' },
+      { name: 'Consumer & producer surplus',     own: 52, note: 'Can shade the triangle; struggle to explain what surplus represents.' },
+      { name: 'Marginal analysis & decisions',   own: 44, note: 'Recognize the rule; rarely apply it unaided to a fresh problem.' },
+      { name: 'Price elasticity of demand',      own: 38, note: 'Can name and define it — but cannot produce the total-revenue mechanism.' },
+    ];
+
+    const FOOTNOTE = 'Aggregate and anonymous. Summit never shows you individual student scores — only where the class as a whole is strong or thin. The diagnostic refuses to hand students the answer, so this measures what they can produce unaided.';
+
+    // ---- render ----
+    function ownClass(own) { return own >= 70 ? 'own-high' : own >= 50 ? 'own-mid' : 'own-low'; }
+
+    document.getElementById('courseTitle').textContent = COURSE_TITLE;
+    document.getElementById('courseContext').textContent = COURSE_CONTEXT;
+    document.getElementById('framing').textContent = FRAMING;
+    document.getElementById('footnote').textContent = FOOTNOTE;
+
+    const container = document.getElementById('concepts');
+    CONCEPTS.forEach(function (c) {
+      const cls = ownClass(c.own);
+      const row = document.createElement('div');
+      row.className = 'concept-row';
+
+      const head = document.createElement('div');
+      head.className = 'concept-head';
+      const name = document.createElement('span');
+      name.className = 'concept-name';
+      name.textContent = c.name;
+      const pct = document.createElement('span');
+      pct.className = 'concept-pct ' + cls + '-t';
+      pct.textContent = c.own + '% own it';
+      head.appendChild(name);
+      head.appendChild(pct);
+
+      const track = document.createElement('div');
+      track.className = 'bar-track';
+      const fill = document.createElement('div');
+      fill.className = 'bar-fill ' + cls;
+      fill.style.width = c.own + '%';
+      track.appendChild(fill);
+
+      const note = document.createElement('div');
+      note.className = 'concept-note';
+      note.textContent = c.note;
+
+      row.appendChild(head);
+      row.appendChild(track);
+      row.appendChild(note);
+      container.appendChild(row);
+    });
+
+    // "What to teach next" = the two thinnest concepts, named.
+    const weakest = CONCEPTS.slice().sort(function (a, b) { return a.own - b.own; }).slice(0, 2);
+    const tn = document.getElementById('teachNext');
+    tn.innerHTML = '<strong>Where to spend review time:</strong> ' +
+      weakest.map(function (c) { return c.name + ' (' + c.own + '%)'; }).join(' and ') +
+      ' are the thinnest across the class — students can name them but cannot produce them unaided. ' +
+      'The other concepts are solid enough to skim.';
+  </script>
+</body>
+</html>

@@ -126,11 +126,24 @@
         const qs = params.toString();
         history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : ''));
       }
+      // Problem-seeded Probe signal: /?probe=1 means a FRESH probe session where
+      // the agent speaks first (poses the hardcoded seed problem). We auto-fire a
+      // synthetic 'Begin.' on load (kickoff block below) instead of waiting for
+      // the learner to type — same pattern as the returning-session + synthesis→A3
+      // auto-continue. Strip it (like ?new) so a refresh RESUMES rather than
+      // re-firing the opener. (?probe=1 also forces a fresh sessionId below.)
+      window.__startProbe = params.get('probe') === '1';
+      if (window.__startProbe) {
+        params.delete('probe');
+        const qsP = params.toString();
+        history.replaceState(null, '', window.location.pathname + (qsP ? '?' + qsP : ''));
+      }
     } catch (e) {
       window.__projectIdFromUrl = null;
       window.__sessionIdFromUrl = null;
       window.__standaloneInProject = false;
       window.__startNewSession = false;
+      window.__startProbe = false;
     }
 
     window.authedFetch = async function authedFetch(url, options) {
@@ -219,6 +232,21 @@
           // agent's WelcomeBack renders.
           sendMessage({ syntheticUserMessage: 'Begin.' }).catch((err) => {
             console.error('[auto-greet] returning-session kickoff failed:', err);
+          });
+        }
+      });
+    }
+
+    // ---- Problem-seeded Probe auto-kick ----
+    // Fresh probe session (/?probe=1, stripped above): the probe agent opens by
+    // posing the seed problem, so fire a synthetic 'Begin.' on load instead of
+    // waiting for the learner to type. Guard on !__sessionIdFromUrl so a resume
+    // deep-link (handled by loadSession) never re-fires the opener.
+    if (window.__startProbe && !window.__sessionIdFromUrl) {
+      window.addEventListener('load', () => {
+        if (typeof sendMessage === 'function') {
+          sendMessage({ syntheticUserMessage: 'Begin.' }).catch((err) => {
+            console.error('[probe] auto-kick failed:', err);
           });
         }
       });
@@ -375,6 +403,20 @@
     let probeMode = false;
     let probeReportGaps = null;
 
+    // Fresh problem-seeded Probe (/?probe=1): there is no A1 intake anymore, so
+    // the old intake→triage phase_transition that used to flip probeMode + swap
+    // in the Probe finish control (see the SSE handler below) never fires. Enter
+    // probe mode up front instead — the synthetic 'Begin.' kickoff (head script)
+    // makes the probe agent pose the seed problem on turn 1. Guarded on
+    // !__sessionIdFromUrl so a resume deep-link (loadSession owns probeMode then)
+    // doesn't double-apply. showFinishProbeBtn is a hoisted fn defined below.
+    if (window.__startProbe && !window.__sessionIdFromUrl) {
+      probeMode = true;
+      const fullSummitFinish = document.getElementById('finishBtn');
+      if (fullSummitFinish) fullSummitFinish.classList.add('hidden');
+      showFinishProbeBtn();
+    }
+
     // Session ID — persists across refreshes via sessionStorage, links uploaded files
     // to this conversation. A new tab/window gets a new session.
     // AUDIT: This is a random string, not auth. It just keys the server's in-memory
@@ -388,7 +430,7 @@
     // in from the dashboard/project page to start a new session reuses the
     // stale id and appends to the prior server session. On a plain refresh
     // (__startNewSession false) we still reuse the stored id so files stay linked.
-    let sessionId = (!window.__startNewSession && sessionStorage.getItem('summitSessionId')) || crypto.randomUUID();
+    let sessionId = (!window.__startNewSession && !window.__startProbe && sessionStorage.getItem('summitSessionId')) || crypto.randomUUID();
     sessionStorage.setItem('summitSessionId', sessionId);
 
     // ============================================================
@@ -936,6 +978,12 @@
               // to sessions.bypass_project_curriculum so A2 skips curriculum/
               // master injection but project memories still flow.
               bypassCurriculum: !!window.__standaloneInProject,
+              // Probe signal: /?probe=1 (free funnel OR the paid/bypass Probe
+              // button). On the FIRST turn the server routes this session to the
+              // free problem-seeded Probe regardless of credit/bypass (spec
+              // cl. 7a/16). Harmless on later turns — once the session is in a
+              // probe phase, server routing is phase-based and ignores this.
+              probe: !!window.__startProbe,
             }),
           });
 

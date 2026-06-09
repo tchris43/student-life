@@ -1273,12 +1273,17 @@ app.post('/api/chat', async (req, res) => {
           MARK_GAP_CLOSED_TOOL_SCHEMA,
           validateProbeReportFn,
           validateMarkGapClosedFn,
-          endIntakeTool: getEndIntakeTool(),
         });
       }
       if (isFirstTurn) {
+        // Route to Probe when EITHER (a) the caller explicitly asked for it via
+        // the Probe button — paid/bypass on-demand diagnosis (spec cl. 7a/16/AC11),
+        // FREE because handleProbeChat never decrements — OR (b) the user is a
+        // free-tier explorer (0 credits, non-bypass). The explicit flag matters
+        // only on the first turn; turn 2+ routes via the phase-based branch above.
+        const explicitProbe = !!(req.body && req.body.probe === true);
         const routingProfile = await db.getProfile(req.user_id);
-        if (routingProfile && routingProfile.creditBalance === 0 && !routingProfile.isBypass) {
+        if (explicitProbe || (routingProfile && routingProfile.creditBalance === 0 && !routingProfile.isBypass)) {
           return probeChat.handleProbeChat(req, res, {
             db,
             isValidSessionId,
@@ -1287,7 +1292,6 @@ app.post('/api/chat', async (req, res) => {
             MARK_GAP_CLOSED_TOOL_SCHEMA,
             validateProbeReportFn,
             validateMarkGapClosedFn,
-            endIntakeTool: getEndIntakeTool(),
           });
         }
       }
