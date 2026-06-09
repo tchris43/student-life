@@ -6,6 +6,45 @@
 
 ---
 
+## ⚡ TIMELINE RESET 2026-06-09 — read this first (supersedes the 2026-06-05 + 2026-06-08 blocks for current priorities)
+
+**Trigger:** a new strategy doc crystallized the angle (`vision-articles/summit_current_angle_2026-06.md` — saved 2026-06-09). It's ~80% continuous with the plan; the load-bearing shift is its **§7 framing — near-term success = the institutional wedge (prof adoption + exam correlation), with conversion as UPSIDE.** That partially reverses the 2026-06-08 "full arc in the demo" call.
+
+### Status
+- **Demo dry-run = CLOSED + worked (2026-06-09).** Full chain (0-credit account → A1 intake → triage → map → taste → offer → Stripe checkout) verified on the Render deploy. Punch-list items 2–3 (Stripe env + full-chain smoke) = ✅ DONE. The demo is alive.
+
+### Three rulings (Taylor 2026-06-09)
+1. **Req A (seeded paid session) — OUT of this week's demo; resume pre-pilot.** Commit/merge what's cleanly on `feat/seeded-session` (migration 027 is done — preserve it), then set it down. It's invisible in a first-time prof demo and matters for the *fall pilot's conversion number*, not this week's prof conversations. This is the time-freeing decision. (Reverses the 2026-06-08 "Req A in the demo" call.)
+2. **Problem-seeded Probe — INTO this week's demo scope.** The new pitch leads with "Probe seeds from an exam-style problem"; the current Probe is a breadth-triage scan. ⚠ **This is a real mechanic decision (ladder vs. triage vs. seed-then-spread), and the pedagogy half is Scott's lane** — see `scott_handoff_2026-06-09.md` item 1. **Puts a Scott dependency on the demo critical path.** Fallback if Scott can't turn the prompt in time: demo the current triage Probe, describe the ladder verbally as "the direction."
+3. **Post-Close meta-debrief — BUILD this week (small).** The "why-Summit" conviction beat after the taste close. Vision §7.1 calls it 80% of the value at 20% of the build. **Taylor has started the frontend/phase side**; pedagogy content is Scott's (handoff item 3).
+
+### Scope LOCKED 2026-06-09 (Taylor's decisions)
+- **Demos are LIVE / in-person** — lower polish bar; warts forgivable in conversation; reads prof reactions in real time.
+- **Problem-seeded Probe MUST be in the live demo** (Taylor chose the integrity path — don't pitch problem-seeding then show triage). So ruling #2's "verbal hedge" is now the **fallback/risk**, not the plan. ⚠ **This makes Scott's Probe-mechanic decision the demo's long pole** (handoff item 1). Ping Scott NOW.
+- **Meta-debrief DEFERRED** to pre-pilot (enhancement, not a blocker; keeps the week's code surface smaller to own).
+- **A1 Probe-closing copy ACCEPTED as-is** for this week (no dependency; Scott's real copy lands pre-pilot).
+
+**Critical path (in order):** (1) Scott picks Probe mechanic shape → (2) Scott rewrites `agent_probe_triage.md` → (3) Taylor + Scott curate ONE exam-style seed problem for the demo topic → (4) Taylor wires "present seed problem at Probe start" (needs the shape from 1–2). **Unblocked in parallel:** Taylor cold-reads/owns the existing Probe funnel code (5) + reviews the gap-map copy (6).
+
+### Revised demo-week stack (Tue 2026-06-09 →)
+**Taylor's lane:**
+1. ✅ Funnel solid on Render (Stripe env + full-chain smoke) — DONE.
+2. **Cohort gap-map mock 1-pager** — promoted to demo-critical (prof-facing "what to teach next" is half the new pitch). ~30 min, reuse report-card styling. **← working on this first.**
+3. **Problem-seeded Probe — wiring half** (present the seed problem at Probe start, handle the opening phase/state). Gated on Scott's mechanic decision.
+4. **Post-Close meta-debrief — frontend/phase half** (started).
+5. Commit/merge `feat/seeded-session` cleanly, then defer.
+
+**Scott's lane (queued in `scott_handoff_2026-06-09.md` — gating):** problem-seeded Probe rewrite (the crux), A1 Probe-closing copy fix, meta-debrief pedagogy content.
+
+### Docs created 2026-06-09
+- `vision-articles/summit_current_angle_2026-06.md` — the new strategy/angle doc (saved).
+- `scott_handoff_2026-06-09.md` — Scott's three demo-week pedagogy items with context.
+
+### Stale-doc flag (not demo-blocking)
+`summit/VISION.md` (March 2026) still frames Summit as Momentum + D2D sales training with "a 1-10 score visible to your teacher/manager" — which **contradicts** the locked completion-not-score / prof-never-sees-individual-scores positioning. Needs a rewrite or a superseded-by pointer before anyone external reads it.
+
+---
+
 ## ⚡ PRIORITIES REASSESSED 2026-06-05 — read this first
 
 Two inputs reshaped priorities since this sprint was written: (a) the prof-dashboard vision work (**Canvas A′** — `vision-articles/v1/vpc_prof_dashboard_canvas_v1.md`), and (b) Taylor's goal of being **demo-ready within ~10 hours**. Net read: the demo path is essentially built; the real build risk is **Req A (the paid payoff), not the dashboard.**
@@ -154,6 +193,7 @@ Still deferred to Week 2+ (reintroduce based on prof conversation feedback):
 - **Post-conversion → seeded full 3-agent session (Req A, LOCKED 2026-06-04, build Week 2 — needs design pass).** ⭐ **REVENUE-THESIS LINCHPIN (reassessed 2026-06-05):** this is the operational form of *"paid delivers durable transfer"* — the paid payoff that justifies $10 AND the precondition for the fall-pilot conversion number (step 34) meaning anything. It, not the prof dashboard, is the real critical-path build between now and the pilot. When a user clicks "Keep closing gaps with Summit" → pays → Stripe webhook grants credits, their NEXT session must NOT be a blank Full-Summit intake. It should open like a PROJECT seeded from their Probe: it **does intake + builds the gameplan (A2)** from their carried-over **Probe gap-map** (tasted gap marked closed), then lets the learner **choose which gap to work next** (no auto-order). ⚠ **Architecture refined 2026-06-05** — the seeded session does intake *fresh* (free Probe now skips intake, so there's nothing to "remember"); what carries over is the gap map. See § "Architecture refined 2026-06-05" above. This is the conversion *payoff* — the paid experience that justifies the $10. Reachable only after Stripe checkout completes, so it's post-funnel. Leans on the projects/learner-memory machinery + Scott's "A4-owns-memory" architecture. **Needs a proper design pass (pseudocode + Taylor sign-off) before building** — it's a real state/data flow, not plumbing. Origin: Taylor 2026-06-04.
 - **Research access obeys consent (Req B — IN PROGRESS in a parallel convo, target before fall pilot).** Scott's + Taylor's research/admin queries must only see consenting rows. Data is already written regardless of consent (decoupled 2026-05-23); the gate belongs at READ time: a `WHERE consent = true` Postgres VIEW + a restricted Supabase token scoped to the view (per the queued `project_scott_research_view` plan). **Being built in a separate conversation — do not double-build here.** Not demo-blocking, but should land before real student data accumulates at scale (pre-pilot). Origin: Taylor 2026-06-04.
 - **Probe Mode as an option WITHIN paid Summit (idea, Taylor 2026-06-04).** Today Probe is the free diagnostic tier and Full Summit is the paid resolution product — they're separate cohort paths. Taylor's note: a paid/bypass user will *also* likely want to run Probe on demand (diagnose-only, "where am I weak across this material" before deciding what to resolve), not just get routed to it because they have 0 credits. So Probe should become a *mode* a paying user can choose, not just the free-tier fallback. Open design questions for later: (a) does running Probe cost a credit or is it free-within-paid; (b) entry point (dashboard "Diagnose" vs "Learn" choice?); (c) how it composes with the post-conversion seeded full session (Req A) — Probe → pick a gap → resolve. Decouples "Probe" from "free cohort routing." Deferred — not demo-blocking; revisit after the free→paid funnel is validated. Origin: Taylor 2026-06-04.
+- **Admin prompt-editor cleanup (deferred 2026-06-09).** Remove the localStorage snapshot system; replace the version dropdown with two agent pickers (live + developer/draft, the dev picker showing the current working version per agent). Invisible to profs, touches the publish→live-IP path, no demo value. Pre-pilot UX cleanup of Scott's tool. Origin: Taylor 2026-06-09.
 - Stand-alone removal (current works)
 - No session limit on projects (small, slot anytime)
 - Dual scoring (single score works for demos)
