@@ -1070,8 +1070,10 @@
 
     // ---- Standalone session ----
     document.getElementById('start-standalone').addEventListener('click', () => {
-      // No projectId → server creates a standalone session
-      window.location.href = '/';
+      // No projectId → server creates a standalone session. ?new=1 forces a
+      // fresh sessionId (index.html head block) so we don't reuse the stale
+      // summitSessionId and append to the session the user was just in.
+      window.location.href = '/?new=1';
     });
 
     // ---- Sign out ----

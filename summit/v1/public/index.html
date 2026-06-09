@@ -111,10 +111,26 @@
       // Passed in first /api/chat body; server reads + writes to
       // sessions.bypass_project_curriculum (migration 014).
       window.__standaloneInProject = params.get('standalone') === '1';
+      // New-session signal: /?new=1 means an entry point (dashboard / project
+      // page) deliberately started a FRESH session. Without it, the sessionId
+      // assignment below reuses the stale summitSessionId left in sessionStorage
+      // from the session the user was just in, so the "new" session's messages
+      // append to the OLD server row. We strip new=1 from the URL immediately
+      // (history.replaceState) so a subsequent REFRESH does NOT re-regenerate —
+      // refresh must keep the same id so uploaded files stay linked (the whole
+      // reason sessionStorage persists across reloads). Resume via ?sessionId=
+      // still wins regardless: loadSession overwrites sessionId after load.
+      window.__startNewSession = params.get('new') === '1';
+      if (window.__startNewSession) {
+        params.delete('new');
+        const qs = params.toString();
+        history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : ''));
+      }
     } catch (e) {
       window.__projectIdFromUrl = null;
       window.__sessionIdFromUrl = null;
       window.__standaloneInProject = false;
+      window.__startNewSession = false;
     }
 
     window.authedFetch = async function authedFetch(url, options) {
@@ -367,7 +383,12 @@
     // AUDIT: sessionStorage survives page refreshes but NOT tab closes. This means
     // uploaded files persist through accidental refreshes but not new sessions.
     // The file still lives in server memory — sessionStorage just remembers the key.
-    let sessionId = sessionStorage.getItem('summitSessionId') || crypto.randomUUID();
+    // AUDIT: When __startNewSession (URL had ?new=1, set + stripped in the head
+    // block), IGNORE the stored id and mint a fresh one — otherwise navigating
+    // in from the dashboard/project page to start a new session reuses the
+    // stale id and appends to the prior server session. On a plain refresh
+    // (__startNewSession false) we still reuse the stored id so files stay linked.
+    let sessionId = (!window.__startNewSession && sessionStorage.getItem('summitSessionId')) || crypto.randomUUID();
     sessionStorage.setItem('summitSessionId', sessionId);
 
     // ============================================================
