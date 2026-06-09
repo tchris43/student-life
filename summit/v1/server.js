@@ -3900,6 +3900,46 @@ app.post('/api/projects', async (req, res) => {
   }
 });
 
+
+//WHY: must be right probe from right client, called after checkout signal,
+//  no credit check in case webhook is slow
+//WHAT would break it:
+//PREDICTION: Taylor requests seeded session, Taylor get's session seeded from his probe
+//Taylor requests seeded session and reloads, Taylor only gets one session
+// 
+// POST /api/projects/seed-from-probe — create a paid Project seeded from the
+// learner's most-recent OWN Probe (Seeded Session / Req A; spec AC1/AC-F1/AC-F5).
+// Client-driven: success.html calls this after checkout. SOFT-GATED — there is
+// NO credit check here; session 1 runs on the payment signal (the hard credit
+// gate is session 2). Registered before the /:id routes so the literal path wins.
+app.post('/api/projects/seed-from-probe', async (req, res) => {
+  if (!req.user_id) {
+    return res.status(401).json({ error: 'sign_in_required' });
+  }
+  if (!db.isEnabled()) {
+    return res.status(503).json({ error: 'db_unavailable' });
+  }
+  try {
+    // Ownership boundary: looked up by the authenticated caller's id ONLY —
+    // a learner can never seed from another user's probe (AC1).
+    const probe = await db.getMostRecentProbeWithGaps(req.user_id);
+    //probe 
+    if (!probe) {
+      console.error(`[seed-from-probe] no_probe_data user=${req.user_id}`); // E5: told + logged
+      return res.status(422).json({ error: 'no_probe_data' });
+    }
+    const result = await db.seedProjectFromProbe(req.user_id, probe.session_id);
+    return res.json({
+      projectId: result.projectId,
+      sessionId: result.sessionId,
+      topic: result.topic,
+    });
+  } catch (err) {
+    console.error(`[seed-from-probe] failed user=${req.user_id}:`, err.message);
+    return res.status(500).json({ error: 'seed_failed' });
+  }
+});
+
 // GET /api/projects — list current user's projects with session stats.
 app.get('/api/projects', async (req, res) => {
   if (!req.user_id) {

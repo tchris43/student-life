@@ -2545,6 +2545,63 @@ async function getProbeReport(sessionId) {
 }
 
 // ---------------------------------------------
+// Seeded session / paid-project (migration 026 + the seed RPC)
+// ---------------------------------------------
+
+// Most-recent session OWNED BY userId that carries a Probe gap-map.
+// The user_id filter is the PRIVACY BOUNDARY (spec AC1 — a learner can never
+// seed from another user's probe). "Has a gap-map" = probe_report present.
+// Returns the row { session_id, title, probe_report } or null.
+
+
+// Returns the session_id of the caller's MOST-RECENT probe that has a report.
+// why: .eq('user_id') is the ownership boundary (AC1 — never another user's probe).
+// returns: { session_id } or null. No probe → null (the endpoint maps null → 422;
+//          this never throws). The RPC re-reads probe_report (gaps + topic) itself,
+//          so we only need the id here.
+async function getMostRecentProbeWithGaps(userId) {
+  const client = getClient();
+  if (!client || !userId) return null;
+  const { data, error } = await client
+    .from('sessions')
+    .select('session_id')
+    .eq('user_id', userId)                 // <- ownership boundary (AC1)
+    .not('probe_report', 'is', null)       // <- "with gaps" = a report exists
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] getMostRecentProbeWithGaps failed user=${userId}:`, error.message);
+    return null;
+  }
+  return data || null;
+}
+
+// Atomically create a paid Project seeded from a probe (spec AC1 / AC-F8).
+// Wraps the seed_project_from_probe RPC: one transaction → atomic, and the
+// idx_projects_seeded_from UNIQUE index makes a double-call find-or-return
+// ONE project. Returns { projectId, sessionId, topic }.
+// AUDIT: the RPC ships in a follow-up migration — TODO(topic-source): sessions
+// has no `topic` column; the project name/topic source is an open decision.
+
+
+//
+async function seedProjectFromProbe(userId, probeSessionId) {
+  const client = getClient();
+  if (!client) throw new Error('seedProjectFromProbe requires Supabase to be configured');
+  const { data, error } = await client.rpc('seed_project_from_probe', {
+    p_user_id: userId,
+    p_probe_session_id: probeSessionId,
+  });
+  if (error) {
+    console.error(`[db] seedProjectFromProbe failed user=${userId} probe=${probeSessionId}:`, error.message);
+    throw new Error(`seedProjectFromProbe failed: ${error.message}`);
+  }
+  const row = Array.isArray(data) ? data[0] : data;
+  return { projectId: row.project_id, sessionId: row.session_id, topic: row.topic };
+}
+
+// ---------------------------------------------
 // Cohort routing helpers (migration 020)
 // ---------------------------------------------
 // Read the metadata JSONB for a bypass code. Returns null on code not
@@ -2673,6 +2730,9 @@ module.exports = {
   recordExperimentEvent,
   setProbeReport,
   getProbeReport,
+  // Seeded session / paid-project (migration 026)
+  getMostRecentProbeWithGaps,
+  seedProjectFromProbe,
   // Cohort routing (migration 020)
   getBypassCodeMetadata,
   setExperimentCohort,
