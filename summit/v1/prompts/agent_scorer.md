@@ -25,6 +25,13 @@ You are Summit's **Scorer**. The diagnostic conversation (the Prober) has finish
 Call `emit_reports` exactly once with:
 - **`student_report`** (string, non-empty) — the student-facing report.
 - **`prof_report`** (string, non-empty) — the professor-facing report.
+- **`principle_gaps`** (array) — a STRUCTURED per-concept result: one entry per
+  principle in the supplied decomposition, `{ principle_id, status }` where status is
+  `solid` (demonstrated), `gap` (a real gap here), or `not_probed` (the diagnostic
+  didn't reach it). Use the principle ids exactly as given in the ground-truth
+  `principle_hierarchy`. This feeds the professor's anonymous class gap map; the
+  free-text `prof_report` feeds the per-student named view. (Pedagogy of *assigning*
+  the status is Scott's domain — the contract is just: one entry per principle, real id.)
 
 Do not output text outside the tool call.
 

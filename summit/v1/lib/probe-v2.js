@@ -87,6 +87,7 @@ async function runScoringTrigger(deps, { sessionId, userId, endId }) {
   await deps.persistReports(sessionId, {
     student: reports.student_report,
     prof: reports.prof_report,
+    principleGaps: reports.principle_gaps,
   });
   return { scored: true };
 }
@@ -98,14 +99,29 @@ async function runScoringTrigger(deps, { sessionId, userId, endId }) {
 // strict is left off (Ajv post-validate + retry, like A2); no top-level allOf.
 const EMIT_REPORTS_TOOL = {
   name: 'emit_reports',
-  description: 'Emit the two probe reports as free-form text: a student-facing report and a professor-facing report.',
+  description: 'Emit the probe reports: a free-form student-facing report, a free-form professor-facing report, and a STRUCTURED per-concept gap result — one entry per principle in the decomposition, keyed by its id. The structured result feeds the anonymous class gap map; the free-text prof_report feeds the named per-student view.',
   input_schema: {
     type: 'object',
     additionalProperties: false,
-    required: ['student_report', 'prof_report'],
+    required: ['student_report', 'prof_report', 'principle_gaps'],
     properties: {
       student_report: { type: 'string', pattern: '\\S' },
       prof_report: { type: 'string', pattern: '\\S' },
+      // Structured gap result keyed to the decomposition's principle_hierarchy ids.
+      // 'gap' = the learner has a real gap here; 'solid' = demonstrated; 'not_probed'
+      // = the diagnostic didn't reach it. The aggregate counts 'gap' per principle.
+      principle_gaps: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['principle_id', 'status'],
+          properties: {
+            principle_id: { type: 'string', pattern: '\\S' },
+            status: { type: 'string', enum: ['solid', 'gap', 'not_probed'] },
+          },
+        },
+      },
     },
   },
 };
@@ -143,7 +159,11 @@ async function runScorer({ transcript, payload }, scorerDeps) {
   if (validateReports && !validateReports(block.input)) {
     throw new Error('Scorer: output failed schema validation');
   }
-  return { student_report: block.input.student_report, prof_report: block.input.prof_report };
+  return {
+    student_report: block.input.student_report,
+    prof_report: block.input.prof_report,
+    principle_gaps: block.input.principle_gaps,
+  };
 }
 
 // ── The Decomposer call site ──────────────────────────────────────────
@@ -453,10 +473,106 @@ async function handleProbeV2Chat(req, res, deps) {
   }
 }
 
+// ── Professor-facing report shaping (the load-bearing core) ───────────
+// PURE function: the privacy ladder + firewall + aggregate live HERE, not in the
+// endpoint, so they're unit-testable with plain data (plan §1).
+//
+// The disclosure ladder as an ordinal. A session is shown to the prof only at
+// effective = min(material's CURRENT level, the level THAT student was promised at
+// probe start). So a later level bump can never retroactively expose undisclosed
+// gaps — the privacy invariant (spec A6/A7/F5/F6). disclosed_mode is written once
+// at probe start and never updated, which is what makes this hold.
+const REPORT_MODE_ORDER = { none: 0, completion: 1, aggregate_gaps: 2, named_gaps: 3 };
+
+// Per-mode learner DISCLOSURE notice, shown at probe start (spec A2). PLACEHOLDER
+// copy — the real student-trust wording is Taylor's to write (spec note). 'none' =
+// nothing shared → no notice. Worded to inform, not to intimidate.
+const DISCLOSURE_NOTICES = {
+  none: null,
+  completion: '[placeholder] Your instructor will see that you completed this — not how you did.',
+  aggregate_gaps: '[placeholder] Your instructor will see that you completed this, plus anonymous class-level trends about which ideas were trickiest. Your individual results are not shared by name.',
+  named_gaps: '[placeholder] Your instructor will see that you completed this and which specific ideas you found hardest — so they know where to help.',
+};
+
+function _probeSessionStatus(s) {
+  if (s.completion === 'complete') return 'completed';
+  if (s.completion === 'incomplete') return 'incomplete';
+  if (s.phase === PHASES.SCORING) return 'pending';   // scoring in flight / results_delayed (F4)
+  return 'in_progress';                                // probe_v2_active — student still probing
+}
+
+// Enrich raw {principle_id, status} gaps with labels, DROPPING any id not in the
+// decomposition (F9 — Scorer drift must never surface a phantom concept).
+function _knownGaps(principleGaps, principleLabels) {
+  const labels = principleLabels || {};
+  const out = [];
+  for (const g of principleGaps || []) {
+    if (!(g.principle_id in labels)) {
+      console.warn(`[shapeProfReport] unknown principle_id '${g.principle_id}' — ignored`);
+      continue;
+    }
+    out.push({ principleId: g.principle_id, label: labels[g.principle_id], status: g.status });
+  }
+  return out;
+}
+
+// shapeProfReport — (reportMode, sessions, principleLabels) → the prof response.
+//   sessions: [{ sessionId, name, completion, phase, disclosedMode, principleGaps, profReport }]
+//   principleLabels: { principle_id: label }  (from the decomposition, for the map)
+function shapeProfReport({ reportMode, sessions, principleLabels }) {
+  const mat = REPORT_MODE_ORDER[reportMode] ?? 0;
+  if (mat === 0) return { mode: 'none', reportsDisabled: true };       // F3
+
+  // effective level per session; disclosed 'none'/unknown (eff 0) → invisible entirely.
+  const visible = (sessions || [])
+    .map((s) => ({ s, eff: Math.min(mat, REPORT_MODE_ORDER[s.disclosedMode] ?? 0) }))
+    .filter((x) => x.eff >= 1);
+
+  const out = {
+    mode: reportMode,
+    roster: visible.map(({ s }) => ({ sessionId: s.sessionId, name: s.name || 'Anonymous', status: _probeSessionStatus(s) })),
+  };
+
+  // Aggregate gap map — sessions at eff>=2 that actually COMPLETED (the denominator).
+  if (mat >= 2) {
+    const completers = visible.filter((x) => x.eff >= 2 && x.s.completion === 'complete').map((x) => x.s);
+    const n = completers.length;
+    const gapCount = {};
+    for (const s of completers) {
+      for (const g of _knownGaps(s.principleGaps, principleLabels)) {
+        if (g.status === 'gap') gapCount[g.principleId] = (gapCount[g.principleId] || 0) + 1;
+      }
+    }
+    // One row per principle in the decomposition (a 0%-gap concept still shows).
+    out.aggregate = Object.keys(principleLabels || {}).map((pid) => ({
+      principleId: pid,
+      label: principleLabels[pid],
+      gapPct: n ? Math.round(((gapCount[pid] || 0) / n) * 100) : 0,
+      n,
+    }));
+  }
+
+  // Named per-student gaps — sessions at eff>=3 ONLY (the firewall: anonymous mode
+  // never reaches this branch, so no student is ever attached to a gap below named).
+  if (mat >= 3) {
+    out.students = visible.filter((x) => x.eff >= 3).map(({ s }) => ({
+      sessionId: s.sessionId,
+      name: s.name || 'Anonymous',
+      status: _probeSessionStatus(s),
+      gaps: s.profReport ?? null,
+      principleGaps: _knownGaps(s.principleGaps, principleLabels),
+    }));
+  }
+  return out;
+}
+
 module.exports = {
   runScoringTrigger,
   runScorer,
   runDecomposer,
+  shapeProfReport,
+  REPORT_MODE_ORDER,
+  DISCLOSURE_NOTICES,
   EMIT_REPORTS_TOOL,
   DECOMPOSE_TOOL,
   handleProbeV2Close,

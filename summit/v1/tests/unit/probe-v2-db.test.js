@@ -16,7 +16,7 @@ const assert = require('node:assert/strict');
 const db = require('../../db.js');
 
 // Minimal fake client tailored to these helpers. Records calls for assertions.
-function buildFakeClient({ rpcReturn = { data: null, error: null }, updateReturn = { error: null }, selectSingleReturn = { data: null, error: null }, upsertReturn = { error: null }, insertReturn = { data: null, error: null } } = {}) {
+function buildFakeClient({ rpcReturn = { data: null, error: null }, updateReturn = { error: null }, selectSingleReturn = { data: null, error: null }, selectListReturn = { data: [], error: null }, upsertReturn = { error: null }, insertReturn = { data: null, error: null } } = {}) {
   const calls = { rpcs: [], updates: [], selects: [], upserts: [], inserts: [] };
   const client = {
     async rpc(name, params) {
@@ -57,6 +57,12 @@ function buildFakeClient({ rpcReturn = { data: null, error: null }, updateReturn
             async maybeSingle() {
               calls.selects.push(ctx);
               return typeof selectSingleReturn === 'function' ? selectSingleReturn(ctx) : selectSingleReturn;
+            },
+            // Awaiting the builder directly (no maybeSingle) → a list result, for
+            // the sessions fetch in getProbeReportsForMaterial.
+            then(resolve) {
+              calls.selects.push(ctx);
+              resolve(typeof selectListReturn === 'function' ? selectListReturn(ctx) : selectListReturn);
             },
           };
           return builder;
@@ -187,11 +193,11 @@ test('countProbeExchanges throws on error', async () => {
 // or dropping status → the entry gate can't tell published from draft.
 test('getProbePayload returns { payload, status } for a material', async () => {
   const { client, calls } = buildFakeClient({
-    selectSingleReturn: { data: { probe_payload: { seeds: [1] }, payload_status: 'published' }, error: null },
+    selectSingleReturn: { data: { probe_payload: { seeds: [1] }, payload_status: 'published', report_mode: 'named_gaps' }, error: null },
   });
   db.__setMockClient(client);
   const r = await db.getProbePayload('m1');
-  assert.deepEqual(r, { payload: { seeds: [1] }, status: 'published' });
+  assert.deepEqual(r, { payload: { seeds: [1] }, status: 'published', reportMode: 'named_gaps' });
   const sel = calls.selects[0];
   assert.equal(sel.table, 'probe_materials');
   assert.equal(sel.where.material_id, 'm1');
@@ -376,4 +382,73 @@ test('getProbeMaterialStatus throws on error', async () => {
   const { client } = buildFakeClient({ selectSingleReturn: { data: null, error: { message: 'boom' } } });
   db.__setMockClient(client);
   await assert.rejects(() => db.getProbeMaterialStatus('m1', 'prof1'), /getProbeMaterialStatus failed/);
+});
+
+// ── prof-reports: report_mode + disclosure lock + read helpers (mig 030) ──
+test('createProbeMaterial stores the chosen report_mode (defaults none)', async () => {
+  const { client, calls } = buildFakeClient({ insertReturn: { data: { material_id: 'm-new' }, error: null } });
+  db.__setMockClient(client);
+  await db.createProbeMaterial({ ownerUserId: 'prof1', reportMode: 'named_gaps' });
+  assert.equal(calls.inserts[0].row.report_mode, 'named_gaps');
+  await db.createProbeMaterial({ ownerUserId: 'prof1' }); // absent → 'none'
+  assert.equal(calls.inserts[1].row.report_mode, 'none');
+});
+
+// PRIVACY INVARIANT: mint LOCKS disclosed_mode at probe start.
+// Counter-example: not writing disclosed_mode → a later report_mode bump could
+// retroactively expose gaps the student was never told about.
+test('mintProbeV2Session locks disclosed_mode from the passed level', async () => {
+  const { client, calls } = buildFakeClient();
+  db.__setMockClient(client);
+  await db.mintProbeV2Session({ sessionId: 's1', userId: 'u1', materialId: 'm1', disclosedMode: 'aggregate_gaps' });
+  assert.equal(calls.upserts[0].row.disclosed_mode, 'aggregate_gaps');
+  await db.mintProbeV2Session({ sessionId: 's2', userId: 'u1', materialId: 'm1' }); // absent → 'none'
+  assert.equal(calls.upserts[1].row.disclosed_mode, 'none');
+});
+
+test('setProbeReportMode updates report_mode, owner-scoped', async () => {
+  const { client, calls } = buildFakeClient();
+  db.__setMockClient(client);
+  await db.setProbeReportMode('m1', 'prof1', 'completion');
+  const u = calls.updates.find((c) => c.table === 'probe_materials');
+  assert.equal(u.args.report_mode, 'completion');
+  assert.equal(u.where.material_id, 'm1');
+  assert.equal(u.where.owner_user_id, 'prof1');
+});
+
+test('getProbeMaterialConfig returns payload+status+reportMode, owner-scoped', async () => {
+  const { client, calls } = buildFakeClient({
+    selectSingleReturn: { data: { probe_payload: { p: 1 }, payload_status: 'ready', report_mode: 'named_gaps' }, error: null },
+  });
+  db.__setMockClient(client);
+  const r = await db.getProbeMaterialConfig('m1', 'prof1');
+  assert.deepEqual(r, { payload: { p: 1 }, status: 'ready', reportMode: 'named_gaps' });
+  assert.equal(calls.selects[0].where.owner_user_id, 'prof1');
+});
+
+test('getProbeMaterialConfig returns null for non-owner', async () => {
+  const { client } = buildFakeClient({ selectSingleReturn: { data: null, error: null } });
+  db.__setMockClient(client);
+  assert.equal(await db.getProbeMaterialConfig('m1', 'attacker'), null);
+});
+
+// getProbeReportsForMaterial owner-gates (maybeSingle), then fetches sessions (list),
+// builds principleLabels from the decomposition, maps rows to shapeProfReport input.
+test('getProbeReportsForMaterial owner-gates, builds labels, maps sessions', async () => {
+  const { client } = buildFakeClient({
+    selectSingleReturn: { data: { report_mode: 'named_gaps', probe_payload: { principle_hierarchy: [{ id: 'p1', label: 'Elasticity' }] } }, error: null },
+    selectListReturn: { data: [{ session_id: 's1', tester_name: 'Alex', probe_completion: 'complete', phase: 'probe_v2_report', disclosed_mode: 'named_gaps', probe_principle_gaps: [{ principle_id: 'p1', status: 'gap' }], probe_prof_report: 'gap text' }], error: null },
+  });
+  db.__setMockClient(client);
+  const r = await db.getProbeReportsForMaterial('m1', 'prof1');
+  assert.equal(r.reportMode, 'named_gaps');
+  assert.deepEqual(r.principleLabels, { p1: 'Elasticity' });
+  assert.equal(r.sessions.length, 1);
+  assert.deepEqual(r.sessions[0], { sessionId: 's1', name: 'Alex', completion: 'complete', phase: 'probe_v2_report', disclosedMode: 'named_gaps', principleGaps: [{ principle_id: 'p1', status: 'gap' }], profReport: 'gap text' });
+});
+
+test('getProbeReportsForMaterial returns null for non-owner / unknown material', async () => {
+  const { client } = buildFakeClient({ selectSingleReturn: { data: null, error: null } });
+  db.__setMockClient(client);
+  assert.equal(await db.getProbeReportsForMaterial('m1', 'attacker'), null);
 });

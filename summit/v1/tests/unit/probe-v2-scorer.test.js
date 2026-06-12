@@ -18,6 +18,8 @@ function toolUseResp(input) {
   return { content: [{ type: 'tool_use', name: 'emit_reports', input }] };
 }
 
+const GAPS = [{ principle_id: 'p1', status: 'solid' }, { principle_id: 'p2', status: 'gap' }];
+
 function makeScorerDeps(overrides = {}) {
   const calls = { callModelWithTool: [] };
   const deps = Object.assign(
@@ -26,7 +28,7 @@ function makeScorerDeps(overrides = {}) {
       validateReports: () => true,
       callModelWithTool: async (sys, messages, tool, opts) => {
         calls.callModelWithTool.push({ sys, messages, tool, opts });
-        return toolUseResp({ student_report: 'you hit a wall at X', prof_report: 'gap: mechanism of X' });
+        return toolUseResp({ student_report: 'you hit a wall at X', prof_report: 'gap: mechanism of X', principle_gaps: GAPS });
       },
     },
     overrides,
@@ -36,10 +38,10 @@ function makeScorerDeps(overrides = {}) {
 
 const INPUT = { transcript: [{ role: 'user', content: 'my answer' }], payload: { seeds: [{ answer: 'A' }] } };
 
-test('runScorer returns { student_report, prof_report } from the emit_reports tool_use', async () => {
+test('runScorer returns { student_report, prof_report, principle_gaps } from the emit_reports tool_use', async () => {
   const { deps } = makeScorerDeps();
   const r = await runScorer(INPUT, deps);
-  assert.deepEqual(r, { student_report: 'you hit a wall at X', prof_report: 'gap: mechanism of X' });
+  assert.deepEqual(r, { student_report: 'you hit a wall at X', prof_report: 'gap: mechanism of X', principle_gaps: GAPS });
 });
 
 test('runScorer forces emit_reports on Sonnet and feeds BOTH payload + transcript', async () => {
@@ -63,11 +65,13 @@ test('runScorer throws when output fails schema validation', async () => {
   await assert.rejects(() => runScorer(INPUT, deps), /schema validation/);
 });
 
-test('EMIT_REPORTS_TOOL: two required string fields, additionalProperties false, no top-level allOf', () => {
+test('EMIT_REPORTS_TOOL: two report strings + structured principle_gaps, additionalProperties false, no top-level allOf', () => {
   const s = EMIT_REPORTS_TOOL.input_schema;
   assert.equal(s.additionalProperties, false);
-  assert.deepEqual([...s.required].sort(), ['prof_report', 'student_report']);
+  assert.deepEqual([...s.required].sort(), ['principle_gaps', 'prof_report', 'student_report']);
   assert.equal(s.properties.student_report.type, 'string');
   assert.equal(s.properties.prof_report.type, 'string');
+  assert.equal(s.properties.principle_gaps.type, 'array');
+  assert.deepEqual(s.properties.principle_gaps.items.properties.status.enum, ['solid', 'gap', 'not_probed']);
   assert.ok(!('allOf' in s), 'tool_use gotcha: no top-level allOf');
 });

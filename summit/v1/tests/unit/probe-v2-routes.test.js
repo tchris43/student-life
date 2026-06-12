@@ -34,6 +34,9 @@ const ORIGINAL = {
   publishProbeMaterial: db.publishProbeMaterial,
   markProbeMaterialFailed: db.markProbeMaterialFailed,
   getProbeMaterialStatus: db.getProbeMaterialStatus,
+  setProbeReportMode: db.setProbeReportMode,
+  getProbeMaterialConfig: db.getProbeMaterialConfig,
+  getProbeReportsForMaterial: db.getProbeReportsForMaterial,
 };
 function restoreDb() { Object.assign(db, ORIGINAL); }
 
@@ -55,6 +58,9 @@ function post(path, { headers = {}, body = {} } = {}) {
 }
 function get(path, { headers = {} } = {}) {
   return fetch(`${baseUrl}${path}`, { headers });
+}
+function put(path, { headers = {}, body = {} } = {}) {
+  return fetch(`${baseUrl}${path}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
 }
 
 // ── POST /api/probe/v2/finish ─────────────────────────────────────────
@@ -125,28 +131,30 @@ test('result: cross-user → 404 (no leak)', async (t) => {
 // The mock Decomposer (TEST_MOCK_ANTHROPIC decompose_material branch) supplies
 // the payload, so the background job runs end-to-end. We await a deferred the
 // last background step resolves, since the job is fire-and-forget.
-test('configure: 202 decomposing immediately, then background decompose → store → publish', async (t) => {
+test('configure: 202 decomposing, then background decompose → store at ready (NO auto-publish), reportMode passed', async (t) => {
   t.after(restoreDb);
   const order = [];
   let stored = null;
+  let createdWith = null;
   let resolveDone;
   const done = new Promise((r) => { resolveDone = r; });
-  db.createProbeMaterial = async ({ ownerUserId }) => { order.push('create'); assert.equal(ownerUserId, 'u1'); return 'm-new'; };
-  db.setProbePayload = async (mid, owner, payload) => { order.push('setPayload'); stored = { mid, owner, payload }; };
-  db.publishProbeMaterial = async (mid, owner) => { order.push('publish'); assert.equal(mid, 'm-new'); assert.equal(owner, 'u1'); resolveDone(); };
+  db.createProbeMaterial = async (args) => { order.push('create'); createdWith = args; return 'm-new'; };
+  db.setProbePayload = async (mid, owner, payload) => { order.push('setPayload'); stored = { mid, owner, payload }; resolveDone(); };
+  db.publishProbeMaterial = async () => { order.push('publish'); resolveDone(); };
   db.markProbeMaterialFailed = async () => { order.push('failed'); resolveDone(); };
 
-  const res = await post('/api/probe/v2/configure', { headers: AUTH, body: { sourceMaterial: 'the law of demand...', title: 'Econ 110' } });
+  const res = await post('/api/probe/v2/configure', { headers: AUTH, body: { sourceMaterial: 'the law of demand...', title: 'Econ 110', reportMode: 'named_gaps' } });
   assert.equal(res.status, 202);
   const j = await res.json();
   assert.equal(j.materialId, 'm-new');
-  assert.equal(j.status, 'decomposing'); // ASYNC: not published yet
+  assert.equal(j.status, 'decomposing');
 
-  await done; // wait for the background job to finish
-  assert.deepEqual(order, ['create', 'setPayload', 'publish']);
-  assert.equal(stored.mid, 'm-new');
-  assert.ok(Array.isArray(stored.payload.seeds), 'the validated decompose_material payload is stored');
-  assert.ok(Array.isArray(stored.payload.principle_hierarchy));
+  await done;
+  // create → setPayload, and crucially NO publish (prof publishes explicitly, A9).
+  assert.deepEqual(order, ['create', 'setPayload']);
+  assert.equal(createdWith.ownerUserId, 'u1');
+  assert.equal(createdWith.reportMode, 'named_gaps');
+  assert.ok(Array.isArray(stored.payload.seeds));
 });
 
 test('configure: no auth → 401', async () => {
@@ -159,6 +167,15 @@ test('configure: empty source material → 400, nothing created', async (t) => {
   let created = 0;
   db.createProbeMaterial = async () => { created += 1; return 'm'; };
   const res = await post('/api/probe/v2/configure', { headers: AUTH, body: { sourceMaterial: '   ' } });
+  assert.equal(res.status, 400);
+  assert.equal(created, 0);
+});
+
+test('configure: invalid reportMode → 400, nothing created', async (t) => {
+  t.after(restoreDb);
+  let created = 0;
+  db.createProbeMaterial = async () => { created += 1; return 'm'; };
+  const res = await post('/api/probe/v2/configure', { headers: AUTH, body: { sourceMaterial: 'x', reportMode: 'bogus' } });
   assert.equal(res.status, 400);
   assert.equal(created, 0);
 });
@@ -181,5 +198,116 @@ test('material status: non-owner / unknown → 404 (no leak)', async (t) => {
 
 test('material status: no auth → 401', async () => {
   const res = await get('/api/probe/v2/material/m1/status');
+  assert.equal(res.status, 401);
+});
+
+// ── PUT …/report-mode ─────────────────────────────────────────────────
+test('report-mode: owner → 200 + sets the mode', async (t) => {
+  t.after(restoreDb);
+  let setTo = null;
+  db.getProbeMaterialConfig = async (mid, owner) => { assert.equal(owner, 'u1'); return { payload: {}, status: 'ready', reportMode: 'none' }; };
+  db.setProbeReportMode = async (mid, owner, mode) => { setTo = mode; };
+  const res = await put('/api/probe/v2/material/m1/report-mode', { headers: AUTH, body: { reportMode: 'named_gaps' } });
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).reportMode, 'named_gaps');
+  assert.equal(setTo, 'named_gaps');
+});
+
+test('report-mode: invalid mode → 400, never written', async (t) => {
+  t.after(restoreDb);
+  let wrote = 0;
+  db.setProbeReportMode = async () => { wrote += 1; };
+  const res = await put('/api/probe/v2/material/m1/report-mode', { headers: AUTH, body: { reportMode: 'bogus' } });
+  assert.equal(res.status, 400);
+  assert.equal(wrote, 0);
+});
+
+test('report-mode: non-owner → 404, never written', async (t) => {
+  t.after(restoreDb);
+  let wrote = 0;
+  db.getProbeMaterialConfig = async () => null;
+  db.setProbeReportMode = async () => { wrote += 1; };
+  const res = await put('/api/probe/v2/material/m1/report-mode', { headers: { 'X-Test-User-Id': 'attacker' }, body: { reportMode: 'completion' } });
+  assert.equal(res.status, 404);
+  assert.equal(wrote, 0);
+});
+
+// ── GET …/payload (review) ────────────────────────────────────────────
+test('payload review: owner → 200 + payload/status/reportMode', async (t) => {
+  t.after(restoreDb);
+  db.getProbeMaterialConfig = async () => ({ payload: { seeds: [1] }, status: 'ready', reportMode: 'completion' });
+  const res = await get('/api/probe/v2/material/m1/payload', { headers: AUTH });
+  assert.equal(res.status, 200);
+  const j = await res.json();
+  assert.deepEqual(j.payload, { seeds: [1] });
+  assert.equal(j.status, 'ready');
+  assert.equal(j.reportMode, 'completion');
+});
+
+test('payload review: non-owner → 404 (answer key not leaked)', async (t) => {
+  t.after(restoreDb);
+  db.getProbeMaterialConfig = async () => null;
+  const res = await get('/api/probe/v2/material/m1/payload', { headers: { 'X-Test-User-Id': 'attacker' } });
+  assert.equal(res.status, 404);
+});
+
+// ── POST …/publish ────────────────────────────────────────────────────
+test('publish: owner + ready → 200 published', async (t) => {
+  t.after(restoreDb);
+  let published = false;
+  db.getProbeMaterialConfig = async () => ({ payload: {}, status: 'ready', reportMode: 'none' });
+  db.publishProbeMaterial = async () => { published = true; };
+  const res = await post('/api/probe/v2/material/m1/publish', { headers: AUTH });
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).status, 'published');
+  assert.ok(published);
+});
+
+test('publish: not ready (still decomposing) → 409, not published', async (t) => {
+  t.after(restoreDb);
+  let published = false;
+  db.getProbeMaterialConfig = async () => ({ payload: null, status: 'decomposing', reportMode: 'none' });
+  db.publishProbeMaterial = async () => { published = true; };
+  const res = await post('/api/probe/v2/material/m1/publish', { headers: AUTH });
+  assert.equal(res.status, 409);
+  assert.equal(published, false);
+});
+
+test('publish: non-owner → 404', async (t) => {
+  t.after(restoreDb);
+  db.getProbeMaterialConfig = async () => null;
+  const res = await post('/api/probe/v2/material/m1/publish', { headers: { 'X-Test-User-Id': 'attacker' } });
+  assert.equal(res.status, 404);
+});
+
+// ── GET …/reports (the prof-read; shaping covered in probe-v2-prof-report.test.js) ──
+test('reports: owner → 200, shaped by shapeProfReport (named_gaps)', async (t) => {
+  t.after(restoreDb);
+  db.getProbeReportsForMaterial = async (mid, owner) => {
+    assert.equal(owner, 'u1');
+    return {
+      reportMode: 'named_gaps',
+      principleLabels: { p1: 'Elasticity' },
+      sessions: [{ sessionId: 's1', name: 'Alex', completion: 'complete', phase: 'probe_v2_report', disclosedMode: 'named_gaps', principleGaps: [{ principle_id: 'p1', status: 'gap' }], profReport: 'gap text' }],
+    };
+  };
+  const res = await get('/api/probe/v2/material/m1/reports', { headers: AUTH });
+  assert.equal(res.status, 200);
+  const j = await res.json();
+  assert.equal(j.mode, 'named_gaps');
+  assert.equal(j.roster.length, 1);
+  assert.equal(j.students[0].name, 'Alex');
+  assert.ok(j.aggregate.find((a) => a.principleId === 'p1'));
+});
+
+test('reports: non-owner → 404 (no leak)', async (t) => {
+  t.after(restoreDb);
+  db.getProbeReportsForMaterial = async () => null;
+  const res = await get('/api/probe/v2/material/m1/reports', { headers: { 'X-Test-User-Id': 'attacker' } });
+  assert.equal(res.status, 404);
+});
+
+test('reports: no auth → 401', async () => {
+  const res = await get('/api/probe/v2/material/m1/reports');
   assert.equal(res.status, 401);
 });

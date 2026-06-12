@@ -2675,7 +2675,7 @@ async function beginScoring(sessionId, userId, endId) {
 
 // FIREWALL: persist the two reports to SEPARATE columns and complete the
 // session. One UPDATE writes reports + phase + completion + scored_at.
-async function persistProbeReports(sessionId, { student, prof }) {
+async function persistProbeReports(sessionId, { student, prof, principleGaps }) {
   const client = getClient();
   if (!client) throw new Error('persistProbeReports requires Supabase to be configured');
   const { error } = await client
@@ -2683,6 +2683,7 @@ async function persistProbeReports(sessionId, { student, prof }) {
     .update({
       probe_student_report: student,
       probe_prof_report: prof,
+      probe_principle_gaps: principleGaps ?? null,  // structured per-concept gaps → class map
       phase: 'probe_v2_report',
       probe_completion: 'complete',
       probe_scored_at: new Date().toISOString(),
@@ -2699,17 +2700,17 @@ async function getProbePayload(materialId) {
   if (!client) throw new Error('getProbePayload requires Supabase to be configured');
   const { data, error } = await client
     .from('probe_materials')
-    .select('probe_payload, payload_status')
+    .select('probe_payload, payload_status, report_mode')
     .eq('material_id', materialId)
     .maybeSingle();
   if (error) throw new Error(`getProbePayload failed: ${error.message}`);
-  return data ? { payload: data.probe_payload, status: data.payload_status } : null;
+  return data ? { payload: data.probe_payload, status: data.payload_status, reportMode: data.report_mode } : null;
 }
 
 // Mint a probe-v2 session: ONE idempotent upsert creating a probe_v2_active
 // session linked to a material (so scoring can resolve the payload + /api/chat
 // routes turns to the Prober). Mirrors insertSessionStub's idempotency.
-async function mintProbeV2Session({ sessionId, userId, materialId }) {
+async function mintProbeV2Session({ sessionId, userId, materialId, disclosedMode }) {
   const client = getClient();
   if (!client) throw new Error('mintProbeV2Session requires Supabase to be configured');
   if (!sessionId || !userId) throw new Error('mintProbeV2Session: sessionId and userId are required');
@@ -2725,6 +2726,9 @@ async function mintProbeV2Session({ sessionId, userId, materialId }) {
       consent: false,
       phase: 'probe_v2_active',
       material_id: materialId,
+      // PRIVACY INVARIANT: lock the disclosure level at probe start. Written once,
+      // never updated → a later report_mode change can't retroactively expose gaps.
+      disclosed_mode: disclosedMode || 'none',
     },
     { onConflict: 'session_id', ignoreDuplicates: true },
   );
@@ -2798,13 +2802,13 @@ async function markProbeResultsDelayed(sessionId) {
 // Create a new probe material in 'decomposing' status, owned by the prof.
 // material_id is DB-generated (gen_random_uuid default) and returned so the
 // caller can store the payload + publish against it.
-async function createProbeMaterial({ ownerUserId, title, courseId }) {
+async function createProbeMaterial({ ownerUserId, title, courseId, reportMode }) {
   const client = getClient();
   if (!client) throw new Error('createProbeMaterial requires Supabase to be configured');
   if (!ownerUserId) throw new Error('createProbeMaterial: ownerUserId is required');
   const { data, error } = await client
     .from('probe_materials')
-    .insert({ owner_user_id: ownerUserId, title: title || null, course_id: courseId || null })
+    .insert({ owner_user_id: ownerUserId, title: title || null, course_id: courseId || null, report_mode: reportMode || 'none' })
     .select('material_id')
     .single();
   if (error) throw new Error(`createProbeMaterial failed: ${error.message}`);
@@ -2873,6 +2877,72 @@ async function getProbeMaterialStatus(materialId, ownerUserId) {
   return data ? { status: data.payload_status } : null;
 }
 
+// Owner-scoped: set the material's report level (the 4-way ladder). Used at
+// configure and by the change-mode endpoint. Future probes lock to the new level;
+// already-probed sessions keep their disclosed_mode (privacy invariant).
+async function setProbeReportMode(materialId, ownerUserId, reportMode) {
+  const client = getClient();
+  if (!client) throw new Error('setProbeReportMode requires Supabase to be configured');
+  const { error } = await client
+    .from('probe_materials')
+    .update({ report_mode: reportMode })
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId);
+  if (error) throw new Error(`setProbeReportMode failed: ${error.message}`);
+}
+
+// Owner-scoped review read: the decomposed payload (the ANSWER KEY — owner-only,
+// never learner-reachable) + status + report level. Powers the prof's review-before-
+// publish screen and supplies report_mode for the /start disclosure lock.
+async function getProbeMaterialConfig(materialId, ownerUserId) {
+  const client = getClient();
+  if (!client) throw new Error('getProbeMaterialConfig requires Supabase to be configured');
+  const { data, error } = await client
+    .from('probe_materials')
+    .select('probe_payload, payload_status, report_mode')
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId)
+    .maybeSingle();
+  if (error) throw new Error(`getProbeMaterialConfig failed: ${error.message}`);
+  return data ? { payload: data.probe_payload, status: data.payload_status, reportMode: data.report_mode } : null;
+}
+
+// Owner-scoped: everything shapeProfReport needs for a material's class report.
+// Step 1 OWNER-GATES (and pulls report_mode + the decomposition for principle
+// labels); a non-owner / unknown id → null → the handler 404s. Step 2 fetches the
+// material's probe sessions. shapeProfReport (pure) then applies the disclosure
+// ladder + firewall — this helper just gathers the raw rows.
+async function getProbeReportsForMaterial(materialId, ownerUserId) {
+  const client = getClient();
+  if (!client) throw new Error('getProbeReportsForMaterial requires Supabase to be configured');
+  const { data: mat, error: e1 } = await client
+    .from('probe_materials')
+    .select('report_mode, probe_payload')
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId)
+    .maybeSingle();
+  if (e1) throw new Error(`getProbeReportsForMaterial failed: ${e1.message}`);
+  if (!mat) return null; // not found OR not owner — no leak
+  const { data: rows, error: e2 } = await client
+    .from('sessions')
+    .select('session_id, tester_name, probe_completion, phase, disclosed_mode, probe_principle_gaps, probe_prof_report')
+    .eq('material_id', materialId);
+  if (e2) throw new Error(`getProbeReportsForMaterial failed: ${e2.message}`);
+  const principleLabels = {};
+  const hierarchy = (mat.probe_payload && mat.probe_payload.principle_hierarchy) || [];
+  for (const p of hierarchy) principleLabels[p.id] = p.label;
+  const sessions = (rows || []).map((r) => ({
+    sessionId: r.session_id,
+    name: r.tester_name,
+    completion: r.probe_completion,
+    phase: r.phase,
+    disclosedMode: r.disclosed_mode,
+    principleGaps: r.probe_principle_gaps,
+    profReport: r.probe_prof_report,
+  }));
+  return { reportMode: mat.report_mode, principleLabels, sessions };
+}
+
 module.exports = {
   isEnabled,
   // Probe v2 bridge (migration 028)
@@ -2889,6 +2959,9 @@ module.exports = {
   publishProbeMaterial,
   markProbeMaterialFailed,
   getProbeMaterialStatus,
+  setProbeReportMode,
+  getProbeMaterialConfig,
+  getProbeReportsForMaterial,
   recordChatExchange,
   __setMockClient,
   updateSession,

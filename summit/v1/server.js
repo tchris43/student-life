@@ -822,6 +822,10 @@ async function callModelWithTool(systemPrompt, messages, tool, options = {}) {
             input: {
               student_report: '[mock] You reached a wall connecting elasticity to revenue.',
               prof_report: '[mock] Gap: did not produce the elasticity→total-revenue mechanism.',
+              principle_gaps: [
+                { principle_id: 'p1', status: 'solid' },
+                { principle_id: 'p2', status: 'gap' },
+              ],
             },
           },
         ],
@@ -5006,9 +5010,14 @@ app.post('/api/probe/v2/start', async (req, res) => {
       return res.status(409).json({ error: 'probe_not_ready' });
     }
     // TODO(real-entry-gate): enrollment check (probe_enrollments) before minting.
+    const reportMode = payloadRow.reportMode || 'none';
     const sessionId = 'probe-v2-' + require('crypto').randomUUID();
-    await db.mintProbeV2Session({ sessionId, userId: req.user_id, materialId });
-    return res.status(200).json({ ok: true, sessionId });
+    // LOCK the disclosure level at probe start (privacy invariant — never updated).
+    await db.mintProbeV2Session({ sessionId, userId: req.user_id, materialId, disclosedMode: reportMode });
+    const out = { ok: true, sessionId };
+    // Mode-dependent learner notice (spec A2). 'none' → no notice shown.
+    if (reportMode !== 'none') out.disclosure = { mode: reportMode, notice: probeV2.DISCLOSURE_NOTICES[reportMode] };
+    return res.status(200).json(out);
   } catch (err) {
     console.error('[probe-v2/start] failed:', err.message);
     return res.status(500).json({ error: 'internal' });
@@ -5050,13 +5059,13 @@ async function runDecomposeJob(materialId, ownerUserId, sourceMaterial) {
     await db.markProbeMaterialFailed(materialId, ownerUserId);
     return;
   }
-  // AUDIT: a DB write that throws AFTER a good decompose also lands as 'failed'
-  // (via the /configure .catch → no, handled here): wrap so the poll terminates.
+  // Stop at 'ready' — the prof reviews the decomposition and publishes explicitly
+  // (spec A9). A write that throws AFTER a good decompose lands as 'failed' so the
+  // status poll terminates instead of stranding at 'decomposing'.
   try {
     await db.setProbePayload(materialId, ownerUserId, payload);     // → 'ready'
-    await db.publishProbeMaterial(materialId, ownerUserId);         // → 'published'
   } catch (err) {
-    console.error(`[probe-v2/configure] persist/publish failed material=${materialId}:`, err && err.message);
+    console.error(`[probe-v2/configure] persist failed material=${materialId}:`, err && err.message);
     await db.markProbeMaterialFailed(materialId, ownerUserId);
   }
 }
@@ -5069,19 +5078,22 @@ async function runDecomposeJob(materialId, ownerUserId, sourceMaterial) {
 // DELIBERATE STUB SHORTCUTS (will NOT ossify — the real configure-probe slice
 // replaces this, see plan §entry-gate):
 //   * No prof-role auth — any signed-in user can configure. Real gate: faculty role.
-//   * Auto-publish — the real flow gates publish behind prof REVIEW of the
-//     decomposition (Scott: "the prof should review"). Here it's one shot.
 //   * Fire-and-forget background job — no crash recovery (see runDecomposeJob).
 // Origin: 2026-06-12 — unblocks a real source-material smoke before the prof
-// review/entry UX exists.
+// review/entry UX exists. (Decompose now stops at 'ready'; the prof publishes
+// explicitly via POST …/publish after reviewing — spec A9.)
 app.post('/api/probe/v2/configure', async (req, res) => {
   try {
     if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
-    const { sourceMaterial, title, courseId } = req.body || {};
+    const { sourceMaterial, title, courseId, reportMode } = req.body || {};
     if (!sourceMaterial || typeof sourceMaterial !== 'string' || !sourceMaterial.trim()) {
       return res.status(400).json({ error: 'source_material_required' });
     }
-    const materialId = await db.createProbeMaterial({ ownerUserId: req.user_id, title, courseId });
+    // reportMode optional → defaults to 'none' (privacy-safe); reject only an invalid value.
+    if (reportMode !== undefined && reportMode !== null && !(reportMode in probeV2.REPORT_MODE_ORDER)) {
+      return res.status(400).json({ error: 'invalid_report_mode' });
+    }
+    const materialId = await db.createProbeMaterial({ ownerUserId: req.user_id, title, courseId, reportMode });
     // Fire-and-forget — NOT awaited. The .catch is mandatory (an unawaited
     // rejection is an unhandledRejection); runDecomposeJob already marks 'failed'
     // on expected paths, so this only traps a truly unexpected throw.
@@ -5107,6 +5119,74 @@ app.get('/api/probe/v2/material/:materialId/status', async (req, res) => {
     return res.status(200).json({ status: row.status });
   } catch (err) {
     console.error('[probe-v2/material-status] failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
+// ── Probe v2 professor-facing surface (migration 030) ─────────────────
+// All owner-scoped; non-owner / unknown → 404 (no leak). Spec: probe_prof_read_spec.md.
+
+// PUT …/report-mode — change the material's report level (future probes only; A7).
+app.put('/api/probe/v2/material/:materialId/report-mode', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const { materialId } = req.params;
+    const { reportMode } = req.body || {};
+    if (!reportMode || !(reportMode in probeV2.REPORT_MODE_ORDER)) {
+      return res.status(400).json({ error: 'invalid_report_mode' });
+    }
+    // Owner-gate via the config read (null → 404), then the owner-scoped update.
+    const cfg = await db.getProbeMaterialConfig(materialId, req.user_id);
+    if (!cfg) return res.status(404).json({ error: 'material_not_found' });
+    await db.setProbeReportMode(materialId, req.user_id, reportMode);
+    return res.status(200).json({ ok: true, reportMode });
+  } catch (err) {
+    console.error('[probe-v2/report-mode] failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
+// GET …/payload — the prof reviews the decomposition (answer key). OWNER-ONLY —
+// this is the only place the payload is returned, and never to a learner.
+app.get('/api/probe/v2/material/:materialId/payload', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const cfg = await db.getProbeMaterialConfig(req.params.materialId, req.user_id);
+    if (!cfg) return res.status(404).json({ error: 'material_not_found' });
+    return res.status(200).json({ payload: cfg.payload, status: cfg.status, reportMode: cfg.reportMode });
+  } catch (err) {
+    console.error('[probe-v2/material-payload] failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
+// POST …/publish — explicit publish after review (A9). Status-guarded: only 'ready'.
+app.post('/api/probe/v2/material/:materialId/publish', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const { materialId } = req.params;
+    const cfg = await db.getProbeMaterialConfig(materialId, req.user_id);
+    if (!cfg) return res.status(404).json({ error: 'material_not_found' });
+    if (cfg.status !== 'ready') return res.status(409).json({ error: 'not_ready', status: cfg.status });
+    await db.publishProbeMaterial(materialId, req.user_id);
+    return res.status(200).json({ ok: true, status: 'published' });
+  } catch (err) {
+    console.error('[probe-v2/material-publish] failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
+// GET …/reports — the prof-facing class report. The owner-gate + raw fetch live in
+// db.getProbeReportsForMaterial; the privacy ladder + firewall + aggregate live in
+// the pure shapeProfReport. Non-owner → 404.
+app.get('/api/probe/v2/material/:materialId/reports', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const data = await db.getProbeReportsForMaterial(req.params.materialId, req.user_id);
+    if (!data) return res.status(404).json({ error: 'material_not_found' });
+    return res.status(200).json(probeV2.shapeProfReport(data));
+  } catch (err) {
+    console.error('[probe-v2/material-reports] failed:', err.message);
     return res.status(500).json({ error: 'internal' });
   }
 });
