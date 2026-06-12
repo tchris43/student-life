@@ -16,8 +16,8 @@ const assert = require('node:assert/strict');
 const db = require('../../db.js');
 
 // Minimal fake client tailored to these helpers. Records calls for assertions.
-function buildFakeClient({ rpcReturn = { data: null, error: null }, updateReturn = { error: null }, selectSingleReturn = { data: null, error: null }, upsertReturn = { error: null } } = {}) {
-  const calls = { rpcs: [], updates: [], selects: [], upserts: [] };
+function buildFakeClient({ rpcReturn = { data: null, error: null }, updateReturn = { error: null }, selectSingleReturn = { data: null, error: null }, upsertReturn = { error: null }, insertReturn = { data: null, error: null } } = {}) {
+  const calls = { rpcs: [], updates: [], selects: [], upserts: [], inserts: [] };
   const client = {
     async rpc(name, params) {
       calls.rpcs.push({ name, params });
@@ -28,6 +28,18 @@ function buildFakeClient({ rpcReturn = { data: null, error: null }, updateReturn
         upsert(row, opts) {
           calls.upserts.push({ table, row, opts });
           return Promise.resolve(typeof upsertReturn === 'function' ? upsertReturn() : upsertReturn);
+        },
+        // .insert(row).select(fields).single() — used by createProbeMaterial.
+        insert(row) {
+          const ctx = { table, row };
+          const builder = {
+            select(fields) { ctx.fields = fields; return builder; },
+            async single() {
+              calls.inserts.push(ctx);
+              return typeof insertReturn === 'function' ? insertReturn(ctx) : insertReturn;
+            },
+          };
+          return builder;
         },
         update(args) {
           // Chainable + thenable so .update().eq().eq() (phase-guarded writes) work.
@@ -250,4 +262,73 @@ test('mintProbeV2Session throws on error', async () => {
   const { client } = buildFakeClient({ upsertReturn: { error: { message: 'boom' } } });
   db.__setMockClient(client);
   await assert.rejects(() => db.mintProbeV2Session({ sessionId: 's1', userId: 'u1', materialId: 'm1' }), /mintProbeV2Session failed/);
+});
+
+// ── createProbeMaterial (the configure-probe write side) ──────────────
+// Counter-example: inserting without owner_user_id → any prof's material is
+// unowned → the owner-scoped setPayload/publish guards can never match → dead row.
+test('createProbeMaterial inserts a prof-owned material + returns the generated material_id', async () => {
+  const { client, calls } = buildFakeClient({ insertReturn: { data: { material_id: 'm-new' }, error: null } });
+  db.__setMockClient(client);
+  const id = await db.createProbeMaterial({ ownerUserId: 'prof1', title: 'Econ 110', courseId: 'c1' });
+  assert.equal(id, 'm-new');
+  const ins = calls.inserts.find((c) => c.table === 'probe_materials');
+  assert.ok(ins, 'probe_materials insert must fire');
+  assert.equal(ins.row.owner_user_id, 'prof1');
+  assert.equal(ins.row.title, 'Econ 110');
+  assert.equal(ins.row.course_id, 'c1');
+  assert.ok(ins.fields.includes('material_id'), 'must select material_id back');
+});
+
+test('createProbeMaterial throws without an owner', async () => {
+  const { client } = buildFakeClient();
+  db.__setMockClient(client);
+  await assert.rejects(() => db.createProbeMaterial({ title: 'x' }), /ownerUserId is required/);
+});
+
+test('createProbeMaterial throws on insert error', async () => {
+  const { client } = buildFakeClient({ insertReturn: { data: null, error: { message: 'boom' } } });
+  db.__setMockClient(client);
+  await assert.rejects(() => db.createProbeMaterial({ ownerUserId: 'prof1' }), /createProbeMaterial failed/);
+});
+
+// ── setProbePayload (store payload → ready) ───────────────────────────
+// Counter-example: dropping the owner_user_id guard → a prof could overwrite
+// another prof's answer key by guessing a material_id.
+test('setProbePayload writes the payload + flips status to ready, owner-scoped', async () => {
+  const { client, calls } = buildFakeClient();
+  db.__setMockClient(client);
+  await db.setProbePayload('m1', 'prof1', { seeds: [1] });
+  const u = calls.updates.find((c) => c.table === 'probe_materials');
+  assert.deepEqual(u.args.probe_payload, { seeds: [1] });
+  assert.equal(u.args.payload_status, 'ready');
+  assert.equal(u.where.material_id, 'm1');
+  assert.equal(u.where.owner_user_id, 'prof1');
+});
+
+test('setProbePayload throws on error', async () => {
+  const { client } = buildFakeClient({ updateReturn: { error: { message: 'boom' } } });
+  db.__setMockClient(client);
+  await assert.rejects(() => db.setProbePayload('m1', 'prof1', {}), /setProbePayload failed/);
+});
+
+// ── publishProbeMaterial (ready → published) ──────────────────────────
+// Counter-example: dropping the status='ready' guard → a material could publish
+// while still 'decomposing' (no payload) → no_payload cause C at the entry gate.
+test('publishProbeMaterial flips to published, owner + status guarded, stamps published_at', async () => {
+  const { client, calls } = buildFakeClient();
+  db.__setMockClient(client);
+  await db.publishProbeMaterial('m1', 'prof1');
+  const u = calls.updates.find((c) => c.table === 'probe_materials');
+  assert.equal(u.args.payload_status, 'published');
+  assert.ok(u.args.published_at, 'must stamp published_at');
+  assert.equal(u.where.material_id, 'm1');
+  assert.equal(u.where.owner_user_id, 'prof1');
+  assert.equal(u.where.payload_status, 'ready'); // status guard: only ready→published
+});
+
+test('publishProbeMaterial throws on error', async () => {
+  const { client } = buildFakeClient({ updateReturn: { error: { message: 'boom' } } });
+  db.__setMockClient(client);
+  await assert.rejects(() => db.publishProbeMaterial('m1', 'prof1'), /publishProbeMaterial failed/);
 });

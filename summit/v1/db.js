@@ -2794,6 +2794,54 @@ async function markProbeResultsDelayed(sessionId) {
   if (error) throw new Error(`markProbeResultsDelayed failed: ${error.message}`);
 }
 
+// ── Decomposer / configure-probe write side (migration 028) ───────────
+// Create a new probe material in 'decomposing' status, owned by the prof.
+// material_id is DB-generated (gen_random_uuid default) and returned so the
+// caller can store the payload + publish against it.
+async function createProbeMaterial({ ownerUserId, title, courseId }) {
+  const client = getClient();
+  if (!client) throw new Error('createProbeMaterial requires Supabase to be configured');
+  if (!ownerUserId) throw new Error('createProbeMaterial: ownerUserId is required');
+  const { data, error } = await client
+    .from('probe_materials')
+    .insert({ owner_user_id: ownerUserId, title: title || null, course_id: courseId || null })
+    .select('material_id')
+    .single();
+  if (error) throw new Error(`createProbeMaterial failed: ${error.message}`);
+  return data.material_id;
+}
+
+// Store the Decomposer payload + flip 'decomposing'→'ready'. Owner-scoped so a
+// prof can only write their own material. The payload holds the SERVER-ONLY
+// answer key — it is never selected into a client response (see getProbeResult).
+async function setProbePayload(materialId, ownerUserId, payload) {
+  const client = getClient();
+  if (!client) throw new Error('setProbePayload requires Supabase to be configured');
+  const { error } = await client
+    .from('probe_materials')
+    .update({ probe_payload: payload, payload_status: 'ready' })
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId);
+  if (error) throw new Error(`setProbePayload failed: ${error.message}`);
+}
+
+// Publish a material so the entry gate (getProbePayload status check) accepts it.
+// Owner-scoped + status-guarded: only a 'ready' material publishes — you can't
+// publish one that never decomposed (prevents no_payload cause C). The configure
+// endpoint calls this right after setProbePayload; the real prof-review UX will
+// gate it behind a human OK.
+async function publishProbeMaterial(materialId, ownerUserId) {
+  const client = getClient();
+  if (!client) throw new Error('publishProbeMaterial requires Supabase to be configured');
+  const { error } = await client
+    .from('probe_materials')
+    .update({ payload_status: 'published', published_at: new Date().toISOString() })
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId)
+    .eq('payload_status', 'ready');
+  if (error) throw new Error(`publishProbeMaterial failed: ${error.message}`);
+}
+
 module.exports = {
   isEnabled,
   // Probe v2 bridge (migration 028)
@@ -2805,6 +2853,9 @@ module.exports = {
   mintProbeV2Session,
   setProbeIncomplete,
   markProbeResultsDelayed,
+  createProbeMaterial,
+  setProbePayload,
+  publishProbeMaterial,
   recordChatExchange,
   __setMockClient,
   updateSession,

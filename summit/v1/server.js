@@ -830,6 +830,43 @@ async function callModelWithTool(systemPrompt, messages, tool, options = {}) {
         usage: { input_tokens: 100, output_tokens: 100 },
       };
     }
+    // Tool-aware mock: the Decomposer (decompose_material) gets a canned, schema-
+    // valid payload so configure → start → probe smoke-tests run without a real call.
+    if (tool.name === 'decompose_material') {
+      return {
+        id: 'mock_msg_id',
+        type: 'message',
+        role: 'assistant',
+        model: process.env.DECOMPOSER_MODEL || 'claude-sonnet-4-6',
+        content: [
+          {
+            type: 'tool_use',
+            id: 'mock_tool_use_id',
+            name: tool.name,
+            input: {
+              principle_hierarchy: [
+                { id: 'p1', label: 'Price elasticity of demand', depends_on: [], kind: 'conceptual' },
+                { id: 'p2', label: 'Elasticity sets the direction of total revenue', depends_on: ['p1'], kind: 'conceptual' },
+              ],
+              seeds: [
+                {
+                  problem: '[mock] A firm cuts the price of an inelastic good by 10%. What happens to total revenue?',
+                  answer: 'Total revenue falls — for an inelastic good quantity rises proportionally less than price falls.',
+                  rubric: 'Must connect elasticity<1 to the revenue direction, not just restate the formula.',
+                  extensions: [
+                    { condition: 'Learner says revenue rises', answer: 'Revenue falls', rubric: 'Probe the elasticity→quantity link directly.' },
+                  ],
+                },
+              ],
+              depth_target: 'Apply elasticity to predict the direction of total revenue on an unseen good.',
+            },
+          },
+        ],
+        stop_reason: 'tool_use',
+        stop_sequence: null,
+        usage: { input_tokens: 100, output_tokens: 200 },
+      };
+    }
     return {
       id: 'mock_msg_id',
       type: 'message',
@@ -2984,6 +3021,9 @@ const validateScoreFn = _scoringAjv.compile(SCORING_TOOL_SCHEMA);
 // Probe v2 Scorer (emit_reports) validator — the firewall contract (two string
 // fields) compiled from lib/probe-v2.js's tool schema.
 const validateEmitReportsFn = _scoringAjv.compile(probeV2.EMIT_REPORTS_TOOL.input_schema);
+// Probe v2 Decomposer (decompose_material) validator — the Agent 2 → Prober/Scorer
+// contract (principle hierarchy + seeds + answer key + depth target).
+const validateDecomposePayloadFn = _scoringAjv.compile(probeV2.DECOMPOSE_TOOL.input_schema);
 
 // ---------------------------------------------
 // Probe + taste-first tool schemas (probe_taste_first_design.md)
@@ -4971,6 +5011,64 @@ app.post('/api/probe/v2/start', async (req, res) => {
     return res.status(200).json({ ok: true, sessionId });
   } catch (err) {
     console.error('[probe-v2/start] failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
+// buildDecomposerDeps — binds the Decomposer prompt (hot-reloaded) + the
+// decompose_material validator onto callModelWithTool for runDecomposer.
+// Mirrors the Scorer wiring in buildProbeScoringDeps.
+function buildDecomposerDeps() {
+  return {
+    callModelWithTool,
+    systemPrompt: fs.readFileSync(path.join(__dirname, 'prompts', 'agent_decomposer.md'), 'utf-8'),
+    validatePayload: validateDecomposePayloadFn,
+  };
+}
+
+// POST /api/probe/v2/configure — STUB prof-config (option b). The prof submits
+// source material; this decomposes it ONCE → stores the cached payload → publishes,
+// so a learner can immediately /start a probe against it.
+//
+// DELIBERATE STUB SHORTCUTS (will NOT ossify — the real configure-probe slice
+// replaces this, see plan §entry-gate):
+//   * No prof-role auth — any signed-in user can configure. Real gate: faculty role.
+//   * Auto-publish — the real flow gates publish behind prof REVIEW of the
+//     decomposition (Scott: "the prof should review"). Here it's one shot.
+// Origin: 2026-06-12 — unblocks a real source-material smoke before the prof
+// review/entry UX exists.
+const DECOMPOSER_MAX_ATTEMPTS = 3; // mirrors SCORER_MAX_ATTEMPTS (retry twice)
+app.post('/api/probe/v2/configure', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const { sourceMaterial, title, courseId } = req.body || {};
+    if (!sourceMaterial || typeof sourceMaterial !== 'string' || !sourceMaterial.trim()) {
+      return res.status(400).json({ error: 'source_material_required' });
+    }
+
+    // 1. Create the material row (status 'decomposing'), owned by this prof.
+    const materialId = await db.createProbeMaterial({ ownerUserId: req.user_id, title, courseId });
+
+    // 2. Decompose with retry — one Sonnet tool call → validated payload.
+    const deps = buildDecomposerDeps();
+    let payload = null;
+    let lastErr = null;
+    for (let attempt = 1; attempt <= DECOMPOSER_MAX_ATTEMPTS; attempt += 1) {
+      try { payload = await probeV2.runDecomposer(sourceMaterial, deps); break; }
+      catch (err) { lastErr = err; }
+    }
+    if (!payload) {
+      console.error('[probe-v2/configure] decomposer failed:', lastErr && lastErr.message);
+      // Material stays 'decomposing' so the prof can retry against the same row.
+      return res.status(502).json({ error: 'decompose_failed', materialId });
+    }
+
+    // 3. Store payload (→ 'ready') then publish (→ 'published'). Both owner-scoped.
+    await db.setProbePayload(materialId, req.user_id, payload);
+    await db.publishProbeMaterial(materialId, req.user_id);
+    return res.status(200).json({ ok: true, materialId, status: 'published' });
+  } catch (err) {
+    console.error('[probe-v2/configure] failed:', err.message);
     return res.status(500).json({ error: 'internal' });
   }
 });
