@@ -229,13 +229,120 @@ async function handleProbeV2Result(req, res, deps) {
   }
 }
 
+// Any session whose phase is in this set routes to handleProbeV2Chat from
+// /api/chat (mirrors probe-chat.js PROBE_PHASES). Non-active phases 409 inside.
+const PROBE_V2_PHASES = new Set(Object.values(PHASES));
+
+// end_probe — the Prober's session-end signal (analog of Agent 3's end_loop).
+// Minimal: Scott's prompt defines the end CONDITIONS; the tool just signals
+// "diagnostic complete". Optional free-form note for the record.
+const END_PROBE_TOOL = {
+  name: 'end_probe',
+  description: 'Signal that the diagnostic is complete — the learner topology is mapped, or a natural stop is reached. Fires the handoff to the scoring agent. See agent_prober.md THE CLOSE for end conditions.',
+  input_schema: {
+    type: 'object',
+    additionalProperties: false,
+    required: [],
+    properties: { note: { type: 'string' } },
+  },
+};
+
+// ── SSE helpers (mirror probe-chat.js) ──
+function _writeSse(res, payload) { res.write(`data: ${JSON.stringify(payload)}\n\n`); }
+function _openSse(res) {
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'Connection': 'keep-alive' });
+}
+
+// ANSWER-KEY FIREWALL: the payload (principle hierarchy + seeds + correct
+// answers + rubric + depth target) is injected as the model's FIRST user
+// message, server-side. The client never sends it and never receives it — so
+// it is never persisted, never in the SSE stream, and never visible on resume.
+function _formatProberPayload(payload) {
+  return [
+    '=== AGENT 2 DECOMPOSITION (your ground truth: principle hierarchy, conceptual/recall tags, exam-style seed problem(s), correct answers + reasoning rubric, depth target). Do NOT respond to this conversationally — use it to run the diagnostic per your instructions. Never reveal the answers. ===',
+    JSON.stringify(payload),
+  ].join('\n\n');
+}
+function buildProberMessages(payload, clientMessages) {
+  return [{ role: 'user', content: _formatProberPayload(payload) }, ...(clientMessages || [])];
+}
+
+// handleProbeV2Chat — the streaming diagnostic turn handler (the Prober).
+// Routed from /api/chat for probe_v2_active sessions. Mirrors probe-chat.js's
+// phase handlers; the differences are the answer-key firewall (buildProberMessages),
+// persisting the learner turn + prober response only, and end_probe → scoring
+// (reusing runScoringTrigger — same path as the finish button).
+//
+// deps: { isValidSessionId, getSessionMeta, getPayload(materialId), loadProberPrompt,
+//         callModel, streamTokens(stream,res,toolName)→{fullResponse,toolDetected},
+//         persist({sessionId,messages,fullResponse,systemPromptChars}),
+//         runScoringTrigger, scoringDeps, newEndId? }
+async function handleProbeV2Chat(req, res, deps) {
+  const { isValidSessionId, getSessionMeta, getPayload, loadProberPrompt, callModel,
+    streamTokens, persist, runScoringTrigger: trigger, scoringDeps, newEndId } = deps;
+  const { messages, sessionId } = req.body || {};
+
+  // Gates (JSON responses — before SSE opens).
+  if (!messages || !Array.isArray(messages)) return res.status(400).json({ error: 'messages array required' });
+  if (!sessionId || !isValidSessionId(sessionId)) return res.status(400).json({ error: 'invalid_session_id' });
+  if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+
+  const session = await getSessionMeta(sessionId);
+  // 404 (not 403) on not-found OR cross-user — no existence leak.
+  if (!session || session.userId !== req.user_id) return res.status(404).json({ error: 'session_not_found' });
+  // Only an in-progress probe session chats. scoring/report/incomplete → 409.
+  if (session.phase !== PHASES.ACTIVE) return res.status(409).json({ error: 'wrong_phase', phase: session.phase });
+
+  _openSse(res);
+  try {
+    const payload = await getPayload(session.materialId);
+    if (!payload) {
+      // Structural/config error (material unpublished/deleted) — see no_payload
+      // causes A/B/C. Session stays active; reload recovers once re-published.
+      _writeSse(res, { type: 'error', error: 'probe_not_ready' });
+      return;
+    }
+
+    const systemPrompt = loadProberPrompt();
+    // FIREWALL: payload prepended to the MODEL messages only.
+    const modelMessages = buildProberMessages(payload, messages);
+    const stream = await callModel(systemPrompt, modelMessages, {
+      model: process.env.PROBER_MODEL || 'claude-haiku-4-5',
+      tools: [END_PROBE_TOOL],
+      max_tokens: 2048,
+    });
+    const result = await streamTokens(stream, res, END_PROBE_TOOL.name);
+
+    // FIREWALL: persist the CLIENT messages (learner turn) + prober response —
+    // NOT the injected payload. countProbeExchanges stays honest.
+    await persist({ sessionId, messages, fullResponse: result.fullResponse, systemPromptChars: systemPrompt.length });
+
+    if (result.toolDetected) {
+      // Agent-driven natural end → the SAME scoring path as the finish button.
+      const endId = newEndId ? newEndId() : require('crypto').randomUUID();
+      await trigger(scoringDeps, { sessionId, userId: req.user_id, endId });
+      _writeSse(res, { type: 'phase_transition', to: 'scoring' });
+    }
+    // else: no tool → next turn re-enters this phase; or the user clicks finish.
+  } catch (err) {
+    console.error(`[probe-v2] chat handler failed session=${sessionId}:`, err.message);
+    try { _writeSse(res, { type: 'error', error: 'handler_failed' }); } catch (_) { /* closed */ }
+  } finally {
+    try { _writeSse(res, { type: 'done' }); res.end(); } catch (_) { /* closed */ }
+  }
+}
+
 module.exports = {
   runScoringTrigger,
   runScorer,
   EMIT_REPORTS_TOOL,
   handleProbeV2Close,
   handleProbeV2Result,
+  handleProbeV2Chat,
+  buildProberMessages,
+  END_PROBE_TOOL,
   PHASES,
+  PROBE_V2_PHASES,
   SCORER_MAX_ATTEMPTS,
   MIN_EXCHANGES_TO_SCORE,
 };

@@ -16,8 +16,8 @@ const assert = require('node:assert/strict');
 const db = require('../../db.js');
 
 // Minimal fake client tailored to these helpers. Records calls for assertions.
-function buildFakeClient({ rpcReturn = { data: null, error: null }, updateReturn = { error: null }, selectSingleReturn = { data: null, error: null } } = {}) {
-  const calls = { rpcs: [], updates: [], selects: [] };
+function buildFakeClient({ rpcReturn = { data: null, error: null }, updateReturn = { error: null }, selectSingleReturn = { data: null, error: null }, upsertReturn = { error: null } } = {}) {
+  const calls = { rpcs: [], updates: [], selects: [], upserts: [] };
   const client = {
     async rpc(name, params) {
       calls.rpcs.push({ name, params });
@@ -25,6 +25,10 @@ function buildFakeClient({ rpcReturn = { data: null, error: null }, updateReturn
     },
     from(table) {
       return {
+        upsert(row, opts) {
+          calls.upserts.push({ table, row, opts });
+          return Promise.resolve(typeof upsertReturn === 'function' ? upsertReturn() : upsertReturn);
+        },
         update(args) {
           // Chainable + thenable so .update().eq().eq() (phase-guarded writes) work.
           const ctx = { table, args, where: {} };
@@ -223,4 +227,27 @@ test('getProbeResult throws on error', async () => {
   const { client } = buildFakeClient({ selectSingleReturn: { data: null, error: { message: 'boom' } } });
   db.__setMockClient(client);
   await assert.rejects(() => db.getProbeResult('s1'), /getProbeResult failed/);
+});
+
+// ── mintProbeV2Session ────────────────────────────────────────────────
+// One idempotent upsert minting a probe_v2_active session linked to a material.
+// Counter-example: forgetting material_id or phase → scoring can't resolve the
+// payload, or the session never routes to the Prober.
+test('mintProbeV2Session upserts a probe_v2_active session with material_id', async () => {
+  const { client, calls } = buildFakeClient();
+  db.__setMockClient(client);
+  await db.mintProbeV2Session({ sessionId: 's1', userId: 'u1', materialId: 'm1' });
+  const u = calls.upserts.find((c) => c.table === 'sessions');
+  assert.ok(u, 'sessions upsert must fire');
+  assert.equal(u.row.session_id, 's1');
+  assert.equal(u.row.user_id, 'u1');
+  assert.equal(u.row.material_id, 'm1');
+  assert.equal(u.row.phase, 'probe_v2_active');
+  assert.equal(u.opts.onConflict, 'session_id'); // idempotent re-entry
+});
+
+test('mintProbeV2Session throws on error', async () => {
+  const { client } = buildFakeClient({ upsertReturn: { error: { message: 'boom' } } });
+  db.__setMockClient(client);
+  await assert.rejects(() => db.mintProbeV2Session({ sessionId: 's1', userId: 'u1', materialId: 'm1' }), /mintProbeV2Session failed/);
 });

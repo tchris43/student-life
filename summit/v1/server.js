@@ -573,7 +573,44 @@ function loadSystemPrompt() {
 // hangs inside Express 5 route handlers on Node 24. The create() variant
 // returns a raw Stream whose toReadableStream() works reliably.
 // If Node or the SDK is upgraded, test whether messages.stream() works again.
+// Streaming mock for the Probe v2 Prober (test only). One JSON event per chunk —
+// the SDK re-frames each event, and streamWithToolDetection JSON.parses each chunk.
+function _mockProberStream(messages) {
+  const last = messages[messages.length - 1];
+  const wantEnd = !!(last && typeof last.content === 'string' && last.content.includes('__END_PROBE__'));
+  /** @type {any[]} */
+  const events = [
+    { type: 'content_block_delta', delta: { type: 'text_delta', text: '[mock prober] ' } },
+    { type: 'content_block_delta', delta: { type: 'text_delta', text: wantEnd ? "that's everything I need; results coming." : "what's the consumer surplus here?" } },
+  ];
+  if (wantEnd) {
+    events.push({ type: 'content_block_start', content_block: { type: 'tool_use', name: 'end_probe' } });
+    events.push({ type: 'content_block_delta', delta: { type: 'input_json_delta', partial_json: '{}' } });
+    events.push({ type: 'content_block_stop' });
+  }
+  events.push({ type: 'message_delta', delta: { stop_reason: wantEnd ? 'tool_use' : 'end_turn' } });
+  return {
+    toReadableStream() {
+      const enc = new TextEncoder();
+      return new ReadableStream({
+        start(controller) {
+          for (const e of events) controller.enqueue(enc.encode(JSON.stringify(e)));
+          controller.close();
+        },
+      });
+    },
+  };
+}
+
 async function callModel(systemPrompt, messages, options = {}) {
+  // Tool-aware streaming mock for the Probe v2 Prober — gated on the end_probe
+  // tool so it NEVER affects the main /api/chat conversational path (A1/A3 don't
+  // pass that tool). Lets an integration test exercise the funnel with no real call.
+  if (process.env.TEST_MOCK_ANTHROPIC === '1'
+      && Array.isArray(options.tools)
+      && options.tools.some((t) => t && t.name === 'end_probe')) {
+    return _mockProberStream(messages);
+  }
   const model = process.env.MODEL || 'claude-opus-4-6';
 
   // AUDIT: max_tokens controls the maximum response length.
@@ -1307,6 +1344,12 @@ app.post('/api/chat', async (req, res) => {
           validateProbeReportFn,
           validateMarkGapClosedFn,
         });
+      }
+      // Probe v2: any probe_v2_* session routes to the Prober (handleProbeV2Chat
+      // 409s the non-active phases itself). The session was minted by
+      // POST /api/probe/v2/start (the entry gate), so it's never a first turn here.
+      if (existingSessionMeta && probeV2.PROBE_V2_PHASES.has(existingSessionMeta.phase)) {
+        return probeV2.handleProbeV2Chat(req, res, buildProberDeps(req));
       }
       if (isFirstTurn) {
         // Route to Probe when EITHER (a) the caller explicitly asked for it via
@@ -4859,6 +4902,37 @@ function buildProbeScoringDeps() {
   };
 }
 
+// Assembles handleProbeV2Chat's deps (per-request — the persist closure needs
+// req.user_id for the consent read). Streaming + persistence reuse probe-chat.js;
+// scoring reuses runScoringTrigger via buildProbeScoringDeps.
+function buildProberDeps(req) {
+  return {
+    isValidSessionId,
+    getSessionMeta: db.getSessionMeta,
+    getPayload: async (materialId) => {
+      const r = await db.getProbePayload(materialId);
+      return r && r.payload;
+    },
+    loadProberPrompt: () => fs.readFileSync(path.join(__dirname, 'prompts', 'agent_prober.md'), 'utf-8'),
+    callModel,
+    streamTokens: probeChat.streamWithToolDetection,
+    persist: async ({ sessionId, messages, fullResponse, systemPromptChars }) => {
+      let consent = false;
+      try {
+        const prof = await db.getProfile(req.user_id);
+        consent = !!(prof && prof.consentResearch);
+      } catch (_) { /* default non-consenting */ }
+      probeChat.persistProbeExchange({ db }, {
+        sessionId, messages, fullResponse, systemPromptChars,
+        agent: 'prober', consent, testerName: null,
+      });
+    },
+    runScoringTrigger: probeV2.runScoringTrigger,
+    scoringDeps: buildProbeScoringDeps(),
+    newEndId: () => require('crypto').randomUUID(),
+  };
+}
+
 // POST /api/probe/v2/finish — end_probe / finish button → trigger scoring.
 app.post('/api/probe/v2/finish', async (req, res) => {
   return probeV2.handleProbeV2Close(req, res, {
@@ -4875,6 +4949,30 @@ app.get('/api/probe/v2/:sessionId/result', async (req, res) => {
     isValidSessionId,
     getProbeResult: db.getProbeResult,
   });
+});
+
+// POST /api/probe/v2/start — STUB entry gate (option b). Mints a probe_v2_active
+// session for a material so the Prober (via /api/chat) can run against it.
+// STUB: enrollment check is deferred to the real entry-gate slice; this verifies
+// a PUBLISHED payload exists (prevents no_payload cause C) + sets material_id
+// (prevents cause B).
+app.post('/api/probe/v2/start', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const { materialId } = req.body || {};
+    if (!materialId) return res.status(400).json({ error: 'material_id_required' });
+    const payloadRow = await db.getProbePayload(materialId);
+    if (!payloadRow || payloadRow.status !== 'published' || !payloadRow.payload) {
+      return res.status(409).json({ error: 'probe_not_ready' });
+    }
+    // TODO(real-entry-gate): enrollment check (probe_enrollments) before minting.
+    const sessionId = 'probe-v2-' + require('crypto').randomUUID();
+    await db.mintProbeV2Session({ sessionId, userId: req.user_id, materialId });
+    return res.status(200).json({ ok: true, sessionId });
+  } catch (err) {
+    console.error('[probe-v2/start] failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
 });
 
 app.post('/api/experiment/event', async (req, res) => {

@@ -2706,6 +2706,31 @@ async function getProbePayload(materialId) {
   return data ? { payload: data.probe_payload, status: data.payload_status } : null;
 }
 
+// Mint a probe-v2 session: ONE idempotent upsert creating a probe_v2_active
+// session linked to a material (so scoring can resolve the payload + /api/chat
+// routes turns to the Prober). Mirrors insertSessionStub's idempotency.
+async function mintProbeV2Session({ sessionId, userId, materialId }) {
+  const client = getClient();
+  if (!client) throw new Error('mintProbeV2Session requires Supabase to be configured');
+  if (!sessionId || !userId) throw new Error('mintProbeV2Session: sessionId and userId are required');
+  const now = new Date().toISOString();
+  const { error } = await client.from('sessions').upsert(
+    {
+      session_id: sessionId,
+      user_id: userId,
+      is_bypass_session: false,
+      created_at: now,
+      last_activity: now,
+      message_count: 0,
+      consent: false,
+      phase: 'probe_v2_active',
+      material_id: materialId,
+    },
+    { onConflict: 'session_id', ignoreDuplicates: true },
+  );
+  if (error) throw new Error(`mintProbeV2Session failed: ${error.message}`);
+}
+
 // FIREWALL READ: fetch the student-facing result + status for the result
 // endpoint. Selects probe_student_report ONLY — NEVER probe_prof_report — so the
 // student endpoint physically cannot return prof gap content. user_id is read
@@ -2777,6 +2802,7 @@ module.exports = {
   countProbeExchanges,
   getProbePayload,
   getProbeResult,
+  mintProbeV2Session,
   setProbeIncomplete,
   markProbeResultsDelayed,
   recordChatExchange,
