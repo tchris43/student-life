@@ -1,0 +1,226 @@
+// Unit tests for the Probe v2 db.js bridge helpers — the thin wrappers that
+// connect runScoringTrigger's injected deps to Supabase (migration 028).
+//
+// Strategy (mirrors db-paywall.test.js): a minimal fake Supabase client
+// supporting the chains these helpers use (rpc + from().update().eq()),
+// injected via db.__setMockClient. No live DB — the SQL-level guarantees
+// (the WHERE guard / lease) get an integration test once 028 is applied.
+//
+// Run: node --test tests/unit/probe-v2-db.test.js
+
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const db = require('../../db.js');
+
+// Minimal fake client tailored to these helpers. Records calls for assertions.
+function buildFakeClient({ rpcReturn = { data: null, error: null }, updateReturn = { error: null }, selectSingleReturn = { data: null, error: null } } = {}) {
+  const calls = { rpcs: [], updates: [], selects: [] };
+  const client = {
+    async rpc(name, params) {
+      calls.rpcs.push({ name, params });
+      return typeof rpcReturn === 'function' ? rpcReturn(params) : rpcReturn;
+    },
+    from(table) {
+      return {
+        update(args) {
+          // Chainable + thenable so .update().eq().eq() (phase-guarded writes) work.
+          const ctx = { table, args, where: {} };
+          const builder = {
+            eq(col, val) { ctx.where[col] = val; return builder; },
+            then(resolve) { calls.updates.push(ctx); resolve(typeof updateReturn === 'function' ? updateReturn() : updateReturn); },
+          };
+          return builder;
+        },
+        select(fields) {
+          const ctx = { table, fields, where: {} };
+          const builder = {
+            eq(col, val) { ctx.where[col] = val; return builder; },
+            async maybeSingle() {
+              calls.selects.push(ctx);
+              return typeof selectSingleReturn === 'function' ? selectSingleReturn(ctx) : selectSingleReturn;
+            },
+          };
+          return builder;
+        },
+      };
+    },
+  };
+  return { client, calls };
+}
+
+test.afterEach(() => { db.__setMockClient(null); });
+
+// ── beginScoring ──────────────────────────────────────────────────────
+// Counter-example: a typo in a param name (p_session vs p_session_id) → the
+// RPC silently receives nulls → wrong behavior. This pins the exact names.
+test('beginScoring calls atomic_begin_scoring with the right named params + returns data===true', async () => {
+  const { client, calls } = buildFakeClient({ rpcReturn: { data: true, error: null } });
+  db.__setMockClient(client);
+  const result = await db.beginScoring('s1', 'u1', 'e1');
+  assert.equal(result, true);
+  assert.equal(calls.rpcs.length, 1);
+  assert.equal(calls.rpcs[0].name, 'atomic_begin_scoring');
+  assert.deepEqual(calls.rpcs[0].params, { p_session_id: 's1', p_user_id: 'u1', p_end_id: 'e1' });
+});
+
+test('beginScoring returns false when the claim is not granted', async () => {
+  const { client } = buildFakeClient({ rpcReturn: { data: false, error: null } });
+  db.__setMockClient(client);
+  assert.equal(await db.beginScoring('s1', 'u1', 'e1'), false);
+});
+
+test('beginScoring throws on RPC error', async () => {
+  const { client } = buildFakeClient({ rpcReturn: { data: null, error: { message: 'boom' } } });
+  db.__setMockClient(client);
+  await assert.rejects(() => db.beginScoring('s1', 'u1', 'e1'), /beginScoring failed/);
+});
+
+// ── persistProbeReports (the firewall write) ──────────────────────────
+// Counter-example: writing both reports to one column, or to probe_learner_report
+// instead of probe_student_report → firewall break / blank report.
+test('persistProbeReports writes the two reports to SEPARATE columns + flips phase/completion', async () => {
+  const { client, calls } = buildFakeClient();
+  db.__setMockClient(client);
+  await db.persistProbeReports('s1', { student: { s: 1 }, prof: { p: 1 } });
+  const u = calls.updates.find((c) => c.table === 'sessions');
+  assert.ok(u, 'sessions UPDATE must fire');
+  assert.deepEqual(u.args.probe_student_report, { s: 1 });
+  assert.deepEqual(u.args.probe_prof_report, { p: 1 });
+  assert.equal(u.args.phase, 'probe_v2_report');
+  assert.equal(u.args.probe_completion, 'complete');
+  assert.equal(u.where.session_id, 's1');
+});
+
+// ── setProbeIncomplete ────────────────────────────────────────────────
+test('setProbeIncomplete flips phase + completion to incomplete, phase-guarded', async () => {
+  const { client, calls } = buildFakeClient();
+  db.__setMockClient(client);
+  await db.setProbeIncomplete('s1');
+  const u = calls.updates.find((c) => c.table === 'sessions');
+  assert.equal(u.args.phase, 'probe_v2_incomplete');
+  assert.equal(u.args.probe_completion, 'incomplete');
+  assert.equal(u.where.session_id, 's1');
+  // Phase guard: only flip if still active (can't clobber a concurrently-scored session).
+  assert.equal(u.where.phase, 'probe_v2_active');
+});
+
+// ── markProbeResultsDelayed (the lease reset) ─────────────────────────
+// Counter-example: forgetting to null the stamp → a results-delayed session
+// waits out the full 1-min lease before it can re-score.
+test('markProbeResultsDelayed nulls the lease stamp for immediate re-claim', async () => {
+  const { client, calls } = buildFakeClient();
+  db.__setMockClient(client);
+  await db.markProbeResultsDelayed('s1');
+  const u = calls.updates.find((c) => c.table === 'sessions');
+  assert.equal(u.args.probe_scoring_started_at, null);
+  assert.equal(u.where.session_id, 's1');
+});
+
+// ── countProbeExchanges ───────────────────────────────────────────────
+// Counts user-role messages = learner turns ("user-assistant exchanges").
+// Counter-example: counting ALL messages (incl. assistant) → 2× the real
+// count → a thin session wrongly clears the >5 bar and gets scored. Using
+// role='user' (not message_count/2) avoids the counter's race window too.
+function buildCountFakeClient({ count = 0, error = null } = {}) {
+  const calls = { selects: [] };
+  const client = {
+    from(table) {
+      return {
+        select(fields, opts) {
+          const ctx = { table, fields, opts, where: {} };
+          const builder = {
+            eq(col, val) { ctx.where[col] = val; return builder; },
+            then(resolve) { calls.selects.push(ctx); resolve({ count, error, data: null }); },
+          };
+          return builder;
+        },
+      };
+    },
+  };
+  return { client, calls };
+}
+
+test('countProbeExchanges counts user-role messages for the session', async () => {
+  const { client, calls } = buildCountFakeClient({ count: 7 });
+  db.__setMockClient(client);
+  assert.equal(await db.countProbeExchanges('s1'), 7);
+  const sel = calls.selects[0];
+  assert.equal(sel.table, 'messages');
+  assert.deepEqual(sel.opts, { count: 'exact', head: true });
+  assert.deepEqual(sel.where, { session_id: 's1', role: 'user' });
+});
+
+test('countProbeExchanges returns 0 when count is null', async () => {
+  const { client } = buildCountFakeClient({ count: null });
+  db.__setMockClient(client);
+  assert.equal(await db.countProbeExchanges('s1'), 0);
+});
+
+test('countProbeExchanges throws on error', async () => {
+  const { client } = buildCountFakeClient({ count: null, error: { message: 'boom' } });
+  db.__setMockClient(client);
+  await assert.rejects(() => db.countProbeExchanges('s1'), /countProbeExchanges failed/);
+});
+
+// ── getProbePayload ───────────────────────────────────────────────────
+// Reads the cached Decomposer payload (incl. the SERVER-ONLY answer key) +
+// publish status by material_id. Counter-example: selecting by the wrong key,
+// or dropping status → the entry gate can't tell published from draft.
+test('getProbePayload returns { payload, status } for a material', async () => {
+  const { client, calls } = buildFakeClient({
+    selectSingleReturn: { data: { probe_payload: { seeds: [1] }, payload_status: 'published' }, error: null },
+  });
+  db.__setMockClient(client);
+  const r = await db.getProbePayload('m1');
+  assert.deepEqual(r, { payload: { seeds: [1] }, status: 'published' });
+  const sel = calls.selects[0];
+  assert.equal(sel.table, 'probe_materials');
+  assert.equal(sel.where.material_id, 'm1');
+});
+
+test('getProbePayload returns null when the material is not found', async () => {
+  const { client } = buildFakeClient({ selectSingleReturn: { data: null, error: null } });
+  db.__setMockClient(client);
+  assert.equal(await db.getProbePayload('nope'), null);
+});
+
+test('getProbePayload throws on error', async () => {
+  const { client } = buildFakeClient({ selectSingleReturn: { data: null, error: { message: 'boom' } } });
+  db.__setMockClient(client);
+  await assert.rejects(() => db.getProbePayload('m1'), /getProbePayload failed/);
+});
+
+// ── getProbeResult (firewall READ) ────────────────────────────────────
+// Selects the STUDENT report + status only — structurally NEVER probe_prof_report,
+// so the student result endpoint physically cannot leak prof gaps.
+// Counter-example: adding probe_prof_report to the select → the firewall breaks.
+test('getProbeResult selects student_report (+status) and NEVER prof_report', async () => {
+  const { client, calls } = buildFakeClient({
+    selectSingleReturn: {
+      data: { user_id: 'u1', phase: 'probe_v2_report', probe_completion: 'complete', probe_student_report: { s: 1 } },
+      error: null,
+    },
+  });
+  db.__setMockClient(client);
+  const r = await db.getProbeResult('s1');
+  assert.deepEqual(r, { userId: 'u1', phase: 'probe_v2_report', completion: 'complete', studentReport: { s: 1 } });
+  const sel = calls.selects.find((c) => c.table === 'sessions');
+  assert.equal(sel.where.session_id, 's1');
+  assert.ok(sel.fields.includes('probe_student_report'), 'must select student report');
+  assert.ok(!sel.fields.includes('probe_prof_report'), 'FIREWALL: must NOT select prof report');
+});
+
+test('getProbeResult returns null when not found', async () => {
+  const { client } = buildFakeClient({ selectSingleReturn: { data: null, error: null } });
+  db.__setMockClient(client);
+  assert.equal(await db.getProbeResult('nope'), null);
+});
+
+test('getProbeResult throws on error', async () => {
+  const { client } = buildFakeClient({ selectSingleReturn: { data: null, error: { message: 'boom' } } });
+  db.__setMockClient(client);
+  await assert.rejects(() => db.getProbeResult('s1'), /getProbeResult failed/);
+});

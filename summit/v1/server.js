@@ -12,6 +12,7 @@ const db = require('./db.js');
 const tokenUsage = require('./token-usage.js');
 const threeAgent = require('./lib/three-agent.js');
 const probeChat = require('./lib/probe-chat.js');
+const probeV2 = require('./lib/probe-v2.js');
 const { decideLanding } = require('./lib/landing.js');
 const Ajv = require('ajv');
 const Stripe = require('stripe');
@@ -119,11 +120,19 @@ app.use(async (req, res, next) => {
   req.user_id = null;
   req.user_email = null;
 
+  // ✅ COLD-READ VERIFIED 2026-06-10 (test-auth backdoor + NODE_ENV guard)
   // AUDIT: Test-only hook. When SUMMIT_TEST_AUTH=1 is set, an X-Test-User-Id
   // header short-circuits real JWT validation. Lets unit tests inject any
-  // user_id without minting Supabase JWTs. Production env never sets this var.
-  // Origin: Taylor 2026-05-20, paywall test harness.
-  if (process.env.SUMMIT_TEST_AUTH === '1' && req.headers['x-test-user-id']) {
+  // user_id without minting Supabase JWTs. Production env never sets this var
+  // AND the NODE_ENV guard below makes it inert in prod regardless — defense in
+  // depth so one misconfigured env var can't enable account impersonation.
+  // Pinned by tests/unit/auth-middleware.test.js. Origin: Taylor 2026-05-20
+  // (hook), hardened 2026-06-10 (Ring 1 audit, node 1).
+  if (
+    process.env.SUMMIT_TEST_AUTH === '1' &&
+    process.env.NODE_ENV !== 'production' &&
+    req.headers['x-test-user-id']
+  ) {
     req.user_id = req.headers['x-test-user-id'];
     return next();
   }
@@ -760,6 +769,30 @@ async function callModelWithTool(systemPrompt, messages, tool, options = {}) {
   // a valid Gameplan (standalone mode + null course_id satisfies the schema's
   // allOf if/then conditional). Same env-var gate as the chat endpoint.
   if (process.env.TEST_MOCK_ANTHROPIC === '1') {
+    // Tool-aware mock: the Probe Scorer (emit_reports) gets a canned two-report
+    // response; every other forced-tool caller (A2 gameplan) gets the default below.
+    if (tool.name === 'emit_reports') {
+      return {
+        id: 'mock_msg_id',
+        type: 'message',
+        role: 'assistant',
+        model: process.env.SCORER_MODEL || 'claude-sonnet-4-6',
+        content: [
+          {
+            type: 'tool_use',
+            id: 'mock_tool_use_id',
+            name: tool.name,
+            input: {
+              student_report: '[mock] You reached a wall connecting elasticity to revenue.',
+              prof_report: '[mock] Gap: did not produce the elasticity→total-revenue mechanism.',
+            },
+          },
+        ],
+        stop_reason: 'tool_use',
+        stop_sequence: null,
+        usage: { input_tokens: 100, output_tokens: 100 },
+      };
+    }
     return {
       id: 'mock_msg_id',
       type: 'message',
@@ -2905,6 +2938,9 @@ const SCORING_TOOL_SCHEMA = {
 };
 const _scoringAjv = new Ajv({ allErrors: true, strict: false });
 const validateScoreFn = _scoringAjv.compile(SCORING_TOOL_SCHEMA);
+// Probe v2 Scorer (emit_reports) validator — the firewall contract (two string
+// fields) compiled from lib/probe-v2.js's tool schema.
+const validateEmitReportsFn = _scoringAjv.compile(probeV2.EMIT_REPORTS_TOOL.input_schema);
 
 // ---------------------------------------------
 // Probe + taste-first tool schemas (probe_taste_first_design.md)
@@ -4790,6 +4826,57 @@ app.post('/api/probe/force-finish', async (req, res) => {
 // untagged users get cohort='organic' so non-experiment Probe traffic is also
 // measurable. 'paid' is NOT accepted here (Stripe webhook is source of truth).
 // ---------------------------------------------
+// ============================================================
+// Probe v2 — close (end_probe / finish) + result endpoints (migration 028)
+// ============================================================
+//
+// buildProbeScoringDeps assembles the db-backed deps for runScoringTrigger.
+// getPayload resolves the session's material_id → cached Decomposer payload;
+// runScorer binds the Scorer prompt (hot-reloaded) + the emit_reports validator
+// onto callModelWithTool. The gates (auth/owner/phase) live in the handlers.
+function buildProbeScoringDeps() {
+  return {
+    countExchanges: db.countProbeExchanges,
+    getPayload: async (sessionId) => {
+      const meta = await db.getSessionMeta(sessionId);
+      if (!meta || !meta.materialId) return null;
+      const r = await db.getProbePayload(meta.materialId);
+      return r && r.payload;
+    },
+    beginScoring: db.beginScoring,
+    getTranscript: async (sessionId) => {
+      const s = await db.getSession(sessionId);
+      return (s && s.messages) || [];
+    },
+    runScorer: (input) => probeV2.runScorer(input, {
+      callModelWithTool,
+      systemPrompt: fs.readFileSync(path.join(__dirname, 'prompts', 'agent_scorer.md'), 'utf-8'),
+      validateReports: validateEmitReportsFn,
+    }),
+    setIncomplete: db.setProbeIncomplete,
+    markResultsDelayed: db.markProbeResultsDelayed,
+    persistReports: db.persistProbeReports,
+  };
+}
+
+// POST /api/probe/v2/finish — end_probe / finish button → trigger scoring.
+app.post('/api/probe/v2/finish', async (req, res) => {
+  return probeV2.handleProbeV2Close(req, res, {
+    isValidSessionId,
+    getSessionMeta: db.getSessionMeta,
+    runScoringTrigger: probeV2.runScoringTrigger,
+    scoringDeps: buildProbeScoringDeps(),
+  });
+});
+
+// GET /api/probe/v2/:sessionId/result — student-facing firewall read.
+app.get('/api/probe/v2/:sessionId/result', async (req, res) => {
+  return probeV2.handleProbeV2Result(req, res, {
+    isValidSessionId,
+    getProbeResult: db.getProbeResult,
+  });
+});
+
 app.post('/api/experiment/event', async (req, res) => {
   try {
     if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });

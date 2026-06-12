@@ -301,6 +301,10 @@ function _sessionRowToMeta(row) {
     // session.probeReport (reading session.probe_report returns undefined and
     // was the taste-loop "blank on Close the gap" bug, 2026-06-04).
     probeReport: row.probe_report ?? null,
+    // Probe v2 (migration 028) — material link, used to resolve the scoring
+    // payload (sessions.material_id → probe_materials.probe_payload). NULL on
+    // non-probe-v2 sessions.
+    materialId: row.material_id ?? null,
   };
 }
 
@@ -2647,8 +2651,134 @@ async function setExperimentCohort(userId, cohort) {
   return true;
 }
 
+// ============================================================
+// Probe v2 bridge helpers (migration 028) — the db side of
+// lib/probe-v2.js runScoringTrigger's injected deps. The SQL-level guarantees
+// (idempotency / ownership / lease) live in the atomic_begin_scoring RPC; these
+// are thin wrappers. Naming is probe-namespaced; the handler maps them onto the
+// generic dep names (beginScoring, persistReports, setIncomplete, ...).
+// ============================================================
+
+// Claim scoring for a session (idempotent, owner-scoped, lease-recoverable —
+// all enforced in the RPC's WHERE). Returns TRUE iff THIS call won the claim.
+async function beginScoring(sessionId, userId, endId) {
+  const client = getClient();
+  if (!client) throw new Error('beginScoring requires Supabase to be configured');
+  const { data, error } = await client.rpc('atomic_begin_scoring', {
+    p_session_id: sessionId,
+    p_user_id: userId,
+    p_end_id: endId,
+  });
+  if (error) throw new Error(`beginScoring failed: ${error.message}`);
+  return data === true;
+}
+
+// FIREWALL: persist the two reports to SEPARATE columns and complete the
+// session. One UPDATE writes reports + phase + completion + scored_at.
+async function persistProbeReports(sessionId, { student, prof }) {
+  const client = getClient();
+  if (!client) throw new Error('persistProbeReports requires Supabase to be configured');
+  const { error } = await client
+    .from('sessions')
+    .update({
+      probe_student_report: student,
+      probe_prof_report: prof,
+      phase: 'probe_v2_report',
+      probe_completion: 'complete',
+      probe_scored_at: new Date().toISOString(),
+    })
+    .eq('session_id', sessionId);
+  if (error) throw new Error(`persistProbeReports failed: ${error.message}`);
+}
+
+// Read the cached Decomposer payload + publish status by material_id. The
+// payload includes the SERVER-ONLY answer key/rubric — callers (Scorer, entry
+// gate) use it server-side; it must NEVER be returned to a client.
+async function getProbePayload(materialId) {
+  const client = getClient();
+  if (!client) throw new Error('getProbePayload requires Supabase to be configured');
+  const { data, error } = await client
+    .from('probe_materials')
+    .select('probe_payload, payload_status')
+    .eq('material_id', materialId)
+    .maybeSingle();
+  if (error) throw new Error(`getProbePayload failed: ${error.message}`);
+  return data ? { payload: data.probe_payload, status: data.payload_status } : null;
+}
+
+// FIREWALL READ: fetch the student-facing result + status for the result
+// endpoint. Selects probe_student_report ONLY — NEVER probe_prof_report — so the
+// student endpoint physically cannot return prof gap content. user_id is read
+// for the owner check; the prof report is structurally absent from the query.
+async function getProbeResult(sessionId) {
+  const client = getClient();
+  if (!client) throw new Error('getProbeResult requires Supabase to be configured');
+  const { data, error } = await client
+    .from('sessions')
+    .select('user_id, phase, probe_completion, probe_student_report')
+    .eq('session_id', sessionId)
+    .maybeSingle();
+  if (error) throw new Error(`getProbeResult failed: ${error.message}`);
+  if (!data) return null;
+  return {
+    userId: data.user_id,
+    phase: data.phase,
+    completion: data.probe_completion,
+    studentReport: data.probe_student_report,
+  };
+}
+
+// Count learner turns = user-role messages = "user-assistant exchanges".
+// Direct count (not message_count/2) so it's unaffected by the message_count
+// counter's read-modify-write race window. The handler must persist only real
+// learner turns (not Agent 2's seed payload) for this to mean "engagement".
+async function countProbeExchanges(sessionId) {
+  const client = getClient();
+  if (!client) throw new Error('countProbeExchanges requires Supabase to be configured');
+  const { count, error } = await client
+    .from('messages')
+    .select('*', { count: 'exact', head: true })
+    .eq('session_id', sessionId)
+    .eq('role', 'user');
+  if (error) throw new Error(`countProbeExchanges failed: ${error.message}`);
+  return count || 0;
+}
+
+// Thin/abandoned session (≤5 exchanges): no Scorer ran.
+async function setProbeIncomplete(sessionId) {
+  const client = getClient();
+  if (!client) throw new Error('setProbeIncomplete requires Supabase to be configured');
+  const { error } = await client
+    .from('sessions')
+    .update({ phase: 'probe_v2_incomplete', probe_completion: 'incomplete' })
+    .eq('session_id', sessionId)
+    .eq('phase', 'probe_v2_active');
+  if (error) throw new Error(`setProbeIncomplete failed: ${error.message}`);
+}
+
+// Scorer failed after retries. NULL the lease stamp so the session is
+// IMMEDIATELY re-claimable for a re-score (no waiting out the 1-min lease).
+// Phase stays 'probe_v2_scoring'; the stale stamp is what makes it re-claimable.
+async function markProbeResultsDelayed(sessionId) {
+  const client = getClient();
+  if (!client) throw new Error('markProbeResultsDelayed requires Supabase to be configured');
+  const { error } = await client
+    .from('sessions')
+    .update({ probe_scoring_started_at: null })
+    .eq('session_id', sessionId);
+  if (error) throw new Error(`markProbeResultsDelayed failed: ${error.message}`);
+}
+
 module.exports = {
   isEnabled,
+  // Probe v2 bridge (migration 028)
+  beginScoring,
+  persistProbeReports,
+  countProbeExchanges,
+  getProbePayload,
+  getProbeResult,
+  setProbeIncomplete,
+  markProbeResultsDelayed,
   recordChatExchange,
   __setMockClient,
   updateSession,
