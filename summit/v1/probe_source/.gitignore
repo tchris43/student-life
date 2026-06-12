@@ -1,0 +1,7 @@
+# Probe source material is large/throwaway: prof-supplied PDFs + the extraction
+# and smoke scaffolding used to decompose them. Ignore all of it EXCEPT the
+# decomposed payload, which we keep as a reference artifact (e.g. to show Scott
+# how the Decomposer performed without re-running a live call).
+*
+!.gitignore
+!econ_payload.json

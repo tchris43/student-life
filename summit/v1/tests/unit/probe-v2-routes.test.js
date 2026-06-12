@@ -32,6 +32,8 @@ const ORIGINAL = {
   createProbeMaterial: db.createProbeMaterial,
   setProbePayload: db.setProbePayload,
   publishProbeMaterial: db.publishProbeMaterial,
+  markProbeMaterialFailed: db.markProbeMaterialFailed,
+  getProbeMaterialStatus: db.getProbeMaterialStatus,
 };
 function restoreDb() { Object.assign(db, ORIGINAL); }
 
@@ -118,21 +120,29 @@ test('result: cross-user → 404 (no leak)', async (t) => {
   assert.equal(res.status, 404);
 });
 
-// ── POST /api/probe/v2/configure (Decomposer stub) ────────────────────
-test('configure: source material → decompose (mock) → store → publish → 200 materialId', async (t) => {
+// ── POST /api/probe/v2/configure (Decomposer stub, ASYNC) ─────────────
+// Returns 202 immediately; create → (background) decompose → store → publish.
+// The mock Decomposer (TEST_MOCK_ANTHROPIC decompose_material branch) supplies
+// the payload, so the background job runs end-to-end. We await a deferred the
+// last background step resolves, since the job is fire-and-forget.
+test('configure: 202 decomposing immediately, then background decompose → store → publish', async (t) => {
   t.after(restoreDb);
   const order = [];
   let stored = null;
+  let resolveDone;
+  const done = new Promise((r) => { resolveDone = r; });
   db.createProbeMaterial = async ({ ownerUserId }) => { order.push('create'); assert.equal(ownerUserId, 'u1'); return 'm-new'; };
   db.setProbePayload = async (mid, owner, payload) => { order.push('setPayload'); stored = { mid, owner, payload }; };
-  db.publishProbeMaterial = async (mid, owner) => { order.push('publish'); assert.equal(mid, 'm-new'); assert.equal(owner, 'u1'); };
+  db.publishProbeMaterial = async (mid, owner) => { order.push('publish'); assert.equal(mid, 'm-new'); assert.equal(owner, 'u1'); resolveDone(); };
+  db.markProbeMaterialFailed = async () => { order.push('failed'); resolveDone(); };
 
   const res = await post('/api/probe/v2/configure', { headers: AUTH, body: { sourceMaterial: 'the law of demand...', title: 'Econ 110' } });
-  assert.equal(res.status, 200);
+  assert.equal(res.status, 202);
   const j = await res.json();
   assert.equal(j.materialId, 'm-new');
-  assert.equal(j.status, 'published');
-  // create → setPayload → publish, in that order, with the mock Decomposer payload.
+  assert.equal(j.status, 'decomposing'); // ASYNC: not published yet
+
+  await done; // wait for the background job to finish
   assert.deepEqual(order, ['create', 'setPayload', 'publish']);
   assert.equal(stored.mid, 'm-new');
   assert.ok(Array.isArray(stored.payload.seeds), 'the validated decompose_material payload is stored');
@@ -151,4 +161,25 @@ test('configure: empty source material → 400, nothing created', async (t) => {
   const res = await post('/api/probe/v2/configure', { headers: AUTH, body: { sourceMaterial: '   ' } });
   assert.equal(res.status, 400);
   assert.equal(created, 0);
+});
+
+// ── GET /api/probe/v2/material/:id/status (async poll) ────────────────
+test('material status: owner → 200 + status', async (t) => {
+  t.after(restoreDb);
+  db.getProbeMaterialStatus = async (mid, owner) => { assert.equal(mid, 'm1'); assert.equal(owner, 'u1'); return { status: 'published' }; };
+  const res = await get('/api/probe/v2/material/m1/status', { headers: AUTH });
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).status, 'published');
+});
+
+test('material status: non-owner / unknown → 404 (no leak)', async (t) => {
+  t.after(restoreDb);
+  db.getProbeMaterialStatus = async () => null;
+  const res = await get('/api/probe/v2/material/m1/status', { headers: { 'X-Test-User-Id': 'attacker' } });
+  assert.equal(res.status, 404);
+});
+
+test('material status: no auth → 401', async () => {
+  const res = await get('/api/probe/v2/material/m1/status');
+  assert.equal(res.status, 401);
 });

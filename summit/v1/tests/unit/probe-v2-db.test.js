@@ -332,3 +332,48 @@ test('publishProbeMaterial throws on error', async () => {
   db.__setMockClient(client);
   await assert.rejects(() => db.publishProbeMaterial('m1', 'prof1'), /publishProbeMaterial failed/);
 });
+
+// ── markProbeMaterialFailed (async-job failure → 'failed') ────────────
+// Counter-example: not flipping to 'failed' → a failed decompose looks identical
+// to an in-flight 'decomposing' and the prof's status poll never terminates.
+test('markProbeMaterialFailed flips status to failed, owner-scoped', async () => {
+  const { client, calls } = buildFakeClient();
+  db.__setMockClient(client);
+  await db.markProbeMaterialFailed('m1', 'prof1');
+  const u = calls.updates.find((c) => c.table === 'probe_materials');
+  assert.equal(u.args.payload_status, 'failed');
+  assert.equal(u.where.material_id, 'm1');
+  assert.equal(u.where.owner_user_id, 'prof1');
+});
+
+test('markProbeMaterialFailed throws on error', async () => {
+  const { client } = buildFakeClient({ updateReturn: { error: { message: 'boom' } } });
+  db.__setMockClient(client);
+  await assert.rejects(() => db.markProbeMaterialFailed('m1', 'prof1'), /markProbeMaterialFailed failed/);
+});
+
+// ── getProbeMaterialStatus (client poll — status ONLY) ────────────────
+// FIREWALL: selects payload_status only — NEVER probe_payload (the server-only
+// answer key). Counter-example: selecting probe_payload → the poll leaks the key.
+test('getProbeMaterialStatus returns { status }, owner-scoped, never the payload', async () => {
+  const { client, calls } = buildFakeClient({ selectSingleReturn: { data: { payload_status: 'published' }, error: null } });
+  db.__setMockClient(client);
+  const r = await db.getProbeMaterialStatus('m1', 'prof1');
+  assert.deepEqual(r, { status: 'published' });
+  const sel = calls.selects.find((c) => c.table === 'probe_materials');
+  assert.equal(sel.where.material_id, 'm1');
+  assert.equal(sel.where.owner_user_id, 'prof1');
+  assert.ok(!sel.fields.includes('probe_payload'), 'FIREWALL: must NOT select the server-only payload');
+});
+
+test('getProbeMaterialStatus returns null for unknown / non-owner (no leak)', async () => {
+  const { client } = buildFakeClient({ selectSingleReturn: { data: null, error: null } });
+  db.__setMockClient(client);
+  assert.equal(await db.getProbeMaterialStatus('m1', 'attacker'), null);
+});
+
+test('getProbeMaterialStatus throws on error', async () => {
+  const { client } = buildFakeClient({ selectSingleReturn: { data: null, error: { message: 'boom' } } });
+  db.__setMockClient(client);
+  await assert.rejects(() => db.getProbeMaterialStatus('m1', 'prof1'), /getProbeMaterialStatus failed/);
+});

@@ -229,8 +229,19 @@ async function runDecomposer(sourceMaterial, decomposerDeps) {
     systemPrompt,
     [{ role: 'user', content: userContent }],
     DECOMPOSE_TOOL,
-    { model: process.env.DECOMPOSER_MODEL || 'claude-sonnet-4-6', max_tokens: 8000 },
+    // max_tokens is generous (16k) on purpose: the Decomposer runs ONCE per
+    // material, so the one-time output cost is negligible and the only real risk
+    // is TRUNCATION (too-low cap → cut-off JSON → invalid). Optimize for never-
+    // truncate, not for cost. Still finite — a runaway-generation backstop.
+    { model: process.env.DECOMPOSER_MODEL || 'claude-sonnet-4-6', max_tokens: 16000 },
   );
+  // Truncation is a DISTINCT failure from a malformed payload — surface it
+  // clearly instead of letting it fail later as a baffling schema error. The
+  // tool_use JSON got cut off mid-structure → the caller (async job) marks the
+  // material 'failed' with a diagnosable reason in the logs.
+  if (resp && resp.stop_reason === 'max_tokens') {
+    throw new Error('Decomposer: output truncated (stop_reason=max_tokens) — raise max_tokens or split the source material');
+  }
   const block = resp && resp.content && resp.content.find((b) => b.type === 'tool_use');
   if (!block || !block.input) throw new Error('Decomposer: no tool_use block in response');
   if (validatePayload && !validatePayload(block.input)) {
@@ -356,8 +367,25 @@ function _formatProberPayload(payload) {
     JSON.stringify(payload),
   ].join('\n\n');
 }
+// The payload is emitted as a content BLOCK (not a bare string) carrying a
+// cache_control breakpoint. It's large + stable across every turn of a session,
+// so this caches [system prompt + payload] as a prefix: turn 2+ reads it from
+// Anthropic's cache instead of re-billing the whole answer key each turn.
+// Kept as a SEPARATE breakpoint from the system prompt (callModel caches that
+// independently) so agent_prober.md stays globally cacheable across materials
+// while the per-material payload caches per-session.
+// AUDIT: cache hits need a byte-identical prefix each turn. _formatProberPayload
+// JSON.stringifies the SAME stored payload object every turn → stable string. If
+// the payload object's key order ever varied between fetches the cache would miss
+// (cost only, never a correctness issue).
 function buildProberMessages(payload, clientMessages) {
-  return [{ role: 'user', content: _formatProberPayload(payload) }, ...(clientMessages || [])];
+  return [
+    {
+      role: 'user',
+      content: [{ type: 'text', text: _formatProberPayload(payload), cache_control: { type: 'ephemeral' } }],
+    },
+    ...(clientMessages || []),
+  ];
 }
 
 // handleProbeV2Chat — the streaming diagnostic turn handler (the Prober).

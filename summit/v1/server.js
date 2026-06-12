@@ -5026,18 +5026,54 @@ function buildDecomposerDeps() {
   };
 }
 
-// POST /api/probe/v2/configure — STUB prof-config (option b). The prof submits
-// source material; this decomposes it ONCE → stores the cached payload → publishes,
-// so a learner can immediately /start a probe against it.
+const DECOMPOSER_MAX_ATTEMPTS = 3; // mirrors SCORER_MAX_ATTEMPTS (retry twice)
+
+// runDecomposeJob — the BACKGROUND decompose, fired (unawaited) from /configure.
+// decompose (retry x3) → store payload ('ready') → publish ('published'). ANY
+// failure marks the material 'failed' so the prof's status poll terminates
+// instead of spinning forever on 'decomposing'.
+// AUDIT: runs UNAWAITED in the web process — fine on Render (the persistent Node
+// process keeps the event loop alive after the response is sent). NOT serverless-
+// safe, and a process restart mid-job strands the row at 'decomposing' (the prof
+// re-configures). Stub limitation; the prod build replaces this with a durable
+// worker. The /configure caller MUST .catch() the returned promise.
+async function runDecomposeJob(materialId, ownerUserId, sourceMaterial) {
+  const deps = buildDecomposerDeps();
+  let payload = null;
+  let lastErr = null;
+  for (let attempt = 1; attempt <= DECOMPOSER_MAX_ATTEMPTS; attempt += 1) {
+    try { payload = await probeV2.runDecomposer(sourceMaterial, deps); break; }
+    catch (err) { lastErr = err; }
+  }
+  if (!payload) {
+    console.error(`[probe-v2/configure] decompose failed material=${materialId}:`, lastErr && lastErr.message);
+    await db.markProbeMaterialFailed(materialId, ownerUserId);
+    return;
+  }
+  // AUDIT: a DB write that throws AFTER a good decompose also lands as 'failed'
+  // (via the /configure .catch → no, handled here): wrap so the poll terminates.
+  try {
+    await db.setProbePayload(materialId, ownerUserId, payload);     // → 'ready'
+    await db.publishProbeMaterial(materialId, ownerUserId);         // → 'published'
+  } catch (err) {
+    console.error(`[probe-v2/configure] persist/publish failed material=${materialId}:`, err && err.message);
+    await db.markProbeMaterialFailed(materialId, ownerUserId);
+  }
+}
+
+// POST /api/probe/v2/configure — STUB prof-config (option b), ASYNC. Creates the
+// material row, kicks off the ~100s decompose in the BACKGROUND, returns 202
+// immediately (a synchronous await would hold the HTTP request ~100s → killed by
+// the proxy). The client polls GET …/material/:id/status until published/failed.
 //
 // DELIBERATE STUB SHORTCUTS (will NOT ossify — the real configure-probe slice
 // replaces this, see plan §entry-gate):
 //   * No prof-role auth — any signed-in user can configure. Real gate: faculty role.
 //   * Auto-publish — the real flow gates publish behind prof REVIEW of the
 //     decomposition (Scott: "the prof should review"). Here it's one shot.
+//   * Fire-and-forget background job — no crash recovery (see runDecomposeJob).
 // Origin: 2026-06-12 — unblocks a real source-material smoke before the prof
 // review/entry UX exists.
-const DECOMPOSER_MAX_ATTEMPTS = 3; // mirrors SCORER_MAX_ATTEMPTS (retry twice)
 app.post('/api/probe/v2/configure', async (req, res) => {
   try {
     if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
@@ -5045,30 +5081,32 @@ app.post('/api/probe/v2/configure', async (req, res) => {
     if (!sourceMaterial || typeof sourceMaterial !== 'string' || !sourceMaterial.trim()) {
       return res.status(400).json({ error: 'source_material_required' });
     }
-
-    // 1. Create the material row (status 'decomposing'), owned by this prof.
     const materialId = await db.createProbeMaterial({ ownerUserId: req.user_id, title, courseId });
-
-    // 2. Decompose with retry — one Sonnet tool call → validated payload.
-    const deps = buildDecomposerDeps();
-    let payload = null;
-    let lastErr = null;
-    for (let attempt = 1; attempt <= DECOMPOSER_MAX_ATTEMPTS; attempt += 1) {
-      try { payload = await probeV2.runDecomposer(sourceMaterial, deps); break; }
-      catch (err) { lastErr = err; }
-    }
-    if (!payload) {
-      console.error('[probe-v2/configure] decomposer failed:', lastErr && lastErr.message);
-      // Material stays 'decomposing' so the prof can retry against the same row.
-      return res.status(502).json({ error: 'decompose_failed', materialId });
-    }
-
-    // 3. Store payload (→ 'ready') then publish (→ 'published'). Both owner-scoped.
-    await db.setProbePayload(materialId, req.user_id, payload);
-    await db.publishProbeMaterial(materialId, req.user_id);
-    return res.status(200).json({ ok: true, materialId, status: 'published' });
+    // Fire-and-forget — NOT awaited. The .catch is mandatory (an unawaited
+    // rejection is an unhandledRejection); runDecomposeJob already marks 'failed'
+    // on expected paths, so this only traps a truly unexpected throw.
+    runDecomposeJob(materialId, req.user_id, sourceMaterial).catch((err) => {
+      console.error(`[probe-v2/configure] job crashed material=${materialId}:`, err && err.message);
+    });
+    return res.status(202).json({ ok: true, materialId, status: 'decomposing' });
   } catch (err) {
     console.error('[probe-v2/configure] failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
+// GET /api/probe/v2/material/:materialId/status — the async configure POLL.
+// Owner-scoped status ONLY (never the server-only payload). 404 on unknown/non-owner.
+app.get('/api/probe/v2/material/:materialId/status', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const { materialId } = req.params;
+    if (!materialId) return res.status(400).json({ error: 'material_id_required' });
+    const row = await db.getProbeMaterialStatus(materialId, req.user_id);
+    if (!row) return res.status(404).json({ error: 'material_not_found' });
+    return res.status(200).json({ status: row.status });
+  } catch (err) {
+    console.error('[probe-v2/material-status] failed:', err.message);
     return res.status(500).json({ error: 'internal' });
   }
 });

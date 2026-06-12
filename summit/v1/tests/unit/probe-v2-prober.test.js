@@ -68,7 +68,12 @@ function makeReq({ userId = 'u1', sessionId = 'probe-v2-session-001', messages =
 test('buildProberMessages prepends the payload as the FIRST user message (firewall)', () => {
   const out = buildProberMessages({ seeds: [{ answer: 'A' }] }, [{ role: 'assistant', content: 'open' }, { role: 'user', content: 'ans' }]);
   assert.equal(out[0].role, 'user');
-  assert.ok(out[0].content.includes('answer') || out[0].content.includes('seeds'));
+  // Payload is a content BLOCK with a cache_control breakpoint (prompt-cached
+  // across the session's turns) — not a bare string.
+  const block = out[0].content[0];
+  assert.equal(block.type, 'text');
+  assert.ok(block.text.includes('answer') || block.text.includes('seeds'));
+  assert.deepEqual(block.cache_control, { type: 'ephemeral' });
   assert.deepEqual(out.slice(1), [{ role: 'assistant', content: 'open' }, { role: 'user', content: 'ans' }]);
 });
 
@@ -111,7 +116,7 @@ test('chat: payload injected to the MODEL but NOT to persist (firewall both ways
   // payload IS the model's first message
   const modelMsgs = calls.callModel[0].messages;
   assert.equal(modelMsgs[0].role, 'user');
-  assert.ok(modelMsgs[0].content.includes('seeds') || modelMsgs[0].content.includes('answer'));
+  assert.ok(modelMsgs[0].content[0].text.includes('seeds') || modelMsgs[0].content[0].text.includes('answer'));
   // persist got the CLIENT messages (no payload) + the prober response
   assert.equal(calls.persist.length, 1);
   assert.deepEqual(calls.persist[0].messages, req.body.messages);

@@ -68,6 +68,23 @@ test('runDecomposer throws when output fails schema validation', async () => {
   await assert.rejects(() => runDecomposer('x', deps), /schema validation/);
 });
 
+// Truncation (stop_reason=max_tokens) is a DISTINCT, diagnosable failure — the
+// payload JSON was cut off, so it must throw a clear "truncated" error rather
+// than fall through to a confusing schema failure. Counter-example: omitting the
+// stop_reason check → a truncated payload fails Ajv with a cryptic message.
+test('runDecomposer throws a clear truncation error on stop_reason=max_tokens', async () => {
+  const { deps } = makeDeps({
+    callModelWithTool: async () => ({ stop_reason: 'max_tokens', content: [{ type: 'tool_use', name: 'decompose_material', input: VALID_PAYLOAD }] }),
+  });
+  await assert.rejects(() => runDecomposer('x', deps), /truncated/);
+});
+
+test('runDecomposer uses a generous max_tokens (16000) — one-time cost, never-truncate', async () => {
+  const { deps, calls } = makeDeps();
+  await runDecomposer('x', deps);
+  assert.equal(calls.callModelWithTool[0].opts.max_tokens, 16000);
+});
+
 test('DECOMPOSE_TOOL: required top-level fields, kind enum, additionalProperties false, no top-level allOf', () => {
   const s = DECOMPOSE_TOOL.input_schema;
   assert.equal(s.additionalProperties, false);

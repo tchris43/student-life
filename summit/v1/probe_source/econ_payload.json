@@ -1,0 +1,285 @@
+{
+  "principle_hierarchy": [
+    {
+      "id": "P1",
+      "label": "Market Failure Definition",
+      "depends_on": [],
+      "kind": "recall"
+    },
+    {
+      "id": "P2",
+      "label": "Externality Definition",
+      "depends_on": [
+        "P1"
+      ],
+      "kind": "recall"
+    },
+    {
+      "id": "P3",
+      "label": "Positive vs. Negative Externalities",
+      "depends_on": [
+        "P2"
+      ],
+      "kind": "conceptual"
+    },
+    {
+      "id": "P4",
+      "label": "Marginal Cost/Benefit Framework: MPC, MEC, MSC, MPB, MEB, MSB",
+      "depends_on": [
+        "P2"
+      ],
+      "kind": "recall"
+    },
+    {
+      "id": "P5",
+      "label": "Market Overproduction with Negative Externalities and Underproduction with Positive Externalities",
+      "depends_on": [
+        "P3",
+        "P4"
+      ],
+      "kind": "conceptual"
+    },
+    {
+      "id": "P6",
+      "label": "Deadweight Loss from Externalities",
+      "depends_on": [
+        "P5"
+      ],
+      "kind": "conceptual"
+    },
+    {
+      "id": "P7",
+      "label": "Solutions to Externalities: Command-and-Control, Pigouvian Taxes/Subsidies, Tradable Permits",
+      "depends_on": [
+        "P5"
+      ],
+      "kind": "recall"
+    },
+    {
+      "id": "P8",
+      "label": "Coase Theorem and Property Rights Solution",
+      "depends_on": [
+        "P5"
+      ],
+      "kind": "conceptual"
+    },
+    {
+      "id": "P9",
+      "label": "Goods Classification: Rival/Non-Rival and Excludable/Non-Excludable (2x2 Matrix)",
+      "depends_on": [
+        "P1"
+      ],
+      "kind": "recall"
+    },
+    {
+      "id": "P10",
+      "label": "Public Goods: Non-excludable and Non-rival Properties",
+      "depends_on": [
+        "P9"
+      ],
+      "kind": "recall"
+    },
+    {
+      "id": "P11",
+      "label": "Free Rider Problem and Market Failure in Public Goods",
+      "depends_on": [
+        "P10"
+      ],
+      "kind": "conceptual"
+    },
+    {
+      "id": "P12",
+      "label": "Solutions to Public Goods Market Failure: Technical, Public Financing, Complementary Goods",
+      "depends_on": [
+        "P11"
+      ],
+      "kind": "recall"
+    },
+    {
+      "id": "P13",
+      "label": "Common Resources and the Tragedy of the Commons",
+      "depends_on": [
+        "P9"
+      ],
+      "kind": "conceptual"
+    },
+    {
+      "id": "P14",
+      "label": "Cost-Benefit Analysis and Value of a Statistical Life",
+      "depends_on": [
+        "P9"
+      ],
+      "kind": "conceptual"
+    },
+    {
+      "id": "P15",
+      "label": "Asymmetric Information: Hidden Actions vs. Hidden Characteristics",
+      "depends_on": [
+        "P1"
+      ],
+      "kind": "recall"
+    },
+    {
+      "id": "P16",
+      "label": "Moral Hazard: Definition and Principal-Agent Problem",
+      "depends_on": [
+        "P15"
+      ],
+      "kind": "conceptual"
+    },
+    {
+      "id": "P17",
+      "label": "Solutions to Moral Hazard: Monitoring, Efficiency Wages, Commission, Delayed Payment, Tournament Theory",
+      "depends_on": [
+        "P16"
+      ],
+      "kind": "recall"
+    },
+    {
+      "id": "P18",
+      "label": "Adverse Selection and the Market for Lemons",
+      "depends_on": [
+        "P15"
+      ],
+      "kind": "conceptual"
+    },
+    {
+      "id": "P19",
+      "label": "Solutions to Adverse Selection: Employer Insurance, Forced Pooling, Open Enrollment, Subsidies, Universal Coverage",
+      "depends_on": [
+        "P18"
+      ],
+      "kind": "recall"
+    },
+    {
+      "id": "P20",
+      "label": "Signaling: Costly Signals as Credible Information Revelation",
+      "depends_on": [
+        "P15"
+      ],
+      "kind": "conceptual"
+    },
+    {
+      "id": "P21",
+      "label": "Screening: Uninformed Party Inducing Information Revelation",
+      "depends_on": [
+        "P15"
+      ],
+      "kind": "conceptual"
+    },
+    {
+      "id": "P22",
+      "label": "Behavioral Economics: Mental Accounting, Sunk Cost Fallacy, Positional Externalities, Social Norms",
+      "depends_on": [
+        "P2",
+        "P3"
+      ],
+      "kind": "conceptual"
+    }
+  ],
+  "seeds": [
+    {
+      "problem": "A steel factory emits pollution while producing steel. The marginal private cost of producing 1,000 tons of steel is $80/ton, but the marginal external cost imposed on nearby residents (via health damages) is $20/ton. (a) What is the marginal social cost? (b) Will the free market produce too much or too little steel relative to the socially efficient quantity? (c) What Pigouvian tax per ton would correct this market failure?",
+      "answer": "(a) MSC = MPC + MEC = $80 + $20 = $100/ton. (b) The free market overproduces steel because producers only account for MPC, ignoring the $20 external cost, so market output exceeds the socially efficient quantity. (c) A Pigouvian tax of $20/ton (equal to the MEC) would internalize the externality and restore the efficient output level.",
+      "rubric": "Full credit requires: correct MSC calculation ($100); correct direction of market failure (overproduction) with explanation that MPC < MSC; correct Pigouvian tax equal to MEC ($20) with reasoning that it forces producers to internalize external cost. Partial credit for correct formula without correct application or correct direction without explanation.",
+      "extensions": [
+        {
+          "condition": "Ask the student to illustrate the deadweight loss on a supply-and-demand diagram.",
+          "answer": "The DWL triangle lies between the market quantity (where S=D using MPC) and the efficient quantity (where MSC=D), bounded above by the MSC curve and below by the demand curve. The area represents units produced where MSC > MPB, i.e., net social harm from overproduction.",
+          "rubric": "Credit for correctly identifying the DWL triangle between Q_market and Q_efficient, with MSC above demand in that range, and explaining it represents units where social cost exceeds social benefit."
+        },
+        {
+          "condition": "Ask how a tradable permit system could achieve the same efficient outcome.",
+          "answer": "The government sets a cap on total pollution equal to the efficient level, issues permits, and allows firms to trade them. Firms with low abatement costs sell permits to firms with high abatement costs, achieving the pollution target at least cost. The permit price in equilibrium equals the MEC ($20/ton).",
+          "rubric": "Credit for explaining the cap-and-trade mechanism, the role of permit trading in achieving cost efficiency, and that the equilibrium permit price reflects the external cost."
+        }
+      ]
+    },
+    {
+      "problem": "Two neighbors, Alex and Blake, share a property boundary. Alex wants to play loud music (valued at $300 to Alex), which imposes a noise cost of $500 on Blake. There are no transaction costs and property rights are well-defined. (a) According to the Coase Theorem, what outcome will result regardless of who holds the property right to quiet? (b) Demonstrate this with both possible property right assignments.",
+      "answer": "(a) The efficient outcome — no loud music — will result regardless of who holds the property right, because the total social cost ($500) exceeds the total social benefit ($300). (b) If Alex has the right to play music: Blake will pay Alex anything between $300 and $500 to stop; a deal is struck and music stops. If Blake has the right to quiet: Alex values music at only $300, less than Blake's $500 cost, so Alex cannot compensate Blake; music does not play. In both cases, the efficient outcome (no music) is reached.",
+      "rubric": "Full credit requires: stating the efficient outcome is no music (MSC > MSB); correctly tracing the negotiation logic under both property right assignments; concluding the same efficient outcome results in both cases. Partial credit for identifying the efficient outcome without demonstrating both property right scenarios.",
+      "extensions": [
+        {
+          "condition": "Ask what happens if there are 10,000 affected neighbors instead of just Blake.",
+          "answer": "High transaction costs from coordinating 10,000 parties make private negotiation impractical. The Coase Theorem's conditions (few parties, low transaction costs) are violated, so private bargaining is unlikely to reach the efficient outcome. Government intervention (e.g., noise ordinance or Pigouvian tax) becomes necessary.",
+          "rubric": "Credit for identifying that the Coase Theorem requires low transaction costs and few parties, explaining why large numbers violate this, and concluding that government intervention is warranted."
+        },
+        {
+          "condition": "Ask whether the distribution of wealth changes depending on who is assigned the property right.",
+          "answer": "Yes. If Alex holds the right, Blake must pay Alex (e.g., $300–$500) to stop the music, so Blake is worse off financially. If Blake holds the right, no payment is made. The efficient outcome is the same, but the distribution of surplus differs based on the property right assignment.",
+          "rubric": "Credit for distinguishing efficiency (same outcome) from equity (different wealth distributions), and correctly identifying who pays whom under each assignment."
+        }
+      ]
+    },
+    {
+      "problem": "Classify each of the following goods using the rival/non-rival and excludable/non-excludable framework, and identify the correct category (private good, club good, common resource, or public good): (a) A Netflix subscription, (b) Ocean fish stocks, (c) A city fireworks display, (d) A slice of pizza.",
+      "answer": "(a) Netflix: Non-rival (one person watching does not prevent others) and Excludable (requires subscription) → Club Good. (b) Ocean fish: Rival (catching a fish removes it) and Non-excludable (hard to prevent fishing in open ocean) → Common Resource. (c) Fireworks display: Non-rival (one person watching does not diminish others' enjoyment) and Non-excludable (cannot prevent people from watching) → Public Good. (d) Pizza slice: Rival (eating it means others cannot) and Excludable (seller can prevent consumption) → Private Good.",
+      "rubric": "Full credit requires correct rival/non-rival AND excludable/non-excludable classification for each good, with correct category label. Partial credit for correct reasoning on one dimension even if the final category is wrong. Common error: classifying Netflix as a public good (ignoring excludability).",
+      "extensions": [
+        {
+          "condition": "Ask why ocean fish stocks are subject to the tragedy of the commons and propose a solution.",
+          "answer": "Because fish are non-excludable, individual fishers have no incentive to limit their catch — each fish caught by one fisher is unavailable to others, but the cost of depletion is shared. This leads to overexploitation. Solutions include assigning private property rights (e.g., individual transferable quotas), government regulation (catch limits), or international agreements.",
+          "rubric": "Credit for explaining the overuse incentive (private benefit vs. shared cost), connecting it to the non-excludable/rival nature of the resource, and proposing at least one viable solution with reasoning."
+        },
+        {
+          "condition": "Ask why the free market underprovides public goods like fireworks displays.",
+          "answer": "Because fireworks are non-excludable, providers cannot charge viewers, so the free-rider problem emerges — individuals benefit without paying. Market demand understates true willingness to pay (external benefits are not captured), so private firms cannot recover costs and the good is underprovided or not provided at all. Public financing (taxes) is the standard solution.",
+          "rubric": "Credit for identifying non-excludability as the source of the free-rider problem, explaining that market demand understates true social value, and concluding the market underprovides the good."
+        }
+      ]
+    },
+    {
+      "problem": "A used car dealer knows that 50% of cars on the lot are high-quality ('peaches') worth $10,000 and 50% are low-quality ('lemons') worth $2,000. Buyers cannot distinguish between them before purchase. (a) What price will buyers be willing to pay? (b) What happens to the market if sellers of peaches refuse to sell at that price? (c) What is this phenomenon called, and what is one market-based solution?",
+      "answer": "(a) Buyers will pay the expected value: 0.5×$10,000 + 0.5×$2,000 = $6,000. (b) Sellers of peaches (worth $10,000 to them) will exit the market since $6,000 < $10,000. Only lemon sellers remain. Buyers, anticipating this, lower their offer to $2,000. The market unravels — only lemons trade. (c) This is adverse selection (the 'market for lemons'). Solutions include: warranties/guarantees (signaling by sellers), third-party inspection (screening by buyers), or reputation systems/certification.",
+      "rubric": "Full credit requires: correct expected value calculation ($6,000); correct reasoning about peach sellers exiting (their reservation price exceeds the pooled price); correct identification of adverse selection and market unraveling; at least one solution with explanation of how it addresses the information asymmetry. Partial credit for correct calculation without market unraveling logic.",
+      "extensions": [
+        {
+          "condition": "Ask how a seller of a high-quality used car could use signaling to credibly communicate quality.",
+          "answer": "The seller could offer a warranty (costly for lemon sellers who expect frequent repairs, cheap for peach sellers who expect few claims), get a third-party inspection certificate, or build a reputation through reviews. The key is that the signal must be costly enough that lemon sellers cannot profitably mimic it — only genuine peach sellers find it worthwhile.",
+          "rubric": "Credit for explaining the costly-signal logic: the signal must be more costly for low-quality sellers than high-quality sellers to be credible. Mere listing of signals without this reasoning earns partial credit."
+        },
+        {
+          "condition": "Ask how the adverse selection problem applies to the health insurance market.",
+          "answer": "Insurers cannot perfectly observe individual health risk. If they charge a single average premium, healthy individuals (low risk) find it too expensive and opt out, leaving a pool of sicker-than-average enrollees. This forces premiums up, driving out more healthy people — a death spiral. Solutions include employer-sponsored insurance (forced pooling), mandates, open enrollment periods, and subsidies.",
+          "rubric": "Credit for correctly mapping the lemon logic to insurance (healthy = peaches, sick = lemons), explaining the death spiral mechanism, and identifying at least one solution that addresses the pooling problem."
+        }
+      ]
+    },
+    {
+      "problem": "A manager at a firm cannot observe whether employees are working hard or shirking. (a) What type of asymmetric information problem is this? (b) Explain how paying an efficiency wage above the market wage could solve this problem. (c) Identify one other mechanism the firm could use and explain its logic.",
+      "answer": "(a) This is a hidden action (moral hazard) problem — the employee (agent) takes actions the employer (principal) cannot fully monitor. (b) An efficiency wage above the market wage raises the cost of being caught shirking and fired (the worker loses a premium wage and may not find equivalent pay elsewhere). This makes shirking less attractive, inducing greater effort without perfect monitoring. (c) Other mechanisms: Commission pay (aligns agent's incentive with output directly); Delayed payment/year-end bonuses (worker forfeits bonus if caught shirking or fired); Tournament theory (relative performance pay creates competition incentive); Better monitoring (reduces information asymmetry directly).",
+      "rubric": "Full credit requires: correct identification of hidden action/moral hazard; correct efficiency wage logic (premium raises cost of job loss, not just higher pay); one additional mechanism with its incentive logic explained. Partial credit for naming mechanisms without explaining the incentive alignment logic.",
+      "extensions": [
+        {
+          "condition": "Ask how the moral hazard problem manifests in health insurance and how deductibles address it.",
+          "answer": "With full insurance, patients face zero marginal cost for healthcare, leading to overconsumption (e.g., unnecessary doctor visits). This is moral hazard — the insured party changes behavior because they are shielded from costs. Deductibles and coinsurance require patients to bear some cost, restoring a price signal and reducing overconsumption while maintaining coverage for catastrophic events.",
+          "rubric": "Credit for identifying the behavioral change (overconsumption) caused by full insurance, connecting it to the zero marginal cost faced by the insured, and explaining how cost-sharing restores incentives."
+        },
+        {
+          "condition": "Ask how tournament theory of wages creates incentives and what its potential downside is.",
+          "answer": "Tournament theory pays workers based on relative performance (e.g., the top performer gets promoted/bonus). This creates strong incentives to exert effort even without monitoring individual output. Downside: it may incentivize sabotage of colleagues, excessive risk-taking, or discourage cooperation/teamwork, and may be unfair if outcomes depend partly on luck.",
+          "rubric": "Credit for explaining the relative-performance incentive mechanism and identifying at least one credible downside (sabotage, risk-taking, luck, or reduced cooperation)."
+        }
+      ]
+    },
+    {
+      "problem": "A town is deciding whether to build a new public park at a cost of $500,000. A survey estimates that 2,000 residents each value the park at $300. (a) Using cost-benefit analysis, should the town build the park? (b) Why might the free market fail to provide this park even though it is socially beneficial? (c) What is the standard government solution?",
+      "answer": "(a) Total benefit = 2,000 × $300 = $600,000 > $500,000 cost → Yes, the town should build the park. (b) A park is non-excludable (cannot prevent non-payers from using it) and non-rival (one person's use does not diminish others'). This creates a free-rider problem: residents have no incentive to voluntarily pay, so private firms cannot recover costs. Market demand understates true willingness to pay. (c) Public financing through taxes: the government collects taxes from residents and uses the funds to build and maintain the park, internalizing the external benefits.",
+      "rubric": "Full credit requires: correct total benefit calculation and comparison to cost; correct identification of non-excludability and non-rivalry as sources of market failure; free-rider problem explained; public financing as solution with tax logic. Partial credit for correct CBA without market failure explanation.",
+      "extensions": [
+        {
+          "condition": "Ask how the Value of a Statistical Life (VSL) concept would apply if the park also reduces crime and saves an estimated 0.001 lives per year.",
+          "answer": "Using a VSL of approximately $6 million (per Lavetti 2018), the annual statistical life benefit = 0.001 × $6,000,000 = $6,000/year. This should be added to the recreational benefits in the cost-benefit analysis. VSL is derived from revealed preferences (e.g., wage premiums for risky jobs) and represents society's willingness to pay for a marginal reduction in mortality risk.",
+          "rubric": "Credit for correctly applying VSL as a monetized mortality-risk benefit, performing the calculation, and explaining that VSL is based on willingness-to-pay for risk reduction (not the value of a specific identified life)."
+        },
+        {
+          "condition": "Ask what happens if the park becomes congested — does it remain a public good?",
+          "answer": "Congestion makes the park rival in consumption (one person's use reduces the quality of others' experience). It remains non-excludable unless an entry fee is charged. A congested, non-excludable good is a common resource, subject to overuse/tragedy of the commons. Solutions include charging an entry fee (making it excludable, converting it to a club good) or limiting access.",
+          "rubric": "Credit for recognizing that congestion introduces rivalry, correctly reclassifying the good as a common resource, identifying the overuse problem, and proposing a solution that restores excludability or limits use."
+        }
+      ]
+    }
+  ],
+  "depth_target": "Students must be able to: (1) identify and classify market failures (externalities, public goods, common resources, asymmetric information) from real-world scenarios; (2) apply the MSC/MSB framework to determine the direction and magnitude of market inefficiency and calculate Pigouvian corrections; (3) evaluate the conditions under which each corrective policy (command-and-control, Pigouvian tax/subsidy, tradable permits, Coase bargaining, public financing, property rights) is appropriate and explain its mechanism; (4) distinguish moral hazard from adverse selection, trace the market unraveling logic, and evaluate incentive-alignment solutions; (5) apply cost-benefit analysis including VSL to public investment decisions; and (6) explain how behavioral economics concepts (mental accounting, sunk cost fallacy, positional externalities, social norms) cause deviations from standard rational-agent predictions."
+}

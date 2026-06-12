@@ -2842,6 +2842,37 @@ async function publishProbeMaterial(materialId, ownerUserId) {
   if (error) throw new Error(`publishProbeMaterial failed: ${error.message}`);
 }
 
+// Mark a material 'failed' (decompose threw after retries, or a write failed
+// post-decompose). Owner-scoped. Lets the status poll distinguish a real failure
+// from an in-flight 'decomposing' so the prof isn't stuck polling forever.
+// Requires migration 029 (widens the payload_status CHECK to include 'failed').
+async function markProbeMaterialFailed(materialId, ownerUserId) {
+  const client = getClient();
+  if (!client) throw new Error('markProbeMaterialFailed requires Supabase to be configured');
+  const { error } = await client
+    .from('probe_materials')
+    .update({ payload_status: 'failed' })
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId);
+  if (error) throw new Error(`markProbeMaterialFailed failed: ${error.message}`);
+}
+
+// CLIENT-FACING status read for the async configure poll. Owner-scoped, returns
+// the status ONLY — NEVER probe_payload (the server-only answer key). A non-owner
+// or unknown id returns null → the endpoint 404s (no leak), same as getProbeResult.
+async function getProbeMaterialStatus(materialId, ownerUserId) {
+  const client = getClient();
+  if (!client) throw new Error('getProbeMaterialStatus requires Supabase to be configured');
+  const { data, error } = await client
+    .from('probe_materials')
+    .select('payload_status')
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId)
+    .maybeSingle();
+  if (error) throw new Error(`getProbeMaterialStatus failed: ${error.message}`);
+  return data ? { status: data.payload_status } : null;
+}
+
 module.exports = {
   isEnabled,
   // Probe v2 bridge (migration 028)
@@ -2856,6 +2887,8 @@ module.exports = {
   createProbeMaterial,
   setProbePayload,
   publishProbeMaterial,
+  markProbeMaterialFailed,
+  getProbeMaterialStatus,
   recordChatExchange,
   __setMockClient,
   updateSession,
