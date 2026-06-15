@@ -255,6 +255,12 @@
           <option value="agent4">Agent 4: Scoring</option>
           <option value="agent_probe_triage">Probe: Triage (scope/breadth)</option>
           <option value="agent3_single_gap">A3 (single gap): Taste-first upward build</option>
+          <option value="agent_decomposer">Probe v2 — Decomposer (Agent 2)</option>
+          <option value="agent_prober">Probe v2 — Prober (Agent 3)</option>
+          <option value="agent_scorer">Probe v2 — Scorer (Agent 4)</option>
+          <option value="agent1_why_summit">Why Summit — Agent 1 (intake)</option>
+          <option value="agent2_why_summit">Why Summit — Agent 2 (brief)</option>
+          <option value="agent3_why_summit">Why Summit — Agent 3 (session)</option>
         </select>
         <div class="divider"></div>
         <button class="save-btn" id="saveBtn" onclick="savePrompt()">
@@ -376,6 +382,12 @@
         agent4: 'A4 (Scoring)',
         agent_probe_triage: 'Probe (Triage)',
         agent3_single_gap: 'A3 (single gap)',
+        agent_decomposer: 'Probe v2 — Decomposer',
+        agent_prober: 'Probe v2 — Prober',
+        agent_scorer: 'Probe v2 — Scorer',
+        agent1_why_summit: 'Why Summit — A1',
+        agent2_why_summit: 'Why Summit — A2',
+        agent3_why_summit: 'Why Summit — A3',
       }[agent] || agent;
     }
 

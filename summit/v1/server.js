@@ -304,6 +304,14 @@ const VALID_AGENTS = new Set([
   'agent1_returning',      // session 2+ of a project (lighter intake)
   'agent_probe_triage',    // Probe Mode triage (scope/breadth, replaces mislabeled agent3_probe_upward_build)
   'agent3_single_gap',     // Simplified A3 for taste-first (upward-build-on-target-gap)
+  // Added 2026-06-15 — Probe v2 pipeline prompts (Scott's pedagogy: handoff doc)
+  'agent_decomposer',      // Probe v2 Agent 2 — material → diagnostic ground truth
+  'agent_prober',          // Probe v2 Agent 3 — the diagnostic conversation
+  'agent_scorer',          // Probe v2 Agent 4 — transcript → two reports
+  // Added 2026-06-15 — Why Summit standalone-door variant prompts
+  'agent1_why_summit',     // Why Summit Agent 1 (intake variant)
+  'agent2_why_summit',     // Why Summit Agent 2 (brief variant)
+  'agent3_why_summit',     // Why Summit Agent 3 (session variant)
 ]);
 
 function emptyDraftEntry() {
