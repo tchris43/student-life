@@ -2943,6 +2943,28 @@ async function getProbeReportsForMaterial(materialId, ownerUserId) {
   return { reportMode: mat.report_mode, principleLabels, sessions };
 }
 
+// Owner-scoped: the professor's materials (newest first) for the prof hub list.
+// Status-only metadata — never the payload/answer key.
+async function listProbeMaterials(ownerUserId) {
+  const client = getClient();
+  if (!client) throw new Error('listProbeMaterials requires Supabase to be configured');
+  if (!ownerUserId) throw new Error('listProbeMaterials: ownerUserId is required');
+  const { data, error } = await client
+    .from('probe_materials')
+    .select('material_id, title, payload_status, report_mode, course_id, created_at')
+    .eq('owner_user_id', ownerUserId)
+    .order('created_at', { ascending: false });
+  if (error) throw new Error(`listProbeMaterials failed: ${error.message}`);
+  return (data || []).map((r) => ({
+    materialId: r.material_id,
+    title: r.title,
+    status: r.payload_status,
+    reportMode: r.report_mode,
+    courseId: r.course_id,
+    createdAt: r.created_at,
+  }));
+}
+
 module.exports = {
   isEnabled,
   // Probe v2 bridge (migration 028)
@@ -2962,6 +2984,7 @@ module.exports = {
   setProbeReportMode,
   getProbeMaterialConfig,
   getProbeReportsForMaterial,
+  listProbeMaterials,
   recordChatExchange,
   __setMockClient,
   updateSession,

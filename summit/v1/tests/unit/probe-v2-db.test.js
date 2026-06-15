@@ -54,12 +54,13 @@ function buildFakeClient({ rpcReturn = { data: null, error: null }, updateReturn
           const ctx = { table, fields, where: {} };
           const builder = {
             eq(col, val) { ctx.where[col] = val; return builder; },
+            order(col, opts) { ctx.order = { col, opts }; return builder; },
             async maybeSingle() {
               calls.selects.push(ctx);
               return typeof selectSingleReturn === 'function' ? selectSingleReturn(ctx) : selectSingleReturn;
             },
             // Awaiting the builder directly (no maybeSingle) → a list result, for
-            // the sessions fetch in getProbeReportsForMaterial.
+            // the sessions fetch / material list.
             then(resolve) {
               calls.selects.push(ctx);
               resolve(typeof selectListReturn === 'function' ? selectListReturn(ctx) : selectListReturn);
@@ -451,4 +452,29 @@ test('getProbeReportsForMaterial returns null for non-owner / unknown material',
   const { client } = buildFakeClient({ selectSingleReturn: { data: null, error: null } });
   db.__setMockClient(client);
   assert.equal(await db.getProbeReportsForMaterial('m1', 'attacker'), null);
+});
+
+// ── listProbeMaterials (prof hub) ─────────────────────────────────────
+test('listProbeMaterials returns the owner\'s materials (newest first), mapped', async () => {
+  const { client, calls } = buildFakeClient({
+    selectListReturn: { data: [
+      { material_id: 'm2', title: 'Unit 2', payload_status: 'published', report_mode: 'named_gaps', course_id: null, created_at: '2026-06-14' },
+      { material_id: 'm1', title: null, payload_status: 'ready', report_mode: 'none', course_id: 'c1', created_at: '2026-06-10' },
+    ], error: null },
+  });
+  db.__setMockClient(client);
+  const r = await db.listProbeMaterials('prof1');
+  assert.equal(r.length, 2);
+  assert.deepEqual(r[0], { materialId: 'm2', title: 'Unit 2', status: 'published', reportMode: 'named_gaps', courseId: null, createdAt: '2026-06-14' });
+  assert.equal(r[1].status, 'ready');
+  const sel = calls.selects.find((c) => c.table === 'probe_materials');
+  assert.equal(sel.where.owner_user_id, 'prof1');
+  assert.equal(sel.order.col, 'created_at');
+  assert.equal(sel.order.opts.ascending, false);
+});
+
+test('listProbeMaterials throws without an owner', async () => {
+  const { client } = buildFakeClient();
+  db.__setMockClient(client);
+  await assert.rejects(() => db.listProbeMaterials(), /ownerUserId is required/);
 });

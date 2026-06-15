@@ -37,6 +37,7 @@ const ORIGINAL = {
   setProbeReportMode: db.setProbeReportMode,
   getProbeMaterialConfig: db.getProbeMaterialConfig,
   getProbeReportsForMaterial: db.getProbeReportsForMaterial,
+  listProbeMaterials: db.listProbeMaterials,
 };
 function restoreDb() { Object.assign(db, ORIGINAL); }
 
@@ -309,5 +310,21 @@ test('reports: non-owner → 404 (no leak)', async (t) => {
 
 test('reports: no auth → 401', async () => {
   const res = await get('/api/probe/v2/material/m1/reports');
+  assert.equal(res.status, 401);
+});
+
+// ── GET /api/probe/v2/materials (prof hub list) ───────────────────────
+test('materials: owner → 200 + their materials', async (t) => {
+  t.after(restoreDb);
+  db.listProbeMaterials = async (owner) => { assert.equal(owner, 'u1'); return [{ materialId: 'm1', title: 'Unit 1', status: 'published', reportMode: 'named_gaps' }]; };
+  const res = await get('/api/probe/v2/materials', { headers: AUTH });
+  assert.equal(res.status, 200);
+  const j = await res.json();
+  assert.equal(j.materials.length, 1);
+  assert.equal(j.materials[0].materialId, 'm1');
+});
+
+test('materials: no auth → 401', async () => {
+  const res = await get('/api/probe/v2/materials');
   assert.equal(res.status, 401);
 });

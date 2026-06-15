@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Summit — Professor</title>
+  <link rel="stylesheet" href="/theme.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
+    window.supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    window.authedFetch = async function authedFetch(url, options) {
+      const opts = options || {};
+      const headers = Object.assign({}, opts.headers || {});
+      try {
+        const { data } = await window.supabaseClient.auth.getSession();
+        const token = data && data.session && data.session.access_token;
+        if (token) headers['Authorization'] = 'Bearer ' + token;
+      } catch (e) { /* unauthed; server 401s */ }
+      return fetch(url, Object.assign({}, opts, { headers }));
+    };
+  </script>
+  <style>
+    body { display: flex; flex-direction: column; background: #f5f5f7; }
+    .prof-main { width: 100%; max-width: 800px; margin: 28px auto 56px; padding: 0 20px; box-sizing: border-box; }
+    .card { background: #fbfbf8; color: #2a2a2a; border-radius: 14px; padding: 28px 32px 24px; box-shadow: 0 2px 18px rgba(26, 26, 62, 0.08); overflow-wrap: break-word; }
+    .card h1 { font-size: 22px; font-weight: 700; margin-bottom: 4px; }
+    .card .intro { font-size: 14px; line-height: 1.55; color: #5a5a52; margin-bottom: 8px; }
+    .demo-link { font-size: 13.5px; color: #3d6699; text-decoration: none; }
+    .demo-link:hover { text-decoration: underline; }
+
+    .mat { border: 1px solid #ececea; border-radius: 10px; padding: 16px 18px; margin-top: 14px; }
+    .mat-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .mat-title { font-size: 15.5px; font-weight: 600; min-width: 0; overflow-wrap: break-word; }
+    .mat-status { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+    .s-published { background: #e3f1ea; color: #3c8a5f; }
+    .s-ready { background: #e7eef7; color: #3d6699; }
+    .s-decomposing { background: #f6f1e3; color: #97803f; }
+    .s-failed { background: #f6e9e7; color: #c14b3e; }
+    .mat-meta { font-size: 12.5px; color: #8a8a82; margin-top: 5px; }
+    .mat-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
+    .act { font-size: 13px; font-weight: 600; padding: 7px 13px; border-radius: 8px; text-decoration: none; border: none; cursor: pointer; }
+    .act-primary { background: #1a1a3e; color: #fff; }
+    .act-primary:hover { background: #2a2a52; }
+    .act-secondary { background: #ececea; color: #4a4a52; }
+    .act-secondary:hover { background: #e0e0db; }
+    .act-publish { background: #cf5b4e; color: #fff; }
+    .act-publish:hover { background: #b94d41; }
+
+    .state-msg { font-size: 14.5px; line-height: 1.55; color: #6a6a62; padding: 14px 0; }
+    .state-msg.err { color: #c14b3e; }
+    @media (max-width: 600px) { .card { padding: 22px 18px 20px; } }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="header-left">
+      <svg class="header-logo" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Summit logo">
+        <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.6"/>
+        <polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
+      </svg>
+      <h1>SUMMIT</h1>
+      <span class="header-subtitle">Professor</span>
+    </div>
+  </header>
+
+  <main class="prof-main">
+    <div class="card">
+      <h1>Your probe materials</h1>
+      <p class="intro">Each material is a unit you’ve set up for the diagnostic. Review what Summit extracted, publish it for students, and read the class results.</p>
+      <a class="demo-link" href="/class-gap-map.html">▸ See a sample class report (demo)</a>
+      <div id="state"></div>
+      <div id="materials"></div>
+    </div>
+  </main>
+
+  <script>
+    'use strict';
+    const $ = (id) => document.getElementById(id);
+    function setState(msg, isErr) { const el = $('state'); el.textContent = msg || ''; el.className = 'state-msg' + (isErr ? ' err' : ''); }
+    const STATUS_LABEL = { decomposing: 'decomposing…', ready: 'ready to publish', published: 'published', failed: 'failed' };
+    const MODE_LABEL = { none: 'No reports', completion: 'Completion only', aggregate_gaps: 'Anonymous gaps', named_gaps: 'Named gaps' };
+
+    function actionLink(label, href, cls) {
+      const a = document.createElement('a'); a.className = 'act ' + cls; a.href = href; a.textContent = label; return a;
+    }
+
+    async function publish(materialId, btn) {
+      btn.disabled = true; btn.textContent = 'Publishing…';
+      try {
+        const res = await window.authedFetch('/api/probe/v2/material/' + encodeURIComponent(materialId) + '/publish', { method: 'POST' });
+        if (res.ok) { load(); return; }
+        const j = await res.json().catch(() => ({}));
+        btn.textContent = j.error === 'not_ready' ? 'Not ready' : 'Publish failed';
+      } catch (e) { btn.textContent = 'Publish failed'; }
+      btn.disabled = false;
+    }
+
+    function renderMaterial(m) {
+      const card = document.createElement('div'); card.className = 'mat';
+      const head = document.createElement('div'); head.className = 'mat-head';
+      const title = document.createElement('span'); title.className = 'mat-title'; title.textContent = m.title || 'Untitled material'; // textContent = XSS-safe
+      const status = document.createElement('span'); status.className = 'mat-status s-' + m.status; status.textContent = STATUS_LABEL[m.status] || m.status;
+      head.appendChild(title); head.appendChild(status);
+      card.appendChild(head);
+
+      const meta = document.createElement('div'); meta.className = 'mat-meta';
+      meta.textContent = 'Reports: ' + (MODE_LABEL[m.reportMode] || m.reportMode);
+      card.appendChild(meta);
+
+      const actions = document.createElement('div'); actions.className = 'mat-actions';
+      const mid = encodeURIComponent(m.materialId);
+      // Review the decomposition (works once decomposed).
+      if (m.status === 'ready' || m.status === 'published') {
+        actions.appendChild(actionLink('Review decomposition', '/decomposition-view.html?materialId=' + mid, 'act-secondary'));
+      }
+      // Publish (only when ready).
+      if (m.status === 'ready') {
+        const btn = document.createElement('button'); btn.className = 'act act-publish'; btn.textContent = 'Publish';
+        btn.addEventListener('click', () => publish(m.materialId, btn));
+        actions.appendChild(btn);
+      }
+      // View class report (once published — only meaningful if reports are on).
+      if (m.status === 'published' && m.reportMode !== 'none') {
+        actions.appendChild(actionLink('View class report', '/class-gap-map.html?materialId=' + mid, 'act-primary'));
+      }
+      if (actions.children.length) card.appendChild(actions);
+      return card;
+    }
+
+    async function load() {
+      setState('Loading your materials…', false);
+      $('materials').textContent = '';
+      try {
+        const res = await window.authedFetch('/api/probe/v2/materials');
+        if (res.status === 401) { setState('Please sign in to see your materials.', true); return; }
+        if (!res.ok) { setState('Could not load your materials (error ' + res.status + ').', true); return; }
+        const { materials } = await res.json();
+        if (!materials || !materials.length) {
+          setState('You don’t have any probe materials yet.', false);
+          return;
+        }
+        setState('', false);
+        const c = $('materials');
+        materials.forEach((m) => c.appendChild(renderMaterial(m)));
+      } catch (e) {
+        setState('Could not reach the server. Refresh to try again.', true);
+      }
+    }
+    load();
+  </script>
+</body>
+</html>

@@ -1305,8 +1305,11 @@ app.post('/api/chat', async (req, res) => {
   // to safe values if missing — no logging if consent is not explicitly true.
   const { messages, sessionId, testerName, consent } = req.body;
 
-  // AUDIT: No auth on this endpoint. Anyone with the URL can make API calls
-  // on our dime. For friends testing this is fine. Before scaling, add auth.
+  // AUDIT: Auth posture — NEW sessions are gated at the first-turn paywall gate
+  // below (401 sign_in_required when db is enabled); CONTINUING an owned session
+  // is gated by the ownership re-check just after isFirstTurn is computed (404 on
+  // mismatch). Unowned legacy sessions + db-disabled dev mode remain open by
+  // design. (Was "// No auth on this endpoint" — stale since the Phase 2B gate.)
   if (!messages || !Array.isArray(messages)) {
     return res.status(400).json({ error: 'messages array is required' });
   }
@@ -1341,7 +1344,8 @@ app.post('/api/chat', async (req, res) => {
   // Phase 2B paywall: this read also drives the session-start gate below.
   // existingSessionMeta === null means "first turn of this session" → gate
   // enforces auth + credit/bypass and stub-inserts the row with user_id +
-  // is_bypass_session stamped. Subsequent turns don't re-gate.
+  // is_bypass_session stamped. Subsequent turns don't re-ga
+  // te.
   let existingSessionMeta = null;
   if (sessionId && db.isEnabled()) {
     try {
@@ -1353,6 +1357,23 @@ app.post('/api/chat', async (req, res) => {
     }
   }
   const isFirstTurn = (existingSessionMeta === null);
+
+  // ✅ COLD-READ VERIFIED 2026-06-12 (subsequent-turn ownership re-check)
+  // AUDIT — SECURITY (IDOR): the first-turn gate below authenticates NEW
+  // sessions, but CONTINUING an existing session was previously un-gated —
+  // anyone with a sessionId could POST turns to another user's session (burn
+  // API spend + pollute the transcript). Enforce ownership whenever the session
+  // has an owner. Legacy pre-paywall sessions (userId=null) have no owner to
+  // check, so they stay open. 404 (not 403) to avoid leaking session existence,
+  // mirroring /api/session/score L2 + requireProjectOwnership. Pinned by
+  // tests/unit/chat-ownership.test.js.
+  if (
+    existingSessionMeta &&
+    existingSessionMeta.userId &&
+    existingSessionMeta.userId !== req.user_id
+  ) {
+    return res.status(404).json({ error: 'session_not_found' });
+  }
 
   // ---- Freemium routing (2026-06-03) ----
   // Credit-less non-bypass users → Probe Mode (free diagnostic + free first
@@ -1480,13 +1501,25 @@ app.post('/api/chat', async (req, res) => {
     sessionUserId = req.user_id;
     // AUDIT: project_id is optional on session creation. Frontend passes
     // it in the first /api/chat body when the user started this session
-    // from a project. Null/undefined → standalone session. Server does
-    // NOT verify ownership of the project here — db.insertSessionStub
-    // will silently fail the FK if the project_id is invalid (clean
-    // rejection at the DB layer). For project-scoped sessions, the
-    // frontend should only reach this point after the user has already
-    // passed through requireProjectOwnership on the dashboard.
+    // from a project. Null/undefined → standalone session.
     const projectIdFromBody = (req.body && req.body.projectId) || null;
+
+    // ✅ COLD-READ VERIFIED 2026-06-15 (project ownership at session-start gate)
+    // AUDIT — SECURITY (IDOR / FERPA): verify ownership of a body-supplied
+    // projectId BEFORE storing it on the session. The downstream A1/A2 context
+    // builders fetch this project's source-file text + master gameplan + score
+    // gaps by projectId on the service-role client (no RLS), so an unverified
+    // projectId would let a user start a session with a VICTIM's projectId and
+    // leak their data. The sessions.project_id FK validates existence, not
+    // ownership. db.getProject is owner-scoped (.eq user_id) and returns null
+    // for not-found OR not-owned → 404 either way (no existence leak), mirroring
+    // requireProjectOwnership. Pinned by tests/unit/chat-project-ownership.test.js.
+    if (projectIdFromBody) {
+      const ownedProject = await db.getProject(req.user_id, projectIdFromBody);
+      if (!ownedProject) {
+        return res.status(404).json({ error: 'project_not_found' });
+      }
+    }
     // Standalone-in-project signal — when set with projectId, session
     // belongs to the project (memories flow) but bypasses curriculum and
     // decomposed source during A2 synthesis.
@@ -5103,6 +5136,18 @@ app.post('/api/probe/v2/configure', async (req, res) => {
     return res.status(202).json({ ok: true, materialId, status: 'decomposing' });
   } catch (err) {
     console.error('[probe-v2/configure] failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
+// GET /api/probe/v2/materials — the professor's own materials (for the prof hub).
+app.get('/api/probe/v2/materials', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const materials = await db.listProbeMaterials(req.user_id);
+    return res.status(200).json({ materials });
+  } catch (err) {
+    console.error('[probe-v2/materials] failed:', err.message);
     return res.status(500).json({ error: 'internal' });
   }
 });
