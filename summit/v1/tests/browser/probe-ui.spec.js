@@ -62,6 +62,7 @@ test('professor hub lists materials with status-appropriate actions', async ({ p
   await expect(list.getByText('Publish', { exact: true })).toBeVisible();         // ready → Publish
   await expect(list.getByText('View class report')).toBeVisible();                // published → report
   await expect(list.getByText('Preview as student')).toBeVisible();
+  await expect(list.getByText('Copy student link')).toBeVisible();                // published → shareable link
 });
 
 // ── decomposition review: sample (demo) vs live publish bar ────────────

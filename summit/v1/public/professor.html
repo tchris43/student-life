@@ -131,6 +131,16 @@
     function actionLink(label, href, cls) {
       const a = document.createElement('a'); a.className = 'act ' + cls; a.href = href; a.textContent = label; return a;
     }
+    // The shareable student link — this is how a prof gives the probe to students.
+    function copyLinkBtn(materialId) {
+      const btn = document.createElement('button'); btn.className = 'act act-secondary'; btn.textContent = 'Copy student link';
+      btn.addEventListener('click', async () => {
+        const url = location.origin + '/probe.html?materialId=' + encodeURIComponent(materialId);
+        try { await navigator.clipboard.writeText(url); btn.textContent = 'Copied!'; setTimeout(() => { btn.textContent = 'Copy student link'; }, 1500); }
+        catch (e) { window.prompt('Copy this link for your students:', url); }
+      });
+      return btn;
+    }
 
     async function publish(materialId, btn) {
       btn.disabled = true; btn.textContent = 'Publishing…';
@@ -167,8 +177,9 @@
         btn.addEventListener('click', () => publish(m.materialId, btn));
         actions.appendChild(btn);
       }
-      // Take the probe yourself (published only) — lets the prof test the whole loop.
+      // Published → share the student link + take it yourself to test the loop.
       if (m.status === 'published') {
+        actions.appendChild(copyLinkBtn(m.materialId));
         actions.appendChild(actionLink('Preview as student', '/probe.html?materialId=' + mid, 'act-secondary'));
       }
       // View class report (once published — only meaningful if reports are on).
@@ -194,6 +205,8 @@
         setState('', false);
         const c = $('materials');
         materials.forEach((m) => c.appendChild(renderMaterial(m)));
+        // Resume polling any still-decomposing material — survives a page refresh.
+        materials.forEach((m) => { if (m.status === 'decomposing') watchDecomposing(m.materialId); });
       } catch (e) {
         setState('Could not reach the server. Refresh to try again.', true);
       }
@@ -212,23 +225,30 @@
     let dzTimer = null;
     function startDz() {
       let i = 0;
-      $('decomposing').style.display = ''; $('dzMsg').textContent = DECOMP_MSGS[0];
+      $('decomposing').style.display = 'block'; $('dzMsg').textContent = DECOMP_MSGS[0]; // 'block' not '' — CSS sets display:none
+      $('decomposing').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       dzTimer = setInterval(() => { i = Math.min(i + 1, DECOMP_MSGS.length - 1); $('dzMsg').textContent = DECOMP_MSGS[i]; }, 6000);
     }
     function stopDz() { if (dzTimer) clearInterval(dzTimer); dzTimer = null; $('decomposing').style.display = 'none'; }
 
-    function pollNew(materialId) {
+    // Watch a decomposing material → refresh the list when it finishes. Tracked in
+    // a Set so a refresh-resumed watch (started from load) can't double-run. Because
+    // load() restarts watchers for any 'decomposing' material, a page refresh during
+    // decompose keeps auto-updating instead of stranding the prof on "decomposing…".
+    const watching = new Set();
+    function watchDecomposing(materialId) {
+      if (watching.has(materialId)) return;
+      watching.add(materialId);
       let tries = 0;
       const timer = setInterval(async () => {
         tries += 1;
         try {
           const res = await window.authedFetch('/api/probe/v2/material/' + encodeURIComponent(materialId) + '/status');
           const j = await res.json().catch(() => ({}));
-          if (['ready', 'published', 'failed'].includes(j.status) || tries > 90) {
-            clearInterval(timer);
-            stopDz();
-            $('mSubmit').disabled = false;
-            setMsg(j.status === 'failed' ? 'Decomposition failed — try a different file.' : '', j.status === 'failed');
+          if (['ready', 'published', 'failed'].includes(j.status) || tries > 120) {
+            clearInterval(timer); watching.delete(materialId);
+            stopDz(); $('mSubmit').disabled = false;
+            if (j.status === 'failed') setMsg('Decomposition failed — try a different file.', true);
             load();
           }
         } catch (e) { /* transient — keep polling */ }
@@ -264,8 +284,8 @@
         setMsg('', false);
         $('newForm').reset();
         $('newForm').style.display = 'none';
-        startDz();              // animated "building your diagnostic" + rotating status
-        pollNew(j.materialId);  // stops the indicator + refreshes the list when done
+        startDz();   // animated "building your diagnostic" + rotating status
+        load();      // shows the new material as "decomposing" + starts its watcher
       } catch (err) {
         setMsg('Upload failed. Try again.', true);
         submit.disabled = false;
