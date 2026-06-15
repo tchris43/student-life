@@ -50,6 +50,15 @@
 
     .state-msg { font-size: 14.5px; line-height: 1.55; color: #6a6a62; padding: 14px 0; }
     .state-msg.err { color: #c14b3e; }
+
+    /* new-material form */
+    #newForm { border: 1px solid #ececea; border-radius: 10px; padding: 16px 18px; background: #fdfdfb; }
+    .ipt { width: 100%; box-sizing: border-box; padding: 9px 12px; border: 1px solid #dcdcd6; border-radius: 8px; font-size: 14px; margin-bottom: 10px; font-family: inherit; }
+    .flabel { font-size: 12px; font-weight: 600; color: #6a6a62; margin-bottom: 4px; }
+    .or { font-size: 12px; color: #9a9a92; text-align: center; margin: 6px 0 10px; }
+    .form-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .form-msg { font-size: 13px; color: #6a6a62; }
+    .form-msg.err { color: #c14b3e; }
     @media (max-width: 600px) { .card { padding: 22px 18px 20px; } }
   </style>
 </head>
@@ -70,6 +79,28 @@
       <h1>Your probe materials</h1>
       <p class="intro">Each material is a unit you’ve set up for the diagnostic. Review what Summit extracted, publish it for students, and read the class results.</p>
       <a class="demo-link" href="/class-gap-map.html">▸ See a sample class report (demo)</a>
+      <div style="margin-top:14px">
+        <button class="act act-primary" id="newBtn" type="button">+ New material</button>
+      </div>
+      <form id="newForm" style="display:none; margin-top:14px">
+        <div class="flabel">Title</div>
+        <input class="ipt" id="mTitle" type="text" placeholder="e.g. Market Failures unit" autocomplete="off">
+        <div class="flabel">What you’ll see from this material</div>
+        <select class="ipt" id="mMode">
+          <option value="none">No reports — just for me</option>
+          <option value="completion">Completion only (by name)</option>
+          <option value="aggregate_gaps">Completion + anonymous class gaps</option>
+          <option value="named_gaps" selected>Completion + per-student gaps (named)</option>
+        </select>
+        <div class="flabel">Source material</div>
+        <input class="ipt" id="mFile" type="file" accept=".pdf,.docx,.pptx,.txt,.md">
+        <div class="or">— or paste it —</div>
+        <textarea class="ipt" id="mText" rows="4" placeholder="Paste the lecture / reading text…"></textarea>
+        <div class="form-actions">
+          <button type="submit" class="act act-primary" id="mSubmit">Create material</button>
+          <span class="form-msg" id="mMsg"></span>
+        </div>
+      </form>
       <div id="state"></div>
       <div id="materials"></div>
     </div>
@@ -148,6 +179,65 @@
         setState('Could not reach the server. Refresh to try again.', true);
       }
     }
+
+    // ---- new material (upload OR paste → /configure → poll → refresh) ----
+    function setMsg(msg, isErr) { const el = $('mMsg'); el.textContent = msg || ''; el.className = 'form-msg' + (isErr ? ' err' : ''); }
+    $('newBtn').addEventListener('click', () => { const f = $('newForm'); f.style.display = f.style.display === 'none' ? '' : 'none'; });
+
+    function pollNew(materialId) {
+      let tries = 0;
+      const timer = setInterval(async () => {
+        tries += 1;
+        try {
+          const res = await window.authedFetch('/api/probe/v2/material/' + encodeURIComponent(materialId) + '/status');
+          const j = await res.json().catch(() => ({}));
+          if (['ready', 'published', 'failed'].includes(j.status) || tries > 90) {
+            clearInterval(timer);
+            $('mSubmit').disabled = false;
+            setMsg(j.status === 'failed' ? 'Decomposition failed — try a different file.' : '', j.status === 'failed');
+            load();
+          }
+        } catch (e) { /* transient — keep polling */ }
+      }, 3000);
+    }
+
+    $('newForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const title = $('mTitle').value.trim();
+      const reportMode = $('mMode').value;
+      const file = $('mFile').files[0];
+      const text = $('mText').value.trim();
+      if (!file && !text) { setMsg('Upload a file or paste some text.', true); return; }
+      const submit = $('mSubmit'); submit.disabled = true;
+      setMsg('Uploading…', false);
+      try {
+        let res;
+        if (file) {
+          const fd = new FormData();
+          fd.append('file', file);
+          if (title) fd.append('title', title);
+          fd.append('reportMode', reportMode);
+          res = await window.authedFetch('/api/probe/v2/configure', { method: 'POST', body: fd });
+        } else {
+          res = await window.authedFetch('/api/probe/v2/configure', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sourceMaterial: text, title, reportMode }) });
+        }
+        const j = await res.json().catch(() => ({}));
+        if (res.status !== 202) {
+          setMsg(j.error === 'could_not_read_file' ? 'Could not read that file. Try a PDF, DOCX, PPTX, or paste the text.' : (j.error === 'sign_in_required' ? 'Please sign in.' : 'Could not create the material.'), true);
+          submit.disabled = false;
+          return;
+        }
+        setMsg('Decomposing — this takes about a minute. It will appear below.', false);
+        $('newForm').reset();
+        $('newForm').style.display = 'none';
+        load();                 // show it immediately as "decomposing…"
+        pollNew(j.materialId);  // refresh when it finishes
+      } catch (err) {
+        setMsg('Upload failed. Try again.', true);
+        submit.disabled = false;
+      }
+    });
+
     load();
   </script>
 </body>

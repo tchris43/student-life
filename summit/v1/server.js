@@ -5115,10 +5115,23 @@ async function runDecomposeJob(materialId, ownerUserId, sourceMaterial) {
 // Origin: 2026-06-12 — unblocks a real source-material smoke before the prof
 // review/entry UX exists. (Decompose now stops at 'ready'; the prof publishes
 // explicitly via POST …/publish after reviewing — spec A9.)
-app.post('/api/probe/v2/configure', async (req, res) => {
+// handleUpload (multer + 10MB guard) lets the prof UPLOAD a file (PDF/docx/pptx);
+// extractText pulls the text. A pasted `sourceMaterial` string still works too —
+// multer passes JSON requests through untouched, so the JSON path is unchanged.
+app.post('/api/probe/v2/configure', handleUpload, async (req, res) => {
   try {
     if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
-    const { sourceMaterial, title, courseId, reportMode } = req.body || {};
+    const { title, courseId, reportMode } = req.body || {};
+    // Source = an uploaded file (extract its text) OR a pasted string.
+    let sourceMaterial = req.body && req.body.sourceMaterial;
+    if (req.file) {
+      try {
+        sourceMaterial = await extractText(req.file.buffer, req.file.originalname);
+      } catch (e) {
+        console.error('[probe-v2/configure] extractText failed:', e.message);
+        return res.status(400).json({ error: 'could_not_read_file' });
+      }
+    }
     if (!sourceMaterial || typeof sourceMaterial !== 'string' || !sourceMaterial.trim()) {
       return res.status(400).json({ error: 'source_material_required' });
     }
