@@ -538,16 +538,22 @@ function shapeProfReport({ reportMode, sessions, principleLabels }) {
     const completers = visible.filter((x) => x.eff >= 2 && x.s.completion === 'complete').map((x) => x.s);
     const n = completers.length;
     const gapCount = {};
+    const solidCount = {};
     for (const s of completers) {
       for (const g of _knownGaps(s.principleGaps, principleLabels)) {
         if (g.status === 'gap') gapCount[g.principleId] = (gapCount[g.principleId] || 0) + 1;
+        else if (g.status === 'solid') solidCount[g.principleId] = (solidCount[g.principleId] || 0) + 1;
       }
     }
-    // One row per principle in the decomposition (a 0%-gap concept still shows).
+    // One row per principle in the decomposition (a 0-data concept still shows).
+    // solidPct (true ownership) is reported alongside gapPct because the third
+    // state 'not_probed' means solidPct !== 100 - gapPct — the UI's "% own it"
+    // must use solidPct, not invert the gap, or it overstates ownership.
     out.aggregate = Object.keys(principleLabels || {}).map((pid) => ({
       principleId: pid,
       label: principleLabels[pid],
       gapPct: n ? Math.round(((gapCount[pid] || 0) / n) * 100) : 0,
+      solidPct: n ? Math.round(((solidCount[pid] || 0) / n) * 100) : 0,
       n,
     }));
   }

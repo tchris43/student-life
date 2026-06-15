@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Summit — What We Extracted</title>
+  <link rel="stylesheet" href="/theme.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
+    window.supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    window.authedFetch = async function authedFetch(url, options) {
+      const opts = options || {};
+      const headers = Object.assign({}, opts.headers || {});
+      try {
+        const { data } = await window.supabaseClient.auth.getSession();
+        const token = data && data.session && data.session.access_token;
+        if (token) headers['Authorization'] = 'Bearer ' + token;
+      } catch (e) { /* unauthed; server 401s */ }
+      return fetch(url, Object.assign({}, opts, { headers }));
+    };
+  </script>
+  <style>
+    /* ============================================================
+       Prof-facing "what Summit extracted" view of a decomposition.
+       - no ?materialId → the SAMPLE (public/sample-decomposition.json), the demo.
+       - ?materialId=X  → LIVE via GET /api/probe/v2/material/:id/payload (owner-only;
+         this is also the prof's review-before-publish screen — the answer key).
+       ============================================================ */
+    body { display: flex; flex-direction: column; background: #f5f5f7; }
+    .decomp-main { width: 100%; max-width: 820px; margin: 28px auto 56px; padding: 0 20px; box-sizing: border-box; }
+    .ribbon { font-size: 12px; letter-spacing: 0.5px; text-transform: uppercase; color: #8a8a92; text-align: center; margin-bottom: 14px; }
+    .card { background: #fbfbf8; color: #2a2a2a; border-radius: 14px; padding: 32px 36px 28px; box-shadow: 0 2px 18px rgba(26, 26, 62, 0.08); margin-bottom: 22px; overflow-wrap: break-word; }
+    .card h1 { font-size: 22px; font-weight: 700; margin-bottom: 4px; }
+    .card .intro { font-size: 14.5px; line-height: 1.55; color: #5a5a52; margin-bottom: 4px; }
+    .section-label { font-size: 12px; letter-spacing: 0.6px; text-transform: uppercase; color: #9a9a92; margin: 26px 0 12px; }
+
+    /* principles — label+kind on one line, dependencies wrap onto their own line
+       below (the econ labels are long; inline nowrap was overflowing the card). */
+    .principle { padding: 11px 0; border-bottom: 1px solid #f0f0ec; }
+    .principle-head { display: flex; align-items: baseline; gap: 10px; }
+    .p-label { font-size: 15px; font-weight: 600; flex: 1; min-width: 0; overflow-wrap: break-word; }
+    .p-kind { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; padding: 2px 8px; border-radius: 999px; white-space: nowrap; flex-shrink: 0; }
+    .k-conceptual { background: #e7eef7; color: #3d6699; }
+    .k-recall { background: #f1ece1; color: #97803f; }
+    .p-dep { font-size: 12px; color: #9a9a92; margin-top: 5px; overflow-wrap: break-word; }
+
+    /* seeds */
+    .seed { background: #fff; border: 1px solid #ececea; border-radius: 10px; padding: 18px 20px; margin-bottom: 16px; }
+    .seed-q { font-size: 14.5px; font-weight: 600; line-height: 1.55; margin-bottom: 12px; overflow-wrap: break-word; }
+    .seed-field { margin-top: 10px; }
+    .seed-field .fl { font-size: 11px; letter-spacing: 0.5px; text-transform: uppercase; color: #9a9a92; margin-bottom: 3px; }
+    .seed-field .fv { font-size: 13.5px; line-height: 1.55; color: #3a3a36; white-space: pre-wrap; overflow-wrap: break-word; }
+    .answer-key { background: #f6f4ee; border-left: 3px solid #b9a45f; border-radius: 5px; padding: 9px 12px; }
+    .extensions { margin-top: 12px; padding-top: 10px; border-top: 1px dashed #e6e6e0; }
+    .ext { font-size: 13px; line-height: 1.5; color: #5a5a52; margin-top: 7px; }
+    .ext .cond { font-weight: 600; color: #3a3a36; }
+
+    .depth { background: #f1f1ec; border-left: 3px solid #1a1a3e; border-radius: 6px; padding: 16px 18px; font-size: 14.5px; line-height: 1.55; }
+    .state-msg { font-size: 14.5px; line-height: 1.55; color: #6a6a62; padding: 10px 0; }
+    .state-msg.err { color: #c14b3e; }
+    .backlink { display: inline-block; margin-top: 6px; font-size: 13.5px; color: #3d6699; text-decoration: none; }
+    .backlink:hover { text-decoration: underline; }
+
+    @media (max-width: 600px) {
+      .card { padding: 22px 18px 20px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="header-left">
+      <svg class="header-logo" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Summit logo">
+        <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.6"/>
+        <polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
+      </svg>
+      <h1>SUMMIT</h1>
+      <span class="header-subtitle">Decomposition</span>
+    </div>
+  </header>
+
+  <main class="decomp-main">
+    <div class="ribbon" id="ribbon" style="display:none">Illustrative example · sample decomposition</div>
+    <div class="card">
+      <h1>What Summit extracted from the source material</h1>
+      <p class="intro">From the uploaded material, Summit builds the diagnostic ground truth: the concepts to test (and what each depends on), exam-style problems with the reasoning each one demands, and the depth a student needs to reach.</p>
+      <a class="backlink" id="backlink" href="/class-gap-map.html">▸ See the class understanding map</a>
+      <a class="backlink" id="sourceLink" href="/sample-source.pdf" target="_blank" rel="noopener" style="display:none">▸ View the original material (PDF)</a>
+      <div id="state"></div>
+    </div>
+
+    <div class="card" id="principlesCard" style="display:none">
+      <div class="section-label" id="principlesLabel">Concepts &amp; dependencies</div>
+      <div id="principles"></div>
+    </div>
+
+    <div class="card" id="seedsCard" style="display:none">
+      <div class="section-label" id="seedsLabel">Diagnostic problems</div>
+      <div id="seeds"></div>
+    </div>
+
+    <div class="card" id="depthCard" style="display:none">
+      <div class="section-label">Exam-relevant depth target</div>
+      <div class="depth" id="depth"></div>
+    </div>
+  </main>
+
+  <script>
+    'use strict';
+    const $ = (id) => document.getElementById(id);
+    function setState(msg, isErr) { const el = $('state'); el.textContent = msg || ''; el.className = 'state-msg' + (isErr ? ' err' : ''); }
+    function field(parent, label, value, keyClass) {
+      if (!value) return;
+      const wrap = document.createElement('div'); wrap.className = 'seed-field';
+      const fl = document.createElement('div'); fl.className = 'fl'; fl.textContent = label;
+      const fv = document.createElement('div'); fv.className = 'fv' + (keyClass ? ' ' + keyClass : ''); fv.textContent = value; // textContent = XSS-safe
+      wrap.appendChild(fl); wrap.appendChild(fv); parent.appendChild(wrap);
+    }
+
+    function render(payload) {
+      const labelById = {};
+      (payload.principle_hierarchy || []).forEach((p) => { labelById[p.id] = p.label; });
+
+      // principles
+      const pc = $('principles');
+      (payload.principle_hierarchy || []).forEach((p) => {
+        const row = document.createElement('div'); row.className = 'principle';
+        const head = document.createElement('div'); head.className = 'principle-head';
+        const lbl = document.createElement('span'); lbl.className = 'p-label'; lbl.textContent = p.label;
+        const kind = document.createElement('span'); kind.className = 'p-kind k-' + (p.kind || 'conceptual'); kind.textContent = p.kind || '';
+        head.appendChild(lbl); head.appendChild(kind);
+        row.appendChild(head);
+        if (p.depends_on && p.depends_on.length) {
+          const dep = document.createElement('div'); dep.className = 'p-dep';
+          dep.textContent = 'builds on: ' + p.depends_on.map((id) => labelById[id] || id).join(', ');
+          row.appendChild(dep);
+        }
+        pc.appendChild(row);
+      });
+      if ((payload.principle_hierarchy || []).length) { $('principlesLabel').textContent = (payload.principle_hierarchy.length) + ' concepts & dependencies'; $('principlesCard').style.display = ''; }
+
+      // seeds
+      const sc = $('seeds');
+      (payload.seeds || []).forEach((s, i) => {
+        const seed = document.createElement('div'); seed.className = 'seed';
+        const q = document.createElement('div'); q.className = 'seed-q'; q.textContent = 'Problem ' + (i + 1) + ': ' + (s.problem || ''); seed.appendChild(q);
+        field(seed, 'Correct answer', s.answer, 'answer-key');
+        field(seed, 'Reasoning rubric', s.rubric);
+        if (s.extensions && s.extensions.length) {
+          const ext = document.createElement('div'); ext.className = 'extensions';
+          const el = document.createElement('div'); el.className = 'fl'; el.textContent = 'If the problem evolves'; ext.appendChild(el);
+          s.extensions.forEach((e) => {
+            const row = document.createElement('div'); row.className = 'ext';
+            const cond = document.createElement('span'); cond.className = 'cond'; cond.textContent = (e.condition || '') + ' → ';
+            row.appendChild(cond); row.appendChild(document.createTextNode(e.answer || ''));
+            ext.appendChild(row);
+          });
+          seed.appendChild(ext);
+        }
+        sc.appendChild(seed);
+      });
+      if ((payload.seeds || []).length) { $('seedsLabel').textContent = (payload.seeds.length) + ' diagnostic problems'; $('seedsCard').style.display = ''; }
+
+      // depth target
+      if (payload.depth_target) { $('depth').textContent = payload.depth_target; $('depthCard').style.display = ''; }
+    }
+
+    (async function boot() {
+      const params = new URLSearchParams(window.location.search);
+      const materialId = params.get('materialId');
+      // carry materialId through the backlink so the demo flow stays in-context
+      if (materialId) $('backlink').href = '/class-gap-map.html?materialId=' + encodeURIComponent(materialId);
+      setState('Loading…', false);
+      try {
+        let payload;
+        if (!materialId) {
+          $('ribbon').style.display = '';
+          $('sourceLink').style.display = '';   // demo: link the real source PDF
+          const res = await fetch('/sample-decomposition.json');
+          payload = await res.json();
+        } else {
+          const res = await window.authedFetch('/api/probe/v2/material/' + encodeURIComponent(materialId) + '/payload');
+          if (res.status === 401) { setState('Please sign in to view this.', true); return; }
+          if (res.status === 404) { setState('Not found, or you don’t have access.', true); return; }
+          if (!res.ok) { setState('Could not load (error ' + res.status + ').', true); return; }
+          const body = await res.json();
+          payload = body.payload;
+          if (!payload) { setState('This material hasn’t finished decomposing yet.', false); return; }
+        }
+        setState('', false);
+        render(payload);
+      } catch (e) {
+        setState('Could not load the decomposition.', true);
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -59,6 +59,9 @@ test('aggregate_gaps → roster + aggregate, NEVER per-student (firewall)', () =
   assert.equal(byId.p1.gapPct, 50);
   assert.equal(byId.p3.gapPct, 0, 'a 0-gap principle still appears');
   assert.equal(byId.p2.n, 2, 'denominator = completers in aggregate');
+  // ownership (solidPct): s1 has p1 solid; s2 has p1 gap → p1 solid in 1 of 2 = 50%.
+  assert.equal(byId.p1.solidPct, 50);
+  assert.equal(byId.p2.solidPct, 0, 'p2 gapped by both → 0% own it');
 });
 
 // ── A5: named gaps ────────────────────────────────────────────────────
@@ -137,6 +140,20 @@ test('aggregate denominator = completers only — an incomplete session contribu
   const p1 = r.aggregate.find((a) => a.principleId === 'p1');
   assert.equal(p1.n, 1, 'only the 1 completer is the denominator');
   assert.equal(p1.gapPct, 100);
+});
+
+// ── solidPct is reported separately (the not_probed third state) ──────
+// Counter-example: a UI that does own% = 100 - gapPct OVERSTATES ownership when
+// some completers were 'not_probed' on a concept. solidPct must be its own number.
+test('aggregate reports solidPct independently — not_probed means solid% != 100 - gap%', () => {
+  const sessions = [
+    sess({ sessionId: 'a', disclosedMode: 'aggregate_gaps', principleGaps: [{ principle_id: 'p1', status: 'solid' }, { principle_id: 'p2', status: 'not_probed' }] }),
+    sess({ sessionId: 'b', disclosedMode: 'aggregate_gaps', principleGaps: [{ principle_id: 'p1', status: 'gap' }, { principle_id: 'p2', status: 'not_probed' }] }),
+  ];
+  const r = shapeProfReport({ reportMode: 'aggregate_gaps', sessions, principleLabels: LABELS });
+  const p2 = r.aggregate.find((a) => a.principleId === 'p2');
+  assert.equal(p2.gapPct, 0, 'nobody gapped p2');
+  assert.equal(p2.solidPct, 0, 'but nobody OWNS p2 either (both not_probed) — 100-0 would be wrong');
 });
 
 // ── F8: no suppression ────────────────────────────────────────────────
