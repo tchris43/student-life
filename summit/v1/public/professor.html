@@ -223,10 +223,11 @@
       'Setting the exam-relevant depth…', 'Refining the plan…',
     ];
     let dzTimer = null;
-    function startDz() {
-      let i = 0;
-      $('decomposing').style.display = 'block'; $('dzMsg').textContent = DECOMP_MSGS[0]; // 'block' not '' — CSS sets display:none
+    function startDz(firstMsg) {
+      let i = firstMsg ? -1 : 0;   // firstMsg (e.g. "Uploading…") shows first, then the rotation
+      $('decomposing').style.display = 'block'; $('dzMsg').textContent = firstMsg || DECOMP_MSGS[0]; // 'block' not '' — CSS sets display:none
       $('decomposing').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      if (dzTimer) clearInterval(dzTimer);
       dzTimer = setInterval(() => { i = Math.min(i + 1, DECOMP_MSGS.length - 1); $('dzMsg').textContent = DECOMP_MSGS[i]; }, 6000);
     }
     function stopDz() { if (dzTimer) clearInterval(dzTimer); dzTimer = null; $('decomposing').style.display = 'none'; }
@@ -262,8 +263,11 @@
       const file = $('mFile').files[0];
       const text = $('mText').value.trim();
       if (!file && !text) { setMsg('Upload a file or paste some text.', true); return; }
-      const submit = $('mSubmit'); submit.disabled = true;
-      setMsg('Uploading…', false);
+      const submit = $('mSubmit'); submit.disabled = true; setMsg('', false);
+      // Show the indicator IMMEDIATELY (covers the upload + extract + decompose so
+      // there's no dead gap where it looks frozen), then hide the form.
+      $('newForm').style.display = 'none';
+      startDz(file ? 'Uploading your file…' : null);
       try {
         let res;
         if (file) {
@@ -277,18 +281,15 @@
         }
         const j = await res.json().catch(() => ({}));
         if (res.status !== 202) {
+          stopDz(); $('newForm').style.display = ''; submit.disabled = false;
           setMsg(j.error === 'could_not_read_file' ? 'Could not read that file. Try a PDF, DOCX, PPTX, or paste the text.' : (j.error === 'sign_in_required' ? 'Please sign in.' : 'Could not create the material.'), true);
-          submit.disabled = false;
           return;
         }
-        setMsg('', false);
         $('newForm').reset();
-        $('newForm').style.display = 'none';
-        startDz();   // animated "building your diagnostic" + rotating status
-        load();      // shows the new material as "decomposing" + starts its watcher
+        load();   // shows the new material as "decomposing"; its watcher stops the indicator when done
       } catch (err) {
+        stopDz(); $('newForm').style.display = ''; submit.disabled = false;
         setMsg('Upload failed. Try again.', true);
-        submit.disabled = false;
       }
     });
 
