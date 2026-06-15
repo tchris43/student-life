@@ -63,6 +63,16 @@
     .backlink { display: inline-block; margin-top: 6px; font-size: 13.5px; color: #3d6699; text-decoration: none; }
     .backlink:hover { text-decoration: underline; }
 
+    /* publish bar (review → publish) */
+    .pub-note { font-size: 14px; line-height: 1.55; color: #4a4a46; margin-bottom: 12px; }
+    .act { display: inline-block; font-size: 14px; font-weight: 600; padding: 9px 16px; border-radius: 9px; text-decoration: none; border: none; cursor: pointer; margin-right: 8px; }
+    .act-primary { background: #1a1a3e; color: #fff; }
+    .act-primary:hover { background: #2a2a52; }
+    .act-secondary { background: #ececea; color: #4a4a52; }
+    .act-publish { background: #cf5b4e; color: #fff; }
+    .act-publish:hover { background: #b94d41; }
+    .act:disabled { opacity: 0.5; cursor: default; }
+
     @media (max-width: 600px) {
       .card { padding: 22px 18px 20px; }
     }
@@ -104,6 +114,8 @@
       <div class="section-label">Exam-relevant depth target</div>
       <div class="depth" id="depth"></div>
     </div>
+
+    <div class="card" id="publishBar" style="display:none"></div>
   </main>
 
   <script>
@@ -166,11 +178,47 @@
       if (payload.depth_target) { $('depth').textContent = payload.depth_target; $('depthCard').style.display = ''; }
     }
 
+    function actLink(label, href, cls) { const a = document.createElement('a'); a.className = 'act ' + cls; a.href = href; a.textContent = label; return a; }
+
+    async function doPublish(materialId, btn) {
+      btn.disabled = true; btn.textContent = 'Publishing…';
+      try {
+        const res = await window.authedFetch('/api/probe/v2/material/' + encodeURIComponent(materialId) + '/publish', { method: 'POST' });
+        if (res.ok) { renderPublishBar(materialId, 'published'); return; }
+        const j = await res.json().catch(() => ({}));
+        btn.textContent = j.error === 'not_ready' ? 'Not ready yet' : 'Publish failed'; btn.disabled = false;
+      } catch (e) { btn.textContent = 'Publish failed'; btn.disabled = false; }
+    }
+
+    // The review→publish action lives at the bottom of the review. Before publish
+    // there is NO link to the class map (nothing to show yet); after publish, the
+    // report + student links appear.
+    function renderPublishBar(materialId, status) {
+      const bar = $('publishBar'); bar.textContent = ''; const mid = encodeURIComponent(materialId);
+      if (status === 'ready') {
+        const note = document.createElement('div'); note.className = 'pub-note';
+        note.textContent = 'Review the breakdown above. When it looks right, publish it so students can take the probe.';
+        bar.appendChild(note);
+        const btn = document.createElement('button'); btn.className = 'act act-publish'; btn.textContent = 'Publish for students';
+        btn.addEventListener('click', () => doPublish(materialId, btn));
+        bar.appendChild(btn);
+        bar.style.display = '';
+      } else if (status === 'published') {
+        const note = document.createElement('div'); note.className = 'pub-note'; note.textContent = 'Published — students can take this probe now.';
+        bar.appendChild(note);
+        bar.appendChild(actLink('View class report', '/class-gap-map.html?materialId=' + mid, 'act-primary'));
+        bar.appendChild(actLink('Take it as a student', '/probe.html?materialId=' + mid, 'act-secondary'));
+        bar.style.display = '';
+      } else {
+        bar.style.display = 'none';
+      }
+    }
+
     (async function boot() {
       const params = new URLSearchParams(window.location.search);
       const materialId = params.get('materialId');
-      // carry materialId through the backlink so the demo flow stays in-context
-      if (materialId) $('backlink').href = '/class-gap-map.html?materialId=' + encodeURIComponent(materialId);
+      // LIVE (review) mode: NO class-map link before publish — the publish bar handles it.
+      if (materialId) $('backlink').style.display = 'none';
       setState('Loading…', false);
       try {
         let payload;
@@ -187,6 +235,10 @@
           const body = await res.json();
           payload = body.payload;
           if (!payload) { setState('This material hasn’t finished decomposing yet.', false); return; }
+          setState('', false);
+          render(payload);
+          renderPublishBar(materialId, body.status);
+          return;
         }
         setState('', false);
         render(payload);

@@ -256,16 +256,17 @@
 
       // Ownership map (aggregate present at completion+ — actually only mode>=aggregate_gaps).
       const agg = data.aggregate || [];
-      if (agg.length) {
+      if (data.mode === 'completion') {
+        setState('This material reports completion only — no concept-level gaps. ' + completed + ' completed.', false);
+      } else if (completed === 0) {
+        // No completers yet → no 0%-everything map, and NO "where to spend review time".
+        setState('No students have completed this probe yet — the class map will appear here once they do.', false);
+      } else if (agg.length) {
         const c = $('concepts');
         // sort by ownership ascending so the thinnest are visible first
         const rows = agg.slice().sort((a, b) => a.solidPct - b.solidPct);
         rows.forEach((a) => renderConcept(c, a.label, a.solidPct, (a.gapPct + '% showed a gap · n=' + a.n)));
-        renderTeachNext(agg.map((a) => ({ name: a.label, own: a.solidPct })));
-      } else if (data.mode === 'completion') {
-        setState('This material reports completion only — no concept-level gaps. ' + completed + ' completed.', false);
-      } else if (!(data.roster || []).length) {
-        setState('No students have completed this Probe yet.', false);
+        renderTeachNext(agg.map((a) => ({ name: a.label, own: a.solidPct })));  // reached only when completed > 0
       }
 
       // Named drill-down.
@@ -304,7 +305,7 @@
       const preview = params.get('preview');
       if (preview && PREVIEW[preview]) { $('ribbon').style.display = ''; $('ribbon').textContent = 'Preview · sample data'; setNav(preview); renderLive(PREVIEW[preview]); return; }
       const materialId = params.get('materialId');
-      if (materialId) setNav(null, materialId);
+      if (materialId) $('viewNav').style.display = 'none';   // live: no demo view-switcher
       if (!materialId) { setNav('agg'); renderMock(); return; }
       setState('Loading class results…', false);
       try {

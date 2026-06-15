@@ -5071,9 +5071,10 @@ function buildDecomposerDeps() {
 const DECOMPOSER_MAX_ATTEMPTS = 3; // mirrors SCORER_MAX_ATTEMPTS (retry twice)
 
 // runDecomposeJob — the BACKGROUND decompose, fired (unawaited) from /configure.
-// decompose (retry x3) → store payload ('ready') → publish ('published'). ANY
-// failure marks the material 'failed' so the prof's status poll terminates
-// instead of spinning forever on 'decomposing'.
+// decompose (retry x3) → store payload ('ready'). STOPS at 'ready' — the prof
+// reviews then publishes explicitly (spec A9; NO auto-publish). ANY failure marks
+// the material 'failed' so the prof's status poll terminates instead of spinning
+// forever on 'decomposing'.
 // AUDIT: runs UNAWAITED in the web process — fine on Render (the persistent Node
 // process keeps the event loop alive after the response is sent). NOT serverless-
 // safe, and a process restart mid-job strands the row at 'decomposing' (the prof

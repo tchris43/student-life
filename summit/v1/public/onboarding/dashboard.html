@@ -517,6 +517,7 @@
     <div class="header-actions">
       <button class="join-course-btn" id="header-probe" title="Run a quick problem-seeded diagnostic — finds your gaps, no teaching">Probe</button>
       <button class="join-course-btn" id="header-join-course">Join a course</button>
+      <button class="join-course-btn" id="header-join-probe">Join a probe</button>
       <a class="signout" href="/professor.html" title="Your probe materials + class reports">Professor</a>
       <span class="user-info" id="user-info"></span>
       <button class="signout" id="signout">Sign out</button>
@@ -647,6 +648,43 @@
       </form>
     </div>
   </div>
+
+  <!-- ---- Join a probe modal ---- -->
+  <div class="modal-backdrop" id="join-probe-modal" hidden>
+    <div class="modal-content">
+      <h2>Join a probe</h2>
+      <p class="modal-sub">Paste the probe link or ID your instructor shared.</p>
+      <form id="join-probe-form">
+        <label>
+          Probe link or ID
+          <input type="text" name="probe" required placeholder="…/probe.html?materialId=…  or the ID">
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="secondary" id="cancel-join-probe">Cancel</button>
+          <button type="submit" class="primary" id="submit-join-probe">Start</button>
+        </div>
+        <div class="upload-error" id="join-probe-error" style="display:none;"></div>
+      </form>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const modal = document.getElementById('join-probe-modal');
+      const err = document.getElementById('join-probe-error');
+      document.getElementById('header-join-probe').addEventListener('click', () => { err.style.display = 'none'; modal.hidden = false; });
+      document.getElementById('cancel-join-probe').addEventListener('click', () => { modal.hidden = true; });
+      modal.addEventListener('click', (e) => { if (e.target === modal) modal.hidden = true; });
+      document.getElementById('join-probe-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const v = (e.target.probe.value || '').trim();
+        // Accept a full probe link or a bare materialId.
+        const m = v.match(/materialId=([^&\s]+)/);
+        const id = m ? decodeURIComponent(m[1]) : v;
+        if (!id) { err.textContent = 'Enter a probe link or ID.'; err.style.display = ''; return; }
+        window.location.href = '/probe.html?materialId=' + encodeURIComponent(id);
+      });
+    })();
+  </script>
 
   <!-- ---- Rename session modal ---- -->
   <div class="modal-backdrop" id="rename-session-modal" hidden>
