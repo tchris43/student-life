@@ -152,6 +152,10 @@
         btn.addEventListener('click', () => publish(m.materialId, btn));
         actions.appendChild(btn);
       }
+      // Take the probe yourself (published only) — lets the prof test the whole loop.
+      if (m.status === 'published') {
+        actions.appendChild(actionLink('Preview as student', '/probe.html?materialId=' + mid, 'act-secondary'));
+      }
       // View class report (once published — only meaningful if reports are on).
       if (m.status === 'published' && m.reportMode !== 'none') {
         actions.appendChild(actionLink('View class report', '/class-gap-map.html?materialId=' + mid, 'act-primary'));

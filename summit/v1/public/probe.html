@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Summit — Probe</title>
+  <link rel="stylesheet" href="/theme.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
+    window.supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    window.authedFetch = async function authedFetch(url, options) {
+      const opts = options || {};
+      const headers = Object.assign({}, opts.headers || {});
+      try {
+        const { data } = await window.supabaseClient.auth.getSession();
+        const token = data && data.session && data.session.access_token;
+        if (token) headers['Authorization'] = 'Bearer ' + token;
+      } catch (e) { /* unauthed; server 401s */ }
+      return fetch(url, Object.assign({}, opts, { headers }));
+    };
+  </script>
+  <style>
+    body { display: flex; flex-direction: column; min-height: 100vh; background: #f5f5f7; margin: 0; }
+    .probe-main { width: 100%; max-width: 720px; margin: 0 auto; padding: 0 16px; box-sizing: border-box; flex: 1; display: flex; flex-direction: column; }
+    .card { background: #fbfbf8; border-radius: 14px; padding: 28px 30px; box-shadow: 0 2px 18px rgba(26,26,62,0.08); margin: 24px 0; }
+    .card h1 { font-size: 21px; font-weight: 700; margin-bottom: 8px; }
+    .card p { font-size: 14.5px; line-height: 1.6; color: #4a4a46; }
+    .btn { font-size: 14.5px; font-weight: 600; padding: 11px 20px; border-radius: 9px; border: none; cursor: pointer; background: #1a1a3e; color: #fff; }
+    .btn:hover { background: #2a2a52; }
+    .btn:disabled { opacity: 0.5; cursor: default; }
+    .btn-secondary { background: #ececea; color: #4a4a52; }
+    .state-msg { font-size: 14.5px; color: #6a6a62; padding: 12px 0; }
+    .state-msg.err { color: #c14b3e; }
+
+    /* disclosure banner */
+    .disclosure { font-size: 13px; line-height: 1.5; color: #5a5a52; background: #f3f1ea; border: 1px solid #e6e1cf; border-radius: 9px; padding: 11px 14px; margin: 18px 0 10px; }
+
+    /* chat */
+    .chat-scroll { flex: 1; overflow-y: auto; padding: 8px 0 12px; }
+    .msg { max-width: 86%; padding: 11px 15px; border-radius: 14px; margin: 10px 0; font-size: 14.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: break-word; }
+    .msg.user { background: #1a1a3e; color: #fff; margin-left: auto; border-bottom-right-radius: 5px; }
+    .msg.bot { background: #fff; color: #2a2a2a; border: 1px solid #ececea; border-bottom-left-radius: 5px; }
+    .composer { display: flex; gap: 8px; padding: 10px 0 18px; position: sticky; bottom: 0; background: #f5f5f7; }
+    .composer textarea { flex: 1; resize: none; padding: 11px 14px; border: 1px solid #dcdcd6; border-radius: 10px; font-size: 14.5px; font-family: inherit; box-sizing: border-box; }
+    .composer .controls { display: flex; flex-direction: column; gap: 6px; }
+    .finish-row { text-align: center; padding-bottom: 14px; }
+    .finish-link { font-size: 12.5px; color: #8a8a82; background: none; border: none; cursor: pointer; text-decoration: underline; }
+
+    .report { font-size: 15px; line-height: 1.65; color: #2a2a2a; white-space: pre-wrap; overflow-wrap: break-word; }
+    @media (max-width: 600px) { .card { padding: 22px 18px; } }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="header-left">
+      <svg class="header-logo" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Summit logo">
+        <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.6"/>
+        <polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
+      </svg>
+      <h1>SUMMIT</h1>
+      <span class="header-subtitle">Probe</span>
+    </div>
+  </header>
+
+  <main class="probe-main">
+    <!-- start -->
+    <div class="card" id="startScreen">
+      <h1>A quick diagnostic</h1>
+      <p>This is a short conversation that finds where your understanding is solid and where it’s thin — it won’t teach you or hand you answers. Answer as best you can; there’s no grade.</p>
+      <div id="startState" class="state-msg"></div>
+      <div id="disclosure" class="disclosure" style="display:none"></div>
+      <button class="btn" id="beginBtn" style="margin-top:8px">Begin</button>
+    </div>
+
+    <!-- chat -->
+    <div id="chatScreen" style="display:none; flex:1; flex-direction:column;">
+      <div class="disclosure" id="chatDisclosure" style="display:none"></div>
+      <div class="chat-scroll" id="messages"></div>
+      <div class="finish-row"><button class="finish-link" id="finishBtn">I’m done — finish the diagnostic</button></div>
+      <div class="composer">
+        <textarea id="input" rows="2" placeholder="Type your response…"></textarea>
+        <div class="controls"><button class="btn" id="sendBtn">Send</button></div>
+      </div>
+    </div>
+
+    <!-- result -->
+    <div class="card" id="resultScreen" style="display:none">
+      <h1>What surfaced</h1>
+      <div id="resultState" class="state-msg"></div>
+      <div class="report" id="report"></div>
+    </div>
+  </main>
+
+  <script>
+    'use strict';
+    const $ = (id) => document.getElementById(id);
+    const qs = new URLSearchParams(window.location.search);
+    const materialId = qs.get('materialId');
+    let sessionId = null;
+    const messages = [];   // the client-side conversation, sent to /api/chat each turn
+    let busy = false;
+
+    function show(el) { el.style.display = (el === $('chatScreen')) ? 'flex' : ''; }
+    function hide(el) { el.style.display = 'none'; }
+
+    function addMsg(role, text) {
+      const div = document.createElement('div');
+      div.className = 'msg ' + (role === 'user' ? 'user' : 'bot');
+      div.textContent = text;              // textContent = XSS-safe (no markdown injection)
+      $('messages').appendChild(div);
+      $('messages').scrollTop = $('messages').scrollHeight;
+      return div;
+    }
+
+    // Stream one Prober turn. Sends the full message history; appends tokens to a
+    // fresh bot bubble. Returns 'scoring' if end_probe fired, else 'continue'.
+    async function streamTurn() {
+      const bot = addMsg('bot', '');
+      let full = '';
+      let outcome = 'continue';
+      const res = await window.authedFetch('/api/chat', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId, messages }),
+      });
+      if (!res.ok && res.status !== 200) { bot.textContent = '(Something went wrong. Please try again.)'; return 'error'; }
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '';
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const parts = buf.split('\n\n');
+        buf = parts.pop();
+        for (const p of parts) {
+          const line = p.replace(/^data: /, '').trim();
+          if (!line) continue;
+          let evt; try { evt = JSON.parse(line); } catch (e) { continue; }
+          if (evt.type === 'token') { full += evt.content; bot.textContent = full; $('messages').scrollTop = $('messages').scrollHeight; }
+          else if (evt.type === 'phase_transition' && evt.to === 'scoring') { outcome = 'scoring'; }
+          else if (evt.type === 'error') { bot.textContent = '(' + (evt.error === 'probe_not_ready' ? 'This probe isn’t ready yet.' : 'Something went wrong.') + ')'; outcome = 'error'; }
+        }
+      }
+      if (full) messages.push({ role: 'assistant', content: full });
+      return outcome;
+    }
+
+    async function sendTurn(text) {
+      if (busy || !text.trim()) return;
+      busy = true; $('sendBtn').disabled = true; $('input').value = '';
+      addMsg('user', text);
+      messages.push({ role: 'user', content: text });
+      try {
+        const outcome = await streamTurn();
+        if (outcome === 'scoring') { toScoring(); return; }
+      } catch (e) { addMsg('bot', '(Connection lost. Please try again.)'); }
+      busy = false; $('sendBtn').disabled = false; $('input').focus();
+    }
+
+    // Finish button → /finish (idempotent close → scoring), same as end_probe.
+    async function finishProbe() {
+      if (busy) return;
+      busy = true; $('finishBtn').disabled = true;
+      try {
+        const res = await window.authedFetch('/api/probe/v2/finish', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId }),
+        });
+        const j = await res.json().catch(() => ({}));
+        if (res.ok) { toScoring(); return; }
+        if (j.error === 'wrong_phase') { toScoring(); return; }   // already closing
+        $('finishBtn').disabled = false; busy = false;
+      } catch (e) { $('finishBtn').disabled = false; busy = false; }
+    }
+
+    function toScoring() {
+      hide($('chatScreen')); show($('resultScreen'));
+      $('resultState').textContent = 'Reading your responses…';
+      pollResult(0);
+    }
+
+    async function pollResult(tries) {
+      try {
+        const res = await window.authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/result');
+        const j = await res.json().catch(() => ({}));
+        if (j.status === 'ready') { $('resultState').textContent = ''; $('report').textContent = j.studentReport || ''; return; }
+        if (j.status === 'incomplete') { $('resultState').textContent = 'That was a short session — not enough to map your understanding yet. Come back when you want to go deeper.'; return; }
+        if (tries > 40) { $('resultState').textContent = 'Your results are taking longer than expected. Check back in a moment.'; return; }
+      } catch (e) { /* keep trying */ }
+      setTimeout(() => pollResult(tries + 1), 2500);
+    }
+
+    async function begin() {
+      $('beginBtn').disabled = true;
+      $('startState').textContent = 'Starting…';
+      try {
+        const res = await window.authedFetch('/api/probe/v2/start', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ materialId }),
+        });
+        if (res.status === 401) { $('startState').textContent = 'Please sign in to begin.'; $('startState').className = 'state-msg err'; $('beginBtn').disabled = false; return; }
+        const j = await res.json().catch(() => ({}));
+        if (res.status !== 200 || !j.sessionId) {
+          $('startState').textContent = j.error === 'probe_not_ready' ? 'This diagnostic isn’t available yet.' : 'Could not start. Please try again.';
+          $('startState').className = 'state-msg err'; $('beginBtn').disabled = false; return;
+        }
+        sessionId = j.sessionId;
+        // Disclosure (mode-dependent) shown as a persistent banner in the chat.
+        if (j.disclosure && j.disclosure.notice) { $('chatDisclosure').textContent = j.disclosure.notice; $('chatDisclosure').style.display = ''; }
+        hide($('startScreen')); show($('chatScreen')); $('input').focus();
+        // Kick off — the Prober opens the diagnostic.
+        busy = true; $('sendBtn').disabled = true;
+        messages.push({ role: 'user', content: 'Begin.' });
+        await streamTurn();
+        busy = false; $('sendBtn').disabled = false; $('input').focus();
+      } catch (e) {
+        $('startState').textContent = 'Could not reach the server.'; $('startState').className = 'state-msg err'; $('beginBtn').disabled = false;
+      }
+    }
+
+    // wire up
+    if (!materialId) { $('startState').textContent = 'No probe specified.'; $('startState').className = 'state-msg err'; $('beginBtn').disabled = true; }
+    $('beginBtn').addEventListener('click', begin);
+    $('finishBtn').addEventListener('click', finishProbe);
+    $('sendBtn').addEventListener('click', () => sendTurn($('input').value));
+    $('input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendTurn($('input').value); } });
+  </script>
+</body>
+</html>
