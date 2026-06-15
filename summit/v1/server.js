@@ -5166,6 +5166,19 @@ app.get('/api/probe/v2/materials', async (req, res) => {
   }
 });
 
+// DELETE /api/probe/v2/material/:materialId — owner-scoped delete (clear a stuck
+// or unwanted material). Idempotent: deleting a non-existent/non-owned row is a no-op.
+app.delete('/api/probe/v2/material/:materialId', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    await db.deleteProbeMaterial(req.params.materialId, req.user_id);
+    return res.status(200).json({ ok: true });
+  } catch (err) {
+    console.error('[probe-v2/material-delete] failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
 // GET /api/probe/v2/material/:materialId/status — the async configure POLL.
 // Owner-scoped status ONLY (never the server-only payload). 404 on unknown/non-owner.
 app.get('/api/probe/v2/material/:materialId/status', async (req, res) => {

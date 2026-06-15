@@ -16,8 +16,8 @@ const assert = require('node:assert/strict');
 const db = require('../../db.js');
 
 // Minimal fake client tailored to these helpers. Records calls for assertions.
-function buildFakeClient({ rpcReturn = { data: null, error: null }, updateReturn = { error: null }, selectSingleReturn = { data: null, error: null }, selectListReturn = { data: [], error: null }, upsertReturn = { error: null }, insertReturn = { data: null, error: null } } = {}) {
-  const calls = { rpcs: [], updates: [], selects: [], upserts: [], inserts: [] };
+function buildFakeClient({ rpcReturn = { data: null, error: null }, updateReturn = { error: null }, selectSingleReturn = { data: null, error: null }, selectListReturn = { data: [], error: null }, upsertReturn = { error: null }, insertReturn = { data: null, error: null }, deleteReturn = { error: null } } = {}) {
+  const calls = { rpcs: [], updates: [], selects: [], upserts: [], inserts: [], deletes: [] };
   const client = {
     async rpc(name, params) {
       calls.rpcs.push({ name, params });
@@ -25,6 +25,15 @@ function buildFakeClient({ rpcReturn = { data: null, error: null }, updateReturn
     },
     from(table) {
       return {
+        delete() {
+          // .delete().eq().eq() — thenable, like update.
+          const ctx = { table, where: {} };
+          const builder = {
+            eq(col, val) { ctx.where[col] = val; return builder; },
+            then(resolve) { calls.deletes.push(ctx); resolve(typeof deleteReturn === 'function' ? deleteReturn() : deleteReturn); },
+          };
+          return builder;
+        },
         upsert(row, opts) {
           calls.upserts.push({ table, row, opts });
           return Promise.resolve(typeof upsertReturn === 'function' ? upsertReturn() : upsertReturn);
@@ -55,6 +64,7 @@ function buildFakeClient({ rpcReturn = { data: null, error: null }, updateReturn
           const builder = {
             eq(col, val) { ctx.where[col] = val; return builder; },
             order(col, opts) { ctx.order = { col, opts }; return builder; },
+            limit(n) { ctx.limit = n; return builder; },
             async maybeSingle() {
               calls.selects.push(ctx);
               return typeof selectSingleReturn === 'function' ? selectSingleReturn(ctx) : selectSingleReturn;
@@ -477,4 +487,108 @@ test('listProbeMaterials throws without an owner', async () => {
   const { client } = buildFakeClient();
   db.__setMockClient(client);
   await assert.rejects(() => db.listProbeMaterials(), /ownerUserId is required/);
+});
+
+// ── deleteProbeMaterial ───────────────────────────────────────────────
+test('deleteProbeMaterial deletes owner-scoped', async () => {
+  const { client, calls } = buildFakeClient();
+  db.__setMockClient(client);
+  await db.deleteProbeMaterial('m1', 'prof1');
+  const d = calls.deletes.find((c) => c.table === 'probe_materials');
+  assert.ok(d, 'probe_materials delete must fire');
+  assert.equal(d.where.material_id, 'm1');
+  assert.equal(d.where.owner_user_id, 'prof1');
+});
+
+test('deleteProbeMaterial throws on error', async () => {
+  const { client } = buildFakeClient({ deleteReturn: { error: { message: 'boom' } } });
+  db.__setMockClient(client);
+  await assert.rejects(() => db.deleteProbeMaterial('m1', 'prof1'), /deleteProbeMaterial failed/);
+});
+
+// ── getPublishedProbeMaterialByCourse (first-session probe gate, mig 031) ──
+// Counter-example: filtering payload_status='ready' instead of 'published' → a
+// learner probes a decomposed-but-not-prof-approved material. This pins 'published',
+// the course scope, and newest-first.
+test("getPublishedProbeMaterialByCourse filters published + newest-first, course-scoped", async () => {
+  const { client, calls } = buildFakeClient({
+    selectListReturn: { data: [{ material_id: 'm9', report_mode: 'named_gaps' }], error: null },
+  });
+  db.__setMockClient(client);
+  const out = await db.getPublishedProbeMaterialByCourse('course1');
+  assert.deepEqual(out, { materialId: 'm9', reportMode: 'named_gaps' });
+  const sel = calls.selects.find((c) => c.table === 'probe_materials');
+  assert.equal(sel.where.course_id, 'course1');
+  assert.equal(sel.where.payload_status, 'published');
+  assert.equal(sel.order.opts.ascending, false);
+  assert.equal(sel.limit, 1);
+});
+
+test('getPublishedProbeMaterialByCourse returns null when no published material exists', async () => {
+  const { client } = buildFakeClient({ selectListReturn: { data: [], error: null } });
+  db.__setMockClient(client);
+  assert.equal(await db.getPublishedProbeMaterialByCourse('course1'), null);
+});
+
+test('getPublishedProbeMaterialByCourse defaults reportMode to none', async () => {
+  const { client } = buildFakeClient({ selectListReturn: { data: [{ material_id: 'm1', report_mode: null }], error: null } });
+  db.__setMockClient(client);
+  assert.equal((await db.getPublishedProbeMaterialByCourse('c1')).reportMode, 'none');
+});
+
+test('getPublishedProbeMaterialByCourse returns null without a courseId', async () => {
+  const { client } = buildFakeClient();
+  db.__setMockClient(client);
+  assert.equal(await db.getPublishedProbeMaterialByCourse(null), null);
+});
+
+// ── convertSessionToProbeV2 (first-session probe fork, mig 031) ────────────
+// Counter-example: dropping .eq('phase','intake') → a converted/closed session
+// could be clobbered back into probe. This pins the writes + the phase guard.
+test('convertSessionToProbeV2 sets phase+material_id+disclosed_mode, guarded on phase=intake', async () => {
+  const { client, calls } = buildFakeClient();
+  db.__setMockClient(client);
+  await db.convertSessionToProbeV2({ sessionId: 's1', materialId: 'm1', disclosedMode: 'named_gaps' });
+  const u = calls.updates.find((c) => c.table === 'sessions');
+  assert.equal(u.args.phase, 'probe_v2_active');
+  assert.equal(u.args.material_id, 'm1');
+  assert.equal(u.args.disclosed_mode, 'named_gaps');
+  assert.equal(u.where.session_id, 's1');
+  assert.equal(u.where.phase, 'intake');
+});
+
+test('convertSessionToProbeV2 defaults disclosed_mode to none', async () => {
+  const { client, calls } = buildFakeClient();
+  db.__setMockClient(client);
+  await db.convertSessionToProbeV2({ sessionId: 's1', materialId: 'm1' });
+  assert.equal(calls.updates.find((c) => c.table === 'sessions').args.disclosed_mode, 'none');
+});
+
+test('convertSessionToProbeV2 throws without sessionId or materialId', async () => {
+  const { client } = buildFakeClient();
+  db.__setMockClient(client);
+  await assert.rejects(() => db.convertSessionToProbeV2({ sessionId: 's1' }), /required/);
+  await assert.rejects(() => db.convertSessionToProbeV2({ materialId: 'm1' }), /required/);
+});
+
+test('convertSessionToProbeV2 throws on update error', async () => {
+  const { client } = buildFakeClient({ updateReturn: { error: { message: 'boom' } } });
+  db.__setMockClient(client);
+  await assert.rejects(() => db.convertSessionToProbeV2({ sessionId: 's1', materialId: 'm1' }), /convertSessionToProbeV2 failed/);
+});
+
+// ── setProjectStage (first-session → normal flip, mig 031) ────────────────
+test('setProjectStage updates projects.stage by id', async () => {
+  const { client, calls } = buildFakeClient();
+  db.__setMockClient(client);
+  await db.setProjectStage('p1', 'normal');
+  const u = calls.updates.find((c) => c.table === 'projects');
+  assert.equal(u.args.stage, 'normal');
+  assert.equal(u.where.id, 'p1');
+});
+
+test('setProjectStage throws on error', async () => {
+  const { client } = buildFakeClient({ updateReturn: { error: { message: 'boom' } } });
+  db.__setMockClient(client);
+  await assert.rejects(() => db.setProjectStage('p1', 'normal'), /setProjectStage failed/);
 });

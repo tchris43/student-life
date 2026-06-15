@@ -1401,7 +1401,7 @@ async function getProject(userId, projectId) {
 
   const { data: project, error: projError } = await client
     .from('projects')
-    .select('id, name, scope_description, master_gameplan, is_template, course_id, created_at')
+    .select('id, name, scope_description, master_gameplan, is_template, course_id, stage, created_at')
     .eq('id', projectId)
     .eq('user_id', userId)        // LOAD-BEARING: ownership check
     .maybeSingle();
@@ -1439,6 +1439,7 @@ async function getProject(userId, projectId) {
     masterGameplan: project.master_gameplan,
     isTemplate: !!project.is_template,
     courseId: project.course_id,
+    stage: project.stage,        // 'first_session' | 'normal' (migration 031) — drives the first-session probe fork
     createdAt: project.created_at,
     sourceFiles: (files || []).map((f) => ({
       id: f.id,
@@ -1636,6 +1637,24 @@ async function setProjectMasterGameplan({ projectId, gameplan }) {
     throw new Error(`setProjectMasterGameplan failed: ${error.message}`);
   }
   return { updated: !!data };
+}
+
+// Flip a project's lifecycle stage (migration 031). 'first_session' → 'normal'
+// once the first-session probe ends (Mechanism B). Fire-and-forget; mirrors
+// updateSessionPhase — no row-count check needed (single server-side owner write,
+// the CHECK constraint rejects an illegal value loudly).
+async function setProjectStage(projectId, stage) {
+  const client = getClient();
+  if (!client) throw new Error('setProjectStage requires Supabase to be configured');
+  if (!projectId || !stage) throw new Error('setProjectStage: projectId and stage required');
+  const { error } = await client
+    .from('projects')
+    .update({ stage })
+    .eq('id', projectId);
+  if (error) {
+    console.error(`[db] setProjectStage failed project=${projectId} stage=${stage}:`, error.message);
+    throw new Error(`setProjectStage failed: ${error.message}`);
+  }
 }
 
 // ----- project session stats (Day 3 helpers) -----
@@ -2707,6 +2726,32 @@ async function getProbePayload(materialId) {
   return data ? { payload: data.probe_payload, status: data.payload_status, reportMode: data.report_mode } : null;
 }
 
+// Resolve the published probe material for a course — the first-session probe
+// fork uses this to decide whether a project can probe (Mechanism A). Returns
+// the MOST-RECENT published material so a re-published/updated one supersedes an
+// older one. CRITICAL: filters payload_status='published' (prof-approved), NOT
+// 'ready' (decomposed-but-unapproved) — same gate as /api/probe/v2/start. Returns
+// null when the course has no published material → caller falls through to the
+// normal A2 path (no probe). Returns reportMode so the fork can lock disclosed_mode
+// at probe start (privacy invariant).
+async function getPublishedProbeMaterialByCourse(courseId) {
+  const client = getClient();
+  if (!client || !courseId) return null;
+  const { data, error } = await client
+    .from('probe_materials')
+    .select('material_id, report_mode')
+    .eq('course_id', courseId)
+    .eq('payload_status', 'published')
+    .order('created_at', { ascending: false })
+    .limit(1);
+  if (error) {
+    console.error(`[db] getPublishedProbeMaterialByCourse failed course=${courseId}:`, error.message);
+    return null;
+  }
+  const row = Array.isArray(data) ? data[0] : data;
+  return row ? { materialId: row.material_id, reportMode: row.report_mode || 'none' } : null;
+}
+
 // Mint a probe-v2 session: ONE idempotent upsert creating a probe_v2_active
 // session linked to a material (so scoring can resolve the payload + /api/chat
 // routes turns to the Prober). Mirrors insertSessionStub's idempotency.
@@ -2733,6 +2778,32 @@ async function mintProbeV2Session({ sessionId, userId, materialId, disclosedMode
     { onConflict: 'session_id', ignoreDuplicates: true },
   );
   if (error) throw new Error(`mintProbeV2Session failed: ${error.message}`);
+}
+
+// Convert an EXISTING (post-intake) session into a probe-v2 session — the
+// first-session-probe fork calls this after A1's end_intake INSTEAD of running A2
+// (Mechanism A). Unlike mintProbeV2Session (which inserts a fresh probe session),
+// this UPDATES the session the learner just finished intake in. Sets material_id +
+// phase and LOCKS disclosed_mode at probe start (privacy invariant — written once,
+// never updated, so a later report_mode change can't retroactively expose gaps).
+// The phase='intake' WHERE guard makes it a no-op if the session already moved on
+// (idempotent / no clobber). Fire-and-forget, mirrors updateSessionPhase.
+async function convertSessionToProbeV2({ sessionId, materialId, disclosedMode }) {
+  const client = getClient();
+  if (!client) throw new Error('convertSessionToProbeV2 requires Supabase to be configured');
+  if (!sessionId || !materialId) {
+    throw new Error('convertSessionToProbeV2: sessionId and materialId are required');
+  }
+  const { error } = await client
+    .from('sessions')
+    .update({
+      phase: 'probe_v2_active',
+      material_id: materialId,
+      disclosed_mode: disclosedMode || 'none',
+    })
+    .eq('session_id', sessionId)
+    .eq('phase', 'intake');   // GUARD: only convert a still-in-intake session
+  if (error) throw new Error(`convertSessionToProbeV2 failed: ${error.message}`);
 }
 
 // FIREWALL READ: fetch the student-facing result + status for the result
@@ -2891,6 +2962,20 @@ async function setProbeReportMode(materialId, ownerUserId, reportMode) {
   if (error) throw new Error(`setProbeReportMode failed: ${error.message}`);
 }
 
+// Owner-scoped delete — lets the prof clear a stuck-'decomposing' (a process
+// restart killed the fire-and-forget job) or unwanted material. sessions.material_id
+// is a bare uuid (no FK), so orphaned probe sessions are harmless and left as-is.
+async function deleteProbeMaterial(materialId, ownerUserId) {
+  const client = getClient();
+  if (!client) throw new Error('deleteProbeMaterial requires Supabase to be configured');
+  const { error } = await client
+    .from('probe_materials')
+    .delete()
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId);
+  if (error) throw new Error(`deleteProbeMaterial failed: ${error.message}`);
+}
+
 // Owner-scoped review read: the decomposed payload (the ANSWER KEY — owner-only,
 // never learner-reachable) + status + report level. Powers the prof's review-before-
 // publish screen and supplies report_mode for the /start disclosure lock.
@@ -2972,8 +3057,11 @@ module.exports = {
   persistProbeReports,
   countProbeExchanges,
   getProbePayload,
+  getPublishedProbeMaterialByCourse,
   getProbeResult,
   mintProbeV2Session,
+  convertSessionToProbeV2,
+  setProjectStage,
   setProbeIncomplete,
   markProbeResultsDelayed,
   createProbeMaterial,
@@ -2985,6 +3073,7 @@ module.exports = {
   getProbeMaterialConfig,
   getProbeReportsForMaterial,
   listProbeMaterials,
+  deleteProbeMaterial,
   recordChatExchange,
   __setMockClient,
   updateSession,

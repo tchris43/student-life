@@ -38,6 +38,7 @@ const ORIGINAL = {
   getProbeMaterialConfig: db.getProbeMaterialConfig,
   getProbeReportsForMaterial: db.getProbeReportsForMaterial,
   listProbeMaterials: db.listProbeMaterials,
+  deleteProbeMaterial: db.deleteProbeMaterial,
 };
 function restoreDb() { Object.assign(db, ORIGINAL); }
 
@@ -62,6 +63,9 @@ function get(path, { headers = {} } = {}) {
 }
 function put(path, { headers = {}, body = {} } = {}) {
   return fetch(`${baseUrl}${path}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+}
+function del(path, { headers = {} } = {}) {
+  return fetch(`${baseUrl}${path}`, { method: 'DELETE', headers });
 }
 
 // ── POST /api/probe/v2/finish ─────────────────────────────────────────
@@ -327,4 +331,23 @@ test('materials: owner → 200 + their materials', async (t) => {
 test('materials: no auth → 401', async () => {
   const res = await get('/api/probe/v2/materials');
   assert.equal(res.status, 401);
+});
+
+// ── DELETE /api/probe/v2/material/:id ─────────────────────────────────
+test('delete material: owner → 200, owner-scoped delete called', async (t) => {
+  t.after(restoreDb);
+  let deleted = null;
+  db.deleteProbeMaterial = async (mid, owner) => { deleted = { mid, owner }; };
+  const res = await del('/api/probe/v2/material/m1', { headers: AUTH });
+  assert.equal(res.status, 200);
+  assert.deepEqual(deleted, { mid: 'm1', owner: 'u1' });
+});
+
+test('delete material: no auth → 401, nothing deleted', async (t) => {
+  t.after(restoreDb);
+  let calls = 0;
+  db.deleteProbeMaterial = async () => { calls += 1; };
+  const res = await del('/api/probe/v2/material/m1');
+  assert.equal(res.status, 401);
+  assert.equal(calls, 0);
 });

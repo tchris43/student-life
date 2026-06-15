@@ -165,6 +165,14 @@
       meta.textContent = 'Reports: ' + (MODE_LABEL[m.reportMode] || m.reportMode);
       card.appendChild(meta);
 
+      // Stuck-decompose hint: a fire-and-forget job killed by a restart strands the
+      // row at 'decomposing'. If it's been >4 min, flag it so the prof can delete it.
+      if (m.status === 'decomposing' && m.createdAt && (Date.now() - new Date(m.createdAt).getTime()) > 4 * 60 * 1000) {
+        const warn = document.createElement('div'); warn.className = 'mat-meta'; warn.style.color = '#c14b3e';
+        warn.textContent = 'Taking unusually long — it may have been interrupted. Delete and re-upload.';
+        card.appendChild(warn);
+      }
+
       const actions = document.createElement('div'); actions.className = 'mat-actions';
       const mid = encodeURIComponent(m.materialId);
       // Review the decomposition (works once decomposed).
@@ -186,8 +194,24 @@
       if (m.status === 'published' && m.reportMode !== 'none') {
         actions.appendChild(actionLink('View class report', '/class-gap-map.html?materialId=' + mid, 'act-primary'));
       }
+      // Delete — always available (clear stuck/test materials).
+      actions.appendChild(deleteBtn(m));
       if (actions.children.length) card.appendChild(actions);
       return card;
+    }
+
+    function deleteBtn(m) {
+      const btn = document.createElement('button'); btn.className = 'act act-secondary'; btn.textContent = 'Delete';
+      btn.addEventListener('click', async () => {
+        if (!window.confirm('Delete "' + (m.title || 'this material') + '"? This cannot be undone.')) return;
+        btn.disabled = true; btn.textContent = 'Deleting…';
+        try {
+          const res = await window.authedFetch('/api/probe/v2/material/' + encodeURIComponent(m.materialId), { method: 'DELETE' });
+          if (res.ok) { load(); return; }
+          btn.textContent = 'Delete failed'; btn.disabled = false;
+        } catch (e) { btn.textContent = 'Delete failed'; btn.disabled = false; }
+      });
+      return btn;
     }
 
     async function load() {
