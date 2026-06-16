@@ -4,7 +4,10 @@ const rateLimit = require('express-rate-limit');
 const multer = require('multer');
 const fs = require('fs');
 const path = require('path');
-const pdfParse = require('pdf-parse');
+// pdf-parse 2.x exports a { PDFParse } class, NOT the callable function 1.x had.
+// require('pdf-parse')(buffer) throws "is not a function" → every PDF upload failed
+// with could_not_read_file. v2 API: new PDFParse({ data: buffer }).getText() → .text.
+const { PDFParse } = require('pdf-parse');
 const mammoth = require('mammoth');
 const officeparser = require('officeparser');
 const crypto = require('crypto');
@@ -471,8 +474,15 @@ async function extractText(buffer, filename) {
   }
 
   if (ext === '.pdf') {
-    const data = await pdfParse(buffer);
-    return data.text;
+    // AUDIT: pdf-parse 2.x — must instantiate PDFParse and call getText(); the
+    // 1.x callable-module API no longer exists. destroy() frees the worker/buffers.
+    const parser = new PDFParse({ data: buffer });
+    try {
+      const data = await parser.getText();
+      return data.text;
+    } finally {
+      await parser.destroy();
+    }
   }
 
   if (ext === '.docx') {
@@ -5117,6 +5127,7 @@ module.exports = {
   callModelWithTool,
   callModel,
   selectAgent1Prompt, // exported for unit tests (returning-session prompt selection)
+  extractText, // exported for unit tests (PDF/docx/pptx/text extraction)
   __setMockStripeClient, // test-only Stripe client override
   __setMockAnthropicClient, // test-only Anthropic client override
 };
