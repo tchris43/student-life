@@ -4,7 +4,10 @@ const rateLimit = require('express-rate-limit');
 const multer = require('multer');
 const fs = require('fs');
 const path = require('path');
-const pdfParse = require('pdf-parse');
+// pdf-parse 2.x exports a { PDFParse } class, NOT the callable function 1.x had.
+// require('pdf-parse')(buffer) throws "is not a function" → every PDF upload failed
+// with could_not_read_file. v2 API: new PDFParse({ data: buffer }).getText() → .text.
+const { PDFParse } = require('pdf-parse');
 const mammoth = require('mammoth');
 const officeparser = require('officeparser');
 const crypto = require('crypto');
@@ -13,6 +16,7 @@ const tokenUsage = require('./token-usage.js');
 const threeAgent = require('./lib/three-agent.js');
 const probeChat = require('./lib/probe-chat.js');
 const probeV2 = require('./lib/probe-v2.js');
+const firstSessionProbe = require('./lib/first-session-probe.js');
 const { decideLanding } = require('./lib/landing.js');
 const Ajv = require('ajv');
 const Stripe = require('stripe');
@@ -451,8 +455,17 @@ async function extractText(buffer, filename) {
   }
 
   if (ext === '.pdf') {
-    const data = await pdfParse(buffer);
-    return data.text;
+    // AUDIT: pdf-parse 2.x — must instantiate PDFParse and call getText(); the
+    // 1.x callable-module API no longer exists. destroy() frees the worker/buffers.
+    // Image-scanned PDFs still yield empty text (no OCR) — caller treats empty
+    // source as source_material_required, see /api/probe/v2/configure.
+    const parser = new PDFParse({ data: buffer });
+    try {
+      const data = await parser.getText();
+      return data.text;
+    } finally {
+      await parser.destroy();
+    }
   }
 
   if (ext === '.docx') {
@@ -1589,7 +1602,18 @@ app.post('/api/chat', async (req, res) => {
       return;
     }
 
-    const applicationResponse = messages[messages.length - 1].content;
+    // Combine any uploaded file(s) with the typed reply so the Scorer (A4) grades
+    // the learner's PRODUCED artifact (e.g. a pivot-table file) against the
+    // application_problem (Mechanism C). No upload → typedText unchanged.
+    // AUDIT: an uploaded artifact can be large (up to MAX_TEXT_LENGTH); this path
+    // skips the chat char-cap check (see the top-of-handler AUDIT), so a very large
+    // file could exceed A4's context. Fine for the small-file pivot-table use case;
+    // revisit if big artifacts get scored here.
+    const sessionUploads = sessionFiles.get(sessionId);
+    const applicationResponse = firstSessionProbe.buildApplicationResponse(
+      messages[messages.length - 1].content,
+      sessionUploads && sessionUploads.texts,
+    );
 
     // TODO(test-debt): persist the application response to messages table so
     // cross-device history shows it. recordChatExchange inserts user+assistant
@@ -2274,6 +2298,104 @@ app.post('/api/chat', async (req, res) => {
       && !clientDisconnected
       && isValidSessionId(sessionId)
     ) {
+      // ============================================================
+      // First-session-probe fork (Mechanism A) — decide BEFORE any A2/credit work.
+      // When this is the FIRST session of a project whose course has a PUBLISHED
+      // probe material, run the diagnostic probe INSTEAD of A2: convert the session
+      // + emit probe_start, then FALL THROUGH to the normal done/persist flow below
+      // (the intake turn must still be recorded — that lives outside this block).
+      // See notes/plans/first_session_probe_plan.md.
+      // ============================================================
+      let isFirstSessionProbe = false;
+      let probeMaterial = null;
+      if (existingSessionMeta?.projectId) {
+        try {
+          const proj = await db.getProject(sessionUserId, existingSessionMeta.projectId);
+          // Cheap gate first (Guard 3) — only hit the material table when eligible.
+          if (proj?.stage === 'first_session' && proj.courseId) {
+            probeMaterial = await db.getPublishedProbeMaterialByCourse(proj.courseId);
+          }
+          isFirstSessionProbe = firstSessionProbe.shouldRouteToProbe({
+            stage: proj?.stage,
+            courseId: proj?.courseId,
+            material: probeMaterial,
+          });
+        } catch (err) {
+          // AUDIT: any failure resolving the fork → fall through to normal A2
+          // (safe degrade — learner gets a normal session, never a hang/dead-end).
+          console.error(`[end_intake] probe-fork check failed session=${sessionId}:`, err.message);
+          isFirstSessionProbe = false;
+        }
+      }
+
+      if (isFirstSessionProbe) {
+        // Probe fork: convert this in-intake session to a probe-v2 session and
+        // SKIP A2 entirely. CHARGE a credit — the probe IS session 1 of the project,
+        // so it consumes a session like a normal one would (Taylor 2026-06-16; may
+        // change later). Bypass/legacy users skip the math. Kept SEPARATE from the
+        // A2 decrement below so the tested A2 credit/refund path stays untouched.
+        let probeCreditDecremented = false;
+        let canStartProbe = true;
+        if (sessionUserId && !sessionIsBypass) {
+          try {
+            const decResult = await db.atomicDecrementCredit(sessionUserId);
+            if (decResult.success) {
+              probeCreditDecremented = true;
+            } else {
+              console.warn(
+                `[end_intake] probe decrement failed user=${sessionUserId} session=${sessionId} reason=${decResult.reason}`,
+              );
+              res.write(`data: ${JSON.stringify({
+                type: 'error',
+                message: 'Sorry, we hit a snag starting your session. Please refresh and try again.',
+              })}\n\n`);
+              canStartProbe = false;
+            }
+          } catch (err) {
+            console.error(`[end_intake] probe decrement threw user=${sessionUserId}:`, err.message);
+            res.write(`data: ${JSON.stringify({
+              type: 'error',
+              message: 'Service error during session start — please retry.',
+            })}\n\n`);
+            canStartProbe = false;
+          }
+        }
+
+        if (canStartProbe) {
+          try {
+            await db.convertSessionToProbeV2({
+              sessionId,
+              materialId: probeMaterial.materialId,
+              disclosedMode: probeMaterial.reportMode,
+            });
+            const probeStart = { type: 'probe_start' };
+            // Mirror /api/probe/v2/start: surface the disclosure notice when the prof
+            // set a non-'none' report mode (the learner is told before probing).
+            if (probeMaterial.reportMode && probeMaterial.reportMode !== 'none') {
+              probeStart.disclosure = {
+                mode: probeMaterial.reportMode,
+                notice: probeV2.DISCLOSURE_NOTICES[probeMaterial.reportMode],
+              };
+            }
+            res.write(`data: ${JSON.stringify(probeStart)}\n\n`);
+          } catch (err) {
+            // Conversion failed → refund (charged but no probe started), leave
+            // phase=intake; tell the client to retry.
+            console.error(`[end_intake] convert-to-probe failed session=${sessionId}:`, err.message);
+            if (probeCreditDecremented) {
+              await db.refundCreditAndLog(
+                sessionUserId,
+                sessionId,
+                `convert_to_probe_failed: ${err.message.slice(0, 200)}`,
+              );
+            }
+            res.write(`data: ${JSON.stringify({
+              type: 'error',
+              message: "We couldn't start your diagnostic — please refresh and try again.",
+            })}\n\n`);
+          }
+        }
+      } else {
       // Tell the client a loading state is appropriate while A2 runs.
       res.write(`data: ${JSON.stringify({ type: 'synthesizing' })}\n\n`);
 
@@ -4913,6 +5035,15 @@ function buildProbeScoringDeps() {
     beginScoring: db.beginScoring,
     getTranscript: async (sessionId) => {
       const s = await db.getSession(sessionId);
+      // ⚠️ AUDIT (LOUD — first-session-probe, 2026-06-16): for a probe that ran as
+      // session 1 of a project (intake → convert → probe in the SAME session), this
+      // transcript ALSO contains the pre-probe INTAKE turns — the Scorer grades the
+      // whole thing, intake included. Acceptable for the validation run (intake is
+      // short; Scott's scorer treats transcript as data), but it WILL muddy scoring
+      // at scale. Fix options (deferred — see notes/test_debt.md): (a) add `agent`
+      // to _messageRowToJson + insert a "PROBE BEGINS" marker here at the first
+      // agent='prober' turn; or (b) a real probe-boundary so only post-conversion
+      // turns are scored. Standalone probes (/start) are unaffected — pure transcript.
       return (s && s.messages) || [];
     },
     runScorer: (input) => probeV2.runScorer(input, {
@@ -4923,6 +5054,41 @@ function buildProbeScoringDeps() {
     setIncomplete: db.setProbeIncomplete,
     markResultsDelayed: db.markProbeResultsDelayed,
     persistReports: db.persistProbeReports,
+    // Mechanism B — first-session-probe bridge. Fires after a successful score.
+    // No-op for standalone probes (projectId=null). Carries the student_report into
+    // a project-scoped memory (so session 2's A2 starts the learner at level) and
+    // flips the project out of first-session mode. Fully isolated — a failure here
+    // never breaks the learner's score (guarded here AND in runScoringTrigger).
+    onScored: async (sessionId) => {
+      try {
+        const meta = await db.getSessionMeta(sessionId);
+        if (!meta || !meta.projectId) return;              // standalone probe → nothing to do
+        const proj = await db.getProject(meta.userId, meta.projectId);
+        if (!proj || proj.stage !== 'first_session') return; // idempotent / not first-session
+        const result = await db.getProbeResult(sessionId);   // firewall-safe student read
+        const memoryText = firstSessionProbe.buildProbeMemoryText(result && result.studentReport);
+        if (memoryText) {
+          // Tag the memory with the learner's research consent (governs downstream
+          // research reads), same pattern as the probe-exchange persist path.
+          let consent = false;
+          try {
+            const prof = await db.getProfile(meta.userId);
+            consent = !!(prof && prof.consentResearch);
+          } catch (_) { /* default non-consenting */ }
+          await db.recordMemory({
+            userId: meta.userId,
+            projectId: meta.projectId,
+            sessionId,
+            memoryText,
+            consent,
+          });
+        }
+        // F2: flip out of first-session mode even on a thin probe (memoryText null).
+        await db.setProjectStage(meta.projectId, 'normal');
+      } catch (err) {
+        console.error(`[probe onScored] first-session bridge failed session=${sessionId}:`, err.message);
+      }
+    },
   };
 }
 
@@ -5027,27 +5193,44 @@ const DECOMPOSER_MAX_ATTEMPTS = 3; // mirrors SCORER_MAX_ATTEMPTS (retry twice)
 // safe, and a process restart mid-job strands the row at 'decomposing' (the prof
 // re-configures). Stub limitation; the prod build replaces this with a durable
 // worker. The /configure caller MUST .catch() the returned promise.
+// In-process decompose telemetry: materialId → { attempt, startedAt }. Read by the
+// /status endpoint so the prof UI can show "pass N" + elapsed and RESTART its word
+// cycle on a retry. In-memory by design — lost on restart, but so is the unawaited
+// job itself, so there's nothing to report after a restart anyway.
+const decomposeProgress = new Map();
+
 async function runDecomposeJob(materialId, ownerUserId, sourceMaterial) {
   const deps = buildDecomposerDeps();
   let payload = null;
   let lastErr = null;
-  for (let attempt = 1; attempt <= DECOMPOSER_MAX_ATTEMPTS; attempt += 1) {
-    try { payload = await probeV2.runDecomposer(sourceMaterial, deps); break; }
-    catch (err) { lastErr = err; }
-  }
-  if (!payload) {
-    console.error(`[probe-v2/configure] decompose failed material=${materialId}:`, lastErr && lastErr.message);
-    await db.markProbeMaterialFailed(materialId, ownerUserId);
-    return;
-  }
-  // Stop at 'ready' — the prof reviews the decomposition and publishes explicitly
-  // (spec A9). A write that throws AFTER a good decompose lands as 'failed' so the
-  // status poll terminates instead of stranding at 'decomposing'.
+  const startedAt = Date.now();
   try {
-    await db.setProbePayload(materialId, ownerUserId, payload);     // → 'ready'
-  } catch (err) {
-    console.error(`[probe-v2/configure] persist failed material=${materialId}:`, err && err.message);
-    await db.markProbeMaterialFailed(materialId, ownerUserId);
+    for (let attempt = 1; attempt <= DECOMPOSER_MAX_ATTEMPTS; attempt += 1) {
+      decomposeProgress.set(materialId, { attempt, startedAt });
+      try { payload = await probeV2.runDecomposer(sourceMaterial, deps); break; }
+      catch (err) {
+        lastErr = err;
+        // Per-attempt log (the retries were previously silent — only the FINAL
+        // failure logged, so a slow retry-loop looked identical to a hang).
+        console.warn(`[probe-v2/configure] decompose attempt ${attempt}/${DECOMPOSER_MAX_ATTEMPTS} failed material=${materialId}: ${err && err.message}`);
+      }
+    }
+    if (!payload) {
+      console.error(`[probe-v2/configure] decompose failed material=${materialId} after ${DECOMPOSER_MAX_ATTEMPTS} attempts:`, lastErr && lastErr.message);
+      await db.markProbeMaterialFailed(materialId, ownerUserId);
+      return;
+    }
+    // Stop at 'ready' — the prof reviews the decomposition and publishes explicitly
+    // (spec A9). A write that throws AFTER a good decompose lands as 'failed' so the
+    // status poll terminates instead of stranding at 'decomposing'.
+    try {
+      await db.setProbePayload(materialId, ownerUserId, payload);     // → 'ready'
+    } catch (err) {
+      console.error(`[probe-v2/configure] persist failed material=${materialId}:`, err && err.message);
+      await db.markProbeMaterialFailed(materialId, ownerUserId);
+    }
+  } finally {
+    decomposeProgress.delete(materialId);
   }
 }
 
@@ -5135,7 +5318,12 @@ app.get('/api/probe/v2/material/:materialId/status', async (req, res) => {
     if (!materialId) return res.status(400).json({ error: 'material_id_required' });
     const row = await db.getProbeMaterialStatus(materialId, req.user_id);
     if (!row) return res.status(404).json({ error: 'material_not_found' });
-    return res.status(200).json({ status: row.status });
+    const out = { status: row.status };
+    // Live decompose telemetry (present only while this process is running the job)
+    // — lets the prof UI show "pass N" + elapsed and restart its word cycle on retry.
+    const prog = decomposeProgress.get(materialId);
+    if (prog) { out.attempt = prog.attempt; out.elapsedMs = Date.now() - prog.startedAt; }
+    return res.status(200).json(out);
   } catch (err) {
     console.error('[probe-v2/material-status] failed:', err.message);
     return res.status(500).json({ error: 'internal' });
@@ -5161,6 +5349,47 @@ app.put('/api/probe/v2/material/:materialId/report-mode', async (req, res) => {
     return res.status(200).json({ ok: true, reportMode });
   } catch (err) {
     console.error('[probe-v2/report-mode] failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
+// PUT …/course — owner-scoped (re)link the material to a course, or DETACH
+// (courseId null/'' → course_id NULL). The course link drives the first-session-
+// probe fork; changing it affects FUTURE sessions only. Mirrors the report-mode PUT
+// (owner-gate via the config read → owner-scoped update). courseId is NOT validated
+// as an owned course — the picker only offers the prof's own courses, and a bad id
+// just means no fork ever fires for it (matches the configure path).
+app.put('/api/probe/v2/material/:materialId/course', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const { materialId } = req.params;
+    const courseId = (req.body && req.body.courseId) ? String(req.body.courseId) : null;
+    const cfg = await db.getProbeMaterialConfig(materialId, req.user_id);
+    if (!cfg) return res.status(404).json({ error: 'material_not_found' });
+    await db.setProbeMaterialCourse(materialId, req.user_id, courseId);
+    return res.status(200).json({ ok: true, courseId });
+  } catch (err) {
+    console.error('[probe-v2/course] failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
+// PUT …/title — owner-scoped rename. Title is display-only metadata, so allowed
+// in any status. Mirrors the report-mode PUT (owner-gate via config read → update).
+app.put('/api/probe/v2/material/:materialId/title', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const { materialId } = req.params;
+    const title = (req.body && typeof req.body.title === 'string') ? req.body.title.trim() : '';
+    if (!title) return res.status(400).json({ error: 'title_required' });
+    if (title.length > 200) return res.status(400).json({ error: 'title_too_long' });
+    // Owner-gate via the config read (null → 404), then the owner-scoped update.
+    const cfg = await db.getProbeMaterialConfig(materialId, req.user_id);
+    if (!cfg) return res.status(404).json({ error: 'material_not_found' });
+    await db.setProbeMaterialTitle(materialId, req.user_id, title);
+    return res.status(200).json({ ok: true, title });
+  } catch (err) {
+    console.error('[probe-v2/title] failed:', err.message);
     return res.status(500).json({ error: 'internal' });
   }
 });
@@ -5567,6 +5796,14 @@ if (require.main === module) {
     } else {
       console.log(`Using model: ${process.env.MODEL || 'claude-opus-4-6'}`);
     }
+    // Boot-time stranded-decompose sweep: a restart kills any in-flight (unawaited)
+    // decompose job, leaving its material stuck at 'decomposing'. Flip those to
+    // 'failed' (>10m old) so the prof sees a Try-again instead of an indefinite spin.
+    if (db.isEnabled()) {
+      db.sweepStrandedDecomposes(10 * 60 * 1000)
+        .then(() => console.log('[boot] stranded-decompose sweep complete (>10m → failed)'))
+        .catch((err) => console.error('[boot] stranded-decompose sweep failed:', err.message));
+    }
   });
 }
 
@@ -5581,6 +5818,7 @@ module.exports = {
   callModelWithTool,
   callModel,
   selectAgent1Prompt, // exported for unit tests (returning-session prompt selection)
+  extractText, // exported for unit tests (PDF/docx/pptx/text extraction)
   __setMockStripeClient, // test-only Stripe client override
   __setMockAnthropicClient, // test-only Anthropic client override
 };
