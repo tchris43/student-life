@@ -341,8 +341,10 @@ setInterval(() => {
         entry[agent] = null;
       }
     }
-    // Drop the entry entirely once all slots are stale.
-    if (!entry.agent1 && !entry.agent2 && !entry.agent3) {
+    // Drop the entry entirely once ALL agent slots are stale (must check every
+    // agent — not just agent1/2/3 — or a probe/why-summit-only entry gets deleted
+    // while its drafts are still fresh, wiping all of them at once).
+    if (![...VALID_AGENTS].some((a) => entry[a])) {
       drafts.delete(id);
     }
   }
@@ -2713,7 +2715,9 @@ app.delete('/api/prompt/draft', (req, res) => {
       drafts.delete(id);
     } else {
       entry[agent] = null;
-      if (!entry.agent1 && !entry.agent2 && !entry.agent3) {
+      // Same fix as the cleanup timer: only drop the entry when EVERY agent slot
+      // is empty (else clearing one probe/why-summit draft wipes the rest).
+      if (![...VALID_AGENTS].some((a) => entry[a])) {
         drafts.delete(id);
       }
     }
