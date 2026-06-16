@@ -288,16 +288,14 @@ function upsertMeta(sessionId, testerName, consent, systemPromptChars) {
 }
 
 // ============================================================
-// PER-ADMIN DRAFT PROMPTS
+// DEV DRAFT PROMPTS — durable, file-backed
 // ============================================================
-
-// In-memory map: draftId -> { agent1, agent2, agent3 } where each slot is
-// { prompt, createdAt } | null. Per-agent drafts under one cookie so Scott can
-// iterate A1, A2, A3 in parallel without juggling separate identities.
-// AUDIT: Drafts are per-admin-browser, scoped via the summit_draft_id cookie.
-// Lost on server restart — admin can re-load a snapshot from localStorage.
-const drafts = new Map();
-const DRAFT_TTL_MS = 24 * 60 * 60 * 1000; // 24h
+// A dev draft is a FILE: prompts/<agent>.dev.md. Durable (survives restarts) and
+// gitignored, so it only exists on the machine where someone is editing —
+// production (deployed from git) has none and always serves the published
+// prompts/<agent>.md. The runtime reads the .dev.md when present, so "Save dev
+// draft" takes effect on that server immediately; Publish promotes it to the live
+// file (+ GitHub) and removes the .dev.md.
 const VALID_AGENTS = new Set([
   'agent1', 'agent2', 'agent3', 'agent4',
   // Added 2026-06-03 — admin panel needs editable access for Scott's prompt iteration
@@ -314,59 +312,27 @@ const VALID_AGENTS = new Set([
   'agent3_why_summit',     // Why Summit Agent 3 (session variant)
 ]);
 
-function emptyDraftEntry() {
-  return { agent1: null, agent2: null, agent3: null };
+function livePromptPath(agent) { return path.join(__dirname, 'prompts', `${agent}.md`); }
+function devPromptPath(agent) { return path.join(__dirname, 'prompts', `${agent}.dev.md`); }
+
+// The dev draft for an agent (content of prompts/<agent>.dev.md), or null if none.
+function readDevDraft(agent) {
+  try { return fs.readFileSync(devPromptPath(agent), 'utf8'); }
+  catch (e) { return null; }
 }
 
-// Returns the per-agent draft prompt for this request, or null if no draft is
-// active for that agent. Used by /api/chat (A1/A3) and synthesis (A2) to swap
-// in the admin's draft prompt without touching the live agent file.
+// The prompt the RUNTIME should use: the dev draft if one exists on this server,
+// else the published live file. All prompt loaders go through this so a saved dev
+// draft takes effect immediately (and production, with no .dev.md, serves live).
+function loadActivePrompt(agent) {
+  return readDevDraft(agent) ?? fs.readFileSync(livePromptPath(agent), 'utf8');
+}
+
+// Used by /api/chat (A1/A3) + synthesis (A2): returns the dev draft to swap in, or
+// null → caller falls back to the live file. (req kept for signature compatibility.)
 function getDraftPromptForAgent(req, agent) {
   if (!VALID_AGENTS.has(agent)) return null;
-  const id = getDraftIdFromCookie(req);
-  if (!id) return null;
-  const entry = drafts.get(id);
-  if (!entry || !entry[agent]) return null;
-  return entry[agent].prompt;
-}
-
-// AUDIT: .unref() so this timer doesn't pin the event loop open when server.js
-// is require()'d from a test file — tests assert + return, but Node would
-// otherwise wait for the interval to fire (up to 1hr) before exiting the worker.
-setInterval(() => {
-  const now = Date.now();
-  for (const [id, entry] of drafts) {
-    for (const agent of VALID_AGENTS) {
-      if (entry[agent] && now - entry[agent].createdAt > DRAFT_TTL_MS) {
-        entry[agent] = null;
-      }
-    }
-    // Drop the entry entirely once ALL agent slots are stale (must check every
-    // agent — not just agent1/2/3 — or a probe/why-summit-only entry gets deleted
-    // while its drafts are still fresh, wiping all of them at once).
-    if (![...VALID_AGENTS].some((a) => entry[a])) {
-      drafts.delete(id);
-    }
-  }
-}, 60 * 60 * 1000).unref();
-
-function getDraftIdFromCookie(req) {
-  // AUDIT: Manual cookie parsing — we don't pull in cookie-parser to avoid a new
-  // dependency. Regex matches the summit_draft_id value up to the next ';' or end.
-  const cookies = req.headers.cookie || '';
-  const m = cookies.match(/(?:^|;\s*)summit_draft_id=([^;]+)/);
-  return m ? m[1] : null;
-}
-
-function setDraftCookie(res, draftId) {
-  // 24h, HttpOnly, SameSite=Lax. Path=/ so it's sent to /api/chat too.
-  res.setHeader('Set-Cookie',
-    `summit_draft_id=${draftId}; Max-Age=${24*60*60}; Path=/; HttpOnly; SameSite=Lax`);
-}
-
-function clearDraftCookie(res) {
-  res.setHeader('Set-Cookie',
-    `summit_draft_id=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax`);
+  return readDevDraft(agent);
 }
 
 // ============================================================
@@ -430,19 +396,14 @@ const adminLimiter = rateLimit({
 // already saved a draft will have the matching id), and the response is
 // a single boolean — no sensitive payload to leak.
 app.get('/api/prompt/draft-status', (req, res) => {
-  const id = getDraftIdFromCookie(req);
-  const entry = id ? drafts.get(id) : null;
-  // Per-agent status. `active` is true if ANY agent has a draft — kept for
-  // backward compat with public/index.html's checkDraftStatus banner, which
-  // only needs the boolean. The admin page reads the per-agent fields to
-  // render its detailed banner ("Drafts: A1, A3").
-  const status = { agent1: null, agent2: null, agent3: null, agent4: null, active: false };
-  if (entry) {
-    for (const agent of VALID_AGENTS) {
-      if (entry[agent]) {
-        status[agent] = { active: true, length: entry[agent].prompt.length };
-        status.active = true;
-      }
+  // Which agents have a dev draft FILE on this server. No auth needed — file
+  // existence only, no content. `active` (any draft) is kept for index.html's banner;
+  // the admin page reads the per-agent fields.
+  const status = { active: false };
+  for (const agent of VALID_AGENTS) {
+    if (fs.existsSync(devPromptPath(agent))) {
+      status[agent] = { active: true };
+      status.active = true;
     }
   }
   res.json(status);
@@ -2482,6 +2443,7 @@ app.post('/api/chat', async (req, res) => {
           })}\n\n`);
         }
       }
+      } // end else — normal A2 synthesis path (the probe fork above skips A2)
     }
 
     // Send the complete response as a final event (for debug sidebar).
@@ -2666,15 +2628,13 @@ app.post('/api/prompt', (req, res) => {
   if (!prompt || typeof prompt !== 'string') {
     return res.status(400).json({ error: 'prompt string is required' });
   }
-  let draftId = getDraftIdFromCookie(req);
-  if (!draftId || !drafts.has(draftId)) {
-    draftId = crypto.randomUUID();
-    drafts.set(draftId, emptyDraftEntry());
+  try {
+    fs.writeFileSync(devPromptPath(agent), prompt, 'utf8');
+  } catch (e) {
+    console.error(`[prompt] dev-draft save failed (${agent}):`, e.message);
+    return res.status(500).json({ error: 'failed to save dev draft' });
   }
-  const entry = drafts.get(draftId);
-  entry[agent] = { prompt, createdAt: Date.now() };
-  setDraftCookie(res, draftId);
-  console.log(`Draft saved (${agent}, ${prompt.length} chars, id=${draftId.slice(0, 8)}…)`);
+  console.log(`Dev draft saved (${agent}, ${prompt.length} chars → ${agent}.dev.md)`);
   res.json({ success: true, agent, length: prompt.length });
 });
 
@@ -2691,9 +2651,9 @@ app.get('/api/prompt/draft', (req, res) => {
   if (!VALID_AGENTS.has(agent)) {
     return res.status(400).json({ error: 'agent must be agent1, agent2, agent3, or agent4' });
   }
-  const prompt = getDraftPromptForAgent(req, agent);
+  const prompt = readDevDraft(agent);
   if (prompt === null) {
-    return res.status(404).json({ error: 'no draft active for this agent' });
+    return res.status(404).json({ error: 'no dev draft for this agent' });
   }
   res.json({ agent, prompt });
 });
@@ -2708,24 +2668,9 @@ app.delete('/api/prompt/draft', (req, res) => {
   if (agent !== 'all' && !VALID_AGENTS.has(agent)) {
     return res.status(400).json({ error: 'agent must be agent1, agent2, agent3, agent4, or all' });
   }
-  const id = getDraftIdFromCookie(req);
-  if (id && drafts.has(id)) {
-    const entry = drafts.get(id);
-    if (agent === 'all') {
-      drafts.delete(id);
-    } else {
-      entry[agent] = null;
-      // Same fix as the cleanup timer: only drop the entry when EVERY agent slot
-      // is empty (else clearing one probe/why-summit draft wipes the rest).
-      if (![...VALID_AGENTS].some((a) => entry[a])) {
-        drafts.delete(id);
-      }
-    }
-  }
-  // Only clear the cookie if no drafts remain for this id (so other agents'
-  // drafts keep working). drafts.has(id) returns false after a full clear.
-  if (!id || !drafts.has(id)) {
-    clearDraftCookie(res);
+  const targets = agent === 'all' ? [...VALID_AGENTS] : [agent];
+  for (const a of targets) {
+    try { fs.unlinkSync(devPromptPath(a)); } catch (e) { /* no dev draft file — fine */ }
   }
   res.json({ success: true });
 });
@@ -2813,19 +2758,9 @@ app.post('/api/prompt/publish', async (req, res) => {
       const localPath = path.join(__dirname, 'prompts', `${agent}.md`);
       fs.writeFileSync(localPath, prompt, 'utf-8');
       console.log(`Prompt published to GitHub (${agent}, ${prompt.length} chars)`);
-      // AUDIT: Clear only THIS agent's draft — Live for this agent now equals
-      // what was published, so a stale draft would silently override the
-      // freshly-published prompt. Other agents' drafts stay active; the cookie
-      // is only cleared if no drafts remain at all.
-      const _id = getDraftIdFromCookie(req);
-      if (_id && drafts.has(_id)) {
-        const entry = drafts.get(_id);
-        entry[agent] = null;
-        if (!entry.agent1 && !entry.agent2 && !entry.agent3) {
-          drafts.delete(_id);
-          clearDraftCookie(res);
-        }
-      }
+      // Promotion done: live now equals what was published, so remove this agent's
+      // dev draft (else it would keep overriding the freshly-published live prompt).
+      try { fs.unlinkSync(devPromptPath(agent)); } catch (e) { /* no dev draft to remove */ }
       res.json({ success: true, agent });
     } else {
       const err = await putRes.json();
@@ -4982,7 +4917,7 @@ function buildProbeScoringDeps() {
     },
     runScorer: (input) => probeV2.runScorer(input, {
       callModelWithTool,
-      systemPrompt: fs.readFileSync(path.join(__dirname, 'prompts', 'agent_scorer.md'), 'utf-8'),
+      systemPrompt: loadActivePrompt('agent_scorer'),
       validateReports: validateEmitReportsFn,
     }),
     setIncomplete: db.setProbeIncomplete,
@@ -5002,7 +4937,7 @@ function buildProberDeps(req) {
       const r = await db.getProbePayload(materialId);
       return r && r.payload;
     },
-    loadProberPrompt: () => fs.readFileSync(path.join(__dirname, 'prompts', 'agent_prober.md'), 'utf-8'),
+    loadProberPrompt: () => loadActivePrompt('agent_prober'),
     callModel,
     streamTokens: probeChat.streamWithToolDetection,
     persist: async ({ sessionId, messages, fullResponse, systemPromptChars }) => {
@@ -5075,7 +5010,7 @@ app.post('/api/probe/v2/start', async (req, res) => {
 function buildDecomposerDeps() {
   return {
     callModelWithTool,
-    systemPrompt: fs.readFileSync(path.join(__dirname, 'prompts', 'agent_decomposer.md'), 'utf-8'),
+    systemPrompt: loadActivePrompt('agent_decomposer'),
     validatePayload: validateDecomposePayloadFn,
   };
 }

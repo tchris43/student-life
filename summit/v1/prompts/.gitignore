@@ -1,0 +1,4 @@
+# Dev drafts are durable, server-LOCAL working copies. Never commit them — the
+# committed prompts/<agent>.md is the live version for everyone; Publish promotes a
+# dev draft into it. (Production, deployed from git, has no .dev.md → serves live.)
+*.dev.md

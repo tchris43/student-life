@@ -273,7 +273,7 @@
         </div>
         <textarea class="prompt-textarea" id="devArea" spellcheck="false"></textarea>
         <div class="pane-foot">
-          <button class="save-btn" id="saveBtn" onclick="saveDraft()">Save &amp; Test <span class="btn-sub">(your browser only)</span></button>
+          <button class="save-btn" id="saveBtn" onclick="saveDraft()">Save dev draft <span class="btn-sub">(durable · survives restarts)</span></button>
           <button class="publish-btn" id="publishBtn" onclick="publishDev()">Publish <span class="btn-sub">(commit &amp; redeploy)</span></button>
           <button class="snapshot-btn" id="clearDraftBtn" onclick="clearDraft()" disabled>Clear Draft</button>
           <span class="status" id="devStatus"></span><span class="char-count" id="devCount"></span>
@@ -415,7 +415,7 @@
           method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Admin-Password': password },
           body: JSON.stringify({ agent: devAgent, prompt }),
         });
-        if (res.ok) { setDevStatus('Draft saved — testing in your browser only', 'success'); refreshDraftActive(); }
+        if (res.ok) { setDevStatus('Dev draft saved', 'success'); refreshDraftActive(); }
         else {
           let detail = `HTTP ${res.status}`;
           try { const b = await res.json(); if (b && b.error) detail += ` — ${b.error}`; } catch (_) {}
@@ -479,7 +479,7 @@
         const active = PROMPTS.map((p) => p[0]).filter((a) => data[a]);
         if (!active.length) { el.classList.remove('info', 'visible'); el.textContent = ''; }
         else {
-          el.textContent = `🧪 Drafts active in your browser: ${active.map(agentLabel).join(', ')}. Chat sessions for those agents use your draft, not live.`;
+          el.textContent = `🧪 Unpublished dev drafts: ${active.map(agentLabel).join(', ')}. This server runs the dev draft until you publish.`;
           el.classList.remove('warning'); el.classList.add('info', 'visible');
         }
       } catch (err) { /* non-fatal */ }
