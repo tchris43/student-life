@@ -2268,6 +2268,8 @@ app.post('/api/chat', async (req, res) => {
             meta: {
               sessionId,
               consent: !!consent,
+              // Carry the variant so scoreSession's indictment exclusion (A22) fires.
+              tasteVariant: existingSessionMeta?.tasteVariant ?? null,
             },
             messages: transcriptForScoring,
           };
@@ -3279,6 +3281,25 @@ const RUBRIC_VERSION = 'scott-v1-2026-05-22';
 // threaded through so the call signature is stable when memory ships.
 //
 // Returns: { success: bool, scoreInput, scoreRowId, persisted, lastResponse, error, errorDetail }
+// Why Summit (spec A22/F11): the Indictment Close is conviction evidence, not
+// content mastery, so it must be EXCLUDED from the A4 understanding score. The
+// session sequence is transfer problem → learner's unaided answer → Indictment
+// (2-4 terminal turns) → end_loop, so the indictment is the tail: cut from the
+// first assistant turn carrying the indictment tag to the end. The unaided
+// answer (what A4 scores) comes BEFORE the indictment, so it is preserved.
+// FAIL-OPEN (F11): no tag found → return messages unchanged (score the full
+// transcript) rather than erroring. The regex is deliberately loose (case-
+// insensitive, em-dash OR hyphen, flexible whitespace) so minor LLM tag-
+// formatting drift still matches. agent3_why_summit tag: [Agent 3 — Why Summit — Indictment].
+const INDICTMENT_TAG_RE = /\[\s*agent\s*3\s*[—–-]\s*why\s*summit\s*[—–-]\s*indictment/i;
+function excludeIndictmentExchange(messages) {
+  if (!Array.isArray(messages)) return messages;
+  const i = messages.findIndex(
+    (m) => m && m.role === 'assistant' && INDICTMENT_TAG_RE.test(m.content || ''),
+  );
+  return i === -1 ? messages : messages.slice(0, i);
+}
+
 async function scoreSession({
   session,
   agent4Prompt,
@@ -3312,7 +3333,12 @@ async function scoreSession({
       '---APPLICATION PROBLEM RESPONSE END---';
   }
 
-  const transcriptText = session.messages
+  // Why Summit: drop the Indictment Close from the scored transcript (A22).
+  // Standard sessions (no taste_variant) are unaffected.
+  const scoredMessages = session.meta?.tasteVariant === 'why_summit'
+    ? excludeIndictmentExchange(session.messages)
+    : session.messages;
+  const transcriptText = scoredMessages
     .map((m) => `${(m.role || '').toUpperCase()}: ${m.content || ''}`)
     .join('\n\n');
 
@@ -5974,6 +6000,7 @@ module.exports = {
   callModel,
   selectAgent1Prompt, // exported for unit tests (returning-session prompt selection)
   buildWhySummitSeedBlock, // exported for unit tests (Why Summit probe seed block)
+  excludeIndictmentExchange, // exported for unit tests (Why Summit A4 indictment exclusion)
   extractText, // exported for unit tests (PDF/docx/pptx/text extraction)
   __setMockStripeClient, // test-only Stripe client override
   __setMockAnthropicClient, // test-only Anthropic client override

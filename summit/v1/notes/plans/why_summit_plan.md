@@ -103,12 +103,11 @@ Because the start endpoint (§1.1) creates the stub *before* the first /api/chat
 
 > **⚠ PSEUDOCODE-FIRST:** modifies the paywall gate — the canonical load-bearing path. Pseudocode + the IDOR/credit-leak blind-spot review. Key invariant to state explicitly: `taste_variant` is **server-stamped on the row at start (§1.1.6), never read from the request body** — a forged body value cannot reach the gate to mint a free session.
 
-### 1.6 Scoring: indictment exclusion + render-strip
+### 1.6 Scoring: indictment exclusion (render-strip → §1.9 / batch 7)
 
-- **Exclude from A4 score (A22):** the indictment exchange is tagged (e.g. `[...Indictment]`) by `agent3_why_summit`. Before handing the transcript to A4 (scoreSession), filter out exchanges carrying the indictment tag. Fail-open: malformed/absent tag → score the full transcript, don't error (F11).
-- **Strip from user render (A23):** the indictment tag substring is removed from the assistant text shown to the user, but the raw tagged exchange is persisted in `messages` as-is. Strip at render serialization, not at persistence.
-
-> **⚠ PSEUDOCODE-FIRST:** scoring-path modification. Pseudocode the tag-filter + the fail-open branch.
+- **Exclude from A4 score (A22) — IMPLEMENTED (batch 6):** the Indictment Close is tagged `[Agent 3 — Why Summit — Indictment]` by `agent3_why_summit` and is the TERMINAL phase (transfer problem → unaided answer → Indictment → end_loop). `excludeIndictmentExchange(messages)` (pure, exported) cuts from the first assistant turn carrying the tag to the end — preserving the unaided answer (what A4 scores), which comes *before* the indictment. Applied **inside `scoreSession`** (one site, covers all 3 callers) guarded on `session.meta?.tasteVariant === 'why_summit'`; the `end_loop` synthetic session now carries `tasteVariant` so the guard fires there too. **F11 fail-open:** no tag → return messages unchanged (score full transcript), don't error. Tag regex is loose (case-insensitive, em-dash/en-dash/hyphen, flexible whitespace) to absorb LLM formatting drift. The admin `/api/admin/score-test` testbed is intentionally NOT filtered (Scott iterates against the full transcript). 5 pure-function unit tests.
+- **Render-strip (A23) → batch 7 (frontend).** Re-scoped (Taylor 2026-06-17): base agent3 has no tags; `agent3_why_summit` tags EVERY turn (`[Agent 3 — Why Summit — <phase> — Tier <N>]`) and "live versions strip them" (prompt §578). So render-strip is a display concern, not scoring — strip the whole `[Agent 3 — Why Summit — …]` family from the live transcript at [index.html:1039](../../public/index.html#L1039) (`textContent` render); persisted transcript stays raw.
+- **A4-prompt delta (deferred to Taylor/Scott):** the A4 prompt could *also* be told to discount the indictment as defense-in-depth (prompt §584's unwritten "Agent 4 delta") — Drive-tier, out of this mechanical batch.
 
 ### 1.7 Persistence (A4 chooses global context)
 
