@@ -20,7 +20,13 @@
 const LANDING_PATHS = {
   consent: '/intro.html',
   welcome: '/onboarding/welcome.html',
-  chat: '/',
+  // Free explorer → the Probe funnel. ?probe=1 makes the chat page open the
+  // problem-seeded probe directly (agent poses the seed problem first). Required
+  // since Probe skips intake (2026-06-09) — without it the probe wouldn't
+  // auto-open. KNOWN LIMITATION: a returning free user with an in-progress probe
+  // restarts fresh on each login (cross-login resume is a follow-up; a
+  // within-session refresh still resumes because ?probe=1 is stripped on load).
+  chat: '/?probe=1',
   dashboard: '/onboarding/dashboard.html',
 };
 

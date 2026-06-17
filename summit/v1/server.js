@@ -15,6 +15,8 @@ const db = require('./db.js');
 const tokenUsage = require('./token-usage.js');
 const threeAgent = require('./lib/three-agent.js');
 const probeChat = require('./lib/probe-chat.js');
+const probeV2 = require('./lib/probe-v2.js');
+const firstSessionProbe = require('./lib/first-session-probe.js');
 const { decideLanding } = require('./lib/landing.js');
 const Ajv = require('ajv');
 const Stripe = require('stripe');
@@ -122,11 +124,19 @@ app.use(async (req, res, next) => {
   req.user_id = null;
   req.user_email = null;
 
+  // ✅ COLD-READ VERIFIED 2026-06-10 (test-auth backdoor + NODE_ENV guard)
   // AUDIT: Test-only hook. When SUMMIT_TEST_AUTH=1 is set, an X-Test-User-Id
   // header short-circuits real JWT validation. Lets unit tests inject any
-  // user_id without minting Supabase JWTs. Production env never sets this var.
-  // Origin: Taylor 2026-05-20, paywall test harness.
-  if (process.env.SUMMIT_TEST_AUTH === '1' && req.headers['x-test-user-id']) {
+  // user_id without minting Supabase JWTs. Production env never sets this var
+  // AND the NODE_ENV guard below makes it inert in prod regardless — defense in
+  // depth so one misconfigured env var can't enable account impersonation.
+  // Pinned by tests/unit/auth-middleware.test.js. Origin: Taylor 2026-05-20
+  // (hook), hardened 2026-06-10 (Ring 1 audit, node 1).
+  if (
+    process.env.SUMMIT_TEST_AUTH === '1' &&
+    process.env.NODE_ENV !== 'production' &&
+    req.headers['x-test-user-id']
+  ) {
     req.user_id = req.headers['x-test-user-id'];
     return next();
   }
@@ -282,75 +292,51 @@ function upsertMeta(sessionId, testerName, consent, systemPromptChars) {
 }
 
 // ============================================================
-// PER-ADMIN DRAFT PROMPTS
+// DEV DRAFT PROMPTS — durable, file-backed
 // ============================================================
-
-// In-memory map: draftId -> { agent1, agent2, agent3 } where each slot is
-// { prompt, createdAt } | null. Per-agent drafts under one cookie so Scott can
-// iterate A1, A2, A3 in parallel without juggling separate identities.
-// AUDIT: Drafts are per-admin-browser, scoped via the summit_draft_id cookie.
-// Lost on server restart — admin can re-load a snapshot from localStorage.
-const drafts = new Map();
-const DRAFT_TTL_MS = 24 * 60 * 60 * 1000; // 24h
+// A dev draft is a FILE: prompts/<agent>.dev.md. Durable (survives restarts) and
+// gitignored, so it only exists on the machine where someone is editing —
+// production (deployed from git) has none and always serves the published
+// prompts/<agent>.md. The runtime reads the .dev.md when present, so "Save dev
+// draft" takes effect on that server immediately; Publish promotes it to the live
+// file (+ GitHub) and removes the .dev.md.
 const VALID_AGENTS = new Set([
   'agent1', 'agent2', 'agent3', 'agent4',
   // Added 2026-06-03 — admin panel needs editable access for Scott's prompt iteration
   'agent1_returning',      // session 2+ of a project (lighter intake)
   'agent_probe_triage',    // Probe Mode triage (scope/breadth, replaces mislabeled agent3_probe_upward_build)
   'agent3_single_gap',     // Simplified A3 for taste-first (upward-build-on-target-gap)
+  // Added 2026-06-15 — Probe v2 pipeline prompts (Scott's pedagogy: handoff doc)
+  'agent_decomposer',      // Probe v2 Agent 2 — material → diagnostic ground truth
+  'agent_prober',          // Probe v2 Agent 3 — the diagnostic conversation
+  'agent_scorer',          // Probe v2 Agent 4 — transcript → two reports
+  // Added 2026-06-15 — Why Summit standalone-door variant prompts
+  'agent1_why_summit',     // Why Summit Agent 1 (intake variant)
+  'agent2_why_summit',     // Why Summit Agent 2 (brief variant)
+  'agent3_why_summit',     // Why Summit Agent 3 (session variant)
 ]);
 
-function emptyDraftEntry() {
-  return { agent1: null, agent2: null, agent3: null };
+function livePromptPath(agent) { return path.join(__dirname, 'prompts', `${agent}.md`); }
+function devPromptPath(agent) { return path.join(__dirname, 'prompts', `${agent}.dev.md`); }
+
+// The dev draft for an agent (content of prompts/<agent>.dev.md), or null if none.
+function readDevDraft(agent) {
+  try { return fs.readFileSync(devPromptPath(agent), 'utf8'); }
+  catch (e) { return null; }
 }
 
-// Returns the per-agent draft prompt for this request, or null if no draft is
-// active for that agent. Used by /api/chat (A1/A3) and synthesis (A2) to swap
-// in the admin's draft prompt without touching the live agent file.
+// The prompt the RUNTIME should use: the dev draft if one exists on this server,
+// else the published live file. All prompt loaders go through this so a saved dev
+// draft takes effect immediately (and production, with no .dev.md, serves live).
+function loadActivePrompt(agent) {
+  return readDevDraft(agent) ?? fs.readFileSync(livePromptPath(agent), 'utf8');
+}
+
+// Used by /api/chat (A1/A3) + synthesis (A2): returns the dev draft to swap in, or
+// null → caller falls back to the live file. (req kept for signature compatibility.)
 function getDraftPromptForAgent(req, agent) {
   if (!VALID_AGENTS.has(agent)) return null;
-  const id = getDraftIdFromCookie(req);
-  if (!id) return null;
-  const entry = drafts.get(id);
-  if (!entry || !entry[agent]) return null;
-  return entry[agent].prompt;
-}
-
-// AUDIT: .unref() so this timer doesn't pin the event loop open when server.js
-// is require()'d from a test file — tests assert + return, but Node would
-// otherwise wait for the interval to fire (up to 1hr) before exiting the worker.
-setInterval(() => {
-  const now = Date.now();
-  for (const [id, entry] of drafts) {
-    for (const agent of VALID_AGENTS) {
-      if (entry[agent] && now - entry[agent].createdAt > DRAFT_TTL_MS) {
-        entry[agent] = null;
-      }
-    }
-    // Drop the entry entirely once all slots are stale.
-    if (!entry.agent1 && !entry.agent2 && !entry.agent3) {
-      drafts.delete(id);
-    }
-  }
-}, 60 * 60 * 1000).unref();
-
-function getDraftIdFromCookie(req) {
-  // AUDIT: Manual cookie parsing — we don't pull in cookie-parser to avoid a new
-  // dependency. Regex matches the summit_draft_id value up to the next ';' or end.
-  const cookies = req.headers.cookie || '';
-  const m = cookies.match(/(?:^|;\s*)summit_draft_id=([^;]+)/);
-  return m ? m[1] : null;
-}
-
-function setDraftCookie(res, draftId) {
-  // 24h, HttpOnly, SameSite=Lax. Path=/ so it's sent to /api/chat too.
-  res.setHeader('Set-Cookie',
-    `summit_draft_id=${draftId}; Max-Age=${24*60*60}; Path=/; HttpOnly; SameSite=Lax`);
-}
-
-function clearDraftCookie(res) {
-  res.setHeader('Set-Cookie',
-    `summit_draft_id=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax`);
+  return readDevDraft(agent);
 }
 
 // ============================================================
@@ -414,19 +400,14 @@ const adminLimiter = rateLimit({
 // already saved a draft will have the matching id), and the response is
 // a single boolean — no sensitive payload to leak.
 app.get('/api/prompt/draft-status', (req, res) => {
-  const id = getDraftIdFromCookie(req);
-  const entry = id ? drafts.get(id) : null;
-  // Per-agent status. `active` is true if ANY agent has a draft — kept for
-  // backward compat with public/index.html's checkDraftStatus banner, which
-  // only needs the boolean. The admin page reads the per-agent fields to
-  // render its detailed banner ("Drafts: A1, A3").
-  const status = { agent1: null, agent2: null, agent3: null, agent4: null, active: false };
-  if (entry) {
-    for (const agent of VALID_AGENTS) {
-      if (entry[agent]) {
-        status[agent] = { active: true, length: entry[agent].prompt.length };
-        status.active = true;
-      }
+  // Which agents have a dev draft FILE on this server. No auth needed — file
+  // existence only, no content. `active` (any draft) is kept for index.html's banner;
+  // the admin page reads the per-agent fields.
+  const status = { active: false };
+  for (const agent of VALID_AGENTS) {
+    if (fs.existsSync(devPromptPath(agent))) {
+      status[agent] = { active: true };
+      status.active = true;
     }
   }
   res.json(status);
@@ -476,6 +457,8 @@ async function extractText(buffer, filename) {
   if (ext === '.pdf') {
     // AUDIT: pdf-parse 2.x — must instantiate PDFParse and call getText(); the
     // 1.x callable-module API no longer exists. destroy() frees the worker/buffers.
+    // Image-scanned PDFs still yield empty text (no OCR) — caller treats empty
+    // source as source_material_required, see /api/probe/v2/configure.
     const parser = new PDFParse({ data: buffer });
     try {
       const data = await parser.getText();
@@ -574,7 +557,44 @@ function loadSystemPrompt() {
 // hangs inside Express 5 route handlers on Node 24. The create() variant
 // returns a raw Stream whose toReadableStream() works reliably.
 // If Node or the SDK is upgraded, test whether messages.stream() works again.
+// Streaming mock for the Probe v2 Prober (test only). One JSON event per chunk —
+// the SDK re-frames each event, and streamWithToolDetection JSON.parses each chunk.
+function _mockProberStream(messages) {
+  const last = messages[messages.length - 1];
+  const wantEnd = !!(last && typeof last.content === 'string' && last.content.includes('__END_PROBE__'));
+  /** @type {any[]} */
+  const events = [
+    { type: 'content_block_delta', delta: { type: 'text_delta', text: '[mock prober] ' } },
+    { type: 'content_block_delta', delta: { type: 'text_delta', text: wantEnd ? "that's everything I need; results coming." : "what's the consumer surplus here?" } },
+  ];
+  if (wantEnd) {
+    events.push({ type: 'content_block_start', content_block: { type: 'tool_use', name: 'end_probe' } });
+    events.push({ type: 'content_block_delta', delta: { type: 'input_json_delta', partial_json: '{}' } });
+    events.push({ type: 'content_block_stop' });
+  }
+  events.push({ type: 'message_delta', delta: { stop_reason: wantEnd ? 'tool_use' : 'end_turn' } });
+  return {
+    toReadableStream() {
+      const enc = new TextEncoder();
+      return new ReadableStream({
+        start(controller) {
+          for (const e of events) controller.enqueue(enc.encode(JSON.stringify(e)));
+          controller.close();
+        },
+      });
+    },
+  };
+}
+
 async function callModel(systemPrompt, messages, options = {}) {
+  // Tool-aware streaming mock for the Probe v2 Prober — gated on the end_probe
+  // tool so it NEVER affects the main /api/chat conversational path (A1/A3 don't
+  // pass that tool). Lets an integration test exercise the funnel with no real call.
+  if (process.env.TEST_MOCK_ANTHROPIC === '1'
+      && Array.isArray(options.tools)
+      && options.tools.some((t) => t && t.name === 'end_probe')) {
+    return _mockProberStream(messages);
+  }
   const model = process.env.MODEL || 'claude-opus-4-6';
 
   // AUDIT: max_tokens controls the maximum response length.
@@ -770,6 +790,71 @@ async function callModelWithTool(systemPrompt, messages, tool, options = {}) {
   // a valid Gameplan (standalone mode + null course_id satisfies the schema's
   // allOf if/then conditional). Same env-var gate as the chat endpoint.
   if (process.env.TEST_MOCK_ANTHROPIC === '1') {
+    // Tool-aware mock: the Probe Scorer (emit_reports) gets a canned two-report
+    // response; every other forced-tool caller (A2 gameplan) gets the default below.
+    if (tool.name === 'emit_reports') {
+      return {
+        id: 'mock_msg_id',
+        type: 'message',
+        role: 'assistant',
+        model: process.env.SCORER_MODEL || 'claude-sonnet-4-6',
+        content: [
+          {
+            type: 'tool_use',
+            id: 'mock_tool_use_id',
+            name: tool.name,
+            input: {
+              student_report: '[mock] You reached a wall connecting elasticity to revenue.',
+              prof_report: '[mock] Gap: did not produce the elasticity→total-revenue mechanism.',
+              principle_gaps: [
+                { principle_id: 'p1', status: 'solid' },
+                { principle_id: 'p2', status: 'gap' },
+              ],
+            },
+          },
+        ],
+        stop_reason: 'tool_use',
+        stop_sequence: null,
+        usage: { input_tokens: 100, output_tokens: 100 },
+      };
+    }
+    // Tool-aware mock: the Decomposer (decompose_material) gets a canned, schema-
+    // valid payload so configure → start → probe smoke-tests run without a real call.
+    if (tool.name === 'decompose_material') {
+      return {
+        id: 'mock_msg_id',
+        type: 'message',
+        role: 'assistant',
+        model: process.env.DECOMPOSER_MODEL || 'claude-sonnet-4-6',
+        content: [
+          {
+            type: 'tool_use',
+            id: 'mock_tool_use_id',
+            name: tool.name,
+            input: {
+              principle_hierarchy: [
+                { id: 'p1', label: 'Price elasticity of demand', depends_on: [], kind: 'conceptual' },
+                { id: 'p2', label: 'Elasticity sets the direction of total revenue', depends_on: ['p1'], kind: 'conceptual' },
+              ],
+              seeds: [
+                {
+                  problem: '[mock] A firm cuts the price of an inelastic good by 10%. What happens to total revenue?',
+                  answer: 'Total revenue falls — for an inelastic good quantity rises proportionally less than price falls.',
+                  rubric: 'Must connect elasticity<1 to the revenue direction, not just restate the formula.',
+                  extensions: [
+                    { condition: 'Learner says revenue rises', answer: 'Revenue falls', rubric: 'Probe the elasticity→quantity link directly.' },
+                  ],
+                },
+              ],
+              depth_target: 'Apply elasticity to predict the direction of total revenue on an unseen good.',
+            },
+          },
+        ],
+        stop_reason: 'tool_use',
+        stop_sequence: null,
+        usage: { input_tokens: 100, output_tokens: 200 },
+      };
+    }
     return {
       id: 'mock_msg_id',
       type: 'message',
@@ -1204,8 +1289,11 @@ app.post('/api/chat', async (req, res) => {
   // to safe values if missing — no logging if consent is not explicitly true.
   const { messages, sessionId, testerName, consent } = req.body;
 
-  // AUDIT: No auth on this endpoint. Anyone with the URL can make API calls
-  // on our dime. For friends testing this is fine. Before scaling, add auth.
+  // AUDIT: Auth posture — NEW sessions are gated at the first-turn paywall gate
+  // below (401 sign_in_required when db is enabled); CONTINUING an owned session
+  // is gated by the ownership re-check just after isFirstTurn is computed (404 on
+  // mismatch). Unowned legacy sessions + db-disabled dev mode remain open by
+  // design. (Was "// No auth on this endpoint" — stale since the Phase 2B gate.)
   if (!messages || !Array.isArray(messages)) {
     return res.status(400).json({ error: 'messages array is required' });
   }
@@ -1240,7 +1328,8 @@ app.post('/api/chat', async (req, res) => {
   // Phase 2B paywall: this read also drives the session-start gate below.
   // existingSessionMeta === null means "first turn of this session" → gate
   // enforces auth + credit/bypass and stub-inserts the row with user_id +
-  // is_bypass_session stamped. Subsequent turns don't re-gate.
+  // is_bypass_session stamped. Subsequent turns don't re-ga
+  // te.
   let existingSessionMeta = null;
   if (sessionId && db.isEnabled()) {
     try {
@@ -1252,6 +1341,23 @@ app.post('/api/chat', async (req, res) => {
     }
   }
   const isFirstTurn = (existingSessionMeta === null);
+
+  // ✅ COLD-READ VERIFIED 2026-06-12 (subsequent-turn ownership re-check)
+  // AUDIT — SECURITY (IDOR): the first-turn gate below authenticates NEW
+  // sessions, but CONTINUING an existing session was previously un-gated —
+  // anyone with a sessionId could POST turns to another user's session (burn
+  // API spend + pollute the transcript). Enforce ownership whenever the session
+  // has an owner. Legacy pre-paywall sessions (userId=null) have no owner to
+  // check, so they stay open. 404 (not 403) to avoid leaking session existence,
+  // mirroring /api/session/score L2 + requireProjectOwnership. Pinned by
+  // tests/unit/chat-ownership.test.js.
+  if (
+    existingSessionMeta &&
+    existingSessionMeta.userId &&
+    existingSessionMeta.userId !== req.user_id
+  ) {
+    return res.status(404).json({ error: 'session_not_found' });
+  }
 
   // ---- Freemium routing (2026-06-03) ----
   // Credit-less non-bypass users → Probe Mode (free diagnostic + free first
@@ -1283,12 +1389,23 @@ app.post('/api/chat', async (req, res) => {
           MARK_GAP_CLOSED_TOOL_SCHEMA,
           validateProbeReportFn,
           validateMarkGapClosedFn,
-          endIntakeTool: getEndIntakeTool(),
         });
       }
+      // Probe v2: any probe_v2_* session routes to the Prober (handleProbeV2Chat
+      // 409s the non-active phases itself). The session was minted by
+      // POST /api/probe/v2/start (the entry gate), so it's never a first turn here.
+      if (existingSessionMeta && probeV2.PROBE_V2_PHASES.has(existingSessionMeta.phase)) {
+        return probeV2.handleProbeV2Chat(req, res, buildProberDeps(req));
+      }
       if (isFirstTurn) {
+        // Route to Probe when EITHER (a) the caller explicitly asked for it via
+        // the Probe button — paid/bypass on-demand diagnosis (spec cl. 7a/16/AC11),
+        // FREE because handleProbeChat never decrements — OR (b) the user is a
+        // free-tier explorer (0 credits, non-bypass). The explicit flag matters
+        // only on the first turn; turn 2+ routes via the phase-based branch above.
+        const explicitProbe = !!(req.body && req.body.probe === true);
         const routingProfile = await db.getProfile(req.user_id);
-        if (routingProfile && routingProfile.creditBalance === 0 && !routingProfile.isBypass) {
+        if (explicitProbe || (routingProfile && routingProfile.creditBalance === 0 && !routingProfile.isBypass)) {
           return probeChat.handleProbeChat(req, res, {
             db,
             isValidSessionId,
@@ -1297,7 +1414,6 @@ app.post('/api/chat', async (req, res) => {
             MARK_GAP_CLOSED_TOOL_SCHEMA,
             validateProbeReportFn,
             validateMarkGapClosedFn,
-            endIntakeTool: getEndIntakeTool(),
           });
         }
       }
@@ -1369,13 +1485,25 @@ app.post('/api/chat', async (req, res) => {
     sessionUserId = req.user_id;
     // AUDIT: project_id is optional on session creation. Frontend passes
     // it in the first /api/chat body when the user started this session
-    // from a project. Null/undefined → standalone session. Server does
-    // NOT verify ownership of the project here — db.insertSessionStub
-    // will silently fail the FK if the project_id is invalid (clean
-    // rejection at the DB layer). For project-scoped sessions, the
-    // frontend should only reach this point after the user has already
-    // passed through requireProjectOwnership on the dashboard.
+    // from a project. Null/undefined → standalone session.
     const projectIdFromBody = (req.body && req.body.projectId) || null;
+
+    // ✅ COLD-READ VERIFIED 2026-06-15 (project ownership at session-start gate)
+    // AUDIT — SECURITY (IDOR / FERPA): verify ownership of a body-supplied
+    // projectId BEFORE storing it on the session. The downstream A1/A2 context
+    // builders fetch this project's source-file text + master gameplan + score
+    // gaps by projectId on the service-role client (no RLS), so an unverified
+    // projectId would let a user start a session with a VICTIM's projectId and
+    // leak their data. The sessions.project_id FK validates existence, not
+    // ownership. db.getProject is owner-scoped (.eq user_id) and returns null
+    // for not-found OR not-owned → 404 either way (no existence leak), mirroring
+    // requireProjectOwnership. Pinned by tests/unit/chat-project-ownership.test.js.
+    if (projectIdFromBody) {
+      const ownedProject = await db.getProject(req.user_id, projectIdFromBody);
+      if (!ownedProject) {
+        return res.status(404).json({ error: 'project_not_found' });
+      }
+    }
     // Standalone-in-project signal — when set with projectId, session
     // belongs to the project (memories flow) but bypasses curriculum and
     // decomposed source during A2 synthesis.
@@ -1474,7 +1602,18 @@ app.post('/api/chat', async (req, res) => {
       return;
     }
 
-    const applicationResponse = messages[messages.length - 1].content;
+    // Combine any uploaded file(s) with the typed reply so the Scorer (A4) grades
+    // the learner's PRODUCED artifact (e.g. a pivot-table file) against the
+    // application_problem (Mechanism C). No upload → typedText unchanged.
+    // AUDIT: an uploaded artifact can be large (up to MAX_TEXT_LENGTH); this path
+    // skips the chat char-cap check (see the top-of-handler AUDIT), so a very large
+    // file could exceed A4's context. Fine for the small-file pivot-table use case;
+    // revisit if big artifacts get scored here.
+    const sessionUploads = sessionFiles.get(sessionId);
+    const applicationResponse = firstSessionProbe.buildApplicationResponse(
+      messages[messages.length - 1].content,
+      sessionUploads && sessionUploads.texts,
+    );
 
     // TODO(test-debt): persist the application response to messages table so
     // cross-device history shows it. recordChatExchange inserts user+assistant
@@ -2159,6 +2298,104 @@ app.post('/api/chat', async (req, res) => {
       && !clientDisconnected
       && isValidSessionId(sessionId)
     ) {
+      // ============================================================
+      // First-session-probe fork (Mechanism A) — decide BEFORE any A2/credit work.
+      // When this is the FIRST session of a project whose course has a PUBLISHED
+      // probe material, run the diagnostic probe INSTEAD of A2: convert the session
+      // + emit probe_start, then FALL THROUGH to the normal done/persist flow below
+      // (the intake turn must still be recorded — that lives outside this block).
+      // See notes/plans/first_session_probe_plan.md.
+      // ============================================================
+      let isFirstSessionProbe = false;
+      let probeMaterial = null;
+      if (existingSessionMeta?.projectId) {
+        try {
+          const proj = await db.getProject(sessionUserId, existingSessionMeta.projectId);
+          // Cheap gate first (Guard 3) — only hit the material table when eligible.
+          if (proj?.stage === 'first_session' && proj.courseId) {
+            probeMaterial = await db.getPublishedProbeMaterialByCourse(proj.courseId);
+          }
+          isFirstSessionProbe = firstSessionProbe.shouldRouteToProbe({
+            stage: proj?.stage,
+            courseId: proj?.courseId,
+            material: probeMaterial,
+          });
+        } catch (err) {
+          // AUDIT: any failure resolving the fork → fall through to normal A2
+          // (safe degrade — learner gets a normal session, never a hang/dead-end).
+          console.error(`[end_intake] probe-fork check failed session=${sessionId}:`, err.message);
+          isFirstSessionProbe = false;
+        }
+      }
+
+      if (isFirstSessionProbe) {
+        // Probe fork: convert this in-intake session to a probe-v2 session and
+        // SKIP A2 entirely. CHARGE a credit — the probe IS session 1 of the project,
+        // so it consumes a session like a normal one would (Taylor 2026-06-16; may
+        // change later). Bypass/legacy users skip the math. Kept SEPARATE from the
+        // A2 decrement below so the tested A2 credit/refund path stays untouched.
+        let probeCreditDecremented = false;
+        let canStartProbe = true;
+        if (sessionUserId && !sessionIsBypass) {
+          try {
+            const decResult = await db.atomicDecrementCredit(sessionUserId);
+            if (decResult.success) {
+              probeCreditDecremented = true;
+            } else {
+              console.warn(
+                `[end_intake] probe decrement failed user=${sessionUserId} session=${sessionId} reason=${decResult.reason}`,
+              );
+              res.write(`data: ${JSON.stringify({
+                type: 'error',
+                message: 'Sorry, we hit a snag starting your session. Please refresh and try again.',
+              })}\n\n`);
+              canStartProbe = false;
+            }
+          } catch (err) {
+            console.error(`[end_intake] probe decrement threw user=${sessionUserId}:`, err.message);
+            res.write(`data: ${JSON.stringify({
+              type: 'error',
+              message: 'Service error during session start — please retry.',
+            })}\n\n`);
+            canStartProbe = false;
+          }
+        }
+
+        if (canStartProbe) {
+          try {
+            await db.convertSessionToProbeV2({
+              sessionId,
+              materialId: probeMaterial.materialId,
+              disclosedMode: probeMaterial.reportMode,
+            });
+            const probeStart = { type: 'probe_start' };
+            // Mirror /api/probe/v2/start: surface the disclosure notice when the prof
+            // set a non-'none' report mode (the learner is told before probing).
+            if (probeMaterial.reportMode && probeMaterial.reportMode !== 'none') {
+              probeStart.disclosure = {
+                mode: probeMaterial.reportMode,
+                notice: probeV2.DISCLOSURE_NOTICES[probeMaterial.reportMode],
+              };
+            }
+            res.write(`data: ${JSON.stringify(probeStart)}\n\n`);
+          } catch (err) {
+            // Conversion failed → refund (charged but no probe started), leave
+            // phase=intake; tell the client to retry.
+            console.error(`[end_intake] convert-to-probe failed session=${sessionId}:`, err.message);
+            if (probeCreditDecremented) {
+              await db.refundCreditAndLog(
+                sessionUserId,
+                sessionId,
+                `convert_to_probe_failed: ${err.message.slice(0, 200)}`,
+              );
+            }
+            res.write(`data: ${JSON.stringify({
+              type: 'error',
+              message: "We couldn't start your diagnostic — please refresh and try again.",
+            })}\n\n`);
+          }
+        }
+      } else {
       // Tell the client a loading state is appropriate while A2 runs.
       res.write(`data: ${JSON.stringify({ type: 'synthesizing' })}\n\n`);
 
@@ -2328,6 +2565,7 @@ app.post('/api/chat', async (req, res) => {
           })}\n\n`);
         }
       }
+      } // end else — normal A2 synthesis path (the probe fork above skips A2)
     }
 
     // Send the complete response as a final event (for debug sidebar).
@@ -2512,15 +2750,13 @@ app.post('/api/prompt', (req, res) => {
   if (!prompt || typeof prompt !== 'string') {
     return res.status(400).json({ error: 'prompt string is required' });
   }
-  let draftId = getDraftIdFromCookie(req);
-  if (!draftId || !drafts.has(draftId)) {
-    draftId = crypto.randomUUID();
-    drafts.set(draftId, emptyDraftEntry());
+  try {
+    fs.writeFileSync(devPromptPath(agent), prompt, 'utf8');
+  } catch (e) {
+    console.error(`[prompt] dev-draft save failed (${agent}):`, e.message);
+    return res.status(500).json({ error: 'failed to save dev draft' });
   }
-  const entry = drafts.get(draftId);
-  entry[agent] = { prompt, createdAt: Date.now() };
-  setDraftCookie(res, draftId);
-  console.log(`Draft saved (${agent}, ${prompt.length} chars, id=${draftId.slice(0, 8)}…)`);
+  console.log(`Dev draft saved (${agent}, ${prompt.length} chars → ${agent}.dev.md)`);
   res.json({ success: true, agent, length: prompt.length });
 });
 
@@ -2537,9 +2773,9 @@ app.get('/api/prompt/draft', (req, res) => {
   if (!VALID_AGENTS.has(agent)) {
     return res.status(400).json({ error: 'agent must be agent1, agent2, agent3, or agent4' });
   }
-  const prompt = getDraftPromptForAgent(req, agent);
+  const prompt = readDevDraft(agent);
   if (prompt === null) {
-    return res.status(404).json({ error: 'no draft active for this agent' });
+    return res.status(404).json({ error: 'no dev draft for this agent' });
   }
   res.json({ agent, prompt });
 });
@@ -2554,22 +2790,9 @@ app.delete('/api/prompt/draft', (req, res) => {
   if (agent !== 'all' && !VALID_AGENTS.has(agent)) {
     return res.status(400).json({ error: 'agent must be agent1, agent2, agent3, agent4, or all' });
   }
-  const id = getDraftIdFromCookie(req);
-  if (id && drafts.has(id)) {
-    const entry = drafts.get(id);
-    if (agent === 'all') {
-      drafts.delete(id);
-    } else {
-      entry[agent] = null;
-      if (!entry.agent1 && !entry.agent2 && !entry.agent3) {
-        drafts.delete(id);
-      }
-    }
-  }
-  // Only clear the cookie if no drafts remain for this id (so other agents'
-  // drafts keep working). drafts.has(id) returns false after a full clear.
-  if (!id || !drafts.has(id)) {
-    clearDraftCookie(res);
+  const targets = agent === 'all' ? [...VALID_AGENTS] : [agent];
+  for (const a of targets) {
+    try { fs.unlinkSync(devPromptPath(a)); } catch (e) { /* no dev draft file — fine */ }
   }
   res.json({ success: true });
 });
@@ -2657,19 +2880,9 @@ app.post('/api/prompt/publish', async (req, res) => {
       const localPath = path.join(__dirname, 'prompts', `${agent}.md`);
       fs.writeFileSync(localPath, prompt, 'utf-8');
       console.log(`Prompt published to GitHub (${agent}, ${prompt.length} chars)`);
-      // AUDIT: Clear only THIS agent's draft — Live for this agent now equals
-      // what was published, so a stale draft would silently override the
-      // freshly-published prompt. Other agents' drafts stay active; the cookie
-      // is only cleared if no drafts remain at all.
-      const _id = getDraftIdFromCookie(req);
-      if (_id && drafts.has(_id)) {
-        const entry = drafts.get(_id);
-        entry[agent] = null;
-        if (!entry.agent1 && !entry.agent2 && !entry.agent3) {
-          drafts.delete(_id);
-          clearDraftCookie(res);
-        }
-      }
+      // Promotion done: live now equals what was published, so remove this agent's
+      // dev draft (else it would keep overriding the freshly-published live prompt).
+      try { fs.unlinkSync(devPromptPath(agent)); } catch (e) { /* no dev draft to remove */ }
       res.json({ success: true, agent });
     } else {
       const err = await putRes.json();
@@ -2911,6 +3124,12 @@ const SCORING_TOOL_SCHEMA = {
 };
 const _scoringAjv = new Ajv({ allErrors: true, strict: false });
 const validateScoreFn = _scoringAjv.compile(SCORING_TOOL_SCHEMA);
+// Probe v2 Scorer (emit_reports) validator — the firewall contract (two string
+// fields) compiled from lib/probe-v2.js's tool schema.
+const validateEmitReportsFn = _scoringAjv.compile(probeV2.EMIT_REPORTS_TOOL.input_schema);
+// Probe v2 Decomposer (decompose_material) validator — the Agent 2 → Prober/Scorer
+// contract (principle hierarchy + seeds + answer key + depth target).
+const validateDecomposePayloadFn = _scoringAjv.compile(probeV2.DECOMPOSE_TOOL.input_schema);
 
 // ---------------------------------------------
 // Probe + taste-first tool schemas (probe_taste_first_design.md)
@@ -3910,6 +4129,46 @@ app.post('/api/projects', async (req, res) => {
   }
 });
 
+
+//WHY: must be right probe from right client, called after checkout signal,
+//  no credit check in case webhook is slow
+//WHAT would break it:
+//PREDICTION: Taylor requests seeded session, Taylor get's session seeded from his probe
+//Taylor requests seeded session and reloads, Taylor only gets one session
+// 
+// POST /api/projects/seed-from-probe — create a paid Project seeded from the
+// learner's most-recent OWN Probe (Seeded Session / Req A; spec AC1/AC-F1/AC-F5).
+// Client-driven: success.html calls this after checkout. SOFT-GATED — there is
+// NO credit check here; session 1 runs on the payment signal (the hard credit
+// gate is session 2). Registered before the /:id routes so the literal path wins.
+app.post('/api/projects/seed-from-probe', async (req, res) => {
+  if (!req.user_id) {
+    return res.status(401).json({ error: 'sign_in_required' });
+  }
+  if (!db.isEnabled()) {
+    return res.status(503).json({ error: 'db_unavailable' });
+  }
+  try {
+    // Ownership boundary: looked up by the authenticated caller's id ONLY —
+    // a learner can never seed from another user's probe (AC1).
+    const probe = await db.getMostRecentProbeWithGaps(req.user_id);
+    //probe 
+    if (!probe) {
+      console.error(`[seed-from-probe] no_probe_data user=${req.user_id}`); // E5: told + logged
+      return res.status(422).json({ error: 'no_probe_data' });
+    }
+    const result = await db.seedProjectFromProbe(req.user_id, probe.session_id);
+    return res.json({
+      projectId: result.projectId,
+      sessionId: result.sessionId,
+      topic: result.topic,
+    });
+  } catch (err) {
+    console.error(`[seed-from-probe] failed user=${req.user_id}:`, err.message);
+    return res.status(500).json({ error: 'seed_failed' });
+  }
+});
+
 // GET /api/projects — list current user's projects with session stats.
 app.get('/api/projects', async (req, res) => {
   if (!req.user_id) {
@@ -4756,6 +5015,430 @@ app.post('/api/probe/force-finish', async (req, res) => {
 // untagged users get cohort='organic' so non-experiment Probe traffic is also
 // measurable. 'paid' is NOT accepted here (Stripe webhook is source of truth).
 // ---------------------------------------------
+// ============================================================
+// Probe v2 — close (end_probe / finish) + result endpoints (migration 028)
+// ============================================================
+//
+// buildProbeScoringDeps assembles the db-backed deps for runScoringTrigger.
+// getPayload resolves the session's material_id → cached Decomposer payload;
+// runScorer binds the Scorer prompt (hot-reloaded) + the emit_reports validator
+// onto callModelWithTool. The gates (auth/owner/phase) live in the handlers.
+function buildProbeScoringDeps() {
+  return {
+    countExchanges: db.countProbeExchanges,
+    getPayload: async (sessionId) => {
+      const meta = await db.getSessionMeta(sessionId);
+      if (!meta || !meta.materialId) return null;
+      const r = await db.getProbePayload(meta.materialId);
+      return r && r.payload;
+    },
+    beginScoring: db.beginScoring,
+    getTranscript: async (sessionId) => {
+      const s = await db.getSession(sessionId);
+      // ⚠️ AUDIT (LOUD — first-session-probe, 2026-06-16): for a probe that ran as
+      // session 1 of a project (intake → convert → probe in the SAME session), this
+      // transcript ALSO contains the pre-probe INTAKE turns — the Scorer grades the
+      // whole thing, intake included. Acceptable for the validation run (intake is
+      // short; Scott's scorer treats transcript as data), but it WILL muddy scoring
+      // at scale. Fix options (deferred — see notes/test_debt.md): (a) add `agent`
+      // to _messageRowToJson + insert a "PROBE BEGINS" marker here at the first
+      // agent='prober' turn; or (b) a real probe-boundary so only post-conversion
+      // turns are scored. Standalone probes (/start) are unaffected — pure transcript.
+      return (s && s.messages) || [];
+    },
+    runScorer: (input) => probeV2.runScorer(input, {
+      callModelWithTool,
+      systemPrompt: loadActivePrompt('agent_scorer'),
+      validateReports: validateEmitReportsFn,
+    }),
+    setIncomplete: db.setProbeIncomplete,
+    markResultsDelayed: db.markProbeResultsDelayed,
+    persistReports: db.persistProbeReports,
+    // Mechanism B — first-session-probe bridge. Fires after a successful score.
+    // No-op for standalone probes (projectId=null). Carries the student_report into
+    // a project-scoped memory (so session 2's A2 starts the learner at level) and
+    // flips the project out of first-session mode. Fully isolated — a failure here
+    // never breaks the learner's score (guarded here AND in runScoringTrigger).
+    onScored: async (sessionId) => {
+      try {
+        const meta = await db.getSessionMeta(sessionId);
+        if (!meta || !meta.projectId) return;              // standalone probe → nothing to do
+        const proj = await db.getProject(meta.userId, meta.projectId);
+        if (!proj || proj.stage !== 'first_session') return; // idempotent / not first-session
+        const result = await db.getProbeResult(sessionId);   // firewall-safe student read
+        const memoryText = firstSessionProbe.buildProbeMemoryText(result && result.studentReport);
+        if (memoryText) {
+          // Tag the memory with the learner's research consent (governs downstream
+          // research reads), same pattern as the probe-exchange persist path.
+          let consent = false;
+          try {
+            const prof = await db.getProfile(meta.userId);
+            consent = !!(prof && prof.consentResearch);
+          } catch (_) { /* default non-consenting */ }
+          await db.recordMemory({
+            userId: meta.userId,
+            projectId: meta.projectId,
+            sessionId,
+            memoryText,
+            consent,
+          });
+        }
+        // F2: flip out of first-session mode even on a thin probe (memoryText null).
+        await db.setProjectStage(meta.projectId, 'normal');
+      } catch (err) {
+        console.error(`[probe onScored] first-session bridge failed session=${sessionId}:`, err.message);
+      }
+    },
+  };
+}
+
+// Assembles handleProbeV2Chat's deps (per-request — the persist closure needs
+// req.user_id for the consent read). Streaming + persistence reuse probe-chat.js;
+// scoring reuses runScoringTrigger via buildProbeScoringDeps.
+function buildProberDeps(req) {
+  return {
+    isValidSessionId,
+    getSessionMeta: db.getSessionMeta,
+    getPayload: async (materialId) => {
+      const r = await db.getProbePayload(materialId);
+      return r && r.payload;
+    },
+    loadProberPrompt: () => loadActivePrompt('agent_prober'),
+    callModel,
+    streamTokens: probeChat.streamWithToolDetection,
+    persist: async ({ sessionId, messages, fullResponse, systemPromptChars }) => {
+      let consent = false;
+      try {
+        const prof = await db.getProfile(req.user_id);
+        consent = !!(prof && prof.consentResearch);
+      } catch (_) { /* default non-consenting */ }
+      probeChat.persistProbeExchange({ db }, {
+        sessionId, messages, fullResponse, systemPromptChars,
+        agent: 'prober', consent, testerName: null,
+      });
+    },
+    runScoringTrigger: probeV2.runScoringTrigger,
+    scoringDeps: buildProbeScoringDeps(),
+    newEndId: () => require('crypto').randomUUID(),
+  };
+}
+
+// POST /api/probe/v2/finish — end_probe / finish button → trigger scoring.
+app.post('/api/probe/v2/finish', async (req, res) => {
+  return probeV2.handleProbeV2Close(req, res, {
+    isValidSessionId,
+    getSessionMeta: db.getSessionMeta,
+    runScoringTrigger: probeV2.runScoringTrigger,
+    scoringDeps: buildProbeScoringDeps(),
+  });
+});
+
+// GET /api/probe/v2/:sessionId/result — student-facing firewall read.
+app.get('/api/probe/v2/:sessionId/result', async (req, res) => {
+  return probeV2.handleProbeV2Result(req, res, {
+    isValidSessionId,
+    getProbeResult: db.getProbeResult,
+  });
+});
+
+// POST /api/probe/v2/start — STUB entry gate (option b). Mints a probe_v2_active
+// session for a material so the Prober (via /api/chat) can run against it.
+// STUB: enrollment check is deferred to the real entry-gate slice; this verifies
+// a PUBLISHED payload exists (prevents no_payload cause C) + sets material_id
+// (prevents cause B).
+app.post('/api/probe/v2/start', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const { materialId } = req.body || {};
+    if (!materialId) return res.status(400).json({ error: 'material_id_required' });
+    const payloadRow = await db.getProbePayload(materialId);
+    if (!payloadRow || payloadRow.status !== 'published' || !payloadRow.payload) {
+      return res.status(409).json({ error: 'probe_not_ready' });
+    }
+    // TODO(real-entry-gate): enrollment check (probe_enrollments) before minting.
+    const reportMode = payloadRow.reportMode || 'none';
+    const sessionId = 'probe-v2-' + require('crypto').randomUUID();
+    // LOCK the disclosure level at probe start (privacy invariant — never updated).
+    await db.mintProbeV2Session({ sessionId, userId: req.user_id, materialId, disclosedMode: reportMode });
+    const out = { ok: true, sessionId };
+    // Mode-dependent learner notice (spec A2). 'none' → no notice shown.
+    if (reportMode !== 'none') out.disclosure = { mode: reportMode, notice: probeV2.DISCLOSURE_NOTICES[reportMode] };
+    return res.status(200).json(out);
+  } catch (err) {
+    console.error('[probe-v2/start] failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
+// buildDecomposerDeps — binds the Decomposer prompt (hot-reloaded) + the
+// decompose_material validator onto callModelWithTool for runDecomposer.
+// Mirrors the Scorer wiring in buildProbeScoringDeps.
+function buildDecomposerDeps() {
+  return {
+    callModelWithTool,
+    systemPrompt: loadActivePrompt('agent_decomposer'),
+    validatePayload: validateDecomposePayloadFn,
+  };
+}
+
+const DECOMPOSER_MAX_ATTEMPTS = 3; // mirrors SCORER_MAX_ATTEMPTS (retry twice)
+
+// runDecomposeJob — the BACKGROUND decompose, fired (unawaited) from /configure.
+// decompose (retry x3) → store payload ('ready'). STOPS at 'ready' — the prof
+// reviews then publishes explicitly (spec A9; NO auto-publish). ANY failure marks
+// the material 'failed' so the prof's status poll terminates instead of spinning
+// forever on 'decomposing'.
+// AUDIT: runs UNAWAITED in the web process — fine on Render (the persistent Node
+// process keeps the event loop alive after the response is sent). NOT serverless-
+// safe, and a process restart mid-job strands the row at 'decomposing' (the prof
+// re-configures). Stub limitation; the prod build replaces this with a durable
+// worker. The /configure caller MUST .catch() the returned promise.
+// In-process decompose telemetry: materialId → { attempt, startedAt }. Read by the
+// /status endpoint so the prof UI can show "pass N" + elapsed and RESTART its word
+// cycle on a retry. In-memory by design — lost on restart, but so is the unawaited
+// job itself, so there's nothing to report after a restart anyway.
+const decomposeProgress = new Map();
+
+async function runDecomposeJob(materialId, ownerUserId, sourceMaterial) {
+  const deps = buildDecomposerDeps();
+  let payload = null;
+  let lastErr = null;
+  const startedAt = Date.now();
+  try {
+    for (let attempt = 1; attempt <= DECOMPOSER_MAX_ATTEMPTS; attempt += 1) {
+      decomposeProgress.set(materialId, { attempt, startedAt });
+      try { payload = await probeV2.runDecomposer(sourceMaterial, deps); break; }
+      catch (err) {
+        lastErr = err;
+        // Per-attempt log (the retries were previously silent — only the FINAL
+        // failure logged, so a slow retry-loop looked identical to a hang).
+        console.warn(`[probe-v2/configure] decompose attempt ${attempt}/${DECOMPOSER_MAX_ATTEMPTS} failed material=${materialId}: ${err && err.message}`);
+      }
+    }
+    if (!payload) {
+      console.error(`[probe-v2/configure] decompose failed material=${materialId} after ${DECOMPOSER_MAX_ATTEMPTS} attempts:`, lastErr && lastErr.message);
+      await db.markProbeMaterialFailed(materialId, ownerUserId);
+      return;
+    }
+    // Stop at 'ready' — the prof reviews the decomposition and publishes explicitly
+    // (spec A9). A write that throws AFTER a good decompose lands as 'failed' so the
+    // status poll terminates instead of stranding at 'decomposing'.
+    try {
+      await db.setProbePayload(materialId, ownerUserId, payload);     // → 'ready'
+    } catch (err) {
+      console.error(`[probe-v2/configure] persist failed material=${materialId}:`, err && err.message);
+      await db.markProbeMaterialFailed(materialId, ownerUserId);
+    }
+  } finally {
+    decomposeProgress.delete(materialId);
+  }
+}
+
+// POST /api/probe/v2/configure — STUB prof-config (option b), ASYNC. Creates the
+// material row, kicks off the ~100s decompose in the BACKGROUND, returns 202
+// immediately (a synchronous await would hold the HTTP request ~100s → killed by
+// the proxy). The client polls GET …/material/:id/status until published/failed.
+//
+// DELIBERATE STUB SHORTCUTS (will NOT ossify — the real configure-probe slice
+// replaces this, see plan §entry-gate):
+//   * No prof-role auth — any signed-in user can configure. Real gate: faculty role.
+//   * Fire-and-forget background job — no crash recovery (see runDecomposeJob).
+// Origin: 2026-06-12 — unblocks a real source-material smoke before the prof
+// review/entry UX exists. (Decompose now stops at 'ready'; the prof publishes
+// explicitly via POST …/publish after reviewing — spec A9.)
+// handleUpload (multer + 10MB guard) lets the prof UPLOAD a file (PDF/docx/pptx);
+// extractText pulls the text. A pasted `sourceMaterial` string still works too —
+// multer passes JSON requests through untouched, so the JSON path is unchanged.
+app.post('/api/probe/v2/configure', handleUpload, async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const { title, courseId, reportMode } = req.body || {};
+    // Source = an uploaded file (extract its text) OR a pasted string.
+    let sourceMaterial = req.body && req.body.sourceMaterial;
+    if (req.file) {
+      try {
+        sourceMaterial = await extractText(req.file.buffer, req.file.originalname);
+      } catch (e) {
+        console.error('[probe-v2/configure] extractText failed:', e.message);
+        return res.status(400).json({ error: 'could_not_read_file' });
+      }
+    }
+    if (!sourceMaterial || typeof sourceMaterial !== 'string' || !sourceMaterial.trim()) {
+      return res.status(400).json({ error: 'source_material_required' });
+    }
+    // reportMode optional → defaults to 'none' (privacy-safe); reject only an invalid value.
+    if (reportMode !== undefined && reportMode !== null && !(reportMode in probeV2.REPORT_MODE_ORDER)) {
+      return res.status(400).json({ error: 'invalid_report_mode' });
+    }
+    const materialId = await db.createProbeMaterial({ ownerUserId: req.user_id, title, courseId, reportMode });
+    // Fire-and-forget — NOT awaited. The .catch is mandatory (an unawaited
+    // rejection is an unhandledRejection); runDecomposeJob already marks 'failed'
+    // on expected paths, so this only traps a truly unexpected throw.
+    runDecomposeJob(materialId, req.user_id, sourceMaterial).catch((err) => {
+      console.error(`[probe-v2/configure] job crashed material=${materialId}:`, err && err.message);
+    });
+    return res.status(202).json({ ok: true, materialId, status: 'decomposing' });
+  } catch (err) {
+    console.error('[probe-v2/configure] failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
+// GET /api/probe/v2/materials — the professor's own materials (for the prof hub).
+app.get('/api/probe/v2/materials', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const materials = await db.listProbeMaterials(req.user_id);
+    return res.status(200).json({ materials });
+  } catch (err) {
+    console.error('[probe-v2/materials] failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
+// DELETE /api/probe/v2/material/:materialId — owner-scoped delete (clear a stuck
+// or unwanted material). Idempotent: deleting a non-existent/non-owned row is a no-op.
+app.delete('/api/probe/v2/material/:materialId', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    await db.deleteProbeMaterial(req.params.materialId, req.user_id);
+    return res.status(200).json({ ok: true });
+  } catch (err) {
+    console.error('[probe-v2/material-delete] failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
+// GET /api/probe/v2/material/:materialId/status — the async configure POLL.
+// Owner-scoped status ONLY (never the server-only payload). 404 on unknown/non-owner.
+app.get('/api/probe/v2/material/:materialId/status', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const { materialId } = req.params;
+    if (!materialId) return res.status(400).json({ error: 'material_id_required' });
+    const row = await db.getProbeMaterialStatus(materialId, req.user_id);
+    if (!row) return res.status(404).json({ error: 'material_not_found' });
+    const out = { status: row.status };
+    // Live decompose telemetry (present only while this process is running the job)
+    // — lets the prof UI show "pass N" + elapsed and restart its word cycle on retry.
+    const prog = decomposeProgress.get(materialId);
+    if (prog) { out.attempt = prog.attempt; out.elapsedMs = Date.now() - prog.startedAt; }
+    return res.status(200).json(out);
+  } catch (err) {
+    console.error('[probe-v2/material-status] failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
+// ── Probe v2 professor-facing surface (migration 030) ─────────────────
+// All owner-scoped; non-owner / unknown → 404 (no leak). Spec: probe_prof_read_spec.md.
+
+// PUT …/report-mode — change the material's report level (future probes only; A7).
+app.put('/api/probe/v2/material/:materialId/report-mode', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const { materialId } = req.params;
+    const { reportMode } = req.body || {};
+    if (!reportMode || !(reportMode in probeV2.REPORT_MODE_ORDER)) {
+      return res.status(400).json({ error: 'invalid_report_mode' });
+    }
+    // Owner-gate via the config read (null → 404), then the owner-scoped update.
+    const cfg = await db.getProbeMaterialConfig(materialId, req.user_id);
+    if (!cfg) return res.status(404).json({ error: 'material_not_found' });
+    await db.setProbeReportMode(materialId, req.user_id, reportMode);
+    return res.status(200).json({ ok: true, reportMode });
+  } catch (err) {
+    console.error('[probe-v2/report-mode] failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
+// PUT …/course — owner-scoped (re)link the material to a course, or DETACH
+// (courseId null/'' → course_id NULL). The course link drives the first-session-
+// probe fork; changing it affects FUTURE sessions only. Mirrors the report-mode PUT
+// (owner-gate via the config read → owner-scoped update). courseId is NOT validated
+// as an owned course — the picker only offers the prof's own courses, and a bad id
+// just means no fork ever fires for it (matches the configure path).
+app.put('/api/probe/v2/material/:materialId/course', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const { materialId } = req.params;
+    const courseId = (req.body && req.body.courseId) ? String(req.body.courseId) : null;
+    const cfg = await db.getProbeMaterialConfig(materialId, req.user_id);
+    if (!cfg) return res.status(404).json({ error: 'material_not_found' });
+    await db.setProbeMaterialCourse(materialId, req.user_id, courseId);
+    return res.status(200).json({ ok: true, courseId });
+  } catch (err) {
+    console.error('[probe-v2/course] failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
+// PUT …/title — owner-scoped rename. Title is display-only metadata, so allowed
+// in any status. Mirrors the report-mode PUT (owner-gate via config read → update).
+app.put('/api/probe/v2/material/:materialId/title', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const { materialId } = req.params;
+    const title = (req.body && typeof req.body.title === 'string') ? req.body.title.trim() : '';
+    if (!title) return res.status(400).json({ error: 'title_required' });
+    if (title.length > 200) return res.status(400).json({ error: 'title_too_long' });
+    // Owner-gate via the config read (null → 404), then the owner-scoped update.
+    const cfg = await db.getProbeMaterialConfig(materialId, req.user_id);
+    if (!cfg) return res.status(404).json({ error: 'material_not_found' });
+    await db.setProbeMaterialTitle(materialId, req.user_id, title);
+    return res.status(200).json({ ok: true, title });
+  } catch (err) {
+    console.error('[probe-v2/title] failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
+// GET …/payload — the prof reviews the decomposition (answer key). OWNER-ONLY —
+// this is the only place the payload is returned, and never to a learner.
+app.get('/api/probe/v2/material/:materialId/payload', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const cfg = await db.getProbeMaterialConfig(req.params.materialId, req.user_id);
+    if (!cfg) return res.status(404).json({ error: 'material_not_found' });
+    return res.status(200).json({ payload: cfg.payload, status: cfg.status, reportMode: cfg.reportMode });
+  } catch (err) {
+    console.error('[probe-v2/material-payload] failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
+// POST …/publish — explicit publish after review (A9). Status-guarded: only 'ready'.
+app.post('/api/probe/v2/material/:materialId/publish', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const { materialId } = req.params;
+    const cfg = await db.getProbeMaterialConfig(materialId, req.user_id);
+    if (!cfg) return res.status(404).json({ error: 'material_not_found' });
+    if (cfg.status !== 'ready') return res.status(409).json({ error: 'not_ready', status: cfg.status });
+    await db.publishProbeMaterial(materialId, req.user_id);
+    return res.status(200).json({ ok: true, status: 'published' });
+  } catch (err) {
+    console.error('[probe-v2/material-publish] failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
+// GET …/reports — the prof-facing class report. The owner-gate + raw fetch live in
+// db.getProbeReportsForMaterial; the privacy ladder + firewall + aggregate live in
+// the pure shapeProfReport. Non-owner → 404.
+app.get('/api/probe/v2/material/:materialId/reports', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const data = await db.getProbeReportsForMaterial(req.params.materialId, req.user_id);
+    if (!data) return res.status(404).json({ error: 'material_not_found' });
+    return res.status(200).json(probeV2.shapeProfReport(data));
+  } catch (err) {
+    console.error('[probe-v2/material-reports] failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
 app.post('/api/experiment/event', async (req, res) => {
   try {
     if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
@@ -5112,6 +5795,14 @@ if (require.main === module) {
       console.log('');
     } else {
       console.log(`Using model: ${process.env.MODEL || 'claude-opus-4-6'}`);
+    }
+    // Boot-time stranded-decompose sweep: a restart kills any in-flight (unawaited)
+    // decompose job, leaving its material stuck at 'decomposing'. Flip those to
+    // 'failed' (>10m old) so the prof sees a Try-again instead of an indefinite spin.
+    if (db.isEnabled()) {
+      db.sweepStrandedDecomposes(10 * 60 * 1000)
+        .then(() => console.log('[boot] stranded-decompose sweep complete (>10m → failed)'))
+        .catch((err) => console.error('[boot] stranded-decompose sweep failed:', err.message));
     }
   });
 }

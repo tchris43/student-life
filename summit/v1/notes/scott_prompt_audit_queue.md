@@ -10,6 +10,19 @@ A queue of prompt sections that need your pedagogical attention. Each entry show
 
 ---
 
+## 2026-06-09 — Probe-report tool: add `topic` + `gap_list` + `suggestions` (ADDITIVE — keep prose `gaps`)
+
+**Status:** ⏳ pending audit
+
+**What to add (the existing prose `gaps` stays exactly as-is — the free funnel renders it):** the Seeded Session / Paid-Project feature needs `produce_probe_report` to emit three new OPTIONAL fields:
+- **`topic`** (free probe) — a short clean topic name (e.g. "Photosynthesis"). Becomes the seeded project's name on conversion; without it the project gets a generic fallback name.
+- **`gap_list`** (session-1 *refine*, and Entry-B probe) — the gaps as a STRUCTURED array `[{title, detail}]` (not prose), so each becomes a discrete selectable/closeable row. For the refine: if the probe had a free **taste**, emit the tasted gap marked **closed**.
+- **`suggestions`** (free probe, optional) — "how to close these gaps without Summit" (free-tier self-help). Deliberate free-tier exception to anti-homework; paid sessions keep anti-homework.
+
+**Why flagged now (Taylor 2026-06-09):** wiring the seeded-session seeding + gap-state. The tool *schema* gains these optional fields (ours); the pedagogy content (what a good topic / gap / suggestion reads like) is yours. Refs: `seeded_session_spec.md` O5, `seeded_session_plan.md` §2a.
+
+---
+
 ## 2026-06-05 — agent1.md: Probe-context closing copy promises a Full-Summit synthesis that Probe doesn't do
 
 **Status:** ⏳ pending audit

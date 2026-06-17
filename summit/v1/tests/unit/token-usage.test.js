@@ -11,6 +11,13 @@ const fs = require('fs');
 
 const tokenUsage = require('../../token-usage.js');
 
+// For the in-process integration test at the bottom. Mock Anthropic + (assumed)
+// no Supabase env → recordTokenUsage takes the CSV path. Set before requiring
+// server so the mock client is wired at load. Mirrors paywall-gate.test.js.
+process.env.TEST_MOCK_ANTHROPIC = '1';
+const db = require('../../db.js');
+const { app } = require('../../server.js');
+
 // Sample price table — matches the shape of model-prices.json. Tests pin
 // specific numbers so a future price-table edit doesn't silently break the
 // formula.
@@ -334,48 +341,43 @@ test('readAllUsage: round-trips written rows when DB is disabled', async () => {
 // the gate environment has SUPABASE_URL unset.
 
 test('integration: mock /api/chat writes a token-usage CSV row', async () => {
-  if (process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_KEY) {
-    return; // skip — DB path doesn't write to CSV
-  }
+  // CSV is only written when Supabase is unconfigured (else recordTokenUsage
+  // routes to the DB — nothing to assert on disk). Skip in a DB-configured env.
+  if (db.isEnabled()) return;
 
-  // Only run if the mock server is reachable (i.e. we're inside run-gate.js
-  // or someone manually started it). Skip silently otherwise — this lets
-  // `node --test tests/unit/token-usage.test.js` work standalone.
-  const SERVER = process.env.SERVER || 'http://localhost:3000';
-  let serverUp = false;
+  // HERMETIC: spawn the app on an ephemeral port. The old version fetched
+  // localhost:3000 and trusted whatever answered — so a stray dev server (DB mode)
+  // made it false-fail. Spawning our own mock-mode instance removes that coupling.
+  const server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
+  const port = server.address().port;
   try {
-    const probe = await fetch(SERVER + '/');
-    serverUp = !!probe.status;
-  } catch (_) {
-    serverUp = false;
+    const csvPath = tokenUsage._csvPath;
+    const priorLines = fs.existsSync(csvPath)
+      ? fs.readFileSync(csvPath, 'utf-8').split('\n').filter((l) => l.trim()).length
+      : 0;
+
+    const sessionId = 'token-test-' + Date.now();
+    const res = await fetch(`http://localhost:${port}/api/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: [{ role: 'user', content: 'hello' }], sessionId }),
+    });
+    const body = await res.text();
+    assert.ok(body.includes('"type":"done"'), 'mock chat should complete');
+
+    // The CSV write is fire-and-forget — POLL for the row instead of a fixed
+    // sleep. The old `setTimeout(100)` raced under suite load (real flake source).
+    let after = '';
+    for (let i = 0; i < 100; i += 1) {
+      after = fs.existsSync(csvPath) ? fs.readFileSync(csvPath, 'utf-8') : '';
+      if (after.includes(sessionId)) break;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    const afterLines = after.split('\n').filter((l) => l.trim()).length;
+    assert.ok(afterLines > priorLines, 'a new row should be appended');
+    assert.ok(after.includes(sessionId), 'the new row should reference our session id');
+    assert.ok(after.includes('chat'), 'endpoint should be chat');
+  } finally {
+    server.close();
   }
-  if (!serverUp) return;
-
-  const csvPath = tokenUsage._csvPath;
-  // Read prior content so we can detect the new row.
-  const prior = fs.existsSync(csvPath) ? fs.readFileSync(csvPath, 'utf-8') : '';
-  const priorLines = prior.split('\n').filter((l) => l.trim()).length;
-
-  const sessionId = 'token-test-' + Date.now();
-  const res = await fetch(SERVER + '/api/chat', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      messages: [{ role: 'user', content: 'hello' }],
-      sessionId,
-    }),
-  });
-  const body = await res.text();
-  assert.ok(body.includes('"type":"done"'), 'mock chat should complete');
-
-  // The token-usage write is fire-and-forget (sync in CSV path) — small wait
-  // for the file to be flushed.
-  await new Promise((r) => setTimeout(r, 100));
-
-  assert.ok(fs.existsSync(csvPath), 'token-usage.csv should exist');
-  const after = fs.readFileSync(csvPath, 'utf-8');
-  const afterLines = after.split('\n').filter((l) => l.trim()).length;
-  assert.ok(afterLines > priorLines, 'a new row should be appended');
-  assert.ok(after.includes(sessionId), 'the new row should reference our session id');
-  assert.ok(after.includes('chat'), 'endpoint should be chat');
 });

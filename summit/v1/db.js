@@ -301,6 +301,10 @@ function _sessionRowToMeta(row) {
     // session.probeReport (reading session.probe_report returns undefined and
     // was the taste-loop "blank on Close the gap" bug, 2026-06-04).
     probeReport: row.probe_report ?? null,
+    // Probe v2 (migration 028) — material link, used to resolve the scoring
+    // payload (sessions.material_id → probe_materials.probe_payload). NULL on
+    // non-probe-v2 sessions.
+    materialId: row.material_id ?? null,
   };
 }
 
@@ -1397,7 +1401,7 @@ async function getProject(userId, projectId) {
 
   const { data: project, error: projError } = await client
     .from('projects')
-    .select('id, name, scope_description, master_gameplan, is_template, course_id, created_at')
+    .select('id, name, scope_description, master_gameplan, is_template, course_id, stage, created_at')
     .eq('id', projectId)
     .eq('user_id', userId)        // LOAD-BEARING: ownership check
     .maybeSingle();
@@ -1435,6 +1439,7 @@ async function getProject(userId, projectId) {
     masterGameplan: project.master_gameplan,
     isTemplate: !!project.is_template,
     courseId: project.course_id,
+    stage: project.stage,        // 'first_session' | 'normal' (migration 031) — drives the first-session probe fork
     createdAt: project.created_at,
     sourceFiles: (files || []).map((f) => ({
       id: f.id,
@@ -1632,6 +1637,24 @@ async function setProjectMasterGameplan({ projectId, gameplan }) {
     throw new Error(`setProjectMasterGameplan failed: ${error.message}`);
   }
   return { updated: !!data };
+}
+
+// Flip a project's lifecycle stage (migration 031). 'first_session' → 'normal'
+// once the first-session probe ends (Mechanism B). Fire-and-forget; mirrors
+// updateSessionPhase — no row-count check needed (single server-side owner write,
+// the CHECK constraint rejects an illegal value loudly).
+async function setProjectStage(projectId, stage) {
+  const client = getClient();
+  if (!client) throw new Error('setProjectStage requires Supabase to be configured');
+  if (!projectId || !stage) throw new Error('setProjectStage: projectId and stage required');
+  const { error } = await client
+    .from('projects')
+    .update({ stage })
+    .eq('id', projectId);
+  if (error) {
+    console.error(`[db] setProjectStage failed project=${projectId} stage=${stage}:`, error.message);
+    throw new Error(`setProjectStage failed: ${error.message}`);
+  }
 }
 
 // ----- project session stats (Day 3 helpers) -----
@@ -2545,6 +2568,63 @@ async function getProbeReport(sessionId) {
 }
 
 // ---------------------------------------------
+// Seeded session / paid-project (migration 026 + the seed RPC)
+// ---------------------------------------------
+
+// Most-recent session OWNED BY userId that carries a Probe gap-map.
+// The user_id filter is the PRIVACY BOUNDARY (spec AC1 — a learner can never
+// seed from another user's probe). "Has a gap-map" = probe_report present.
+// Returns the row { session_id, title, probe_report } or null.
+
+
+// Returns the session_id of the caller's MOST-RECENT probe that has a report.
+// why: .eq('user_id') is the ownership boundary (AC1 — never another user's probe).
+// returns: { session_id } or null. No probe → null (the endpoint maps null → 422;
+//          this never throws). The RPC re-reads probe_report (gaps + topic) itself,
+//          so we only need the id here.
+async function getMostRecentProbeWithGaps(userId) {
+  const client = getClient();
+  if (!client || !userId) return null;
+  const { data, error } = await client
+    .from('sessions')
+    .select('session_id')
+    .eq('user_id', userId)                 // <- ownership boundary (AC1)
+    .not('probe_report', 'is', null)       // <- "with gaps" = a report exists
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] getMostRecentProbeWithGaps failed user=${userId}:`, error.message);
+    return null;
+  }
+  return data || null;
+}
+
+// Atomically create a paid Project seeded from a probe (spec AC1 / AC-F8).
+// Wraps the seed_project_from_probe RPC: one transaction → atomic, and the
+// idx_projects_seeded_from UNIQUE index makes a double-call find-or-return
+// ONE project. Returns { projectId, sessionId, topic }.
+// AUDIT: the RPC ships in a follow-up migration — TODO(topic-source): sessions
+// has no `topic` column; the project name/topic source is an open decision.
+
+
+//
+async function seedProjectFromProbe(userId, probeSessionId) {
+  const client = getClient();
+  if (!client) throw new Error('seedProjectFromProbe requires Supabase to be configured');
+  const { data, error } = await client.rpc('seed_project_from_probe', {
+    p_user_id: userId,
+    p_probe_session_id: probeSessionId,
+  });
+  if (error) {
+    console.error(`[db] seedProjectFromProbe failed user=${userId} probe=${probeSessionId}:`, error.message);
+    throw new Error(`seedProjectFromProbe failed: ${error.message}`);
+  }
+  const row = Array.isArray(data) ? data[0] : data;
+  return { projectId: row.project_id, sessionId: row.session_id, topic: row.topic };
+}
+
+// ---------------------------------------------
 // Cohort routing helpers (migration 020)
 // ---------------------------------------------
 // Read the metadata JSONB for a bypass code. Returns null on code not
@@ -2590,8 +2670,459 @@ async function setExperimentCohort(userId, cohort) {
   return true;
 }
 
+// ============================================================
+// Probe v2 bridge helpers (migration 028) — the db side of
+// lib/probe-v2.js runScoringTrigger's injected deps. The SQL-level guarantees
+// (idempotency / ownership / lease) live in the atomic_begin_scoring RPC; these
+// are thin wrappers. Naming is probe-namespaced; the handler maps them onto the
+// generic dep names (beginScoring, persistReports, setIncomplete, ...).
+// ============================================================
+
+// Claim scoring for a session (idempotent, owner-scoped, lease-recoverable —
+// all enforced in the RPC's WHERE). Returns TRUE iff THIS call won the claim.
+async function beginScoring(sessionId, userId, endId) {
+  const client = getClient();
+  if (!client) throw new Error('beginScoring requires Supabase to be configured');
+  const { data, error } = await client.rpc('atomic_begin_scoring', {
+    p_session_id: sessionId,
+    p_user_id: userId,
+    p_end_id: endId,
+  });
+  if (error) throw new Error(`beginScoring failed: ${error.message}`);
+  return data === true;
+}
+
+// FIREWALL: persist the two reports to SEPARATE columns and complete the
+// session. One UPDATE writes reports + phase + completion + scored_at.
+async function persistProbeReports(sessionId, { student, prof, principleGaps }) {
+  const client = getClient();
+  if (!client) throw new Error('persistProbeReports requires Supabase to be configured');
+  const { error } = await client
+    .from('sessions')
+    .update({
+      probe_student_report: student,
+      probe_prof_report: prof,
+      probe_principle_gaps: principleGaps ?? null,  // structured per-concept gaps → class map
+      phase: 'probe_v2_report',
+      probe_completion: 'complete',
+      probe_scored_at: new Date().toISOString(),
+    })
+    .eq('session_id', sessionId);
+  if (error) throw new Error(`persistProbeReports failed: ${error.message}`);
+}
+
+// Read the cached Decomposer payload + publish status by material_id. The
+// payload includes the SERVER-ONLY answer key/rubric — callers (Scorer, entry
+// gate) use it server-side; it must NEVER be returned to a client.
+async function getProbePayload(materialId) {
+  const client = getClient();
+  if (!client) throw new Error('getProbePayload requires Supabase to be configured');
+  const { data, error } = await client
+    .from('probe_materials')
+    .select('probe_payload, payload_status, report_mode')
+    .eq('material_id', materialId)
+    .maybeSingle();
+  if (error) throw new Error(`getProbePayload failed: ${error.message}`);
+  return data ? { payload: data.probe_payload, status: data.payload_status, reportMode: data.report_mode } : null;
+}
+
+// Resolve the published probe material for a course — the first-session probe
+// fork uses this to decide whether a project can probe (Mechanism A). Returns
+// the MOST-RECENT published material so a re-published/updated one supersedes an
+// older one. CRITICAL: filters payload_status='published' (prof-approved), NOT
+// 'ready' (decomposed-but-unapproved) — same gate as /api/probe/v2/start. Returns
+// null when the course has no published material → caller falls through to the
+// normal A2 path (no probe). Returns reportMode so the fork can lock disclosed_mode
+// at probe start (privacy invariant).
+async function getPublishedProbeMaterialByCourse(courseId) {
+  const client = getClient();
+  if (!client || !courseId) return null;
+  const { data, error } = await client
+    .from('probe_materials')
+    .select('material_id, report_mode')
+    .eq('course_id', courseId)
+    .eq('payload_status', 'published')
+    .order('created_at', { ascending: false })
+    .limit(1);
+  if (error) {
+    console.error(`[db] getPublishedProbeMaterialByCourse failed course=${courseId}:`, error.message);
+    return null;
+  }
+  const row = Array.isArray(data) ? data[0] : data;
+  return row ? { materialId: row.material_id, reportMode: row.report_mode || 'none' } : null;
+}
+
+// Mint a probe-v2 session: ONE idempotent upsert creating a probe_v2_active
+// session linked to a material (so scoring can resolve the payload + /api/chat
+// routes turns to the Prober). Mirrors insertSessionStub's idempotency.
+async function mintProbeV2Session({ sessionId, userId, materialId, disclosedMode }) {
+  const client = getClient();
+  if (!client) throw new Error('mintProbeV2Session requires Supabase to be configured');
+  if (!sessionId || !userId) throw new Error('mintProbeV2Session: sessionId and userId are required');
+  const now = new Date().toISOString();
+  const { error } = await client.from('sessions').upsert(
+    {
+      session_id: sessionId,
+      user_id: userId,
+      is_bypass_session: false,
+      created_at: now,
+      last_activity: now,
+      message_count: 0,
+      consent: false,
+      phase: 'probe_v2_active',
+      material_id: materialId,
+      // PRIVACY INVARIANT: lock the disclosure level at probe start. Written once,
+      // never updated → a later report_mode change can't retroactively expose gaps.
+      disclosed_mode: disclosedMode || 'none',
+    },
+    { onConflict: 'session_id', ignoreDuplicates: true },
+  );
+  if (error) throw new Error(`mintProbeV2Session failed: ${error.message}`);
+}
+
+// Convert an EXISTING (post-intake) session into a probe-v2 session — the
+// first-session-probe fork calls this after A1's end_intake INSTEAD of running A2
+// (Mechanism A). Unlike mintProbeV2Session (which inserts a fresh probe session),
+// this UPDATES the session the learner just finished intake in. Sets material_id +
+// phase and LOCKS disclosed_mode at probe start (privacy invariant — written once,
+// never updated, so a later report_mode change can't retroactively expose gaps).
+// The phase='intake' WHERE guard makes it a no-op if the session already moved on
+// (idempotent / no clobber). Fire-and-forget, mirrors updateSessionPhase.
+async function convertSessionToProbeV2({ sessionId, materialId, disclosedMode }) {
+  const client = getClient();
+  if (!client) throw new Error('convertSessionToProbeV2 requires Supabase to be configured');
+  if (!sessionId || !materialId) {
+    throw new Error('convertSessionToProbeV2: sessionId and materialId are required');
+  }
+  const { error } = await client
+    .from('sessions')
+    .update({
+      phase: 'probe_v2_active',
+      material_id: materialId,
+      disclosed_mode: disclosedMode || 'none',
+    })
+    .eq('session_id', sessionId)
+    .eq('phase', 'intake');   // GUARD: only convert a still-in-intake session
+  if (error) throw new Error(`convertSessionToProbeV2 failed: ${error.message}`);
+}
+
+// FIREWALL READ: fetch the student-facing result + status for the result
+// endpoint. Selects probe_student_report ONLY — NEVER probe_prof_report — so the
+// student endpoint physically cannot return prof gap content. user_id is read
+// for the owner check; the prof report is structurally absent from the query.
+async function getProbeResult(sessionId) {
+  const client = getClient();
+  if (!client) throw new Error('getProbeResult requires Supabase to be configured');
+  const { data, error } = await client
+    .from('sessions')
+    .select('user_id, phase, probe_completion, probe_student_report')
+    .eq('session_id', sessionId)
+    .maybeSingle();
+  if (error) throw new Error(`getProbeResult failed: ${error.message}`);
+  if (!data) return null;
+  return {
+    userId: data.user_id,
+    phase: data.phase,
+    completion: data.probe_completion,
+    studentReport: data.probe_student_report,
+  };
+}
+
+// Count learner turns = user-role messages = "user-assistant exchanges".
+// Direct count (not message_count/2) so it's unaffected by the message_count
+// counter's read-modify-write race window. The handler must persist only real
+// learner turns (not Agent 2's seed payload) for this to mean "engagement".
+async function countProbeExchanges(sessionId) {
+  const client = getClient();
+  if (!client) throw new Error('countProbeExchanges requires Supabase to be configured');
+  const { count, error } = await client
+    .from('messages')
+    .select('*', { count: 'exact', head: true })
+    .eq('session_id', sessionId)
+    .eq('role', 'user');
+  if (error) throw new Error(`countProbeExchanges failed: ${error.message}`);
+  return count || 0;
+}
+
+// Thin/abandoned session (≤5 exchanges): no Scorer ran.
+async function setProbeIncomplete(sessionId) {
+  const client = getClient();
+  if (!client) throw new Error('setProbeIncomplete requires Supabase to be configured');
+  const { error } = await client
+    .from('sessions')
+    .update({ phase: 'probe_v2_incomplete', probe_completion: 'incomplete' })
+    .eq('session_id', sessionId)
+    .eq('phase', 'probe_v2_active');
+  if (error) throw new Error(`setProbeIncomplete failed: ${error.message}`);
+}
+
+// Scorer failed after retries. NULL the lease stamp so the session is
+// IMMEDIATELY re-claimable for a re-score (no waiting out the 1-min lease).
+// Phase stays 'probe_v2_scoring'; the stale stamp is what makes it re-claimable.
+async function markProbeResultsDelayed(sessionId) {
+  const client = getClient();
+  if (!client) throw new Error('markProbeResultsDelayed requires Supabase to be configured');
+  const { error } = await client
+    .from('sessions')
+    .update({ probe_scoring_started_at: null })
+    .eq('session_id', sessionId);
+  if (error) throw new Error(`markProbeResultsDelayed failed: ${error.message}`);
+}
+
+// ── Decomposer / configure-probe write side (migration 028) ───────────
+// Create a new probe material in 'decomposing' status, owned by the prof.
+// material_id is DB-generated (gen_random_uuid default) and returned so the
+// caller can store the payload + publish against it.
+async function createProbeMaterial({ ownerUserId, title, courseId, reportMode }) {
+  const client = getClient();
+  if (!client) throw new Error('createProbeMaterial requires Supabase to be configured');
+  if (!ownerUserId) throw new Error('createProbeMaterial: ownerUserId is required');
+  const { data, error } = await client
+    .from('probe_materials')
+    .insert({ owner_user_id: ownerUserId, title: title || null, course_id: courseId || null, report_mode: reportMode || 'none' })
+    .select('material_id')
+    .single();
+  if (error) throw new Error(`createProbeMaterial failed: ${error.message}`);
+  return data.material_id;
+}
+
+// Store the Decomposer payload + flip 'decomposing'→'ready'. Owner-scoped so a
+// prof can only write their own material. The payload holds the SERVER-ONLY
+// answer key — it is never selected into a client response (see getProbeResult).
+async function setProbePayload(materialId, ownerUserId, payload) {
+  const client = getClient();
+  if (!client) throw new Error('setProbePayload requires Supabase to be configured');
+  const { error } = await client
+    .from('probe_materials')
+    .update({ probe_payload: payload, payload_status: 'ready' })
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId);
+  if (error) throw new Error(`setProbePayload failed: ${error.message}`);
+}
+
+// Publish a material so the entry gate (getProbePayload status check) accepts it.
+// Owner-scoped + status-guarded: only a 'ready' material publishes — you can't
+// publish one that never decomposed (prevents no_payload cause C). The configure
+// endpoint calls this right after setProbePayload; the real prof-review UX will
+// gate it behind a human OK.
+async function publishProbeMaterial(materialId, ownerUserId) {
+  const client = getClient();
+  if (!client) throw new Error('publishProbeMaterial requires Supabase to be configured');
+  const { error } = await client
+    .from('probe_materials')
+    .update({ payload_status: 'published', published_at: new Date().toISOString() })
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId)
+    .eq('payload_status', 'ready');
+  if (error) throw new Error(`publishProbeMaterial failed: ${error.message}`);
+}
+
+// Mark a material 'failed' (decompose threw after retries, or a write failed
+// post-decompose). Owner-scoped. Lets the status poll distinguish a real failure
+// from an in-flight 'decomposing' so the prof isn't stuck polling forever.
+// Requires migration 029 (widens the payload_status CHECK to include 'failed').
+async function markProbeMaterialFailed(materialId, ownerUserId) {
+  const client = getClient();
+  if (!client) throw new Error('markProbeMaterialFailed requires Supabase to be configured');
+  const { error } = await client
+    .from('probe_materials')
+    .update({ payload_status: 'failed' })
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId);
+  if (error) throw new Error(`markProbeMaterialFailed failed: ${error.message}`);
+}
+
+// Boot-time maintenance sweep: any material still 'decomposing' past the cutoff
+// is almost certainly STRANDED — its unawaited in-process decompose job died with
+// a process restart (see runDecomposeJob's AUDIT). Flip those to 'failed' so the
+// prof gets the Try-again affordance instead of an indefinite 'decomposing'.
+// Global (NOT owner-scoped) — it's a system maintenance sweep, run at boot. The
+// cutoff is well above the ~100s typical decompose, so a genuinely-slow in-flight
+// job (same process, still running) is never swept.
+async function sweepStrandedDecomposes(maxAgeMs) {
+  const client = getClient();
+  if (!client) return;   // no DB (dev/test) → nothing to sweep
+  const cutoff = new Date(Date.now() - maxAgeMs).toISOString();
+  const { error } = await client
+    .from('probe_materials')
+    .update({ payload_status: 'failed' })
+    .eq('payload_status', 'decomposing')
+    .lt('created_at', cutoff);
+  if (error) throw new Error(`sweepStrandedDecomposes failed: ${error.message}`);
+}
+
+// CLIENT-FACING status read for the async configure poll. Owner-scoped, returns
+// the status ONLY — NEVER probe_payload (the server-only answer key). A non-owner
+// or unknown id returns null → the endpoint 404s (no leak), same as getProbeResult.
+async function getProbeMaterialStatus(materialId, ownerUserId) {
+  const client = getClient();
+  if (!client) throw new Error('getProbeMaterialStatus requires Supabase to be configured');
+  const { data, error } = await client
+    .from('probe_materials')
+    .select('payload_status')
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId)
+    .maybeSingle();
+  if (error) throw new Error(`getProbeMaterialStatus failed: ${error.message}`);
+  return data ? { status: data.payload_status } : null;
+}
+
+// Owner-scoped: set the material's report level (the 4-way ladder). Used at
+// configure and by the change-mode endpoint. Future probes lock to the new level;
+// already-probed sessions keep their disclosed_mode (privacy invariant).
+async function setProbeReportMode(materialId, ownerUserId, reportMode) {
+  const client = getClient();
+  if (!client) throw new Error('setProbeReportMode requires Supabase to be configured');
+  const { error } = await client
+    .from('probe_materials')
+    .update({ report_mode: reportMode })
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId);
+  if (error) throw new Error(`setProbeReportMode failed: ${error.message}`);
+}
+
+// Owner-scoped: (re)link the material to a course, or DETACH (courseId null/'' →
+// course_id NULL). This link is what the first-session-probe fork looks up by
+// course; changing it affects FUTURE sessions only. Mirrors setProbeReportMode.
+async function setProbeMaterialCourse(materialId, ownerUserId, courseId) {
+  const client = getClient();
+  if (!client) throw new Error('setProbeMaterialCourse requires Supabase to be configured');
+  const { error } = await client
+    .from('probe_materials')
+    .update({ course_id: courseId || null })
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId);
+  if (error) throw new Error(`setProbeMaterialCourse failed: ${error.message}`);
+}
+
+// Owner-scoped: rename the material. Title is display-only metadata (no behavior
+// rides on it), so this is allowed in any status. Mirrors setProbeReportMode.
+async function setProbeMaterialTitle(materialId, ownerUserId, title) {
+  const client = getClient();
+  if (!client) throw new Error('setProbeMaterialTitle requires Supabase to be configured');
+  const { error } = await client
+    .from('probe_materials')
+    .update({ title })
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId);
+  if (error) throw new Error(`setProbeMaterialTitle failed: ${error.message}`);
+}
+
+// Owner-scoped delete — lets the prof clear a stuck-'decomposing' (a process
+// restart killed the fire-and-forget job) or unwanted material. sessions.material_id
+// is a bare uuid (no FK), so orphaned probe sessions are harmless and left as-is.
+async function deleteProbeMaterial(materialId, ownerUserId) {
+  const client = getClient();
+  if (!client) throw new Error('deleteProbeMaterial requires Supabase to be configured');
+  const { error } = await client
+    .from('probe_materials')
+    .delete()
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId);
+  if (error) throw new Error(`deleteProbeMaterial failed: ${error.message}`);
+}
+
+// Owner-scoped review read: the decomposed payload (the ANSWER KEY — owner-only,
+// never learner-reachable) + status + report level. Powers the prof's review-before-
+// publish screen and supplies report_mode for the /start disclosure lock.
+async function getProbeMaterialConfig(materialId, ownerUserId) {
+  const client = getClient();
+  if (!client) throw new Error('getProbeMaterialConfig requires Supabase to be configured');
+  const { data, error } = await client
+    .from('probe_materials')
+    .select('probe_payload, payload_status, report_mode')
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId)
+    .maybeSingle();
+  if (error) throw new Error(`getProbeMaterialConfig failed: ${error.message}`);
+  return data ? { payload: data.probe_payload, status: data.payload_status, reportMode: data.report_mode } : null;
+}
+
+// Owner-scoped: everything shapeProfReport needs for a material's class report.
+// Step 1 OWNER-GATES (and pulls report_mode + the decomposition for principle
+// labels); a non-owner / unknown id → null → the handler 404s. Step 2 fetches the
+// material's probe sessions. shapeProfReport (pure) then applies the disclosure
+// ladder + firewall — this helper just gathers the raw rows.
+async function getProbeReportsForMaterial(materialId, ownerUserId) {
+  const client = getClient();
+  if (!client) throw new Error('getProbeReportsForMaterial requires Supabase to be configured');
+  const { data: mat, error: e1 } = await client
+    .from('probe_materials')
+    .select('report_mode, probe_payload')
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId)
+    .maybeSingle();
+  if (e1) throw new Error(`getProbeReportsForMaterial failed: ${e1.message}`);
+  if (!mat) return null; // not found OR not owner — no leak
+  const { data: rows, error: e2 } = await client
+    .from('sessions')
+    .select('session_id, tester_name, probe_completion, phase, disclosed_mode, probe_principle_gaps, probe_prof_report')
+    .eq('material_id', materialId);
+  if (e2) throw new Error(`getProbeReportsForMaterial failed: ${e2.message}`);
+  const principleLabels = {};
+  const hierarchy = (mat.probe_payload && mat.probe_payload.principle_hierarchy) || [];
+  for (const p of hierarchy) principleLabels[p.id] = p.label;
+  const sessions = (rows || []).map((r) => ({
+    sessionId: r.session_id,
+    name: r.tester_name,
+    completion: r.probe_completion,
+    phase: r.phase,
+    disclosedMode: r.disclosed_mode,
+    principleGaps: r.probe_principle_gaps,
+    profReport: r.probe_prof_report,
+  }));
+  return { reportMode: mat.report_mode, principleLabels, sessions };
+}
+
+// Owner-scoped: the professor's materials (newest first) for the prof hub list.
+// Status-only metadata — never the payload/answer key.
+async function listProbeMaterials(ownerUserId) {
+  const client = getClient();
+  if (!client) throw new Error('listProbeMaterials requires Supabase to be configured');
+  if (!ownerUserId) throw new Error('listProbeMaterials: ownerUserId is required');
+  const { data, error } = await client
+    .from('probe_materials')
+    .select('material_id, title, payload_status, report_mode, course_id, created_at')
+    .eq('owner_user_id', ownerUserId)
+    .order('created_at', { ascending: false });
+  if (error) throw new Error(`listProbeMaterials failed: ${error.message}`);
+  return (data || []).map((r) => ({
+    materialId: r.material_id,
+    title: r.title,
+    status: r.payload_status,
+    reportMode: r.report_mode,
+    courseId: r.course_id,
+    createdAt: r.created_at,
+  }));
+}
+
 module.exports = {
   isEnabled,
+  // Probe v2 bridge (migration 028)
+  beginScoring,
+  persistProbeReports,
+  countProbeExchanges,
+  getProbePayload,
+  getPublishedProbeMaterialByCourse,
+  getProbeResult,
+  mintProbeV2Session,
+  convertSessionToProbeV2,
+  setProjectStage,
+  setProbeIncomplete,
+  markProbeResultsDelayed,
+  createProbeMaterial,
+  setProbePayload,
+  publishProbeMaterial,
+  markProbeMaterialFailed,
+  getProbeMaterialStatus,
+  setProbeReportMode,
+  getProbeMaterialConfig,
+  getProbeReportsForMaterial,
+  listProbeMaterials,
+  deleteProbeMaterial,
+  setProbeMaterialTitle,
+  sweepStrandedDecomposes,
+  setProbeMaterialCourse,
   recordChatExchange,
   __setMockClient,
   updateSession,
@@ -2673,6 +3204,9 @@ module.exports = {
   recordExperimentEvent,
   setProbeReport,
   getProbeReport,
+  // Seeded session / paid-project (migration 026)
+  getMostRecentProbeWithGaps,
+  seedProjectFromProbe,
   // Cohort routing (migration 020)
   getBypassCodeMetadata,
   setExperimentCohort,

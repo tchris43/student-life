@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Summit — Professor</title>
+  <link rel="stylesheet" href="/theme.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
+    window.supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    window.authedFetch = async function authedFetch(url, options) {
+      const opts = options || {};
+      const headers = Object.assign({}, opts.headers || {});
+      try {
+        const { data } = await window.supabaseClient.auth.getSession();
+        const token = data && data.session && data.session.access_token;
+        if (token) headers['Authorization'] = 'Bearer ' + token;
+      } catch (e) { /* unauthed; server 401s */ }
+      return fetch(url, Object.assign({}, opts, { headers }));
+    };
+  </script>
+  <style>
+    body { display: flex; flex-direction: column; background: #f5f5f7; }
+    .prof-main { width: 100%; max-width: 800px; margin: 28px auto 56px; padding: 0 20px; box-sizing: border-box; }
+    .card { background: #fbfbf8; color: #2a2a2a; border-radius: 14px; padding: 28px 32px 24px; box-shadow: 0 2px 18px rgba(26, 26, 62, 0.08); overflow-wrap: break-word; }
+    .card h1 { font-size: 22px; font-weight: 700; margin-bottom: 4px; }
+    .card .intro { font-size: 14px; line-height: 1.55; color: #5a5a52; margin-bottom: 8px; }
+    .demo-link { font-size: 13.5px; color: #3d6699; text-decoration: none; }
+    .demo-link:hover { text-decoration: underline; }
+
+    .mat { border: 1px solid #ececea; border-radius: 10px; padding: 16px 18px; margin-top: 14px; }
+    .mat-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .mat-title { font-size: 15.5px; font-weight: 600; min-width: 0; overflow-wrap: break-word; }
+    .mat-status { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+    .s-published { background: #e3f1ea; color: #3c8a5f; }
+    .s-ready { background: #e7eef7; color: #3d6699; }
+    .s-decomposing { background: #f6f1e3; color: #97803f; }
+    .s-failed { background: #f6e9e7; color: #c14b3e; }
+    .mat-meta { font-size: 12.5px; color: #8a8a82; margin-top: 5px; }
+    .mat-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
+    .act { font-size: 13px; font-weight: 600; padding: 7px 13px; border-radius: 8px; text-decoration: none; border: none; cursor: pointer; }
+    .act-primary { background: #1a1a3e; color: #fff; }
+    .act-primary:hover { background: #2a2a52; }
+    .act-secondary { background: #ececea; color: #4a4a52; }
+    .act-secondary:hover { background: #e0e0db; }
+    .act-publish { background: #cf5b4e; color: #fff; }
+    .act-publish:hover { background: #b94d41; }
+
+    .state-msg { font-size: 14.5px; line-height: 1.55; color: #6a6a62; padding: 14px 0; }
+    .state-msg.err { color: #c14b3e; }
+
+    /* new-material form */
+    #newForm { border: 1px solid #ececea; border-radius: 10px; padding: 16px 18px; background: #fdfdfb; }
+    .ipt { width: 100%; box-sizing: border-box; padding: 9px 12px; border: 1px solid #dcdcd6; border-radius: 8px; font-size: 14px; margin-bottom: 10px; font-family: inherit; }
+    .flabel { font-size: 12px; font-weight: 600; color: #6a6a62; margin-bottom: 4px; }
+    .or { font-size: 12px; color: #9a9a92; text-align: center; margin: 6px 0 10px; }
+    .form-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .form-msg { font-size: 13px; color: #6a6a62; }
+    .form-msg.err { color: #c14b3e; }
+
+    /* decomposing indicator — animated dots + rotating status */
+    #decomposing { display: none; border: 1px solid #ece3cf; background: #fbf8ef; border-radius: 10px; padding: 18px 20px; margin-top: 14px; }
+    .dz-title { font-size: 14.5px; font-weight: 600; color: #5a5142; display: flex; align-items: center; gap: 8px; }
+    .dz-dots i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #b9a45f; margin-left: 3px; animation: blink 1.2s infinite both; }
+    .dz-dots i:nth-child(2) { animation-delay: .2s; }
+    .dz-dots i:nth-child(3) { animation-delay: .4s; }
+    @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+    .dz-msg { font-size: 14px; color: #6a6a62; margin-top: 8px; min-height: 20px; transition: opacity .3s; }
+    .dz-note { font-size: 12.5px; color: #9a9a92; margin-top: 10px; }
+    @media (max-width: 600px) { .card { padding: 22px 18px 20px; } }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="header-left">
+      <svg class="header-logo" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Summit logo">
+        <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.6"/>
+        <polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
+      </svg>
+      <h1>SUMMIT</h1>
+      <span class="header-subtitle">Professor</span>
+    </div>
+    <div class="header-actions">
+      <button class="header-btn" onclick="window.location.href='/onboarding/dashboard.html'">Dashboard</button>
+    </div>
+  </header>
+
+  <main class="prof-main">
+    <div class="card">
+      <h1>Your probe materials</h1>
+      <p class="intro">Each material is a unit you’ve set up for the diagnostic. Review what Summit extracted, publish it for students, and read the class results.</p>
+      <a class="demo-link" href="/class-gap-map.html">▸ See a sample class report (demo)</a>
+      <div style="margin-top:14px">
+        <button class="act act-primary" id="newBtn" type="button">+ New material</button>
+      </div>
+      <form id="newForm" style="display:none; margin-top:14px">
+        <div class="flabel">Title</div>
+        <input class="ipt" id="mTitle" type="text" placeholder="e.g. Market Failures unit" autocomplete="off">
+        <div class="flabel">Course</div>
+        <select class="ipt" id="mCourse">
+          <option value="">Not tied to a course — standalone probe</option>
+        </select>
+        <div class="flabel">What you’ll see from this material</div>
+        <select class="ipt" id="mMode">
+          <option value="none">No reports — just for me</option>
+          <option value="completion">Completion only (by name)</option>
+          <option value="aggregate_gaps">Completion + anonymous class gaps</option>
+          <option value="named_gaps" selected>Completion + per-student gaps (named)</option>
+        </select>
+        <div class="flabel">Source material</div>
+        <input class="ipt" id="mFile" type="file" accept=".pdf,.docx,.pptx,.txt,.md">
+        <div class="or">— or paste it —</div>
+        <textarea class="ipt" id="mText" rows="4" placeholder="Paste the lecture / reading text…"></textarea>
+        <div class="form-actions">
+          <button type="submit" class="act act-primary" id="mSubmit">Create material</button>
+          <span class="form-msg" id="mMsg"></span>
+        </div>
+      </form>
+      <div id="decomposing">
+        <div class="dz-title"><span id="dzMsg">Building your diagnostic</span> <span class="dz-dots"><i></i><i></i><i></i></span></div>
+        <div class="dz-note">This can take a few minutes for a large file. You can leave this page open — it’ll appear below when it’s ready. If it’s still going after a few minutes, it’s safe to leave and check back later; if it didn’t finish, you’ll be able to try again.</div>
+      </div>
+      <div id="state"></div>
+      <div id="materials"></div>
+    </div>
+  </main>
+
+  <script>
+    'use strict';
+    const $ = (id) => document.getElementById(id);
+    function setState(msg, isErr) { const el = $('state'); el.textContent = msg || ''; el.className = 'state-msg' + (isErr ? ' err' : ''); }
+    const STATUS_LABEL = { decomposing: 'decomposing…', ready: 'ready to publish', published: 'published', failed: 'failed' };
+    const MODE_LABEL = { none: 'No reports', completion: 'Completion only', aggregate_gaps: 'Anonymous gaps', named_gaps: 'Named gaps' };
+
+    function actionLink(label, href, cls) {
+      const a = document.createElement('a'); a.className = 'act ' + cls; a.href = href; a.textContent = label; return a;
+    }
+    // The shareable student link — this is how a prof gives the probe to students.
+    function copyLinkBtn(materialId) {
+      const btn = document.createElement('button'); btn.className = 'act act-secondary'; btn.textContent = 'Copy student link';
+      btn.addEventListener('click', async () => {
+        const url = location.origin + '/probe.html?materialId=' + encodeURIComponent(materialId);
+        try { await navigator.clipboard.writeText(url); btn.textContent = 'Copied!'; setTimeout(() => { btn.textContent = 'Copy student link'; }, 1500); }
+        catch (e) { window.prompt('Copy this link for your students:', url); }
+      });
+      return btn;
+    }
+
+    async function publish(materialId, btn) {
+      btn.disabled = true; btn.textContent = 'Publishing…';
+      try {
+        const res = await window.authedFetch('/api/probe/v2/material/' + encodeURIComponent(materialId) + '/publish', { method: 'POST' });
+        if (res.ok) { load(); return; }
+        const j = await res.json().catch(() => ({}));
+        btn.textContent = j.error === 'not_ready' ? 'Not ready' : 'Publish failed';
+      } catch (e) { btn.textContent = 'Publish failed'; }
+      btn.disabled = false;
+    }
+
+    function renderMaterial(m) {
+      const card = document.createElement('div'); card.className = 'mat';
+      const head = document.createElement('div'); head.className = 'mat-head';
+      const title = document.createElement('span'); title.className = 'mat-title'; title.textContent = m.title || 'Untitled material'; // textContent = XSS-safe
+      const status = document.createElement('span'); status.className = 'mat-status s-' + m.status; status.textContent = STATUS_LABEL[m.status] || m.status;
+      head.appendChild(title); head.appendChild(status);
+      card.appendChild(head);
+
+      const meta = document.createElement('div'); meta.className = 'mat-meta';
+      meta.textContent = 'Reports: ' + (MODE_LABEL[m.reportMode] || m.reportMode);
+      card.appendChild(meta);
+      card.appendChild(courseSelect(m));   // retroactive course (re)link
+
+      // Stuck-decompose hint: a fire-and-forget job killed by a restart strands the
+      // row at 'decomposing'. If it's been >4 min, reassure + point at the recovery
+      // path (the boot sweep flips a truly-stranded row to 'failed' → Try again).
+      if (m.status === 'decomposing' && m.createdAt && (Date.now() - new Date(m.createdAt).getTime()) > 4 * 60 * 1000) {
+        const warn = document.createElement('div'); warn.className = 'mat-meta'; warn.style.color = '#c14b3e';
+        warn.textContent = 'Taking a while — you can leave and check back later. If it didn’t finish, it’ll show as failed with a Try again option.';
+        card.appendChild(warn);
+      }
+
+      const actions = document.createElement('div'); actions.className = 'mat-actions';
+      const mid = encodeURIComponent(m.materialId);
+      // Review the decomposition (works once decomposed).
+      if (m.status === 'ready' || m.status === 'published') {
+        actions.appendChild(actionLink('Review decomposition', '/decomposition-view.html?materialId=' + mid, 'act-secondary'));
+      }
+      // Publish (only when ready).
+      if (m.status === 'ready') {
+        const btn = document.createElement('button'); btn.className = 'act act-publish'; btn.textContent = 'Publish';
+        btn.addEventListener('click', () => publish(m.materialId, btn));
+        actions.appendChild(btn);
+      }
+      // Published → share the student link + take it yourself to test the loop.
+      if (m.status === 'published') {
+        actions.appendChild(copyLinkBtn(m.materialId));
+        actions.appendChild(actionLink('Preview as student', '/probe.html?materialId=' + mid, 'act-secondary'));
+      }
+      // View class report (once published — only meaningful if reports are on).
+      if (m.status === 'published' && m.reportMode !== 'none') {
+        actions.appendChild(actionLink('View class report', '/class-gap-map.html?materialId=' + mid, 'act-primary'));
+      }
+      // Failed (incl. stranded rows swept at boot) → one-click restart. The raw
+      // source isn't stored, so we discard this attempt + reopen the form prefilled
+      // for a quick re-attach rather than a true server-side re-decompose.
+      if (m.status === 'failed') {
+        actions.appendChild(tryAgainBtn(m));
+      }
+      // Rename + Delete — always available.
+      actions.appendChild(renameBtn(m));
+      actions.appendChild(deleteBtn(m));
+      if (actions.children.length) card.appendChild(actions);
+      return card;
+    }
+
+    function tryAgainBtn(m) {
+      const btn = document.createElement('button'); btn.className = 'act act-primary'; btn.textContent = 'Try again';
+      btn.addEventListener('click', async () => {
+        btn.disabled = true; btn.textContent = 'Starting over…';
+        // Discard the failed attempt, then reopen the form prefilled with the same
+        // settings so the prof just re-attaches the source (it isn't stored server-side).
+        try { await window.authedFetch('/api/probe/v2/material/' + encodeURIComponent(m.materialId), { method: 'DELETE' }); } catch (e) { /* best-effort */ }
+        $('mTitle').value = m.title || '';
+        if (m.reportMode) $('mMode').value = m.reportMode;
+        $('newForm').style.display = '';
+        setMsg('Re-attach your source file (or paste the text) and submit to try again.', false);
+        await load();
+        $('newForm').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        $('mFile').focus();
+      });
+      return btn;
+    }
+
+    function renameBtn(m) {
+      const btn = document.createElement('button'); btn.className = 'act act-secondary'; btn.textContent = 'Rename';
+      btn.addEventListener('click', async () => {
+        const next = window.prompt('Rename material:', m.title || '');
+        if (next === null) return;                 // cancelled
+        const title = next.trim();
+        if (!title) { window.alert('Name can’t be empty.'); return; }
+        if (title === (m.title || '')) return;     // unchanged
+        btn.disabled = true; btn.textContent = 'Renaming…';
+        try {
+          const res = await window.authedFetch('/api/probe/v2/material/' + encodeURIComponent(m.materialId) + '/title', {
+            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title }),
+          });
+          if (res.ok) { load(); return; }
+          btn.textContent = 'Rename failed'; btn.disabled = false;
+        } catch (e) { btn.textContent = 'Rename failed'; btn.disabled = false; }
+      });
+      return btn;
+    }
+
+    // Per-material course (re)link — change or detach a material's course at any
+    // time (PUT …/course). The link is what the first-session-probe fork looks up;
+    // changing it affects FUTURE sessions only.
+    function courseSelect(m) {
+      const row = document.createElement('div'); row.className = 'mat-meta';
+      row.appendChild(document.createTextNode('Course: '));
+      const sel = document.createElement('select');
+      sel.style.cssText = 'display:inline-block; width:auto; padding:4px 8px; margin:0; border:1px solid #dcdcd6; border-radius:6px; font-size:12.5px; font-family:inherit;';
+      const none = document.createElement('option'); none.value = ''; none.textContent = 'Not tied to a course'; sel.appendChild(none);
+      for (const c of allCourses) {
+        const opt = document.createElement('option'); opt.value = c.id; opt.textContent = c.title || '(untitled course)';
+        if (c.id === m.courseId) opt.selected = true;
+        sel.appendChild(opt);
+      }
+      if (!m.courseId) none.selected = true;
+      const prev = m.courseId || '';
+      sel.addEventListener('change', async () => {
+        const courseId = sel.value || null;
+        sel.disabled = true;
+        try {
+          const res = await window.authedFetch('/api/probe/v2/material/' + encodeURIComponent(m.materialId) + '/course', {
+            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ courseId }),
+          });
+          if (!res.ok) throw new Error('failed');
+          m.courseId = courseId;                  // keep local state in sync
+        } catch (e) {
+          sel.value = prev;                       // revert on failure
+          window.alert('Could not update the course link. Please try again.');
+        }
+        sel.disabled = false;
+      });
+      row.appendChild(sel);
+      return row;
+    }
+
+    function deleteBtn(m) {
+      const btn = document.createElement('button'); btn.className = 'act act-secondary'; btn.textContent = 'Delete';
+      btn.addEventListener('click', async () => {
+        if (!window.confirm('Delete "' + (m.title || 'this material') + '"? This cannot be undone.')) return;
+        btn.disabled = true; btn.textContent = 'Deleting…';
+        try {
+          const res = await window.authedFetch('/api/probe/v2/material/' + encodeURIComponent(m.materialId), { method: 'DELETE' });
+          if (res.ok) { load(); return; }
+          btn.textContent = 'Delete failed'; btn.disabled = false;
+        } catch (e) { btn.textContent = 'Delete failed'; btn.disabled = false; }
+      });
+      return btn;
+    }
+
+    async function load() {
+      setState('Loading your materials…', false);
+      $('materials').textContent = '';
+      try {
+        const res = await window.authedFetch('/api/probe/v2/materials');
+        if (res.status === 401) { setState('Please sign in to see your materials.', true); return; }
+        if (!res.ok) { setState('Could not load your materials (error ' + res.status + ').', true); return; }
+        const { materials } = await res.json();
+        if (!materials || !materials.length) {
+          setState('You don’t have any probe materials yet.', false);
+          return;
+        }
+        setState('', false);
+        const c = $('materials');
+        materials.forEach((m) => c.appendChild(renderMaterial(m)));
+        // Resume polling any still-decomposing material — survives a page refresh.
+        materials.forEach((m) => { if (m.status === 'decomposing') watchDecomposing(m.materialId); });
+      } catch (e) {
+        setState('Could not reach the server. Refresh to try again.', true);
+      }
+    }
+
+    // ---- new material (upload OR paste → /configure → poll → refresh) ----
+    function setMsg(msg, isErr) { const el = $('mMsg'); el.textContent = msg || ''; el.className = 'form-msg' + (isErr ? ' err' : ''); }
+    $('newBtn').addEventListener('click', () => { const f = $('newForm'); f.style.display = f.style.display === 'none' ? '' : 'none'; });
+
+    // Rotating status while decomposing — reassures it isn't frozen + narrates the work.
+    const DECOMP_MSGS = [
+      'Reading the material…', 'Identifying the key concepts…', 'Mapping how concepts build on each other…',
+      'Picking out the terms to recall…', 'Writing diagnostic problems…', 'Building answer keys and rubrics…',
+      'Setting the exam-relevant depth…', 'Refining the plan…',
+    ];
+    let dzTimer = null;
+    function startDz(firstMsg) {
+      let i = firstMsg ? -1 : 0;   // firstMsg (e.g. "Uploading…") shows first, then the rotation
+      $('decomposing').style.display = 'block'; $('dzMsg').textContent = firstMsg || DECOMP_MSGS[0]; // 'block' not '' — CSS sets display:none
+      $('decomposing').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      if (dzTimer) clearInterval(dzTimer);
+      dzTimer = setInterval(() => { i = Math.min(i + 1, DECOMP_MSGS.length - 1); $('dzMsg').textContent = DECOMP_MSGS[i]; }, 6000);
+    }
+    function stopDz() { if (dzTimer) clearInterval(dzTimer); dzTimer = null; $('decomposing').style.display = 'none'; }
+
+    // Watch a decomposing material → refresh the list when it finishes. Tracked in
+    // a Set so a refresh-resumed watch (started from load) can't double-run. Because
+    // load() restarts watchers for any 'decomposing' material, a page refresh during
+    // decompose keeps auto-updating instead of stranding the prof on "decomposing…".
+    const watching = new Set();
+    function watchDecomposing(materialId) {
+      if (watching.has(materialId)) return;
+      watching.add(materialId);
+      let tries = 0;
+      let lastAttempt = 0;   // tracks the server-reported decompose pass
+      const timer = setInterval(async () => {
+        tries += 1;
+        try {
+          const res = await window.authedFetch('/api/probe/v2/material/' + encodeURIComponent(materialId) + '/status');
+          const j = await res.json().catch(() => ({}));
+          // Retry detected (server bumped the attempt) → restart the word cycle
+          // from the top so a slow retry visibly looks like fresh progress, not a hang.
+          if (typeof j.attempt === 'number') {
+            if (lastAttempt && j.attempt > lastAttempt) startDz('Refining the plan (pass ' + j.attempt + ')…');
+            lastAttempt = j.attempt;
+          }
+          if (['ready', 'published', 'failed'].includes(j.status) || tries > 120) {
+            clearInterval(timer); watching.delete(materialId);
+            stopDz(); $('mSubmit').disabled = false;
+            if (j.status === 'failed') setMsg('Decomposition failed — try a different file.', true);
+            load();
+          }
+        } catch (e) { /* transient — keep polling */ }
+      }, 3000);
+    }
+
+    $('newForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const title = $('mTitle').value.trim();
+      const reportMode = $('mMode').value;
+      const courseId = $('mCourse').value || null;   // '' (None) → null = standalone probe
+      const file = $('mFile').files[0];
+      const text = $('mText').value.trim();
+      if (!file && !text) { setMsg('Upload a file or paste some text.', true); return; }
+      const submit = $('mSubmit'); submit.disabled = true; setMsg('', false);
+      // Show the indicator IMMEDIATELY (covers the upload + extract + decompose so
+      // there's no dead gap where it looks frozen), then hide the form.
+      $('newForm').style.display = 'none';
+      startDz(file ? 'Uploading your file…' : null);
+      try {
+        let res;
+        if (file) {
+          const fd = new FormData();
+          fd.append('file', file);
+          if (title) fd.append('title', title);
+          fd.append('reportMode', reportMode);
+          if (courseId) fd.append('courseId', courseId);
+          res = await window.authedFetch('/api/probe/v2/configure', { method: 'POST', body: fd });
+        } else {
+          res = await window.authedFetch('/api/probe/v2/configure', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sourceMaterial: text, title, reportMode, courseId }) });
+        }
+        const j = await res.json().catch(() => ({}));
+        if (res.status !== 202) {
+          stopDz(); $('newForm').style.display = ''; submit.disabled = false;
+          setMsg(j.error === 'could_not_read_file' ? 'Could not read that file. Try a PDF, DOCX, PPTX, or paste the text.' : (j.error === 'sign_in_required' ? 'Please sign in.' : 'Could not create the material.'), true);
+          return;
+        }
+        $('newForm').reset();
+        load();   // shows the new material as "decomposing"; its watcher stops the indicator when done
+      } catch (err) {
+        stopDz(); $('newForm').style.display = ''; submit.disabled = false;
+        setMsg('Upload failed. Try again.', true);
+      }
+    });
+
+    // Courses the prof can link materials to — loaded once, used by BOTH the
+    // new-material picker (#mCourse) and the per-material course selector in the list.
+    let allCourses = [];
+    async function loadCourses() {
+      try {
+        const res = await window.authedFetch('/api/courses');
+        const j = await res.json().catch(() => ({}));
+        allCourses = (j && j.courses) || [];
+        const sel = $('mCourse');
+        for (const c of allCourses) {
+          const opt = document.createElement('option');
+          opt.value = c.id;
+          opt.textContent = c.title || '(untitled course)';
+          sel.appendChild(opt);
+        }
+      } catch (e) { /* non-fatal — picker just stays on "None" */ }
+    }
+
+    // Load courses FIRST so the per-material course selectors render populated.
+    loadCourses().then(load);
+  </script>
+</body>
+</html>

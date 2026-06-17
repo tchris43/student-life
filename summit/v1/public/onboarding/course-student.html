@@ -268,7 +268,7 @@
               return;
             }
             const { copyId } = await res.json();
-            window.location.href = '/?projectId=' + encodeURIComponent(copyId);
+            window.location.href = '/?projectId=' + encodeURIComponent(copyId) + '&new=1';
           } catch (err) {
             console.error('[course-student] start failed:', err);
             alert('Could not start this session: ' + err.message);
@@ -294,7 +294,7 @@
         } else if (hasCopy) {
           // Already instantiated — just go to it.
           actionHtml =
-            '<a class="primary" href="/?projectId=' + encodeURIComponent(it.copyId) + '">Continue</a>';
+            '<a class="primary" href="/?projectId=' + encodeURIComponent(it.copyId) + '&new=1">Continue</a>';
         } else {
           actionHtml =
             '<button class="primary" data-start="' + escapeHtml(it.id) + '">Start</button>';

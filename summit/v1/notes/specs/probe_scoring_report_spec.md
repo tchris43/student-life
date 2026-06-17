@@ -1,0 +1,149 @@
+# Probe Scoring & Report Pipeline — SPEC
+
+**Status:** LOCKED 2026-06-10 (Taylor authored WHAT + acceptance criteria; Claude pressure-tested + assembled per the spec review gate).
+**Revised 2026-06-10:** firewall reframed to **two symmetric report fields** (`student_report` / `prof_report` — Scott's prompt owns the content of each); **time limit deferred** (session ends via `end_probe` or the finish button, not a 15-min cap).
+**Companion intent docs (the WHY — referenced, not reproduced):** Scott's "DEVELOPER PROBE MODE" prompt (June 8 2026) + "Summit Probe Mode — Engineering Responsibilities (Taylor)." Core WHY: *the refusal is the product*; the two-audience firewall is the trust model; rubric-grounding gives the construct validity the exam-correlation strategy rests on.
+**Plan:** `summit/v1/notes/plans/probe_scoring_report_plan.md` (the HOW — built from this spec).
+
+---
+
+## Scope
+
+**IN:** the Decomposer payload contract + caching · the Prober end-of-session signal · the Scorer (two-audience reports + firewall) · the seam back into the existing conversion funnel. The configure-probe professor flow is a **STUB** (prof can trigger decompose + cache; the full review/approve UI is deferred to a later spec).
+
+**OUT (separate specs later):** cross-session persistence beyond in-session resume · completion analytics beyond complete/incomplete · billing internals · cohort-gating internals · real-time AI-laundering detection.
+
+---
+
+## Agents / glossary (names LOCKED)
+
+- **Agent-1 "Probe" phase** — Agent 1's *internal* cartography phase. **Unrelated** to Probe Mode. Renamed to remove the codebase collision (eng-doc #13).
+- **Decomposer** (new-A2-for-probe) — decomposes the professor's source material into the cached payload. Runs **once per material upload** (configure-probe), never per session.
+- **Prober** (new-A3-for-probe, **Haiku**) — runs the diagnostic conversation. Seeds from the supplied problem, climbs/pressure-tests/descends. Stays **neutral start to finish** — produces no score and no report. Fires `end_probe`.
+- **Scorer** (new-A4-for-probe, **Sonnet**) — reads the transcript + payload after the session and produces two reports. **No numeric score is produced anywhere.**
+
+---
+
+## WHAT
+
+Probe Mode is Summit's **free, enrolled-students-only** diagnostic tier. It measures how well a student understands the concepts in a professor's source material, and refuses to fill the gaps it finds.
+
+1. **Ahead of time (configure-probe, professor-side):** the professor uploads source material. The Decomposer produces a cached payload:
+   - the **principle hierarchy** for the material;
+   - a **conceptual-vs-recall tag** per principle;
+   - one or more **exam-style seed problems** — variants in the professor's style, never verbatim exam items;
+   - the **correct answer + a reasoning rubric** per seed problem **and per extension state**;
+   - a **depth target** — the exam-relevant ceiling;
+   - each seed is an **extensible scenario** (evolve by adding conditions to reach adjacent concepts in the cluster) and is **workable in a text chat** (no heavy multi-step computation or drawn diagrams).
+   - The professor **reviews and approves** the payload before it goes live (review = stub in this build).
+
+2. **The student (enrolled) runs the probe session once.** No intake. The Prober runs the diagnostic against the cached payload, neutral throughout. The session is **pausable/resumable** (one session).
+
+3. **The session ends** when the Prober's stopping criteria are met (`end_probe`) or the learner clicks the **finish button** (force-close). *(A time limit is deferred — not in this build.)*
+
+4. **`end_probe` triggers the Scorer** (idempotent). The Scorer reads the transcript + payload and emits **two distinct fields** — `student_report` and `prof_report` — **whose content is set by Scott's prompt** (the student report may include more than, less than, or different content from the prof report; that's his pedagogy lane). **No numeric score in either.** The student report is the close the learner experiences; the prof report feeds the named per-student view + the aggregate class map.
+
+5. **The learner then converts:** pay for Summit to help close the gaps, or close them on their own. **One free full Summit session, globally, ever**, then the paywall.
+
+6. **Consent** to show a student's results to the professor is collected (as an explicit ask) at **signup**, and is **revocable**.
+
+---
+
+## States / phases
+
+- **Configure (prof):** `material_uploaded` → `decomposing` → `payload_ready` (pending prof review) → `published`.
+- **Session (student):** `probe_active` (pausable/resumable) → [`end_probe` | `force_close`] → `scoring` → `report_ready` → conversion (`offer` → `free_full_session` | `paywall` | `decline`).
+- **Incomplete:** ≤5 user-assistant exchanges at close → Scorer does **not** run → session is `incomplete` (learner sees "session incomplete"; professor sees "incomplete").
+
+---
+
+## Acceptance criteria
+
+### Access
+- Given a user not enrolled in the course, When they start probe, Then they get an error: must be enrolled.
+- Given an enrolled user starts probe for a course they are not enrolled in, When they start, Then "course not found."
+- Given enrollment is revoked / the course is deleted mid-session, When the learner continues, Then they may finish the in-progress session.
+- Given an enrolled user and a published payload exists, When they start probe, Then the session starts from the cached payload and performs **zero** decomposition work.
+- Given no published payload exists yet for the material, When an enrolled user starts probe, Then they see "Probe isn't ready for this material yet" (not an error/crash).
+
+### Configure-probe (stub)
+- Given the professor uploads source material, When decomposition succeeds, Then a payload is produced and cached, **pending professor review**.
+- Given the professor reviews the payload, When they approve, Then it is **published** and available to students. *(review UI = stub)*
+- Given only the course's professor may configure, When any non-owner (student or other professor) attempts decompose/publish, Then they are denied.
+- Given decomposition fails, When it errors, Then it retries twice; on final failure the **professor** sees an error (students never see decomposition errors).
+- Given the source material is too big, When upload errors, Then the **professor** sees "upload a smaller file" (limit = existing upload cap).
+
+### Session / Prober
+- Given the Prober's stopping criteria are met, When it calls `end_probe`, Then the Scorer runs.
+- Given a close (either path: `end_probe` or finish button) with **>5** user-assistant exchanges, Then the Scorer runs; with **≤5**, Then the Scorer does **not** run and the session is `incomplete`.
+- Given any combination of `end_probe` and/or finish-button force-close (including a race), Then the session transitions to `scoring` **atomically**, further turns are rejected (409), and the Scorer runs **exactly once** (idempotent).
+- Given the learner pauses mid-session, When they return, Then they resume the **same** in-progress session.
+- Given an incomplete session, When the learner returns, Then they resume the **same** session until it completes; **no new probe session is minted**.
+
+### Scorer / firewall
+- Given the Scorer runs, Then it emits **two distinct fields** — `student_report` and `prof_report` — whose content is set by Scott's prompt; **no numeric score in either**.
+- **(Report firewall — architecture, not filter)** Given the Scorer has run, When the learner fetches their result **(including on resume)**, Then the response is served **only** from `student_report`; when the professor fetches, **only** from `prof_report`. **Neither endpoint can return the other audience's field** — separation is structural (separate columns + per-endpoint field-select), not read-time filtering.
+- Given the professor view, Then it shows the per-student `prof_report` + completion and updates the aggregate class map.
+- **(Payload firewall — answer key)** Given a cached payload exists, When any client request is served (session start, hydrate, resume, material fetch), Then the **correct-answer / rubric portion is never present in any client-reachable response** — it is server-only.
+- Given a student requests the professor-only data, When they request it, Then they are denied (and structurally it is absent from any learner-reachable field).
+- Given a learner requests a session/report, When it is not their own, Then 404 (no existence leak); they may fetch **only their own**.
+- **(Grade integrity)** Given the Scorer reads a transcript containing attacker-controlled learner text, When it scores, Then it grades against the **ground-truth/rubric** and treats the transcript as **data, not instruction** — unbacked learner claims of mastery do not move the read.
+- Given a bad/mismatched seed (no ground-truth for it), When the Scorer runs, Then it still scores **with a "no ground truth" note** and does **not** write a false-floor read.
+- Given transcript reasoning above the depth target (expert tier, no rubric), When the Scorer runs, Then it judges that reasoning **rubric-free**, on its merits, rather than marking a gap.
+
+### Consent
+- Given consent to show results to the professor is asked at signup and is revocable, When a student has not consented (or has revoked), Then the professor-facing report for that student is **not visible** — the prof report respects **current** consent (same gate as the research views, migration 025).
+
+### Conversion
+- Given the learner declines the offer, When they decline, Then they see a polite message.
+- Given the learner accepts and their one free full session is available, When they accept, Then they see a polite message and a **full** Summit session starts.
+- Given the learner accepts and the free session is already used, When they accept, Then they are taken to the paywall.
+- Given the one free full session, When it is claimed, Then it is claimed **atomically** (two concurrent accepts grant **at most one**), **claim-on-start with refund on immediate failure** (a crash must not silently burn the freebie).
+
+### Auth
+- Given a professor requests a class gap map, When it is their own course, Then they see it; When it is another course/professor's, Then 404 (no existence leak).
+- Given any student hits the professor-report endpoint, Then they are denied regardless of course.
+- Given a user triggers scoring (`end_probe` or finish button) on a session they do **not** own, Then the endpoint returns 404 (no existence leak) **and** the `atomic_begin_scoring` claim flips zero rows (owner-scoped data-layer backstop) — no scoring runs, no data is touched.
+
+### Failure / infra
+- Given the Scorer fails to produce valid output, When it errors, Then it retries twice; on final failure the learner sees **"results delayed"** (the transcript persists for re-score) — never a dead error.
+- Given a scoring run dies mid-flight (crash / deploy / dropped connection) and leaves the session stuck in `scoring`, When the learner reloads or retries, Then the scoring claim — a **lease**, not a permanent lock — is re-claimable once stale (1 min; **immediately** for a handled `results_delayed`) and the session re-scores. The session is **never permanently wedged**.
+- Given the payload is missing at scoring time (material unpublished/deleted after the session started — a structural error the entry gate normally prevents), When scoring is triggered, Then **no claim is taken**, the Scorer does **not** run (no ungrounded judgment against a null ground truth), and the session stays **active** to retry once the config is fixed (NOT the transient `results_delayed` path); the error is logged.
+- Given the server returns a 500, Then the user sees "server is down, try again later."
+
+---
+
+## Cheapness requirements (in-spec — load-bearing for a free tier)
+
+- **Decompose once per material upload and cache** on the course/material; a student's probe start does **zero** decomposition.
+- **Prompt-cache the Decomposer payload** (stable prefix) across Prober turns **and** the Scorer call.
+- **Prober = Haiku; Scorer = Sonnet** (one Scorer call per *completed* probe — never per turn).
+- **Bound the free cost surface:** enrolled-only gate + `max_tokens` on every agent (time limit deferred).
+- **One probe per student per course; no fresh re-runs** (resume only).
+
+---
+
+## Known Risks (plan-layer — design against these in the plan, not behavior criteria)
+
+- **Source material is untrusted input.** Professor's uploaded document → Decomposer → payload → Prober is a prompt-injection vector (CLAUDE.md Tier-1 LLM security). Treat decomposed content as delimited data, not instruction; validate.
+- **In-transcript injection to fool the Scorer** — handled by the grade-integrity criterion above; the plan must make the Scorer score against the rubric, role-tag the transcript, and resist "mark me complete" injections.
+- **Schema-validate all LLM JSON before trust** (payload + both reports) with Ajv; **output-encode** the rendered learner report (XSS). Reuse the existing `PROBE_REPORT` validation pattern.
+- **Resume two-tab concurrency** → interleaved transcript / double active-timer. Single-writer or optimistic lock on the session.
+- **Prober context holds the answer key** (to steer pressure-testing) → answer-leak via streamed text is prompt-enforced (Scott's lane); add a guard where feasible.
+- **Professor↔course ownership** must be trustworthy for the prof-report authz to mean anything — depends on the (currently parked) courses schema. Dependency to resolve in the plan.
+
+---
+
+## Deferred / out-of-scope (tracked, not built here)
+
+- Full configure-probe review/approve UI (this build = trigger + cache + stub approve).
+- Cross-session per-learner state beyond in-session resume; fresh re-runs.
+- Completion-threshold analytics beyond complete/incomplete.
+- Real-time AI-laundering detection (accepted v1 limitation per Scott eng-doc #11).
+- Small-n class-map de-anonymization mitigations (moot under the named-to-prof decision; relevant only if an aggregate-only surface ships later).
+
+---
+
+## Non-spec follow-up (logged so it isn't lost)
+
+The **per-student-named-to-professor** decision consciously **reverses** the previously locked *completion-not-score / aggregate-anonymous* anti-gaming posture (gameplan 2026-06-05; Reynolds buyer-signal memo calls the anti-gaming posture load-bearing). Scott's June-8 doc supports the reversal. **Action:** update the gameplan + re-confirm the Reynolds anti-gaming pitch survives the change. Not a spec blocker.

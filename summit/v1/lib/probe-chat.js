@@ -49,8 +49,10 @@ const fs = require('fs');
 const COHORT = 'probe';
 
 const PHASES = {
-  // Probe-specific intake (distinct from Full Summit's 'intake' so /api/chat
-  // routing on turn 2+ is purely phase-based — no profile read needed).
+  // LEGACY (pre-2026-06-09): probe used to run A1 intake first. Probe now skips
+  // intake (opens straight into the problem-seeded agent), so no NEW session is
+  // stamped probe_intake — kept only so stale sessions route gracefully (see
+  // the dispatch in handleProbeChat, which maps probe_intake → runProbeTriagePhase).
   PROBE_INTAKE: 'probe_intake',
   PROBE_TRIAGE: 'probe_triage',
   PROBE_REPORT: 'probe_report',
@@ -301,15 +303,17 @@ async function handleProbeChat(req, res, deps) {
         userId: req.user_id,
         isBypassSession: false,  // Probe sessions aren't bypass; no end_intake decrement either way.
       });
-      // Set phase to PROBE_INTAKE immediately so /api/chat routing on turn 2+
-      // can disambiguate Probe sessions from Full Summit sessions purely from
-      // session.phase — no profile read needed on resumed turns.
-      await deps.db.updateSessionPhase({ sessionId, phase: PHASES.PROBE_INTAKE });
+      // Set phase to PROBE_TRIAGE immediately — Probe now SKIPS intake and opens
+      // straight into the problem-seeded probe agent (decision 2026-06-09: the
+      // seed problem + topic live in the probe prompt; there is no A1 intake).
+      // Stamping a probe-phase on turn 1 also lets /api/chat route turn 2+ purely
+      // on session.phase — no profile read needed on resumed turns.
+      await deps.db.updateSessionPhase({ sessionId, phase: PHASES.PROBE_TRIAGE });
     } catch (err) {
       console.error(`[probe-chat] insertSessionStub failed:`, err.message);
       return res.status(500).json({ error: 'session_insert_failed' });
     }
-    session = { phase: PHASES.PROBE_INTAKE, user_id: req.user_id, probe_report: null };
+    session = { phase: PHASES.PROBE_TRIAGE, user_id: req.user_id, probe_report: null };
   }
 
   const phase = session.phase || PHASES.PROBE_INTAKE;
@@ -343,9 +347,11 @@ async function handleProbeChat(req, res, deps) {
   openSse(res);
 
   try {
-    if (phase === PHASES.PROBE_INTAKE) {
-      await runIntakePhase(req, res, deps, { sessionId, messages, ...persistCtx });
-    } else if (phase === PHASES.PROBE_TRIAGE) {
+    if (phase === PHASES.PROBE_TRIAGE || phase === PHASES.PROBE_INTAKE) {
+      // PROBE_INTAKE is LEGACY (pre-2026-06-09 probe sessions that ran A1 intake
+      // first). Probe now skips intake — a fresh session starts at PROBE_TRIAGE.
+      // We route any stale probe_intake session here too so old sessions resume
+      // gracefully into the probe agent instead of hitting unknown_phase.
       await runProbeTriagePhase(req, res, deps, { sessionId, messages, ...persistCtx });
     } else if (phase === PHASES.TASTE_LOOP) {
       await runTasteLoopPhase(req, res, deps, { sessionId, messages, session, ...persistCtx });
@@ -367,52 +373,19 @@ async function handleProbeChat(req, res, deps) {
 }
 
 // -----------------------------------------------------------------------------
-// Phase: INTAKE
+// Phase: INTAKE — REMOVED 2026-06-09.
 //
-// A1 runs unchanged (loads prompts/agent1.md). On end_intake tool fire,
-// transition to probe_upward_build INSTEAD OF calling A2 synthesis.
+// Probe used to run A1 intake first (runIntakePhase), then transition to the
+// probe agent. Per the 2026-06-09 problem-seeded-Probe decision, free Probe
+// SKIPS intake entirely: the first turn opens straight into the probe agent,
+// which poses the hardcoded seed problem (topic + problem live in the probe
+// prompt — Scott's lane). The first-turn gate now stamps PROBE_TRIAGE directly
+// and the frontend fires a synthetic 'Begin.' so the agent speaks first.
 //
-// AUDIT: No credit decrement here per Concern 1b lock. Existing /api/chat
-// decrements at end_intake; Probe skips it.
-// AUDIT: No A2 synthesis here. Probe does not build a Gameplan — A3 in
-// upward_build mode discovers gaps directly from intake + its own
-// exploration.
+// A1 intake still lives in the main /api/chat (Full Summit) flow — it was only
+// removed from the Probe path. Demo shortcut: the seed problem is hardcoded in
+// the prompt; the real prof-config/exam-upload source is deferred scope (B).
 // -----------------------------------------------------------------------------
-
-async function runIntakePhase(req, res, deps, { sessionId, messages, consent, testerName }) {
-  const systemPrompt = loadPrompt('agent1.md');
-
-  const stream = await deps.callModel(systemPrompt, messages, {
-    tools: [deps.endIntakeTool],   // existing tool def from server.js
-    max_tokens: 4096,
-  });
-
-  const result = await streamWithToolDetection(stream, res, TOOL_NAMES.END_INTAKE);
-
-  // Persist this turn (user + A1 response) so resume shows the transcript and
-  // message_count is accurate. Fire-and-forget; runs regardless of tool fire.
-  persistProbeExchange(deps, {
-    sessionId, messages, fullResponse: result.fullResponse,
-    systemPromptChars: systemPrompt.length, agent: 'agent1', consent, testerName,
-  });
-
-  if (result.toolDetected) {
-    // A1 signalled intake-complete → transition to probe_upward_build
-    try {
-      await deps.db.updateSessionPhase({ sessionId, phase: PHASES.PROBE_TRIAGE });
-      writeSse(res, {
-        type: 'phase_transition',
-        from: PHASES.PROBE_INTAKE,
-        to: PHASES.PROBE_TRIAGE,
-      });
-    } catch (err) {
-      console.error(`[probe-chat] intake→probe_upward_build phase update failed:`, err.message);
-      writeSse(res, { type: 'error', error: 'phase_update_failed' });
-    }
-  }
-  // If no tool fire, the next /api/chat call will re-enter runIntakePhase
-  // (phase is still 'intake' in DB). User continues conversation with A1.
-}
 
 // -----------------------------------------------------------------------------
 // Phase: PROBE_TRIAGE

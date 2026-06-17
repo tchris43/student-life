@@ -61,6 +61,12 @@ Today, project creation lands the user in a "now click to begin" state rather th
 - **Taylor's direction:** auto-start unless Scott pushes back.
 - **Status: ⏳ Scott-pending** (UX flow with pedagogy implications).
 
+### 7. Probe `student_report` should be length-bounded in the Scorer prompt
+The first-session-probe flow (migration 031) stores the probe's `student_report` as the project memory that session 2's A2 reads to start the learner at level. The system **hard-caps that memory at ~3990 chars** (the `recordMemory` limit) — so an over-long student report gets truncated mid-sentence before it ever reaches A2. The real fix is upstream: `agent_scorer.md` should bound the `student_report` length (a few paragraphs), not rely on the backstop.
+- **Origin:** Taylor 2026-06-16 — surfaced building the first-session-probe Mechanism B.
+- **Pedagogy question for Scott:** what's the right length/shape for a student-facing diagnostic summary that (a) points at gaps without closing them, and (b) is compact enough to serve as durable session-2 context?
+- **Status: 🛠 prompt-change-scoped** (Scott bounds `student_report` in `agent_scorer.md`; truncation backstop stays as defense-in-depth).
+
 ---
 
 ## Positive signals (keep doing)

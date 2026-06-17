@@ -111,10 +111,39 @@
       // Passed in first /api/chat body; server reads + writes to
       // sessions.bypass_project_curriculum (migration 014).
       window.__standaloneInProject = params.get('standalone') === '1';
+      // New-session signal: /?new=1 means an entry point (dashboard / project
+      // page) deliberately started a FRESH session. Without it, the sessionId
+      // assignment below reuses the stale summitSessionId left in sessionStorage
+      // from the session the user was just in, so the "new" session's messages
+      // append to the OLD server row. We strip new=1 from the URL immediately
+      // (history.replaceState) so a subsequent REFRESH does NOT re-regenerate —
+      // refresh must keep the same id so uploaded files stay linked (the whole
+      // reason sessionStorage persists across reloads). Resume via ?sessionId=
+      // still wins regardless: loadSession overwrites sessionId after load.
+      window.__startNewSession = params.get('new') === '1';
+      if (window.__startNewSession) {
+        params.delete('new');
+        const qs = params.toString();
+        history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : ''));
+      }
+      // Problem-seeded Probe signal: /?probe=1 means a FRESH probe session where
+      // the agent speaks first (poses the hardcoded seed problem). We auto-fire a
+      // synthetic 'Begin.' on load (kickoff block below) instead of waiting for
+      // the learner to type — same pattern as the returning-session + synthesis→A3
+      // auto-continue. Strip it (like ?new) so a refresh RESUMES rather than
+      // re-firing the opener. (?probe=1 also forces a fresh sessionId below.)
+      window.__startProbe = params.get('probe') === '1';
+      if (window.__startProbe) {
+        params.delete('probe');
+        const qsP = params.toString();
+        history.replaceState(null, '', window.location.pathname + (qsP ? '?' + qsP : ''));
+      }
     } catch (e) {
       window.__projectIdFromUrl = null;
       window.__sessionIdFromUrl = null;
       window.__standaloneInProject = false;
+      window.__startNewSession = false;
+      window.__startProbe = false;
     }
 
     window.authedFetch = async function authedFetch(url, options) {
@@ -203,6 +232,21 @@
           // agent's WelcomeBack renders.
           sendMessage({ syntheticUserMessage: 'Begin.' }).catch((err) => {
             console.error('[auto-greet] returning-session kickoff failed:', err);
+          });
+        }
+      });
+    }
+
+    // ---- Problem-seeded Probe auto-kick ----
+    // Fresh probe session (/?probe=1, stripped above): the probe agent opens by
+    // posing the seed problem, so fire a synthetic 'Begin.' on load instead of
+    // waiting for the learner to type. Guard on !__sessionIdFromUrl so a resume
+    // deep-link (handled by loadSession) never re-fires the opener.
+    if (window.__startProbe && !window.__sessionIdFromUrl) {
+      window.addEventListener('load', () => {
+        if (typeof sendMessage === 'function') {
+          sendMessage({ syntheticUserMessage: 'Begin.' }).catch((err) => {
+            console.error('[probe] auto-kick failed:', err);
           });
         }
       });
@@ -359,6 +403,20 @@
     let probeMode = false;
     let probeReportGaps = null;
 
+    // Fresh problem-seeded Probe (/?probe=1): there is no A1 intake anymore, so
+    // the old intake→triage phase_transition that used to flip probeMode + swap
+    // in the Probe finish control (see the SSE handler below) never fires. Enter
+    // probe mode up front instead — the synthetic 'Begin.' kickoff (head script)
+    // makes the probe agent pose the seed problem on turn 1. Guarded on
+    // !__sessionIdFromUrl so a resume deep-link (loadSession owns probeMode then)
+    // doesn't double-apply. showFinishProbeBtn is a hoisted fn defined below.
+    if (window.__startProbe && !window.__sessionIdFromUrl) {
+      probeMode = true;
+      const fullSummitFinish = document.getElementById('finishBtn');
+      if (fullSummitFinish) fullSummitFinish.classList.add('hidden');
+      showFinishProbeBtn();
+    }
+
     // Session ID — persists across refreshes via sessionStorage, links uploaded files
     // to this conversation. A new tab/window gets a new session.
     // AUDIT: This is a random string, not auth. It just keys the server's in-memory
@@ -367,7 +425,12 @@
     // AUDIT: sessionStorage survives page refreshes but NOT tab closes. This means
     // uploaded files persist through accidental refreshes but not new sessions.
     // The file still lives in server memory — sessionStorage just remembers the key.
-    let sessionId = sessionStorage.getItem('summitSessionId') || crypto.randomUUID();
+    // AUDIT: When __startNewSession (URL had ?new=1, set + stripped in the head
+    // block), IGNORE the stored id and mint a fresh one — otherwise navigating
+    // in from the dashboard/project page to start a new session reuses the
+    // stale id and appends to the prior server session. On a plain refresh
+    // (__startNewSession false) we still reuse the stored id so files stay linked.
+    let sessionId = (!window.__startNewSession && !window.__startProbe && sessionStorage.getItem('summitSessionId')) || crypto.randomUUID();
     sessionStorage.setItem('summitSessionId', sessionId);
 
     // ============================================================
@@ -882,6 +945,10 @@
       // mirrors the synthesis→A3 Option A' auto-continue, so there's no dead
       // beat between A1's closing line and the triage agent's first response.
       let probeTriageKickoff = false;
+      // FIRST-SESSION PROBE (v2): set when the end_intake fork emits 'probe_start'
+      // instead of running A2. After the stream closes we redirect to the probe UI
+      // (probe.html) for the SAME session, now in phase=probe_v2_active.
+      let firstSessionProbeRedirect = false;
 
       // AUDIT: We send the full conversation history on every request.
       // As conversations grow, this increases token count and cost.
@@ -915,6 +982,12 @@
               // to sessions.bypass_project_curriculum so A2 skips curriculum/
               // master injection but project memories still flow.
               bypassCurriculum: !!window.__standaloneInProject,
+              // Probe signal: /?probe=1 (free funnel OR the paid/bypass Probe
+              // button). On the FIRST turn the server routes this session to the
+              // free problem-seeded Probe regardless of credit/bypass (spec
+              // cl. 7a/16). Harmless on later turns — once the session is in a
+              // probe phase, server routing is phase-based and ignores this.
+              probe: !!window.__startProbe,
             }),
           });
 
@@ -981,6 +1054,16 @@
                   '<span class="dot"></span>';
                 assistantBubble.parentNode.appendChild(synthesizingLoader);
                 scrollToBottom();
+              } else if (data.type === 'probe_start') {
+                // First-session-probe fork: the server converted this session to a
+                // diagnostic probe instead of running A2. Stash any disclosure notice
+                // for probe.html and flag a redirect — performed AFTER the stream
+                // closes (below), so the server finishes persisting the intake turn.
+                if (cursorSpan.parentNode) cursorSpan.remove();
+                firstSessionProbeRedirect = true;
+                if (data.disclosure && data.disclosure.notice) {
+                  sessionStorage.setItem('summitProbeDisclosure', data.disclosure.notice);
+                }
               } else if (data.type === 'done') {
                 // Stream complete — switch from textContent (used during streaming
                 // for performance) to rendered markdown.
@@ -1284,6 +1367,12 @@
       // PROBE intake→triage: same Option A' kickoff. A1 just fired end_intake
       // and the server flipped phase to probe_triage; auto-send 'Begin.' to
       // stream the triage agent's first scan turn (no synthesis hop in Probe).
+      if (firstSessionProbeRedirect) {
+        // Hand the same session (now phase=probe_v2_active) to the probe UI.
+        // Done AFTER the stream closed so the server's intake-turn persist completed.
+        window.location.href = 'probe.html?sessionId=' + encodeURIComponent(sessionId);
+        return;
+      }
       if (probeTriageKickoff) {
         await sendMessage({ syntheticUserMessage: 'Begin.' });
       }

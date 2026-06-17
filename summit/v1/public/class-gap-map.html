@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Summit — Class Understanding Map</title>
+  <link rel="stylesheet" href="/theme.css">
+  <!-- Supabase client + authedFetch (same pattern as index.html) so the live
+       fetch carries the prof's JWT; the /reports endpoint owner-scopes. -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
+    window.supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    window.authedFetch = async function authedFetch(url, options) {
+      const opts = options || {};
+      const headers = Object.assign({}, opts.headers || {});
+      try {
+        const { data } = await window.supabaseClient.auth.getSession();
+        const token = data && data.session && data.session.access_token;
+        if (token) headers['Authorization'] = 'Bearer ' + token;
+      } catch (e) { /* proceed unauthed; server returns 401 */ }
+      return fetch(url, Object.assign({}, opts, { headers }));
+    };
+  </script>
+  <style>
+    /* ============================================================
+       Prof-facing class gap map. Two modes:
+       - no ?materialId  → the static MOCK (pitch artifact, content below).
+       - ?materialId=X   → LIVE data from GET /api/probe/v2/material/:id/reports.
+       "% own it" = solidPct (true ownership; NOT 100 - gap%, because of the
+       'not_probed' third state). Named drill-down appears only when the prof's
+       report level is named_gaps (the response carries `students`).
+       ============================================================ */
+    body { display: flex; flex-direction: column; background: #f5f5f7; }
+    .gapmap-main { width: 100%; max-width: 780px; margin: 28px auto 48px; padding: 0 20px; box-sizing: border-box; }
+    .demo-ribbon { font-size: 12px; letter-spacing: 0.5px; text-transform: uppercase; color: #8a8a92; text-align: center; margin-bottom: 14px; }
+    .gapmap-card { background: #fbfbf8; color: #2a2a2a; border-radius: 14px; padding: 34px 38px 30px; box-shadow: 0 2px 18px rgba(26, 26, 62, 0.08); overflow-wrap: break-word; }
+    .gapmap-card h1 { font-size: 22px; font-weight: 700; letter-spacing: 0.3px; margin-bottom: 4px; }
+    .gapmap-card .context { font-size: 13.5px; color: #7a7a72; margin-bottom: 18px; }
+    .gapmap-card .framing { font-size: 15.5px; line-height: 1.55; color: #3a3a36; margin-bottom: 26px; padding-bottom: 22px; border-bottom: 1px solid #ececea; }
+
+    .concept-row { margin-bottom: 22px; }
+    .concept-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 7px; }
+    .concept-name { font-size: 15.5px; font-weight: 600; min-width: 0; overflow-wrap: break-word; }
+    .concept-pct { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+    .bar-track { background: #ececec; border-radius: 999px; height: 10px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.4s ease; }
+    .own-high { background: #4a9e6f; }
+    .own-mid  { background: #d9a441; }
+    .own-low  { background: #cf5b4e; }
+    .concept-note { font-size: 13.5px; line-height: 1.5; color: #6a6a62; margin-top: 7px; }
+    .concept-pct.own-high-t { color: #3c8a5f; }
+    .concept-pct.own-mid-t  { color: #b9892f; }
+    .concept-pct.own-low-t  { color: #c14b3e; }
+
+    .teach-next { margin-top: 28px; padding: 18px 20px; background: #f1f1ec; border-left: 3px solid #1a1a3e; border-radius: 6px; font-size: 14.5px; line-height: 1.55; color: #2a2a2a; }
+    .teach-next strong { font-weight: 700; }
+    .footnote { margin-top: 22px; font-size: 12.5px; line-height: 1.5; color: #9a9a92; }
+
+    /* Named drill-down (named_gaps mode only). */
+    .students-section { margin-top: 30px; padding-top: 24px; border-top: 1px solid #ececea; }
+    .students-section h2 { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
+    .students-sub { font-size: 13px; color: #7a7a72; margin-bottom: 14px; }
+    .student-search { width: 100%; box-sizing: border-box; padding: 9px 12px; border: 1px solid #dcdcd6; border-radius: 8px; font-size: 14px; margin-bottom: 14px; }
+    .student-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 4px; border-bottom: 1px solid #f0f0ec; cursor: pointer; }
+    .student-row:hover { background: #f5f5f0; }
+    .student-name { font-size: 14.5px; font-weight: 600; min-width: 0; overflow-wrap: break-word; }
+    .student-status { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; }
+    .st-completed { background: #e3f1ea; color: #3c8a5f; }
+    .st-incomplete { background: #f6e9e7; color: #c14b3e; }
+    .st-pending, .st-in_progress { background: #efeef0; color: #7a7a82; }
+    .student-detail { margin-top: 4px; padding: 14px 14px 16px; background: #f7f7f3; border-radius: 8px; }
+    .student-detail .gap-text { font-size: 14px; line-height: 1.55; color: #2a2a2a; white-space: pre-wrap; margin-bottom: 12px; }
+    .pgap { display: inline-block; font-size: 12px; padding: 3px 9px; border-radius: 999px; margin: 0 6px 6px 0; }
+    .pg-solid { background: #e3f1ea; color: #3c8a5f; }
+    .pg-gap { background: #f6e9e7; color: #c14b3e; }
+    .pg-not_probed { background: #efeef0; color: #8a8a8a; }
+
+    .state-msg { font-size: 14.5px; line-height: 1.55; color: #6a6a62; padding: 10px 0; }
+    .state-msg.err { color: #c14b3e; }
+    /* Demo view-switcher — buttons to flip between the anonymous map, the named
+       per-student view, and the decomposition. */
+    .view-nav { display: flex; flex-wrap: wrap; gap: 8px; margin: -6px 0 24px; }
+    .vnav-btn { font-size: 13px; font-weight: 600; padding: 7px 13px; border-radius: 8px; text-decoration: none; background: #ececea; color: #4a4a52; }
+    .vnav-btn:hover { background: #e0e0db; }
+    .vnav-btn.active { background: #1a1a3e; color: #fff; }
+
+    @media (max-width: 600px) {
+      .gapmap-card { padding: 24px 20px 22px; }
+      .gapmap-card h1 { font-size: 19px; }
+      .gapmap-main { margin-top: 18px; }
+      .student-row { flex-wrap: wrap; }
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="header-left">
+      <svg class="header-logo" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Summit logo">
+        <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.6"/>
+        <polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
+      </svg>
+      <h1>SUMMIT</h1>
+      <span class="header-subtitle">Class Insight</span>
+    </div>
+  </header>
+
+  <main class="gapmap-main">
+    <div class="demo-ribbon" id="ribbon" style="display:none">Illustrative example · mocked data</div>
+    <div class="gapmap-card">
+      <h1 id="courseTitle">Class Understanding Map</h1>
+      <p class="context" id="courseContext"></p>
+      <p class="framing" id="framing">What your class actually owns, and what only sounds familiar — so you know what to reinforce before the exam.</p>
+      <div class="view-nav" id="viewNav">
+        <a class="vnav-btn" data-view="agg" href="/class-gap-map.html?preview=agg">Class map · anonymous</a>
+        <a class="vnav-btn" data-view="named" href="/class-gap-map.html?preview=named">Per-student · named</a>
+        <a class="vnav-btn" id="decompNav" href="/decomposition-view.html">What we extracted →</a>
+      </div>
+      <div id="state"></div>
+      <div id="concepts"></div>
+      <div class="teach-next" id="teachNext" style="display:none"></div>
+      <div class="students-section" id="studentsSection" style="display:none">
+        <h2>Individual students</h2>
+        <p class="students-sub">Select a student to see the specific ideas they struggled with.</p>
+        <input class="student-search" id="studentSearch" type="text" placeholder="Search by name…" autocomplete="off">
+        <div id="studentList"></div>
+      </div>
+      <p class="footnote" id="footnote"></p>
+    </div>
+  </main>
+
+  <script>
+    'use strict';
+    // ============================================================
+    // MOCK content (no ?materialId) — the pitch artifact. Taylor owns this copy.
+    // ============================================================
+    // Shared demo concepts — the Market Failures unit, so every demo surface
+    // (this map, the named view, the decomposition) is about the SAME material.
+    const MF = [
+      { id: 'ext', label: 'Externalities & market inefficiency', own: 72 },
+      { id: 'pig', label: 'Pigouvian taxes & corrective policy', own: 58 },
+      { id: 'coase', label: 'Coase theorem & property rights', own: 44 },
+      { id: 'pub', label: 'Public goods & the free-rider problem', own: 64 },
+      { id: 'comm', label: 'Tragedy of the commons', own: 69 },
+      { id: 'mh', label: 'Moral hazard & the principal-agent problem', own: 49 },
+      { id: 'adv', label: 'Adverse selection & the market for lemons', own: 37 },
+      { id: 'sig', label: 'Signaling vs. screening', own: 41 },
+    ];
+    const DEMO_N = 28;
+    const MOCK = {
+      title: 'ECON 110 · Section 2 — Class Understanding Map',
+      context: DEMO_N + ' students completed the Probe · Market Failures unit · 2 weeks before Midterm 2',
+      concepts: MF.map((c) => ({ name: c.label, own: c.own })),
+    };
+    const FRAMING = 'What your class actually owns, and what only sounds familiar — so you know what to reinforce before the exam.';
+    // Footnote is MODE-AWARE — the anonymous claim is FALSE in named mode.
+    const FOOTNOTE_ANON = 'Aggregate and anonymous. We will not show you individual student scores — only where the class as a whole is strong or thin. The diagnostic refuses to hand students the answer, so this measures what they can produce unaided.';
+    const FOOTNOTE_NAMED = 'Per your report settings, this includes individual results. Students were told before the probe that you would see which ideas they struggled with. Summit shows where understanding is real vs. hollow — never a numeric grade.';
+
+    const $ = (id) => document.getElementById(id);
+    function ownClass(pct) { return pct >= 70 ? 'own-high' : pct >= 50 ? 'own-mid' : 'own-low'; }
+    function setState(msg, isErr) { const el = $('state'); el.textContent = msg || ''; el.className = 'state-msg' + (isErr ? ' err' : ''); }
+    function setNav(view, materialId) {
+      if (view) document.querySelectorAll('.vnav-btn[data-view]').forEach((b) => { if (b.dataset.view === view) b.classList.add('active'); });
+      if (materialId) $('decompNav').href = '/decomposition-view.html?materialId=' + encodeURIComponent(materialId);
+    }
+
+    // Render one concept ownership row. `note` optional (mock only).
+    function renderConcept(container, name, ownPct, sub) {
+      const row = document.createElement('div'); row.className = 'concept-row';
+      const head = document.createElement('div'); head.className = 'concept-head';
+      const nm = document.createElement('span'); nm.className = 'concept-name'; nm.textContent = name; // textContent = XSS-safe
+      const cls = ownClass(ownPct);
+      const pct = document.createElement('span'); pct.className = 'concept-pct ' + cls + '-t'; pct.textContent = ownPct + '% own it';
+      head.appendChild(nm); head.appendChild(pct);
+      const track = document.createElement('div'); track.className = 'bar-track';
+      const fill = document.createElement('div'); fill.className = 'bar-fill ' + cls; fill.style.width = ownPct + '%';
+      track.appendChild(fill);
+      row.appendChild(head); row.appendChild(track);
+      if (sub) { const note = document.createElement('div'); note.className = 'concept-note'; note.textContent = sub; row.appendChild(note); }
+      container.appendChild(row);
+    }
+
+    function renderTeachNext(concepts) {
+      // concepts: [{name, own}]. Two thinnest.
+      const weakest = concepts.slice().sort((a, b) => a.own - b.own).slice(0, 2).filter((c) => c.own < 70);
+      const tn = $('teachNext');
+      if (!weakest.length) { tn.style.display = 'none'; return; }
+      tn.textContent = '';
+      const strong = document.createElement('strong'); strong.textContent = 'Where to spend review time: ';
+      tn.appendChild(strong);
+      tn.appendChild(document.createTextNode(
+        weakest.map((c) => c.name + ' (' + c.own + '% own it)').join(' and ') +
+        ' are the thinnest across the class. The rest are solid enough to skim.'));
+      tn.style.display = '';
+    }
+
+    // ---- MOCK render ----
+    function renderMock() {
+      $('ribbon').style.display = '';
+      $('courseTitle').textContent = MOCK.title;
+      $('courseContext').textContent = MOCK.context;
+      $('framing').textContent = FRAMING;
+      $('footnote').textContent = FOOTNOTE_ANON;
+      const c = $('concepts');
+      MOCK.concepts.forEach((x) => renderConcept(c, x.name, x.own, (100 - x.own) + '% showed a gap · n=' + DEMO_N));
+      renderTeachNext(MOCK.concepts.map((x) => ({ name: x.name, own: x.own })));
+    }
+
+    // ---- LIVE render ----
+    let LIVE_STUDENTS = [];
+    function statusLabel(s) { return { completed: 'completed', incomplete: 'incomplete', pending: 'scoring…', in_progress: 'in progress' }[s] || s; }
+
+    function renderStudentList(filter) {
+      const list = $('studentList'); list.textContent = '';
+      const q = (filter || '').trim().toLowerCase();
+      const shown = LIVE_STUDENTS.filter((st) => !q || (st.name || '').toLowerCase().includes(q));
+      if (!shown.length) { const m = document.createElement('div'); m.className = 'state-msg'; m.textContent = q ? 'No students match.' : 'No students yet.'; list.appendChild(m); return; }
+      shown.forEach((st) => {
+        const row = document.createElement('div'); row.className = 'student-row';
+        const nm = document.createElement('span'); nm.className = 'student-name'; nm.textContent = st.name || 'Anonymous';
+        const badge = document.createElement('span'); badge.className = 'student-status st-' + st.status; badge.textContent = statusLabel(st.status);
+        row.appendChild(nm); row.appendChild(badge);
+        row.addEventListener('click', () => toggleStudentDetail(row, st));
+        list.appendChild(row);
+      });
+    }
+
+    function toggleStudentDetail(row, st) {
+      const next = row.nextElementSibling;
+      if (next && next.classList.contains('student-detail')) { next.remove(); return; }
+      // close any other open detail
+      document.querySelectorAll('.student-detail').forEach((d) => d.remove());
+      const det = document.createElement('div'); det.className = 'student-detail';
+      if (st.gaps) { const g = document.createElement('div'); g.className = 'gap-text'; g.textContent = st.gaps; det.appendChild(g); } // textContent = XSS-safe
+      (st.principleGaps || []).forEach((pg) => {
+        const chip = document.createElement('span'); chip.className = 'pgap pg-' + pg.status;
+        chip.textContent = pg.label + ' · ' + pg.status.replace('_', ' ');
+        det.appendChild(chip);
+      });
+      if (!st.gaps && !(st.principleGaps || []).length) { const m = document.createElement('div'); m.className = 'state-msg'; m.textContent = 'No gap detail recorded for this student yet.'; det.appendChild(m); }
+      row.after(det);
+    }
+
+    function renderLive(data) {
+      $('framing').textContent = FRAMING;
+      if (data.reportsDisabled || data.mode === 'none') {
+        setState('Reports are turned off for this material. Turn them on in the material settings to see class results.', false);
+        $('footnote').textContent = '';
+        return;
+      }
+      const completed = (data.roster || []).filter((r) => r.status === 'completed').length;
+      $('courseContext').textContent = completed + ' student' + (completed === 1 ? '' : 's') + ' completed the Probe' +
+        ((data.roster || []).length > completed ? ' · ' + ((data.roster.length - completed)) + ' in progress / incomplete' : '');
+
+      // Ownership map (aggregate present at completion+ — actually only mode>=aggregate_gaps).
+      const agg = data.aggregate || [];
+      if (data.mode === 'completion') {
+        setState('This material reports completion only — no concept-level gaps. ' + completed + ' completed.', false);
+      } else if (completed === 0) {
+        // No completers yet → no 0%-everything map, and NO "where to spend review time".
+        setState('No students have completed this probe yet — the class map will appear here once they do.', false);
+      } else if (agg.length) {
+        const c = $('concepts');
+        // sort by ownership ascending so the thinnest are visible first
+        const rows = agg.slice().sort((a, b) => a.solidPct - b.solidPct);
+        rows.forEach((a) => renderConcept(c, a.label, a.solidPct, (a.gapPct + '% showed a gap · n=' + a.n)));
+        renderTeachNext(agg.map((a) => ({ name: a.label, own: a.solidPct })));  // reached only when completed > 0
+      }
+
+      // Named drill-down.
+      if (data.mode === 'named_gaps' && Array.isArray(data.students)) {
+        LIVE_STUDENTS = data.students;
+        $('studentsSection').style.display = '';
+        $('studentSearch').addEventListener('input', (e) => renderStudentList(e.target.value));
+        renderStudentList('');
+        $('footnote').textContent = FOOTNOTE_NAMED;
+      } else {
+        $('footnote').textContent = FOOTNOTE_ANON;
+      }
+    }
+
+    // DEV PREVIEW (?preview=named|agg) — render renderLive() against a sample
+    // /reports payload so the live layout can be eyeballed without a backend.
+    // Harmless in prod (only fires on ?preview=). Remove or keep as a design fixture.
+    const aggFromMF = MF.map((c) => ({ principleId: c.id, label: c.label, solidPct: c.own, gapPct: 100 - c.own, n: DEMO_N }));
+    // A self-consistent small named class (6 students) so the per-student list reads cleanly.
+    const NAMED_STUDENTS = [
+      { sessionId: 'a', name: 'Alex Chen', status: 'completed', gaps: 'Strong on externalities, but could not produce the Coase bargaining outcome unaided — stalled on who-pays-whom.', principleGaps: [{ principleId: 'ext', label: 'Externalities & market inefficiency', status: 'solid' }, { principleId: 'coase', label: 'Coase theorem & property rights', status: 'gap' }, { principleId: 'adv', label: 'Adverse selection & the market for lemons', status: 'gap' }] },
+      { sessionId: 'b', name: 'Bo Diaz', status: 'completed', gaps: 'Reconstructed the free-rider problem from first principles; solid throughout.', principleGaps: [{ principleId: 'pub', label: 'Public goods & the free-rider problem', status: 'solid' }, { principleId: 'comm', label: 'Tragedy of the commons', status: 'solid' }] },
+      { sessionId: 'c', name: 'Cam Lee', status: 'completed', gaps: 'Recognizes moral hazard but applies the principal-agent frame inconsistently to new cases.', principleGaps: [{ principleId: 'mh', label: 'Moral hazard & the principal-agent problem', status: 'gap' }, { principleId: 'sig', label: 'Signaling vs. screening', status: 'gap' }] },
+      { sessionId: 'd', name: 'Devon Park', status: 'completed', gaps: 'Can define Pigouvian taxes; could not derive the corrective tax size from the externality.', principleGaps: [{ principleId: 'pig', label: 'Pigouvian taxes & corrective policy', status: 'gap' }, { principleId: 'ext', label: 'Externalities & market inefficiency', status: 'solid' }] },
+      { sessionId: 'e', name: 'Erin Ng', status: 'completed', gaps: 'Solid on the lemons market and signaling — produced the unraveling argument unaided.', principleGaps: [{ principleId: 'adv', label: 'Adverse selection & the market for lemons', status: 'solid' }, { principleId: 'sig', label: 'Signaling vs. screening', status: 'solid' }] },
+      { sessionId: 'f', name: 'Sam Ortiz', status: 'incomplete', gaps: null, principleGaps: [] },
+    ];
+    const PREVIEW = {
+      agg: { mode: 'aggregate_gaps', roster: Array.from({ length: DEMO_N }, (_, i) => ({ sessionId: 's' + i, name: '', status: 'completed' })), aggregate: aggFromMF },
+      named: { mode: 'named_gaps', roster: NAMED_STUDENTS.map((s) => ({ sessionId: s.sessionId, name: s.name, status: s.status })), aggregate: aggFromMF.map((a) => ({ ...a, n: 5 })), students: NAMED_STUDENTS },
+    };
+
+    // ---- boot ----
+    (async function boot() {
+      const params = new URLSearchParams(window.location.search);
+      const preview = params.get('preview');
+      if (preview && PREVIEW[preview]) { $('ribbon').style.display = ''; $('ribbon').textContent = 'Preview · sample data'; setNav(preview); renderLive(PREVIEW[preview]); return; }
+      const materialId = params.get('materialId');
+      if (materialId) $('viewNav').style.display = 'none';   // live: no demo view-switcher
+      if (!materialId) { setNav('agg'); renderMock(); return; }
+      setState('Loading class results…', false);
+      try {
+        const res = await window.authedFetch('/api/probe/v2/material/' + encodeURIComponent(materialId) + '/reports');
+        if (res.status === 401) { setState('Please sign in to view this report.', true); return; }
+        if (res.status === 404) { setState('Report not found, or you don’t have access to it.', true); return; }
+        if (!res.ok) { setState('Could not load the report (error ' + res.status + ').', true); return; }
+        const data = await res.json();
+        setState('', false);
+        renderLive(data);
+      } catch (e) {
+        setState('Could not reach the server. Check your connection and refresh.', true);
+      }
+    })();
+  </script>
+</body>
+</html>

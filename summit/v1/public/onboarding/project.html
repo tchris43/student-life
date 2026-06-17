@@ -492,7 +492,7 @@
         : (closedSessions === 0 ? 'Start session 1' : 'Start next session');
       const primaryHref = inProgress
         ? '/?sessionId=' + encodeURIComponent(inProgress.sessionId)
-        : '/?projectId=' + encodeURIComponent(project.id);
+        : '/?projectId=' + encodeURIComponent(project.id) + '&new=1';
 
       const container = document.getElementById('container');
       container.innerHTML = ''
@@ -512,9 +512,9 @@
         +     '<div class="actions">'
         +       '<a class="primary" href="' + primaryHref + '">' + primaryLabel + '</a>'
         +       (inProgress
-                ? '<a class="secondary" href="/?projectId=' + encodeURIComponent(project.id) + '">Start a fresh session</a>'
+                ? '<a class="secondary" href="/?projectId=' + encodeURIComponent(project.id) + '&new=1">Start a fresh session</a>'
                 : '')
-        +       '<a class="secondary" href="/?projectId=' + encodeURIComponent(project.id) + '&standalone=1" title="Off-curriculum session that still uses project memory">+ Standalone in this project</a>'
+        +       '<a class="secondary" href="/?projectId=' + encodeURIComponent(project.id) + '&standalone=1&new=1" title="Off-curriculum session that still uses project memory">+ Standalone in this project</a>'
         +       '<button class="secondary" id="open-edit">Edit project</button>'
         +     '</div>'
         +   '</div>'
