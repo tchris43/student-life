@@ -1728,6 +1728,24 @@ app.post('/api/chat', async (req, res) => {
             // (Slice E) handles by treating closed-state as "session ended."
           }
         }
+        // Why Summit: consume the free taste on GENUINE completion (phase→closed,
+        // A4 succeeded). On A4 failure the code rolls back to loop/retry and never
+        // reaches here, so the taste stays in_progress (resumable) per the F8
+        // ruling (Taylor 2026-06-17). Idempotent (consume_free_session only flips
+        // in_progress) + non-fatal: the learner already has their score.
+        if (existingSessionMeta?.tasteVariant === 'why_summit' && existingSessionMeta?.userId) {
+          try {
+            await db.consumeFreeSession(existingSessionMeta.userId);
+            await db.recordExperimentEvent({
+              userId: existingSessionMeta.userId,
+              cohort: 'why_summit',
+              eventType: 'session_completed',
+              sessionId,
+            });
+          } catch (e) {
+            console.error(`[awaiting_close] why_summit consume failed session=${sessionId}: ${e.message}`);
+          }
+        }
         res.write(`data: ${JSON.stringify({
           type: 'score',
           payload: result.scoreInput,
@@ -2276,6 +2294,23 @@ app.post('/api/chat', async (req, res) => {
                   // session-state concern, not a correctness one. Frontend
                   // can still render the score; worst case is the next
                   // /api/chat call lets the user continue (Slice E handles).
+                }
+              }
+              // Why Summit: consume the free taste on genuine completion
+              // (phase→closed). A4 failure above does NOT reach here (no phase
+              // transition), so the taste stays in_progress (resumable) per the
+              // F8 ruling. Idempotent + non-fatal.
+              if (existingSessionMeta?.tasteVariant === 'why_summit' && existingSessionMeta?.userId) {
+                try {
+                  await db.consumeFreeSession(existingSessionMeta.userId);
+                  await db.recordExperimentEvent({
+                    userId: existingSessionMeta.userId,
+                    cohort: 'why_summit',
+                    eventType: 'session_completed',
+                    sessionId,
+                  });
+                } catch (e) {
+                  console.error(`[end_loop] why_summit consume failed session=${sessionId}: ${e.message}`);
                 }
               }
               res.write(`data: ${JSON.stringify({

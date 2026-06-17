@@ -74,15 +74,14 @@ The free taste consumes on `end_loop` → A4 path, NOT at start. Paid sessions d
 
 Why Summit is free-only, so the consume hook is **just the free-taste transition** — no credit decrement (paid metering lives in the existing standard-session path, not here).
 
+**IMPLEMENTED (batch 5):** the consume fires at the **two `/api/chat` close sites** where the session genuinely transitions to `phase='closed'` on **A4 success** — [server.js ~1731 (awaiting_close_response)](../../server.js) and [~2281 (end_loop incomplete_session)](../../server.js). At each, guarded on `existingSessionMeta?.tasteVariant === 'why_summit'`:
 ```
-at session completion (A4 scoring path, after end_loop):
-  meta = getSessionMeta(sessionId)
-  IF meta.taste_variant === 'why_summit' AND entitlement.status === 'in_progress':
-        setWhySummitEntitlement(user, status='consumed', consumed_at=now)   // A14 — idempotent (only fires while in_progress)
-  recordExperimentEvent(session_completed)                                  // A29
+await db.consumeFreeSession(userId)                       // A14 — RPC flips in_progress→consumed, idempotent
+await db.recordExperimentEvent({ ..., eventType:'session_completed' })   // A29
 ```
+**F8 ruling (Taylor 2026-06-17):** on A4 **failure** the code rolls back to `loop`/retryable and **never reaches these sites**, so the taste stays `in_progress` (resumable) — a transient scoring error never burns the free taste. `/api/session/score` does NOT transition to `closed`, so it is not a consume site.
 
-**Idempotency (F5/F9):** the guard `status === 'in_progress'` means a second completion / concurrent call is a no-op (already `consumed`). No double-consume possible.
+**Idempotency (F5/F9):** `consume_free_session` only flips rows `WHERE status='in_progress'` → a second/concurrent completion is a no-op. No double-consume possible. Non-fatal: a consume error is logged but the learner still gets their score.
 
 **Abandon path:** nothing consumes mid-session, so leaving = entitlement stays `in_progress` → `POST /api/why-summit/start` returns the same sessionId (A15/A16). Resume of the conversation itself reuses the existing /api/chat resume-by-sessionId (continue mid-conversation, like probe.html) — no new resume mechanic.
 
