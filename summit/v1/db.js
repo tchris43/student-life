@@ -305,6 +305,12 @@ function _sessionRowToMeta(row) {
     // payload (sessions.material_id → probe_materials.probe_payload). NULL on
     // non-probe-v2 sessions.
     materialId: row.material_id ?? null,
+    // Why Summit (migration 032) — the taste variant FROZEN at session start.
+    // 'why_summit' = the probe-gated free taste (variant pipeline); NULL =
+    // standard/legacy session. Read by selectAgent1Prompt + the A2/A3 picks +
+    // the paywall gate + the consume hook, so the variant can never change
+    // mid-session and base/variant prompts can never mix.
+    tasteVariant: row.taste_variant ?? null,
   };
 }
 
@@ -846,6 +852,31 @@ async function hasCompletedProbe(userId) {
     return false;
   }
   return Array.isArray(data) && data.length > 0;
+}
+
+// The learner-facing report from the user's MOST RECENT completed probe-v2
+// session — the Why-Summit seed source (spec A6/§1.3, option 1). Returns
+// { studentReport, materialId } or null if the user has no completed probe.
+// FIREWALL: selects probe_student_report ONLY (Scott's learner-facing prose) —
+// NEVER probe_payload (the answer key/rubric), which must not reach A1.
+async function getLatestCompletedProbeReport(userId) {
+  const client = getClient();
+  if (!client || !userId) return null;
+  const { data, error } = await client
+    .from('sessions')
+    .select('probe_student_report, material_id')
+    .eq('user_id', userId)
+    .eq('phase', 'probe_v2_report')
+    .eq('probe_completion', 'complete')
+    .order('probe_scored_at', { ascending: false, nullsFirst: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] getLatestCompletedProbeReport failed user=${userId}:`, error.message);
+    return null;
+  }
+  if (!data || !data.probe_student_report) return null;
+  return { studentReport: data.probe_student_report, materialId: data.material_id ?? null };
 }
 
 // Refunds 1 credit (default) AND inserts a credit_refunds_owed audit row.
@@ -3232,6 +3263,7 @@ module.exports = {
   claimFreeSession,
   consumeFreeSession,
   hasCompletedProbe,
+  getLatestCompletedProbeReport,
   refundCreditAndLog,
   insertSessionStub,
   // Phase 2C/Stripe payments

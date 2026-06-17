@@ -1123,6 +1123,9 @@ app.delete('/api/upload/:sessionId', (req, res) => {
 // for this project? if yes, this is a returning session regardless of
 // prior-session phase."
 async function selectAgent1Prompt(sessionMeta) {
+  // Why Summit free taste runs the variant A1 — checked BEFORE the projectId
+  // branch because a free-taste session is standalone (no projectId).
+  if (sessionMeta?.tasteVariant === 'why_summit') return 'agent1_why_summit';
   if (!sessionMeta || !sessionMeta.projectId) return 'agent1';
   if (!db.isEnabled()) return 'agent1';
   // Standalone-in-project: learner is declaring a topic OUTSIDE the
@@ -1159,6 +1162,30 @@ async function loadGlobalLearnerContextBlock(userId) {
     return `\n\n--- GLOBAL LEARNER CONTEXT ---\n${payload}\n--- END OF GLOBAL LEARNER CONTEXT ---`;
   } catch (err) {
     console.error(`[loadGlobalLearnerContextBlock] failed user=${userId}:`, err.message);
+    return '';
+  }
+}
+
+// Why Summit seed (spec A6/A7, plan §1.3 option 1): inject the learner-facing
+// report from the user's most recent completed probe into agent1_why_summit's
+// system prompt, plus a directive to SHORTEN A1's own Probe phase (the gaps are
+// already diagnosed). A1 maps the prose into its a/d/f handoff fields itself.
+// Returns '' when there's no completed probe (F3) — A1 then falls back to its
+// normal "didn't surface" machinery. FIREWALL: getLatestCompletedProbeReport
+// returns only the learner-facing prose, never the answer-key payload.
+async function buildWhySummitSeedBlock(userId) {
+  if (!userId || !db.isEnabled()) return '';
+  try {
+    const report = await db.getLatestCompletedProbeReport(userId);
+    if (!report || !report.studentReport) return '';
+    return `\n\n--- PROBE FINDINGS (this learner just completed a diagnostic probe) ---\n`
+      + `${report.studentReport}\n`
+      + `DIRECTIVE: The learner's gaps are ALREADY diagnosed by the completed probe above. `
+      + `SHORTEN your Probe phase (Rule 3) — do NOT re-run a full diagnostic. Use these `
+      + `findings to seed the topic & scope, the observed relationship to the material, and `
+      + `what didn't surface.\n--- END OF PROBE FINDINGS ---`;
+  } catch (err) {
+    console.error(`[buildWhySummitSeedBlock] failed user=${userId}:`, err.message);
     return '';
   }
 }
@@ -1773,7 +1800,8 @@ app.post('/api/chat', async (req, res) => {
   if (phase === 'intake') {
     turnAgent = await selectAgent1Prompt(existingSessionMeta);
   } else {
-    turnAgent = 'agent3';
+    // Why Summit free taste runs the variant A3 in the loop phase.
+    turnAgent = existingSessionMeta?.tasteVariant === 'why_summit' ? 'agent3_why_summit' : 'agent3';
   }
   // AUDIT: draft-prompt override only applies to the 4 agents in VALID_AGENTS.
   // agent1_returning isn't in the set, so Scott edits the file directly during
@@ -1803,6 +1831,12 @@ app.post('/api/chat', async (req, res) => {
     }
     const globalCtx = await loadGlobalLearnerContextBlock(existingSessionMeta?.userId);
     if (globalCtx) systemPrompt += globalCtx;
+    // Why Summit free taste: seed A1 with the completed-probe findings + the
+    // shorten-Probe-phase directive (plan §1.3 option 1).
+    if (existingSessionMeta?.tasteVariant === 'why_summit') {
+      const seed = await buildWhySummitSeedBlock(existingSessionMeta?.userId);
+      if (seed) systemPrompt += seed;
+    }
   }
 
   // For LOOP phase, inject the gameplan into A3's system prompt.
@@ -2419,10 +2453,13 @@ app.post('/api/chat', async (req, res) => {
       // Admin A2 draft override mirrors the A1/A3 path above. Without this,
       // Scott can't iterate synthesis prompts via the admin editor — he'd have
       // to git-commit + redeploy to test a huge_vein-guidance tweak.
-      let agent2Prompt = getDraftPromptForAgent(req, 'agent2');
+      // Why Summit free taste runs the variant A2 (brief). agent2_why_summit is
+      // in VALID_AGENTS, so the admin draft override works for it too.
+      const a2Agent = existingSessionMeta?.tasteVariant === 'why_summit' ? 'agent2_why_summit' : 'agent2';
+      let agent2Prompt = getDraftPromptForAgent(req, a2Agent);
       if (!agent2Prompt) {
         agent2Prompt = fs.readFileSync(
-          path.join(__dirname, 'prompts', 'agent2.md'),
+          path.join(__dirname, 'prompts', `${a2Agent}.md`),
           'utf8',
         );
       }
@@ -5818,6 +5855,7 @@ module.exports = {
   callModelWithTool,
   callModel,
   selectAgent1Prompt, // exported for unit tests (returning-session prompt selection)
+  buildWhySummitSeedBlock, // exported for unit tests (Why Summit probe seed block)
   extractText, // exported for unit tests (PDF/docx/pptx/text extraction)
   __setMockStripeClient, // test-only Stripe client override
   __setMockAnthropicClient, // test-only Anthropic client override

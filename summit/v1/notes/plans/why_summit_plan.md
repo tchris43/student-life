@@ -49,22 +49,24 @@ Net: **3 read-the-stamped-column edits**, no new state. No base/variant mixing p
 
 A1's 8 handoff fields (a–h). Variant seeds **a, d, f** from the probe; **g** = Method Priming (NOT probe); **h** = A1 source invitation (runs); **b, c, e** = in-session intake. The probe Rule-3 Probe phase is **shortened** because gaps already exist.
 
-Mechanism — a new seed block appended to A1's system prompt (mirrors `loadGlobalLearnerContextBlock`, [server.js:1804](../../server.js#L1804)):
+**Seed source — RESOLVED (Taylor 2026-06-17, option 1).** `probe_student_report` is **free-form prose** (Scott's scorer writes the learner-facing report), NOT a structured object — the only structured probe data is `probe_principle_gaps` (`gap`/`solid`/`not_probed` per principle id, needing a decomposition join to be human-readable). So the seed does NOT extract a/d/f as keys; it injects the probe's learner-facing prose + a directive, and `agent1_why_summit` maps it into its a/d/f handoff itself. (Structured `principle_gaps` resolution = deferred option 2.)
+
+Mechanism — a new seed block appended to A1's system prompt (mirrors `loadGlobalLearnerContextBlock`):
 
 ```
-buildWhySummitSeedBlock(userId):                      // new, additive
-  report = getLatestCompletedProbeReport(userId)      // §2.3 — student_report + observations
-  IF !report: return ''                               // F3 → A1 falls back to "didn't surface" machinery
-  return formatted block with:
-     - SEED a (topic & scope)           ← report.topic / material scope
-     - SEED d (observed relationship)   ← report.observed_relationship_to_material
-     - SEED f (what didn't surface)     ← report.gaps / not-surfaced list
-     - DIRECTIVE: "Gaps already diagnosed — SHORTEN your Probe phase (Rule 3); do not re-run a full diagnostic."  // A7
+buildWhySummitSeedBlock(userId):                      // server.js, additive, exported for tests
+  IF !userId OR !db.isEnabled(): return ''
+  report = db.getLatestCompletedProbeReport(userId)   // { studentReport, materialId } | null
+  IF !report.studentReport: return ''                 // F3 → A1 falls back to "didn't surface" machinery
+  return "--- PROBE FINDINGS ---\n<studentReport prose>\n
+          DIRECTIVE: gaps already diagnosed — SHORTEN your Probe phase (Rule 3); do not
+          re-run a full diagnostic; use these findings to seed topic & scope, observed
+          relationship, and what didn't surface.\n--- END ---"   // A6/A7
 ```
 
-Injected only when `phase === 'intake' && meta.tasteVariant === 'why_summit'`, right beside the existing globalCtx injection. **g/h/b/c/e need no plumbing** — they're produced by A1's own prompt machinery (Method Priming, source invitation, intake).
+Injected only when `phase === 'intake' && meta.tasteVariant === 'why_summit'`, right beside the existing globalCtx injection. **g/h/b/c/e need no plumbing** — produced by A1's own prompt machinery (Method Priming, source invitation, intake).
 
-> **⚠ design-time check:** the exact field names on the probe report (`observed_relationship_to_material`, the gap list shape) must be read from the probe-v2 student/prof report columns (migration 030) before locking `buildWhySummitSeedBlock`. Listed as a build-time TODO in §2.3.
+> **FIREWALL:** `getLatestCompletedProbeReport` selects `probe_student_report` ONLY (already learner-facing prose) — never `probe_payload` (answer key/rubric). The seed cannot leak ground-truth to A1.
 
 ### 1.4 Entitlement consume + paid metering (end of session)
 
