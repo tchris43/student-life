@@ -2932,6 +2932,25 @@ async function markProbeMaterialFailed(materialId, ownerUserId) {
   if (error) throw new Error(`markProbeMaterialFailed failed: ${error.message}`);
 }
 
+// Boot-time maintenance sweep: any material still 'decomposing' past the cutoff
+// is almost certainly STRANDED — its unawaited in-process decompose job died with
+// a process restart (see runDecomposeJob's AUDIT). Flip those to 'failed' so the
+// prof gets the Try-again affordance instead of an indefinite 'decomposing'.
+// Global (NOT owner-scoped) — it's a system maintenance sweep, run at boot. The
+// cutoff is well above the ~100s typical decompose, so a genuinely-slow in-flight
+// job (same process, still running) is never swept.
+async function sweepStrandedDecomposes(maxAgeMs) {
+  const client = getClient();
+  if (!client) return;   // no DB (dev/test) → nothing to sweep
+  const cutoff = new Date(Date.now() - maxAgeMs).toISOString();
+  const { error } = await client
+    .from('probe_materials')
+    .update({ payload_status: 'failed' })
+    .eq('payload_status', 'decomposing')
+    .lt('created_at', cutoff);
+  if (error) throw new Error(`sweepStrandedDecomposes failed: ${error.message}`);
+}
+
 // CLIENT-FACING status read for the async configure poll. Owner-scoped, returns
 // the status ONLY — NEVER probe_payload (the server-only answer key). A non-owner
 // or unknown id returns null → the endpoint 404s (no leak), same as getProbeResult.
@@ -2960,6 +2979,33 @@ async function setProbeReportMode(materialId, ownerUserId, reportMode) {
     .eq('material_id', materialId)
     .eq('owner_user_id', ownerUserId);
   if (error) throw new Error(`setProbeReportMode failed: ${error.message}`);
+}
+
+// Owner-scoped: (re)link the material to a course, or DETACH (courseId null/'' →
+// course_id NULL). This link is what the first-session-probe fork looks up by
+// course; changing it affects FUTURE sessions only. Mirrors setProbeReportMode.
+async function setProbeMaterialCourse(materialId, ownerUserId, courseId) {
+  const client = getClient();
+  if (!client) throw new Error('setProbeMaterialCourse requires Supabase to be configured');
+  const { error } = await client
+    .from('probe_materials')
+    .update({ course_id: courseId || null })
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId);
+  if (error) throw new Error(`setProbeMaterialCourse failed: ${error.message}`);
+}
+
+// Owner-scoped: rename the material. Title is display-only metadata (no behavior
+// rides on it), so this is allowed in any status. Mirrors setProbeReportMode.
+async function setProbeMaterialTitle(materialId, ownerUserId, title) {
+  const client = getClient();
+  if (!client) throw new Error('setProbeMaterialTitle requires Supabase to be configured');
+  const { error } = await client
+    .from('probe_materials')
+    .update({ title })
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId);
+  if (error) throw new Error(`setProbeMaterialTitle failed: ${error.message}`);
 }
 
 // Owner-scoped delete — lets the prof clear a stuck-'decomposing' (a process
@@ -3074,6 +3120,9 @@ module.exports = {
   getProbeReportsForMaterial,
   listProbeMaterials,
   deleteProbeMaterial,
+  setProbeMaterialTitle,
+  sweepStrandedDecomposes,
+  setProbeMaterialCourse,
   recordChatExchange,
   __setMockClient,
   updateSession,

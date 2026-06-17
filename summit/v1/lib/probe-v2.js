@@ -89,6 +89,14 @@ async function runScoringTrigger(deps, { sessionId, userId, endId }) {
     prof: reports.prof_report,
     principleGaps: reports.principle_gaps,
   });
+  // Optional post-score hook (first-session-probe bridge — Mechanism B). Injected
+  // ONLY for project-bound probes via buildProbeScoringDeps; standalone probes pass
+  // no onScored, so the core is unchanged for them. Errors are isolated by the hook
+  // itself, but guard here too so a hook bug can never turn a real score into a throw.
+  if (deps.onScored) {
+    try { await deps.onScored(sessionId); }
+    catch (err) { console.error(`[runScoringTrigger] onScored hook failed session=${sessionId}:`, err.message); }
+  }
   return { scored: true };
 }
 

@@ -34,6 +34,7 @@ const ORIGINAL = {
   isEnabled: db.isEnabled,
   getSessionMeta: db.getSessionMeta,
   getProfile: db.getProfile,
+  getProject: db.getProject,
   insertSessionStub: db.insertSessionStub,
   getProjectMasterGameplan: db.getProjectMasterGameplan,
   listProjectMemories: db.listProjectMemories,
@@ -76,6 +77,13 @@ function installProjectMocks(record, { hasMaster }) {
       consent: false,
     };
   };
+
+  // Session-start gate now owner-checks a body projectId via getProject (404 if
+  // null). These tests model the OWNER starting their own project session, so
+  // return an owned project. (Added 2026-06-15 with the node-2 ownership fix.)
+  db.getProject = async (userId, pid) => ({
+    id: pid, name: 'P', scopeDescription: 's', masterGameplan: null,
+  });
 
   // selectAgent1Prompt() reads this; only reachable with a non-null projectId.
   db.getProjectMasterGameplan = async (pid) => {

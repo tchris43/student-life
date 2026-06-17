@@ -98,6 +98,9 @@
     const $ = (id) => document.getElementById(id);
     const qs = new URLSearchParams(window.location.search);
     const materialId = qs.get('materialId');
+    // First-session-probe resume: index.html redirects here with ?sessionId for a
+    // session ALREADY converted to probe_v2_active (no /start mint needed).
+    const resumeSessionId = qs.get('sessionId');
     let sessionId = null;
     const messages = [];   // the client-side conversation, sent to /api/chat each turn
     let busy = false;
@@ -218,10 +221,35 @@
       }
     }
 
+    // resume — enter an ALREADY-converted probe session (first-session-probe flow).
+    // Skips /start (the session exists + is probe_v2_active); kicks off the Prober
+    // with the hidden 'Begin.' opener, same as begin().
+    async function resume() {
+      sessionId = resumeSessionId;
+      // Disclosure notice carried over from index.html (the fork emitted it).
+      const notice = sessionStorage.getItem('summitProbeDisclosure');
+      if (notice) {
+        $('chatDisclosure').textContent = notice;
+        $('chatDisclosure').style.display = '';
+        sessionStorage.removeItem('summitProbeDisclosure');
+      }
+      hide($('startScreen')); show($('chatScreen')); $('input').focus();
+      busy = true; $('sendBtn').disabled = true;
+      messages.push({ role: 'user', content: 'Begin.' });   // hidden opener — not shown
+      try { await streamTurn(); }
+      catch (e) { addMsg('bot', '(Connection lost. Please refresh to continue.)'); }
+      busy = false; $('sendBtn').disabled = false; $('input').focus();
+    }
+
     // wire up
-    if (!materialId) { $('startState').textContent = 'No probe specified.'; $('startState').className = 'state-msg err'; $('beginBtn').disabled = true; }
-    $('beginBtn').addEventListener('click', begin);
     $('finishBtn').addEventListener('click', finishProbe);
+    if (resumeSessionId) {
+      // Resumed (converted) session — straight into the probe, no Begin screen.
+      resume();
+    } else {
+      if (!materialId) { $('startState').textContent = 'No probe specified.'; $('startState').className = 'state-msg err'; $('beginBtn').disabled = true; }
+      $('beginBtn').addEventListener('click', begin);
+    }
     $('sendBtn').addEventListener('click', () => sendTurn($('input').value));
     $('input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendTurn($('input').value); } });
   </script>

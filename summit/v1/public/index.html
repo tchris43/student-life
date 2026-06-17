@@ -945,6 +945,10 @@
       // mirrors the synthesis→A3 Option A' auto-continue, so there's no dead
       // beat between A1's closing line and the triage agent's first response.
       let probeTriageKickoff = false;
+      // FIRST-SESSION PROBE (v2): set when the end_intake fork emits 'probe_start'
+      // instead of running A2. After the stream closes we redirect to the probe UI
+      // (probe.html) for the SAME session, now in phase=probe_v2_active.
+      let firstSessionProbeRedirect = false;
 
       // AUDIT: We send the full conversation history on every request.
       // As conversations grow, this increases token count and cost.
@@ -1050,6 +1054,16 @@
                   '<span class="dot"></span>';
                 assistantBubble.parentNode.appendChild(synthesizingLoader);
                 scrollToBottom();
+              } else if (data.type === 'probe_start') {
+                // First-session-probe fork: the server converted this session to a
+                // diagnostic probe instead of running A2. Stash any disclosure notice
+                // for probe.html and flag a redirect — performed AFTER the stream
+                // closes (below), so the server finishes persisting the intake turn.
+                if (cursorSpan.parentNode) cursorSpan.remove();
+                firstSessionProbeRedirect = true;
+                if (data.disclosure && data.disclosure.notice) {
+                  sessionStorage.setItem('summitProbeDisclosure', data.disclosure.notice);
+                }
               } else if (data.type === 'done') {
                 // Stream complete — switch from textContent (used during streaming
                 // for performance) to rendered markdown.
@@ -1353,6 +1367,12 @@
       // PROBE intake→triage: same Option A' kickoff. A1 just fired end_intake
       // and the server flipped phase to probe_triage; auto-send 'Begin.' to
       // stream the triage agent's first scan turn (no synthesis hop in Probe).
+      if (firstSessionProbeRedirect) {
+        // Hand the same session (now phase=probe_v2_active) to the probe UI.
+        // Done AFTER the stream closed so the server's intake-turn persist completed.
+        window.location.href = 'probe.html?sessionId=' + encodeURIComponent(sessionId);
+        return;
+      }
       if (probeTriageKickoff) {
         await sendMessage({ syntheticUserMessage: 'Begin.' });
       }

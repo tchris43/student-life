@@ -95,6 +95,7 @@
     <div class="card">
       <h1>What Summit extracted from the source material</h1>
       <p class="intro">From the uploaded material, Summit builds the diagnostic ground truth: the concepts to test (and what each depends on), exam-style problems with the reasoning each one demands, and the depth a student needs to reach.</p>
+      <a class="backlink" id="backToMaterials" href="/professor.html" style="display:none">◂ Back to materials</a>
       <a class="backlink" id="backlink" href="/class-gap-map.html">▸ See the class understanding map</a>
       <a class="backlink" id="sourceLink" href="/sample-source.pdf" target="_blank" rel="noopener" style="display:none">▸ View the original material (PDF)</a>
       <div id="state"></div>
@@ -218,7 +219,8 @@
       const params = new URLSearchParams(window.location.search);
       const materialId = params.get('materialId');
       // LIVE (review) mode: NO class-map link before publish — the publish bar handles it.
-      if (materialId) $('backlink').style.display = 'none';
+      // Instead show a "back to materials" link so the prof can return to the hub.
+      if (materialId) { $('backlink').style.display = 'none'; $('backToMaterials').style.display = ''; }
       setState('Loading…', false);
       try {
         let payload;

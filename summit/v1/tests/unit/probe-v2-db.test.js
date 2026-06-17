@@ -51,10 +51,12 @@ function buildFakeClient({ rpcReturn = { data: null, error: null }, updateReturn
           return builder;
         },
         update(args) {
-          // Chainable + thenable so .update().eq().eq() (phase-guarded writes) work.
+          // Chainable + thenable so .update().eq().eq().lt() (phase-guarded +
+          // age-filtered writes, e.g. the stranded-decompose sweep) work.
           const ctx = { table, args, where: {} };
           const builder = {
             eq(col, val) { ctx.where[col] = val; return builder; },
+            lt(col, val) { ctx.where[col] = { lt: val }; return builder; },
             then(resolve) { calls.updates.push(ctx); resolve(typeof updateReturn === 'function' ? updateReturn() : updateReturn); },
           };
           return builder;
@@ -425,6 +427,65 @@ test('setProbeReportMode updates report_mode, owner-scoped', async () => {
   assert.equal(u.args.report_mode, 'completion');
   assert.equal(u.where.material_id, 'm1');
   assert.equal(u.where.owner_user_id, 'prof1');
+});
+
+// ── setProbeMaterialCourse (retroactive course (re)link) ──────────────
+// Counter-example: dropping the owner_user_id filter → a prof could relink another
+// prof's material. This pins the column written + the owner scope + detach.
+test('setProbeMaterialCourse sets course_id by material, owner-scoped', async () => {
+  const { client, calls } = buildFakeClient();
+  db.__setMockClient(client);
+  await db.setProbeMaterialCourse('m1', 'prof1', 'c1');
+  const u = calls.updates.find((c) => c.table === 'probe_materials');
+  assert.equal(u.args.course_id, 'c1');
+  assert.equal(u.where.material_id, 'm1');
+  assert.equal(u.where.owner_user_id, 'prof1');
+});
+
+test('setProbeMaterialCourse detaches (course_id null) when courseId is falsy', async () => {
+  const { client, calls } = buildFakeClient();
+  db.__setMockClient(client);
+  await db.setProbeMaterialCourse('m1', 'prof1', '');
+  assert.equal(calls.updates.find((c) => c.table === 'probe_materials').args.course_id, null);
+});
+
+test('setProbeMaterialTitle updates title, owner-scoped', async () => {
+  const { client, calls } = buildFakeClient();
+  db.__setMockClient(client);
+  await db.setProbeMaterialTitle('m1', 'prof1', 'Renamed unit');
+  const u = calls.updates.find((c) => c.table === 'probe_materials');
+  assert.equal(u.args.title, 'Renamed unit');
+  assert.equal(u.where.material_id, 'm1');
+  assert.equal(u.where.owner_user_id, 'prof1');
+});
+
+test('setProbeMaterialTitle throws on error', async () => {
+  const { client } = buildFakeClient({ updateReturn: { error: { message: 'boom' } } });
+  db.__setMockClient(client);
+  await assert.rejects(() => db.setProbeMaterialTitle('m1', 'prof1', 'x'), /setProbeMaterialTitle failed/);
+});
+
+// ── sweepStrandedDecomposes (boot-time stranded cleanup) ──────────────
+test('sweepStrandedDecomposes flips stale decomposing → failed, age-filtered', async () => {
+  const { client, calls } = buildFakeClient();
+  db.__setMockClient(client);
+  await db.sweepStrandedDecomposes(600000);
+  const u = calls.updates.find((c) => c.table === 'probe_materials');
+  assert.ok(u, 'probe_materials update must fire');
+  assert.equal(u.args.payload_status, 'failed');
+  assert.equal(u.where.payload_status, 'decomposing');     // only decomposing rows
+  assert.ok(u.where.created_at && u.where.created_at.lt, 'must filter created_at < cutoff');
+});
+
+test('sweepStrandedDecomposes is a no-op (no throw) when no DB client', async () => {
+  db.__setMockClient(null);
+  await db.sweepStrandedDecomposes(600000); // resolves without touching a client
+});
+
+test('sweepStrandedDecomposes throws on error', async () => {
+  const { client } = buildFakeClient({ updateReturn: { error: { message: 'boom' } } });
+  db.__setMockClient(client);
+  await assert.rejects(() => db.sweepStrandedDecomposes(600000), /sweepStrandedDecomposes failed/);
 });
 
 test('getProbeMaterialConfig returns payload+status+reportMode, owner-scoped', async () => {

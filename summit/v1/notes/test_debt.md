@@ -6,6 +6,10 @@ Anything queued >14 days flags as drift risk at session-start (per CLAUDE.md). T
 
 Format: `<YYYY-MM-DD>: <file/section> — <test description> — <counter-example> — queued`
 
+## ⚠️ Known limitation (not test-debt — design follow-up): first-session-probe scores intake
+
+- 2026-06-16: server.js `buildProbeScoringDeps.getTranscript` (~L5086) — **the Scorer grades the intake turns too.** When a probe runs as session 1 of a project (intake → `convertSessionToProbeV2` → probe, all one session), the scored transcript (`db.getSession.messages`) includes the pre-probe intake conversation. Accepted for the Scott's-dad validation run (Taylor 2026-06-16: "note it loudly but move on"). **Real fix (pick one when this matters):** (a) add `agent` to `_messageRowToJson` + insert a "PROBE BEGINS — grade below" marker at the first `agent='prober'` turn inside `getTranscript`; or (b) a probe-boundary (stamp conversion, score only post-conversion turns). Also relates to the deferred thin-probe-count inflation (`countProbeExchanges` counts intake user-turns; Taylor said don't worry about it). Standalone `/start` probes are unaffected. — queued
+
 When a test is shipped, mark it `— shipped <date>` and leave it for one week as a pointer, then delete.
 
 ---
@@ -175,3 +179,53 @@ These tests are blocked on the 3-agent architecture shipping. Logged here so the
 - 2026-06-09: db.js `recordUserMessage` (NEW) — inserts exactly ONE `user` row + increments `message_count` by 1. **Counter-example:** reusing `_writeExchange` (or +2 increment) would insert a phantom assistant row / double-count message_count. — [auto, mock db] — queued
 - 2026-06-09: server.js awaiting_close handler — after a SUCCESSFUL score, the learner's application response IS persisted to `messages` (resume/history shows it). **Counter-example:** the current behavior (no persist) → reloaded closed session shows the problem but not the answer (the reported bug). — [auto/integration, mock db] — queued
 - 2026-06-09: server.js awaiting_close handler — the application response is persisted ONLY after `getSession` (L1508) has read the scoring transcript, so A4 does NOT see it twice. **Counter-example:** persisting before `getSession` (or unconditionally before `scoreSession`) → answer appears in both the transcript AND the tagged `applicationResponse` input → A4 scores a doubled response. **High-impact (scoring correctness).** — [auto/integration, mock db + spy on scoreSession input] — queued
+
+## From Ring 1 comprehension audit 2026-06-10 (node 1 — auth middleware)
+
+First-pass cold-read of the JWT auth middleware (server.js:118-157). Verdict: LOW risk, fails closed. One real finding surfaced + fixed; one availability risk logged for monitoring.
+
+- 2026-06-10: server.js auth middleware (~L126) — the `SUMMIT_TEST_AUTH=1` + `X-Test-User-Id` backdoor is INERT when `NODE_ENV === 'production'` (defense-in-depth against a single-env-var misconfig enabling account impersonation). **Counter-example:** removing the `NODE_ENV !== 'production'` guard lets a prod deploy with `SUMMIT_TEST_AUTH=1` attach an arbitrary user_id via header → `/api/me/credits` returns 200/500 instead of 401. **High-impact (auth bypass / impersonation).** — [auto] — **shipped 2026-06-10 (tests/unit/auth-middleware.test.js — negative + positive control)**
+- 2026-06-10 (👁 monitor, NOT a test): server.js auth middleware (~L145) — `client.auth.getUser(jwt)` is a per-request network call to Supabase Auth. If Supabase Auth degrades, every authed request falls to `null` → global silent logout (authed routes 401). Security-safe (fails closed) but an availability coupling. Candidate DEBUGGING.md symptom→cause entry: "everyone suddenly logged out → check Supabase Auth status, not the app."
+
+## From Ring 1 comprehension audit 2026-06-10 (node 2 — project-context IDOR) — ✅ FIXED 2026-06-15 (fix #1 shipped; course sub-item still open)
+
+- 2026-06-15: server.js `/api/chat` session-start gate (~L1510) — a body-supplied `projectId` is owner-checked via `db.getProject(req.user_id, projectId)` BEFORE it's stored or any project data is read; null (not-found OR not-owned) → 404 `project_not_found`. **Counter-example:** removing the `if (projectIdFromBody) { getProject … 404 }` guard lets an attacker start a session with a victim's projectId → `insertSessionStub` + the A1/A2 context builders read the victim's source text / gameplan / gaps → 200 + data leak. **High-impact (IDOR / FERPA data leak).** — [auto] — **shipped 2026-06-15 (tests/unit/chat-project-ownership.test.js — negative asserts 404 BEFORE any stub/source read + positive + standalone; returning-session.test.js mocks updated to model owned project)**
+- **Chose fix #1 (gate at the door).** Fix #2 (defense-in-depth owner-scoping on the four leaf `db.getProject*` reads) NOT done — single choke point deemed sufficient for now; revisit if another caller path reaches those reads without the gate.
+
+**Course path (node-2 sub-item) — CHECKED 2026-06-15.** Existing shipped flow is CLEAN: `/api/chat` never fetches course data by an unscoped body `courseId` (uses the project's master-gameplan curriculum, now owner-gated by the node-2 fix). `listCourseItems`/`getCourseTemplateItem` run behind `requireCourseOwnership`/`requireCourseAccess` (`req.course.id`); `getCourseLight` is the access-gate read itself (404s on no-access). **No project-IDOR-shaped hole in existing code.**
+
+- 2026-06-15 (⏳ probe-v2 build, NOT existing-code): `POST /api/probe/v2/configure` ([server.js:5118](../server.js)) → `db.createProbeMaterial({ ownerUserId: req.user_id, courseId, … })` ([db.js:2805](../db.js)) checks `req.user_id` (401) but does **NOT** verify the caller owns `courseId` before attaching the material. Whether this is exploitable depends on the (in-progress) student-start path resolving materials by course. **Hand off to the probe-v2 security pass** (plan §8 already says the real prof↔course ownership gate wires before pilot). Counter-example: a prof attaches probe material to another prof's course by passing its courseId. — [auto, when probe-v2 course-gate lands] — queued
+- 2026-06-16 (⏳ probe-v2 build, NOT existing-code): `POST /api/probe/v2/start` ([server.js:5179](../server.js)) mints a probe session from a body `materialId` with NO enrollment check — only auth + payload-published. Acknowledged in-code: `TODO(real-entry-gate): enrollment check (probe_enrollments) before minting` (server.js:5188). Any authed user with the prof-shared `?materialId=` link can start a probe → free Anthropic spend + their result pollutes the material's class report. **Fix belongs at `/start` (mint time): require enrollment in the material's course before `mintProbeV2Session`.** Same family as the configure courseId gap (plan §8 — courses/enrollment wires before pilot). Continuing a session is already owner-gated by the node-3 guard; only *start* is open. Counter-example: a non-enrolled user starts a probe on a published materialId and lands in the prof's report. — [auto, when probe-v2 entry-gate lands] — queued
+
+**Severity: cross-user data leak (IDOR), moderate-high — targeted not mass.** Confirmed by code-read, NOT yet by live repro. FERPA-adjacent (leaks uploaded source-file contents) → also belongs on the `project_summit_pilot_risks.md` pre-pilot punch list.
+
+**Symptom (none observed yet — found during Ring 1 cold-read of the project gate + ownership middleware).** An authenticated user can read another user's project data (uploaded source-file text, master gameplan, score gaps, closed-session count) by starting a session with a victim's `projectId`.
+
+**Root cause — two gaps compound:**
+1. The session-start gate ([server.js:1380](../server.js)) reads `projectId` from `req.body` and stores it on the session via `insertSessionStub` **without an ownership check** — its own comment (L1379) admits "Server does NOT verify ownership of the project here." The `sessions.project_id` FK to `projects(id)` validates *existence*, not ownership, so a real victim project passes.
+2. The downstream A1/A2 context builders fetch project data with `projectId` only, **no owner scope** — and `server.js` uses the service-role client, so RLS doesn't save it:
+   - `db.getProjectSourceText(projectId)` (db.js:1585) → victim's `project_source_files.parsed_text` (uploaded docs)
+   - `db.getProjectMasterGameplan(projectId)` (db.js:1603) → victim's curriculum/gameplan
+   - `db.getMostRecentScoreGaps(projectId)` (db.js:1660), `db.countClosedSessions({projectId})` (db.js:1642)
+   - (`db.getProject(userId, projectId)` (db.js:1394) IS correctly owner-scoped — but it only populates `scope_description`; a null result does NOT abort the unscoped fetches, see [server.js:1146-1160](../server.js).)
+
+   `listProjectMemories` is owner-scoped (takes userId) so memories do NOT leak. Master gameplan / source text / gaps / count DO.
+
+**Mitigant lowering severity:** project IDs are UUIDs → attacker must already know/obtain a victim's project UUID (leaked URL, referrer, logs). Not spray-exploitable. Lesson is canonical: don't rely on ID unguessability for authz.
+
+**Fix options (NOT yet decided — bring to Taylor when Ring 1 read completes):**
+- **#1 (recommended) gate at the door:** in the session-start gate, when `projectIdFromBody` is set, require `await db.getProject(req.user_id, projectIdFromBody)` non-null before storing (404 otherwise). One choke point; mirrors `requireProjectOwnership`. In scope for `fix/new-session-id-reuse`.
+- **#2 (defense-in-depth):** add owner scoping to the four leaf reads so a future gate-bypass can't leak.
+
+**OPEN SUB-ITEM — does the COURSE path have the same shape?** `requireCourseOwnership` (server.js:4266) is correct in isolation (mirrors `requireProjectOwnership`, owner-scoped via `getCourseForOwner`), BUT verify whether any session/chat/body path reads a `courseId` (or `projectId→course_id`) and then fetches course data unscoped, same as #1 above. Not yet checked — flagged during node-2 read because the pattern repeats.
+
+## From Ring 1 comprehension audit 2026-06-12 (node 3 — /api/chat subsequent-turn session IDOR) — FIXED
+
+**Severity: unauthed-continue + cross-user session IDOR, moderate — burn API spend + transcript pollution, NOT a data leak.** Found during Ring 1 cold-read of the `/api/chat` gate (the stale `// No auth on this endpoint` comment). **DISTINCT from the node-2 project-context IDOR above, which is first-turn + leaks data and is STILL OPEN.**
+
+- 2026-06-12: server.js `/api/chat` (~L1357) — a subsequent-turn request whose `existingSessionMeta.userId` ≠ `req.user_id` returns 404 `session_not_found` (ownership re-check; the first-turn gate only authed NEW sessions, continue-turns were un-gated). **Counter-example:** removing the guard lets a non-owner POST turns to another user's session → 200 + callModel spend + transcript pollution. Legacy ownerless (`userId=null`) + db-disabled stay open by design. — [auto] — **shipped 2026-06-12 (tests/unit/chat-ownership.test.js — negative + positive + legacy control)**
+
+**⚠ This does NOT close node-2.** The node-3 guard is *subsequent-turn only* (checks an EXISTING session's owner). The node-2 project-context IDOR is a *first-turn* attack (start a NEW session with a victim's `projectId`) — `existingSessionMeta` is null there, so the node-3 guard is skipped. **Node-2 fix #1 (owner-check `projectId` at the session-start gate) is still required and is the higher-severity one (FERPA data leak).**
+
+- 2026-06-10: server.js session-start gate (~L1380) — when `req.body.projectId` references a project NOT owned by `req.user_id`, the gate rejects (404/403) BEFORE `insertSessionStub` stores it. **Counter-example:** the current behavior (store any existing projectId unverified) lets a session attach to a foreign project → downstream context builders leak that project's source/gameplan/gaps. **High-impact (cross-user privacy / FERPA-adjacent).** — [auto, in-process app + mock db] — queued
+- 2026-06-10: db.js `getProjectSourceText` / `getProjectMasterGameplan` / `getMostRecentScoreGaps` / `countClosedSessions` — (defense-in-depth, only if fix #2 chosen) each scopes its read by owner, returning empty/null for a non-owning caller. **Counter-example:** the current `project_id`-only query returns a foreign owner's data under the service-role client. **High-impact (privacy boundary).** — [auto, mock db] — queued (conditional on fix #2)
