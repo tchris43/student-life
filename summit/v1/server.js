@@ -2507,7 +2507,12 @@ app.post('/api/chat', async (req, res) => {
       let creditDecremented = false;
       let canSynthesize = true;
 
-      if (sessionUserId && !sessionIsBypass) {
+      // AUDIT: the Why Summit free taste is NOT charged a credit at end_intake —
+      // it's "paid for" by the free-taste entitlement, flipped to 'consumed' at
+      // end_loop (consume hook). taste_variant is SERVER-STAMPED on the row by
+      // /api/why-summit/start, never read from the request body, so this skip
+      // cannot be forged to get free *standard* sessions.
+      if (sessionUserId && !sessionIsBypass && existingSessionMeta?.tasteVariant !== 'why_summit') {
         try {
           const decResult = await db.atomicDecrementCredit(sessionUserId);
           if (decResult.success) {
