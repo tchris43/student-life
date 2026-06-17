@@ -933,6 +933,7 @@ async function insertSessionStub({
   isBypassSession,
   projectId = null,
   bypassProjectCurriculum = false,
+  tasteVariant = null,
 }) {
   const client = getClient();
   if (!client) throw new Error('insertSessionStub requires Supabase to be configured');
@@ -956,6 +957,9 @@ async function insertSessionStub({
   // set. Frontend passes ?standalone=1 alongside ?projectId=X to mark a
   // standalone-in-project session (shares memory, skips curriculum).
   if (bypassProjectCurriculum) row.bypass_project_curriculum = true;
+  // Why Summit free taste — stamp the frozen variant at session creation so
+  // every downstream read (A1/A2/A3 picks, gate, consume) sees it (migration 032).
+  if (tasteVariant) row.taste_variant = tasteVariant;
   const { error } = await client.from('sessions').upsert(
     row,
     { onConflict: 'session_id', ignoreDuplicates: true },

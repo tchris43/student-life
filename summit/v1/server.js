@@ -5207,6 +5207,84 @@ app.post('/api/probe/v2/start', async (req, res) => {
   }
 });
 
+// ============================================================
+// Why Summit — the probe-gated free taste (spec/plan: notes/.../why_summit_*)
+// ============================================================
+
+// POST /api/why-summit/start — the click-in entry to the ONE free taste.
+// Free-only: paid users go through the standard session entry (A5). Flow per
+// plan §1.1. Auth required; the variant is server-stamped (never from the body).
+app.post('/api/why-summit/start', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+
+    const ent = await db.getWhySummitEntitlement(req.user_id);
+    if (ent === null) {
+      // Cannot determine entitlement state (DB error) — fail closed, do NOT
+      // hand out a free taste on an unknown state.
+      return res.status(500).json({ error: 'why_summit_start_failed' });
+    }
+
+    // Already in flight → resume the same session (A15/A16/F4/F9). Self-heal the
+    // session stub in case a prior start burned the claim but failed to insert it
+    // (insertSessionStub upserts with ignoreDuplicates — an existing session row
+    // is left untouched, a missing one is recreated).
+    if (ent.status === 'in_progress') {
+      await db.insertSessionStub({ sessionId: ent.sessionId, userId: req.user_id, isBypassSession: false, tasteVariant: 'why_summit' });
+      return res.status(200).json({ sessionId: ent.sessionId, resumed: true });
+    }
+
+    // The probe is a HARD prerequisite (F1).
+    if (!(await db.hasCompletedProbe(req.user_id))) {
+      return res.status(409).json({ error: 'probe_required' });
+    }
+
+    // Free taste already used → route to standard paid entry, offer shown there (A2/F2).
+    if (ent.status === 'consumed') {
+      return res.status(409).json({ error: 'free_taste_consumed', standard: true });
+    }
+
+    // status === 'available' — mint + atomically claim. Claim BEFORE the event;
+    // the stub follows the claim (the in_progress branch above self-heals a
+    // claim-without-stub on any retry).
+    const sessionId = 'ws-' + require('crypto').randomUUID();
+    const claimed = await db.claimFreeSession(req.user_id, sessionId);
+    if (!claimed) {
+      // Lost a concurrent race (two tabs) — resolve to the winner's session.
+      const ent2 = await db.getWhySummitEntitlement(req.user_id);
+      if (ent2 && ent2.status === 'in_progress') {
+        await db.insertSessionStub({ sessionId: ent2.sessionId, userId: req.user_id, isBypassSession: false, tasteVariant: 'why_summit' });
+        return res.status(200).json({ sessionId: ent2.sessionId, resumed: true });
+      }
+      return res.status(409).json({ error: 'free_taste_consumed', standard: true });
+    }
+
+    await db.insertSessionStub({ sessionId, userId: req.user_id, isBypassSession: false, tasteVariant: 'why_summit' });
+    await db.recordExperimentEvent({ userId: req.user_id, cohort: 'why_summit', eventType: 'why_summit_started', sessionId });
+    return res.status(200).json({ sessionId, resumed: false });
+  } catch (err) {
+    console.error('[why-summit/start] failed:', err.message);
+    return res.status(500).json({ error: 'why_summit_start_failed' });
+  }
+});
+
+// GET /api/why-summit/status — lets the entry UI decide button state (start vs
+// resume vs go-do-a-probe vs go-pay) without a failed start round-trip.
+app.get('/api/why-summit/status', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const ent = await db.getWhySummitEntitlement(req.user_id);
+    if (ent === null) return res.status(500).json({ error: 'status_unavailable' });
+    const hasProbe = await db.hasCompletedProbe(req.user_id);
+    const out = { status: ent.status, hasProbe };
+    if (ent.status === 'in_progress') out.sessionId = ent.sessionId;
+    return res.status(200).json(out);
+  } catch (err) {
+    console.error('[why-summit/status] failed:', err.message);
+    return res.status(500).json({ error: 'status_unavailable' });
+  }
+});
+
 // buildDecomposerDeps — binds the Decomposer prompt (hot-reloaded) + the
 // decompose_material validator onto callModelWithTool for runDecomposer.
 // Mirrors the Scorer wiring in buildProbeScoringDeps.
