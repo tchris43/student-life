@@ -765,6 +765,89 @@ async function atomicDecrementCredit(userId) {
   return { success: true, newBalance: data };
 }
 
+// ============================================================
+// Why Summit — free-taste entitlement (migration 032)
+// Reuses free_full_session_claims (3-state: no row=available,
+// 'in_progress'=claimed/resumable, 'consumed'=used). See
+// notes/specs/why_summit_spec.md + notes/plans/why_summit_plan.md.
+// ============================================================
+
+// Read the user's free-taste entitlement state.
+// No row  -> { status:'available' } (never claimed).
+// Error   -> null (caller treats null as "cannot determine" → 500, mirroring getProfile).
+async function getWhySummitEntitlement(userId) {
+  const client = getClient();
+  if (!client || !userId) return { status: 'available', sessionId: null, consumedAt: null };
+  const { data, error } = await client
+    .from('free_full_session_claims')
+    .select('status, session_id, consumed_at')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] getWhySummitEntitlement failed user=${userId}:`, error.message);
+    return null;
+  }
+  if (!data) return { status: 'available', sessionId: null, consumedAt: null };
+  return { status: data.status, sessionId: data.session_id, consumedAt: data.consumed_at };
+}
+
+// Atomically claim the one free taste for this user, stamping status='in_progress'
+// and the session_id. Returns TRUE iff THIS call won the (one-per-user) claim;
+// FALSE means a row already exists (in_progress or consumed) — the caller then
+// reads the row to decide resume-vs-blocked. Race-safe via the RPC's
+// INSERT ... ON CONFLICT DO NOTHING (mirrors atomicDecrementCredit).
+async function claimFreeSession(userId, sessionId) {
+  const client = getClient();
+  if (!client) throw new Error('claimFreeSession requires Supabase to be configured');
+  if (!userId || !sessionId) return false;
+  const { data, error } = await client.rpc('atomic_claim_free_session', {
+    p_user_id: userId,
+    p_session_id: sessionId,
+  });
+  if (error) {
+    console.error(`[db] claimFreeSession failed user=${userId} session=${sessionId}:`, error.message);
+    throw new Error(`claimFreeSession failed: ${error.message}`);
+  }
+  return data === true;
+}
+
+// Flip the free taste in_progress -> consumed (called at end_loop / A4 path).
+// Idempotent: the SQL guards on status='in_progress', so a second/concurrent
+// completion returns FALSE (no double-consume). Spec A14/F5/F9.
+async function consumeFreeSession(userId) {
+  const client = getClient();
+  if (!client) throw new Error('consumeFreeSession requires Supabase to be configured');
+  if (!userId) return false;
+  const { data, error } = await client.rpc('consume_free_session', { p_user_id: userId });
+  if (error) {
+    console.error(`[db] consumeFreeSession failed user=${userId}:`, error.message);
+    throw new Error(`consumeFreeSession failed: ${error.message}`);
+  }
+  return data === true;
+}
+
+// TRUE iff the user has at least one COMPLETED probe-v2 session — the hard
+// prerequisite for entering Why Summit (spec F1). Completion = a session at
+// phase='probe_v2_report' with probe_completion='complete' (set by
+// persistProbeReports). Fail-safe: a query error returns FALSE, which routes
+// the user to the probe rather than wrongly handing out the free taste.
+async function hasCompletedProbe(userId) {
+  const client = getClient();
+  if (!client || !userId) return false;
+  const { data, error } = await client
+    .from('sessions')
+    .select('session_id')
+    .eq('user_id', userId)
+    .eq('phase', 'probe_v2_report')
+    .eq('probe_completion', 'complete')
+    .limit(1);
+  if (error) {
+    console.error(`[db] hasCompletedProbe failed user=${userId}:`, error.message);
+    return false;
+  }
+  return Array.isArray(data) && data.length > 0;
+}
+
 // Refunds 1 credit (default) AND inserts a credit_refunds_owed audit row.
 // Both writes happen in a single Postgres transaction (see migration 002) —
 // partial failure cannot leave an orphan log row or silent credit loss.
@@ -3144,6 +3227,11 @@ module.exports = {
   getMyState,
   setConsent,
   atomicDecrementCredit,
+  // Why Summit free-taste entitlement (migration 032)
+  getWhySummitEntitlement,
+  claimFreeSession,
+  consumeFreeSession,
+  hasCompletedProbe,
   refundCreditAndLog,
   insertSessionStub,
   // Phase 2C/Stripe payments
