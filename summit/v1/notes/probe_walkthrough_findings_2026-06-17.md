@@ -8,8 +8,15 @@ says so.** Status legend: 🔴 not started · 🟡 in progress · ✅ done.
 
 ---
 
-## DONE this session
+## DONE
 
+- ✅ **Backlog #1a, #1b, #2, #3 — shipped 2026-06-18** (commit `c1ace3a` on `main`,
+  gate-green 355 tests, pushed → Render auto-deploy). Triggered by the
+  `AGENT-FLAG: month-course-done` agent flag. Applied autonomously per Taylor's
+  delegated loop — **#2 is Watch-tier (load-bearing) and landed without Taylor's
+  in-flight review; recommend a cold-read of `enterResumedSession` + `pollResult`
+  in probe.html when back.** ⚠ Migration 034 is committed but NOT yet applied to
+  prod (idempotent no-op baseline — optional, apply for fresh-rebuild completeness).
 - ✅ **Migration 033 — widen `messages_agent_check`.** Root-cause fix for the
   standalone-probe scoring outage (see #1 below). Applied to prod via dashboard
   (verified live: all 8 agent labels accepted) + committed `bb214bc` on `main`.
@@ -27,17 +34,17 @@ says so.** Status legend: 🔴 not started · 🟡 in progress · ✅ done.
 ### 1. 🔴 Standalone probes can never score — CONSTRAINT (root cause: FIXED in prod, code untouched)
 - **Status:** the *prod schema* is fixed (migration 033). No further CODE change
   required for the immediate bug. Listed here for the record + the follow-ups:
-  - **1a.** `persistProbeExchange` → `recordChatExchange` is fire-and-forget, so
+  - **1a. ✅ DONE (c1ace3a).** `persistProbeExchange` → `recordChatExchange` is fire-and-forget, so
     the `messages` INSERT failure was *silent* for weeks. Consider surfacing
     persist failures (e.g. a counter/log alert) so a future schema↔code drift
     doesn't silently break a flow again. `lib/probe-chat.js:127`, `db.js:147`.
-  - **1b.** The ORIGINAL `messages_agent_check` lives only in the Supabase
+  - **1b. ✅ DONE (migration 034, c1ace3a — file added; apply-to-prod optional, idempotent).** The ORIGINAL `messages_agent_check` lives only in the Supabase
     dashboard — it's **not in `migrations/`** (predates the numbered migrations).
     Schema-in-repo gap: the repo can't reproduce prod's `messages` table from
     migrations alone. Consider a baseline-schema migration capturing the
     pre-001 tables/constraints.
 
-### 2. 🔴 Result poll dead-ends + no re-view path for a completed probe — `public/probe.html` (MOST SERIOUS UX)
+### 2. ✅ DONE (c1ace3a) — Result poll dead-ends + no re-view path for a completed probe — `public/probe.html`
 - **Symptom:** after Finish, if the Scorer runs longer than ~100s the learner
   loses their report with no recovery.
 - **Where:**
@@ -55,7 +62,7 @@ says so.** Status legend: 🔴 not started · 🟡 in progress · ✅ done.
   start/resume payload or a lightweight status read).
 - **Tier:** Watch (real learner-data-loss path, not cosmetic).
 
-### 3. 🔴 No visible loading affordance on Finish — `public/probe.html` (quick win)
+### 3. ✅ DONE (c1ace3a) — No visible loading affordance on Finish — `public/probe.html`
 - **Symptom:** Finish shows only the faint text `"Reading your responses…"` —
   reads as "nothing happened." `toScoring()` at `probe.html:187-191`.
 - **Fix shape:** real spinner/progress indicator on the result screen while
