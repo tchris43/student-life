@@ -28,6 +28,7 @@ const ORIGINAL = {
   listProjectMemories: db.listProjectMemories,
   recordTokenUsage: db.recordTokenUsage,
   setSessionCloseState: db.setSessionCloseState,
+  updateSessionPhase: db.updateSessionPhase,
   consumeFreeSession: db.consumeFreeSession,
   recordExperimentEvent: db.recordExperimentEvent,
 };
@@ -149,5 +150,72 @@ test('consume: why_summit session, A4 FAILURE → rolls back to loop, consumeFre
   assert.ok(!record.closeStates.some((c) => c.phase === 'closed'), 'never transitioned to closed');
   // Counter-example: fails if consume fires off the failure path — burning the
   // free taste on a transient scoring error while the session stays open.
+  assert.equal(record.consumeCalls.length, 0);
+});
+
+// ── POST /api/session/score — the Finished button (the THIRD close path) ──
+
+function installScoreMocks(record, { tasteVariant }) {
+  db.isEnabled = () => true;
+  db.recordTokenUsage = () => {};
+  const meta = { sessionId: SID, userId: 'u1', phase: 'loop', tasteVariant, consent: true };
+  db.getSession = async () => ({
+    meta,
+    messages: [
+      { role: 'user', content: 'teach me' },
+      { role: 'assistant', content: 'here we go' },
+    ],
+  });
+  db.createScore = async () => ({ id: 'score-1' });
+  db.listProjectMemories = async () => [];
+  db.recordMemory = async () => ({ memoryId: 'm1', createdAt: 't' });
+  db.updateSessionPhase = async (args) => { record.phases.push(args); };
+  db.consumeFreeSession = async (userId) => { record.consumeCalls.push(userId); return true; };
+  db.recordExperimentEvent = async (e) => { record.events.push(e); };
+}
+
+function postScore() {
+  return fetch(`${baseUrl}/api/session/score`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Test-User-Id': 'u1' },
+    body: JSON.stringify({ sessionId: SID }),
+  });
+}
+
+test('score (Finished): why_summit success → consume + close + session_completed', async (t) => {
+  t.after(restoreDb);
+  const record = { phases: [], consumeCalls: [], events: [] };
+  installScoreMocks(record, { tasteVariant: 'why_summit' });
+  mockScorer({ ok: true });
+  const res = await postScore();
+  await res.json().catch(() => ({}));
+  assert.equal(res.status, 200);
+  // The genuine-completion hooks fire on the Finished path too (the bug fix).
+  assert.deepEqual(record.consumeCalls, ['u1']);
+  assert.ok(record.phases.some((p) => p.phase === 'closed'), 'session marked closed');
+  assert.ok(record.events.some((e) => e.eventType === 'session_completed' && e.sessionId === SID));
+});
+
+test('score (Finished): standard session success → no consume/close', async (t) => {
+  t.after(restoreDb);
+  const record = { phases: [], consumeCalls: [], events: [] };
+  installScoreMocks(record, { tasteVariant: null });
+  mockScorer({ ok: true });
+  const res = await postScore();
+  assert.equal(res.status, 200);
+  // Counter-example: fails if the why_summit hook fires on a standard session
+  // (would burn a non-existent free taste + wrongly close standard sessions).
+  assert.equal(record.consumeCalls.length, 0);
+  assert.equal(record.phases.length, 0);
+});
+
+test('score (Finished): why_summit A4 failure → no consume (F8)', async (t) => {
+  t.after(restoreDb);
+  const record = { phases: [], consumeCalls: [], events: [] };
+  installScoreMocks(record, { tasteVariant: 'why_summit' });
+  mockScorer({ ok: false }); // scoreSession → { success:false } → endpoint returns error before the hook
+  const res = await postScore();
+  assert.notEqual(res.status, 200);
+  // Counter-example: fails if consume fires on a failed score.
   assert.equal(record.consumeCalls.length, 0);
 });

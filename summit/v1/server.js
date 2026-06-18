@@ -1178,12 +1178,19 @@ async function buildWhySummitSeedBlock(userId) {
   try {
     const report = await db.getLatestCompletedProbeReport(userId);
     if (!report || !report.studentReport) return '';
-    return `\n\n--- PROBE FINDINGS (this learner just completed a diagnostic probe) ---\n`
-      + `${report.studentReport}\n`
-      + `DIRECTIVE: The learner's gaps are ALREADY diagnosed by the completed probe above. `
-      + `SHORTEN your Probe phase (Rule 3) — do NOT re-run a full diagnostic. Use these `
-      + `findings to seed the topic & scope, the observed relationship to the material, and `
-      + `what didn't surface.\n--- END OF PROBE FINDINGS ---`;
+    // NOTE (interim): this directive nudges A1 to use the injected findings
+    // proactively. The PROPER fix is a "consume probe findings" hook inside
+    // agent1_why_summit.md (Scott's lane) — A1's prompt currently has no
+    // instruction to read this block, and its designed flow opens with a fresh
+    // first-contact intake, so without a prompt hook A1 may still re-elicit.
+    return `\n\n--- PROBE FINDINGS (this learner JUST completed a diagnostic probe) ---\n`
+      + `${report.studentReport}\n\n`
+      + `DIRECTIVE: Do NOT open as if you've never met this learner. OPEN by reflecting `
+      + `these findings back — acknowledge the topic and where they landed — then move `
+      + `forward. Do NOT ask them to re-state their topic or re-run your generative opening `
+      + `(Rule 3 Probe) as a fresh diagnostic; it is already done. Use the findings to seed `
+      + `Handoff fields a (topic & scope), d (observed relationship to the material), and `
+      + `f (what didn't surface).\n--- END OF PROBE FINDINGS ---`;
   } catch (err) {
     console.error(`[buildWhySummitSeedBlock] failed user=${userId}:`, err.message);
     return '';
@@ -3849,6 +3856,28 @@ app.post('/api/session/score', async (req, res) => {
       });
     }
     return res.status(500).json({ error: result.error || 'unknown_error' });
+  }
+
+  // Why Summit: the Finished button (this endpoint) is a GENUINE completion —
+  // the third close path alongside end_loop's two. On a successful score, consume
+  // the free taste (idempotent) + record the funnel event + mark the session
+  // closed so the entitlement state matches "done." A4 failure returns above, so
+  // this only runs on success (per the F8 ruling — no consume on scoring failure).
+  // Non-fatal: the learner already has their score. why_summit-only; standard
+  // sessions are unchanged.
+  if (session.meta?.tasteVariant === 'why_summit' && session.meta?.userId) {
+    try {
+      await db.updateSessionPhase({ sessionId, phase: 'closed' });
+      await db.consumeFreeSession(session.meta.userId);
+      await db.recordExperimentEvent({
+        userId: session.meta.userId,
+        cohort: 'why_summit',
+        eventType: 'session_completed',
+        sessionId,
+      });
+    } catch (e) {
+      console.error(`[score] why_summit completion hooks failed session=${sessionId}: ${e.message}`);
+    }
   }
 
   return res.json({

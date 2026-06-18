@@ -1522,6 +1522,9 @@
         if (scoreRes.ok) {
           const data = await scoreRes.json();
           renderScoreCard(data.score);
+          // Why Summit: the Finished button is a genuine completion → show the
+          // continue-with-Summit offer (the CTA), same as the end_loop SSE path.
+          maybeShowWhySummitOffer();
         } else {
           const errBody = await scoreRes.json().catch(() => ({}));
           // L1/L3 paths: surface auth error explicitly so user knows what to do.

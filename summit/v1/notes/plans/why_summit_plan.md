@@ -68,18 +68,22 @@ Injected only when `phase === 'intake' && meta.tasteVariant === 'why_summit'`, r
 
 > **FIREWALL:** `getLatestCompletedProbeReport` selects `probe_student_report` ONLY (already learner-facing prose) — never `probe_payload` (answer key/rubric). The seed cannot leak ground-truth to A1.
 
+> **⚠ OPEN — SCOTT'S LANE (found in live test 2026-06-18):** the seed is correctly INJECTED into A1's system prompt + found in context, but `agent1_why_summit.md` has **no instruction to consume it** and its designed flow opens with a fresh first-contact intake — so A1 doesn't *proactively* lead with the probe findings (it references them only once the learner surfaces them). The injected DIRECTIVE was strengthened as an interim nudge (`buildWhySummitSeedBlock`), but the **proper fix is a prompt hook in `agent1_why_summit.md`** telling A1 to open from the probe findings + pre-fill handoff a/d/f. Also reconcile with `agent3_why_summit` line 580, which says the probe gap-map joins as an **Agent 2** input — decide A1-seeded vs A2-seeded (or both) with Scott.
+
 ### 1.4 Entitlement consume + paid metering (end of session)
 
 The free taste consumes on `end_loop` → A4 path, NOT at start. Paid sessions decrement a credit at the same point. Both are **idempotent on the session row** so resume/abandon never double-charges (A15/A20/F5/F10).
 
 Why Summit is free-only, so the consume hook is **just the free-taste transition** — no credit decrement (paid metering lives in the existing standard-session path, not here).
 
-**IMPLEMENTED (batch 5):** the consume fires at the **two `/api/chat` close sites** where the session genuinely transitions to `phase='closed'` on **A4 success** — [server.js ~1731 (awaiting_close_response)](../../server.js) and [~2281 (end_loop incomplete_session)](../../server.js). At each, guarded on `existingSessionMeta?.tasteVariant === 'why_summit'`:
-```
-await db.consumeFreeSession(userId)                       // A14 — RPC flips in_progress→consumed, idempotent
-await db.recordExperimentEvent({ ..., eventType:'session_completed' })   // A29
-```
-**F8 ruling (Taylor 2026-06-17):** on A4 **failure** the code rolls back to `loop`/retryable and **never reaches these sites**, so the taste stays `in_progress` (resumable) — a transient scoring error never burns the free taste. `/api/session/score` does NOT transition to `closed`, so it is not a consume site.
+**IMPLEMENTED — THREE genuine-completion sites (batch 5 + 2026-06-18 fix):** the consume fires wherever the session genuinely completes on **A4 success**, guarded on `tasteVariant === 'why_summit'`:
+1. `/api/chat` **awaiting_close_response** (transfer-problem close) → `phase='closed'` + consume.
+2. `/api/chat` **end_loop incomplete_session** (agent-driven close) → `phase='closed'` + consume.
+3. `/api/session/score` — the **Finished button** (`endSession()`), the path most learners actually use → on success: `updateSessionPhase('closed')` + consume + `session_completed`. **(This was missed in the original batch 5 — "/api/session/score is not a consume site" was wrong; a manual Finish IS a genuine completion. Live bug found 2026-06-18: a finished session stayed `loop`, never consumed, no offer.)**
+
+Each: `await db.consumeFreeSession(userId)` (A14 — RPC flips in_progress→consumed, idempotent across all three) + `recordExperimentEvent('session_completed')` (A29).
+
+**F8 ruling (Taylor 2026-06-17):** on A4 **failure** all three paths bail before the hook (the `/api/chat` ones roll back to `loop`; `/api/session/score` returns the error before the hook), so the taste stays `in_progress` (resumable) — a transient scoring error never burns the free taste.
 
 **Idempotency (F5/F9):** `consume_free_session` only flips rows `WHERE status='in_progress'` → a second/concurrent completion is a no-op. No double-consume possible. Non-fatal: a consume error is logged but the learner still gets their score.
 

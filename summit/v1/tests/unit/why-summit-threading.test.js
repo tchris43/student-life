@@ -88,9 +88,9 @@ test('buildWhySummitSeedBlock: report present → contains report prose + SHORTE
   try {
     const block = await server.buildWhySummitSeedBlock('u1');
     assert.match(block, /PROBE_PROSE_MARKER/);
-    // Counter-example (A7): fails if the seed forgets to tell A1 to shorten its
-    // own Probe phase — A1 would then re-run a full diagnostic on a probed learner.
-    assert.match(block, /SHORTEN your Probe phase/);
+    // Counter-example (A7): fails if the seed forgets to tell A1 not to re-run its
+    // own diagnostic / generative opening — A1 would cold-start on a probed learner.
+    assert.match(block, /Rule 3 Probe|generative opening|already done/i);
   } finally {
     db.isEnabled = origEnabled;
     db.getLatestCompletedProbeReport = origReport;
