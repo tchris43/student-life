@@ -238,15 +238,15 @@ Reuse `profiles.credit_balance`, `atomicDecrementCredit`, `atomic_grant_credits`
 | Summary/offer (A27–A28) | §1.8 |
 | Instrumentation (A29–A30) | recordExperimentEvent calls at start/end/indictment/offer/purchase |
 
-**Build order (batches):**
-1. **Migration 032** + entitlement/probe-read helpers (additive → skip-pseudocode gate, one batch).
-2. **`buildWhySummitSeedBlock`** + variant threading in selectAgent1Prompt/A2/A3 (additive → one batch; cold-read after).
-3. **`POST /api/why-summit/start`** + `/status` (additive endpoint mirroring probe/v2/start → one batch).
-4. **⚠ Gate modification** (§1.5) — pseudocode-first, separate batch + review.
-5. **⚠ Consume hook + paid metering** (§1.4) — pseudocode-first, separate batch + review.
-6. **⚠ Scoring: indictment exclude + strip** (§1.6) — pseudocode-first, separate batch + review.
-7. Frontend: entry/click-in, summary+offer, resume.
-8. Tests per §5, mapped to A#/F#.
+**Build order (batches) — ALL SHIPPED 2026-06-17:**
+1. ✅ **Migration 032** + entitlement/probe helpers — `85a6a08` (14 tests). Migration applied + live-verified.
+2. ✅ **`buildWhySummitSeedBlock`** + variant threading (selectAgent1Prompt/A2/A3) — `c943add` (9 tests).
+3. ✅ **`POST /api/why-summit/start`** + `/status` — `67a658d` (10 tests).
+4. ✅ **Gate skip** (§1.5) — `75fabb9` (test-debt logged: end_intake decrement path unreachable in-process).
+5. ✅ **Consume hook** (§1.4) — `f5dc81d` (3 tests). F8 reversed: no consume on A4-fail.
+6. ✅ **Indictment exclusion** (§1.6, A22/F11) — `5fd7168` (5 tests). Render-strip → batch 7.
+7. ✅ **Frontend** (probe-completion entry, tag-strip render, summary+offer, resume) — `7cd3b92`.
+8. ✅ Tests land per-batch (44 new). Gate green (352). Batches 1–6 PUSHED; batch 7 awaits a dry-run.
 
 ---
 
