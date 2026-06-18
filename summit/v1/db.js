@@ -153,9 +153,14 @@ async function _writeExchange({
 function recordChatExchange(args) {
   if (!isEnabled()) return false;
   _writeExchange(args).catch((err) => {
+    // ⚠ PERSIST-FAILURE: fire-and-forget means this log is the ONLY signal that a
+    // transcript write was lost. A swallowed failure here once broke ALL standalone
+    // probe scoring for weeks (the messages_agent_check drift, 2026-06-17, migration
+    // 033) — 0 rows persisted, message_count still climbing, no error surfaced.
+    // Keep this tag LOUD + greppable (grep '[PERSIST-FAILURE]' in Render logs) and
+    // include the agent label so a future schema↔code drift is diagnosable on sight.
     console.error(
-      `[db] recordChatExchange failed session=${args.sessionId}:`,
-      err.message,
+      `[PERSIST-FAILURE] recordChatExchange dropped a transcript write session=${args.sessionId} agent=${args.agent || 'null'}: ${err.message}`,
     );
   });
   return true;

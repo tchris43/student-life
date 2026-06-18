@@ -143,7 +143,10 @@ function persistProbeExchange(deps, { sessionId, messages, fullResponse, systemP
       agent,
     });
   } catch (err) {
-    console.error(`[probe-chat] persistProbeExchange failed session=${sessionId}:`, err.message);
+    // ⚠ PERSIST-FAILURE (greppable): mirrors db.js recordChatExchange. This catch
+    // only traps a SYNCHRONOUS throw before the fire-and-forget write; the async
+    // insert failure surfaces in db.js's [PERSIST-FAILURE] log. See migration 033.
+    console.error(`[PERSIST-FAILURE] persistProbeExchange failed session=${sessionId} agent=${agent || 'null'}: ${err.message}`);
   }
 }
 

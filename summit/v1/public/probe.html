@@ -49,6 +49,10 @@
     .finish-link { font-size: 12.5px; color: #8a8a82; background: none; border: none; cursor: pointer; text-decoration: underline; }
 
     .report { font-size: 15px; line-height: 1.65; color: #2a2a2a; white-space: pre-wrap; overflow-wrap: break-word; }
+    /* result loading affordance (#3): a visible spinner while scoring runs */
+    .scoring-row { display: flex; align-items: center; gap: 11px; padding: 6px 0; }
+    .spinner { width: 20px; height: 20px; flex: 0 0 auto; border: 3px solid #e2e2da; border-top-color: #1a1a3e; border-radius: 50%; animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
     @media (max-width: 600px) { .card { padding: 22px 18px; } }
   </style>
 </head>
@@ -88,7 +92,8 @@
     <!-- result -->
     <div class="card" id="resultScreen" style="display:none">
       <h1>What surfaced</h1>
-      <div id="resultState" class="state-msg"></div>
+      <!-- #3: spinner sits beside the status text so "scoring" reads as active work, not a dead screen. -->
+      <div class="scoring-row"><div class="spinner" id="resultSpinner" style="display:none"></div><div id="resultState" class="state-msg" style="padding:8px 0"></div></div>
       <div class="report" id="report"></div>
       <!-- Why Summit entry: revealed once a COMPLETE probe report renders. The probe
            is the hard prerequisite, so this is the natural click-in to the one free
@@ -200,20 +205,47 @@
     }
 
     function toScoring() {
-      hide($('chatScreen')); show($('resultScreen'));
-      $('resultState').textContent = 'Reading your responses…';
+      hide($('startScreen')); hide($('chatScreen')); show($('resultScreen'));
+      setScoring('Reading your responses…');
       pollResult(0);
     }
 
+    // #3: spinner + status line move together.
+    function setScoring(text) { $('resultSpinner').style.display = ''; $('resultState').textContent = text; }
+    function clearScoring() { $('resultSpinner').style.display = 'none'; }
+
+    // Render a ready report. Shared by fresh-finish polling AND re-view of an
+    // already-scored session (#2) so both paths look identical.
+    function renderReport(studentReport) {
+      clearScoring(); $('resultState').textContent = '';
+      $('report').textContent = studentReport || '';   // textContent = XSS-safe
+      $('summitCta').style.display = '';
+    }
+    function renderIncomplete() {
+      clearScoring();
+      $('resultState').textContent = 'That was a short session — not enough to map your understanding yet. Come back when you want to go deeper.';
+    }
+
+    // #2: poll the firewall-safe /result. Backoff (2.5s → 5s) over a generous
+    // ~6-min budget; on timeout offer a manual "Check again" instead of the old
+    // silent 100s dead-end. The session also stays re-viewable (enterResumedSession).
     async function pollResult(tries) {
       try {
         const res = await window.authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/result');
         const j = await res.json().catch(() => ({}));
-        if (j.status === 'ready') { $('resultState').textContent = ''; $('report').textContent = j.studentReport || ''; $('summitCta').style.display = ''; return; }
-        if (j.status === 'incomplete') { $('resultState').textContent = 'That was a short session — not enough to map your understanding yet. Come back when you want to go deeper.'; return; }
-        if (tries > 40) { $('resultState').textContent = 'Your results are taking longer than expected. Check back in a moment.'; return; }
-      } catch (e) { /* keep trying */ }
-      setTimeout(() => pollResult(tries + 1), 2500);
+        if (j.status === 'ready') { renderReport(j.studentReport); return; }
+        if (j.status === 'incomplete') { renderIncomplete(); return; }
+        // 'results_delayed' (scoring in flight) or 'in_progress' → keep polling.
+      } catch (e) { /* transient — keep trying */ }
+      const MAX_TRIES = 80;   // ~30s @2.5s + ~340s @5s ≈ 6 min before manual retry
+      if (tries >= MAX_TRIES) {
+        clearScoring();
+        $('resultState').innerHTML = 'Your results are taking longer than expected. <button id="retryPoll" class="finish-link">Check again</button>';
+        const btn = $('retryPoll');
+        if (btn) btn.addEventListener('click', () => { setScoring('Reading your responses…'); pollResult(0); });
+        return;
+      }
+      setTimeout(() => pollResult(tries + 1), tries < 12 ? 2500 : 5000);
     }
 
     async function begin() {
@@ -263,6 +295,26 @@
       busy = false; $('sendBtn').disabled = false; $('input').focus();
     }
 
+    // #2: a resumed ?sessionId may be an ACTIVE probe (first-session-probe fork →
+    // resume into chat) OR an ALREADY-SCORED one (re-view the report). Ask the
+    // firewall-safe /result first; only an active/unknown session falls through to
+    // resume() — so a finished probe never hits the Prober at a non-active phase
+    // (which 409s) and a learner can always get back to their report.
+    async function enterResumedSession() {
+      sessionId = resumeSessionId;
+      try {
+        const res = await window.authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/result');
+        if (res.ok) {
+          const j = await res.json().catch(() => ({}));
+          if (j.status === 'ready') { hide($('startScreen')); show($('resultScreen')); renderReport(j.studentReport); return; }
+          if (j.status === 'incomplete') { hide($('startScreen')); show($('resultScreen')); renderIncomplete(); return; }
+          if (j.status === 'results_delayed') { toScoring(); return; }   // scoring in flight → poll
+          // 'in_progress' → fall through to resume() (the active first-session probe)
+        }
+      } catch (e) { /* network — fall through to resume(), unchanged behavior */ }
+      resume();
+    }
+
     // Why Summit entry — POST /api/why-summit/start mints (or resumes) the one free
     // Summit session, then redirects into the standard chat (index.html), which runs
     // the variant pipeline off the server-stamped taste_variant.
@@ -301,8 +353,9 @@
     $('finishBtn').addEventListener('click', finishProbe);
     $('startSummitBtn').addEventListener('click', startWhySummit);
     if (resumeSessionId) {
-      // Resumed (converted) session — straight into the probe, no Begin screen.
-      resume();
+      // Resumed (converted) session — active probe resumes into chat; a finished
+      // one re-views its report (#2). enterResumedSession decides via /result.
+      enterResumedSession();
     } else {
       if (!materialId) { $('startState').textContent = 'No probe specified.'; $('startState').className = 'state-msg err'; $('beginBtn').disabled = true; }
       $('beginBtn').addEventListener('click', begin);
