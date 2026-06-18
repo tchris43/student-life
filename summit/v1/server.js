@@ -1767,7 +1767,9 @@ app.post('/api/chat', async (req, res) => {
         }
         res.write(`data: ${JSON.stringify({
           type: 'error',
-          message: 'Scoring failed — you can try again from the Finished button or keep chatting.',
+          message: existingSessionMeta?.tasteVariant === 'why_summit'
+            ? 'The agent failed to summarize — you can try again.'
+            : 'Scoring failed — you can try again from the Finished button or keep chatting.',
         })}\n\n`);
       }
     } catch (err) {
@@ -1780,7 +1782,9 @@ app.post('/api/chat', async (req, res) => {
       }
       res.write(`data: ${JSON.stringify({
         type: 'error',
-        message: 'Scoring failed unexpectedly — you can try again from the Finished button.',
+        message: existingSessionMeta?.tasteVariant === 'why_summit'
+          ? 'The agent failed to summarize — you can try again.'
+          : 'Scoring failed unexpectedly — you can try again from the Finished button.',
       })}\n\n`);
     }
 
@@ -2332,7 +2336,9 @@ app.post('/api/chat', async (req, res) => {
               );
               res.write(`data: ${JSON.stringify({
                 type: 'error',
-                message: 'Scoring failed — you can try again from the Finished button.',
+                message: existingSessionMeta?.tasteVariant === 'why_summit'
+                  ? 'The agent failed to summarize — you can try again.'
+                  : 'Scoring failed — you can try again from the Finished button.',
               })}\n\n`);
             }
           } catch (err) {
@@ -2344,7 +2350,9 @@ app.post('/api/chat', async (req, res) => {
             );
             res.write(`data: ${JSON.stringify({
               type: 'error',
-              message: 'Scoring failed unexpectedly — you can try again from the Finished button.',
+              message: existingSessionMeta?.tasteVariant === 'why_summit'
+                ? 'The agent failed to summarize — you can try again.'
+                : 'Scoring failed unexpectedly — you can try again from the Finished button.',
             })}\n\n`);
           }
         }
