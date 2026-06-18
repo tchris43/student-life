@@ -90,6 +90,13 @@
       <h1>What surfaced</h1>
       <div id="resultState" class="state-msg"></div>
       <div class="report" id="report"></div>
+      <!-- Why Summit entry: revealed once a COMPLETE probe report renders. The probe
+           is the hard prerequisite, so this is the natural click-in to the one free
+           Summit session (spec A11). -->
+      <div id="summitCta" style="display:none; margin-top:24px; border-top:1px solid #e5e5e5; padding-top:20px;">
+        <button class="btn" id="startSummitBtn">Start your free Summit session →</button>
+        <div id="summitState" class="state-msg" style="margin-top:10px;"></div>
+      </div>
     </div>
   </main>
 
@@ -187,7 +194,7 @@
       try {
         const res = await window.authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/result');
         const j = await res.json().catch(() => ({}));
-        if (j.status === 'ready') { $('resultState').textContent = ''; $('report').textContent = j.studentReport || ''; return; }
+        if (j.status === 'ready') { $('resultState').textContent = ''; $('report').textContent = j.studentReport || ''; $('summitCta').style.display = ''; return; }
         if (j.status === 'incomplete') { $('resultState').textContent = 'That was a short session — not enough to map your understanding yet. Come back when you want to go deeper.'; return; }
         if (tries > 40) { $('resultState').textContent = 'Your results are taking longer than expected. Check back in a moment.'; return; }
       } catch (e) { /* keep trying */ }
@@ -241,8 +248,43 @@
       busy = false; $('sendBtn').disabled = false; $('input').focus();
     }
 
+    // Why Summit entry — POST /api/why-summit/start mints (or resumes) the one free
+    // Summit session, then redirects into the standard chat (index.html), which runs
+    // the variant pipeline off the server-stamped taste_variant.
+    async function startWhySummit() {
+      const btn = $('startSummitBtn');
+      btn.disabled = true;
+      $('summitState').textContent = 'Starting your session…';
+      $('summitState').className = 'state-msg';
+      try {
+        const res = await window.authedFetch('/api/why-summit/start', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+        });
+        const j = await res.json().catch(() => ({}));
+        if (res.ok && j.sessionId) {
+          // resumed:true returns the in-progress session; either way, into the chat.
+          window.location.href = '/?sessionId=' + encodeURIComponent(j.sessionId);
+          return;
+        }
+        if (res.status === 401) {
+          $('summitState').textContent = 'Please sign in to start your session.';
+          $('summitState').className = 'state-msg err'; btn.disabled = false; return;
+        }
+        if (res.status === 409 && j.error === 'free_taste_consumed') {
+          $('summitState').innerHTML = 'You’ve already used your free Summit session. <a href="/onboarding/dashboard.html">Go to your dashboard →</a>';
+          btn.style.display = 'none'; return;
+        }
+        $('summitState').textContent = 'Couldn’t start your session. Please try again.';
+        $('summitState').className = 'state-msg err'; btn.disabled = false;
+      } catch (e) {
+        $('summitState').textContent = 'Could not reach the server. Please try again.';
+        $('summitState').className = 'state-msg err'; btn.disabled = false;
+      }
+    }
+
     // wire up
     $('finishBtn').addEventListener('click', finishProbe);
+    $('startSummitBtn').addEventListener('click', startWhySummit);
     if (resumeSessionId) {
       // Resumed (converted) session — straight into the probe, no Begin screen.
       resume();

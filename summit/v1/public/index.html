@@ -1034,9 +1034,10 @@
 
               if (data.type === 'token') {
                 fullResponse += data.content;
-                // Remove cursor, update text, re-add cursor
+                // Remove cursor, update text, re-add cursor. Display is tag-stripped
+                // (Why Summit, A23); fullResponse stays raw for the server.
                 if (cursorSpan.parentNode) cursorSpan.remove();
-                assistantBubble.textContent = fullResponse;
+                assistantBubble.textContent = stripWhySummitTags(fullResponse);
                 assistantBubble.appendChild(cursorSpan);
                 scrollToBottom();
               } else if (data.type === 'synthesizing') {
@@ -1173,6 +1174,7 @@
                   assistantBubble.parentNode.removeChild(assistantBubble);
                 }
                 renderScoreCard(data.payload, { persisted: data.persisted });
+                maybeShowWhySummitOffer();
                 lockSessionEndedUI('Session ended. Start a new session from the header.');
                 closeHandledThisStream = true;
               } else if (data.type === 'session_closed') {
@@ -1928,12 +1930,24 @@
       return bubble;
     }
 
+    // Why Summit render-strip (spec A23): agent3_why_summit tags EVERY turn with
+    // [Agent 3 — Why Summit — <phase> — Tier <N>] (and the Indictment); "live
+    // versions strip them." We strip from the DISPLAY only — fullResponse stays
+    // raw so the server transcript / A4 scoring keep the tags. Harmless no-op for
+    // standard sessions (base agent3 emits no tags). Loose match: em-dash, en-dash
+    // or hyphen, flexible whitespace.
+    function stripWhySummitTags(text) {
+      if (typeof text !== 'string') return text;
+      return text.replace(/\[\s*Agent 3\s*[—–-]\s*Why Summit\s*[—–-][^\]]*\]\s*/gi, '');
+    }
+
     function renderToBubble(bubble, content) {
       bubble.classList.remove('streaming');
       if (typeof content !== 'string' || content.length === 0) {
         bubble.textContent = '';
         return;
       }
+      content = stripWhySummitTags(content);
       if (typeof window.marked === 'undefined') {
         bubble.textContent = content;
         return;
@@ -1944,6 +1958,25 @@
         console.warn('[markdown] parse failed, falling back to plain text:', err);
         bubble.textContent = content;
       }
+    }
+
+    // Why Summit offer (spec A27/A28): after the one free taste completes + is
+    // scored, invite the learner to continue with paid Summit. Detected by the
+    // ws- session prefix (set by /api/why-summit/start). Anti-homework — framed as
+    // continuing IN Summit, never external work. Commerce lives ONLY here in the
+    // post-session UI; the agents never see payment state (firewall A21). Non-fatal.
+    function maybeShowWhySummitOffer() {
+      try {
+        if (typeof sessionId !== 'string' || !sessionId.startsWith('ws-')) return;
+        if (document.getElementById('whySummitOffer')) return; // idempotent
+        const wrap = document.createElement('div');
+        wrap.id = 'whySummitOffer';
+        wrap.className = 'message summary';
+        wrap.innerHTML = 'That was your free Summit session. Ready to keep going? '
+          + '<a href="/onboarding/paywall.html">Continue with Summit →</a>';
+        document.getElementById('messages').appendChild(wrap);
+        scrollToBottom();
+      } catch (e) { /* non-fatal — the learner still has their score */ }
     }
 
     function scrollToBottom() {
