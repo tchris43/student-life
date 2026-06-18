@@ -497,9 +497,9 @@ const REPORT_MODE_ORDER = { none: 0, completion: 1, aggregate_gaps: 2, named_gap
 // nothing shared → no notice. Worded to inform, not to intimidate.
 const DISCLOSURE_NOTICES = {
   none: null,
-  completion: '[placeholder] Your instructor will see that you completed this — not how you did.',
-  aggregate_gaps: '[placeholder] Your instructor will see that you completed this, plus anonymous class-level trends about which ideas were trickiest. Your individual results are not shared by name.',
-  named_gaps: '[placeholder] Your instructor will see that you completed this and which specific ideas you found hardest — so they know where to help.',
+  completion: 'Your instructor will see that you completed this — not how you did.',
+  aggregate_gaps: 'Your instructor will see that you completed this, plus anonymous class-level trends about which ideas were trickiest. Your individual results are not shared by name.',
+  named_gaps: 'Your instructor will see that you completed this and which specific ideas you found hardest — so they know where to help.',
 };
 
 function _probeSessionStatus(s) {

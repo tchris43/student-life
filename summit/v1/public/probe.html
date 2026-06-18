@@ -97,6 +97,11 @@
         <button class="btn" id="startSummitBtn">Start your free Summit session →</button>
         <div id="summitState" class="state-msg" style="margin-top:10px;"></div>
       </div>
+      <!-- Always-present escape so the result screen is never a dead-end (incomplete
+           probes don't reveal the Summit CTA above). -->
+      <div style="margin-top:18px;">
+        <a href="/onboarding/dashboard.html" class="btn-secondary" style="display:inline-block; text-decoration:none;">← Back to dashboard</a>
+      </div>
     </div>
   </main>
 
@@ -115,12 +120,22 @@
     function show(el) { el.style.display = (el === $('chatScreen')) ? 'flex' : ''; }
     function hide(el) { el.style.display = 'none'; }
 
+    // Keep the latest message in view. Scrolls BOTH the #messages container (if it's
+    // the scroller) AND the window (the actual scroller in the current flex layout,
+    // since body is min-height:100vh and grows with content). Layout-agnostic so it
+    // works on desktop + mobile without a risky height-chain change.
+    function scrollToBottom() {
+      const m = $('messages');
+      if (m) m.scrollTop = m.scrollHeight;
+      window.scrollTo(0, document.documentElement.scrollHeight);
+    }
+
     function addMsg(role, text) {
       const div = document.createElement('div');
       div.className = 'msg ' + (role === 'user' ? 'user' : 'bot');
       div.textContent = text;              // textContent = XSS-safe (no markdown injection)
       $('messages').appendChild(div);
-      $('messages').scrollTop = $('messages').scrollHeight;
+      scrollToBottom();
       return div;
     }
 
@@ -148,7 +163,7 @@
           const line = p.replace(/^data: /, '').trim();
           if (!line) continue;
           let evt; try { evt = JSON.parse(line); } catch (e) { continue; }
-          if (evt.type === 'token') { full += evt.content; bot.textContent = full; $('messages').scrollTop = $('messages').scrollHeight; }
+          if (evt.type === 'token') { full += evt.content; bot.textContent = full; scrollToBottom(); }
           else if (evt.type === 'phase_transition' && evt.to === 'scoring') { outcome = 'scoring'; }
           else if (evt.type === 'error') { bot.textContent = '(' + (evt.error === 'probe_not_ready' ? 'This probe isn’t ready yet.' : 'Something went wrong.') + ')'; outcome = 'error'; }
         }

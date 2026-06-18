@@ -67,6 +67,16 @@ The first-session-probe flow (migration 031) stores the probe's `student_report`
 - **Pedagogy question for Scott:** what's the right length/shape for a student-facing diagnostic summary that (a) points at gaps without closing them, and (b) is compact enough to serve as durable session-2 context?
 - **Status: 🛠 prompt-change-scoped** (Scott bounds `student_report` in `agent_scorer.md`; truncation backstop stays as defense-in-depth).
 
+### 8. Probe asks about source-material specifics the student hasn't seen
+During the **2026-06-17 prod first-session-probe walkthrough**, the Prober asked specifically about content from the probe's source doc ("AI Sprints") that the **student never saw** — the source material is the prof's answer key (server-side / firewall, never shown to the learner). Probing as if the student has read that specific doc lands as confusing/unfair.
+- **Root:** `agent_prober.md` is the **June-8 DEVELOPER draft** (header: `DEVELOPER PROBE MODE JUNE 8 2026`), **not** finalized Scott pedagogy. Line 23: *"There is no intake, no warm-up… The learner has just had the lecture. They enter and go straight to work."* So the draft Prober **assumes the student already consumed the material**.
+- **RESOLVED — runs COLD (Taylor 2026-06-17):** the first-session probe is a **cold diagnostic BEFORE any teaching** (the student has NOT done a reading/lecture). So the draft Prober's "the learner has just had the lecture" assumption is **wrong for this use**. → **Prober-prompt change for Scott:** the Prober must NOT assume prior exposure — diagnose the student's conceptual reasoning *without* referencing the prof's specific source doc (which the student never sees; it's the server-side answer key). This is a prober-prompt change, not a UX-expectations fix.
+- **Status: ⏳ Scott-pending** (rewrite `agent_prober.md` for a cold diagnostic — no "just had the lecture" framing, no references to unseen source specifics).
+
+### 9. Probe takes too long / doesn't converge
+**2026-06-17 prod walkthrough** — Taylor: "this probe is going to take way too long." The Prober (June-8 dev draft) lacks tight stopping criteria, so the diagnostic drags. A diagnostic that feels endless won't get used. Directly the handoff's open question: *"how many exchanges is a 'complete' diagnostic?"* (system treats ≤5 as too-thin-to-score, but there's no clear upper bound / convergence rule).
+- **Status: ⏳ Scott-pending** (prober convergence — when to call the diagnostic done; tighten in `agent_prober.md`).
+
 ---
 
 ## Positive signals (keep doing)

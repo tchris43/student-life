@@ -1267,16 +1267,27 @@ async function buildA2ProjectContextBlock(sessionMeta) {
     const master = await db.getProjectMasterGameplan(projectId);
 
     if (!master) {
-      // Session 1 of a project — provide source + scope description.
-      // A2 will produce master_gameplan + curriculum + session-1 gameplan
-      // in one shot from this context.
+      // Master not built yet — provide source + scope description so A2 produces
+      // master_gameplan + curriculum + session-1 gameplan in one shot.
       const project = await db.getProject(sessionMeta.userId, projectId);
       const sourceText = await db.getProjectSourceText(projectId);
+      // AC3 (first-session-probe): when session 1 ran the PROBE instead of A2, the
+      // master is still null here BUT a probe-diagnostic memory exists. Include it
+      // so A2 builds the master INFORMED by the probe (the learner starts at level).
+      // For a normal project's first session there are no memories yet → empty →
+      // zero behavior change. See notes/plans/first_session_probe_plan.md (AC3).
+      const memories = await db.listProjectMemories({
+        userId: sessionMeta.userId,
+        projectId,
+        scope: 'project',
+        limit: 20,
+      });
       const context = {
         project_id: projectId,
         scope_description: project ? project.scopeDescription : null,
         source_material: sourceText,
         session_index: 1,
+        prior_findings: (memories || []).map((m) => m.memoryText),
       };
       return `\n\n--- PROJECT CONTEXT ---\n${JSON.stringify(context, null, 2)}\n--- END OF PROJECT CONTEXT ---`;
     }
