@@ -1930,15 +1930,16 @@
       return bubble;
     }
 
-    // Why Summit render-strip (spec A23): agent3_why_summit tags EVERY turn with
-    // [Agent 3 — Why Summit — <phase> — Tier <N>] (and the Indictment); "live
-    // versions strip them." We strip from the DISPLAY only — fullResponse stays
-    // raw so the server transcript / A4 scoring keep the tags. Harmless no-op for
-    // standard sessions (base agent3 emits no tags). Loose match: em-dash, en-dash
-    // or hyphen, flexible whitespace.
+    // Why Summit render-strip (spec A23): BOTH agent1_why_summit and
+    // agent3_why_summit tag EVERY turn — [Agent 1 — Why Summit — <phase>] and
+    // [Agent 3 — Why Summit — <phase> — Tier <N>] (plus the Indictment) — and both
+    // say "live versions strip them." We strip ANY [Agent <N> — Why Summit — …]
+    // from the DISPLAY only; fullResponse stays raw so the server transcript / A4
+    // scoring keep the tags. Harmless no-op for standard sessions (no such tags).
+    // Loose match: any agent number, em-dash/en-dash/hyphen, flexible whitespace.
     function stripWhySummitTags(text) {
       if (typeof text !== 'string') return text;
-      return text.replace(/\[\s*Agent 3\s*[—–-]\s*Why Summit\s*[—–-][^\]]*\]\s*/gi, '');
+      return text.replace(/\[\s*Agent\s*\d+\s*[—–-]\s*Why Summit\s*[—–-][^\]]*\]\s*/gi, '');
     }
 
     function renderToBubble(bubble, content) {
