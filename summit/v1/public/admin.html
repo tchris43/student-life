@@ -415,7 +415,15 @@
           method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Admin-Password': password },
           body: JSON.stringify({ agent: devAgent, prompt }),
         });
-        if (res.ok) { setDevStatus('Dev draft saved', 'success'); refreshDraftActive(); }
+        if (res.ok) {
+          // Opt THIS browser into using dev drafts. The draft file is global, but
+          // only browsers carrying this cookie get it served (server-side
+          // browserOptedIntoDrafts); every other browser stays on the live prompt.
+          // 30-day, path=/ so the chat page (same origin) sends it too.
+          document.cookie = 'summit_draft_optin=1; path=/; max-age=2592000; samesite=lax';
+          setDevStatus('Dev draft saved — only THIS browser tests it; others stay on live', 'success');
+          refreshDraftActive();
+        }
         else {
           let detail = `HTTP ${res.status}`;
           try { const b = await res.json(); if (b && b.error) detail += ` — ${b.error}`; } catch (_) {}
@@ -455,21 +463,15 @@
       btn.disabled = false;
     }
 
-    // Reset the editor to the LIVE prompt WITHOUT deleting the saved dev draft.
-    // The saved draft file (prompts/<agent>.dev.md) stays on the server untouched —
-    // this only swaps the live prompt into the editor textarea so you can view/edit
-    // off the live baseline. Reopening this agent (or switching back to it) re-loads
-    // the saved draft via loadDev(). Use Publish to promote, or delete the .dev.md
-    // server-side to truly discard the draft.
-    async function clearDraft() {
-      setDevStatus('Loading live prompt…', '');
-      try {
-        const res = await fetch(`/api/prompt?agent=${devAgent}`, { headers: { 'X-Admin-Password': password } });
-        if (!res.ok) { setDevStatus('Failed to load live prompt', 'error'); return; }
-        document.getElementById('devArea').value = (await res.json()).prompt;
-        devCount();
-        setDevStatus(`Editor reset to live ${agentLabel(devAgent)} — saved draft kept`, 'success');
-      } catch (err) { setDevStatus('Connection error', 'error'); }
+    // Stop THIS browser from using dev drafts: clears the opt-in cookie so the
+    // chat reverts to the live prompts for this browser (other browsers were
+    // already on live). Deliberately does NOT touch the editor textarea — the
+    // dev draft you're working on stays on screen — and does NOT delete the saved
+    // .dev.md. Re-Save to opt this browser back into testing the draft.
+    function clearDraft() {
+      // Expire the cookie (same path so it actually clears).
+      document.cookie = 'summit_draft_optin=; path=/; max-age=0; samesite=lax';
+      setDevStatus(`This browser now uses LIVE prompts — editor still shows your ${agentLabel(devAgent)} draft. Re-Save to test it again.`, 'success');
     }
 
     // Info banner: which agents have a browser draft active (those chat sessions use
@@ -484,7 +486,7 @@
         const active = PROMPTS.map((p) => p[0]).filter((a) => data[a]);
         if (!active.length) { el.classList.remove('info', 'visible'); el.textContent = ''; }
         else {
-          el.textContent = `🧪 Unpublished dev drafts: ${active.map(agentLabel).join(', ')}. This server runs the dev draft until you publish.`;
+          el.textContent = `🧪 Saved dev drafts: ${active.map(agentLabel).join(', ')}. Only a browser that opted in (via Save) tests these; everyone else gets the live prompt. Clear Draft opts this browser out; Publish promotes to live.`;
           el.classList.remove('warning'); el.classList.add('info', 'visible');
         }
       } catch (err) { /* non-fatal */ }

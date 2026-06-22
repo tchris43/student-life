@@ -332,10 +332,27 @@ function loadActivePrompt(agent) {
   return readDevDraft(agent) ?? fs.readFileSync(livePromptPath(agent), 'utf8');
 }
 
+// Per-browser draft opt-in. A saved dev draft lives in ONE global file
+// (prompts/<agent>.dev.md), but only a browser that has explicitly opted in by
+// saving a draft (the summit_draft_optin cookie) gets it served as its system
+// prompt. Every other browser — testers, Scott, anyone — keeps getting the
+// published prompts/<agent>.md. The cookie is intentionally non-sensitive: it
+// only toggles draft-vs-live for THIS browser and never exposes draft text
+// (draft content stays behind the admin password at GET /api/prompt/draft), so
+// a forged cookie buys an attacker nothing but the draft's runtime behavior.
+function browserOptedIntoDrafts(req) {
+  const raw = req.headers.cookie || '';
+  // AUDIT: Minimal cookie parse — no cookie-parser dependency. The token match
+  // is anchored on `;`/start/end so summit_draft_optin_x=1 can't false-match.
+  return /(?:^|;\s*)summit_draft_optin=1(?:\s*;|\s*$)/.test(raw);
+}
+
 // Used by /api/chat (A1/A3) + synthesis (A2): returns the dev draft to swap in, or
-// null → caller falls back to the live file. (req kept for signature compatibility.)
+// null → caller falls back to the live file. The draft is served ONLY to a browser
+// that opted in (see browserOptedIntoDrafts); all other requests get live.
 function getDraftPromptForAgent(req, agent) {
   if (!VALID_AGENTS.has(agent)) return null;
+  if (!browserOptedIntoDrafts(req)) return null;
   return readDevDraft(agent);
 }
 

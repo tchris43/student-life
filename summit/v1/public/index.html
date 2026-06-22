@@ -778,8 +778,12 @@
     // ============================================================
 
     async function checkDraftStatus() {
-      // AUDIT: Surfaces a banner if this browser has an active admin draft cookie.
+      // AUDIT: Surfaces a banner only if THIS browser opted into dev drafts
+      // (summit_draft_optin cookie, set by the admin editor's Save). A global
+      // draft file no longer means this browser is using it — per-browser
+      // scoping means non-opted-in browsers get live prompts and no banner.
       // Silent failure — the banner is informational, not load-bearing.
+      if (!/(?:^|;\s*)summit_draft_optin=1(?:\s*;|\s*$)/.test(document.cookie)) return;
       try {
         const res = await authedFetch('/api/prompt/draft-status');
         if (!res.ok) return;
