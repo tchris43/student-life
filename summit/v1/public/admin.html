@@ -455,15 +455,20 @@
       btn.disabled = false;
     }
 
-    // Clear the DEV draft for the current dev agent → reloads (now live, no draft).
+    // Reset the editor to the LIVE prompt WITHOUT deleting the saved dev draft.
+    // The saved draft file (prompts/<agent>.dev.md) stays on the server untouched —
+    // this only swaps the live prompt into the editor textarea so you can view/edit
+    // off the live baseline. Reopening this agent (or switching back to it) re-loads
+    // the saved draft via loadDev(). Use Publish to promote, or delete the .dev.md
+    // server-side to truly discard the draft.
     async function clearDraft() {
-      if (!confirm(`Clear ${agentLabel(devAgent)} draft and return to its live prompt?`)) return;
-      setDevStatus('Clearing draft…', '');
+      setDevStatus('Loading live prompt…', '');
       try {
-        const res = await fetch(`/api/prompt/draft?agent=${devAgent}`, { method: 'DELETE', headers: { 'X-Admin-Password': password } });
-        if (!res.ok) { setDevStatus('Clear failed', 'error'); return; }
-        await loadDev();
-        setDevStatus(`Cleared ${agentLabel(devAgent)} draft — editing live`, 'success');
+        const res = await fetch(`/api/prompt?agent=${devAgent}`, { headers: { 'X-Admin-Password': password } });
+        if (!res.ok) { setDevStatus('Failed to load live prompt', 'error'); return; }
+        document.getElementById('devArea').value = (await res.json()).prompt;
+        devCount();
+        setDevStatus(`Editor reset to live ${agentLabel(devAgent)} — saved draft kept`, 'success');
       } catch (err) { setDevStatus('Connection error', 'error'); }
     }
 
