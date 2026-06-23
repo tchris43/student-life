@@ -214,11 +214,18 @@
       color: #fca;
     }
 
-    /* Blue/purple — a draft is active for this browser */
+    /* Blue/purple — this browser is running DEV drafts */
     .editor-banner.info {
       background: #2a2a5a;
       border: 1px solid #4a4a8a;
       color: #c0c0ff;
+    }
+
+    /* Green — this browser is running LIVE prompts */
+    .editor-banner.ok {
+      background: #1c3a2a;
+      border: 1px solid #2d6a4f;
+      color: #a7e0c0;
     }
 
     /* Per-browser prompt-source toggle: run all DEV drafts or all LIVE prompts. */
@@ -276,7 +283,6 @@
       <span class="mode-label">This browser runs:</span>
       <button class="mode-btn" id="modeDevBtn" onclick="setDraftMode(true)">DEV drafts (all agents)</button>
       <button class="mode-btn" id="modeLiveBtn" onclick="setDraftMode(false)">LIVE prompts (all agents)</button>
-      <span class="mode-hint" id="modeHint"></span>
     </div>
     <div class="panes">
       <div class="pane">
@@ -296,7 +302,6 @@
         <div class="pane-foot">
           <button class="save-btn" id="saveBtn" onclick="saveDraft()">Save dev draft <span class="btn-sub">(durable · survives restarts)</span></button>
           <button class="publish-btn" id="publishBtn" onclick="publishDev()">Publish <span class="btn-sub">(commit &amp; redeploy)</span></button>
-          <button class="snapshot-btn" id="clearDraftBtn" onclick="clearDraft()" disabled>Clear Draft</button>
           <span class="status" id="devStatus"></span><span class="char-count" id="devCount"></span>
         </div>
       </div>
@@ -362,13 +367,20 @@
         : 'summit_draft_optin=; path=/; max-age=0; samesite=lax';
       refreshDraftMode();
     }
+    // Reflect the current mode in BOTH the toggle highlight and the banner. The
+    // banner's only job now is to state what this browser is running right now.
     function refreshDraftMode() {
       const dev = browserUsesDrafts();
       document.getElementById('modeDevBtn').classList.toggle('active', dev);
       document.getElementById('modeLiveBtn').classList.toggle('active', !dev);
-      document.getElementById('modeHint').textContent = dev
-        ? 'Saved drafts are served to THIS browser (all agents); everyone else gets live.'
-        : 'This browser sees exactly what learners see (all agents live).';
+      const el = document.getElementById('editorBanner');
+      if (dev) {
+        el.textContent = '🧪 DEV mode — this browser is running your saved dev drafts (all agents, where a draft exists). Everyone else gets live.';
+        el.classList.remove('warning', 'ok'); el.classList.add('info', 'visible');
+      } else {
+        el.textContent = '🟢 LIVE mode — this browser is running the deployed live prompts (same as learners).';
+        el.classList.remove('warning', 'info'); el.classList.add('ok', 'visible');
+      }
     }
     // Toggle handler — flips every agent at once for this browser.
     function setDraftMode(useDev) {
@@ -455,7 +467,7 @@
         document.getElementById('devArea').value = text; devCount();
         setDevStatus(fromDraft ? `Draft: ${agentLabel(devAgent)} (unpublished)` : `${agentLabel(devAgent)} — no draft yet (editing live)`, fromDraft ? 'success' : '');
       }
-      refreshDraftActive();
+      refreshDraftMode();
     }
 
     async function saveDraft() {
@@ -468,12 +480,13 @@
           body: JSON.stringify({ agent: devAgent, prompt }),
         });
         if (res.ok) {
-          // Saving flips THIS browser into DEV mode (all agents) so you test the
-          // draft you just saved. applyDraftOptin updates the cookie + toggle UI.
-          // Other browsers without the cookie stay on live.
-          applyDraftOptin(true);
-          setDevStatus('Dev draft saved — only THIS browser tests it; others stay on live', 'success');
-          refreshDraftActive();
+          // Save ONLY persists the edit. It does NOT change what the server runs —
+          // the DEV/LIVE toggle is the sole control for that. If this browser is in
+          // LIVE mode, nudge that the save won't be exercised until you switch to DEV.
+          setDevStatus(browserUsesDrafts()
+            ? 'Dev draft saved — this browser is in DEV mode, so it runs now (others stay on live).'
+            : 'Dev draft saved. Switch this browser to DEV mode (toggle above) to test it.', 'success');
+          refreshDraftMode();
         }
         else {
           let detail = `HTTP ${res.status}`;
@@ -502,7 +515,7 @@
         });
         if (res.ok) {
           setDevStatus(`${label} published! Redeploy will finish in ~1-2 min.`, 'success');
-          refreshDraftActive();
+          refreshDraftMode();
           // The live file just changed — refresh the LIVE pane if it's showing this agent.
           if (liveAgent === devAgent) loadLive();
         } else {
@@ -512,36 +525,6 @@
         }
       } catch (err) { setDevStatus(`Connection error: ${err.message}`, 'error'); }
       btn.disabled = false;
-    }
-
-    // Stop THIS browser from using dev drafts: clears the opt-in cookie so the
-    // chat reverts to the live prompts for this browser (other browsers were
-    // already on live). Deliberately does NOT touch the editor textarea — the
-    // dev draft you're working on stays on screen — and does NOT delete the saved
-    // .dev.md. Re-Save to opt this browser back into testing the draft.
-    function clearDraft() {
-      // Flip THIS browser back to LIVE (all agents) — same as the LIVE toggle.
-      // Editor text is left untouched so the draft stays on screen. Re-Save to opt back in.
-      applyDraftOptin(false);
-      setDevStatus(`This browser now uses LIVE prompts — editor still shows your ${agentLabel(devAgent)} draft. Re-Save to test it again.`, 'success');
-    }
-
-    // Info banner: which agents have a browser draft active (those chat sessions use
-    // the draft, not live). Also drives the Clear Draft button for the dev agent.
-    async function refreshDraftActive() {
-      try {
-        const res = await fetch('/api/prompt/draft-status');
-        if (!res.ok) return;
-        const data = await res.json();
-        document.getElementById('clearDraftBtn').disabled = !data[devAgent];
-        const el = document.getElementById('editorBanner');
-        const active = PROMPTS.map((p) => p[0]).filter((a) => data[a]);
-        if (!active.length) { el.classList.remove('info', 'visible'); el.textContent = ''; }
-        else {
-          el.textContent = `🧪 Saved dev drafts: ${active.map(agentLabel).join(', ')}. Only a browser that opted in (via Save) tests these; everyone else gets the live prompt. Clear Draft opts this browser out; Publish promotes to live.`;
-          el.classList.remove('warning'); el.classList.add('info', 'visible');
-        }
-      } catch (err) { /* non-fatal */ }
     }
 
     // ============================================================
