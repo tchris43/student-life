@@ -97,11 +97,11 @@ test('PD4: getAllDrafts returns [] on DB error (safe degrade)', async () => {
   assert.deepEqual(await db.getAllDrafts(), []);
 });
 
-// PD5: getAllDrafts returns [] when Supabase is not configured (local dev).
-test('PD5: getAllDrafts returns [] with no client', async () => {
-  db.__setMockClient(null);
-  assert.deepEqual(await db.getAllDrafts(), []);
-});
+// (No "no client → []" test: the deploy-gate env has real Supabase creds, so
+// __setMockClient(null) lets getClient() lazily re-init a LIVE client and the
+// call would hit the real DB — a live-API test, which must stay out of the gate.
+// The !client guard is trivial plumbing mirrored across db.js; not worth the
+// env-manipulation a hermetic version would require.)
 
 // PD6: deleteDraft deletes prompt_drafts scoped to the agent.
 // CE: drop .eq('agent', ...) → clearing one agent wipes every draft.
