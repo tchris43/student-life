@@ -3219,8 +3219,60 @@ async function listProbeMaterials(ownerUserId) {
   }));
 }
 
+// ============================================================
+// Dev-prompt drafts (migration 035) — durable replacement for the
+// ephemeral prompts/<agent>.dev.md files. server.js mirrors this table in an
+// in-memory cache (rehydrated at boot) so its read path stays synchronous.
+// ============================================================
+
+// All saved drafts, for the boot-time cache rehydrate. Fail-safe: on error or
+// no DB, returns [] → server cache stays empty → every browser gets live.
+async function getAllDrafts() {
+  const client = getClient();
+  if (!client) return [];
+  const { data, error } = await client
+    .from('prompt_drafts')
+    .select('agent, content');
+  if (error) {
+    console.error('[db] getAllDrafts failed:', error.message);
+    return [];
+  }
+  return (data || []).map((r) => ({ agent: r.agent, content: r.content }));
+}
+
+// Upsert one agent's draft. Throws on DB error so the save endpoint returns a
+// 500 and the editor shows "Save failed" rather than silently losing the edit.
+async function upsertDraft(agent, content, updatedBy) {
+  const client = getClient();
+  if (!client) throw new Error('upsertDraft requires Supabase to be configured');
+  if (!agent || typeof content !== 'string') throw new Error('upsertDraft: agent + content required');
+  const { error } = await client
+    .from('prompt_drafts')
+    .upsert(
+      { agent, content, updated_at: new Date().toISOString(), updated_by: updatedBy || null },
+      { onConflict: 'agent' },
+    );
+  if (error) throw new Error(`upsertDraft: ${error.message}`);
+}
+
+// Delete one agent's draft (Clear-all / Publish-promote). Throws on DB error.
+// Deleting a non-existent row is a harmless no-op (0 rows affected).
+async function deleteDraft(agent) {
+  const client = getClient();
+  if (!client) throw new Error('deleteDraft requires Supabase to be configured');
+  const { error } = await client
+    .from('prompt_drafts')
+    .delete()
+    .eq('agent', agent);
+  if (error) throw new Error(`deleteDraft: ${error.message}`);
+}
+
 module.exports = {
   isEnabled,
+  // Dev-prompt drafts (migration 035)
+  getAllDrafts,
+  upsertDraft,
+  deleteDraft,
   // Probe v2 bridge (migration 028)
   beginScoring,
   persistProbeReports,

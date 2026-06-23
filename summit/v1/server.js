@@ -319,8 +319,31 @@ const VALID_AGENTS = new Set([
 function livePromptPath(agent) { return path.join(__dirname, 'prompts', `${agent}.md`); }
 function devPromptPath(agent) { return path.join(__dirname, 'prompts', `${agent}.dev.md`); }
 
-// The dev draft for an agent (content of prompts/<agent>.dev.md), or null if none.
+// In-memory mirror of the prompt_drafts table (migration 035). Rehydrated from
+// the DB at boot (rehydrateDraftCache) and updated on every save/delete, so the
+// read path below stays SYNCHRONOUS — the hot chat path and probe pipeline never
+// await a DB round-trip. The DB is the durable source of truth; this is the fast
+// read. AUDIT: single-instance assumption — if Render ever scales to >1 web
+// instance, a save on instance A won't appear in B's cache until B restarts.
+// Same assumption the file-based SESSIONS_DIR path already makes; fine at current
+// scale. To make multi-instance-safe, switch readDevDraft to an awaited DB read.
+const _draftCache = new Map();
+
+// Load all saved drafts into _draftCache. Called once at boot. Fail-safe: if the
+// DB read errors (db.getAllDrafts catches → []), the cache stays empty and every
+// browser falls back to the live prompt — a safe degrade, never a crash.
+async function rehydrateDraftCache() {
+  if (!db.isEnabled()) return;
+  const drafts = await db.getAllDrafts();
+  for (const d of drafts) _draftCache.set(d.agent, d.content);
+  return drafts.length;
+}
+
+// The dev draft for an agent, or null if none. DB-backed via the in-memory cache
+// when Supabase is configured; falls back to the local prompts/<agent>.dev.md
+// file for local dev with no DB (where the filesystem is durable anyway).
 function readDevDraft(agent) {
+  if (db.isEnabled()) return _draftCache.has(agent) ? _draftCache.get(agent) : null;
   try { return fs.readFileSync(devPromptPath(agent), 'utf8'); }
   catch (e) { return null; }
 }
@@ -422,7 +445,7 @@ app.get('/api/prompt/draft-status', (req, res) => {
   // the admin page reads the per-agent fields.
   const status = { active: false };
   for (const agent of VALID_AGENTS) {
-    if (fs.existsSync(devPromptPath(agent))) {
+    if (readDevDraft(agent) !== null) {
       status[agent] = { active: true };
       status.active = true;
     }
@@ -2863,7 +2886,7 @@ app.get('/api/prompt', (req, res) => {
 // prompts/agent{N}.md file.
 // AUDIT: Per-agent. Body must include both `agent` and `prompt`. Saving an
 // agent2 draft only affects synthesis; saving agent1 only affects intake.
-app.post('/api/prompt', (req, res) => {
+app.post('/api/prompt', async (req, res) => {
   if (!checkAdminPassword(req, res)) return;
   const { agent, prompt } = req.body;
   if (!VALID_AGENTS.has(agent)) {
@@ -2873,12 +2896,20 @@ app.post('/api/prompt', (req, res) => {
     return res.status(400).json({ error: 'prompt string is required' });
   }
   try {
-    fs.writeFileSync(devPromptPath(agent), prompt, 'utf8');
+    if (db.isEnabled()) {
+      // Durable: persist to prompt_drafts (survives restarts) + update the
+      // in-memory cache so this instance serves it immediately.
+      await db.upsertDraft(agent, prompt);
+      _draftCache.set(agent, prompt);
+    } else {
+      // Local dev with no DB — keep the file path (filesystem is durable locally).
+      fs.writeFileSync(devPromptPath(agent), prompt, 'utf8');
+    }
   } catch (e) {
     console.error(`[prompt] dev-draft save failed (${agent}):`, e.message);
     return res.status(500).json({ error: 'failed to save dev draft' });
   }
-  console.log(`Dev draft saved (${agent}, ${prompt.length} chars → ${agent}.dev.md)`);
+  console.log(`Dev draft saved (${agent}, ${prompt.length} chars)`);
   res.json({ success: true, agent, length: prompt.length });
 });
 
@@ -2906,15 +2937,25 @@ app.get('/api/prompt/draft', (req, res) => {
 // agents' drafts stay active. Pass ?agent=all to clear all three at once.
 // AUDIT: Cookie is only cleared when all three slots are empty after this
 // delete — otherwise the cookie stays so the remaining drafts keep matching.
-app.delete('/api/prompt/draft', (req, res) => {
+app.delete('/api/prompt/draft', async (req, res) => {
   if (!checkAdminPassword(req, res)) return;
   const agent = req.query.agent;
   if (agent !== 'all' && !VALID_AGENTS.has(agent)) {
     return res.status(400).json({ error: 'agent must be agent1, agent2, agent3, agent4, or all' });
   }
   const targets = agent === 'all' ? [...VALID_AGENTS] : [agent];
-  for (const a of targets) {
-    try { fs.unlinkSync(devPromptPath(a)); } catch (e) { /* no dev draft file — fine */ }
+  try {
+    for (const a of targets) {
+      if (db.isEnabled()) {
+        await db.deleteDraft(a);
+        _draftCache.delete(a);
+      } else {
+        try { fs.unlinkSync(devPromptPath(a)); } catch (e) { /* no dev draft file — fine */ }
+      }
+    }
+  } catch (e) {
+    console.error(`[prompt] dev-draft delete failed:`, e.message);
+    return res.status(500).json({ error: 'failed to clear dev draft' });
   }
   res.json({ success: true });
 });
@@ -3004,7 +3045,10 @@ app.post('/api/prompt/publish', async (req, res) => {
       console.log(`Prompt published to GitHub (${agent}, ${prompt.length} chars)`);
       // Promotion done: live now equals what was published, so remove this agent's
       // dev draft (else it would keep overriding the freshly-published live prompt).
-      try { fs.unlinkSync(devPromptPath(agent)); } catch (e) { /* no dev draft to remove */ }
+      try {
+        if (db.isEnabled()) { await db.deleteDraft(agent); _draftCache.delete(agent); }
+        else fs.unlinkSync(devPromptPath(agent));
+      } catch (e) { /* no dev draft to remove — fine */ }
       res.json({ success: true, agent });
     } else {
       const err = await putRes.json();
@@ -6049,6 +6093,11 @@ if (require.main === module) {
       db.sweepStrandedDecomposes(10 * 60 * 1000)
         .then(() => console.log('[boot] stranded-decompose sweep complete (>10m → failed)'))
         .catch((err) => console.error('[boot] stranded-decompose sweep failed:', err.message));
+      // Rehydrate the dev-draft cache from prompt_drafts (migration 035) so drafts
+      // survive this restart. Fail-safe: on error the cache stays empty → live.
+      rehydrateDraftCache()
+        .then((n) => console.log(`[boot] dev-draft cache rehydrated (${n || 0} draft(s) loaded)`))
+        .catch((err) => console.error('[boot] dev-draft cache rehydrate failed:', err.message));
     }
   });
 }
@@ -6064,6 +6113,7 @@ module.exports = {
   callModelWithTool,
   callModel,
   selectAgent1Prompt, // exported for unit tests (returning-session prompt selection)
+  browserOptedIntoDrafts, // exported for unit tests (per-browser dev-draft cookie gate)
   buildWhySummitSeedBlock, // exported for unit tests (Why Summit probe seed block)
   excludeIndictmentExchange, // exported for unit tests (Why Summit A4 indictment exclusion)
   extractText, // exported for unit tests (PDF/docx/pptx/text extraction)
