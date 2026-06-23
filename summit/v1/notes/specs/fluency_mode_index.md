@@ -1,0 +1,30 @@
+# Fluency Mode — Document Index
+
+*Discovery anchor for the whole Fluency Mode feature. If you're an AI agent or developer asked about Fluency Mode, start here. Last updated 2026-06-23.*
+
+Fluency Mode is the **consolidation half of Summit** — it walks a schema from "built but expensive" (where a session leaves it) to automatic retrieval through repeated generation. It is a standalone, entitlement-gated, unmetered prompt/agent. Designed, partially specced, not yet built.
+
+## Read-this-first
+- **`fluency_mode_context.md`** — what Fluency Mode is, the governing law ("consolidation is generation repeated until automatic"), how it works, where it sits in the architecture. The conceptual orientation.
+
+## Design handoffs (the settled decisions)
+- **`fluency_mode_taylor.md`** — engineering responsibilities T1–T16 (the encoding record, scope/unlock, leaf origination, rep history, queue, routing, entitlement).
+- **`fluency_mode_scott.md`** — system-prompt responsibilities P1–P19 (Rule 1 ported, posture calibration, the rep, cued generation, repair-then-drill, speed round, queue framing).
+
+## Build artifacts — Spec → Plan → Code (per CLAUDE.md three-layer process)
+
+**Spec A — The Encoding Record + Capture-at-Close** (Step Zero; everything is blocked behind it)
+- **Spec (WHAT/WHY + acceptance/failure):** `fluency_mode_encoding_record_spec.md`
+- **Plan (the HOW — data model, API, error handling, tests):** `../plans/fluency_mode_encoding_record_plan.md`
+- **Scott handoff (flagged questions + A2/A5 prompt contract):** `fluency_mode_encoding_record_scott_handoff.md`
+
+**Cross-cutting Scott items**
+- **`fluency_mode_scott_todos.md`** — unmetered-billing question + current-memory-state briefing.
+
+## Downstream specs (not yet written)
+- **Spec B** — scope / unlock model (T3–T5).
+- **Spec C** — consolidation runtime: rep + strength + decay + queue (T7–T10).
+- **Spec D** — entitlement / unmetered + speed round (T11–T12, T15).
+
+## One-line status
+Spec A locked except Scott-pending items (Q1–Q4); Plan A drafted with 3 confirm-before-build decisions; nothing built. Scott has the two handoff docs.
