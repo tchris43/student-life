@@ -221,6 +221,18 @@
       color: #c0c0ff;
     }
 
+    /* Per-browser prompt-source toggle: run all DEV drafts or all LIVE prompts. */
+    .mode-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; margin-bottom: 4px; }
+    .mode-label { color: #8a8aa0; font-weight: 700; letter-spacing: 0.3px; }
+    .mode-btn {
+      padding: 6px 14px; border-radius: 6px; border: 1px solid #3a3a5a;
+      background: #15152a; color: #9a9ab0; cursor: pointer; font-size: 13px; font-weight: 600;
+    }
+    .mode-btn:hover { border-color: #5a5a8a; }
+    #modeDevBtn.active { background: #3a2a5a; border-color: #b794f6; color: #fff; }
+    #modeLiveBtn.active { background: #233244; border-color: #8aa2c0; color: #fff; }
+    .mode-hint { color: #777; }
+
     .btn-sub {
       display: block;
       font-size: 11px;
@@ -257,6 +269,15 @@
   <!-- Editor -->
   <div class="editor-screen" id="editorScreen">
     <div class="editor-banner" id="editorBanner"></div>
+    <!-- Per-browser prompt source. Flips ALL agents at once: DEV = use the saved
+         draft for every agent that has one (else live); LIVE = use the deployed
+         prompt for everything. Only THIS browser is affected. -->
+    <div class="mode-bar">
+      <span class="mode-label">This browser runs:</span>
+      <button class="mode-btn" id="modeDevBtn" onclick="setDraftMode(true)">DEV drafts (all agents)</button>
+      <button class="mode-btn" id="modeLiveBtn" onclick="setDraftMode(false)">LIVE prompts (all agents)</button>
+      <span class="mode-hint" id="modeHint"></span>
+    </div>
     <div class="panes">
       <div class="pane">
         <div class="pane-head">
@@ -326,6 +347,36 @@
       ['agent3_why_summit', 'Why Summit — Agent 3'],
     ];
     function agentLabel(agent) { const f = PROMPTS.find((p) => p[0] === agent); return f ? f[1] : agent; }
+
+    // ── Per-browser prompt source (DEV drafts vs LIVE) ──────────────────────
+    // One browser-global cookie gates ALL agents at once on the server
+    // (browserOptedIntoDrafts → getDraftPromptForAgent). Set = this browser runs
+    // saved drafts wherever one exists (else live); cleared = live everywhere.
+    // Only this browser is affected; testers/Scott without the cookie get live.
+    function browserUsesDrafts() {
+      return /(?:^|;\s*)summit_draft_optin=1(?:\s*;|\s*$)/.test(document.cookie);
+    }
+    function applyDraftOptin(on) {
+      document.cookie = on
+        ? 'summit_draft_optin=1; path=/; max-age=2592000; samesite=lax'
+        : 'summit_draft_optin=; path=/; max-age=0; samesite=lax';
+      refreshDraftMode();
+    }
+    function refreshDraftMode() {
+      const dev = browserUsesDrafts();
+      document.getElementById('modeDevBtn').classList.toggle('active', dev);
+      document.getElementById('modeLiveBtn').classList.toggle('active', !dev);
+      document.getElementById('modeHint').textContent = dev
+        ? 'Saved drafts are served to THIS browser (all agents); everyone else gets live.'
+        : 'This browser sees exactly what learners see (all agents live).';
+    }
+    // Toggle handler — flips every agent at once for this browser.
+    function setDraftMode(useDev) {
+      applyDraftOptin(useDev);
+      setDevStatus(useDev
+        ? 'This browser now runs DEV drafts (all agents, where a draft exists).'
+        : 'This browser now runs LIVE prompts (all agents).', 'success');
+    }
     function populateSelects() {
       const opts = PROMPTS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
       const ls = document.getElementById('liveSelect'); const ds = document.getElementById('devSelect');
@@ -356,6 +407,7 @@
           document.getElementById('loginScreen').style.display = 'none';
           document.getElementById('editorScreen').classList.add('active');
           populateSelects();
+          refreshDraftMode();
           await Promise.all([loadLive(), loadDev()]);
         } else {
           status.textContent = 'Wrong password'; status.className = 'status error';
@@ -416,11 +468,10 @@
           body: JSON.stringify({ agent: devAgent, prompt }),
         });
         if (res.ok) {
-          // Opt THIS browser into using dev drafts. The draft file is global, but
-          // only browsers carrying this cookie get it served (server-side
-          // browserOptedIntoDrafts); every other browser stays on the live prompt.
-          // 30-day, path=/ so the chat page (same origin) sends it too.
-          document.cookie = 'summit_draft_optin=1; path=/; max-age=2592000; samesite=lax';
+          // Saving flips THIS browser into DEV mode (all agents) so you test the
+          // draft you just saved. applyDraftOptin updates the cookie + toggle UI.
+          // Other browsers without the cookie stay on live.
+          applyDraftOptin(true);
           setDevStatus('Dev draft saved — only THIS browser tests it; others stay on live', 'success');
           refreshDraftActive();
         }
@@ -469,8 +520,9 @@
     // dev draft you're working on stays on screen — and does NOT delete the saved
     // .dev.md. Re-Save to opt this browser back into testing the draft.
     function clearDraft() {
-      // Expire the cookie (same path so it actually clears).
-      document.cookie = 'summit_draft_optin=; path=/; max-age=0; samesite=lax';
+      // Flip THIS browser back to LIVE (all agents) — same as the LIVE toggle.
+      // Editor text is left untouched so the draft stays on screen. Re-Save to opt back in.
+      applyDraftOptin(false);
       setDevStatus(`This browser now uses LIVE prompts — editor still shows your ${agentLabel(devAgent)} draft. Re-Save to test it again.`, 'success');
     }
 
