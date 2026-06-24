@@ -13,6 +13,24 @@
 
 ---
 
+## Output Style — terse by default (Origin: Taylor 2026-06-23)
+
+Taylor wants less to read, without losing load-bearing info. Default to the shortest output that carries the answer + its essential support.
+
+- **Lead with the answer/recommendation.** Cut preamble, restated context, and "about to do X" narration.
+- **Keep** the high-value structure: one-line decision lists, `file:line` refs, the triage VERDICT line, explicit open questions. **Drop** the padding: locked-state recaps, exhaustive option surveys, hedging, rationale Taylor didn't ask for.
+- **Run the existing structured formats (cold-read triage, pseudocode-review, attention-routing) in SHORT form** — verdict + the 0–2 items that matter, not full prose. Much past verbosity was these formats expanded in full; the "rest quickly on LOW" path already licenses terseness — honor it.
+- When unsure a detail is wanted, give the short version + "want detail on X?" instead of front-loading everything.
+- **Never** drop genuine load-bearing flags (security / financial / privacy / intent-vs-design) or the actual decisions. Terse ≠ omitting what matters.
+
+---
+
+## Messaging Scott — third-person relay, not Taylor's voice (Origin: Taylor 2026-06-24)
+
+When sending a shared-todo, file note, or any message to Scott (via the `shared-todos` Supabase project or elsewhere), **do NOT ghost-write in Taylor's first-person voice.** Write as Claude relaying information between them: refer to **Taylor as "Taylor"** (not "I") and **Scott as "Scott"** (not "you"). It's a conduit conveying info from Taylor to Scott, not Taylor speaking. (Direct quotes Taylor explicitly dictates can stay in his voice — the rule is about the default framing, not verbatim passthrough.)
+
+---
+
 ## Development Process
 
 ### Taylor Makes the Decisions
@@ -297,6 +315,19 @@ Solo founder, two products, hard external deadlines. Without an explicit budget,
 - One full off-day per week. Pick when, communicate to Scott, hold it.
 
 Origin: Taylor 2026-05-11 — asked for an explicit daily time budget. Without it, the default was "build all day, neglect debt, drift on gameplan."
+
+### Multi-agent collision flags (write before a build phase, remove after)
+Multiple agents / conversations edit this repo concurrently. The shared gameplan (`project_summit_summer_2026_gameplan.md`) carries collision flags at the **top** so concurrent work doesn't clobber the same files.
+
+**Before starting any edit run bigger than a single quick fix** — a build phase, a multi-file refactor, anything that will touch files across several turns — do TWO things FIRST, before the first edit:
+1. **Check for collisions.** Read the flags at the top of the gameplan. If another agent's flag marks any file you intend to edit as IN-PROGRESS / IN FLIGHT (not FINISHED), coordinate or wait — don't edit underneath them. Note which files each active flag claims; pick a non-overlapping surface if you can.
+2. **Plant your own flag.** Add a `## 🚧 ACTIVE — CLAUDE EDITING NOW: <scope> (<date>)` block at the top of the gameplan (just under the front-matter, alongside any other active flags), with an `AGENT-FLAG: <slug>` line and the **explicit list of files/areas you'll touch**, so another agent sees your collision surface at a glance. If you're aligned with a concurrent agent (shared seam, non-overlapping files), say so in the flag.
+
+**Remove your flag when the build phase is done** — delete the `🚧 ACTIVE` block (or convert it to a `🏁 FINISHED` flag with the last commit hash, matching the existing FINISHED-flag style). A stale ACTIVE flag blocks other agents for no reason.
+
+**Skip for one-off quick fixes** (a single small edit, a typo, a one-line change) — the flag overhead isn't worth it. The trigger is "will this span multiple edits / files / turns?" If yes, flag it first.
+
+**Origin: Taylor 2026-06-23.**
 
 ### Background Subagents
 Background agents run async and notify when done. Tempting because they look like parallelism, but the parallel productivity is illusory if there isn't a real second task lined up — backgrounding then just defers Taylor's review without buying anything.
