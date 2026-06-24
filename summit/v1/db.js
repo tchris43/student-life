@@ -972,6 +972,39 @@ async function insertSessionStub({
   if (error) throw new Error(`insertSessionStub failed: ${error.message}`);
 }
 
+// Mint a GUEST Demo Mode session row (taste_variant='demo', user_id=null).
+// Unlike insertSessionStub, a NULL user is legal here — Demo Mode is public and
+// uncharged, so there is no owner. Idempotent (upsert + ignoreDuplicates) so a
+// POST /api/demo/start retry with the same id is a no-op. The 'demo' variant is
+// what routes A1/A2/A3 to the demo/agent*_demo_standalone prompts; user_id=null
+// is what makes every credit-decrement and why_summit consume/score hook skip
+// (they gate on a non-null userId or === 'why_summit'). Requires migration 037
+// (the sessions.taste_variant CHECK must allow 'demo').
+// AUDIT: deliberately does NOT take userId/projectId — a demo session is always
+// standalone + ownerless. If a future "logged-in demo" is needed, add a separate
+// path rather than widening this one (keeps the ownerless invariant obvious).
+async function insertDemoSessionStub({ sessionId }) {
+  const client = getClient();
+  if (!client) throw new Error('insertDemoSessionStub requires Supabase to be configured');
+  if (!sessionId) throw new Error('insertDemoSessionStub: sessionId is required');
+  const now = new Date().toISOString();
+  const row = {
+    session_id: sessionId,
+    user_id: null,
+    is_bypass_session: false,
+    taste_variant: 'demo',
+    created_at: now,
+    last_activity: now,
+    message_count: 0,
+    consent: false,
+  };
+  const { error } = await client.from('sessions').upsert(
+    row,
+    { onConflict: 'session_id', ignoreDuplicates: true },
+  );
+  if (error) throw new Error(`insertDemoSessionStub failed: ${error.message}`);
+}
+
 // ============================================================
 // Stripe payments — atomic credit grant + refund (Phase 2C/Stripe)
 // ============================================================
@@ -3327,6 +3360,7 @@ module.exports = {
   getLatestCompletedProbeReport,
   refundCreditAndLog,
   insertSessionStub,
+  insertDemoSessionStub,
   // Phase 2C/Stripe payments
   atomicGrantCredits,
   atomicStripeRefund,
