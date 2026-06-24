@@ -16,7 +16,9 @@ Fluency Mode is the **consolidation half of Summit** — it walks a schema from 
 **Spec A — The Encoding Record + Capture-at-Close** (Step Zero; everything is blocked behind it)
 - **Spec (WHAT/WHY + acceptance/failure):** `fluency_mode_encoding_record_spec.md`
 - **Plan (the HOW — data model, API, error handling, tests):** `../plans/fluency_mode_encoding_record_plan.md`
-- **Scott handoff (flagged questions + A2/A5 prompt contract):** `fluency_mode_encoding_record_scott_handoff.md`
+- **Scott handoff (the 5 original flagged questions):** `fluency_mode_encoding_record_scott_handoff.md`
+- **Scott's rulings (v1, 2026-06-24 — answers to the questions):** `fluency_encoding_rulings_scott_v1.md`
+- **A2/A5 prompt contract (for Scott to write the prompts):** `fluency_a2_a5_contract_for_scott.md`
 
 **Cross-cutting Scott items**
 - **`fluency_mode_scott_todos.md`** — unmetered-billing question + current-memory-state briefing.

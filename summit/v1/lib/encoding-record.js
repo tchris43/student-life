@@ -1,0 +1,244 @@
+// =====================================================================
+// Fluency Mode — Encoding Record emitter ("A5"), Spec A / Plan A.
+// =====================================================================
+// runEncodingRecord is the testable seam the close path fires (fire-and-
+// forget) after A4, and the retry path re-fires on next visit (Plan A §5,
+// Option B). It is a server-side job that:
+//   1. loads the closed session's transcript + gameplan + existing nodes,
+//   2. calls A5 (a standalone structured-output prompt) to extract a
+//      per-node encoding record,
+//   3. upserts nodes (match-or-create dedup on scope_id+node_key) and
+//      appends a versioned trace per node.
+//
+// Captured after EVERY clean Close — project AND standalone (Taylor
+// 2026-06-23). scope_id = projectId (project session) or sessionId
+// (standalone). See notes/specs/fluency_mode_encoding_record_spec.md.
+//
+// AUDIT: this function NEVER throws. Every path ends in a status write
+// ('complete' or 'failed'), so the fire-and-forget caller in scoreSession
+// can't trip an unhandled rejection (Plan A §3).
+//
+// [SCOTT-PENDING] The A5 SYSTEM PROMPT below is a STUB — the real pedagogy
+// (what counts as a node, trunk/leaf rule, verbatim-snippet discipline,
+// thin-flagging) is Scott's lane (handoff Q1–Q4). The TOOL SCHEMA (the
+// structured-output contract) is engineering and is defined here; the
+// `type` and `encoding_metadata` fields land but stay Scott-pending.
+// =====================================================================
+
+const fs = require('fs');
+const path = require('path');
+
+const MAX_A5_RETRIES = 2; // AC11: retry the A5 call, then mark 'failed' + defer
+
+// The structured-output contract A5 must satisfy. Forced via tool_choice.
+// AUDIT: no top-level allOf / additionalProperties pitfalls (known Anthropic
+// 400s) — flat object + one array of flat objects.
+const A5_TOOL = {
+  name: 'record_encoding',
+  description:
+    'Emit the per-node encoding record for the nodes the learner ENGAGED this '
+    + 'session. Only engaged nodes (a node the session merely named but the '
+    + 'learner produced nothing on is NOT engaged → omit it).',
+  input_schema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['nodes'],
+    properties: {
+      nodes: {
+        type: 'array',
+        description: 'One entry per engaged node.',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['node_key', 'verbatim_snippet', 'is_thin'],
+          properties: {
+            // NOTE: A5 does NOT emit structure (type/parent). Per Scott
+            // (2026-06-24), trunk/leaf + the tree are owned by A2 (derived from
+            // the gameplan's depends_on graph). Decision B (Taylor 2026-06-24):
+            // those columns ship `null` until A2's prompt emits them — the lib
+            // does not derive them. A5 captures only the learner-specific data.
+            node_key: {
+              type: 'string',
+              description:
+                'Which gameplan principle this engaged node IS — use that '
+                + "principle's id. If it matches one of the EXISTING nodes "
+                + 'provided, reuse its node_key. Never duplicate an existing node.',
+            },
+            verbatim_snippet: {
+              type: ['string', 'null'],
+              description:
+                "The single most important snippet of the learner's OWN words "
+                + 'as they built this node. EXACT words — you may TRIM to the '
+                + 'tightest verbatim span, but NEVER reword/paraphrase. Null '
+                + 'only when the learner produced no usable phrasing (then set is_thin).',
+            },
+            reasoning_trace: {
+              type: ['string', 'null'],
+              description: 'The reasoning the learner built/regenerated for this node.',
+            },
+            is_thin: {
+              type: 'boolean',
+              description:
+                'True when the learner engaged the node but produced no clear '
+                + 'phrasing/reasoning — flags it for Fluency to re-elicit a fresh '
+                + 'durable anchor later (AC9).',
+            },
+            analogy_landed: {
+              type: ['string', 'null'],
+              description:
+                'The analogy or domain that LANDED for this node (the one that '
+                + 'made it click for this learner), or null.',
+            },
+            correction: {
+              type: ['string', 'null'],
+              description:
+                'If the learner held a misconception and corrected it on this '
+                + 'node, the misconception → fix. Null if there was none.',
+            },
+          },
+        },
+      },
+    },
+  },
+};
+
+// A5's system prompt lives at prompts/agent5.md (Scott owns it). Read on every
+// call — hot-reload pattern matching probe-chat's loadPrompt / server's
+// loadPromptFile, so Scott iterates without a server restart. It is a STUB
+// until Scott replaces it; the A5 call is feature-flagged off in production
+// (FLUENCY_ENCODING_ENABLED, gated at the server call sites) until then.
+function loadA5Prompt() {
+  return fs.readFileSync(path.join(__dirname, '..', 'prompts', 'agent5.md'), 'utf8');
+}
+
+// Builds the single user message handed to A5: transcript + plan + existing nodes.
+function buildA5Messages(messages, gameplan, existingNodes) {
+  const transcript = (messages || [])
+    .map((m) => `${m.role.toUpperCase()}: ${m.content}`)
+    .join('\n\n');
+  const plan = gameplan
+    ? JSON.stringify(gameplan.principle_hierarchy ?? gameplan, null, 2)
+    : '(no gameplan)';
+  const existing = (existingNodes || []).map((n) => ({
+    node_key: n.nodeKey,
+    type: n.type,
+    parent_node_key: n.parentNodeKey,
+  }));
+  const content =
+    `--- SESSION PLAN (principle hierarchy) ---\n${plan}\n\n`
+    + `--- EXISTING NODES IN SCOPE (match against these to avoid duplicates) ---\n`
+    + `${JSON.stringify(existing, null, 2)}\n\n`
+    + `--- TRANSCRIPT ---\n${transcript}`;
+  return [{ role: 'user', content }];
+}
+
+// Calls A5 with retry. Returns the parsed { nodes: [...] } input, or throws
+// after MAX_A5_RETRIES so the caller flips status to 'failed'.
+async function callA5(messages, callModelWithTool) {
+  let lastErr;
+  for (let attempt = 0; attempt <= MAX_A5_RETRIES; attempt++) {
+    try {
+      const resp = await callModelWithTool(loadA5Prompt(), messages, A5_TOOL, {
+        tool_choice: { type: 'tool', name: A5_TOOL.name },
+        model: process.env.A5_MODEL, // undefined → callModelWithTool's default chain
+      });
+      const block = (resp.content || []).find((b) => b.type === 'tool_use');
+      if (!block || !block.input || !Array.isArray(block.input.nodes)) {
+        throw new Error('A5 returned no record_encoding tool_use with a nodes array');
+      }
+      return block.input;
+    } catch (err) {
+      lastErr = err;
+      console.error(`[encoding-record] A5 attempt ${attempt + 1} failed:`, err.message);
+    }
+  }
+  throw lastErr;
+}
+
+// The job. sessionId is the only required input (retry path has nothing else).
+// deps: { db, callModelWithTool }. Never throws.
+async function runEncodingRecord(sessionId, { db, callModelWithTool }) {
+  try {
+    const loaded = await db.getSession(sessionId);
+    const meta = loaded && loaded.meta;
+    if (!meta) return; // unknown session — nothing to do
+
+    // AC13: only a clean Close. phase 'closed' covers a formally-closed
+    // incomplete_session too (Taylor 2026-06-23). An open/abandoned session
+    // is skipped until it reaches a clean close.
+    if (meta.phase !== 'closed') return;
+
+    // fluency_nodes.user_id is NOT NULL — a session with no owner can't be
+    // scoped. Skip (legacy/anonymous); nothing to retry.
+    if (!meta.userId) return;
+
+    // scope: project session → scope_id = projectId; standalone → sessionId.
+    const projectId = meta.projectId || null;
+    const scopeId = projectId || sessionId;
+
+    // ATOMIC JOB CLAIM: transition status to 'pending' only if it is currently
+    // null or 'failed' (the runnable states) — a single conditional UPDATE that
+    // Postgres serializes on the row lock. If we don't win the claim, another
+    // run already owns this session (the close-path fire and the status-endpoint
+    // retry can race) → bail, so we never double-call A5 or double-append a
+    // trace version. Replaces the old non-atomic setEncodingStatus('pending').
+    if (!(await db.claimEncodingJob(sessionId))) return;
+
+    const existingNodes = await db.listFluencyNodes({ scopeId });
+    const a5Messages = buildA5Messages(loaded.messages, meta.gameplan, existingNodes);
+
+    let out;
+    try {
+      out = await callA5(a5Messages, callModelWithTool);
+    } catch {
+      // AC11: retries exhausted → 'failed'. The retry path re-fires on next
+      // visit (server status endpoint, Option B), so no permanent gap.
+      await db.setEncodingStatus(sessionId, 'failed');
+      return;
+    }
+
+    for (const node of out.nodes) {
+      if (!node || !node.node_key) continue; // skip malformed entries defensively
+      // Decision B (Taylor 2026-06-24): type + parentNodeKey ship null until
+      // A2's prompt emits structure from depends_on (Scott). A5 never classifies.
+      const { nodeId } = await db.upsertFluencyNode({
+        userId: meta.userId,
+        scopeId,
+        projectId,
+        nodeKey: node.node_key,
+        parentNodeKey: null,
+        type: null,
+        isThin: !!node.is_thin,
+      });
+      // Scott v1 metadata: { analogy_landed, correction }. Store null when A5
+      // gave neither (keeps the column clean rather than {a:null,c:null} noise).
+      const meta2 = {};
+      if (node.analogy_landed != null) meta2.analogy_landed = node.analogy_landed;
+      if (node.correction != null) meta2.correction = node.correction;
+      await db.appendFluencyTrace({
+        nodeId,
+        sourceSessionId: sessionId,
+        verbatimSnippet: node.verbatim_snippet ?? null,
+        reasoningTrace: node.reasoning_trace ?? null,
+        encodingMetadata: Object.keys(meta2).length ? meta2 : null,
+      });
+    }
+
+    await db.setEncodingStatus(sessionId, 'complete');
+  } catch (err) {
+    // Last-resort guard: any unexpected throw still ends in a status write so
+    // the fire-and-forget caller can't see an unhandled rejection.
+    console.error(`[encoding-record] runEncodingRecord crashed session=${sessionId}:`, err.message);
+    try {
+      await db.setEncodingStatus(sessionId, 'failed');
+    } catch { /* swallow — best effort */ }
+  }
+}
+
+module.exports = {
+  runEncodingRecord,
+  buildA5Messages,
+  loadA5Prompt,
+  A5_TOOL,
+  MAX_A5_RETRIES,
+};

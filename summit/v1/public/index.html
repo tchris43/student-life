@@ -1178,6 +1178,9 @@
                   assistantBubble.parentNode.removeChild(assistantBubble);
                 }
                 renderScoreCard(data.payload, { persisted: data.persisted });
+                // Fire-and-forget encoding-record indicator (auto-close path,
+                // mirrors the Finished-button path). Inert until the flag's on.
+                pollEncodingStatus(sessionId);
                 maybeShowWhySummitOffer();
                 lockSessionEndedUI('Session ended. Start a new session from the header.');
                 closeHandledThisStream = true;
@@ -1526,6 +1529,9 @@
         if (scoreRes.ok) {
           const data = await scoreRes.json();
           renderScoreCard(data.score);
+          // Fire-and-forget: show the encoding-record indicator while A5 runs
+          // server-side (inert until FLUENCY_ENCODING_ENABLED is on).
+          pollEncodingStatus(sessionId);
           // Why Summit: the Finished button is a genuine completion → show the
           // continue-with-Summit offer (the CTA), same as the end_loop SSE path.
           maybeShowWhySummitOffer();
@@ -1571,6 +1577,50 @@
       if (sendBtn) sendBtn.disabled = true;
       sessionEnded = true;
       saveCurrentSession();
+    }
+
+    // Fluency encoding record (Spec A): after a fresh close, the server writes a
+    // per-node encoding record in the background (A5). Poll the status endpoint
+    // and show a small indicator while it runs. INERT until the feature is live
+    // (server flag FLUENCY_ENCODING_ENABLED): when off, status is null and we
+    // hide immediately. Fire-and-forget — never blocks the close flow.
+    async function pollEncodingStatus(sessionIdToPoll) {
+      if (!sessionIdToPoll) return;
+      const messagesDiv = document.getElementById('messages');
+      let bar = null;
+      const showBar = () => {
+        if (bar || !messagesDiv) return;
+        bar = document.createElement('div');
+        bar.className = 'synthesizing-loader';
+        bar.innerHTML =
+          '<span>Saving what you built</span>' +
+          '<span class="dot"></span><span class="dot"></span><span class="dot"></span>';
+        messagesDiv.appendChild(bar);
+        scrollToBottom();
+      };
+      const hideBar = () => {
+        if (bar && bar.parentNode) bar.parentNode.removeChild(bar);
+        bar = null;
+      };
+      const MAX_POLLS = 30;      // ~45s cap, then give up showing
+      const INTERVAL_MS = 1500;
+      for (let i = 0; i < MAX_POLLS; i++) {
+        let status = null;
+        try {
+          const res = await authedFetch(
+            '/api/session/' + encodeURIComponent(sessionIdToPoll) + '/encoding-status',
+          );
+          if (res.ok) { status = (await res.json()).status; }
+        } catch (err) {
+          console.error('[encoding-status] poll failed:', err.message);
+          hideBar();
+          return;
+        }
+        // Only 'pending' keeps the indicator up; null/complete/failed → done.
+        if (status === 'pending') { showBar(); } else { hideBar(); return; }
+        await new Promise((r) => setTimeout(r, INTERVAL_MS));
+      }
+      hideBar();
     }
 
     // Renders the Agent 4 score card.

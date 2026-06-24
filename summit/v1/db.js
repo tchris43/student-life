@@ -1967,6 +1967,176 @@ async function recordMemory({ userId, projectId, sessionId, memoryText, consent 
 }
 
 
+// ----- fluency mode encoding record (migration 036, Spec A / "Step Zero") -----
+
+// Upserts a node's stable row, keyed on (scope_id, node_key) — the
+// cross-session identity (Spec A decision D2). scope_id = project_id (project
+// session) or session_id (standalone). On conflict it updates type/parent/
+// is_thin and bumps updated_at, but DELIBERATELY omits consolidation_state /
+// is_unlocked from the payload so a re-run or a later session PRESERVES them
+// (Spec B owns unlock semantics, Spec C owns consolidation transitions; Spec A
+// only sets the initial value via column defaults on first insert). Powers the
+// AC2 match-or-create dedup. projectId is null for standalone sessions.
+async function upsertFluencyNode({ userId, scopeId, projectId = null, nodeKey, parentNodeKey = null, type = null, isThin = false }) {
+  const client = getClient();
+  if (!client) throw new Error('upsertFluencyNode requires Supabase to be configured');
+  if (!userId || !scopeId || !nodeKey) {
+    throw new Error('upsertFluencyNode: userId, scopeId, nodeKey required');
+  }
+  const { data, error } = await client
+    .from('fluency_nodes')
+    .upsert(
+      {
+        user_id: userId,
+        project_id: projectId,        // null = standalone session
+        scope_id: scopeId,
+        node_key: nodeKey,
+        parent_node_key: parentNodeKey,
+        type,
+        is_thin: !!isThin,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'scope_id,node_key' },
+    )
+    .select('id')
+    .single();
+  if (error) {
+    console.error(`[db] upsertFluencyNode failed scope=${scopeId} node=${nodeKey}:`, error.message);
+    throw new Error(`upsertFluencyNode failed: ${error.message}`);
+  }
+  return { nodeId: data.id };
+}
+
+// Appends a new trace version for a node. version_index = max+1 (1 on first
+// write). AUDIT: select-max-then-insert is NOT atomic, but single-learner
+// serial session close makes a true race unlikely, and UNIQUE(node_id,
+// version_index) makes a concurrent collision fail loudly rather than
+// corrupt history (Spec A AC15). If concurrency ever becomes real, fold this
+// into an INSERT ... SELECT max+1 RPC.
+async function appendFluencyTrace({ nodeId, sourceSessionId, verbatimSnippet = null, reasoningTrace = null, encodingMetadata = null }) {
+  const client = getClient();
+  if (!client) throw new Error('appendFluencyTrace requires Supabase to be configured');
+  if (!nodeId || !sourceSessionId) {
+    throw new Error('appendFluencyTrace: nodeId, sourceSessionId required');
+  }
+  const { data: last, error: maxErr } = await client
+    .from('fluency_node_traces')
+    .select('version_index')
+    .eq('node_id', nodeId)
+    .order('version_index', { ascending: false })
+    .limit(1);
+  if (maxErr) {
+    console.error(`[db] appendFluencyTrace max lookup failed node=${nodeId}:`, maxErr.message);
+    throw new Error(`appendFluencyTrace failed: ${maxErr.message}`);
+  }
+  const nextVersion = (last && last.length ? last[0].version_index : 0) + 1;
+  const { data, error } = await client
+    .from('fluency_node_traces')
+    .insert({
+      node_id: nodeId,
+      version_index: nextVersion,
+      verbatim_snippet: verbatimSnippet,
+      reasoning_trace: reasoningTrace,
+      encoding_metadata: encodingMetadata,
+      source_session_id: sourceSessionId,
+    })
+    .select('id, version_index')
+    .single();
+  if (error) {
+    console.error(`[db] appendFluencyTrace insert failed node=${nodeId}:`, error.message);
+    throw new Error(`appendFluencyTrace failed: ${error.message}`);
+  }
+  return { traceId: data.id, versionIndex: data.version_index };
+}
+
+// Returns all nodes for a scope — Fluency's "everything in this scope" read
+// + A5's existing-nodes input for match-or-create. scope_id = project_id
+// (project) or session_id (standalone). Ownership is enforced by the caller
+// (the server resolves scope ownership before calling).
+async function listFluencyNodes({ scopeId }) {
+  const client = getClient();
+  if (!client || !scopeId) return null;
+  const { data, error } = await client
+    .from('fluency_nodes')
+    .select('id, node_key, parent_node_key, type, consolidation_state, is_unlocked, is_thin, created_at, updated_at')
+    .eq('scope_id', scopeId)        // LOAD-BEARING: scope (project_id OR session_id)
+    .order('created_at', { ascending: true });
+  if (error) {
+    console.error(`[db] listFluencyNodes failed scope=${scopeId}:`, error.message);
+    return null;
+  }
+  return (data || []).map((n) => ({
+    id: n.id,
+    nodeKey: n.node_key,
+    parentNodeKey: n.parent_node_key,
+    type: n.type,
+    consolidationState: n.consolidation_state,
+    isUnlocked: n.is_unlocked,
+    isThin: n.is_thin,
+    createdAt: n.created_at,
+    updatedAt: n.updated_at,
+  }));
+}
+
+// Sets sessions.encoding_status (null | 'pending' | 'complete' | 'failed').
+// Drives the post-Close loading bar + the record-pending retry (AC11/AC12).
+async function setEncodingStatus(sessionId, status) {
+  const client = getClient();
+  if (!client) throw new Error('setEncodingStatus requires Supabase to be configured');
+  if (!sessionId) throw new Error('setEncodingStatus: sessionId required');
+  const { error } = await client
+    .from('sessions')
+    .update({ encoding_status: status })
+    .eq('session_id', sessionId);
+  if (error) {
+    console.error(`[db] setEncodingStatus failed session=${sessionId} status=${status}:`, error.message);
+    throw new Error(`setEncodingStatus failed: ${error.message}`);
+  }
+}
+
+// ATOMIC job claim for runEncodingRecord. Transitions encoding_status to
+// 'pending' ONLY when it is currently null or 'failed' (the runnable states),
+// in a single conditional UPDATE. Postgres serializes concurrent updates on the
+// row lock, so exactly one caller wins: the close-path fire-and-forget and the
+// status-endpoint retry can race, and this guarantees A5 runs once (no double
+// model call, no double trace-version append). Returns true iff THIS caller
+// claimed it; false means the job is already 'pending' (running) or 'complete'.
+async function claimEncodingJob(sessionId) {
+  const client = getClient();
+  if (!client) return false;
+  if (!sessionId) return false;
+  const { data, error } = await client
+    .from('sessions')
+    .update({ encoding_status: 'pending' })
+    .eq('session_id', sessionId)
+    // runnable states only: null (never ran / not-applicable-but-closed) or 'failed'
+    .or('encoding_status.is.null,encoding_status.eq.failed')
+    .select('session_id');
+  if (error) {
+    console.error(`[db] claimEncodingJob failed session=${sessionId}:`, error.message);
+    return false;
+  }
+  return Array.isArray(data) && data.length > 0;
+}
+
+// Reads sessions.encoding_status — used by the status endpoint (loading bar)
+// and the record-pending retry gate.
+async function getEncodingStatus(sessionId) {
+  const client = getClient();
+  if (!client || !sessionId) return null;
+  const { data, error } = await client
+    .from('sessions')
+    .select('encoding_status')
+    .eq('session_id', sessionId)
+    .single();
+  if (error) {
+    console.error(`[db] getEncodingStatus failed session=${sessionId}:`, error.message);
+    return null;
+  }
+  return data ? data.encoding_status : null;
+}
+
+
 // ============================================================
 // Courses feature (migration 016, 2026-05-28)
 // ============================================================
@@ -3393,6 +3563,12 @@ module.exports = {
   setProjectMasterGameplan,
   listProjectMemories,
   recordMemory,
+  upsertFluencyNode,
+  appendFluencyTrace,
+  listFluencyNodes,
+  setEncodingStatus,
+  getEncodingStatus,
+  claimEncodingJob,
   // Day 3 helpers (project session stats)
   countClosedSessions,
   getMostRecentScoreGaps,

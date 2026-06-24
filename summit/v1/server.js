@@ -18,6 +18,7 @@ const probeChat = require('./lib/probe-chat.js');
 const probeV2 = require('./lib/probe-v2.js');
 const firstSessionProbe = require('./lib/first-session-probe.js');
 const { decideLanding } = require('./lib/landing.js');
+const encodingRecord = require('./lib/encoding-record.js');
 const Ajv = require('ajv');
 const Stripe = require('stripe');
 
@@ -228,7 +229,7 @@ const AGENT_CONFIG = {
   // this (non-streaming) call, so 8192 is safe. Don't shrink without checking
   // actual gameplan sizes: SELECT output_tokens FROM token_usage WHERE
   // endpoint='synthesis'. See DEBUGGING.md > Three-Agent Synthesis.
-  synthesis: { max_tokens: 8192, temperature: 0.1, model: 'claude-haiku-4-5' },
+  synthesis: { max_tokens: 8192, temperature: 0.1, model: 'claude-sonnet-4-6' },
   loop:      { max_tokens: 4096, temperature: 0.7 },
 };
 
@@ -915,6 +916,49 @@ async function callModelWithTool(systemPrompt, messages, tool, options = {}) {
         usage: { input_tokens: 100, output_tokens: 200 },
       };
     }
+    // Tool-aware mock: the encoding-record extractor (A5, record_encoding) gets
+    // two canned nodes — one rich (p1) + one thin (p2) — so the close-path +
+    // dedup/versioning/thin/metadata plumbing runs without a real model call.
+    // (Verbatim-ness, AC4, is a live-API tier check — the mock text isn't in
+    // the transcript by construction.)
+    if (tool.name === 'record_encoding') {
+      return {
+        id: 'mock_msg_id',
+        type: 'message',
+        role: 'assistant',
+        model: process.env.A5_MODEL || 'claude-sonnet-4-6',
+        content: [
+          {
+            type: 'tool_use',
+            id: 'mock_tool_use_id',
+            name: tool.name,
+            input: {
+              nodes: [
+                {
+                  node_key: 'p1',
+                  verbatim_snippet: '[mock] it felt like the last hut standing after everyone left',
+                  reasoning_trace: '[mock] isolation → besieged-watchman image',
+                  is_thin: false,
+                  analogy_landed: "a besieged watchman's hut in a stripped field",
+                  correction: null,
+                },
+                {
+                  node_key: 'p2',
+                  verbatim_snippet: null,
+                  reasoning_trace: null,
+                  is_thin: true,
+                  analogy_landed: null,
+                  correction: null,
+                },
+              ],
+            },
+          },
+        ],
+        stop_reason: 'tool_use',
+        stop_sequence: null,
+        usage: { input_tokens: 100, output_tokens: 100 },
+      };
+    }
     return {
       id: 'mock_msg_id',
       type: 'message',
@@ -965,9 +1009,11 @@ async function callModelWithTool(systemPrompt, messages, tool, options = {}) {
   //
   // AUDIT: Model resolution priority:
   //   1. options.model      — explicit override at the call site (rare)
-  //   2. process.env.A2_MODEL — env-var override (rollback hatch if Haiku
-  //      synthesis quality regresses; set A2_MODEL=claude-sonnet-4-6 to revert)
-  //   3. AGENT_CONFIG.synthesis.model — the per-agent default (claude-haiku-4-5)
+  //   2. process.env.A2_MODEL — env-var override (rollback/experiment hatch;
+  //      e.g. set A2_MODEL=claude-haiku-4-5 to drop back to the old cheaper model)
+  //   3. AGENT_CONFIG.synthesis.model — the per-agent default (claude-sonnet-4-6;
+  //      promoted Haiku->Sonnet 2026-06-24 per Scott — synthesis is the hardest
+  //      reasoning job and a weak gameplan silently degrades every downstream agent)
   //   4. process.env.MODEL  — legacy global model (kept for backward compat)
   //   5. 'claude-opus-4-6'  — defensive fallback if all else fails
   const model = options.model
@@ -1014,6 +1060,50 @@ app.get('/api/session-files/:sessionId', (req, res) => {
   } else {
     res.json({ hasFile: false });
   }
+});
+
+// ============================================================
+// Fluency encoding-record status (Spec A / migration 036)
+// ============================================================
+// Drives the post-Close loading bar, AND is the Option-B record-pending RETRY
+// trigger (Plan A §5): if the session closed but the record is missing/failed,
+// re-fire A5 here on the learner's next visit/poll. Single re-fire — the
+// synchronous setEncodingStatus('pending') makes subsequent polls return
+// 'pending' instead of re-triggering.
+app.get('/api/session/:id/encoding-status', async (req, res) => {
+  const sessionId = req.params.id;
+  if (!isValidSessionId(sessionId)) {
+    return res.status(400).json({ error: 'invalid_session_id' });
+  }
+  if (!db.isEnabled()) {
+    return res.json({ status: null });
+  }
+  const meta = await db.getSessionMeta(sessionId);
+  if (!meta) {
+    return res.status(404).json({ error: 'session_not_found' });
+  }
+  // Ownerless (anonymous/legacy) sessions have no encoding record → status null.
+  if (!meta.userId) {
+    return res.json({ status: null });
+  }
+  // LOAD-BEARING: a session with an owner is readable only by that owner.
+  if (meta.userId !== req.user_id) {
+    return res.status(403).json({ error: 'not_session_owner' });
+  }
+
+  const status = await db.getEncodingStatus(sessionId);
+
+  // Option B retry: closed + (failed OR never-ran) → re-fire, return 'pending'.
+  // Feature-flagged like the close-path fire. The atomic claim inside
+  // runEncodingRecord dedups against a close-path fire still in flight.
+  if (process.env.FLUENCY_ENCODING_ENABLED === '1'
+      && meta.phase === 'closed' && (status === 'failed' || status == null)) {
+    encodingRecord.runEncodingRecord(sessionId, { db, callModelWithTool }).catch((e) =>
+      console.error(`[encoding-status] re-fire crashed session=${sessionId}:`, e.message));
+    return res.json({ status: 'pending' });
+  }
+
+  return res.json({ status });
 });
 
 // Health check endpoint — verifies server + DB reachability.
@@ -3510,7 +3600,7 @@ async function scoreSession({
     let response;
     try {
       response = await anthropicClient.messages.create({
-        model: process.env.AGENT4_MODEL || 'claude-opus-4-7',
+        model: process.env.AGENT4_MODEL || 'claude-sonnet-4-6',
         max_tokens: 4096,
         output_config: { effort: 'high' },
         system: [{ type: 'text', text: agent4Prompt }],
@@ -3691,6 +3781,26 @@ async function scoreSession({
     }
   }
 
+  // ---- (3) Fluency encoding record (A5, Spec A / migration 036) ----
+  // Fire-and-forget server-side job (Plan A §3): the learner already has their
+  // score; A5 is a second model call we don't make them wait on. The client
+  // polls /api/session/:id/encoding-status for the loading bar. Captured after
+  // EVERY clean close — project AND standalone. Gated on `persisted` as a
+  // DB-health proxy; if skipped, the status endpoint's Option-B retry picks it
+  // up via NULL status on next visit.
+  // FEATURE FLAG (FLUENCY_ENCODING_ENABLED): off in prod until Scott's real
+  // prompts/agent5.md + A2 type-tagging land — otherwise every real close would
+  // run A5 with the engineering stub prompt. Flip to '1' to go live.
+  if (process.env.FLUENCY_ENCODING_ENABLED === '1' && persisted && session.meta.userId && db.isEnabled()) {
+    // AUDIT: NOT awaited (Plan A D3). runEncodingRecord never throws — it catches
+    // internally and ends in a status write. The atomic claim inside it
+    // (db.claimEncodingJob) flips status to 'pending' and dedups against the
+    // status-endpoint retry, so we don't pre-set 'pending' here. The .catch is a
+    // backstop against an unexpected synchronous throw before the promise forms.
+    encodingRecord.runEncodingRecord(sessionId, { db, callModelWithTool }).catch((e) =>
+      console.error(`[score] runEncodingRecord crashed session=${sessionId}:`, e.message));
+  }
+
   // Token usage — fault-isolated. Failure here NEVER blocks the user response.
   try {
     // AUDIT: @type {any} cast — Anthropic SDK's Usage shape varies by feature
@@ -3699,7 +3809,7 @@ async function scoreSession({
     tokenUsage.recordTokenUsage({
       sessionId,
       endpoint: 'score',
-      model: lastResponse.model || process.env.AGENT4_MODEL || 'claude-opus-4-7',
+      model: lastResponse.model || process.env.AGENT4_MODEL || 'claude-sonnet-4-6',
       inputTokens: u.input_tokens || 0,
       outputTokens: u.output_tokens || 0,
       cacheCreationInputTokens: u.cache_creation_input_tokens || 0,

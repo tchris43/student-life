@@ -17,7 +17,7 @@
 | # | Decision | Chosen | Alternative (rejected) | Why |
 |---|---|---|---|---|
 | D1 | Versioned-record data model | **Two tables**: `fluency_nodes` (stable) + `fluency_node_traces` (append-only versions) | One table + JSONB version array | Spec C derives strength from trace history → wants per-version rows to query; append-only avoids concurrent-write clobber (AC15) and matches the `learner_memories` pattern |
-| D2 | Cross-session node identity | `(project_id, node_key)`; `node_key` = master-gameplan principle id; A2 preserves master ids into session gameplans; A5 match-or-create | Mint fresh UUIDs per session + fuzzy-match later | Master gameplan already persists a stable principle tree across sessions (verified, gameplan.json:125/197). Riding it avoids a fragile semantic-match layer |
+| D2 | Cross-session node identity | `(scope_id, node_key)`. **Project session:** `scope_id = project_id`, `node_key` = master-gameplan principle id (A2 preserves master ids → accumulates + versions across the series). **Standalone session** (Taylor 2026-06-23): `scope_id = session_id`, nodes are a per-session pool (no cross-session merge; match-or-create dedups only within that session's re-runs) | Mint fresh UUIDs + fuzzy-match later | Project nodes ride the master gameplan's stable principle tree (verified, gameplan.json:125/197); standalone has no master, so it scopes to the session. One `scope_id` key serves both |
 | D3 | A5 execution model | **Server-side async job**; client loading bar polls a status field | Synchronous (A5 blocks the close response) | AC12 requires the record to complete even if the client disconnects → execution must be decoupled from the request |
 
 ---
@@ -29,10 +29,10 @@ Every spec acceptance criterion mapped to the mechanism that satisfies it (this 
 | Spec AC | Mechanism (this plan) |
 |---|---|
 | AC1 only engaged nodes | A5 prompt receives the session transcript + session gameplan; emits records only for nodes the learner engaged (§3 A5 contract) |
-| AC2 match-or-create, no dup | `node_key` resolution + `UPSERT ON CONFLICT (project_id, node_key)` (§2.1, §3) |
-| AC3 payload present | `fluency_nodes` columns + `fluency_node_traces` snippet (§2) |
-| AC4 verbatim exact **[SCOTT-PENDING Q1]** | A5 prompt instruction; test asserts snippet ⊆ transcript |
-| AC5 trunk/leaf rule **[SCOTT-PENDING Q2]** | `type` column populated by A2 (recommended) or A5; rule lives in prompt |
+| AC2 match-or-create, no dup | `node_key` resolution + `UPSERT ON CONFLICT (scope_id, node_key)` (§2.1, §3) |
+| AC3 payload present | `fluency_nodes` columns + `fluency_node_traces` snippet/metadata (§2); `type`+`parent` null until A2 (decision B) |
+| AC4 verbatim exact (Scott: exact, may trim, no reword) | A5 prompt instruction; test asserts snippet ⊆ transcript |
+| AC5 trunk/leaf rule (Scott: **A2** derives from `depends_on`) | `type` column populated by **A2's gameplan**, not A5; `null` until A2 emits it (decision B) |
 | AC6 runs after A4 + progress | A5 fired in the close path after A4 success; `sessions.encoding_status` drives the bar (§4) |
 | AC7 + AC15 versioning | append a `fluency_node_traces` row per write; `version_index` monotonic (§2.2) |
 | AC8 queryable later | indexes on `(project_id, node_key)` + node→traces FK (§2) |
@@ -41,7 +41,7 @@ Every spec acceptance criterion mapped to the mechanism that satisfies it (this 
 | AC11 A5 failure → retry/defer | retry loop → `encoding_status='failed'` + record-pending re-fire on next visit (§4, §5) |
 | AC12 client drop | job is server-side; status persisted (§4) |
 | AC13 clean-close gating | fired only when `sessions.phase='closed'`; `incomplete_session` close_type counts (§4) |
-| AC14 ambiguous type **[SCOTT-PENDING]** | default direction is prompt-config; column already exists |
+| AC14 ambiguous type (Scott: default **trunk**) | A2 assigns; defaults handled in A2's prompt; column already exists |
 
 ---
 
@@ -50,21 +50,7 @@ Every spec acceptance criterion mapped to the mechanism that satisfies it (this 
 **Migration:** `036_fluency_encoding_record.sql` (next free number; 035 is the latest). Service-role-only GRANTs per the migration 012/013 convention and the 2026-10-30 "new tables need explicit GRANTs" rule.
 
 ### 2.1 `fluency_nodes` — one row per stable node (current state)
-```
-id                 uuid PK default gen_random_uuid()
-project_id         uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE
-node_key           text NOT NULL           -- master-gameplan principle id, or minted key for originated leaves
-parent_node_key    text                     -- nullable; the structural parent (trunk) this hangs off
-type               text                     -- 'trunk' | 'leaf'  [SCOTT-PENDING Q2: who populates]
-consolidation_state text NOT NULL DEFAULT 'built_not_consolidated'
-is_unlocked        boolean NOT NULL DEFAULT true   -- field only; semantics → Spec B
-is_thin            boolean NOT NULL DEFAULT false
-created_at         timestamptz NOT NULL DEFAULT now()
-updated_at         timestamptz NOT NULL DEFAULT now()
-UNIQUE (project_id, node_key)              -- the cross-session identity (D2); powers UPSERT dedup (AC2)
-```
-Indexes: `(project_id, node_key)` via the UNIQUE; `(project_id)` for Fluency's "all nodes in project" read.
-GRANT: `SELECT, INSERT, UPDATE` to `service_role` (UPDATE for state/flags over time).
+Exact columns in the migration. Key shape: `user_id` (NOT NULL, ownership), `project_id` (nullable FK — NULL for standalone), `scope_id` (NOT NULL — dedup anchor = project_id or session_id), `node_key`, `parent_node_key` (A2-sourced; `null` until A2 — decision B), `type` (A2-owned per Scott; `null` until A2's prompt emits it — decision B), `consolidation_state` (default `built_not_consolidated`), `is_unlocked` (default true; semantics → Spec B), `is_thin`, timestamps. `UNIQUE(scope_id, node_key)` = cross-session identity (D2) + UPSERT dedup (AC2); a CHECK enforces exactly one scope. GRANT `SELECT, INSERT, UPDATE` to `service_role`.
 
 ### 2.2 `fluency_node_traces` — append-only versioned trace
 ```
@@ -73,7 +59,7 @@ node_id            uuid NOT NULL REFERENCES fluency_nodes(id) ON DELETE CASCADE
 version_index      int NOT NULL            -- monotonic per node; 1 on first write, +1 per rewrite (AC7/AC15)
 verbatim_snippet   text                     -- the single most important; learner's exact words (AC4)
 reasoning_trace    text                     -- the regenerated/built reasoning (repair-then-drill writes new versions)
-encoding_metadata  jsonb                    -- [SCOTT-PENDING Q3] analogy-landed / struggle / corrections; shape TBD
+encoding_metadata  jsonb                    -- Scott v1: { analogy_landed, correction } (2 fields); jsonb absorbs the shape
 source_session_id  text NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE
 created_at         timestamptz NOT NULL DEFAULT now()
 UNIQUE (node_id, version_index)            -- append-only; no in-place edits (AC7 history retained)
@@ -87,7 +73,7 @@ ALTER TABLE sessions ADD COLUMN encoding_status text;   -- null | 'pending' | 'c
 `null` = not applicable (not closed / pre-feature). Set `'pending'` when A5 fires, `'complete'` on success, `'failed'` after retries exhausted (AC11).
 
 ### 2.4 A2 gameplan — no schema change
-`node_key` rides the existing `principle_hierarchy[].id`. The change is a **prompt contract** (Scott handoff §2): A2 preserves master principle ids into per-session gameplans, and — per Q2 — may set `type`. No gameplan JSON-schema bump required.
+`node_key` rides the existing `principle_hierarchy[].id`. The change is a **prompt contract** (Scott handoff §2 + `fluency_a2_a5_contract_for_scott.md`): A2 (a) preserves master principle ids into per-session gameplans (stable cross-session identity) and (b) tags each principle's `type` (trunk = something depends on it; leaf = nothing does; ambiguous → trunk) from the `depends_on` graph. A5 does **not** classify. Until A2's prompt emits `type`/structure, the record stores them `null` (decision B). No gameplan JSON-schema bump for `node_key`; `type` is a small additive field A2 emits.
 
 ---
 
@@ -95,19 +81,19 @@ ALTER TABLE sessions ADD COLUMN encoding_status text;   -- null | 'pending' | 'c
 
 **A5 entry seam (testable in-process):**
 ```
-async function runEncodingRecord(sessionId, { db, callModel }) { ... }
+async function runEncodingRecord(sessionId, { db, callModelWithTool }) { ... }
 ```
-Injected `db` + `callModel` so tests run without a live server or live Anthropic call (per the testability-seam rule + existing `__setMockClient` / mock-anthropic hooks). Returns a status; never throws to the caller (errors → 'failed' status).
+Injected `db` + `callModelWithTool` so tests run without a live server or live Anthropic call (per the testability-seam rule + existing `__setMockClient` / mock-anthropic hooks). Returns a status; never throws to the caller (errors → 'failed' status).
 
 **Flow:**
 1. Guard: load session; proceed only if `phase='closed'` (AC13). `incomplete_session` close_type still has `phase='closed'` → counts.
 2. Set `sessions.encoding_status='pending'`.
 3. Build A5 input: transcript (`messages`) + session gameplan (`principle_hierarchy` with preserved master ids) + the project's existing `fluency_nodes` (for match-or-create).
 4. Call A5 (tool-use → structured per-node output). **Invoke `/claude-api` skill before writing this call** (tool schema + model constraints).
-5. For each emitted engaged node:
-   - Resolve `node_key`: matches a session principle id → master key (match); else mint a new key under a parent (create).
-   - `UPSERT fluency_nodes ON CONFLICT (project_id, node_key)` — update state/flags, set `is_thin` if no phrasing (AC9).
-   - `INSERT fluency_node_traces` with `version_index = (max for node) + 1` (AC7/AC15).
+5. For each engaged node A5 emits (A5 emits learner-only fields: `node_key`, `verbatim_snippet`, `reasoning_trace`, `is_thin`, `analogy_landed`, `correction` — **not** `type`/`parent`):
+   - `scope_id` = `project_id` (project) or `session_id` (standalone); `node_key` = the engaged gameplan principle id (match existing nodes to avoid dupes; Spec A records only gameplan principles — Fluency-originated new leaves are Spec C).
+   - `UPSERT fluency_nodes ON CONFLICT (scope_id, node_key)` — set `is_thin` (AC9); `type` + `parent_node_key` written `null` until A2 owns them (decision B).
+   - `INSERT fluency_node_traces` with `version_index = (max for node) + 1`, carrying `verbatim_snippet`, `reasoning_trace`, `encoding_metadata = { analogy_landed, correction }` (AC7/AC15).
 6. Set `encoding_status='complete'`.
 
 **Coexistence:** A4's prose `memory_summary` write is untouched (AC: coexist). A5 runs *after* A4 succeeds.
@@ -143,9 +129,9 @@ Level: in-process against `runEncodingRecord` with mock `db` + mock-anthropic A5
 | Test | AC | Counter-example (what break it catches) |
 |---|---|---|
 | only-engaged nodes get records | AC1 | a record written for an un-engaged plan node |
-| run twice → no duplicate node, second appends a trace version | AC2, AC7, AC15 | a 2nd `fluency_nodes` row for the same `(project_id, node_key)` |
-| payload fields present | AC3 | missing `type` / snippet / state |
-| snippet ⊆ transcript | AC4 **[Q1]** | A5 paraphrases (snippet text not found in transcript) |
+| run twice → no duplicate node, second appends a trace version | AC2, AC7, AC15 | a 2nd `fluency_nodes` row for the same `(scope_id, node_key)` |
+| payload fields present (snippet, state, metadata `{analogy_landed, correction}`; `type`/`parent` null) | AC3 | missing snippet / state / metadata |
+| snippet ⊆ transcript | AC4 | A5 paraphrases (snippet text not found in transcript) |
 | status pending→complete, runs after A4 | AC6 | A5 fired before A4 / status never set |
 | second session rewrites node → version 2, version 1 retained | AC7 | overwrite (version 1 gone) |
 | no-phrasing node → `is_thin=true` | AC9 | thin node left unflagged |
@@ -158,13 +144,14 @@ Characterization tests (not red-first) for the existing close-path integration p
 
 ---
 
-## 7. Open slots — DO NOT build until Scott answers
-- **Q3 encoding-metadata fields** → `fluency_node_traces.encoding_metadata` jsonb shape. Land the column (jsonb is flexible); leave the A5 extraction of specific fields until Scott rules.
-- **Q2 classification owner** → A2-prompt vs A5-prompt populates `type`. Column lands now; populator decided later.
-- **Q1 paraphrase**, **Q4 thin→replace behavior** (Q4 is Spec C / Fluency prompt, not this build).
+## 7. Resolved by Scott (2026-06-24) + what's deferred to A2's prompt
+- **Metadata (was Q3)** → resolved: `encoding_metadata = { analogy_landed, correction }`. A5 extracts both; jsonb already holds them.
+- **Classification (was Q2/Q4-default)** → resolved: **A2** owns `type` (trunk = has dependents; leaf = none; ambiguous → trunk), from `depends_on`. **Decision B (Taylor 2026-06-24):** the encoding record stores `type` + `parent_node_key` `null` until **Scott updates A2's prompt** to emit them — do **not** derive in the lib. So those two columns ship null on day one; backfill when A2 lands. Contract for Scott: `fluency_a2_a5_contract_for_scott.md`.
+- **Verbatim (was Q1)** → resolved: exact words, may trim to tightest span, never reword.
+- **Thin → re-elicit (Q4)** → Fluency-prompt behavior (Spec C), not this build.
 
 ## 8. Testability seam checklist (done at design time)
-- (a) clean function seam → `runEncodingRecord(sessionId, {db, callModel})` ✅
+- (a) clean function seam → `runEncodingRecord(sessionId, {db, callModelWithTool})` ✅
 - (b) invocable in-process without a server ✅ (pure function + injected deps)
 - (c) DB hooks for tests → existing `__setMockClient` ✅
 - (d) per-test scenarios without env sprawl → mock-anthropic canned outputs ✅
