@@ -280,3 +280,54 @@ test('gate edge: db.isEnabled()=false → gate skipped, no 401 even without JWT'
   assert.equal(res.status, 200);
   assert.equal(record.insertSessionStubCalls.length, 0, 'no stub insert when DB disabled');
 });
+
+// ---------------------------------------------------------------
+// EDGE 4: freemium probe routing must NOT hijack a PROJECT-session start.
+// A first turn carrying a projectId is an explicit project session — a
+// credit-less non-bypass user starting it must fall through to the
+// session-start gate (→ 402 no_credits), NOT be routed into the freemium
+// topicless Probe. Origin: Scott todo #13 (2026-06-24) — the freemium
+// auto-probe minted a project-less, sourceless probe_triage session that
+// stonewalled the learner asking for material already on the project.
+// Counter-example: reverting the `!startingProjectSession` guard → a
+// 0-credit projectId first turn routes to handleProbeChat → response is
+// NOT 402 (a streamed probe turn), so this assertion fails.
+// ---------------------------------------------------------------
+test('gate edge: creditBalance=0 + projectId in body → 402 no_credits, NOT routed to Probe', async (t) => {
+  const record = { insertSessionStubCalls: [] };
+  installDefaultMocks(record);
+  db.getProfile = async (userId) => ({
+    userId,
+    creditBalance: 0,
+    totalPaidSessions: 0,
+    isBypass: false,
+  });
+  t.after(restoreDb);
+
+  const res = await postChat({
+    headers: { 'X-Test-User-Id': 'u-proj-start' },
+    body: { projectId: '23b65de2-a632-40d6-9c6e-fcb6d9d6cef4' },
+  });
+  // Project start skips the freemium probe → hits the paywall gate. A
+  // credit-less non-bypass user gets 402 (correct gating), not a probe.
+  assert.equal(res.status, 402, 'project start is paywalled, not silently dropped into a sourceless probe');
+  const body = await res.json();
+  assert.equal(body.error, 'no_credits');
+});
+
+// EDGE 5: explicit Probe button (probe:true) STILL routes to Probe even
+// when a projectId is also present — the project guard only suppresses the
+// IMPLICIT freemium auto-probe, never the explicit request. Counter-example:
+// broadening the guard to `!startingProjectSession` on the explicitProbe
+// branch too would break the on-demand Probe button for project users.
+test('gate edge: probe:true + projectId → still routes to Probe (NOT 402)', async (t) => {
+  const record = { insertSessionStubCalls: [] };
+  installDefaultMocks(record); // creditBalance=5 (paid) to prove routing, not credit state
+  t.after(restoreDb);
+
+  const res = await postChat({
+    headers: { 'X-Test-User-Id': 'u-proj-probe' },
+    body: { projectId: '23b65de2-a632-40d6-9c6e-fcb6d9d6cef4', probe: true },
+  });
+  assert.notEqual(res.status, 402, 'explicit Probe request routes to Probe regardless of projectId');
+});

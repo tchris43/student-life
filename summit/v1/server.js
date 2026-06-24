@@ -314,6 +314,12 @@ const VALID_AGENTS = new Set([
   'agent1_why_summit',     // Why Summit Agent 1 (intake variant)
   'agent2_why_summit',     // Why Summit Agent 2 (brief variant)
   'agent3_why_summit',     // Why Summit Agent 3 (session variant)
+  // Added 2026-06-23 — public Demo Mode standalone pipeline (Scott's demo prompts).
+  // Slash keys: the prompt loader resolves prompts/<key>.md via path.join, so these
+  // map to prompts/demo/agent*_demo_standalone.md exactly where the files live.
+  'demo/agent1_demo_standalone',
+  'demo/agent2_demo_standalone',
+  'demo/agent3_demo_standalone',
 ]);
 
 function livePromptPath(agent) { return path.join(__dirname, 'prompts', `${agent}.md`); }
@@ -391,6 +397,20 @@ const apiLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
   max: 30, // 30 requests per minute per IP
   message: { error: 'Too many requests. Please wait a moment and try again.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Demo Mode mint limiter — POST /api/demo/start is PUBLIC and unauthenticated,
+// and a minted demo session leads to uncharged Anthropic spend via /api/chat.
+// Cap mints per IP so the open endpoint can't be used to burn API credit at
+// scale. Validation-phase basic protection only — harder caps (per-session turn
+// cap, captcha, etc.) deferred post-validation (Taylor 2026-06-23). Per-turn
+// rate is already covered by apiLimiter on /api/chat.
+const demoLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000, // 10 minutes
+  max: 5,                   // 5 demo sessions started per 10 min per IP
+  message: { error: 'Too many demo sessions started. Please wait a few minutes.' },
   standardHeaders: true,
   legacyHeaders: false,
 });
@@ -1165,6 +1185,9 @@ app.delete('/api/upload/:sessionId', (req, res) => {
 async function selectAgent1Prompt(sessionMeta) {
   // Why Summit free taste runs the variant A1 — checked BEFORE the projectId
   // branch because a free-taste session is standalone (no projectId).
+  // Public Demo Mode runs the standalone demo A1 — checked first, like why_summit
+  // (a demo session is standalone, no projectId).
+  if (sessionMeta?.tasteVariant === 'demo') return 'demo/agent1_demo_standalone';
   if (sessionMeta?.tasteVariant === 'why_summit') return 'agent1_why_summit';
   if (!sessionMeta || !sessionMeta.projectId) return 'agent1';
   if (!db.isEnabled()) return 'agent1';
@@ -1488,9 +1511,27 @@ app.post('/api/chat', async (req, res) => {
         // FREE because handleProbeChat never decrements — OR (b) the user is a
         // free-tier explorer (0 credits, non-bypass). The explicit flag matters
         // only on the first turn; turn 2+ routes via the phase-based branch above.
+        //
+        // BANDAID 2026-06-24 (Scott todo #13): a first turn carrying a projectId
+        // is an explicit PROJECT-session start (deep-linked from /?projectId=…).
+        // The freemium auto-probe (branch b) must NOT hijack it — doing so minted
+        // a project-less, sourceless probe_triage session that loaded no source
+        // and stonewalled the learner asking for material already attached to the
+        // project. A project start instead falls through to the normal session-
+        // start gate, which paywalls a truly credit-less user (402) rather than
+        // dead-ending them in a sourceless probe. The EXPLICIT Probe button
+        // (branch a) still routes to Probe from anywhere, project or not.
+        // AUDIT: proper fix (logged) — first-session-probe should run from the
+        // project's OWN published probe material, not the freemium topicless
+        // probe; until then project starts simply skip the freemium probe.
         const explicitProbe = !!(req.body && req.body.probe === true);
+        const startingProjectSession = !!(req.body && req.body.projectId);
         const routingProfile = await db.getProfile(req.user_id);
-        if (explicitProbe || (routingProfile && routingProfile.creditBalance === 0 && !routingProfile.isBypass)) {
+        if (
+          explicitProbe
+          || (!startingProjectSession
+            && routingProfile && routingProfile.creditBalance === 0 && !routingProfile.isBypass)
+        ) {
           return probeChat.handleProbeChat(req, res, {
             db,
             isValidSessionId,
@@ -1880,8 +1921,11 @@ app.post('/api/chat', async (req, res) => {
   if (phase === 'intake') {
     turnAgent = await selectAgent1Prompt(existingSessionMeta);
   } else {
-    // Why Summit free taste runs the variant A3 in the loop phase.
-    turnAgent = existingSessionMeta?.tasteVariant === 'why_summit' ? 'agent3_why_summit' : 'agent3';
+    // Variant A3 in the loop phase: Demo Mode and Why Summit each run their own.
+    const loopVariant = existingSessionMeta?.tasteVariant;
+    turnAgent = loopVariant === 'demo' ? 'demo/agent3_demo_standalone'
+      : loopVariant === 'why_summit' ? 'agent3_why_summit'
+      : 'agent3';
   }
   // AUDIT: draft-prompt override only applies to the 4 agents in VALID_AGENTS.
   // agent1_returning isn't in the set, so Scott edits the file directly during
@@ -2558,7 +2602,10 @@ app.post('/api/chat', async (req, res) => {
       // to git-commit + redeploy to test a huge_vein-guidance tweak.
       // Why Summit free taste runs the variant A2 (brief). agent2_why_summit is
       // in VALID_AGENTS, so the admin draft override works for it too.
-      const a2Agent = existingSessionMeta?.tasteVariant === 'why_summit' ? 'agent2_why_summit' : 'agent2';
+      const a2Variant = existingSessionMeta?.tasteVariant;
+      const a2Agent = a2Variant === 'demo' ? 'demo/agent2_demo_standalone'
+        : a2Variant === 'why_summit' ? 'agent2_why_summit'
+        : 'agent2';
       let agent2Prompt = getDraftPromptForAgent(req, a2Agent);
       if (!agent2Prompt) {
         agent2Prompt = fs.readFileSync(
@@ -5440,6 +5487,38 @@ app.post('/api/why-summit/start', async (req, res) => {
   } catch (err) {
     console.error('[why-summit/start] failed:', err.message);
     return res.status(500).json({ error: 'why_summit_start_failed' });
+  }
+});
+
+// ============================================================
+// Demo Mode — public, unauthenticated one-session taste
+// ============================================================
+//
+// POST /api/demo/start — mints a GUEST demo session (NO auth, NO credit) and
+// returns { sessionId }. The frontend redirects to /?demo=1&sessionId=<id> and
+// drives the normal /api/chat flow; the 'demo' taste_variant (stamped here,
+// server-side, never from the body) routes A1/A2/A3 to the demo prompts.
+//
+// WHY pre-mint: /api/chat's first-turn paywall gate requires auth. Pre-minting
+// the row means /api/chat sees a non-null existingSessionMeta → NOT a first turn
+// → the gate is skipped, exactly like why-summit/start and probe/v2/start. The
+// row's user_id is null → the ownership re-check is skipped (no owner) and every
+// credit/consume/score hook skips (they gate on a non-null userId or
+// === 'why_summit'). So a guest runs the full A1→A2→A3→A4 flow uncharged.
+app.post('/api/demo/start', demoLimiter, async (req, res) => {
+  try {
+    // Demo needs the DB to pre-mint the gate-skipping row. With no Supabase
+    // (local/deploy-gate), there's no row to skip the gate, so fail clearly
+    // rather than minting an id that /api/chat would then treat as first turn.
+    if (!db.isEnabled()) {
+      return res.status(503).json({ error: 'demo_unavailable' });
+    }
+    const sessionId = 'demo-' + crypto.randomUUID(); // 41 chars → passes isValidSessionId
+    await db.insertDemoSessionStub({ sessionId });
+    return res.status(200).json({ sessionId });
+  } catch (err) {
+    console.error('[demo/start] failed:', err.message);
+    return res.status(500).json({ error: 'demo_start_failed' });
   }
 });
 
