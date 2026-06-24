@@ -20,13 +20,16 @@ Fluency Mode is the **consolidation half of Summit** — it walks a schema from 
 - **Scott's rulings (v1, 2026-06-24 — answers to the questions):** `fluency_encoding_rulings_scott_v1.md`
 - **A2/A5 prompt contract (for Scott to write the prompts):** `fluency_a2_a5_contract_for_scott.md`
 
+**Spec B — Scope & Unlock Model** (T3–T5; builds on the record)
+- **Spec (WHAT/WHY + acceptance/failure):** `fluency_mode_scope_unlock_spec.md`
+- **Plan (the HOW — schema delta + read side):** `../plans/fluency_mode_scope_unlock_plan.md`
+
 **Cross-cutting Scott items**
 - **`fluency_mode_scott_todos.md`** — unmetered-billing question + current-memory-state briefing.
 
 ## Downstream specs (not yet written)
-- **Spec B** — scope / unlock model (T3–T5).
 - **Spec C** — consolidation runtime: rep + strength + decay + queue (T7–T10).
 - **Spec D** — entitlement / unmetered + speed round (T11–T12, T15).
 
 ## One-line status
-Spec A locked except Scott-pending items (Q1–Q4); Plan A drafted with 3 confirm-before-build decisions; nothing built. Scott has the two handoff docs.
+Spec A: built, committed, **shipped behind `FLUENCY_ENCODING_ENABLED` (off)** — awaiting Scott's `agent5.md` + A2 type-tagging. Spec B: spec + plan drafted (state-model = drop `is_unlocked`/`consolidation_state`, add `is_partial`); not built. Specs C/D not started.

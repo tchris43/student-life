@@ -42,7 +42,7 @@ function makeFakeDb(meta, messages = []) {
     async listFluencyNodes({ scopeId }) {
       return [...nodes.values()]
         .filter((n) => n._scopeId === scopeId)
-        .map((n) => ({ id: n.nodeId, nodeKey: n.nodeKey, parentNodeKey: n.parentNodeKey, type: n.type, isThin: n.isThin }));
+        .map((n) => ({ id: n.nodeId, nodeKey: n.nodeKey, parentNodeKey: n.parentNodeKey, type: n.type, isThin: n.isThin, isPartial: !!n.isPartial }));
     },
     async upsertFluencyNode(args) {
       const key = `${args.scopeId}::${args.nodeKey}`;

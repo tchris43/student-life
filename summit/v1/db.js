@@ -1972,11 +1972,12 @@ async function recordMemory({ userId, projectId, sessionId, memoryText, consent 
 // Upserts a node's stable row, keyed on (scope_id, node_key) — the
 // cross-session identity (Spec A decision D2). scope_id = project_id (project
 // session) or session_id (standalone). On conflict it updates type/parent/
-// is_thin and bumps updated_at, but DELIBERATELY omits consolidation_state /
-// is_unlocked from the payload so a re-run or a later session PRESERVES them
-// (Spec B owns unlock semantics, Spec C owns consolidation transitions; Spec A
-// only sets the initial value via column defaults on first insert). Powers the
-// AC2 match-or-create dedup. projectId is null for standalone sessions.
+// is_thin and bumps updated_at, and DELIBERATELY omits is_partial so a re-run /
+// later session PRESERVES it (the partial set/clear (upgrade) logic — Fluency-
+// runtime SET + A5 CLEAR — is gated on A2 structure, Spec B plan §4). There is
+// no stored unlock/consolidation state: a node exists ⟺ it's unlocked, and the
+// consolidation LEVEL is derived from rep history (T8). Powers the AC2 dedup.
+// projectId is null for standalone sessions.
 async function upsertFluencyNode({ userId, scopeId, projectId = null, nodeKey, parentNodeKey = null, type = null, isThin = false }) {
   const client = getClient();
   if (!client) throw new Error('upsertFluencyNode requires Supabase to be configured');
@@ -2058,7 +2059,7 @@ async function listFluencyNodes({ scopeId }) {
   if (!client || !scopeId) return null;
   const { data, error } = await client
     .from('fluency_nodes')
-    .select('id, node_key, parent_node_key, type, consolidation_state, is_unlocked, is_thin, created_at, updated_at')
+    .select('id, node_key, parent_node_key, type, is_thin, is_partial, created_at, updated_at')
     .eq('scope_id', scopeId)        // LOAD-BEARING: scope (project_id OR session_id)
     .order('created_at', { ascending: true });
   if (error) {
@@ -2070,9 +2071,8 @@ async function listFluencyNodes({ scopeId }) {
     nodeKey: n.node_key,
     parentNodeKey: n.parent_node_key,
     type: n.type,
-    consolidationState: n.consolidation_state,
-    isUnlocked: n.is_unlocked,
     isThin: n.is_thin,
+    isPartial: n.is_partial,
     createdAt: n.created_at,
     updatedAt: n.updated_at,
   }));
