@@ -26,7 +26,7 @@ Fluency Mode is the **consolidation half of Summit** — it walks a schema from 
 - **Scott's rulings (v1, 2026-06-25):** `fluency_scope_unlock_rulings_scott_v1.md` — surface = gameplan ⋈ record; un-built trunks surface flagged (no eject); partial set by Fluency / cleared server-side at close.
 
 **Spec C — Consolidation runtime** (T7–T10; sliced — large + heavily Scott-coupled)
-- **Slice 1 — Strength, Decay & Rep History (T7–T9):** spec `fluency_mode_strength_decay_spec.md` + plan `../plans/fluency_mode_strength_decay_plan.md` — strength = half-life retrievability (assistance-graded `h` + Bjork bonus), decay built in, depth as an orthogonal axis. Not built. Later slices (queue/T10, drill prompt) pending.
+- **Slice 1 — Strength, Automaticity & Rep History (T7–T9, T12):** spec `fluency_mode_strength_decay_spec.md` (v0.2) + plan `../plans/fluency_mode_strength_decay_plan.md` (v0.2). Two append-only logs (`fluency_reps`, `fluency_speed_items`) → two **derived** scores: **retention** (half-life, assistance-graded + Bjork bonus) + **automaticity** (speed). No score columns on nodes (full-derive). Depth excluded (handled upstream in Summit). Priority lean B (retention floor → automaticity). Not built. Queue/T10 = slice 2.
 
 **Cross-cutting Scott items**
 - **`fluency_mode_scott_todos.md`** — unmetered-billing question + current-memory-state briefing.

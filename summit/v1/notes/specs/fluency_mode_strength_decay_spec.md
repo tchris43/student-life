@@ -1,87 +1,91 @@
-# Fluency Mode — Spec C, Slice 1: Strength, Decay & Rep History
+# Fluency Mode — Spec C, Slice 1: Strength, Automaticity & Rep History
 
-*Spec layer (WHAT/WHY + acceptance/failure) · v0.1 · 2026-06-25. Author: Taylor (decisions) · transcribed by Claude. First slice of **Spec C** (the consolidation runtime); covers engineering responsibilities **T7–T9**. Builds on the encoding record (Spec A) + scope/unlock (Spec B). Companions: `fluency_mode_index.md`, `fluency_mode_taylor.md` (T7–T10), `fluency_mode_scott.md` (P14–P19).*
+*Spec layer (WHAT/WHY + acceptance/failure) · v0.2 · 2026-06-25 (supersedes the v0.1 retention-only draft — **if Scott reads this one, disregard the earlier Spec C**). Author: Taylor (decisions) · transcribed by Claude. First slice of **Spec C** (the consolidation runtime); covers **T7–T9** + the speed-round measure (T12). Builds on the encoding record (Spec A) + scope/unlock (Spec B). Companions: `fluency_mode_index.md`, `fluency_mode_taylor.md` (T7–T12), `fluency_mode_scott.md` (P14–P19).*
 
 ---
 
 ## Scope boundary
 
-**This slice covers (T7–T9):** how each drill rep is logged, how a node's **strength** is read from that history, and how **decay** is read. The strength model is settled here as **half-life retrievability**.
+**This slice covers:** the two append-only logs Fluency writes, and the **two derived per-node scores** read from them — **retention** (half-life) and **automaticity** (speed). It defines *how the measures are produced and stored*.
 
-**Out of scope:** the **queue ordering policy** + the deepen-vs-review weighting (slice 2, T10 — this slice only produces the per-node signals the queue consumes); the **drill behavior**, speed-round mechanics, leaf origination, repair-then-drill (Scott's Fluency prompt — P1–P19, later slices); billing (Spec D).
+**Out of scope:** the **queue** itself + the exact priority weighting (slice 2, T10 — this slice produces the signals + names the recommended policy); the **drill behavior**, the speed-round *mechanics/UX*, leaf origination, repair (Scott's Fluency prompt — P1–P19, later slices); billing (Spec D). **Depth is deliberately excluded — see WHAT.**
 
 ---
 
 ## WHY
 
-- **(stakes — Taylor):** *If the rep log, the strength reading, or the decay clock is wrong, the priority queue recommends the wrong reviews — the learner doesn't get the right things to practice, which is the whole job of Fluency's triage.*
-- **Strength is derived, never stored as a score (T8):** a stored strength would drift and lie (P19 — strength is impermanent; "automatic" is a soft, leaking reading). The rep history is the source of truth.
-- **Continuous, not scheduled:** because Fluency is **unmetered (T10)**, there are no due dates to enforce or miss. A continuous **retrievability** estimate (recall probability *right now*) is the natural fit — compute it for every node and sort; no scheduler, no gating.
+- **(stakes — Taylor):** *If the rep log or the derived scores are wrong, the priority queue recommends the wrong reviews — the learner doesn't get the right things to practice, which is the whole job of Fluency's triage.*
+- **Two distinct measures, because they answer different questions:**
+  - **Retention** — *am I about to forget this?* (the decay/risk signal).
+  - **Automaticity** — *does it fire instantly and unaided?* This is **Fluency's actual goal** — a schema "fires as a chunk at near-zero cost." A node can be well-retained but *slow* ("built but expensive") — exactly what Fluency exists to fix. Retention alone would never surface it.
+- **Scores are derived, never stored (T8):** the logs are the source of truth. A stored score drifts and lies (P19); deriving also means **Scott's config tuning re-applies for free** and there's no lost-update race.
+- **Continuous, not scheduled:** Fluency is **unmetered (T10)** — no due dates to enforce or miss. Compute the scores for a learner's nodes on demand and order; no scheduler, no gating.
 
 ---
 
 ## WHAT (the behavior contract)
 
-### Rep history (T7)
-- Each drill rep **appends one row** to a new append-only rep store; **full history retained** (no pruning).
-- Per rep: the **node**, the **drill session**, the **assistance level**, **latency**, **outcome**, **timestamp**.
-- **More than one rep on the same node in a single drill turn is allowed** (not constrained to one). **[Scott — confirm the grain.]**
-- **assistance level** = a small **enum** — its *levels* and their meaning are the nudge taxonomy. **[Scott]**
-- **outcome** shape (pass/fail vs. richer). **[Scott]**
+### Two append-only logs (the source of truth)
+- **`fluency_reps`** — one row per generative drill rep: the **node**, the **drill session**, the **assistance level**, **latency**, **outcome**, **timestamp**. Append-only; full history retained. **More than one rep on a node in a single drill turn is allowed.**
+- **`fluency_speed_items`** — one row per speed-round item: the **node**, the **speed round**, **latency**, **correct**, **timestamp**. **Separate** from reps — speed items have no assistance factors; they measure automaticity, not retention.
 
-### Strength = half-life retrievability (T8)
-- A node's **strength right now = recall probability = `2^(−elapsed / half_life)`**, where `elapsed = now − last_rep_at`. **Computed on read** — never stored as a score.
-- **After each rep, the half-life updates, graded by assistance:** `half_life_new = half_life_old × multiplier`, where the multiplier is larger for less assistance (a clean, minimal-assistance recall stretches the interval a lot; a heavily-nudged one barely; a failure resets `half_life` small).
-- **Desirable-difficulty bonus (Bjork — on-brand):** the boost is *larger* when the node is recalled at *low* retrievability (recalling something nearly forgotten strengthens it more). So `multiplier = f(assistance, retrievability-at-recall)`.
-- The **multiplier values, the assistance→multiplier mapping, and the bonus shape** are pedagogy. **[Scott]**
+### Retention = half-life retrievability (T8/T9) — derived from `fluency_reps`
+- A node's retention right now = recall probability = **`2^(−elapsed / half_life)`**, where `elapsed = now − the node's latest rep`.
+- **`half_life` is itself derived** by folding over the node's reps: each rep grows it by an **assistance-graded multiplier** (less assistance → bigger growth; failure → reset small), with a **Bjork desirable-difficulty bonus** (recalling a node at *low* retrievability strengthens it more).
+- **Decay is built in** — retrievability falls as `elapsed` grows. No separate decay field.
 
-### Decay (T9)
-- Decay is **built into** the half-life model: as `elapsed` grows, retrievability falls. No separate decay computation.
-- **Stored per node:** `half_life` + `last_rep_at`. (This *subsumes* the earlier `last_confirmed_strong_at` idea — `half_life` + `last_rep_at` *is* the decay model. Storing `half_life` does not violate T8: it's the decay *rate*, not the strength score.)
+### Automaticity — derived from `fluency_speed_items`
+- A node's automaticity = a **recency-weighted score over its speed-round items**, combining **accuracy** (% correct) and **latency** (faster → higher). Fast + correct under time pressure = automatic.
+- **No separate decay model** — retention's half-life already carries the temporal "due" signal. Automaticity is a *quality snapshot* (how automatic when last measured), retention is the *urgency*.
 
-### Depth — a second, orthogonal axis (the moat direction)
-- Retention (above) is **one** axis. Understanding has **depth** — a separate axis the spacing model is blind to. Ladder (Taylor): **define/identify → apply in an unfamiliar context → compare/contrast against related concepts.**
-- A node carries a **`demonstrated_depth`** level (the highest it's shown). It is **orthogonal** to strength — never multiplied in.
-- **v1 ships the column** (schema room); the **deepen-queue logic** (surfacing "ready to push deeper") is the **#1 fast-follow**, and **whether/how to do depth is the most important pedagogy question for Scott.** **[Scott]**
+### Depth — deliberately EXCLUDED (noted decision)
+Depth (define → apply → compare) is **handled upstream in the Summit session** — the session builds understanding *at* a depth, and Fluency consolidates **what was built, at that depth.** So Fluency does **not** track or drive a depth axis. *Recorded as a decision, not an omission (Taylor, after Scott — 2026-06-25). Revisit only if a Fluency-specific depth need appears.*
+
+### Priority — retention floor, then automaticity (lean **B**, recommended; flagged)
+A node is "done" (for now) when it's **both** retained **and** automatic; the queue surfaces anything low on **either**. The recommended policy (**lean B**): **retention is the floor** — a low-retention node is urgent regardless (never lose built schema); **among well-retained nodes, the least-automatic rank higher** (that's the consolidation work). The exact ordering/weighting is **queue policy → slice 2 + Scott**; slice 1 only produces both scores.
+
+### Nothing stored on the node; everything derived (the scale call)
+`fluency_nodes` gets **no score columns** — both retention and automaticity derive from the two logs on read. The logs are bounded per learner (you only ever compute one learner's queue, on demand), so this **scales** and stays T8-faithful; config tuning re-applies and there are no update races.
 
 ### Not a gatekeeper
-- This model **only estimates strength and orders the queue for recommendations** — it **never locks** the learner out of any node (T10: prioritizer, not scheduler, because Fluency is unmetered). The learner may drill anything anytime.
+This **only estimates the scores and orders the queue for recommendations** — it **never locks** the learner out of any node (T10). The learner may drill anything anytime.
 
 ---
 
 ## Acceptance criteria
 
-1. **Given** the learner completes a drill rep on a node, **When** recorded, **Then** one rep row is appended (node, drill-session, assistance, latency, outcome, timestamp).
-2. **Given** a node with prior reps, **When** strength is requested, **Then** it is computed on read as `2^(−elapsed / half_life)` — no stored strength score is read.
-3. **Given** a rep, **When** recorded, **Then** the node's `half_life` is updated by the assistance-graded multiplier (with the low-retrievability bonus) and `last_rep_at` is set to its timestamp.
-4. **Given** the queue needs urgency, **When** it reads nodes, **Then** they order by current recall probability ascending (lowest = most urgent).
-5. **Given** a node that is **never confirmed strong / has zero reps**, **When** strength is read, **Then** it is **unknown**, and the queue treats it as **top priority** (surface it to gather data).
-6. **Given** a failed (or heavily-nudged) rep, **When** recorded, **Then** `half_life` resets small, so the node resurfaces soon.
-7. **Given** the rep history, **When** retained, **Then** the full history is kept — no pruning (T7).
-8. **Given** a node, **When** its depth is read, **Then** `demonstrated_depth` returns the highest level shown — independent of strength.
+1. **Given** the learner completes a generative drill rep on a node, **When** recorded, **Then** one row is appended to `fluency_reps` (node, drill-session, assistance, latency, outcome, timestamp).
+2. **Given** a speed-round item, **When** recorded, **Then** one row is appended to `fluency_speed_items` (node, speed-round, latency, correct, timestamp) — **separate** from reps.
+3. **Given** a node with reps, **When** retention is requested, **Then** it is computed on read as `2^(−elapsed / half_life)` with `half_life` folded from the node's reps — **no stored score is read**.
+4. **Given** a rep, **When** it folds into `half_life`, **Then** the growth is graded by assistance and boosted when retrievability-at-recall was low (Bjork); a failed/heavy rep resets `half_life` small.
+5. **Given** a node with speed-round items, **When** automaticity is requested, **Then** it is computed on read as a recency-weighted accuracy + latency score — **no stored score is read**.
+6. **Given** a node with **no reps** (retention) or **no speed items** (automaticity), **When** that score is requested, **Then** it is **unknown**, and the queue treats unknown as **high priority** (surface to gather data).
+7. **Given** the priority order (lean B), **When** the queue reads nodes, **Then** low-retention nodes surface regardless (the floor), and among well-retained nodes the lower-automaticity rank higher. *(Exact policy = slice 2/Scott.)*
+8. **Given** Scott changes the multiplier/weighting config, **When** scores are next read, **Then** they reflect the **new** config (because derived) — no stale stored values, no migration.
+9. **Given** `fluency_nodes`, **When** inspected, **Then** it holds **no** retention/automaticity score columns — both derive from the logs.
 
 ## Failure / edge
 
-9. **Given** two reps append concurrently, **When** both write, **Then** both are retained (append-only; ordering by timestamp).
-10. **Given** the speed round, **When** its items are recorded, **Then** they are stored **separately** (with timing + accuracy) from drill reps — they have no assistance factors. How the speed-round result feeds strength is **[Scott]**.
+10. **Given** the logs, **When** retained, **Then** full history is kept — no pruning (T7).
+11. **Given** two appends to a log concurrently, **When** both write, **Then** both are retained (append-only; no read-modify-write on a node score → no lost-update race).
 
 ---
 
-## Open items → Scott (this is the most important input)
+## Open items → Scott (everything for his review, in one place)
 
-- **assistance enum levels** (the nudge taxonomy) + the **multiplier values** + the **desirable-difficulty bonus** shape.
-- what counts as a **"success"** (and what counts as **"confirmed strong"**).
-- **outcome** shape; rep **grain** (>1 per turn).
-- how the **speed round** feeds strength.
-- **Depth — the headline question:** do we track + drive a `demonstrated_depth` ladder (define → apply → compare/contrast), and how do we weigh *deepen* vs. *re-review* in the queue?
+- **Assistance:** the enum **levels** (the nudge taxonomy), the **multiplier values**, and the **Bjork bonus** shape.
+- **"Success" / "confirmed strong":** what outcome counts as a clean recall.
+- **Outcome** shape (pass/fail vs. richer); **rep grain** (>1 per turn — confirmed allowed, confirm modeling).
+- **Automaticity scoring:** how to weight **accuracy vs. latency**, the **recency** window, and what counts as "automatic enough."
+- **Priority combination:** confirm **lean B** (retention floor → then automaticity), or pick another (A retention-only / C weighted blend / D union) — feeds slice 2.
+- **Depth:** confirm it stays **excluded** (handled upstream in Summit), as discussed.
 
-**Framing for the handoff (Taylor):** the moat is **not** the scheduler — spaced repetition is a commodity. Keep the scheduler dead-simple (this half-life model). Spend the design budget on **depth + rep quality.** For triage, the strongest version surfaces **two** things: *what you're about to forget* (retention/decay) **and** *what's worth pushing deeper* (leverage/depth). A pure spacing model gives only the first; the depth axis gives the second — and that pairing is the review experience no flashcard tool offers.
+**Framing for Scott (Taylor):** the moat is **not** the scheduler — spaced repetition is a commodity. Keep the scheduler dead-simple. The differentiation is **rep quality** (generative, own-words nudges) and surfacing the **right two things**: *what you're about to forget* (retention) **and** *what isn't automatic yet* (automaticity — Fluency's actual goal). That pairing is the review experience no flashcard tool offers.
 
 ---
 
 ## Schema delta (for the plan)
 
-- **New table `fluency_reps`** (append-only): node ref, drill-session ref, assistance level (enum), latency, outcome, timestamp.
-- **New table for speed-round items** (timing + accuracy), separate from reps.
-- **`fluency_nodes`:** add `half_life`, `last_rep_at`, `demonstrated_depth`.
-- Strength + decay are **derived on read** from `half_life` + `last_rep_at`; never stored as scores.
+- **New table `fluency_reps`** (append-only): node ref, drill-session ref (nullable until the drill-runtime slice), assistance level (enum), latency_ms, outcome, created_at.
+- **New table `fluency_speed_items`** (append-only): node ref, speed-round ref (nullable), latency_ms, correct, created_at.
+- **`fluency_nodes`:** **no new columns** — retention + automaticity are derived on read from the two logs.
