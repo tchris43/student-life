@@ -9,7 +9,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const {
-  computeRetention, computeAutomaticity, latencyScore, isFailure, UNKNOWN, DAY_MS,
+  computeRetention, computeAutomaticity, spacingGain, latencyScore, isFailure, UNKNOWN, DAY_MS,
 } = require('../../lib/fluency-strength.js');
 
 const TEST_CONFIG = {
@@ -17,7 +17,7 @@ const TEST_CONFIG = {
   resetHalfLifeDays: 0.5,
   multiplierByAssistance: { none: 2, some: 1.5 },
   defaultMultiplier: 1,
-  bjorkMaxBonus: 1, // bonus = 1 + (1 − r) = 2 − r
+  bjorkPeakRetrievability: 0.5, // full growth at r≤0.5, none at r=1 (massed)
   automaticity: {
     recencyHalfLifeDays: 7, accuracyWeight: 0.5, latencyWeight: 0.5,
     fastLatencyMs: 1000, slowLatencyMs: 5000,
@@ -34,11 +34,11 @@ test('retention: empty reps → UNKNOWN', () => {
   assert.equal(computeRetention([], at(0), TEST_CONFIG), UNKNOWN);
 });
 
-test('retention: single clean rep → h = initial×mult; decays by half-life', () => {
+test('retention: a single (massed) rep does NOT grow h — stays at initial', () => {
   const reps = [{ assistance_level: 'none', outcome: 'ok', created_at: at(0) }];
-  // first rep: h = 1 × 2 × bjork(r=1)=1 → h=2
-  close(computeRetention(reps, at(2), TEST_CONFIG), 0.5);  // elapsed = 1 half-life
-  close(computeRetention(reps, at(4), TEST_CONFIG), 0.25); // 2 half-lives
+  // first rep is massed (elapsed 0 → spacingGain 0) → h stays at initial = 1
+  close(computeRetention(reps, at(1), TEST_CONFIG), 0.5);  // 1 half-life on h=1
+  close(computeRetention(reps, at(2), TEST_CONFIG), 0.25);
 });
 
 test('retention: unknown assistance label → defaultMultiplier (no growth)', () => {
@@ -49,13 +49,13 @@ test('retention: unknown assistance label → defaultMultiplier (no growth)', ()
 
 test('retention: a failed rep RESETS half_life small', () => {
   const reps = [
-    { assistance_level: 'none', outcome: 'ok', created_at: at(0) },   // h → 2
+    { assistance_level: 'none', outcome: 'ok', created_at: at(0) },   // massed → h stays 1
     { assistance_level: 'none', outcome: 'fail', created_at: at(1) },  // fail → h = 0.5
   ];
   close(computeRetention(reps, at(1.5), TEST_CONFIG), 0.5); // 0.5 days on h=0.5 → 2^-1
 });
 
-test('retention: Bjork — recalling while OVERDUE grows h more than while fresh', () => {
+test('retention: spacing — recalling while SPACED grows h more than massed', () => {
   const fresh = [
     { assistance_level: 'none', outcome: 'ok', created_at: at(0) },
     { assistance_level: 'none', outcome: 'ok', created_at: at(0.5) }, // recalled fresh
@@ -68,6 +68,25 @@ test('retention: Bjork — recalling while OVERDUE grows h more than while fresh
   const rFresh = computeRetention(fresh, at(0.5) + 10 * DAY_MS, TEST_CONFIG);
   const rOverdue = computeRetention(overdue, at(4) + 10 * DAY_MS, TEST_CONFIG);
   assert.ok(rOverdue > rFresh, `overdue ${rOverdue} should beat fresh ${rFresh}`);
+});
+
+test('retention: massed cramming does NOT inflate h (the spacing fix)', () => {
+  // 5 clean reps within one minute — all massed (no waiting between them).
+  const reps = [];
+  for (let i = 0; i < 5; i += 1) {
+    reps.push({ assistance_level: 'none', outcome: 'ok', created_at: at(0) + i * 60000 });
+  }
+  // each massed → spacingGain ≈ 0 → h stays ≈ initial(1). A model that multiplied
+  // regardless of spacing would give h ≈ 2^5 = 32 → retention ≈ 0.978 one day later.
+  const r = computeRetention(reps, at(0) + 5 * 60000 + DAY_MS, TEST_CONFIG);
+  assert.ok(r < 0.6, `cramming must not inflate durability: got ${r}`);
+});
+
+test('spacingGain: full at/below peak, zero when massed, linear between', () => {
+  close(spacingGain(0.5, TEST_CONFIG), 1);    // at peak → full
+  close(spacingGain(0.2, TEST_CONFIG), 1);    // below peak → full
+  close(spacingGain(1, TEST_CONFIG), 0);      // massed → none
+  close(spacingGain(0.75, TEST_CONFIG), 0.5); // midpoint of [0.5, 1]
 });
 
 // ---------- computeAutomaticity ----------

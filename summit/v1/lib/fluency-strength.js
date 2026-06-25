@@ -23,10 +23,15 @@ const UNKNOWN = null; // empty log → score is unknown (queue treats as high pr
 const DEFAULT_CONFIG = {
   initialHalfLifeDays: 1, // first rep's starting durability
   resetHalfLifeDays: 0.5, // a failed/heavy rep drops back to this
-  // less assistance → bigger half-life growth. 'failed' is handled by isFailure (reset).
+  // MAX half-life growth per WELL-SPACED success, by assistance level. A massed
+  // rep (recalled while still fresh) earns far less — see spacingGain. 'failed'
+  // → isFailure (reset).
   multiplierByAssistance: { none: 2.5, operational: 1.6, conceptual: 1.05 },
-  defaultMultiplier: 1.0, // unknown assistance label → no growth
-  bjorkMaxBonus: 1.5, // recalling at retrievability 0 multiplies growth by up to (1 + this)
+  defaultMultiplier: 1.0, // unknown assistance label → no growth even when spaced
+  // Spacing gate: at/below this retrievability-at-recall → FULL growth; at
+  // retrievability 1 (massed) → none. So cramming can't inflate durability (the
+  // spacing effect — Bjork). [SCOTT] tunes the peak.
+  bjorkPeakRetrievability: 0.5,
   automaticity: {
     recencyHalfLifeDays: 7, // older speed items weigh exponentially less
     accuracyWeight: 0.6,
@@ -45,10 +50,15 @@ function msOf(ts) {
   return ts instanceof Date ? ts.getTime() : new Date(ts).getTime();
 }
 
-// Bigger when recalled at LOW retrievability (desirable difficulty / Bjork).
-// rAtRecall ∈ [0,1]: at 1 → factor 1 (no bonus); at 0 → 1 + bjorkMaxBonus.
-function bjorkBonus(rAtRecall, config = DEFAULT_CONFIG) {
-  return 1 + config.bjorkMaxBonus * (1 - rAtRecall);
+// The fraction of the assistance multiplier a rep actually earns, by SPACING.
+// rAtRecall ∈ [0,1]: 0 when recalled while still fresh (massed, rAtRecall ≥ 1 →
+// no durability gain); 1 when recalled after meaningful decay (rAtRecall ≤ peak
+// → full gain). The spacing effect — cramming doesn't build durable memory.
+function spacingGain(rAtRecall, config = DEFAULT_CONFIG) {
+  const peak = config.bjorkPeakRetrievability;
+  if (rAtRecall <= peak) return 1;
+  if (rAtRecall >= 1) return 0;
+  return (1 - rAtRecall) / (1 - peak);
 }
 
 // Retention = current recall probability, folding half_life from the node's reps.
@@ -57,10 +67,10 @@ function computeRetention(reps, now, config = DEFAULT_CONFIG) {
   if (!Array.isArray(reps) || reps.length === 0) return UNKNOWN;
   const nowMs = msOf(now);
   let h = config.initialHalfLifeDays;
-  // AUDIT (first-rep modeling, flagged): prevAt seeds at the FIRST rep's time, so
-  // the first rep gets its assistance multiplier but no Bjork bonus (elapsed 0 →
-  // rAtRecall 1). The session-build→first-drill gap is not modeled (no built-at
-  // rep). v1 simplification — revisit if the first-rep boost matters.
+  // AUDIT (first-rep, flagged): prevMs seeds at the FIRST rep's time, so the first
+  // rep is "massed" (elapsed 0 → rAtRecall 1 → spacingGain 0 → no growth): h stays
+  // at initialHalfLifeDays. Durability only builds once the learner returns after
+  // decay. The session-build→first-drill gap is not modeled (no built-at rep). v1.
   let prevMs = msOf(reps[0].created_at);
   for (const rep of reps) {
     const atMs = msOf(rep.created_at);
@@ -69,9 +79,11 @@ function computeRetention(reps, now, config = DEFAULT_CONFIG) {
     } else {
       const elapsedDays = (atMs - prevMs) / DAY_MS;
       const rAtRecall = Math.pow(2, -elapsedDays / h);
-      const mult =
-        (config.multiplierByAssistance[rep.assistance_level] ?? config.defaultMultiplier)
-        * bjorkBonus(rAtRecall, config);
+      // h grows only as far as the rep was SPACED: massed → ×1 (no durability
+      // gain), well-spaced → up to the assistance multiplier. Fixes cramming
+      // inflating half-life (Taylor 2026-06-25).
+      const maxMult = config.multiplierByAssistance[rep.assistance_level] ?? config.defaultMultiplier;
+      const mult = 1 + (maxMult - 1) * spacingGain(rAtRecall, config);
       h = h * mult;
     }
     prevMs = atMs;
@@ -117,7 +129,7 @@ function latencyScore(latencyMs, cfg) {
 module.exports = {
   computeRetention,
   computeAutomaticity,
-  bjorkBonus,
+  spacingGain,
   latencyScore,
   isFailure,
   DEFAULT_CONFIG,

@@ -88,8 +88,9 @@ computeRetention(reps /* chronological */, now, config):
   for rep in reps:
     if isFailure(rep.outcome) → h = config.resetHalfLife
     else:
-      rAtRecall = 2 ** (-(rep.created_at - prevAt) / h)              // how overdue at this rep
-      h *= config.multiplierByAssistance[rep.assistance_level] * bjorkBonus(rAtRecall, config)
+      rAtRecall = 2 ** (-(rep.created_at - prevAt) / h)              // how spaced this rep was
+      maxMult = config.multiplierByAssistance[rep.assistance_level]  // cap (well-spaced)
+      h *= 1 + (maxMult - 1) * spacingGain(rAtRecall, config)        // massed → ×1, spaced → ×maxMult
     prevAt = rep.created_at
   return 2 ** (-(now - lastRepAt) / h)
 

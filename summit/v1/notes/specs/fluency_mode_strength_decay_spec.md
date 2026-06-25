@@ -31,7 +31,7 @@
 
 ### Retention = half-life retrievability (T8/T9) — derived from `fluency_reps`
 - A node's retention right now = recall probability = **`2^(−elapsed / half_life)`**, where `elapsed = now − the node's latest rep`.
-- **`half_life` is itself derived** by folding over the node's reps: each rep grows it by an **assistance-graded multiplier** (less assistance → bigger growth; failure → reset small), with a **Bjork desirable-difficulty bonus** (recalling a node at *low* retrievability strengthens it more).
+- **`half_life` is itself derived** by folding over the node's reps. Growth is **gated by spacing** (the spacing effect — Bjork): a rep earns half-life growth only to the extent it was recalled *after* meaningful decay. A **massed** rep (recalled while still fresh) earns ~none — so **cramming can't inflate durability**; a **well-spaced** rep earns up to the assistance-graded cap (less assistance → bigger cap). A failed rep resets `half_life` small.
 - **Decay is built in** — retrievability falls as `elapsed` grows. No separate decay field.
 
 ### Automaticity — derived from `fluency_speed_items`
