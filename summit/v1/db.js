@@ -2136,6 +2136,57 @@ async function getEncodingStatus(sessionId) {
   return data ? data.encoding_status : null;
 }
 
+// ----- fluency drill + speed logs (migration 039, Spec C slice 1) -----
+// Append-only. Both fluency scores derive from these logs on read (full-derive),
+// so these helpers INSERT only — no node read-modify-write, no race.
+
+// Appends one generative drill rep. Retention derives from these (assistance +
+// timing folded into a half-life). Fire-and-forget from the drill runtime.
+async function appendFluencyRep({ nodeId, drillSessionId = null, assistanceLevel = null, latencyMs = null, outcome = null }) {
+  const client = getClient();
+  if (!client) throw new Error('appendFluencyRep requires Supabase to be configured');
+  if (!nodeId) throw new Error('appendFluencyRep: nodeId required');
+  const { data, error } = await client
+    .from('fluency_reps')
+    .insert({
+      node_id: nodeId,
+      drill_session_id: drillSessionId,
+      assistance_level: assistanceLevel,
+      latency_ms: latencyMs,
+      outcome,
+    })
+    .select('id, created_at')
+    .single();
+  if (error) {
+    console.error(`[db] appendFluencyRep failed node=${nodeId}:`, error.message);
+    throw new Error(`appendFluencyRep failed: ${error.message}`);
+  }
+  return { repId: data.id, createdAt: data.created_at };
+}
+
+// Appends one speed-round item (timing + accuracy). Automaticity derives from
+// these. Separate from reps — no assistance factors.
+async function appendFluencySpeedItem({ nodeId, speedRoundId = null, latencyMs = null, correct = null }) {
+  const client = getClient();
+  if (!client) throw new Error('appendFluencySpeedItem requires Supabase to be configured');
+  if (!nodeId) throw new Error('appendFluencySpeedItem: nodeId required');
+  const { data, error } = await client
+    .from('fluency_speed_items')
+    .insert({
+      node_id: nodeId,
+      speed_round_id: speedRoundId,
+      latency_ms: latencyMs,
+      correct,
+    })
+    .select('id, created_at')
+    .single();
+  if (error) {
+    console.error(`[db] appendFluencySpeedItem failed node=${nodeId}:`, error.message);
+    throw new Error(`appendFluencySpeedItem failed: ${error.message}`);
+  }
+  return { itemId: data.id, createdAt: data.created_at };
+}
+
 
 // ============================================================
 // Courses feature (migration 016, 2026-05-28)
@@ -3569,6 +3620,8 @@ module.exports = {
   setEncodingStatus,
   getEncodingStatus,
   claimEncodingJob,
+  appendFluencyRep,
+  appendFluencySpeedItem,
   // Day 3 helpers (project session stats)
   countClosedSessions,
   getMostRecentScoreGaps,

@@ -49,9 +49,11 @@ A2 today emits `gameplan.principle_hierarchy`: per principle `{ id, label, depen
 
 ---
 
-## Model + status (FYI for Scott)
+## Model + status — RESOLVED (Scott 2026-06-25; see `scott_open_todos_brief_2026-06-25.md` + `fluency_a2_edits.md`)
 
-- **A5 model:** not finalized. Your #16 review puts Fluency drilling on Haiku with Sonnet for the harder moves; A5 is a structured-extraction reasoning job at close (not drilling). Engineering reads it from `A5_MODEL` env — propose a tier when you've seen the prompt's demands.
-- **The A5 system prompt lives at `prompts/agent5.md`** — currently an engineering STUB (loaded hot, like the other prompt files, so you can iterate without a restart). **You write the production prompt there.**
-- **The A5 call is feature-flagged OFF in production** (`FLUENCY_ENCODING_ENABLED`) until your `prompts/agent5.md` + the A2 `type`-tagging land — so no stub-quality records get written in the meantime. Flip the flag to `'1'` to go live.
-- Everything else (migration, db writes, atomic job-claim, retry/defer, the loading-bar status) is built and matches this contract.
+- **A5 model = `claude-sonnet-4-6`** (Scott #43 — close-time structured-extraction, like the Scorer; Haiku risks slipping the no-reach + verbatim discipline). Set via `A5_MODEL` env / a code default. **Engineering todo.**
+- **A2 #41 (stable id):** id minted **once at master-gameplan time**, carried unchanged into each per-session gameplan (never re-minted); a genuinely-new mid-project principle is appended to the master with a new stable id. **Id format = engineering's choice (UUID/index, not slug).** The A2 *prompt* now instructs the behavior; **engineering owns the mechanism.**
+- **A2 #42 (`type`):** A2 emits trunk/leaf per principle, computed over the **master** `depends_on` graph (global; ambiguous → trunk), carried into the encoding record — which **activates** the `type`/tree half of the record (was `null` per decision B).
+- **A5 prompt:** Scott's production prompt replaces the stub (#43). **Prompts are Scott's lane.**
+- **Feature flag stays OFF** (`FLUENCY_ENCODING_ENABLED`) until the A5 prompt + #42 `type`-tagging land; flip to `'1'` to go live.
+- Everything else (migration, db writes, atomic job-claim, retry/defer, loading-bar status, the `record_encoding` tool contract) is built and matches.

@@ -140,7 +140,10 @@ async function callA5(messages, callModelWithTool) {
     try {
       const resp = await callModelWithTool(loadA5Prompt(), messages, A5_TOOL, {
         tool_choice: { type: 'tool', name: A5_TOOL.name },
-        model: process.env.A5_MODEL, // undefined → callModelWithTool's default chain
+        // A5 = close-time structured extraction (like the Scorer); Scott #43 sets
+        // Sonnet (Haiku risks slipping the no-reach + verbatim discipline). Default
+        // here so it's correct without an env; A5_MODEL env still overrides.
+        model: process.env.A5_MODEL || 'claude-sonnet-4-6',
       });
       const block = (resp.content || []).find((b) => b.type === 'tool_use');
       if (!block || !block.input || !Array.isArray(block.input.nodes)) {
