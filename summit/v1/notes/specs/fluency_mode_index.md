@@ -22,14 +22,18 @@ Fluency Mode is the **consolidation half of Summit** — it walks a schema from 
 
 **Spec B — Scope & Unlock Model** (T3–T5; builds on the record)
 - **Spec (WHAT/WHY + acceptance/failure):** `fluency_mode_scope_unlock_spec.md`
-- **Plan (the HOW — schema delta + read side):** `../plans/fluency_mode_scope_unlock_plan.md`
+- **Plan (the HOW):** `../plans/fluency_mode_scope_unlock_plan.md`
+- **Scott's rulings (v1, 2026-06-25):** `fluency_scope_unlock_rulings_scott_v1.md` — surface = gameplan ⋈ record; un-built trunks surface flagged (no eject); partial set by Fluency / cleared server-side at close.
+
+**Spec C — Consolidation runtime** (T7–T10; sliced — large + heavily Scott-coupled)
+- **Slice 1 — Strength, Decay & Rep History (T7–T9):** spec `fluency_mode_strength_decay_spec.md` + plan `../plans/fluency_mode_strength_decay_plan.md` — strength = half-life retrievability (assistance-graded `h` + Bjork bonus), decay built in, depth as an orthogonal axis. Not built. Later slices (queue/T10, drill prompt) pending.
 
 **Cross-cutting Scott items**
 - **`fluency_mode_scott_todos.md`** — unmetered-billing question + current-memory-state briefing.
 
 ## Downstream specs (not yet written)
-- **Spec C** — consolidation runtime: rep + strength + decay + queue (T7–T10).
+- **Spec C remainder** — slice 2 (queue/prioritizer, T10) + the Fluency drill prompt (Scott, P1–P19) + leaf origination (T6) + repair (T13–T14).
 - **Spec D** — entitlement / unmetered + speed round (T11–T12, T15).
 
 ## One-line status
-Spec A: built, committed, **shipped behind `FLUENCY_ENCODING_ENABLED` (off)** — awaiting Scott's `agent5.md` + A2 type-tagging. Spec B: spec + plan drafted (state-model = drop `is_unlocked`/`consolidation_state`, add `is_partial`); not built. Specs C/D not started.
+Spec A: built, committed, **shipped behind `FLUENCY_ENCODING_ENABLED` (off)** — awaiting Scott's `agent5.md` + A2 type-tagging. Spec B: schema **built + committed** (migration 038) + **revised per Scott** (surface = gameplan ⋈ record; partial set-by-Fluency/cleared-server-side); surface composition + partial write-logic deferred to Spec C, A2-gated. Spec C slice 1 (strength/decay model) drafted; not built. Spec D not started.

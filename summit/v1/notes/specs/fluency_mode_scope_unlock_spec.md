@@ -1,6 +1,6 @@
 # Fluency Mode — Spec B: Scope & Unlock Model
 
-*Spec layer (WHAT/WHY + acceptance/failure) · v0.1 · 2026-06-24. Author: Taylor (decisions) · transcribed by Claude. Spec B of the Fluency Mode series; covers engineering responsibilities **T3–T5** (`fluency_mode_taylor.md`). Builds on Spec A (the encoding record). Companions: `fluency_mode_index.md`, `fluency_mode_encoding_record_spec.md` (Spec A).*
+*Spec layer (WHAT/WHY + acceptance/failure) · v0.2 · 2026-06-24, **revised 2026-06-25 per Scott's rulings** (`fluency_scope_unlock_rulings_scott_v1.md`). Author: Taylor (decisions) · transcribed by Claude. Covers engineering responsibilities **T3–T5** (`fluency_mode_taylor.md`). Builds on Spec A (the encoding record). Companions: `fluency_mode_index.md`, `fluency_mode_encoding_record_spec.md` (Spec A).*
 
 **Plan (the HOW):** [`../plans/fluency_mode_scope_unlock_plan.md`](../plans/fluency_mode_scope_unlock_plan.md)
 
@@ -8,60 +8,73 @@
 
 ## Scope boundary
 
-**This spec covers (T3–T5):** which built nodes Fluency may drill (unlock), how the drillable surface grows across a project's sessions, the partial/upgrade state, and the per-node state model.
+**This spec covers (T3–T5):** the **drillable surface** (what Fluency may work on), how per-node *treatment* (consolidate / originate / partial) is derived, how the surface grows across a project's sessions, and the per-node state flags.
 
-**Out of scope (downstream):** the queue / recommended task / rep history / strength / decay (Spec C — T7–T10); the drill behavior + leaf origination (Spec C — T6/T13–T14); the *"Fluency task"* definition + the per-session vs per-project task surfaces (Spec C); billing (Spec D). **Spec B only defines which nodes are drillable and in what state.**
+**Out of scope (downstream):** the queue / recommended task / rep history / strength / decay (Spec C — T7–T10); the drill behavior + the leaf-origination *mechanics* (Spec C — T6/T13–T14); the *"Fluency task"* definition + the per-session vs per-project task surfaces (Spec C); billing (Spec D).
 
 ---
 
 ## WHY (the value / the stakes)
 
-- Fluency may only drill what the learner **actually built** — it "physically cannot wander into un-built structure." The unlock model is the data guarantee behind that boundary.
-- The surface **builds up over time**: each session adds its territory to the project's drillable set — the concrete mechanism behind "Fluency grows across the project."
-- A leaf can be **honestly partial** (the structure beneath it wasn't built). Naming that state — instead of faking competence or ejecting the learner — is what lets Fluency "do its job as far as it honestly goes" (P12/P13) and upgrade later when the structure exists.
+- Fluency may only work **within structure the learner has the foundation for** — it cannot wander into un-built structure. That boundary is governed by **trunk/leaf type + what's actually built**, not by a lock flag.
+- The surface is the project's **gameplan, annotated by what the learner built**: built nodes get **consolidated**; un-built leaves under built trunks can be **originated** (scaffolded generation, P8). It **grows across the project** as more gets built — the mechanism behind "Fluency builds up over time."
+- Honest at the edge + **never eject** (P12/P13): when a leaf needs structure that isn't there, Fluency works it best-effort, **flags it**, and **never presents hollow structure as solid** — rather than faking competence or sending the learner back into a paid session.
 - **The stakes (Taylor):** *If we let the learner try to build on something they haven't covered yet, it defeats the whole purpose of Fluency — consolidation only works on schema the learner has genuinely built.*
 
 ---
 
 ## WHAT (the behavior contract)
 
-- **Unlock by existence — there is no locked state.** Every node the learner engaged in a session that reached a **clean close** is **unlocked** for Fluency. A node only enters the record when it was built at a clean close (Spec A), so *a recorded node is, by definition, drillable.* The "can't wander into un-built structure" boundary is enforced by **which nodes exist in the record**, not by a lock flag. **[Scott — note this framing: no lock concept; existence = unlocked.]**
-- **Thin nodes are unlocked + flagged.** A node engaged but with no clear learner phrasing is drillable and carries the `thin` flag.
-- **Project surface = the cross-session union.** The nodes Fluency may drill for a project = the **union of all unlocked nodes across the project's sessions** (the project scope). For a standalone session, the surface = that session's nodes (the session scope).
-- **Growth direction — never re-locks.** Later sessions **add** to and **upgrade** the surface; a node is never revoked from it. Scope is updated, never taken away.
-- **Partial state.** A node may be flagged **partial** when Fluency could only take it so far because the structure beneath it wasn't built. A partial node is **still drillable** (as far as it honestly goes). A later session that builds the missing structure **upgrades** it (clears partial) at that session's close.
-- **Node state model — two independent flags.** A node carries **thin** (capture-quality: no clear phrasing) and **partial** (structural-completeness: needs unbuilt structure). They are orthogonal — either, both, or neither. The node's **consolidation level / strength / decay is DERIVED from rep history (Spec C), never stored** — there is no stored "level."
+- **The surface = the master gameplan, annotated by the record** (Scott #1). The drillable surface for a project is the **master gameplan** — every principle, with its **stable id + trunk/leaf `type`** (from the A2 edits) — **annotated by the encoding record** (which principles the learner actually built). It is **not** the record alone; the record stays built-only (Spec A engagement rule unchanged) but is no longer *the surface*.
+- **Per-node treatment is derived from built-status + trunk/leaf type** (not a lock flag):
+  - **Built node → consolidate.**
+  - **Un-built leaf under a built trunk → originate** (scaffolded generation, P8 — pulled from the **gameplan**, since the record has nothing there yet).
+  - **Un-built trunk/branch → still surfaces, flagged** (Scott #2). Summit builds every trunk in-session, so this is a **failure fallback, not architecture**: Fluency works it **best-effort in place**, **never ejects**, and **flags it so it can never count as consolidated and hollow is never shown as solid** — a conscious relaxation of P11. *Do not build machinery for this case; prevention lives upstream in Summit.*
+- **Thin nodes** (built, but no clear learner phrasing) → drillable + `thin`.
+- **Cross-session, never re-locks** (Scott #3). The surface grows as more of the gameplan gets built; scope is only **added to or upgraded, never revoked.** "Never re-locks" is about **drillability** (scope), *not* strength — a node stays drillable forever even as its strength decays (Spec C). **Scope ⟂ strength.**
+- **Partial state** (Scott #4):
+  - **SET by the Fluency runtime at drill-time** — when drilling a leaf *discovers* it needs structure that isn't built (P12; A5 at close hasn't drilled it, so only drilling reveals a hollow/unsupported leaf).
+  - **STORED** (`is_partial` boolean) — a nominally-built-but-hollow leaf isn't graph-computable, so the discovery must be persisted, not re-derived.
+  - **CLEARED automatically server-side at a later close** — when the previously-missing structure has entered the record (history retained, no reset, AC7; gated on A2 structure, AC12). The close handles the *clear*, not the set; it's a **server-side check, not an A5 prompt judgment.**
+- **No eject — general stance** (Scott #5): Fluency **never** sends the learner back into a paid Summit session; it does its job as far as it honestly goes, in place. (Reinforced by billing — Fluency is free once a paid session unlocks it.)
+- **Node state flags:** `thin` + `is_partial`, orthogonal (either, both, neither). Consolidation level / strength / decay are **derived from rep history (Spec C), never stored.**
 
 ---
 
 ## Acceptance criteria
 
-1. **Given** a node the learner engaged in a session that reached a clean close, **When** the record is written, **Then** the node is in that scope's Fluency surface (drillable).
-2. **Given** an engaged node with no clear learner phrasing, **When** written, **Then** it is in the surface **and** flagged `thin`.
-3. **Given** two sessions in the same project that each engaged node X, **When** both close, **Then** the project surface contains **one** node X (deduped), reflecting both sessions' contributions.
-4. **Given** a project, **When** Fluency reads its surface, **Then** it returns the **union of unlocked nodes across all the project's sessions**; for a standalone session, only that session's nodes.
-5. **Given** an unlocked node, **When** any later session closes, **Then** the node remains in the surface — **it never re-locks.**
-6. **Given** a leaf Fluency could only take so far (structure beneath unbuilt), **When** flagged, **Then** the node is `partial` and **still drillable**.
-7. **Given** a partial node, **When** a later session builds the missing structure and closes, **Then** the node is **upgraded** (`partial` cleared), and prior history is retained — no re-lock, no reset.
-8. **Given** any node, **When** its consolidation level / strength is needed, **Then** it is **derived from rep history**, not read from a stored field.
+1. **Given** a built node (present in the record) in the project's gameplan, **When** Fluency reads the surface, **Then** it appears for **consolidation**.
+2. **Given** an **un-built leaf** under a **built trunk** in the gameplan, **When** Fluency reads the surface, **Then** it appears for **origination** (drawn from the gameplan, not the record).
+3. **Given** a built node with no clear learner phrasing, **When** written, **Then** it is drillable **and** flagged `thin`.
+4. **Given** a project, **When** Fluency reads its surface, **Then** it is the **master gameplan annotated by the union of built nodes across all the project's sessions** (standalone → the session's own gameplan + its built nodes).
+5. **Given** a built node, **When** any later session closes, **Then** it remains drillable — **never re-locks** (drillability, not strength).
+6. **Given** a leaf Fluency drills and discovers it needs un-built structure, **When** that happens, **Then** the **Fluency runtime sets `partial`**; the node stays drillable (best-effort), and the learner is **never ejected**.
+7. **Given** a `partial` node, **When** a later session's close finds the missing structure now in the record, **Then** the **server clears `partial`** — history retained, no reset.
+8. **Given** an **un-built trunk/branch** (the upstream-failure case), **When** the surface is read, **Then** it **still surfaces, flagged** — worked best-effort, never ejected, and never counted as consolidated or shown as solid.
+9. **Given** any node, **When** its consolidation level / strength is needed, **Then** it is **derived from rep history**, not read from a stored field.
 
 ## Failure / edge cases
 
-9. **Given** a node flagged both `thin` and `partial`, **When** written, **Then** both flags hold independently (no conflict — they describe different things).
-10. **Given** a partial node whose missing structure is **never** built, **When** time passes, **Then** it stays `partial` + drillable indefinitely (no auto-expiry, no eject).
-11. **Given** clearing `partial` depends on detecting the missing structure was built, **When** that detection isn't yet available (A2 structure not emitted — the deferred dependency), **Then** the node **stays `partial` silently** — no error, no eject; the learner keeps drilling it as far as it honestly goes, and the upgrade simply fires later once detection exists.
+10. **Given** a node flagged both `thin` and `partial`, **When** written, **Then** both flags hold independently (they describe different things).
+11. **Given** a `partial` node whose missing structure is **never** built, **When** time passes, **Then** it stays `partial` + drillable indefinitely — no auto-expiry, **no eject**.
+12. **Given** clearing `partial` depends on detecting the missing structure was built, **When** that detection isn't yet available (A2 structure not emitted — the deferred dependency), **Then** the node **stays `partial` silently** (no error, no eject; still drillable), and the clear fires later once detection exists.
 
-**Inherited from Spec A (not re-tested here):** an abandoned session — one that never reaches a clean close — writes **no record** (Spec A AC13), so none of its nodes ever enter the surface.
+**Inherited from Spec A:** the record stays **built-only** (only nodes the learner engaged at a clean close are recorded — Spec A AC1/AC13). The surface adds the *gameplan* on top of that, so un-built principles surface for origination/fallback — but the *record* never gains un-built nodes.
 
 ---
 
-## Open items → Scott
+## Scott's rulings (resolved 2026-06-25)
 
-- **Who SETS `partial`:** A5 at close, or the Fluency runtime agent at drill-time? **P12 frames partial as a drill-time discovery** (Fluency tries to consolidate a leaf and *finds* the missing structure), which points at the Fluency agent (Spec C), not A5. Taylor's lean is A5-managed. Reconcile. Either way it **depends on A2 emitting structure** (the deferred dependency from Spec A's decision B).
-- **Who CLEARS `partial` (upgrade):** a later close, once the missing structure exists — A5's lane, gated on A2's structure detection.
-- **No lock state:** confirm Scott is comfortable that the un-built-structure boundary is enforced by *what's in the record*, not a lock flag.
-- **Upgrade-only / no re-lock** as a pedagogy stance — confirm.
+All four "Open items → Scott" are resolved in `fluency_scope_unlock_rulings_scott_v1.md` and folded above:
+- **Surface = gameplan annotated by record** (not existence=unlocked) — built→consolidate, un-built-leaf→originate, un-built-trunk→surface-flagged-fallback. (Scott #1, #2)
+- **Upgrade-only, never re-locks** — confirmed; scope ⟂ strength. (Scott #3)
+- **`partial`:** Fluency runtime **sets** at drill-time; **stored**; **server clears** at a later close. No structural pre-flag. (Scott #4)
+- **No eject, ever.** (Scott #5)
+
+---
 
 ## Schema delta (for the plan)
 
-`fluency_nodes`: **drop** `is_unlocked` (always true — a node exists ⟺ it's unlocked) and `consolidation_state` (the consolidation *level* is derived per T8, so a stored field misleads); **add** `is_partial` (boolean, default false). Clean — the table is empty (feature flag off, no data).
+**Stands as built (migration 038 — Scott affirms).** `fluency_nodes`: `is_unlocked` and `consolidation_state` **stay dropped** (treatment is *derived* from record-membership + trunk/leaf type, not stored); `is_partial` **kept** (stored, set by Fluency at drill-time). No new migration for Spec B.
+
+**Dependency:** the gameplan-annotated surface + the trunk/leaf treatment rest on the **A2 structure edits** — stable principle ids + the `type` field — tracked as Taylor todos **#41** (id scheme) and **#42** (`type`). The composition of the surface (gameplan ⋈ record) is a **Spec C** read, gated on A2.
