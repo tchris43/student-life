@@ -490,11 +490,11 @@ test('sweepStrandedDecomposes throws on error', async () => {
 
 test('getProbeMaterialConfig returns payload+status+reportMode, owner-scoped', async () => {
   const { client, calls } = buildFakeClient({
-    selectSingleReturn: { data: { probe_payload: { p: 1 }, payload_status: 'ready', report_mode: 'named_gaps' }, error: null },
+    selectSingleReturn: { data: { probe_payload: { p: 1 }, payload_status: 'ready', report_mode: 'named_gaps', project_id: 'proj9' }, error: null },
   });
   db.__setMockClient(client);
   const r = await db.getProbeMaterialConfig('m1', 'prof1');
-  assert.deepEqual(r, { payload: { p: 1 }, status: 'ready', reportMode: 'named_gaps' });
+  assert.deepEqual(r, { payload: { p: 1 }, status: 'ready', reportMode: 'named_gaps', projectId: 'proj9' });
   assert.equal(calls.selects[0].where.owner_user_id, 'prof1');
 });
 

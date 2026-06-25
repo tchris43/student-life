@@ -1484,6 +1484,27 @@ async function createProject({ userId, name, scopeDescription }) {
   return { projectId: data.id, createdAt: data.created_at };
 }
 
+// Link a project to its probe material + record the opt-in choice (migration 040).
+// Owner-scoped (defense-in-depth; the POST /api/projects/:id/probe route is already
+// ownership-gated). Used to attach a freshly-minted material at probe setup
+// (plan §2.1) and to CLEAR the link (probeMaterialId: null) when a creator
+// abandons a failed decompose (spec failure 8). Only the passed fields are
+// written, so callers can update opt-in and link independently.
+async function setProjectProbe(projectId, userId, { probeOptIn, probeMaterialId }) {
+  const client = getClient();
+  if (!client) throw new Error('setProjectProbe requires Supabase to be configured');
+  if (!projectId || !userId) throw new Error('setProjectProbe: projectId and userId required');
+  const fields = {};
+  if (probeOptIn !== undefined) fields.probe_opt_in = probeOptIn;
+  if (probeMaterialId !== undefined) fields.probe_material_id = probeMaterialId;
+  const { error } = await client
+    .from('projects')
+    .update(fields)
+    .eq('id', projectId)
+    .eq('user_id', userId);
+  if (error) throw new Error(`setProjectProbe failed: ${error.message}`);
+}
+
 // Returns array of project summaries for ONE user, ordered by created_at
 // desc. Each item includes sessionCount + lastActivity (from sessions).
 // Returns null on error, empty array on no projects.
@@ -1557,7 +1578,7 @@ async function getProject(userId, projectId) {
 
   const { data: project, error: projError } = await client
     .from('projects')
-    .select('id, name, scope_description, master_gameplan, is_template, course_id, stage, created_at')
+    .select('id, name, scope_description, master_gameplan, is_template, course_id, stage, probe_opt_in, probe_material_id, created_at')
     .eq('id', projectId)
     .eq('user_id', userId)        // LOAD-BEARING: ownership check
     .maybeSingle();
@@ -1596,6 +1617,8 @@ async function getProject(userId, projectId) {
     isTemplate: !!project.is_template,
     courseId: project.course_id,
     stage: project.stage,        // 'first_session' | 'normal' (migration 031) — drives the first-session probe fork
+    probeOptIn: !!project.probe_opt_in,          // migration 040 — creator opted this project into a probe
+    probeMaterialId: project.probe_material_id,  // migration 040 — the project's own probe material (null = none)
     createdAt: project.created_at,
     sourceFiles: (files || []).map((f) => ({
       id: f.id,
@@ -2673,7 +2696,7 @@ async function getOrCreateStudentCopy({ userId, templateProjectId }) {
   //    in by mistake).
   const { data: template, error: tErr } = await client
     .from('projects')
-    .select('id, name, scope_description, item_type, master_gameplan, course_id, is_template')
+    .select('id, name, scope_description, item_type, master_gameplan, course_id, is_template, probe_opt_in, probe_material_id')
     .eq('id', templateProjectId)
     .eq('is_template', true)
     .maybeSingle();
@@ -2697,6 +2720,13 @@ async function getOrCreateStudentCopy({ userId, templateProjectId }) {
       // Copy the master_gameplan if the prof pre-built one; null otherwise → A2
       // fills it on the student's session 1.
       master_gameplan: template.master_gameplan,
+      // Inherit the professor's probe (migration 040, plan §2.6 / D3): the copy
+      // points at the SAME probe_material_id (the prof's authoritative, published
+      // answer key) and never decomposes its own. The first-session fork + the
+      // whole-project gate resolve the copy's probe via this link. If the prof
+      // hasn't published yet, the copy stays gated until they do.
+      probe_opt_in: template.probe_opt_in,
+      probe_material_id: template.probe_material_id,
     })
     .select('id')
     .single();
@@ -3250,13 +3280,13 @@ async function markProbeResultsDelayed(sessionId) {
 // Create a new probe material in 'decomposing' status, owned by the prof.
 // material_id is DB-generated (gen_random_uuid default) and returned so the
 // caller can store the payload + publish against it.
-async function createProbeMaterial({ ownerUserId, title, courseId, reportMode }) {
+async function createProbeMaterial({ ownerUserId, title, courseId, reportMode, projectId }) {
   const client = getClient();
   if (!client) throw new Error('createProbeMaterial requires Supabase to be configured');
   if (!ownerUserId) throw new Error('createProbeMaterial: ownerUserId is required');
   const { data, error } = await client
     .from('probe_materials')
-    .insert({ owner_user_id: ownerUserId, title: title || null, course_id: courseId || null, report_mode: reportMode || 'none' })
+    .insert({ owner_user_id: ownerUserId, title: title || null, course_id: courseId || null, report_mode: reportMode || 'none', project_id: projectId || null })
     .select('material_id')
     .single();
   if (error) throw new Error(`createProbeMaterial failed: ${error.message}`);
@@ -3407,12 +3437,47 @@ async function getProbeMaterialConfig(materialId, ownerUserId) {
   if (!client) throw new Error('getProbeMaterialConfig requires Supabase to be configured');
   const { data, error } = await client
     .from('probe_materials')
-    .select('probe_payload, payload_status, report_mode')
+    .select('probe_payload, payload_status, report_mode, project_id')
     .eq('material_id', materialId)
     .eq('owner_user_id', ownerUserId)
     .maybeSingle();
   if (error) throw new Error(`getProbeMaterialConfig failed: ${error.message}`);
-  return data ? { payload: data.probe_payload, status: data.payload_status, reportMode: data.report_mode } : null;
+  return data ? { payload: data.probe_payload, status: data.payload_status, reportMode: data.report_mode, projectId: data.project_id } : null;
+}
+
+// Leak guard helper (migration 040, plan §2.5): is the project a course template?
+// Used by GET …/payload to decide whether the answer key may be shown. A learner
+// project (is_template=false) is owned BY the test-taker, so owner-scope alone does
+// NOT protect its payload — the payload must never be returned for a non-template
+// project material. Returns true/false, or null if the project is missing.
+async function getProjectIsTemplate(projectId) {
+  const client = getClient();
+  if (!client || !projectId) return null;
+  const { data, error } = await client
+    .from('projects')
+    .select('is_template')
+    .eq('id', projectId)
+    .maybeSingle();
+  if (error) throw new Error(`getProjectIsTemplate failed: ${error.message}`);
+  return data ? !!data.is_template : null;
+}
+
+// Non-owner-scoped status + report_mode for a material (NOT the payload). Used by
+// the session-start gate + the first-session probe fork (migration 040), which need
+// only the status. Deliberately NOT owner-scoped: a STUDENT COPY's probe material is
+// owned by the PROFESSOR, so the student taking it (session user ≠ owner) must still
+// be able to resolve its status. Safe to expose: status/report_mode are not the
+// answer key (the payload stays behind the owner-scoped/leak-guarded reads).
+async function getProbeMaterialStatusById(materialId) {
+  const client = getClient();
+  if (!client || !materialId) return null;
+  const { data, error } = await client
+    .from('probe_materials')
+    .select('payload_status, report_mode')
+    .eq('material_id', materialId)
+    .maybeSingle();
+  if (error) throw new Error(`getProbeMaterialStatusById failed: ${error.message}`);
+  return data ? { status: data.payload_status, reportMode: data.report_mode } : null;
 }
 
 // Owner-scoped: everything shapeProfReport needs for a material's class report.
@@ -3546,6 +3611,8 @@ module.exports = {
   getProbeMaterialStatus,
   setProbeReportMode,
   getProbeMaterialConfig,
+  getProjectIsTemplate,
+  getProbeMaterialStatusById,
   getProbeReportsForMaterial,
   listProbeMaterials,
   deleteProbeMaterial,
@@ -3602,6 +3669,7 @@ module.exports = {
   listScoresForSession,
   // Projects feature (migrations 012 + 013)
   createProject,
+  setProjectProbe,
   listProjects,
   getProject,
   updateProject,

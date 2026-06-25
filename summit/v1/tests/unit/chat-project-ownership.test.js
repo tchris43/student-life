@@ -31,6 +31,7 @@ const ORIGINAL = {
   getSessionMeta: db.getSessionMeta,
   getProfile: db.getProfile,
   getProject: db.getProject,
+  getProbeMaterialStatusById: db.getProbeMaterialStatusById,
   insertSessionStub: db.insertSessionStub,
   getProjectMasterGameplan: db.getProjectMasterGameplan,
   getProjectSourceText: db.getProjectSourceText,
@@ -50,7 +51,7 @@ function newRecord() {
 
 // First-turn gate mocks. getSessionMeta is stateful (null until stub inserted).
 // Bypass profile so the paywall gate passes and we reach the ownership check.
-function installMocks(record, { ownsProject }) {
+function installMocks(record, { ownsProject, probe = null }) {
   db.isEnabled = () => true;
   let insertedMeta = null;
   db.getSessionMeta = async () => insertedMeta;
@@ -59,10 +60,15 @@ function installMocks(record, { ownsProject }) {
   });
   db.getProject = async (userId, projectId) => {
     record.getProjectCalls.push({ userId, projectId });
-    return ownsProject
-      ? { id: projectId, name: 'P', scopeDescription: 's', masterGameplan: null }
-      : null;
+    if (!ownsProject) return null;
+    // probe = { optIn, materialId, status } when the project opted into a probe.
+    return {
+      id: projectId, name: 'P', scopeDescription: 's', masterGameplan: null,
+      probeOptIn: !!(probe && probe.optIn),
+      probeMaterialId: probe ? probe.materialId : null,
+    };
   };
+  db.getProbeMaterialStatusById = async () => (probe ? { status: probe.status, reportMode: 'none' } : null);
   db.insertSessionStub = async (args) => {
     record.insertCalls.push(args);
     insertedMeta = {
@@ -144,6 +150,47 @@ test('first turn with no projectId skips the ownership check', async () => {
   const res = await postFirstTurn({ userId: 'solo', body: {} });
   assert.notEqual(res.status, 404, 'standalone session was wrongly blocked');
   assert.equal(record.getProjectCalls.length, 0, 'getProject called for a standalone session');
+  res.body?.cancel?.();
+  restoreDb();
+});
+
+// ── whole-project probe gate (migration 040, plan §2.4) ────────────────
+// A project whose probe is still being prepared blocks session start with 409.
+test('first turn is gated 409 probe_preparing while the probe is decomposing (no session created)', async () => {
+  const record = newRecord();
+  installMocks(record, { ownsProject: true, probe: { optIn: true, materialId: 'm1', status: 'decomposing' } });
+  const res = await postFirstTurn({ userId: 'owner', body: { projectId: 'p1' } });
+  assert.equal(res.status, 409);
+  assert.equal((await res.json()).error, 'probe_preparing');
+  assert.equal(record.insertCalls.length, 0, 'session must NOT start while the probe is preparing');
+  restoreDb();
+});
+
+test('first turn is gated 409 while the probe is ready (awaiting prof publish)', async () => {
+  const record = newRecord();
+  installMocks(record, { ownsProject: true, probe: { optIn: true, materialId: 'm1', status: 'ready' } });
+  const res = await postFirstTurn({ userId: 'owner', body: { projectId: 'p1' } });
+  assert.equal(res.status, 409);
+  assert.equal((await res.json()).error, 'probe_preparing');
+  restoreDb();
+});
+
+test('first turn is NOT gated once the probe is published (session starts)', async () => {
+  const record = newRecord();
+  installMocks(record, { ownsProject: true, probe: { optIn: true, materialId: 'm1', status: 'published' } });
+  const res = await postFirstTurn({ userId: 'owner', body: { projectId: 'p1' } });
+  assert.notEqual(res.status, 409, 'a published probe must not gate');
+  assert.equal(record.insertCalls.length, 1, 'session should start normally');
+  res.body?.cancel?.();
+  restoreDb();
+});
+
+test('first turn is NOT gated when the probe decompose failed (project stays usable)', async () => {
+  const record = newRecord();
+  installMocks(record, { ownsProject: true, probe: { optIn: true, materialId: 'm1', status: 'failed' } });
+  const res = await postFirstTurn({ userId: 'owner', body: { projectId: 'p1' } });
+  assert.notEqual(res.status, 409, 'a failed probe must NOT gate the project');
+  assert.equal(record.insertCalls.length, 1, 'session should start (falls through to normal flow)');
   res.body?.cancel?.();
   restoreDb();
 });

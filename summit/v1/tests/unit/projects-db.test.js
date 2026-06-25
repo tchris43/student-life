@@ -439,3 +439,60 @@ test('D13e: scope=project without projectId → [] without querying', async () =
   assert.equal(findCall(calls, 'learner_memories', 'select'), undefined,
     'must NOT issue a query when project scope has no projectId');
 });
+
+// =================================================================
+// D14 — student copies inherit the template's probe link (migration 040, §2.6)
+// A course probe is taken on a COPY; the copy must point at the professor's
+// authoritative probe_material_id (never decompose its own).
+// =================================================================
+function studentCopyClient(template) {
+  return makeClient({
+    // 1st projects.select = find-existing-copy (no is_template filter) → none.
+    // 2nd projects.select = load-template (filters is_template=true) → template.
+    'projects.select': (ctx) => {
+      const isTemplateLoad = ctx.filters.some((f) => f[0] === 'eq' && f[1] === 'is_template' && f[2] === true);
+      return isTemplateLoad ? { data: template, error: null } : { data: null, error: null };
+    },
+    'projects.insert': () => ({ data: { id: 'copy1' }, error: null }),
+    'project_source_files.select': () => ({ data: [], error: null }),
+  });
+}
+
+// D14a: a template WITH a probe → the copy inherits opt-in + the SAME material id.
+// CE: dropping probe_material_id from the insert → copy decomposes its own / has no
+// probe → anti-gaming broken or course probe missing.
+test('D14a: student copy inherits template probe_opt_in + probe_material_id (the prof answer key)', async () => {
+  const template = {
+    id: 't1', name: 'T', scope_description: 's', item_type: 'project',
+    master_gameplan: null, course_id: 'c1', is_template: true,
+    probe_opt_in: true, probe_material_id: 'mat-prof',
+  };
+  const { client, calls } = studentCopyClient(template);
+  db.__setMockClient(client);
+
+  const r = await db.getOrCreateStudentCopy({ userId: 'stu1', templateProjectId: 't1' });
+  assert.deepEqual(r, { copyId: 'copy1', created: true });
+
+  const insert = findCall(calls, 'projects', 'insert');
+  assert.equal(insert.args.probe_opt_in, true, 'copy must inherit the template opt-in');
+  assert.equal(insert.args.probe_material_id, 'mat-prof', 'copy must point at the prof material, not its own');
+  assert.equal(insert.args.is_template, false);
+  assert.equal(insert.args.template_project_id, 't1');
+});
+
+// D14b: a template with NO probe → the copy inherits false/null (no hardcoding).
+// CE: hardcoding probe_opt_in=true → a no-probe course item gates every student copy.
+test('D14b: student copy of a no-probe template inherits probe_opt_in=false, material null', async () => {
+  const template = {
+    id: 't2', name: 'T2', scope_description: 's', item_type: 'standalone',
+    master_gameplan: null, course_id: 'c1', is_template: true,
+    probe_opt_in: false, probe_material_id: null,
+  };
+  const { client, calls } = studentCopyClient(template);
+  db.__setMockClient(client);
+
+  await db.getOrCreateStudentCopy({ userId: 'stu1', templateProjectId: 't2' });
+  const insert = findCall(calls, 'projects', 'insert');
+  assert.equal(insert.args.probe_opt_in, false);
+  assert.equal(insert.args.probe_material_id, null);
+});

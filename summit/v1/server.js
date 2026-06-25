@@ -17,6 +17,7 @@ const threeAgent = require('./lib/three-agent.js');
 const probeChat = require('./lib/probe-chat.js');
 const probeV2 = require('./lib/probe-v2.js');
 const firstSessionProbe = require('./lib/first-session-probe.js');
+const probeOnProject = require('./lib/probe-on-project.js');
 const { decideLanding } = require('./lib/landing.js');
 const encodingRecord = require('./lib/encoding-record.js');
 const Ajv = require('ajv');
@@ -1719,6 +1720,17 @@ app.post('/api/chat', async (req, res) => {
       if (!ownedProject) {
         return res.status(404).json({ error: 'project_not_found' });
       }
+      // WHOLE-PROJECT GATE (migration 040, plan §2.4): a project that opted into a
+      // probe is not usable until the probe is PUBLISHED. Block session start while
+      // it is still decomposing / awaiting prof review, so the learner can't begin a
+      // session that would silently fall through to a normal (non-probe) flow.
+      // 'failed' does NOT gate (Taylor 2026-06-25) — the project stays usable.
+      if (ownedProject.probeOptIn && ownedProject.probeMaterialId) {
+        const probeStatus = await db.getProbeMaterialStatusById(ownedProject.probeMaterialId);
+        if (probeStatus && probeOnProject.isProbeStatusGating(probeStatus.status)) {
+          return res.status(409).json({ error: 'probe_preparing', status: probeStatus.status });
+        }
+      }
     }
     // Standalone-in-project signal — when set with projectId, session
     // belongs to the project (memories flow) but bypasses curriculum and
@@ -2578,19 +2590,30 @@ app.post('/api/chat', async (req, res) => {
       // See notes/plans/first_session_probe_plan.md.
       // ============================================================
       let isFirstSessionProbe = false;
-      let probeMaterial = null;
+      let probeMaterial = null;   // shape: { materialId, reportMode }
       if (existingSessionMeta?.projectId) {
         try {
           const proj = await db.getProject(sessionUserId, existingSessionMeta.projectId);
-          // Cheap gate first (Guard 3) — only hit the material table when eligible.
-          if (proj?.stage === 'first_session' && proj.courseId) {
-            probeMaterial = await db.getPublishedProbeMaterialByCourse(proj.courseId);
+          if (proj?.stage === 'first_session') {
+            // NEW (migration 040) — the project's OWN probe takes precedence: a
+            // learner self-probe, a professor template, or an inherited student copy.
+            // getProbeMaterialStatusById is NON-owner-scoped so a student copy (whose
+            // material is owned by the prof) resolves too. Only a PUBLISHED material
+            // routes — the session-start gate already blocked unpublished ones, so by
+            // here it's published in the normal flow; this re-check is defense-in-depth.
+            if (proj.probeOptIn && proj.probeMaterialId) {
+              const st = await db.getProbeMaterialStatusById(proj.probeMaterialId);
+              if (st && st.status === 'published') {
+                probeMaterial = { materialId: proj.probeMaterialId, reportMode: st.reportMode };
+              }
+            }
+            // LEGACY fallback (pre-040 projects only — they carry no probe_material_id):
+            // the course-wide published material by courseId.
+            if (!probeMaterial && proj.courseId) {
+              probeMaterial = await db.getPublishedProbeMaterialByCourse(proj.courseId);
+            }
           }
-          isFirstSessionProbe = firstSessionProbe.shouldRouteToProbe({
-            stage: proj?.stage,
-            courseId: proj?.courseId,
-            material: probeMaterial,
-          });
+          isFirstSessionProbe = !!probeMaterial;
         } catch (err) {
           // AUDIT: any failure resolving the fork → fall through to normal A2
           // (safe degrade — learner gets a normal session, never a hang/dead-end).
@@ -4556,7 +4579,18 @@ app.get('/api/projects', async (req, res) => {
 // GET /api/projects/:id — one project with sources + sessions.
 app.get('/api/projects/:id', requireProjectOwnership, async (req, res) => {
   // req.project is set by middleware (includes sourceFiles + sessions).
-  res.json({ project: req.project });
+  const project = req.project;
+  // Surface the whole-project probe gate (migration 040, plan §2.4) so the UI can
+  // block entry while the probe is being prepared. Status read only when opted in.
+  if (project.probeOptIn && project.probeMaterialId) {
+    const st = await db.getProbeMaterialStatusById(project.probeMaterialId);
+    project.probeStatus = st ? st.status : null;
+    project.probeGated = !!st && probeOnProject.isProbeStatusGating(st.status);
+  } else {
+    project.probeStatus = null;
+    project.probeGated = false;
+  }
+  res.json({ project });
 });
 
 // PATCH /api/projects/:id — update name and/or scope_description.
@@ -4719,6 +4753,58 @@ app.delete('/api/projects/:id/source/:fileId', requireProjectOwnership, async (r
       err.message,
     );
     res.status(500).json({ error: 'delete_failed' });
+  }
+});
+
+// POST /api/projects/:id/probe — opt a project into its OWN probe (migration 040,
+// plan §2.1). Decomposes the project's uploaded material into a probe and links it
+// to the project. Async like /configure: 202 + fire-and-forget decompose; the
+// client polls GET /api/probe/v2/material/:materialId/status until published/failed.
+//   - learner project  → autoPublish (no professor to review)
+//   - professor template → stops at 'ready'; the prof reviews + publishes (PUT/POST publish)
+//   - student copy → 409: copies INHERIT the template's probe at instantiation (§2.6),
+//     they never self-decompose (would break anti-gaming + auto-publish an answer key)
+app.post('/api/projects/:id/probe', requireProjectOwnership, async (req, res) => {
+  try {
+    const proj = req.project;   // ownership already checked; has courseId, isTemplate, probeMaterialId
+    const kind = probeOnProject.classifyProjectProbe({ courseId: proj.courseId, isTemplate: proj.isTemplate });
+    if (kind === 'student_copy') {
+      return res.status(409).json({ error: 'copy_inherits_probe' });
+    }
+    if (proj.probeMaterialId) {
+      return res.status(409).json({ error: 'probe_already_exists' });   // idempotency — no double-mint
+    }
+    const sourceText = await db.getProjectSourceText(req.params.id);
+    if (!sourceText || !sourceText.trim()) {
+      return res.status(400).json({ error: 'no_source_material' });      // spec failure 9
+    }
+    // reportMode 'none' at mint: a learner project has no prof audience; a template's
+    // prof sets it later via PUT …/report-mode before publishing.
+    const materialId = await db.createProbeMaterial({
+      ownerUserId: req.user_id,
+      projectId: req.params.id,
+      title: proj.name,
+      reportMode: 'none',
+      courseId: null,   // reached via project_id, NOT the legacy course_id fork — must stay null
+    });
+    // AUDIT: not transactional + the probe_already_exists guard above is check-then-act
+    // (TOCTOU). Two concurrent POSTs (double-click) can both pass, mint two materials,
+    // and last-write-wins the link → one orphan material + a wasted 2nd decompose.
+    // Low severity: server-only, never reachable by a learner, cascades on project
+    // delete, project ends pointing at one valid material. NOTED + deferred (Taylor
+    // 2026-06-25) — UI debounces the button; harden with a conditional claim
+    // (link WHERE probe_material_id IS NULL, loser deletes its material) if it recurs.
+    await db.setProjectProbe(req.params.id, req.user_id, { probeOptIn: true, probeMaterialId: materialId });
+    const autoPublish = (kind === 'learner');   // learner publishes immediately; template waits for prof review
+    // Fire-and-forget — NOT awaited. The .catch is mandatory (unawaited rejection =
+    // unhandledRejection); runDecomposeJob marks 'failed' on expected paths.
+    runDecomposeJob(materialId, req.user_id, sourceText, { autoPublish }).catch((err) => {
+      console.error(`[projects/probe] job crashed project=${req.params.id} material=${materialId}:`, err && err.message);
+    });
+    return res.status(202).json({ ok: true, materialId, status: 'decomposing' });
+  } catch (err) {
+    console.error(`[projects/probe] failed project=${req.params.id}:`, err.message);
+    return res.status(500).json({ error: 'internal' });
   }
 });
 
@@ -5678,7 +5764,12 @@ const DECOMPOSER_MAX_ATTEMPTS = 3; // mirrors SCORER_MAX_ATTEMPTS (retry twice)
 // job itself, so there's nothing to report after a restart anyway.
 const decomposeProgress = new Map();
 
-async function runDecomposeJob(materialId, ownerUserId, sourceMaterial) {
+async function runDecomposeJob(materialId, ownerUserId, sourceMaterial, opts = {}) {
+  // autoPublish: skip the explicit prof-review gate and publish on a good
+  // decompose. Used by LEARNER project probes (plan §2.1, D2) — there's no
+  // professor to review, so 'ready' would strand the probe unpublished. Course
+  // templates leave this false and stop at 'ready' for the prof to review+publish.
+  const autoPublish = !!opts.autoPublish;
   const deps = buildDecomposerDeps();
   let payload = null;
   let lastErr = null;
@@ -5704,6 +5795,9 @@ async function runDecomposeJob(materialId, ownerUserId, sourceMaterial) {
     // status poll terminates instead of stranding at 'decomposing'.
     try {
       await db.setProbePayload(materialId, ownerUserId, payload);     // → 'ready'
+      if (autoPublish) {
+        await db.publishProbeMaterial(materialId, ownerUserId);       // 'ready' → 'published' (learner: no review gate)
+      }
     } catch (err) {
       console.error(`[probe-v2/configure] persist failed material=${materialId}:`, err && err.message);
       await db.markProbeMaterialFailed(materialId, ownerUserId);
@@ -5880,6 +5974,16 @@ app.get('/api/probe/v2/material/:materialId/payload', async (req, res) => {
     if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
     const cfg = await db.getProbeMaterialConfig(req.params.materialId, req.user_id);
     if (!cfg) return res.status(404).json({ error: 'material_not_found' });
+    // LEAK GUARD (migration 040, plan §2.5, spec failure 11): the payload is the
+    // SERVER-ONLY answer key. Owner-scope above does NOT protect a learner project
+    // — its owner IS the test-taker. Only a course TEMPLATE (professor-reviewed) may
+    // expose its payload. A learner project / student copy material (project_id set,
+    // not a template) → 404, same as not-found (no existence leak). Legacy course /
+    // standalone materials (project_id null) are unaffected.
+    if (cfg.projectId) {
+      const isTemplate = await db.getProjectIsTemplate(cfg.projectId);
+      if (!isTemplate) return res.status(404).json({ error: 'material_not_found' });
+    }
     return res.status(200).json({ payload: cfg.payload, status: cfg.status, reportMode: cfg.reportMode });
   } catch (err) {
     console.error('[probe-v2/material-payload] failed:', err.message);
