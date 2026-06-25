@@ -26,14 +26,15 @@ Fluency Mode is the **consolidation half of Summit** — it walks a schema from 
 - **Scott's rulings (v1, 2026-06-25):** `fluency_scope_unlock_rulings_scott_v1.md` — surface = gameplan ⋈ record; un-built trunks surface flagged (no eject); partial set by Fluency / cleared server-side at close.
 
 **Spec C — Consolidation runtime** (T7–T10; sliced — large + heavily Scott-coupled)
-- **Slice 1 — Strength, Automaticity & Rep History (T7–T9, T12):** spec `fluency_mode_strength_decay_spec.md` (v0.2) + plan `../plans/fluency_mode_strength_decay_plan.md` (v0.2) + config defaults for Scott `fluency_strength_config_defaults_for_scott.md`. Two append-only logs (`fluency_reps`, `fluency_speed_items`) → two **derived** scores: **retention** (half-life, assistance-graded + Bjork bonus) + **automaticity** (speed). No score columns on nodes (full-derive). Depth excluded (handled upstream in Summit). Priority lean B (retention floor → automaticity). Not built. Queue/T10 = slice 2.
+- **Slice 1 — Strength, Automaticity & Rep History (T7–T9, T12):** spec `fluency_mode_strength_decay_spec.md` (v0.2) + plan `../plans/fluency_mode_strength_decay_plan.md` (v0.2) + config defaults for Scott `fluency_strength_config_defaults_for_scott.md`. Two append-only logs (`fluency_reps`, `fluency_speed_items`) → two **derived** scores: **retention** (half-life, assistance-graded + Bjork bonus) + **automaticity** (speed). No score columns on nodes (full-derive). Depth excluded (handled upstream in Summit). Priority lean B (retention floor → automaticity). **Built + committed.**
+- **Slice 2 — The Queue & Selection (T10):** spec `fluency_mode_queue_spec.md`. Prioritized "what's due" list (lean-B buckets: Unknown → At-risk → Not-automatic → Done) over the drillable surface (built nodes = consolidate + un-built leaves = originate, A2-gated); per-project **and** per-session views, synced; **free selection** of any node/group (queue recommends, never forces). Not built; plan pending.
 
 **Cross-cutting Scott items**
 - **`fluency_mode_scott_todos.md`** — unmetered-billing question + current-memory-state briefing.
 
 ## Downstream specs (not yet written)
-- **Spec C remainder** — slice 2 (queue/prioritizer, T10) + the Fluency drill prompt (Scott, P1–P19) + leaf origination (T6) + repair (T13–T14).
+- **Spec C remainder** — the Fluency drill prompt (Scott, P1–P19) + leaf origination mechanics (T6/P8) + repair-then-drill (T13–T14).
 - **Spec D** — entitlement / unmetered + speed round (T11–T12, T15).
 
 ## One-line status
-Spec A: built, committed, **shipped behind `FLUENCY_ENCODING_ENABLED` (off)** — awaiting Scott's `agent5.md` + A2 type-tagging. Spec B: schema **built + committed** (migration 038) + **revised per Scott** (surface = gameplan ⋈ record; partial set-by-Fluency/cleared-server-side); surface composition + partial write-logic deferred to Spec C, A2-gated. Spec C slice 1 (strength/decay model) drafted; not built. Spec D not started.
+Spec A: built, committed, **shipped behind `FLUENCY_ENCODING_ENABLED` (off)** — awaiting Scott's `agent5.md` + A2 type-tagging. Spec B: schema **built + committed** (migration 038) + revised per Scott; surface composition + partial write-logic deferred, A2-gated. Spec C slice 1 (strength/automaticity): **built + committed** (migration 039, the math, 12 tests). Spec C slice 2 (queue + selection): **spec drafted**, not built. Spec D not started.
