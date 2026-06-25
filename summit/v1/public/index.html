@@ -67,9 +67,13 @@
        Project ref `fqrbvnmkwabruuxeeyge` matches SUPABASE_URL. -->
   <script>
     try {
+      // Public Demo Mode (/?demo=1): a guest demo session has no login, so skip
+      // the auth gate entirely. Otherwise, a not-signed-in visitor goes to the
+      // public LANDING (not signin — the landing offers Try-a-demo + login + signup).
+      window.__demoMode = new URLSearchParams(window.location.search).get('demo') === '1';
       const authKey = 'sb-fqrbvnmkwabruuxeeyge-auth-token';
-      if (!localStorage.getItem(authKey)) {
-        window.location.replace('/onboarding/signin.html');
+      if (!window.__demoMode && !localStorage.getItem(authKey)) {
+        window.location.replace('/intro.html');
       }
     } catch (e) { /* localStorage unavailable; let server reject if no auth */ }
   </script>
@@ -175,7 +179,7 @@
         if (!res.ok) return null;
         const state = await res.json();
         window.__userState = state;
-        if (state && !state.consentSeenAt) {
+        if (state && !state.consentSeenAt && !window.__demoMode) {
           window.location.replace('/intro.html');
         }
         return state;
@@ -258,7 +262,19 @@
     // boots so the chat populates with that session's full history
     // instead of opening blank. Uses window.load so loadSession is
     // guaranteed to be defined and the chat UI is mounted.
-    if (window.__sessionIdFromUrl) {
+    // Demo Mode: hide the header actions (New Session / Dashboard / Settings) —
+    // a guest demo session can't use them; they'd bounce to auth.
+    if (window.__demoMode) {
+      window.addEventListener('DOMContentLoaded', () => {
+        const ha = document.querySelector('.header-actions');
+        if (ha) ha.style.display = 'none';
+      });
+    }
+
+    // Session deep-link — NOT in demo mode. Demo uses the URL sessionId directly
+    // (see sessionId init below); loadSession is auth + history bound and the
+    // demo session is a fresh unauth stub, so loading it would 401 / show blank.
+    if (window.__sessionIdFromUrl && !window.__demoMode) {
       window.addEventListener('load', () => {
         if (typeof loadSession === 'function') {
           loadSession(window.__sessionIdFromUrl).catch((err) => {
@@ -430,7 +446,10 @@
     // in from the dashboard/project page to start a new session reuses the
     // stale id and appends to the prior server session. On a plain refresh
     // (__startNewSession false) we still reuse the stored id so files stay linked.
-    let sessionId = (!window.__startNewSession && !window.__startProbe && sessionStorage.getItem('summitSessionId')) || crypto.randomUUID();
+    // Demo Mode: use the guest sessionId minted by /api/demo/start (carried in
+    // the URL), not sessionStorage — so /api/chat drives the server's pre-stamped
+    // demo row (taste_variant='demo' → demo prompts).
+    let sessionId = (window.__demoMode && window.__sessionIdFromUrl) || (!window.__startNewSession && !window.__startProbe && sessionStorage.getItem('summitSessionId')) || crypto.randomUUID();
     sessionStorage.setItem('summitSessionId', sessionId);
 
     // ============================================================
@@ -1577,6 +1596,25 @@
       if (sendBtn) sendBtn.disabled = true;
       sessionEnded = true;
       saveCurrentSession();
+      maybeShowDemoSignupCTA();
+    }
+
+    // Demo Mode close: the guest just finished the single demo session. Invite
+    // account creation; /signup?from=demo reframes the page + writes consent + role.
+    let demoCtaShown = false;
+    function maybeShowDemoSignupCTA() {
+      if (!window.__demoMode || demoCtaShown) return;
+      demoCtaShown = true;
+      const messagesDiv = document.getElementById('messages');
+      if (!messagesDiv) return;
+      const wrap = document.createElement('div');
+      wrap.className = 'message summary';
+      wrap.style.textAlign = 'center';
+      wrap.innerHTML =
+        '<p style="margin:0 0 12px;font-weight:600;">That\'s the demo. Want to keep climbing?</p>' +
+        '<a href="/onboarding/signup.html?from=demo" style="display:inline-block;background:#e85d4a;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;font-weight:600;">Create your account</a>';
+      messagesDiv.appendChild(wrap);
+      scrollToBottom();
     }
 
     // Fluency encoding record (Spec A): after a fresh close, the server writes a

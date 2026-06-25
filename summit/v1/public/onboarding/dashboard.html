@@ -6,574 +6,411 @@
   <title>Summit — Dashboard</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
   <link rel="stylesheet" href="/theme.css">
-  <!-- Vendored Driver.js (coach-mark tours) — served same-origin, no CDN. -->
-  <link rel="stylesheet" href="/lib/driver.css">
   <script src="/lib/mountain.js"></script>
-  <script src="/lib/driver.js.iife.js"></script>
+  <!-- 2026-06-23 launchpad rehaul: the hub is now a launchpad — mountain hero +
+       a single Begin action + a "Continue where you left off" card. "My
+       projects" / "My courses" are full-page views switched client-side (same
+       file, so they read as separate pages without new routes). The old inline
+       courses/projects/sessions sections + the Driver.js tour were removed; all
+       the load/modal/rename/delete machinery below is preserved. -->
   <style>
+    html, body { height: 100%; }
     body {
-      margin: 0;
-      padding: 0;
+      margin: 0; padding: 0;
       font-family: system-ui, -apple-system, sans-serif;
-      color: #222;
-      line-height: 1.5;
-      background: white;
+      color: #222; line-height: 1.5; background: white;
+      display: flex; flex-direction: column; height: 100vh; overflow: hidden;
     }
 
-    /* Navy header matching the chat page (theme.css .header). Brand
-       text white, muted/secondary text #a0a0c0, gold accent #d4a745. */
+    /* ---- Header / nav ---- */
     .dashboard-header {
       background: linear-gradient(135deg, #1a1a3e 0%, #2a2a52 100%);
       border-bottom: 1px solid #3a3a5e;
       padding: 16px 24px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
+      display: flex; align-items: center; justify-content: space-between;
+      flex-shrink: 0;
     }
-    .dashboard-header .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .dashboard-header .brand svg {
-      width: 28px;
-      height: 28px;
-    }
+    .dashboard-header .brand { display: flex; align-items: center; gap: 10px; }
+    .dashboard-header .brand svg { width: 28px; height: 28px; }
     .dashboard-header .brand h1 {
-      margin: 0;
-      font-size: 1.05em;
-      font-weight: 600;
-      letter-spacing: 0.05em;
+      margin: 0; font-size: 1.05em; font-weight: 600;
+      letter-spacing: 0.05em; color: #ffffff;
+    }
+    .dashboard-header .header-actions { display: flex; align-items: center; gap: 18px; }
+    .dashboard-header .nav-btn {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #f0f0f7; cursor: pointer;
+      font-size: 0.9em; font-weight: 500; font-family: inherit;
+      padding: 7px 14px; border-radius: 7px;
+      text-decoration: none; transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+    .dashboard-header .nav-btn:hover {
+      background: rgba(232, 93, 74, 0.18);
+      border-color: #e85d4a;
       color: #ffffff;
     }
-    .dashboard-header .brand .tagline {
-      font-size: 0.8em;
-      color: #d4a745;
-      margin-left: 8px;
-      font-style: italic;
-    }
     .dashboard-header .user-info {
-      font-size: 0.9em;
-      color: #a0a0c0;
+      font-size: 0.9em; color: #a0a0c0; text-decoration: none;
     }
+    .dashboard-header .user-info:hover { color: #ffffff; }
     .dashboard-header .signout {
-      background: none;
-      border: none;
-      color: #a0a0c0;
-      cursor: pointer;
-      font-size: 0.9em;
-      margin-left: 16px;
+      background: none; border: none; color: #a0a0c0; cursor: pointer; font-size: 0.9em;
     }
     .dashboard-header .signout:hover { color: #ffffff; }
-    /* Right-side header controls: prominent Join button + email + sign out. */
-    .dashboard-header .header-actions {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-    /* "Join a course" is promoted to the header because it's the most common
-       way students enter — coral filled to read as the primary action. */
-    .dashboard-header .join-course-btn {
-      background: #e85d4a;
-      color: #fff;
-      border: none;
-      border-radius: 6px;
-      padding: 8px 16px;
-      font-size: 0.9em;
-      font-weight: 600;
-      font-family: inherit;
-      cursor: pointer;
-      min-height: 36px;
-    }
-    .dashboard-header .join-course-btn:hover { background: #d04a37; }
 
-    .dashboard-container {
-      max-width: 960px;
-      margin: 0 auto;
-      padding: 40px 24px;
+    .dashboard-container { max-width: 960px; margin: 0 auto; padding: 40px 24px; flex: 1; overflow-y: auto; }
+    .view.hidden { display: none; }
+
+    /* ---- Sidebar (recent sessions, ChatGPT/Claude-style) ---- */
+    .dh-left { display: flex; align-items: center; gap: 14px; }
+    .sidebar-toggle { display: none; background: none; border: none; color: #cfcfe5; font-size: 1.3em; cursor: pointer; padding: 0 4px; }
+    .sidebar-toggle:hover { color: #fff; }
+    .dashboard-body { display: flex; align-items: stretch; flex: 1; min-height: 0; overflow: hidden; }
+    .sidebar {
+      width: 260px; flex-shrink: 0; border-right: 1px solid #e8e8ee;
+      background: #fafafb; overflow-y: auto; padding: 14px 10px;
     }
-    .welcome-line {
-      font-size: 1.5em;
-      font-weight: 600;
-      margin: 0 0 8px 0;
+    .sidebar-head { font-size: 0.72em; text-transform: uppercase; letter-spacing: 0.06em; color: #9a9ab0; font-weight: 700; padding: 4px 8px 12px; }
+    .sidebar-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 8px 10px; border-radius: 6px; cursor: pointer;
     }
-    .welcome-sub {
-      color: #666;
-      margin: 0 0 32px 0;
+    .sidebar-item:hover { background: #ececf2; }
+    .sidebar-item .si-main { min-width: 0; flex-grow: 1; }
+    .sidebar-item .si-name { display: block; font-size: 0.9em; font-weight: 500; color: #222; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sidebar-item .si-meta { display: block; font-size: 0.74em; color: #9a9a9a; }
+    .si-actions { display: none; flex-shrink: 0; gap: 2px; }
+    .sidebar-item:hover .si-actions { display: flex; }
+    .si-action { background: none; border: none; cursor: pointer; color: #9a9a9a; font-size: 0.95em; padding: 2px 6px; border-radius: 4px; line-height: 1; font-family: inherit; }
+    .si-action:hover { background: #dcdce5; color: #333; }
+    .si-action.danger:hover { background: #fde2e2; color: #c0392b; }
+    .sidebar-empty { font-size: 0.85em; color: #9a9a9a; padding: 10px; }
+    /* Sidebar is the home/launchpad surface only — hidden on the projects/courses views. */
+    body.hide-sidebar .sidebar,
+    body.hide-sidebar .sidebar-toggle { display: none; }
+
+    @media (max-width: 820px) {
+      .sidebar-toggle { display: block; }
+      .sidebar {
+        position: fixed; left: 0; top: 61px; bottom: 0;
+        transform: translateX(-100%); transition: transform 0.2s; z-index: 60;
+        box-shadow: 0 8px 24px rgba(0,0,0,0.18);
+      }
+      body.sidebar-open .sidebar { transform: none; }
     }
 
-    /* ---- Section heading row (title + action button) ---- */
+    /* ---- Launchpad (home view) ---- */
+    .launch {
+      text-align: center;
+      padding: 24px 0 8px;
+    }
+    .launch .greeting { color: #888; margin: 0 0 24px 0; font-size: 0.98em; }
+    .launch .hero-mountain {
+      width: 180px; height: 180px; margin: 0 auto 24px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .launch h2 {
+      font-size: 1.9em; color: #1a1a3e; margin: 0 0 24px 0; font-weight: 600;
+    }
+    .begin-btn {
+      padding: 16px 56px; font-size: 1.2em; background: #e85d4a; color: #fff;
+      border: none; border-radius: 8px; cursor: pointer; font-weight: 600;
+      min-height: 56px; transition: background 0.15s;
+    }
+    .begin-btn:hover { background: #d04a37; }
+
+    /* ---- Recent sessions button (top-left of the main white space) ---- */
+    .home-topbar { text-align: left; margin-bottom: 4px; min-height: 36px; }
+    .ghost-btn {
+      background: none; border: 1px solid #e0e0e8; border-radius: 8px;
+      padding: 8px 16px; font-size: 0.88em; color: #555; cursor: pointer;
+      font-family: inherit; transition: all 0.15s;
+    }
+    .ghost-btn:hover { border-color: #3d3570; color: #3d3570; }
+
+    /* ---- Continue card (resume) — dark, stands out against the white page ---- */
+    a.continue-card {
+      display: flex; align-items: center; gap: 16px;
+      max-width: 560px; margin: 40px auto 0;
+      background: linear-gradient(135deg, #1a1a3e 0%, #2a2a52 100%);
+      border: 1px solid #2a2a52; border-radius: 12px;
+      padding: 18px 20px; text-decoration: none; color: #fff;
+      box-shadow: 0 8px 22px rgba(26,26,62,0.20);
+      transition: box-shadow 0.15s, transform 0.15s;
+    }
+    a.continue-card:hover { box-shadow: 0 12px 30px rgba(26,26,62,0.30); transform: translateY(-1px); }
+    .continue-card .cc-icon {
+      flex-shrink: 0; width: 44px; height: 44px; border-radius: 10px;
+      background: rgba(255,255,255,0.12); color: #ffffff; display: flex; align-items: center;
+      justify-content: center; font-size: 1.3em;
+    }
+    .continue-card .cc-body { flex-grow: 1; min-width: 0; }
+    .continue-card .cc-label { font-size: 0.82em; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; color: #ffb89a; margin: 0 0 3px 0; }
+    .continue-card .cc-name { font-weight: 600; color: #ffffff; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .continue-card .cc-meta { font-size: 0.85em; color: #a0a0c0; margin: 2px 0 0 0; }
+    .continue-card .cc-resume { flex-shrink: 0; color: #ffb89a; font-weight: 600; font-size: 0.92em; }
+
+    /* ---- Full-page views (projects / courses) ---- */
+    .back-link {
+      background: none; border: none; color: #3d3570; cursor: pointer;
+      font-family: inherit; font-size: 0.9em; padding: 0; margin-bottom: 18px;
+    }
+    .back-link:hover { text-decoration: underline; }
+    .view-title { font-size: 1.6em; font-weight: 600; margin: 0 0 4px 0; color: #1a1a3e; }
+
     .section-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 16px;
+      display: flex; align-items: center; justify-content: space-between;
+      margin: 8px 0 16px 0;
     }
-    .section-header h2 {
-      font-size: 1.15em;
-      margin: 0;
-      color: #444;
-      font-weight: 600;
-    }
+    .section-header h2 { font-size: 1.15em; margin: 0; color: #444; font-weight: 600; }
+    .courses-actions { display: flex; gap: 10px; }
 
     /* ---- Buttons ---- */
     button.primary {
-      padding: 10px 18px;
-      font-size: 0.95em;
-      background: #e85d4a;
-      color: white;
-      border: none;
-      border-radius: 6px;
-      cursor: pointer;
-      font-weight: 500;
-      min-height: 40px;
+      padding: 10px 18px; font-size: 0.95em; background: #e85d4a; color: white;
+      border: none; border-radius: 6px; cursor: pointer; font-weight: 500; min-height: 40px;
     }
     button.primary:hover { background: #d04a37; }
-    button.primary:disabled {
-      background: #ccc;
-      cursor: not-allowed;
-    }
+    button.primary:disabled { background: #ccc; cursor: not-allowed; }
     button.secondary {
-      padding: 10px 18px;
-      font-size: 0.95em;
-      background: white;
-      color: #444;
-      border: 1px solid #cfcfd6;
-      border-radius: 6px;
-      cursor: pointer;
-      min-height: 40px;
+      padding: 10px 18px; font-size: 0.95em; background: white; color: #444;
+      border: 1px solid #cfcfd6; border-radius: 6px; cursor: pointer; min-height: 40px;
     }
     button.secondary:hover { background: #f5f5f8; }
 
-    /* ---- Projects section ---- */
-    .projects-section { margin-bottom: 40px; }
-
-    /* Desktop: 2-column tile grid. Mobile: stacked rows (flex column). */
-    .projects-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 16px;
-    }
-    @media (max-width: 700px) {
-      .projects-grid {
-        grid-template-columns: 1fr;
-      }
-    }
-
+    /* ---- Project cards ---- */
+    .projects-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+    @media (max-width: 700px) { .projects-grid { grid-template-columns: 1fr; } }
     .project-card {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-      background: white;
-      border: 1px solid #e5e5e5;
-      border-radius: 10px;
-      padding: 18px 20px;
-      cursor: pointer;
-      transition: border-color 0.15s, background 0.15s, transform 0.15s;
-      text-decoration: none;
-      color: inherit;
+      display: flex; align-items: center; gap: 16px; background: white;
+      border: 1px solid #e5e5e5; border-radius: 10px; padding: 18px 20px;
+      cursor: pointer; transition: border-color 0.15s, background 0.15s, transform 0.15s;
+      text-decoration: none; color: inherit;
     }
-    .project-card:hover {
-      border-color: #8a8ab0;
-      background: #fafaff;
-      transform: translateY(-1px);
-    }
-    .project-card .mountain {
-      flex-shrink: 0;
-    }
+    .project-card:hover { border-color: #8a8ab0; background: #fafaff; transform: translateY(-1px); }
+    .project-card .mountain { flex-shrink: 0; }
     .project-card .info { min-width: 0; flex-grow: 1; }
     .project-card .info .name {
-      font-weight: 600;
-      margin: 0 0 4px 0;
-      font-size: 1.02em;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      font-weight: 600; margin: 0 0 4px 0; font-size: 1.02em;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
-    .project-card .info .meta {
-      font-size: 0.85em;
-      color: #777;
-      margin: 0;
-    }
-    .project-card .info .progress-text {
-      font-size: 0.8em;
-      color: #888;
-      margin: 4px 0 0 0;
-    }
+    .project-card .info .meta { font-size: 0.85em; color: #777; margin: 0; }
+    .project-card .info .progress-text { font-size: 0.8em; color: #888; margin: 4px 0 0 0; }
 
-    /* ---- Empty state (no projects yet) ---- */
     .projects-empty {
-      text-align: center;
-      padding: 48px 24px 56px;
+      text-align: center; padding: 48px 24px 56px;
       background: linear-gradient(180deg, #fafaff 0%, #ffffff 100%);
-      border-radius: 12px;
-      border: 1px dashed #d8d8e0;
+      border-radius: 12px; border: 1px dashed #d8d8e0;
     }
-    .projects-empty .hero-mountain {
-      margin: 0 auto 20px;
-      width: 200px;
-      height: 200px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .projects-empty .hero-headline {
-      font-size: 1.6em;
-      font-weight: 600;
-      margin: 0 0 8px 0;
-      color: #1a1a3e;
-      letter-spacing: 0.01em;
-    }
-    .projects-empty .hero-sub {
-      font-size: 0.95em;
-      color: #666;
-      max-width: 480px;
-      margin: 0 auto 24px;
-    }
+    .projects-empty .hero-mountain { margin: 0 auto 20px; width: 200px; height: 200px; display: flex; align-items: center; justify-content: center; }
+    .projects-empty .hero-headline { font-size: 1.6em; font-weight: 600; margin: 0 0 8px 0; color: #1a1a3e; }
+    .projects-empty .hero-sub { font-size: 0.95em; color: #666; max-width: 480px; margin: 0 auto 24px; }
 
-    /* ---- Courses section ---- */
-    .courses-section { margin-bottom: 40px; }
+    /* ---- Course cards ---- */
     .course-card {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 16px;
-      background: white;
-      border: 1px solid #e5e5e5;
-      border-radius: 10px;
-      padding: 16px 20px;
-      margin-bottom: 10px;
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
+      background: white; border: 1px solid #e5e5e5; border-radius: 10px;
+      padding: 16px 20px; margin-bottom: 10px;
     }
-    /* Managed course cards link to the config page; enrolled cards are plain
-       info (student course view is a later slice). Reset anchor styling. */
     a.course-card { text-decoration: none; color: inherit; cursor: pointer; }
     a.course-card:hover { border-color: #8a8ab0; background: #fafaff; }
     .course-card .info { min-width: 0; flex-grow: 1; }
-    .course-card .info .name {
-      font-weight: 600;
-      margin: 0 0 4px 0;
-      font-size: 1.02em;
-    }
+    .course-card .info .name { font-weight: 600; margin: 0 0 4px 0; font-size: 1.02em; }
     .course-card .info .desc {
-      font-size: 0.88em;
-      color: #666;
-      margin: 0;
-      display: -webkit-box;
-      -webkit-line-clamp: 2;
-      line-clamp: 2;
-      -webkit-box-orient: vertical;
-      overflow: hidden;
+      font-size: 0.88em; color: #666; margin: 0;
+      display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2;
+      -webkit-box-orient: vertical; overflow: hidden;
     }
-    .course-card .join-code {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 0.9em;
-      color: #1a1a3e;
-      margin: 8px 0 0 0;
-    }
-    .course-card .join-code .label {
-      color: #999;
-      font-family: system-ui, sans-serif;
-      font-size: 0.8em;
-    }
+    .course-card .join-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9em; color: #1a1a3e; margin: 8px 0 0 0; }
+    .course-card .join-code .label { color: #999; font-family: system-ui, sans-serif; font-size: 0.8em; }
     .course-card .meta-col { flex-shrink: 0; text-align: right; }
     .course-card .role-badge {
-      display: inline-block;
-      font-size: 0.72em;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      padding: 3px 8px;
-      border-radius: 999px;
+      display: inline-block; font-size: 0.72em; font-weight: 600; text-transform: uppercase;
+      letter-spacing: 0.04em; padding: 3px 8px; border-radius: 999px;
     }
     .course-card .role-badge.manager { background: #fdeee9; color: #c0492f; }
     .course-card .role-badge.student { background: #eef0fb; color: #4a4a90; }
-    .courses-empty {
-      color: #888;
-      background: #f9fafb;
-      border-radius: 8px;
-      padding: 24px 20px;
-      text-align: center;
-    }
-    /* Two-button row above the courses box (Create + Join). */
-    .courses-actions {
-      display: flex;
-      gap: 10px;
-    }
+    .courses-empty { color: #888; background: #f9fafb; border-radius: 8px; padding: 24px 20px; text-align: center; }
 
-    /* ---- Standalone sessions ---- */
-    .sessions-section h2 {
-      font-size: 1.15em;
-      margin: 0 0 16px 0;
-      color: #444;
-      font-weight: 600;
-    }
+    /* ---- Session cards ---- */
     .session-card {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      background: white;
-      border: 1px solid #e5e5e5;
-      border-radius: 8px;
-      padding: 14px 18px;
-      margin-bottom: 10px;
-      transition: border-color 0.15s, background 0.15s;
-      cursor: pointer;
+      display: flex; align-items: center; justify-content: space-between;
+      background: white; border: 1px solid #e5e5e5; border-radius: 8px;
+      padding: 14px 18px; margin-bottom: 10px;
+      transition: border-color 0.15s, background 0.15s; cursor: pointer;
     }
-    .session-card:hover {
-      border-color: #8a8ab0;
-      background: #fafaff;
-    }
-    .session-info .topic {
-      font-weight: 600;
-      margin: 0 0 4px 0;
-    }
-    .session-info .meta {
-      font-size: 0.85em;
-      color: #888;
-      margin: 0;
-    }
-    .session-card .score {
-      font-size: 1.05em;
-      color: #2563eb;
-      font-weight: 600;
-    }
-    /* Right side of a session card: phase label + row actions */
-    .session-card .session-right {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-shrink: 0;
-    }
+    .session-card:hover { border-color: #8a8ab0; background: #fafaff; }
+    .session-info .topic { font-weight: 600; margin: 0 0 4px 0; }
+    .session-info .meta { font-size: 0.85em; color: #888; margin: 0; }
+    .session-card .score { font-size: 1.05em; color: #2563eb; font-weight: 600; }
+    .session-card .session-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
     .row-action {
-      background: none;
-      border: 1px solid #d8d8e0;
-      border-radius: 6px;
-      padding: 5px 10px;
-      font-size: 0.82em;
-      color: #555;
-      cursor: pointer;
-      font-family: inherit;
+      background: none; border: 1px solid #d8d8e0; border-radius: 6px;
+      padding: 5px 10px; font-size: 0.82em; color: #555; cursor: pointer; font-family: inherit;
     }
     .row-action:hover { background: #f0f0f5; color: #222; }
     .row-action.danger { color: #c0392b; border-color: #f0d0d4; }
     .row-action.danger:hover { background: #fff5f5; }
-    .empty-state {
-      text-align: center;
-      padding: 32px 20px;
-      color: #888;
-      background: #f9fafb;
-      border-radius: 8px;
-    }
+    .empty-state { text-align: center; padding: 28px 20px; color: #888; background: #f9fafb; border-radius: 8px; }
 
-    /* ---- Standalone session action ---- */
-    .standalone-action {
-      margin-bottom: 36px;
-    }
-
-    /* ---- Modal (new project form) ---- */
+    /* ---- Modals ---- */
     .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(26, 26, 62, 0.55);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 24px;
-      z-index: 1000;
+      position: fixed; inset: 0; background: rgba(26, 26, 62, 0.55);
+      display: flex; align-items: center; justify-content: center; padding: 24px; z-index: 1000;
     }
     .modal-backdrop[hidden] { display: none; }
     .modal-content {
-      background: white;
-      border-radius: 12px;
-      max-width: 520px;
-      width: 100%;
-      max-height: 90vh;
-      overflow-y: auto;
-      padding: 28px;
-      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.2);
+      background: white; border-radius: 12px; max-width: 520px; width: 100%;
+      max-height: 90vh; overflow-y: auto; padding: 28px; box-shadow: 0 24px 48px rgba(0, 0, 0, 0.2);
     }
-    .modal-content h2 {
-      font-size: 1.3em;
-      margin: 0 0 4px 0;
-      color: #1a1a3e;
+    .modal-content h2 { font-size: 1.3em; margin: 0 0 4px 0; color: #1a1a3e; }
+    .modal-content .modal-sub { color: #666; font-size: 0.92em; margin: 0 0 20px 0; }
+    .modal-content label { display: block; margin-bottom: 16px; font-size: 0.9em; color: #333; font-weight: 500; }
+    .modal-content input[type="text"], .modal-content textarea {
+      display: block; width: 100%; padding: 10px 12px; margin-top: 6px;
+      border: 1px solid #d0d0d8; border-radius: 6px; font-size: 0.95em; font-family: inherit; box-sizing: border-box;
     }
-    .modal-content .modal-sub {
-      color: #666;
-      font-size: 0.92em;
-      margin: 0 0 20px 0;
+    .modal-content textarea { resize: vertical; min-height: 80px; }
+    .modal-content input[type="file"] { display: block; margin-top: 6px; font-size: 0.9em; }
+    .modal-content .file-hint { font-size: 0.8em; color: #888; font-weight: 400; margin-top: 4px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; }
+    .modal-content .upload-progress { font-size: 0.85em; color: #555; margin-top: 8px; }
+    .modal-content .upload-error { font-size: 0.85em; color: #c0392b; margin-top: 8px; }
+
+    /* ---- Begin funnel ---- */
+    .begin-choices { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
+    .begin-choice {
+      text-align: left; border: 1.5px solid #ddd; border-radius: 10px; padding: 16px;
+      cursor: pointer; background: white; font-family: inherit; transition: all 0.15s;
     }
-    .modal-content label {
-      display: block;
-      margin-bottom: 16px;
-      font-size: 0.9em;
-      color: #333;
-      font-weight: 500;
-    }
-    .modal-content input[type="text"],
-    .modal-content textarea {
-      display: block;
-      width: 100%;
-      padding: 10px 12px;
-      margin-top: 6px;
-      border: 1px solid #d0d0d8;
-      border-radius: 6px;
-      font-size: 0.95em;
-      font-family: inherit;
-      box-sizing: border-box;
-    }
-    .modal-content textarea {
-      resize: vertical;
-      min-height: 80px;
-    }
-    .modal-content input[type="file"] {
-      display: block;
-      margin-top: 6px;
-      font-size: 0.9em;
-    }
-    .modal-content .file-hint {
-      font-size: 0.8em;
-      color: #888;
-      font-weight: 400;
-      margin-top: 4px;
-    }
-    .modal-actions {
-      display: flex;
-      justify-content: flex-end;
-      gap: 10px;
-      margin-top: 24px;
-    }
-    .modal-content .upload-progress {
-      font-size: 0.85em;
-      color: #555;
-      margin-top: 8px;
-    }
-    .modal-content .upload-error {
-      font-size: 0.85em;
-      color: #c0392b;
-      margin-top: 8px;
-    }
+    .begin-choice:hover { border-color: #3d3570; background: #f3f1fa; }
+    .begin-choice .bc-title { font-weight: 600; font-size: 1.05em; color: #222; }
+    .begin-choice .bc-sub { font-size: 0.85em; color: #888; margin-top: 2px; }
 
     @media (max-width: 600px) {
       .dashboard-container { padding: 28px 18px; }
-      .welcome-line { font-size: 1.25em; }
       .dashboard-header { flex-wrap: wrap; gap: 12px; }
-      .dashboard-header .brand .tagline { display: none; }
-      /* Drop the email on narrow screens so the Join button + Sign out fit. */
       .dashboard-header .user-info { display: none; }
-      .session-card {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 8px;
-      }
+      .launch h2 { font-size: 1.5em; }
+      .session-card { flex-direction: column; align-items: flex-start; gap: 8px; }
       .modal-content { padding: 20px; }
-    }
-
-    /* ---- Coach-mark tour (Driver.js) theming + replay link ---- */
-    .wt-help-link {
-      background: none;
-      border: none;
-      padding: 0;
-      color: #8a8ab0;
-      font-size: 0.9em;
-      font-family: inherit;
-      cursor: pointer;
-      text-decoration: underline;
-    }
-    .wt-help-link:hover { color: #6a6a90; }
-    .driver-popover.summit-popover { border-radius: 10px; }
-    .driver-popover.summit-popover .driver-popover-title { color: #1a1a3e; font-weight: 600; }
-    .driver-popover.summit-popover .driver-popover-description { color: #555; }
-    .driver-popover.summit-popover .driver-popover-next-btn,
-    .driver-popover.summit-popover .driver-popover-prev-btn {
-      background-color: #e85d4a;
-      color: #fff;
-      text-shadow: none;
-      border: none;
-      border-radius: 6px;
-      font-size: 0.9em;
-      padding: 6px 14px;
-    }
-    .driver-popover.summit-popover .driver-popover-prev-btn {
-      background-color: #fff;
-      color: #777;
-      border: 1px solid #ddd;
     }
   </style>
 </head>
 <body>
 
   <header class="dashboard-header">
-    <div class="brand">
-      <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Summit logo">
-        <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.6"/>
-        <polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
-        <polygon points="14,4 17,10 11,10" fill="#ffffff"/>
-        <line x1="14" y1="4" x2="14" y2="1" stroke="#ffffff" stroke-width="0.8"/>
-        <polygon points="14,1 19,2.5 14,4" fill="#e85d4a"/>
-      </svg>
-      <h1>SUMMIT</h1>
-      <span class="tagline">The climb is the point</span>
+    <div class="dh-left">
+      <button class="sidebar-toggle" id="sidebar-toggle" aria-label="Toggle sessions">&#9776;</button>
+      <div class="brand">
+        <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Summit logo">
+          <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.6"/>
+          <polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
+          <polygon points="14,4 17,10 11,10" fill="#ffffff"/>
+          <line x1="14" y1="4" x2="14" y2="1" stroke="#ffffff" stroke-width="0.8"/>
+          <polygon points="14,1 19,2.5 14,4" fill="#e85d4a"/>
+        </svg>
+        <h1>SUMMIT</h1>
+      </div>
     </div>
     <div class="header-actions">
-      <button class="join-course-btn" id="header-join-course">Join a course</button>
-      <button class="join-course-btn" id="header-join-probe">Join a probe</button>
-      <a class="signout" href="/professor.html" title="Your probe materials + class reports">Professor</a>
+      <button class="nav-btn" id="nav-projects">My projects</button>
+      <button class="nav-btn" id="nav-courses">My courses</button>
+      <button class="nav-btn" id="nav-probe">Join a probe</button>
       <span class="user-info" id="user-info"></span>
-      <button class="signout" id="signout">Sign out</button>
+      <a class="nav-btn" href="/settings.html">Settings</a>
     </div>
   </header>
 
+  <div class="dashboard-body">
+
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-head">Recent sessions</div>
+      <div id="sessions-list" class="sidebar-list"></div>
+    </aside>
+
   <main class="dashboard-container">
 
-    <h1 class="welcome-line" id="welcome-line">Welcome</h1>
-    <p class="welcome-sub">Pick a project, or start a standalone session. <button type="button" class="wt-help-link" id="dash-tour-replay">How Summit works</button></p>
+    <!-- ===== HOME (launchpad) ===== -->
+    <section class="view" id="view-home">
+      <div class="launch">
+        <p class="greeting" id="greeting">Welcome back</p>
+        <div class="hero-mountain" id="hero-mountain"></div>
+        <h2>Start your climb</h2>
+        <button class="begin-btn" id="begin-btn">Begin</button>
+      </div>
 
-    <!-- ---- Courses section ---- -->
-    <!-- Two buttons (Create / Join) above a box of courses you manage or are
-         enrolled in. Join is wired in the next slice; Create is live now. -->
-    <section class="courses-section">
+      <!-- Continue where you left off (most recent non-closed session). Hidden
+           until loadContinue() confirms there's an active session. -->
+      <a class="continue-card" id="continue-card" href="#" style="display:none;">
+        <div class="cc-icon">&#8635;</div>
+        <div class="cc-body">
+          <p class="cc-label">Continue where you left off</p>
+          <p class="cc-name" id="continue-name"></p>
+          <p class="cc-meta" id="continue-meta"></p>
+        </div>
+        <span class="cc-resume">Resume &rarr;</span>
+      </a>
+
+    </section>
+
+    <!-- ===== MY PROJECTS ===== -->
+    <section class="view hidden" id="view-projects">
+      <button class="back-link" data-back>&larr; Home</button>
+      <h1 class="view-title">Your projects</h1>
       <div class="section-header">
-        <h2>Your courses</h2>
+        <p style="margin:0;color:#666;">Multi-session climbs on a topic.</p>
+        <button class="primary" id="open-new-project">+ New project</button>
+      </div>
+      <div id="projects-container"></div>
+    </section>
+
+    <!-- ===== MY COURSES ===== -->
+    <section class="view hidden" id="view-courses">
+      <button class="back-link" data-back>&larr; Home</button>
+      <h1 class="view-title">Your courses</h1>
+      <div class="section-header">
+        <p style="margin:0;color:#666;">Classes you teach or are enrolled in.</p>
         <div class="courses-actions">
           <button class="primary" id="open-new-course">+ Create a course</button>
-          <!-- "Join a course" moved to the header top bar (most common entry). -->
+          <button class="secondary" id="open-join-course">Join a course</button>
         </div>
       </div>
-      <div id="courses-container">
-        <!-- Populated by loadCourses(). -->
-      </div>
-    </section>
-
-    <!-- ---- Projects section ---- -->
-    <section class="projects-section">
-      <div class="section-header">
-        <h2>Your projects</h2>
-        <!-- Hidden until loadProjects() confirms the user has at least one
-             project. In the empty state the hero CTA ("Create your first
-             project") is the only create action; once projects exist this
-             header button becomes the single create entry point. -->
-        <button class="primary" id="open-new-project" style="display:none;">+ New project</button>
-      </div>
-      <div id="projects-container">
-        <!-- Populated by loadProjects(): either .projects-grid with cards
-             or .projects-empty with the hero mountain + "Pick a peak" CTA. -->
-      </div>
-    </section>
-
-    <!-- ---- Standalone session ---- -->
-    <div class="standalone-action">
-      <button class="secondary" id="start-standalone">+ Start a standalone session</button>
-    </div>
-
-    <!-- ---- Standalone sessions list ---- -->
-    <section class="sessions-section">
-      <h2>Recent sessions</h2>
-      <div id="sessions-list">
-        <!-- Populated by loadSessions(). Empty state if no sessions. -->
-      </div>
+      <div id="courses-container"></div>
     </section>
 
   </main>
+  </div><!-- /.dashboard-body -->
+
+  <!-- ===== Begin funnel modal ===== -->
+  <div class="modal-backdrop" id="begin-modal" hidden>
+    <div class="modal-content">
+      <h2>What do you want to work on?</h2>
+      <p class="modal-sub">Pick where to climb.</p>
+      <div class="begin-choices">
+        <button class="begin-choice" data-begin="project">
+          <div class="bc-title">A project</div>
+          <div class="bc-sub">A multi-session climb on a topic, with source material and memory across sessions.</div>
+        </button>
+        <button class="begin-choice" data-begin="standalone">
+          <div class="bc-title">A standalone session</div>
+          <div class="bc-sub">One focused, bounded session on a specific topic.</div>
+        </button>
+        <button class="begin-choice" data-begin="course">
+          <div class="bc-title">A course</div>
+          <div class="bc-sub">Join a class with a code, or manage one you teach.</div>
+        </button>
+        <button class="begin-choice" data-begin="probe">
+          <div class="bc-title">A probe</div>
+          <div class="bc-sub">A quick diagnostic from your instructor — find where your gaps are.</div>
+        </button>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="secondary" id="cancel-begin">Cancel</button>
+      </div>
+    </div>
+  </div>
 
   <!-- ---- New project modal ---- -->
   <div class="modal-backdrop" id="new-project-modal" hidden>
@@ -581,16 +418,13 @@
       <h2>Pick a peak</h2>
       <p class="modal-sub">Name your project, describe what it covers, and optionally upload source material. Source files are parsed at upload time — raw files are discarded after parsing.</p>
       <form id="new-project-form">
-        <label>
-          Name
+        <label>Name
           <input type="text" name="name" required maxlength="200" placeholder="e.g. Leadership">
         </label>
-        <label>
-          What does this project cover? <span style="color:#888; font-weight:400;">(optional)</span>
+        <label>What does this project cover? <span style="color:#888; font-weight:400;">(optional)</span>
           <textarea name="scope_description" maxlength="4000" rows="4" placeholder="Briefly describe the topic and scope. Skip this if you uploaded source files that already describe it."></textarea>
         </label>
-        <label>
-          Source files <span style="color:#888; font-weight:400;">(optional, multiple)</span>
+        <label>Source files <span style="color:#888; font-weight:400;">(optional, multiple)</span>
           <input type="file" name="files" id="project-files" multiple accept=".pdf,.docx,.pptx,.txt,.md">
           <div class="file-hint">PDF, DOCX, PPTX, TXT, or MD. Total parsed text is capped — large files get truncated.</div>
         </label>
@@ -610,12 +444,10 @@
       <h2>Create a course</h2>
       <p class="modal-sub">Name your course and describe what it covers. You'll get a join code to share with students. You can preconfigure its sessions next.</p>
       <form id="new-course-form">
-        <label>
-          Title
+        <label>Title
           <input type="text" name="title" required maxlength="200" placeholder="e.g. Intro to Leadership">
         </label>
-        <label>
-          Description <span style="color:#888; font-weight:400;">(optional)</span>
+        <label>Description <span style="color:#888; font-weight:400;">(optional)</span>
           <textarea name="description" maxlength="4000" rows="4" placeholder="What does this course cover?"></textarea>
         </label>
         <div class="modal-actions">
@@ -634,8 +466,7 @@
       <h2>Join a course</h2>
       <p class="modal-sub">Enter the join code your instructor shared with you.</p>
       <form id="join-course-form">
-        <label>
-          Join code
+        <label>Join code
           <input type="text" name="code" required maxlength="32" placeholder="e.g. AB3K9P" style="text-transform:uppercase;">
         </label>
         <div class="modal-actions">
@@ -654,8 +485,7 @@
       <h2>Join a probe</h2>
       <p class="modal-sub">Paste the probe link or ID your instructor shared.</p>
       <form id="join-probe-form">
-        <label>
-          Probe link or ID
+        <label>Probe link or ID
           <input type="text" name="probe" required placeholder="…/probe.html?materialId=…  or the ID">
         </label>
         <div class="modal-actions">
@@ -666,32 +496,13 @@
       </form>
     </div>
   </div>
-  <script>
-    (function () {
-      const modal = document.getElementById('join-probe-modal');
-      const err = document.getElementById('join-probe-error');
-      document.getElementById('header-join-probe').addEventListener('click', () => { err.style.display = 'none'; modal.hidden = false; });
-      document.getElementById('cancel-join-probe').addEventListener('click', () => { modal.hidden = true; });
-      modal.addEventListener('click', (e) => { if (e.target === modal) modal.hidden = true; });
-      document.getElementById('join-probe-form').addEventListener('submit', (e) => {
-        e.preventDefault();
-        const v = (e.target.probe.value || '').trim();
-        // Accept a full probe link or a bare materialId.
-        const m = v.match(/materialId=([^&\s]+)/);
-        const id = m ? decodeURIComponent(m[1]) : v;
-        if (!id) { err.textContent = 'Enter a probe link or ID.'; err.style.display = ''; return; }
-        window.location.href = '/probe.html?materialId=' + encodeURIComponent(id);
-      });
-    })();
-  </script>
 
   <!-- ---- Rename session modal ---- -->
   <div class="modal-backdrop" id="rename-session-modal" hidden>
     <div class="modal-content">
       <h2>Rename chat</h2>
       <form id="rename-session-form">
-        <label>
-          Name
+        <label>Name
           <input type="text" name="title" required maxlength="200" placeholder="Name this chat">
         </label>
         <div class="modal-actions">
@@ -718,14 +529,11 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
     // AUDIT: Same anon key as index.html / other onboarding pages. Server-side
-    // service role key never appears in client. RLS + service_role pattern in
-    // db.js handles the security boundary.
+    // service role key never appears in client. RLS + service_role in db.js.
     const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
     const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
     const client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-    // Wrapped fetch that attaches the user's JWT as Bearer token. Mirrors
-    // the pattern in index.html — see that file for the full audit comment.
     async function authedFetch(url, options) {
       const opts = options || {};
       const headers = Object.assign({}, opts.headers || {});
@@ -737,17 +545,9 @@
       return fetch(url, Object.assign({}, opts, { headers }));
     }
 
-    // Compute fill percent for a project's mountain.
-    // hasMasterGameplan=false → 0 (not even session 1 yet, mountain is bare)
-    // sessionCount=N where master.curriculum has K sessions → N/K * 100
-    // If curriculum length unknown (older projects), use a heuristic: 5 sessions = 100%
-    function computeFillPercent(project) {
-      if (!project.hasMasterGameplan) return 0;
-      // We don't have curriculum.length on the list payload — getProject(:id)
-      // would. For the dashboard list, use sessionCount with default ceiling of 5.
-      // Refined in the detail page where we have the master gameplan.
-      const ceiling = 5;
-      return Math.min(100, Math.round((project.sessionCount / ceiling) * 100));
+    function escapeHtml(s) {
+      if (s == null) return '';
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
 
     function formatDate(iso) {
@@ -761,35 +561,101 @@
       return d.toLocaleDateString();
     }
 
+    // Student-readable phase labels (raw phase values are internal).
+    function phaseLabel(phase) {
+      const map = { closed: 'Closed', loop: 'In progress', teaching: 'In progress', intake: 'Getting started', synthesis: 'In progress' };
+      return map[phase] || 'In progress';
+    }
+
+    function computeFillPercent(project) {
+      if (!project.hasMasterGameplan) return 0;
+      const ceiling = 5;
+      return Math.min(100, Math.round((project.sessionCount / ceiling) * 100));
+    }
+
+    // ---- View switching (client-side "pages") ----
+    function showView(name) {
+      const valid = ['home', 'projects', 'courses'];
+      if (!valid.includes(name)) name = 'home';
+      document.querySelectorAll('.view').forEach(v => v.classList.add('hidden'));
+      document.getElementById('view-' + name).classList.remove('hidden');
+      // Recent-sessions sidebar shows only on the home/launchpad view.
+      document.body.classList.toggle('hide-sidebar', name !== 'home');
+      if (name === 'projects') loadProjects();
+      if (name === 'courses') loadCourses();
+      const newHash = name === 'home' ? ' ' : '#' + name;
+      try { history.replaceState(null, '', name === 'home' ? location.pathname + location.search : '#' + name); } catch (e) { /* ignore */ }
+      window.scrollTo(0, 0);
+    }
+    document.getElementById('nav-projects').addEventListener('click', () => showView('projects'));
+    document.getElementById('nav-courses').addEventListener('click', () => showView('courses'));
+    document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', () => showView('home')));
+
+    // Sidebar toggle (mobile off-canvas).
+    document.getElementById('sidebar-toggle').addEventListener('click', () => {
+      document.body.classList.toggle('sidebar-open');
+    });
+
+    // ---- Begin funnel ----
+    const beginModal = document.getElementById('begin-modal');
+    document.getElementById('begin-btn').addEventListener('click', () => { beginModal.hidden = false; });
+    document.getElementById('cancel-begin').addEventListener('click', () => { beginModal.hidden = true; });
+    beginModal.addEventListener('click', (e) => { if (e.target === beginModal) beginModal.hidden = true; });
+    document.querySelectorAll('.begin-choice').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const choice = btn.dataset.begin;
+        beginModal.hidden = true;
+        if (choice === 'standalone') {
+          // Fresh standalone session.
+          window.location.href = '/?new=1';
+        } else if (choice === 'project') {
+          showView('projects');
+        } else if (choice === 'course') {
+          showView('courses');
+        } else if (choice === 'probe') {
+          document.getElementById('nav-probe').click();
+        }
+      });
+    });
+
+    // ---- Continue where you left off ----
+    async function loadContinue() {
+      const card = document.getElementById('continue-card');
+      try {
+        const res = await authedFetch('/api/my-sessions');
+        if (!res.ok) { card.style.display = 'none'; return; }
+        const data = await res.json();
+        const sessions = (data && Array.isArray(data.sessions)) ? data.sessions : [];
+        const active = sessions.filter(s => s.phase !== 'closed');
+        if (!active.length) { card.style.display = 'none'; return; }
+        active.sort((a, b) => new Date(b.lastActivity || b.createdAt) - new Date(a.lastActivity || a.createdAt));
+        const s = active[0];
+        const name = s.title || s.preview || 'Your last session';
+        const meta = [phaseLabel(s.phase), formatDate(s.lastActivity || s.createdAt)].filter(Boolean).join(' · ');
+        document.getElementById('continue-name').textContent = name;
+        document.getElementById('continue-meta').textContent = meta;
+        card.href = '/?sessionId=' + encodeURIComponent(s.sessionId);
+        card.style.display = '';
+      } catch (e) { card.style.display = 'none'; }
+    }
+
+    // ---- Projects ----
     async function loadProjects() {
       const container = document.getElementById('projects-container');
-      // Single-create-action rule: the header "+ New project" button is only
-      // shown in the populated state. The empty state's hero CTA is the sole
-      // create action there. Default hidden, then revealed below if projects
-      // exist. Keeps exactly one create button visible in every state.
-      const headerNewBtn = document.getElementById('open-new-project');
-      headerNewBtn.style.display = 'none';
       try {
         const res = await authedFetch('/api/projects');
-        if (!res.ok) {
-          container.innerHTML = '<div class="empty-state">Couldn\'t load projects. Try refreshing.</div>';
-          return null;  // error → don't gate tour as "new user"
-        }
+        if (!res.ok) { container.innerHTML = '<div class="empty-state">Couldn\'t load projects. Try refreshing.</div>'; return; }
         const { projects } = await res.json();
-
         if (!projects || projects.length === 0) {
-          // Empty state: hero mountain + brand-voice CTA
           container.innerHTML =
             '<div class="projects-empty">' +
               '<div class="hero-mountain">' + mountainSVG({ fillPercent: 0, size: 'large' }) + '</div>' +
               '<h3 class="hero-headline">Pick a peak. Start your first climb.</h3>' +
               '<p class="hero-sub">A project lets you tackle a topic across multiple sessions. Summit decomposes your source material into a curriculum, remembers what you\'ve built each session, and adapts.</p>' +
-              '<button class="primary" id="empty-create-project" onclick="document.getElementById(\'open-new-project\').click()">+ Create your first project</button>' +
+              '<button class="primary" onclick="document.getElementById(\'open-new-project\').click()">+ Create your first project</button>' +
             '</div>';
-          return 0;
+          return;
         }
-
-        // Render project grid
         const grid = document.createElement('div');
         grid.className = 'projects-grid';
         for (const p of projects) {
@@ -812,84 +678,61 @@
         }
         container.innerHTML = '';
         container.appendChild(grid);
-        // Populated state: header "+ New project" is now the single create action.
-        headerNewBtn.style.display = '';
-        return projects.length;
       } catch (err) {
         console.error('[dashboard] loadProjects failed:', err);
         container.innerHTML = '<div class="empty-state">Couldn\'t load projects. Try refreshing.</div>';
-        return null;
       }
     }
 
+    // ---- Recent standalone sessions (home) ----
     async function loadSessions() {
       const list = document.getElementById('sessions-list');
       try {
-        // ?standalone=1 → exclude project sessions (personal + course copies).
-        // Project work lives on the project page; this list is one-off sessions.
         const res = await authedFetch('/api/my-sessions?standalone=1');
-        if (!res.ok) {
-          list.innerHTML = '<div class="empty-state">Couldn\'t load sessions.</div>';
-          return null;  // null = error → don't treat as "new user" for tour gating
-        }
-        // /api/my-sessions returns { sessions: [...] }, not a plain array.
+        if (!res.ok) { list.innerHTML = '<div class="sidebar-empty">Couldn\'t load sessions.</div>'; return; }
         const data = await res.json();
         const sessions = data && Array.isArray(data.sessions) ? data.sessions : [];
         if (!sessions || sessions.length === 0) {
-          list.innerHTML = '<div class="empty-state">No sessions yet. Start a standalone session above, or create a project.</div>';
-          return 0;
+          list.innerHTML = '<div class="sidebar-empty">No sessions yet.</div>';
+          return;
         }
-        // Navigation + rename/delete are handled by a delegated click listener
-        // on #sessions-list (wired once, below) — survives these re-renders.
-        // ✅ COLD-READ VERIFIED 2026-05-28 (render: escaping + fallback + re-drive)
-        list.innerHTML = sessions.slice(0, 10).map(s => {
+        // ✅ COLD-READ VERIFIED 2026-05-28 (render: escaping + fallback)
+        list.innerHTML = sessions.slice(0, 25).map(s => {
           const displayName = s.title || s.preview || 'Untitled session';
-          const phaseLabel = s.phase === 'closed' ? 'Closed' : (s.phase || '');
           return '' +
-            '<div class="session-card" data-session-id="' + escapeHtml(s.sessionId) + '">' +
-              '<div class="session-info">' +
-                '<p class="topic">' + escapeHtml(displayName) + '</p>' +
-                '<p class="meta">' + formatDate(s.lastActivity || s.createdAt) + ' · ' + (s.messageCount || 0) + ' messages</p>' +
+            '<div class="sidebar-item" data-session-id="' + escapeHtml(s.sessionId) + '">' +
+              '<div class="si-main">' +
+                '<span class="si-name">' + escapeHtml(displayName) + '</span>' +
+                '<span class="si-meta">' + formatDate(s.lastActivity || s.createdAt) + '</span>' +
               '</div>' +
-              '<div class="session-right">' +
-                (phaseLabel ? '<span class="score">' + phaseLabel + '</span>' : '') +
-                '<button class="row-action" data-rename="' + escapeHtml(s.sessionId) + '" data-current-title="' + escapeHtml(s.title || '') + '">Rename</button>' +
-                '<button class="row-action danger" data-delete="' + escapeHtml(s.sessionId) + '" data-label="' + escapeHtml(displayName) + '">Delete</button>' +
-              '</div>' +
+              '<span class="si-actions">' +
+                '<button class="si-action" title="Rename" data-rename="' + escapeHtml(s.sessionId) + '" data-current-title="' + escapeHtml(s.title || '') + '">&#9998;</button>' +
+                '<button class="si-action danger" title="Delete" data-delete="' + escapeHtml(s.sessionId) + '" data-label="' + escapeHtml(displayName) + '">&times;</button>' +
+              '</span>' +
             '</div>';
         }).join('');
-        return sessions.length;
       } catch (err) {
         console.error('[dashboard] loadSessions failed:', err);
-        list.innerHTML = '<div class="empty-state">Couldn\'t load sessions.</div>';
-        return null;
+        list.innerHTML = '<div class="sidebar-empty">Couldn\'t load sessions.</div>';
       }
     }
 
+    // ---- Courses ----
     async function loadCourses() {
       const container = document.getElementById('courses-container');
       try {
         const res = await authedFetch('/api/courses');
-        if (!res.ok) {
-          container.innerHTML = '<div class="courses-empty">Couldn\'t load courses. Try refreshing.</div>';
-          return null;
-        }
+        if (!res.ok) { container.innerHTML = '<div class="courses-empty">Couldn\'t load courses. Try refreshing.</div>'; return; }
         const data = await res.json();
         const courses = data && Array.isArray(data.courses) ? data.courses : [];
         if (courses.length === 0) {
           container.innerHTML = '<div class="courses-empty">No courses yet. Create one to preconfigure sessions for your students, or join one with a code.</div>';
-          return 0;
+          return;
         }
         container.innerHTML = courses.map(c => {
           const isManager = c.role === 'manager';
-          const badge = isManager
-            ? '<span class="role-badge manager">Manage</span>'
-            : '<span class="role-badge student">Enrolled</span>';
-          // join_code is only present for managed courses (server hides it
-          // from enrolled students) — show it so the manager can share it.
-          const joinCode = (isManager && c.joinCode)
-            ? '<p class="join-code"><span class="label">Join code:</span> ' + escapeHtml(c.joinCode) + '</p>'
-            : '';
+          const badge = isManager ? '<span class="role-badge manager">Manage</span>' : '<span class="role-badge student">Enrolled</span>';
+          const joinCode = (isManager && c.joinCode) ? '<p class="join-code"><span class="label">Join code:</span> ' + escapeHtml(c.joinCode) + '</p>' : '';
           const inner =
             '<div class="info">' +
               '<p class="name">' + escapeHtml(c.title) + '</p>' +
@@ -897,29 +740,15 @@
               joinCode +
             '</div>' +
             '<div class="meta-col">' + badge + '</div>';
-          // Managers click through to the course config page; enrolled
-          // students click through to the student view (course-student.html).
           const href = isManager
             ? '/onboarding/course.html?id=' + encodeURIComponent(c.id)
             : '/onboarding/course-student.html?id=' + encodeURIComponent(c.id);
           return '<a class="course-card" href="' + href + '">' + inner + '</a>';
         }).join('');
-        return courses.length;
       } catch (err) {
         console.error('[dashboard] loadCourses failed:', err);
         container.innerHTML = '<div class="courses-empty">Couldn\'t load courses. Try refreshing.</div>';
-        return null;
       }
-    }
-
-    function escapeHtml(s) {
-      if (s == null) return '';
-      return String(s)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
     }
 
     // ---- New project modal ----
@@ -936,60 +765,35 @@
       submitBtn.disabled = false;
       modal.hidden = false;
       document.querySelector('input[name=name]').focus();
-      // First time the modal opens, run the field mini-tour.
-      maybeRunNewProjectTour();
     });
-    document.getElementById('cancel-new-project').addEventListener('click', () => {
-      modal.hidden = true;
-    });
-    // Click outside modal to close
-    modal.addEventListener('click', (e) => {
-      if (e.target === modal) modal.hidden = true;
-    });
+    document.getElementById('cancel-new-project').addEventListener('click', () => { modal.hidden = true; });
+    modal.addEventListener('click', (e) => { if (e.target === modal) modal.hidden = true; });
 
     modalForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       errorEl.style.display = 'none';
       progressEl.style.display = 'block';
       submitBtn.disabled = true;
-
       const name = modalForm.name.value.trim();
       const scopeDescription = modalForm.scope_description.value.trim();
       const files = Array.from(document.getElementById('project-files').files || []);
-
       try {
-        // Step 1: create project
         progressEl.textContent = 'Creating project...';
         const createRes = await authedFetch('/api/projects', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            name,
-            scope_description: scopeDescription || null,
-          }),
+          body: JSON.stringify({ name, scope_description: scopeDescription || null }),
         });
-        if (!createRes.ok) {
-          const err = await createRes.json().catch(() => ({}));
-          throw new Error(err.error || 'create_failed');
-        }
+        if (!createRes.ok) { const err = await createRes.json().catch(() => ({})); throw new Error(err.error || 'create_failed'); }
         const { projectId } = await createRes.json();
-
-        // Step 2: upload source files sequentially
         for (let i = 0; i < files.length; i++) {
           const f = files[i];
           progressEl.textContent = 'Uploading ' + f.name + ' (' + (i + 1) + ' of ' + files.length + ')...';
           const fd = new FormData();
           fd.append('file', f);
-          const upRes = await authedFetch('/api/projects/' + encodeURIComponent(projectId) + '/source', {
-            method: 'POST',
-            body: fd,
-          });
-          if (!upRes.ok) {
-            const err = await upRes.json().catch(() => ({}));
-            throw new Error('Upload of ' + f.name + ' failed: ' + (err.detail || err.error || 'unknown'));
-          }
+          const upRes = await authedFetch('/api/projects/' + encodeURIComponent(projectId) + '/source', { method: 'POST', body: fd });
+          if (!upRes.ok) { const err = await upRes.json().catch(() => ({})); throw new Error('Upload of ' + f.name + ' failed: ' + (err.detail || err.error || 'unknown')); }
         }
-
         progressEl.textContent = 'Project created. Redirecting...';
         window.location.href = '/onboarding/project.html?id=' + encodeURIComponent(projectId);
       } catch (err) {
@@ -1016,12 +820,8 @@
       courseModal.hidden = false;
       courseForm.title.focus();
     });
-    document.getElementById('cancel-new-course').addEventListener('click', () => {
-      courseModal.hidden = true;
-    });
-    courseModal.addEventListener('click', (e) => {
-      if (e.target === courseModal) courseModal.hidden = true;
-    });
+    document.getElementById('cancel-new-course').addEventListener('click', () => { courseModal.hidden = true; });
+    courseModal.addEventListener('click', (e) => { if (e.target === courseModal) courseModal.hidden = true; });
     courseForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       courseError.style.display = 'none';
@@ -1032,16 +832,9 @@
         const res = await authedFetch('/api/courses', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            title: courseForm.title.value.trim(),
-            description: courseForm.description.value.trim() || null,
-          }),
+          body: JSON.stringify({ title: courseForm.title.value.trim(), description: courseForm.description.value.trim() || null }),
         });
-        if (!res.ok) {
-          const err = await res.json().catch(() => ({}));
-          throw new Error(err.error || 'create_failed');
-        }
-        // Go straight to the course config page so they can add sessions.
+        if (!res.ok) { const err = await res.json().catch(() => ({})); throw new Error(err.error || 'create_failed'); }
         const { courseId } = await res.json();
         window.location.href = '/onboarding/course.html?id=' + encodeURIComponent(courseId);
       } catch (err) {
@@ -1068,15 +861,9 @@
       joinModal.hidden = false;
       joinForm.code.focus();
     }
-    // Join entry point lives in the header top bar (most common way students
-    // get in). Extracted to a function in case other surfaces reuse it later.
-    document.getElementById('header-join-course').addEventListener('click', openJoinModal);
-    document.getElementById('cancel-join-course').addEventListener('click', () => {
-      joinModal.hidden = true;
-    });
-    joinModal.addEventListener('click', (e) => {
-      if (e.target === joinModal) joinModal.hidden = true;
-    });
+    document.getElementById('open-join-course').addEventListener('click', openJoinModal);
+    document.getElementById('cancel-join-course').addEventListener('click', () => { joinModal.hidden = true; });
+    joinModal.addEventListener('click', (e) => { if (e.target === joinModal) joinModal.hidden = true; });
     joinForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       joinError.style.display = 'none';
@@ -1091,9 +878,7 @@
         });
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
-          if (err.error === 'code_not_found') {
-            throw new Error('That join code didn\'t match any course. Double-check it.');
-          }
+          if (err.error === 'code_not_found') throw new Error('That join code didn\'t match any course. Double-check it.');
           throw new Error(err.error || 'join_failed');
         }
         joinModal.hidden = true;
@@ -1107,26 +892,27 @@
       }
     });
 
-    // ---- Standalone session ----
-    document.getElementById('start-standalone').addEventListener('click', () => {
-      // No projectId → server creates a standalone session. ?new=1 forces a
-      // fresh sessionId (index.html head block) so we don't reuse the stale
-      // summitSessionId and append to the session the user was just in.
-      window.location.href = '/?new=1';
-    });
+    // ---- Join a probe modal (nav) ----
+    (function () {
+      const m = document.getElementById('join-probe-modal');
+      const err = document.getElementById('join-probe-error');
+      document.getElementById('nav-probe').addEventListener('click', () => { err.style.display = 'none'; m.hidden = false; });
+      document.getElementById('cancel-join-probe').addEventListener('click', () => { m.hidden = true; });
+      m.addEventListener('click', (e) => { if (e.target === m) m.hidden = true; });
+      document.getElementById('join-probe-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const v = (e.target.probe.value || '').trim();
+        const match = v.match(/materialId=([^&\s]+)/);
+        const id = match ? decodeURIComponent(match[1]) : v;
+        if (!id) { err.textContent = 'Enter a probe link or ID.'; err.style.display = ''; return; }
+        window.location.href = '/probe.html?materialId=' + encodeURIComponent(id);
+      });
+    })();
 
-    // ---- Sign out ----
-    document.getElementById('signout').addEventListener('click', async () => {
-      await client.auth.signOut();
-      window.location.href = '/intro.html';
-    });
+    // Sign out now lives in Settings (the header links there instead).
 
     // ✅ COLD-READ VERIFIED 2026-05-28 (event delegation + owner-scoped fetch wiring)
     // ---- Session rename / delete (owner-checked via /api/my-sessions/:id) ----
-    // Event delegation on the (re-rendered) sessions list: a click on a Rename/
-    // Delete button opens the matching modal; a click anywhere else on a card
-    // navigates to that session. Delegation survives loadSessions() re-renders,
-    // so it's wired ONCE here (not per render).
     let pendingDeleteSessionId = null;
     const renameSessionModal = document.getElementById('rename-session-modal');
     const renameSessionForm = document.getElementById('rename-session-form');
@@ -1148,13 +934,12 @@
         deleteSessionModal.hidden = false;
         return;
       }
-      const card = e.target.closest('.session-card');
+      const card = e.target.closest('.sidebar-item');
       if (card && card.dataset.sessionId) {
         window.location.href = '/?sessionId=' + encodeURIComponent(card.dataset.sessionId);
       }
     });
 
-    // Rename submit → PATCH /api/my-sessions/:id
     renameSessionForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const sessionId = renameSessionForm.dataset.sessionId;
@@ -1165,188 +950,41 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title }),
       });
-      if (res.ok) {
-        renameSessionModal.hidden = true;
-        await loadSessions();
-      } else {
-        alert('Rename failed.');
-      }
+      if (res.ok) { renameSessionModal.hidden = true; await loadSessions(); await loadContinue(); }
+      else { alert('Rename failed.'); }
     });
     document.getElementById('cancel-rename-session').addEventListener('click', () => { renameSessionModal.hidden = true; });
     renameSessionModal.addEventListener('click', (e) => { if (e.target === renameSessionModal) renameSessionModal.hidden = true; });
 
-    // Delete confirm → DELETE /api/my-sessions/:id
     document.getElementById('confirm-delete-session').addEventListener('click', async () => {
       if (!pendingDeleteSessionId) return;
       const res = await authedFetch('/api/my-sessions/' + encodeURIComponent(pendingDeleteSessionId), { method: 'DELETE' });
-      if (res.ok) {
-        deleteSessionModal.hidden = true;
-        pendingDeleteSessionId = null;
-        await loadSessions();
-      } else {
-        alert('Delete failed.');
-      }
+      if (res.ok) { deleteSessionModal.hidden = true; pendingDeleteSessionId = null; await loadSessions(); await loadContinue(); }
+      else { alert('Delete failed.'); }
     });
     document.getElementById('cancel-delete-session').addEventListener('click', () => { deleteSessionModal.hidden = true; pendingDeleteSessionId = null; });
     deleteSessionModal.addEventListener('click', (e) => { if (e.target === deleteSessionModal) { deleteSessionModal.hidden = true; pendingDeleteSessionId = null; } });
 
-    // ---- Coach-mark tours (Driver.js) ----
-    // Same teardown gotcha as intro.html: Driver routes close / final "Got it" /
-    // overlay-click / Esc through onDestroyStarted (NOT onDestroyed), and defining
-    // onDestroyStarted overrides the default close — so each tour must call
-    // tour.destroy() itself. done() is guarded so the double-fire is a no-op.
-    const driverFn = window.driver.js.driver;
-    const DASH_TOUR_SEEN = 'summit_tour_dashboard_seen';
-    const NEWPROJ_TOUR_SEEN = 'summit_tour_newproject_seen';
-    // Set in boot after we know the user's DB-activity counts. Used by BOTH
-    // the dashboard tour auto-show AND the new-project mini-tour, so a
-    // returning user with cleared localStorage doesn't get re-toured.
-    let userIsNew = false;
-
-    function runDriverTour(steps, onEnd) {
-      let tour;
-      let ended = false;
-      function done() {
-        if (ended) return;
-        ended = true;
-        if (onEnd) { try { onEnd(); } catch (e) { /* ignore */ } }
-      }
-      tour = driverFn({
-        showProgress: true,
-        popoverClass: 'summit-popover',
-        nextBtnText: 'Next',
-        prevBtnText: 'Back',
-        doneBtnText: 'Got it',
-        onDestroyStarted: function () { done(); tour.destroy(); },
-        onDestroyed: done,
-        steps: steps,
-      });
-      tour.drive();
-    }
-
-    // COPY: placeholder tour text — refine with Scott.
-    // Projects (masterclass) vs standalone (lecture). The "+ New project" button
-    // is hidden in the empty state, so point at whichever create affordance is
-    // actually rendered (the empty-state hero CTA for new users).
-    // ✅ COLD-READ VERIFIED 2026-05-29 (courses step inserted; targets existing #open-new-course)
-    function dashboardTourSteps() {
-      const createTarget =
-        document.getElementById('empty-create-project') ||
-        document.getElementById('open-new-project');
-      const steps = [
-        { popover: { title: 'This is your base camp', description: 'Your courses, projects, and one-off sessions live here. Three quick stops on what each one is.' } },
-      ];
-      // Courses step (Slice 4). Point at the Create button; the Join button is
-      // right next to it, so it reads naturally without a separate step.
-      const coursesCreateBtn = document.getElementById('open-new-course');
-      if (coursesCreateBtn) {
-        steps.push({
-          element: coursesCreateBtn,
-          popover: {
-            title: 'Courses = a class',
-            description: 'A structured set of sessions a professor preconfigured. Create one if you\'re teaching — you\'ll get a join code to share. If you\'re a student, hit "Join a course" with the code your instructor gave you.',
-            side: 'bottom',
-            align: 'start',
-          },
-        });
-      }
-      if (createTarget) {
-        steps.push({
-          element: createTarget,
-          popover: {
-            title: 'Projects = a masterclass',
-            description: 'Your own multi-session climb on a topic. Upload your syllabus, readings, or code and Summit builds a curriculum, remembers what you\'ve built, and adapts. (Needs "Remember me across sessions" turned on.)',
-            side: 'bottom',
-            align: 'start',
-          },
-        });
-      }
-      steps.push({
-        element: '#start-standalone',
-        popover: {
-          title: 'Standalone = a lecture',
-          description: 'One focused, bounded session. Pick a VERY specific topic — not "leadership" but "how to give corrective feedback without triggering defensiveness." A narrow scope lets Summit go deep fast.',
-          side: 'bottom',
-          align: 'start',
-        },
-      });
-      return steps;
-    }
-
-    // New-project modal mini-tour — how to set up for the best curriculum.
-    function newProjectTourSteps() {
-      return [
-        { element: 'input[name="name"]', popover: { title: 'Name your climb', description: 'A clear topic name — you can rename it later.', side: 'bottom', align: 'start' } },
-        { element: 'textarea[name="scope_description"]', popover: { title: 'Describe the scope', description: 'Tell Summit what to cover and how deep. The sharper the scope, the better the curriculum. Skip it if your uploaded files already describe the topic.', side: 'top', align: 'start' } },
-        { element: '#project-files', popover: { title: 'Upload source material', description: 'Syllabus, readings, slides, or your code. Summit parses these into the curriculum; raw files are discarded after parsing.', side: 'top', align: 'start' } },
-      ];
-    }
-
-    function maybeRunNewProjectTour() {
-      try {
-        // Only auto-fire for genuinely-new users (same gate as the dashboard
-        // tour). A returning user with cleared localStorage shouldn't get
-        // re-toured just for clicking New project.
-        if (!userIsNew) return;
-        if (localStorage.getItem(NEWPROJ_TOUR_SEEN) !== 'true') {
-          runDriverTour(newProjectTourSteps(), function () {
-            try { localStorage.setItem(NEWPROJ_TOUR_SEEN, 'true'); } catch (e) { /* ignore */ }
-          });
-        }
-      } catch (e) { /* localStorage blocked — skip */ }
-    }
-
-    // "How Summit works" replay link (always available).
-    document.getElementById('dash-tour-replay').addEventListener('click', function () {
-      runDriverTour(dashboardTourSteps());
-    });
-
     // ---- Boot ----
-    // ✅ COLD-READ VERIFIED 2026-05-29 (tour gating: isNewUser AND not-yet-seen; errors default to "skip tour")
     (async () => {
       const { data: { session } } = await client.auth.getSession();
-      if (!session) {
-        window.location.href = '/onboarding/paywall.html';
-        return;
-      }
+      if (!session) { window.location.href = '/intro.html'; return; }
       const email = session.user.email;
       const name = email.split('@')[0];
-      document.getElementById('welcome-line').textContent = 'Welcome, ' + name;
+      document.getElementById('greeting').textContent = 'Welcome back, ' + name;
       document.getElementById('user-info').textContent = email;
+      // Hero mountain (bare — it's a launch surface, not progress).
+      try { document.getElementById('hero-mountain').innerHTML = mountainSVG({ fillPercent: 0, size: 'large' }); } catch (e) { /* mountain.js missing — skip */ }
 
-      // Server-side consent gate (migration 018). If the user has never
-      // accepted consent, bounce to /intro.html. Stop the rest of boot.
-      try {
-        const stateRes = await authedFetch('/api/me/state');
-        if (stateRes.ok) {
-          const state = await stateRes.json();
-          if (state && !state.consentSeenAt) {
-            window.location.replace('/intro.html');
-            return;
-          }
-        }
-        // If the state call fails, fall through and let dashboard load —
-        // /chat will catch missing consent on the next session start.
-      } catch (e) { /* transient — fall through */ }
+      // Home essentials (continue + recent sessions). Projects/courses load
+      // lazily when their view is opened. Consent is guaranteed by signup; the
+      // chat page still enforces it at session start, so no gate redirect here.
+      loadContinue();
+      loadSessions();
 
-      const counts = await Promise.all([loadCourses(), loadProjects(), loadSessions()]);
-
-      // Tour gating: only auto-show for genuinely-NEW users (no courses + no
-      // projects + no sessions) AND not seen yet in this browser. A returning
-      // user whose localStorage got cleared still won't get the tour, because
-      // existing DB activity is the durable "this is not their first visit"
-      // signal. If any load errored (returned null), default to "not new" so
-      // we don't surprise existing users when the API hiccups.
-      try {
-        const hasLoadError = counts.some((c) => c === null);
-        const totalActivity = counts.reduce((s, c) => s + (typeof c === 'number' ? c : 0), 0);
-        userIsNew = !hasLoadError && totalActivity === 0;
-        if (userIsNew && localStorage.getItem(DASH_TOUR_SEEN) !== 'true') {
-          runDriverTour(dashboardTourSteps(), function () {
-            try { localStorage.setItem(DASH_TOUR_SEEN, 'true'); } catch (e) { /* ignore */ }
-          });
-        }
-      } catch (e) { /* localStorage blocked — skip */ }
+      // Open the view named in the hash (so a refresh/back keeps the "page").
+      const initial = (location.hash || '').replace('#', '');
+      showView(initial || 'home');
     })();
   </script>
 

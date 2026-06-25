@@ -148,6 +148,30 @@
     }
     button.signout:hover { background: #fff5f5; border-color: #e0998f; }
 
+    /* ---- View switch + password ---- */
+    .view-section, .password-section {
+      border-top: 1px solid #e5e5ea;
+      padding-top: 24px;
+      margin-bottom: 32px;
+    }
+    .block-blurb { color: #666; font-size: 0.9em; margin: 0 0 12px 0; }
+    .role-toggle { display: inline-flex; border: 1px solid #d0d0d8; border-radius: 8px; overflow: hidden; }
+    .role-pill {
+      padding: 9px 24px; background: white; border: none; cursor: pointer;
+      font-family: inherit; font-size: 0.95em; color: #555; transition: background 0.12s, color 0.12s;
+    }
+    .role-pill + .role-pill { border-left: 1px solid #d0d0d8; }
+    .role-pill.active { background: #3d3570; color: #fff; }
+    .set-password-btn {
+      padding: 9px 18px; background: #e85d4a; color: #fff; border: none;
+      border-radius: 6px; cursor: pointer; font-weight: 600; font-family: inherit; min-height: 38px;
+    }
+    .set-password-btn:hover:not(:disabled) { background: #d04a37; }
+    .set-password-btn:disabled { background: #ccc; cursor: not-allowed; }
+    .pw-msg { margin-left: 10px; font-size: 0.88em; }
+    .pw-msg.ok { color: #2e7d32; }
+    .pw-msg.err { color: #b91c1c; }
+
     @media (max-width: 600px) {
       .container { padding: 28px 18px 48px; }
       .page-title { font-size: 1.35em; }
@@ -197,6 +221,27 @@
           <p>Let our team review your <strong>session transcripts</strong> to refine the teaching and support research. (Anonymous usage stats are always collected to run the service; this is only about your conversation content.) <a href="/legal/privacy.html" id="privacy-link">Privacy policy</a>. <span class="opt">Optional.</span></p>
           <input type="text" id="tester-name" class="name-input" placeholder="Your first name (optional)" maxlength="40" autocomplete="given-name">
         </div>
+      </div>
+    </section>
+
+    <!-- ---- View (student / instructor) ---- -->
+    <section class="view-section" aria-label="View">
+      <p class="section-title">View</p>
+      <p class="block-blurb">Summit shows you a student or an instructor home. Switch anytime.</p>
+      <div class="role-toggle" id="role-toggle">
+        <button class="role-pill" data-role="student">Student</button>
+        <button class="role-pill" data-role="instructor">Instructor</button>
+      </div>
+    </section>
+
+    <!-- ---- Password ---- -->
+    <section class="password-section" aria-label="Password">
+      <p class="section-title">Password</p>
+      <p class="block-blurb" id="password-blurb">Set a password so you can log in without a magic link.</p>
+      <input type="password" id="new-password" class="name-input" placeholder="New password (at least 6 characters)" autocomplete="new-password" style="max-width:320px;">
+      <div style="margin-top:10px;">
+        <button class="set-password-btn" id="set-password-btn">Set password</button>
+        <span class="pw-msg" id="pw-msg"></span>
       </div>
     </section>
 
@@ -271,9 +316,72 @@
       } catch (e) { /* leave blank */ }
     })();
 
+    // --- View (student / instructor) switch ---
+    // Role is client-side for now (see signup.html). Switching takes you to the
+    // matching home immediately.
+    const roleToggle = document.getElementById('role-toggle');
+    let currentRole = 'student';
+    try { currentRole = localStorage.getItem('summit_role') || 'student'; } catch (e) { /* ignore */ }
+    function paintRole() {
+      roleToggle.querySelectorAll('.role-pill').forEach(p => p.classList.toggle('active', p.dataset.role === currentRole));
+    }
+    paintRole();
+    roleToggle.addEventListener('click', (e) => {
+      const pill = e.target.closest('.role-pill');
+      if (!pill || pill.dataset.role === currentRole) return;
+      currentRole = pill.dataset.role;
+      try { localStorage.setItem('summit_role', currentRole); } catch (e) { /* ignore */ }
+      paintRole();
+      window.location.href = currentRole === 'instructor' ? '/professor.html' : '/onboarding/dashboard.html';
+    });
+
+    // --- Set / change password ---
+    // Works for magic-link accounts too: Supabase allows setting a password on
+    // an OTP-created user. Sets the local has-password flag on success.
+    const newPasswordInput = document.getElementById('new-password');
+    const setPasswordBtn = document.getElementById('set-password-btn');
+    const pwMsg = document.getElementById('pw-msg');
+    const passwordBlurb = document.getElementById('password-blurb');
+    try {
+      if (localStorage.getItem('summit_has_password') === 'true') {
+        passwordBlurb.textContent = 'Change your password.';
+        setPasswordBtn.textContent = 'Change password';
+      }
+    } catch (e) { /* ignore */ }
+
+    setPasswordBtn.addEventListener('click', async () => {
+      const pw = newPasswordInput.value;
+      pwMsg.textContent = '';
+      pwMsg.className = 'pw-msg';
+      if (pw.length < 6) { pwMsg.textContent = 'At least 6 characters.'; pwMsg.className = 'pw-msg err'; return; }
+      setPasswordBtn.disabled = true;
+      const restoreText = setPasswordBtn.textContent;
+      setPasswordBtn.textContent = 'Saving...';
+      let nextText = restoreText;
+      try {
+        const { error } = await client.auth.updateUser({ password: pw });
+        if (error) {
+          pwMsg.textContent = error.message;
+          pwMsg.className = 'pw-msg err';
+        } else {
+          try { localStorage.setItem('summit_has_password', 'true'); } catch (e) { /* ignore */ }
+          pwMsg.textContent = 'Password saved.';
+          pwMsg.className = 'pw-msg ok';
+          newPasswordInput.value = '';
+          passwordBlurb.textContent = 'Change your password.';
+          nextText = 'Change password';
+        }
+      } catch (err) {
+        pwMsg.textContent = 'Something went wrong. Try again.';
+        pwMsg.className = 'pw-msg err';
+      }
+      setPasswordBtn.disabled = false;
+      setPasswordBtn.textContent = nextText;
+    });
+
     document.getElementById('signout').addEventListener('click', async () => {
       try { await client.auth.signOut(); } catch (e) { /* sign out anyway */ }
-      window.location.href = '/onboarding/signin.html';
+      window.location.href = '/intro.html';
     });
   </script>
 

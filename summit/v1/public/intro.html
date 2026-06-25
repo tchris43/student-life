@@ -3,22 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Welcome to Summit</title>
+  <title>Summit</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
   <link rel="stylesheet" href="/theme.css">
-  <!-- Vendored Driver.js (coach-mark tours) — served same-origin, no CDN. -->
-  <link rel="stylesheet" href="/lib/driver.css">
-  <!-- Sync auth check (matches the pattern in index.html). intro.html is
-       per-account now — a not-signed-in user must sign in first, then comes
-       back here for the consent gate. -->
-  <script>
-    try {
-      const authKey = 'sb-fqrbvnmkwabruuxeeyge-auth-token';
-      if (!localStorage.getItem(authKey)) {
-        window.location.replace('/onboarding/signin.html');
-      }
-    } catch (e) { /* localStorage unavailable; server-side check will catch unauth */ }
-  </script>
+  <!-- PUBLIC LANDING. No auth gate: a brand-new visitor (incl. a prof in a
+       live demo) must be able to see this and start a demo with zero login.
+       Consent here is client-side only (no account yet) — it gates the demo
+       button and is carried to the signup page, which writes it to the server.
+       Repurposed from the old post-login consent gate 2026-06-23. -->
   <style>
     body {
       margin: 0;
@@ -27,8 +19,8 @@
       color: #222;
       line-height: 1.5;
     }
-    .welcome-container {
-      max-width: 560px;
+    .landing {
+      max-width: 540px;
       margin: 0 auto;
       padding: 64px 24px;
       min-height: calc(100vh - 128px);
@@ -36,20 +28,14 @@
       flex-direction: column;
       justify-content: center;
     }
-    .hero {
-      text-align: center;
-      margin-bottom: 40px;
-    }
-    .hero svg {
-      width: 88px;
-      height: 88px;
-      margin-bottom: 16px;
-    }
+    .hero { text-align: center; margin-bottom: 32px; }
+    .hero svg { width: 88px; height: 88px; margin-bottom: 16px; }
     .hero h1 {
-      font-size: 2.2em;
+      font-size: 2.4em;
       margin: 0 0 8px 0;
-      font-weight: 600;
-      color: #222;
+      font-weight: 700;
+      letter-spacing: 3px;
+      color: #1a1a3e;
     }
     .hero .tagline {
       font-size: 1.05em;
@@ -57,86 +43,68 @@
       margin: 0;
       font-style: italic;
     }
-
-    /* ---- Consent (two optional toggles) ---- */
-    .consent {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      margin: 8px 0 28px;
+    .value {
+      text-align: center;
+      font-size: 1.05em;
+      color: #444;
+      margin: 0 auto 28px;
+      max-width: 420px;
     }
-    .consent-item {
+
+    /* ---- Beta notice + mandatory consent ---- */
+    .beta {
       background: #f9fafb;
       border: 1px solid #e5e5e5;
       border-radius: 8px;
       padding: 14px 16px;
-      transition: border-color 0.15s, background 0.15s;
+      margin-bottom: 24px;
     }
-    .consent-item:hover { border-color: #cfcfd8; background: #f5f5f8; }
-    .consent-head {
+    .beta p { margin: 0 0 10px 0; font-size: 0.92em; color: #555; }
+    .consent-row {
       display: flex;
       align-items: center;
       gap: 10px;
       cursor: pointer;
       font-size: 0.96em;
       color: #222;
+      font-weight: 600;
     }
-    .consent-head input[type="checkbox"] {
+    .consent-row input[type="checkbox"] {
       flex-shrink: 0;
       width: 18px;
       height: 18px;
       cursor: pointer;
     }
-    .consent-head strong { font-weight: 600; }
-    .consent-desc {
-      margin-top: 10px;
-      padding-left: 28px;
-      font-size: 0.9em;
-      color: #555;
-      line-height: 1.5;
-    }
-    .consent-desc p { margin: 0 0 10px 0; }
-    .consent-desc .opt { color: #999; font-style: italic; }
-    .consent-desc a { color: #2563eb; text-decoration: underline; }
-    .name-input {
-      width: 100%;
-      padding: 8px 10px;
-      border: 1px solid #d0d0d8;
-      border-radius: 6px;
-      font-size: 0.95em;
-      font-family: inherit;
-      box-sizing: border-box;
-    }
-    /* While the tour runs, hide the descriptions so the page and the tour
-       popover aren't saying the same thing at once. Toggles stay visible so
-       the coach-marks still have something to point at. Revealed onDestroyed. */
-    body.tour-active .consent-desc { display: none; }
 
+    /* ---- Primary CTA ---- */
     .cta-wrap { text-align: center; }
     button.cta {
-      padding: 14px 36px;
-      font-size: 1.05em;
+      padding: 16px 44px;
+      font-size: 1.15em;
       background: #e85d4a;
       color: white;
       border: none;
-      border-radius: 6px;
+      border-radius: 8px;
       cursor: pointer;
-      font-weight: 500;
-      min-height: 48px;
+      font-weight: 600;
+      min-height: 52px;
+      transition: background 0.15s;
     }
-    button.cta:hover { background: #d04a37; }
-    .tour-link {
-      display: inline-block;
-      margin-top: 18px;
-      color: #8a8ab0;
-      font-size: 0.9em;
+    button.cta:hover:not(:disabled) { background: #d04a37; }
+    button.cta:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .auth-links {
+      margin-top: 22px;
+      font-size: 0.95em;
+      color: #888;
+    }
+    .auth-links a {
+      color: #3d3570;
       text-decoration: none;
-      cursor: pointer;
-      background: none;
-      border: none;
-      font-family: inherit;
+      font-weight: 600;
     }
-    .tour-link:hover { text-decoration: underline; color: #6a6a90; }
+    .auth-links a:hover { text-decoration: underline; }
+    .auth-links .sep { color: #ccc; margin: 0 8px; }
 
     .footer-note {
       text-align: center;
@@ -145,38 +113,17 @@
       padding: 24px;
     }
 
-    /* ---- Driver.js popover, themed to Summit ---- */
-    .driver-popover.summit-popover { border-radius: 10px; }
-    .driver-popover.summit-popover .driver-popover-title { color: #1a1a3e; font-weight: 600; }
-    .driver-popover.summit-popover .driver-popover-description { color: #555; }
-    .driver-popover.summit-popover .driver-popover-next-btn,
-    .driver-popover.summit-popover .driver-popover-prev-btn {
-      background-color: #e85d4a;
-      color: #fff;
-      text-shadow: none;
-      border: none;
-      border-radius: 6px;
-      font-size: 0.9em;
-      padding: 6px 14px;
-    }
-    .driver-popover.summit-popover .driver-popover-prev-btn {
-      background-color: #fff;
-      color: #777;
-      border: 1px solid #ddd;
-    }
-
     @media (max-width: 600px) {
-      .welcome-container { padding: 40px 18px; }
-      .hero h1 { font-size: 1.7em; }
+      .landing { padding: 40px 18px; }
+      .hero h1 { font-size: 1.9em; }
       .hero svg { width: 72px; height: 72px; }
     }
   </style>
 </head>
 <body>
 
-  <main class="welcome-container">
+  <main class="landing">
 
-    <!-- Hero: mountain logo + welcome + tagline -->
     <div class="hero">
       <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Summit logo">
         <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.6"/>
@@ -185,45 +132,29 @@
         <line x1="14" y1="4" x2="14" y2="1" stroke="#ffffff" stroke-width="0.8"/>
         <polygon points="14,1 19,2.5 14,4" fill="#e85d4a"/>
       </svg>
-      <h1>Welcome to Summit</h1>
-      <p class="tagline">No shortcuts to the top</p>
+      <h1>SUMMIT</h1>
+      <p class="tagline">The climb is the reason</p>
     </div>
 
-    <!-- COPY: placeholder text below — refine with Scott. -->
-    <!-- Two OPTIONAL consents. Neither gates "Get started". Descriptions are
-         hidden while the tour runs (see body.tour-active rule). -->
-    <div class="consent" id="consent-block">
-      <div class="consent-item" id="consent-memory">
-        <label class="consent-head">
-          <input type="checkbox" id="memory-checkbox">
-          <strong>Remember me across sessions.</strong>
-        </label>
-        <div class="consent-desc">
-          <p>Summit remembers what it learns about your background so each session builds on the last. This is what makes multi-session <strong>Projects</strong> work — without it you can still do one-off sessions, but nothing carries over. <span class="opt">Optional.</span></p>
-        </div>
-      </div>
-      <div class="consent-item" id="consent-research">
-        <label class="consent-head">
-          <input type="checkbox" id="research-checkbox">
-          <strong>Help improve Summit.</strong>
-        </label>
-        <div class="consent-desc">
-          <p>Let our team review your <strong>session transcripts</strong> to refine the teaching and support research. (Anonymous usage stats are always collected to run the service; this is only about your conversation content.) <a href="#" id="privacy-link">Privacy policy</a>. <span class="opt">Optional.</span></p>
-          <input type="text" id="tester-name" class="name-input" placeholder="Your first name (optional)" maxlength="40" autocomplete="given-name">
-        </div>
-      </div>
+    <p class="value">Master anything by being guided to figure it out yourself &mdash; never handed the answer.</p>
+
+    <!-- Beta notice + the one mandatory consent. Checking it enables the demo.
+         COPY: product framing, Taylor owns; wording pass with Scott before real
+         students (research-adjacent). -->
+    <div class="beta">
+      <p>Summit is in <strong>private beta</strong>. We may review your sessions to help improve it.</p>
+      <label class="consent-row">
+        <input type="checkbox" id="consent-checkbox">
+        <span>I agree</span>
+      </label>
     </div>
 
-    <!-- Get started CTA (always enabled — consents are optional) -->
     <div class="cta-wrap">
-      <button class="cta" id="get-started">Get started &rarr;</button>
-      <br>
-      <button type="button" class="tour-link" id="replay-tour">Take a quick tour</button>
-      <!-- Shown only if the consent POST fails. Consent is load-bearing for
-           every downstream gate, so we block on failure rather than
-           silently continuing with stale state. -->
-      <p id="consent-error" hidden style="color:#c0392b; font-size:0.9em; margin-top:14px;">
-        Couldn't save your consent — check your connection and try again.
+      <button class="cta" id="try-demo" disabled>Try a demo</button>
+      <p class="auth-links">
+        Already have an account? <a href="/onboarding/signin.html">Log in</a>
+        <span class="sep">&middot;</span>
+        <a href="/onboarding/signup.html">Sign up</a>
       </p>
     </div>
 
@@ -233,221 +164,36 @@
     Summit is a learning tool, not a counselor.
   </div>
 
-  <!-- Vendored Driver.js — global is window.driver.js.driver -->
-  <script src="/lib/driver.js.iife.js"></script>
-
-  <!-- Supabase JS client (v2). Loaded BEFORE the inline script so we can
-       gate intro on a real session and POST consent to /api/me/consent. -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
-    // Same hardcoded URL + anon key pattern as dashboard.html / paywall.html.
-    const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
-    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
-    const sbClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-    async function authedFetch(url, options) {
-      const opts = options || {};
-      const headers = Object.assign({}, opts.headers || {});
-      try {
-        const { data } = await sbClient.auth.getSession();
-        const token = data && data.session && data.session.access_token;
-        if (token) headers['Authorization'] = 'Bearer ' + token;
-      } catch (e) { /* server handles unauth via 401 */ }
-      return fetch(url, Object.assign({}, opts, { headers }));
-    }
-  </script>
+    const consentCheckbox = document.getElementById('consent-checkbox');
+    const demoBtn = document.getElementById('try-demo');
 
-  <script>
-    const memoryCheckbox = document.getElementById('memory-checkbox');
-    const researchCheckbox = document.getElementById('research-checkbox');
-    const testerNameInput = document.getElementById('tester-name');
-    const getStartedBtn = document.getElementById('get-started');
-
-    // --- Persist consent choices ---
-    // `summit_consent` is the LOAD-BEARING key: index.html's first-visit gate
-    // redirects here whenever it is null, and reads it per message as the
-    // research-consent flag. We MUST write it (any non-null value) before the
-    // user returns to "/", or they infinite-loop back here. persistConsent()
-    // runs on every change AND on the Get-started click, so by the time the
-    // user reaches "/" the key is always set.
-    //
-    // `summit_tester_name` is read by index.html and sent per message for
-    // tester attribution. Optional — empty string is fine.
-    //
-    // NOTE (flagged follow-up): consent is recorded but not yet *enforced* —
-    // transcripts are written-then-tagged (consent-decoupling 2026-05-23) and
-    // rely on query-time filtering (WHERE consent = true) until the research
-    // view ships. Memory-off does not yet gate Projects. `summit_consent_memory`
-    // is brand-new and not wired server-side. See
-    // notes/onboarding_walkthrough_followups.md.
-    function persistConsent() {
-      try {
-        localStorage.setItem('summit_consent', researchCheckbox.checked ? 'true' : 'false');
-        localStorage.setItem('summit_consent_memory', memoryCheckbox.checked ? 'true' : 'false');
-      } catch (e) { /* localStorage unavailable — ignore */ }
-    }
-    memoryCheckbox.addEventListener('change', persistConsent);
-    researchCheckbox.addEventListener('change', persistConsent);
-    testerNameInput.addEventListener('input', () => {
-      try { localStorage.setItem('summit_tester_name', testerNameInput.value.trim()); } catch (e) { /* ignore */ }
+    // Consent gates the demo. No server write here — there's no account yet;
+    // it's stashed and the signup page persists it.
+    consentCheckbox.addEventListener('change', () => {
+      demoBtn.disabled = !consentCheckbox.checked;
     });
 
-    // Restore prior choices on reload (also covers the "About" re-visit path).
-    try {
-      if (localStorage.getItem('summit_consent') === 'true') researchCheckbox.checked = true;
-      if (localStorage.getItem('summit_consent_memory') === 'true') memoryCheckbox.checked = true;
-      testerNameInput.value = localStorage.getItem('summit_tester_name') || '';
-    } catch (e) { /* ignore */ }
+    demoBtn.addEventListener('click', async () => {
+      if (!consentCheckbox.checked) return;
+      try { sessionStorage.setItem('summit_demo_consent', 'true'); } catch (e) { /* ignore */ }
+      demoBtn.disabled = true;
 
-    const consentError = document.getElementById('consent-error');
-    getStartedBtn.addEventListener('click', async () => {
-      // Write localStorage too — settings.html reads it and intro.html
-      // restore-on-reload uses it as a fallback. Server is the trusted
-      // source of truth (consent_seen_at gate).
-      persistConsent();
-      consentError.hidden = true;
-      getStartedBtn.disabled = true;
+      // SEAM (backend convo): POST /api/demo/start mints a guest demo session.
+      // STUBBED until that endpoint exists — on any failure, fall through to the
+      // demo chat URL with a placeholder id so the frontend is clickable now.
       try {
-        const res = await authedFetch('/api/me/consent', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            research: !!researchCheckbox.checked,
-            memory: !!memoryCheckbox.checked,
-          }),
-        });
-        if (!res.ok) {
-          // Consent is load-bearing — block + surface the error rather than
-          // silently continuing with stale server state (the alternative
-          // would let the user proceed and get bounced back here by /chat).
-          console.error('[intro] consent POST failed status=' + res.status);
-          consentError.hidden = false;
-          getStartedBtn.disabled = false;
-          return;
-        }
-      } catch (err) {
-        console.error('[intro] consent POST threw:', err);
-        consentError.hidden = false;
-        getStartedBtn.disabled = false;
-        return;
-      }
-      // Consent is now set — let the server-side router decide the next stop
-      // (GET /api/me/landing → welcome for first-run users, else dashboard/chat).
-      // Falls back to the dashboard if the call fails.
-      let dest = '/onboarding/dashboard.html';
-      try {
-        const landingRes = await authedFetch('/api/me/landing');
-        if (landingRes.ok) {
-          const data = await landingRes.json();
-          if (data && data.landing) dest = data.landing;
-        }
-      } catch (e) { /* fall back to dashboard */ }
-      window.location.href = dest;
-    });
-
-    // ---- Coach-mark tour (Driver.js) ----
-    const TOUR_SEEN_KEY = 'summit_tour_welcome_seen';
-    const driverFn = window.driver.js.driver;
-
-    // COPY: placeholder tour text — refine with Scott.
-    const TOUR_STEPS = [
-      {
-        popover: {
-          title: 'Welcome to Summit 🏔️',
-          description: 'A 20-second tour before you start. Summit teaches by guiding you to figure things out — not by handing you answers.',
-        },
-      },
-      {
-        element: '#consent-memory',
-        popover: {
-          title: 'Remember me (optional)',
-          description: 'Turn this on and Summit remembers what it learns about your background across sessions. It\'s what makes multi-session Projects possible. Leave it off and you can still do one-off sessions — nothing carries over.',
-          side: 'bottom',
-          align: 'start',
-        },
-      },
-      {
-        element: '#consent-research',
-        popover: {
-          title: 'Help improve Summit (optional)',
-          description: 'Lets our team review your conversation transcripts to refine the teaching. Anonymous usage stats are always collected to run the service — this toggle is only about your conversation content. You can leave your first name here too, if you like.',
-          side: 'bottom',
-          align: 'start',
-        },
-      },
-      {
-        element: '#get-started',
-        popover: {
-          title: 'Start climbing',
-          description: 'Both toggles are optional — pick whatever you\'re comfortable with, then jump in.',
-          side: 'top',
-          align: 'center',
-        },
-      },
-    ];
-
-    // Run the tour: hide descriptions for the duration, then build + drive.
-    // Driver routes the close (X), final "Got it", overlay-click and Esc through
-    // onDestroyStarted (NOT onDestroyed); defining onDestroyStarted overrides the
-    // default close, so we MUST call tour.destroy() ourselves. cleanup() reveals
-    // the descriptions + marks the tour seen, guarded so the onDestroyStarted →
-    // onDestroyed double-fire is a no-op.
-    function runTour() {
-      document.body.classList.add('tour-active');
-      let tour;
-      let ended = false;
-      function cleanup() {
-        if (ended) return;
-        ended = true;
-        document.body.classList.remove('tour-active');
-        try { localStorage.setItem(TOUR_SEEN_KEY, 'true'); } catch (e) { /* ignore */ }
-      }
-      tour = driverFn({
-        showProgress: true,
-        popoverClass: 'summit-popover',
-        nextBtnText: 'Next',
-        prevBtnText: 'Back',
-        doneBtnText: 'Got it',
-        onDestroyStarted: () => { cleanup(); tour.destroy(); },
-        onDestroyed: cleanup,
-        steps: TOUR_STEPS,
-      });
-      tour.drive();
-    }
-
-    // Manual replay (always available)
-    document.getElementById('replay-tour').addEventListener('click', runTour);
-
-    // Async init: pre-populate consent from server (it's the source of truth),
-    // then decide whether to auto-fire the welcome tour. A returning user
-    // (server consent_seen_at is set) should NOT see the welcome tour again,
-    // even if their localStorage got cleared — that was the Slice 4 bug.
-    (async () => {
-      let serverConsentSeen = false;
-      try {
-        const res = await authedFetch('/api/me/state');
+        const res = await fetch('/api/demo/start', { method: 'POST' });
         if (res.ok) {
-          const state = await res.json();
-          if (state && state.consentSeenAt) {
-            serverConsentSeen = true;
-            // Server wins over the localStorage restore done above.
-            if (state.consentResearch !== null && state.consentResearch !== undefined) {
-              researchCheckbox.checked = !!state.consentResearch;
-            }
-            if (state.consentMemory !== null && state.consentMemory !== undefined) {
-              memoryCheckbox.checked = !!state.consentMemory;
-            }
+          const data = await res.json();
+          if (data && data.sessionId) {
+            window.location.href = '/?demo=1&sessionId=' + encodeURIComponent(data.sessionId);
+            return;
           }
         }
-      } catch (e) { /* fall back to the localStorage restore already applied */ }
-
-      // Auto-fire the welcome tour only for genuinely-new users (no server
-      // consent on record) AND not yet seen in this browser.
-      try {
-        if (!serverConsentSeen && localStorage.getItem(TOUR_SEEN_KEY) !== 'true') {
-          runTour();
-        }
-      } catch (e) { /* localStorage blocked — skip auto-tour */ }
-    })();
+      } catch (e) { /* backend not built yet — use the stub fallback */ }
+      window.location.href = '/?demo=1&sessionId=demo-stub';
+    });
   </script>
 
 </body>

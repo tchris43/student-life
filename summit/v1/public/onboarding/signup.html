@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Create your Summit account</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
+  <link rel="stylesheet" href="/theme.css">
+  <!-- NEW page (2026-06-23). Account creation: email + password + consent +
+       role. Reached from the public landing's "Sign up", and from the end of
+       the public demo (?from=demo). Consent given on the landing is carried in
+       sessionStorage and written to the server here (the first authed moment).
+       Role is stored client-side for now (localStorage) — server-side role
+       persistence is a backend follow-up (needs profiles.role + an endpoint;
+       deferred to avoid colliding with the demo-wiring agent's server.js). -->
+  <style>
+    body {
+      margin: 0; padding: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      color: #222; line-height: 1.5; background: white;
+    }
+    .signup-container { max-width: 520px; margin: 0 auto; padding: 56px 24px; }
+    .signup-hero { text-align: center; margin-bottom: 28px; }
+    .signup-hero svg { width: 56px; height: 56px; margin-bottom: 16px; }
+    .signup-hero h1 { font-size: 1.6em; margin: 0 0 10px 0; font-weight: 600; }
+    .signup-hero .subtitle { color: #555; margin: 0; font-size: 1em; }
+    .card {
+      background: white; border: 1px solid #e5e5e5; border-radius: 10px;
+      padding: 28px 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .card label { display: block; font-size: 0.95em; font-weight: 500; margin-bottom: 6px; color: #333; }
+    .field { margin-bottom: 16px; }
+    .card input[type="email"], .card input[type="password"] {
+      width: 100%; padding: 12px; font-size: 16px; border: 1px solid #ccc;
+      border-radius: 6px; box-sizing: border-box; font-family: inherit;
+    }
+    .hint { font-size: 0.82em; color: #999; margin-top: 4px; }
+
+    /* Role choice — two selectable tiles */
+    .role-choice { display: flex; gap: 10px; margin-bottom: 16px; }
+    .role-tile {
+      flex: 1; border: 1.5px solid #ddd; border-radius: 8px; padding: 14px 12px;
+      text-align: center; cursor: pointer; transition: all 0.15s; user-select: none;
+    }
+    .role-tile:hover { border-color: #bcbce0; }
+    .role-tile.selected { border-color: #3d3570; background: #f3f1fa; }
+    .role-tile .role-name { font-weight: 600; font-size: 0.98em; color: #222; }
+    .role-tile .role-sub { font-size: 0.82em; color: #888; margin-top: 2px; }
+
+    /* Consent */
+    .consent-row {
+      display: flex; align-items: flex-start; gap: 10px; cursor: pointer;
+      font-size: 0.92em; color: #444; margin-bottom: 4px;
+    }
+    .consent-row input[type="checkbox"] { flex-shrink: 0; width: 18px; height: 18px; margin-top: 1px; cursor: pointer; }
+    .consent-confirmed { font-size: 0.9em; color: #2e7d32; margin-bottom: 4px; }
+
+    .card button.submit {
+      width: 100%; margin-top: 18px; padding: 14px; font-size: 1em;
+      background: #e85d4a; color: white; border: none; border-radius: 6px;
+      cursor: pointer; font-weight: 600; min-height: 48px;
+    }
+    .card button.submit:hover:not(:disabled) { background: #d04a37; }
+    .card button.submit:disabled { background: #ccc; cursor: not-allowed; }
+    .error { color: #b91c1c; font-size: 0.9em; margin-top: 10px; min-height: 1.2em; }
+    .check-email { text-align: center; padding: 16px 0; }
+    .check-email .checkmark { font-size: 2.5em; margin-bottom: 8px; }
+    .hidden { display: none; }
+    .alt-link { text-align: center; margin-top: 18px; font-size: 0.92em; color: #888; }
+    .alt-link a { color: #3d3570; font-weight: 600; text-decoration: none; }
+    .alt-link a:hover { text-decoration: underline; }
+    @media (max-width: 600px) {
+      .signup-container { padding: 40px 18px; }
+      .signup-hero h1 { font-size: 1.4em; }
+    }
+  </style>
+</head>
+<body>
+
+  <main class="signup-container">
+
+    <div class="signup-hero">
+      <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Summit logo">
+        <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.6"/>
+        <polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
+        <polygon points="14,4 17,10 11,10" fill="#ffffff"/>
+        <line x1="14" y1="4" x2="14" y2="1" stroke="#ffffff" stroke-width="0.8"/>
+        <polygon points="14,1 19,2.5 14,4" fill="#e85d4a"/>
+      </svg>
+      <h1 id="hero-title">Create your Summit account</h1>
+      <p class="subtitle" id="hero-subtitle">One account, every climb.</p>
+    </div>
+
+    <!-- Step 1: the form -->
+    <div class="card" id="step-form">
+      <div class="field">
+        <label for="email">Email address</label>
+        <input type="email" id="email" placeholder="your@email.com" autocomplete="email">
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input type="password" id="password" placeholder="Create a password" autocomplete="new-password">
+        <div class="hint">At least 6 characters.</div>
+      </div>
+
+      <label style="margin-bottom:8px;">I'm a&hellip;</label>
+      <div class="role-choice" id="role-choice">
+        <div class="role-tile selected" data-role="student">
+          <div class="role-name">Student</div>
+          <div class="role-sub">Here to learn</div>
+        </div>
+        <div class="role-tile" data-role="instructor">
+          <div class="role-name">Instructor</div>
+          <div class="role-sub">Teaching a class</div>
+        </div>
+      </div>
+
+      <!-- Consent: confirmed line if carried from the landing, else a required checkbox -->
+      <div class="consent-confirmed hidden" id="consent-confirmed">&check; You agreed to the beta terms.</div>
+      <label class="consent-row" id="consent-checkbox-row">
+        <input type="checkbox" id="consent-checkbox">
+        <span>Summit is in private beta. I agree that my sessions may be reviewed to help improve it.</span>
+      </label>
+
+      <button class="submit" id="create-btn">Create account</button>
+      <div class="error" id="error"></div>
+    </div>
+
+    <!-- Step 2: confirmation needed (only if Supabase email-confirm is on) -->
+    <div class="card check-email hidden" id="step-confirm">
+      <div class="checkmark">✉️</div>
+      <h2 style="margin: 0 0 8px 0; font-size: 1.2em;">Confirm your email</h2>
+      <p style="margin: 0; color: #555;">We sent a confirmation link to <strong id="confirm-email"></strong>. Click it, then come back and log in.</p>
+      <p style="margin: 16px 0 0;"><a href="/onboarding/signin.html" style="color:#3d3570;font-weight:600;">Go to log in &rarr;</a></p>
+    </div>
+
+    <div class="alt-link" id="alt-login">
+      Already have an account? <a href="/onboarding/signin.html">Log in</a>
+    </div>
+
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
+    const client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    const params = new URLSearchParams(window.location.search);
+    const fromDemo = params.get('from') === 'demo';
+
+    // ---- Demo arrival framing ----
+    if (fromDemo) {
+      document.getElementById('hero-title').textContent = 'Nice climb. Keep going.';
+      document.getElementById('hero-subtitle').textContent = 'Create an account to save your progress and start a real session.';
+    }
+
+    // ---- Consent: carried from the landing? ----
+    let consentFromLanding = false;
+    try { consentFromLanding = sessionStorage.getItem('summit_demo_consent') === 'true'; } catch (e) { /* ignore */ }
+    if (consentFromLanding) {
+      document.getElementById('consent-confirmed').classList.remove('hidden');
+      document.getElementById('consent-checkbox-row').classList.add('hidden');
+    }
+
+    // ---- Role choice ----
+    let selectedRole = 'student';
+    document.getElementById('role-choice').addEventListener('click', (e) => {
+      const tile = e.target.closest('.role-tile');
+      if (!tile) return;
+      document.querySelectorAll('.role-tile').forEach(t => t.classList.remove('selected'));
+      tile.classList.add('selected');
+      selectedRole = tile.dataset.role;
+    });
+
+    const els = {
+      email: document.getElementById('email'),
+      password: document.getElementById('password'),
+      consent: document.getElementById('consent-checkbox'),
+      createBtn: document.getElementById('create-btn'),
+      error: document.getElementById('error'),
+      stepForm: document.getElementById('step-form'),
+      stepConfirm: document.getElementById('step-confirm'),
+      confirmEmail: document.getElementById('confirm-email'),
+    };
+
+    function routeToDashboard() {
+      // Role is client-side for now; decides which dashboard you land on.
+      try { localStorage.setItem('summit_role', selectedRole); } catch (e) { /* ignore */ }
+      window.location.href = selectedRole === 'instructor'
+        ? '/professor.html'
+        : '/onboarding/dashboard.html';
+    }
+
+    async function writeConsent() {
+      // First authed moment — persist consent to the server so the
+      // consent_seen_at gate is satisfied for future logins. Mandatory beta
+      // consent → research + memory both true. Best-effort: a failure here
+      // doesn't block account creation (the gate re-prompts if it didn't land).
+      try {
+        const { data } = await client.auth.getSession();
+        const token = data && data.session && data.session.access_token;
+        if (!token) return;
+        await fetch('/api/me/consent', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+          body: JSON.stringify({ research: true, memory: true }),
+        });
+      } catch (e) { /* best-effort */ }
+    }
+
+    els.createBtn.addEventListener('click', async () => {
+      const email = els.email.value.trim();
+      const password = els.password.value;
+      els.error.textContent = '';
+
+      if (!email) { els.error.textContent = 'Enter an email.'; return; }
+      if (password.length < 6) { els.error.textContent = 'Password must be at least 6 characters.'; return; }
+      if (!consentFromLanding && !els.consent.checked) {
+        els.error.textContent = 'Please agree to the beta terms to continue.';
+        return;
+      }
+
+      els.createBtn.disabled = true;
+      els.createBtn.textContent = 'Creating account...';
+
+      const { data, error } = await client.auth.signUp({ email, password });
+
+      if (error) {
+        els.error.textContent = error.message;
+        els.createBtn.disabled = false;
+        els.createBtn.textContent = 'Create account';
+        return;
+      }
+
+      try { sessionStorage.removeItem('summit_demo_consent'); } catch (e) { /* ignore */ }
+
+      // Session present → email-confirmation is OFF; proceed straight in.
+      // No session → confirmation required; show the check-email step.
+      if (data && data.session) {
+        await writeConsent();
+        routeToDashboard();
+      } else {
+        try { localStorage.setItem('summit_role', selectedRole); } catch (e) { /* ignore */ }
+        els.confirmEmail.textContent = email;
+        els.stepForm.classList.add('hidden');
+        els.stepConfirm.classList.remove('hidden');
+        document.getElementById('alt-login').classList.add('hidden');
+      }
+    });
+
+    els.password.addEventListener('keydown', (e) => { if (e.key === 'Enter') els.createBtn.click(); });
+  </script>
+
+</body>
+</html>
