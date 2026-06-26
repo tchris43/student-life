@@ -1094,12 +1094,19 @@
                 // closes (below), so the server finishes persisting the intake turn.
                 if (cursorSpan.parentNode) cursorSpan.remove();
                 firstSessionProbeRedirect = true;
-                // The 'synthesizing' event already painted "Putting together a plan" —
-                // wrong for a probe (no plan is built). Swap it to a probe-appropriate
-                // message so the hand-off to the diagnostic isn't misleading.
+                // The server skips A2 for a probe, so no 'synthesizing' loader exists.
+                // Create a clear transition message (with the same dot animation) so the
+                // hand-off to the diagnostic reads as intentional, not an abrupt cut.
+                if (!synthesizingLoader && assistantBubble && assistantBubble.parentNode) {
+                  synthesizingLoader = document.createElement('div');
+                  synthesizingLoader.className = 'synthesizing-loader';
+                  assistantBubble.parentNode.appendChild(synthesizingLoader);
+                }
                 if (synthesizingLoader) {
-                  const label = synthesizingLoader.querySelector('span');
-                  if (label) label.textContent = 'Starting your diagnostic';
+                  synthesizingLoader.innerHTML =
+                    '<span>Starting your diagnostic</span>' +
+                    '<span class="dot"></span><span class="dot"></span><span class="dot"></span>';
+                  scrollToBottom();
                 }
                 if (data.disclosure && data.disclosure.notice) {
                   sessionStorage.setItem('summitProbeDisclosure', data.disclosure.notice);
@@ -1414,6 +1421,9 @@
       if (firstSessionProbeRedirect) {
         // Hand the same session (now phase=probe_v2_active) to the probe UI.
         // Done AFTER the stream closed so the server's intake-turn persist completed.
+        // Brief beat so the "Starting your diagnostic" transition registers instead
+        // of an instant cut to the new page.
+        await new Promise((r) => setTimeout(r, 900));
         window.location.href = 'probe.html?sessionId=' + encodeURIComponent(sessionId);
         return;
       }
