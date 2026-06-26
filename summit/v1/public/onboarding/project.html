@@ -494,8 +494,18 @@
         ? '/?sessionId=' + encodeURIComponent(inProgress.sessionId)
         : '/?projectId=' + encodeURIComponent(project.id) + '&new=1';
 
+      // Probe still building (migration 040 gate): the project is not usable until
+      // its diagnostic probe publishes. Show a banner + disable session-start (it
+      // would 409 probe_preparing), and auto-refresh until it's ready.
+      const probeGated = !!project.probeGated;
+      const probeBanner = probeGated
+        ? '<div class="error-banner" style="background:#fff7e6; border-color:#ffd591; color:#874d00;">'
+          + '⏳ Your diagnostic probe is still being built. This page refreshes automatically — you can start once it’s ready.'
+          + '</div>'
+        : '';
+
       const container = document.getElementById('container');
-      container.innerHTML = ''
+      container.innerHTML = probeBanner
         + '<section class="project-hero">'
         +   '<div class="mountain">' + mountainSVG({ fillPercent, flagColor: tint, size: 'large' }) + '</div>'
         +   '<div class="info">'
@@ -510,11 +520,13 @@
                 : 'Curriculum not built yet — start session 1 to begin.')
         +     '</p>'
         +     '<div class="actions">'
-        +       '<a class="primary" href="' + primaryHref + '">' + primaryLabel + '</a>'
-        +       (inProgress
-                ? '<a class="secondary" href="/?projectId=' + encodeURIComponent(project.id) + '&new=1">Start a fresh session</a>'
-                : '')
-        +       '<a class="secondary" href="/?projectId=' + encodeURIComponent(project.id) + '&standalone=1&new=1" title="Off-curriculum session that still uses project memory">+ Standalone in this project</a>'
+        +       (probeGated
+                ? '<button class="primary" disabled style="opacity:.6; cursor:default;">⏳ Probe building…</button>'
+                : '<a class="primary" href="' + primaryHref + '">' + primaryLabel + '</a>'
+                  + (inProgress
+                    ? '<a class="secondary" href="/?projectId=' + encodeURIComponent(project.id) + '&new=1">Start a fresh session</a>'
+                    : '')
+                  + '<a class="secondary" href="/?projectId=' + encodeURIComponent(project.id) + '&standalone=1&new=1" title="Off-curriculum session that still uses project memory">+ Standalone in this project</a>')
         +       '<button class="secondary" id="open-edit">Edit project</button>'
         +     '</div>'
         +   '</div>'
@@ -539,6 +551,12 @@
         + '<div class="footer-actions">'
         +   '<button class="danger" id="open-delete">Delete project</button>'
         + '</div>';
+
+      // While the probe is building, re-fetch + re-render until it publishes —
+      // the banner clears and the start buttons enable on their own.
+      if (probeGated) {
+        setTimeout(loadProject, 4000);
+      }
 
       // Wire up edit/delete handlers (re-bound on every render)
       document.getElementById('open-edit').addEventListener('click', () => openEditModal(project));
