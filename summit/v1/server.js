@@ -2739,6 +2739,19 @@ app.post('/api/chat', async (req, res) => {
       const a2ProjectContext = await buildA2ProjectContextBlock(existingSessionMeta);
       if (a2ProjectContext) agent2Prompt += a2ProjectContext;
 
+      // Give A2 the cross-project learner landscape (mirrors A1 at the intake
+      // inject above) so it authors master_gameplan.analogical_domain from the
+      // learner's VERIFIED cross-domain landscape — not just project-local
+      // material. Without this, A2 only saw scope:'project' memories and picked
+      // a within-text analogical bridge (e.g. "Isaiah 1–23 structure"), which A1
+      // then faithfully bridges from every returning session.
+      // AUDIT: only affects NEW master builds. An existing master's
+      // analogical_domain is frozen (persisted once when master was null,
+      // ~line 2827), so this does NOT retro-fix projects with a master already
+      // built. Empty string for new learners / null userId / DB unavailable.
+      const a2GlobalCtx = await loadGlobalLearnerContextBlock(existingSessionMeta?.userId);
+      if (a2GlobalCtx) agent2Prompt += a2GlobalCtx;
+
       const gameplanTool = getGameplanTool();
       // Wrap callTool to record A2 synthesis token usage on each Anthropic call.
       // Without this, A2 costs are invisible in token_usage — pricing decisions
