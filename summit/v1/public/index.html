@@ -666,6 +666,15 @@
         window.showProjectIndicator(loadedProjectId);
       }
 
+      // PROBE V2 resume: these sessions live on the dedicated probe page. Redirect
+      // so a resumed probe shows its REPORT (or resumes the active diagnostic)
+      // instead of falling through and rendering as a bare normal-session transcript
+      // with no score surface. (The legacy block below handles probe-v1 phases only.)
+      if (typeof loadedSessionPhase === 'string' && loadedSessionPhase.indexOf('probe_v2') === 0) {
+        window.location.href = 'probe.html?sessionId=' + encodeURIComponent(id);
+        return;
+      }
+
       // PROBE FLOW resume. Probe sessions don't re-render their surfaces from
       // the transcript alone — the gap map / conversion offer live in
       // sessions.probe_report (meta.probeReport) and the live flow only paints
@@ -1085,6 +1094,13 @@
                 // closes (below), so the server finishes persisting the intake turn.
                 if (cursorSpan.parentNode) cursorSpan.remove();
                 firstSessionProbeRedirect = true;
+                // The 'synthesizing' event already painted "Putting together a plan" —
+                // wrong for a probe (no plan is built). Swap it to a probe-appropriate
+                // message so the hand-off to the diagnostic isn't misleading.
+                if (synthesizingLoader) {
+                  const label = synthesizingLoader.querySelector('span');
+                  if (label) label.textContent = 'Starting your diagnostic';
+                }
                 if (data.disclosure && data.disclosure.notice) {
                   sessionStorage.setItem('summitProbeDisclosure', data.disclosure.notice);
                 }

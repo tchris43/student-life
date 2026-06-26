@@ -235,13 +235,13 @@ test('getProbePayload throws on error', async () => {
 test('getProbeResult selects student_report (+status) and NEVER prof_report', async () => {
   const { client, calls } = buildFakeClient({
     selectSingleReturn: {
-      data: { user_id: 'u1', phase: 'probe_v2_report', probe_completion: 'complete', probe_student_report: { s: 1 } },
+      data: { user_id: 'u1', phase: 'probe_v2_report', probe_completion: 'complete', probe_student_report: { s: 1 }, project_id: 'proj-x' },
       error: null,
     },
   });
   db.__setMockClient(client);
   const r = await db.getProbeResult('s1');
-  assert.deepEqual(r, { userId: 'u1', phase: 'probe_v2_report', completion: 'complete', studentReport: { s: 1 } });
+  assert.deepEqual(r, { userId: 'u1', phase: 'probe_v2_report', completion: 'complete', studentReport: { s: 1 }, projectId: 'proj-x' });
   const sel = calls.selects.find((c) => c.table === 'sessions');
   assert.equal(sel.where.session_id, 's1');
   assert.ok(sel.fields.includes('probe_student_report'), 'must select student report');

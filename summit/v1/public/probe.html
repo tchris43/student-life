@@ -6,6 +6,7 @@
   <title>Summit — Probe</title>
   <link rel="stylesheet" href="/theme.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="/lib/marked.min.js"></script>
   <script>
     const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
     const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
@@ -102,6 +103,13 @@
         <button class="btn" id="startSummitBtn">Start your free Summit session →</button>
         <div id="summitState" class="state-msg" style="margin-top:10px;"></div>
       </div>
+      <!-- Project probe: instead of the free-Summit CTA, send the learner into their
+           NEXT session of this project — which now builds its gameplan informed by
+           the probe (the bridge wrote the findings to project memory). -->
+      <div id="projectCta" style="display:none; margin-top:24px; border-top:1px solid #e5e5e5; padding-top:20px;">
+        <button class="btn" id="nextSessionBtn">Continue to your next session →</button>
+        <div class="file-hint" style="margin-top:8px;">Your next session uses what this probe found to start you at the right level.</div>
+      </div>
       <!-- Always-present escape so the result screen is never a dead-end (incomplete
            probes don't reveal the Summit CTA above). -->
       <div style="margin-top:18px;">
@@ -191,17 +199,20 @@
 
     // Finish button → /finish (idempotent close → scoring), same as end_probe.
     async function finishProbe() {
-      if (busy) return;
-      busy = true; $('finishBtn').disabled = true;
+      // IMMEDIATE feedback: switch to the scoring screen on click — even if a prober
+      // turn is mid-stream (busy) — so the click visibly registers instead of looking
+      // dead. /finish is idempotent and the result poll drives the rest.
+      $('finishBtn').disabled = true;
+      busy = true;
+      toScoring();   // shows "Reading your responses…" + starts polling
       try {
         const res = await window.authedFetch('/api/probe/v2/finish', {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId }),
         });
         const j = await res.json().catch(() => ({}));
-        if (res.ok) { toScoring(); return; }
-        if (j.error === 'wrong_phase') { toScoring(); return; }   // already closing
-        $('finishBtn').disabled = false; busy = false;
-      } catch (e) { $('finishBtn').disabled = false; busy = false; }
+        if (res.ok || j.error === 'wrong_phase') return;   // scoring underway → pollResult handles it
+        setScoring('Couldn’t finish just yet — retrying…');   // hard error: keep polling, don't hang silently
+      } catch (e) { /* leave the scoring screen up; pollResult keeps trying */ }
     }
 
     function toScoring() {
@@ -216,10 +227,25 @@
 
     // Render a ready report. Shared by fresh-finish polling AND re-view of an
     // already-scored session (#2) so both paths look identical.
-    function renderReport(studentReport) {
+    function renderReport(studentReport, projectId) {
       clearScoring(); $('resultState').textContent = '';
-      $('report').textContent = studentReport || '';   // textContent = XSS-safe
-      $('summitCta').style.display = '';
+      // Render the report as markdown (same as the main chat). Falls back to plain
+      // text if marked didn't load. Self-content (the learner's own report).
+      const md = studentReport || '';
+      if (window.marked && typeof window.marked.parse === 'function') {
+        $('report').innerHTML = window.marked.parse(md);
+      } else {
+        $('report').textContent = md;
+      }
+      if (projectId) {
+        // Project probe → continue into the project's next session (gameplan builds there).
+        const cta = $('projectCta');
+        cta.style.display = '';
+        $('nextSessionBtn').onclick = () => { window.location.href = '/?projectId=' + encodeURIComponent(projectId); };
+      } else {
+        // Standalone probe → the one free Summit session (Why Summit).
+        $('summitCta').style.display = '';
+      }
     }
     function renderIncomplete() {
       clearScoring();
@@ -233,7 +259,7 @@
       try {
         const res = await window.authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/result');
         const j = await res.json().catch(() => ({}));
-        if (j.status === 'ready') { renderReport(j.studentReport); return; }
+        if (j.status === 'ready') { renderReport(j.studentReport, j.projectId); return; }
         if (j.status === 'incomplete') { renderIncomplete(); return; }
         // 'results_delayed' (scoring in flight) or 'in_progress' → keep polling.
       } catch (e) { /* transient — keep trying */ }
@@ -306,7 +332,7 @@
         const res = await window.authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/result');
         if (res.ok) {
           const j = await res.json().catch(() => ({}));
-          if (j.status === 'ready') { hide($('startScreen')); show($('resultScreen')); renderReport(j.studentReport); return; }
+          if (j.status === 'ready') { hide($('startScreen')); show($('resultScreen')); renderReport(j.studentReport, j.projectId); return; }
           if (j.status === 'incomplete') { hide($('startScreen')); show($('resultScreen')); renderIncomplete(); return; }
           if (j.status === 'results_delayed') { toScoring(); return; }   // scoring in flight → poll
           // 'in_progress' → fall through to resume() (the active first-session probe)

@@ -3222,7 +3222,7 @@ async function getProbeResult(sessionId) {
   if (!client) throw new Error('getProbeResult requires Supabase to be configured');
   const { data, error } = await client
     .from('sessions')
-    .select('user_id, phase, probe_completion, probe_student_report')
+    .select('user_id, phase, probe_completion, probe_student_report, project_id')
     .eq('session_id', sessionId)
     .maybeSingle();
   if (error) throw new Error(`getProbeResult failed: ${error.message}`);
@@ -3232,6 +3232,7 @@ async function getProbeResult(sessionId) {
     phase: data.phase,
     completion: data.probe_completion,
     studentReport: data.probe_student_report,
+    projectId: data.project_id ?? null,   // non-null → a project probe (offer "next session", not the free-Summit CTA)
   };
 }
 

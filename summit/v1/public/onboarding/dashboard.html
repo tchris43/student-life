@@ -789,6 +789,28 @@
       return false; // timed out
     }
 
+    // Animated "building your probe" indicator. The spinner always moves and a live
+    // elapsed counter ticks, so it reads as real work. Phases ADVANCE forward and
+    // HOLD on the last — never loop back to a false "almost ready" when it isn't.
+    function startProbeBuildingAnimation(el) {
+      const frames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+      const phases = ['Reading your material', 'Finding the key ideas', 'Writing diagnostic questions', 'Putting it together'];
+      const start = Date.now();
+      let f = 0, p = 0, ticks = 0;
+      const paint = () => {
+        const secs = Math.floor((Date.now() - start) / 1000);
+        el.textContent = frames[f] + ' ' + phases[p] + '… ' + secs + 's';
+      };
+      paint();
+      const id = setInterval(() => {
+        f = (f + 1) % frames.length;            // spinner every 120ms
+        ticks += 1;
+        if (ticks % 50 === 0 && p < phases.length - 1) p += 1; // advance ~every 6s, then hold
+        paint();
+      }, 120);
+      return () => clearInterval(id);
+    }
+
     modalForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       errorEl.style.display = 'none';
@@ -827,18 +849,23 @@
           // Kick off the probe decompose, then wait for it to publish before
           // redirecting — the project is gated until the probe is ready, so
           // redirecting early would land the user on a session they can't start.
-          progressEl.textContent = 'Building your probe (this can take about a minute)...';
-          const probeRes = await authedFetch('/api/projects/' + encodeURIComponent(projectId) + '/probe', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
-          });
-          if (!probeRes.ok) { const err = await probeRes.json().catch(() => ({})); throw new Error("Couldn't start the probe: " + (err.error || 'unknown')); }
-          const { materialId } = await probeRes.json();
-          const ready = await pollProbeReady(materialId);
-          if (!ready) {
-            // Decompose failed or timed out — a 'failed' probe does NOT gate the
-            // project, so continue into it without the probe.
-            progressEl.textContent = "Couldn't finish the probe — continuing without it.";
-            await new Promise((r) => setTimeout(r, 1500));
+          const stopAnim = startProbeBuildingAnimation(progressEl);
+          try {
+            const probeRes = await authedFetch('/api/projects/' + encodeURIComponent(projectId) + '/probe', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+            });
+            if (!probeRes.ok) { const err = await probeRes.json().catch(() => ({})); throw new Error("Couldn't start the probe: " + (err.error || 'unknown')); }
+            const { materialId } = await probeRes.json();
+            const ready = await pollProbeReady(materialId);
+            if (!ready) {
+              // Decompose failed or timed out — a 'failed' probe does NOT gate the
+              // project, so continue into it without the probe.
+              stopAnim();
+              progressEl.textContent = "Couldn't finish the probe — continuing without it.";
+              await new Promise((r) => setTimeout(r, 1500));
+            }
+          } finally {
+            stopAnim();
           }
         }
         progressEl.textContent = 'Project created. Redirecting...';
