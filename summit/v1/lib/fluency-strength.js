@@ -39,6 +39,9 @@ const DEFAULT_CONFIG = {
     fastLatencyMs: 1500, // at/under → full speed credit
     slowLatencyMs: 6000, // at/over → zero speed credit
   },
+  // Queue bucket thresholds (slice 2): retention below the floor → "at-risk";
+  // automaticity at/above the target → "automatic enough". [SCOTT] tunes these.
+  thresholds: { retentionFloor: 0.6, automaticityTarget: 0.7 },
 };
 
 // [SCOTT] outcome shape — what counts as a failed rep.

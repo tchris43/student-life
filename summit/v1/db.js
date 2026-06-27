@@ -2210,6 +2210,40 @@ async function appendFluencySpeedItem({ nodeId, speedRoundId = null, latencyMs =
   return { itemId: data.id, createdAt: data.created_at };
 }
 
+// Batch-fetch reps for a set of nodes (the queue read path — one query, not
+// N+1). Returns flat rows ordered by time; the caller groups by node_id.
+async function getFluencyRepsByNodeIds(nodeIds) {
+  const client = getClient();
+  if (!client || !Array.isArray(nodeIds) || nodeIds.length === 0) return [];
+  const { data, error } = await client
+    .from('fluency_reps')
+    .select('id, node_id, assistance_level, latency_ms, outcome, created_at')
+    .in('node_id', nodeIds)
+    .order('created_at', { ascending: true });
+  if (error) {
+    console.error('[db] getFluencyRepsByNodeIds failed:', error.message);
+    return [];
+  }
+  return data || [];
+}
+
+// Batch-fetch speed-round items for a set of nodes (automaticity). Flat rows
+// ordered by time; caller groups by node_id.
+async function getFluencySpeedItemsByNodeIds(nodeIds) {
+  const client = getClient();
+  if (!client || !Array.isArray(nodeIds) || nodeIds.length === 0) return [];
+  const { data, error } = await client
+    .from('fluency_speed_items')
+    .select('id, node_id, latency_ms, correct, created_at')
+    .in('node_id', nodeIds)
+    .order('created_at', { ascending: true });
+  if (error) {
+    console.error('[db] getFluencySpeedItemsByNodeIds failed:', error.message);
+    return [];
+  }
+  return data || [];
+}
+
 
 // ============================================================
 // Courses feature (migration 016, 2026-05-28)
@@ -3691,6 +3725,8 @@ module.exports = {
   claimEncodingJob,
   appendFluencyRep,
   appendFluencySpeedItem,
+  getFluencyRepsByNodeIds,
+  getFluencySpeedItemsByNodeIds,
   // Day 3 helpers (project session stats)
   countClosedSessions,
   getMostRecentScoreGaps,
