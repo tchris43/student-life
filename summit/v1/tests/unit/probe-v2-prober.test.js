@@ -77,6 +77,43 @@ test('buildProberMessages prepends the payload as the FIRST user message (firewa
   assert.deepEqual(out.slice(1), [{ role: 'assistant', content: 'open' }, { role: 'user', content: 'ans' }]);
 });
 
+// ── ANSWER-SEAL (AC2) — the Prober must NEVER receive the answer key ──
+// The neutrality guarantee is enforced by ABSENCE: buildProberMessages strips
+// every seed/extension `answer` before the payload reaches the model. The rubric
+// + problem + hierarchy + depth_target STAY (the Prober steers by them). The
+// Scorer is unaffected — it builds its own message in runScorer, never via
+// buildProberMessages, so it still grades against the full answer key.
+// Counter-example: revert buildProberMessages to feed the raw payload → the
+// answer sentinels reach the model → this test fails.
+test('buildProberMessages SEALS the answer key — seed + extension answers never reach the Prober (AC2)', () => {
+  const payload = {
+    principle_hierarchy: [{ id: 'p1', label: 'Tax incidence', kind: 'conceptual', depends_on: [] }],
+    seeds: [{
+      problem: 'A 10% tax is imposed on sellers in a competitive market.',
+      answer: 'ANSWER_SENTINEL_SEED',
+      rubric: 'A strong answer reasons through who bears the burden via relative elasticities.',
+      extensions: [{
+        condition: 'Now make demand perfectly inelastic.',
+        answer: 'ANSWER_SENTINEL_EXTENSION',
+        rubric: 'Note the full burden shifts to buyers.',
+      }],
+    }],
+    depth_target: 'Compute incidence from elasticities.',
+  };
+  const text = buildProberMessages(payload, [])[0].content[0].text;
+
+  // The answers must be ABSENT — enforced by what is assembled, not by instruction.
+  assert.ok(!text.includes('ANSWER_SENTINEL_SEED'), 'seed answer leaked to the Prober');
+  assert.ok(!text.includes('ANSWER_SENTINEL_EXTENSION'), 'extension answer leaked to the Prober');
+
+  // The steering material the Prober NEEDS must remain.
+  assert.ok(text.includes('A 10% tax is imposed'), 'seed problem missing from Prober payload');
+  assert.ok(text.includes('relative elasticities'), 'seed rubric missing from Prober payload');
+  assert.ok(text.includes('perfectly inelastic'), 'extension condition missing from Prober payload');
+  assert.ok(text.includes('Tax incidence'), 'principle hierarchy missing from Prober payload');
+  assert.ok(text.includes('Compute incidence'), 'depth_target missing from Prober payload');
+});
+
 // ── gates ─────────────────────────────────────────────────────────────
 test('chat: wrong phase (scoring) → 409, no SSE', async () => {
   const { deps } = makeDeps({ getSessionMeta: async () => ({ userId: 'u1', phase: 'probe_v2_scoring', materialId: 'm1' }) });

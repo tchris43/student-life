@@ -387,14 +387,18 @@ function _openSse(res) {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'Connection': 'keep-alive' });
 }
 
-// ANSWER-KEY FIREWALL: the payload (principle hierarchy + seeds + correct
-// answers + rubric + depth target) is injected as the model's FIRST user
-// message, server-side. The client never sends it and never receives it — so
-// it is never persisted, never in the SSE stream, and never visible on resume.
-function _formatProberPayload(payload) {
+// ANSWER-SEAL (AC2) + STUDENT FIREWALL: the Prober payload is the model's FIRST
+// user message, server-side. TWO firewalls apply here:
+//   1. Answer-seal (Prober-facing): sealProberPayload strips every seed/extension
+//      answer BEFORE formatting, so the Prober never receives the answer key —
+//      neutrality is enforced by ABSENCE, not by an instruction. The Scorer alone
+//      holds the answers (runScorer builds its own message from the FULL payload).
+//   2. Student firewall: the client never sends or receives this block — never
+//      persisted, never in the SSE stream, never visible on resume.
+function _formatProberPayload(sealedPayload) {
   return [
-    '=== AGENT 2 DECOMPOSITION (your ground truth: principle hierarchy, conceptual/recall tags, exam-style seed problem(s), correct answers + reasoning rubric, depth target). Do NOT respond to this conversationally — use it to run the diagnostic per your instructions. Never reveal the answers. ===',
-    JSON.stringify(payload),
+    '=== AGENT 2 DECOMPOSITION (your ground truth: principle hierarchy, conceptual/recall tags, exam-style seed problem(s), reasoning rubric, depth target). The correct answers are intentionally WITHHELD from you — you steer by the rubric and stay neutral; the Scorer grades against the answer key. Do NOT respond to this conversationally — use it to run the diagnostic per your instructions. ===',
+    JSON.stringify(sealedPayload),
   ].join('\n\n');
 }
 // The payload is emitted as a content BLOCK (not a bare string) carrying a
@@ -408,11 +412,40 @@ function _formatProberPayload(payload) {
 // JSON.stringifies the SAME stored payload object every turn → stable string. If
 // the payload object's key order ever varied between fetches the cache would miss
 // (cost only, never a correctness issue).
+// sealProberPayload — the ANSWER-SEAL (AC2). Returns a COPY of the Decomposer
+// payload with every seed + extension `answer` removed. The Prober steers by the
+// rubric / problem / hierarchy / depth_target and must never hold the answer key.
+// Pure: never mutates the input, so the Scorer still reads the original full
+// payload. AUDIT: a NEW field added to a seed/extension by a future Decomposer
+// change is NOT auto-forwarded here — this is an allowlist, intentionally, so a
+// new answer-bearing field can't silently leak to the Prober. Revisit on schema change.
+function sealProberPayload(payload) {
+  if (!payload || typeof payload !== 'object') return payload;
+  return {
+    principle_hierarchy: payload.principle_hierarchy, // concepts / tags / edges — no answers
+    seeds: (payload.seeds || []).map((s) => ({
+      problem: s.problem,
+      rubric: s.rubric, // KEPT — steers where the Prober pressure-tests (spec AC2)
+      extensions: (s.extensions || []).map((e) => ({
+        condition: e.condition,
+        rubric: e.rubric, // KEPT
+        // answer: DROPPED
+      })),
+      // answer: DROPPED
+    })),
+    depth_target: payload.depth_target,
+  };
+}
+
 function buildProberMessages(payload, clientMessages) {
+  // ANSWER-SEAL: strip the answer key before it can reach the model. This is the
+  // single chokepoint — every caller is sealed by construction, so no call site
+  // can forget. The cache prefix changes once vs. the pre-seal payload (cost only).
+  const sealed = sealProberPayload(payload);
   return [
     {
       role: 'user',
-      content: [{ type: 'text', text: _formatProberPayload(payload), cache_control: { type: 'ephemeral' } }],
+      content: [{ type: 'text', text: _formatProberPayload(sealed), cache_control: { type: 'ephemeral' } }],
     },
     ...(clientMessages || []),
   ];
@@ -595,6 +628,7 @@ module.exports = {
   handleProbeV2Result,
   handleProbeV2Chat,
   buildProberMessages,
+  sealProberPayload,
   END_PROBE_TOOL,
   PHASES,
   PROBE_V2_PHASES,
