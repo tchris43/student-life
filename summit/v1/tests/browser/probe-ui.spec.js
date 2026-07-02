@@ -14,18 +14,18 @@ const NAMED_REPORT = {
     { sessionId: 'b', name: 'Bo Diaz', status: 'completed' },
   ],
   aggregate: [
-    { principleId: 'p1', label: 'Externalities', solidPct: 80, gapPct: 12, n: 2 },
-    { principleId: 'p2', label: 'Coase theorem', solidPct: 40, gapPct: 55, n: 2 },
+    { principleId: 'p1', label: 'Externalities', meanScore: 80, n: 2 },
+    { principleId: 'p2', label: 'Coase theorem', meanScore: 40, n: 2 },
   ],
   students: [
-    { sessionId: 'a', name: 'Alex Chen', status: 'completed', gaps: 'Stalled at the Coase bargaining step.', principleGaps: [{ principleId: 'p2', label: 'Coase theorem', status: 'gap' }] },
+    { sessionId: 'a', name: 'Alex Chen', status: 'completed', gaps: 'Stalled at the Coase bargaining step.', principleGaps: [{ principleId: 'p2', label: 'Coase theorem', score: 40 }] },
   ],
 };
 
 // ── class-gap-map: demo preview ───────────────────────────────────────
-test('class map preview (named) shows ownership + named students + the demo nav', async ({ page }) => {
+test('class map preview (named) shows mean scores + named students + the demo nav', async ({ page }) => {
   await page.goto('/class-gap-map.html?preview=named');
-  await expect(page.locator('#concepts')).toContainText('% own it');
+  await expect(page.locator('#concepts')).toContainText('avg');
   await expect(page.locator('#studentList')).toContainText('Alex Chen');
   await expect(page.locator('#viewNav')).toBeVisible();           // demo keeps the switcher
   await expect(page.locator('#footnote')).toContainText('individual'); // named footnote
@@ -42,7 +42,7 @@ test('class map LIVE (with completers) hides the demo nav + shows where-to-revie
 });
 
 test('class map LIVE with ZERO completers hides where-to-review + shows empty state', async ({ page }) => {
-  const empty = { mode: 'named_gaps', roster: [{ sessionId: 'x', name: 'X', status: 'in_progress' }], aggregate: [{ principleId: 'p1', label: 'Externalities', solidPct: 0, gapPct: 0, n: 0 }], students: [] };
+  const empty = { mode: 'named_gaps', roster: [{ sessionId: 'x', name: 'X', status: 'in_progress' }], aggregate: [{ principleId: 'p1', label: 'Externalities', meanScore: null, n: 0 }], students: [] };
   await page.route('**/api/probe/v2/material/*/reports', (r) => r.fulfill({ json: empty }));
   await page.goto('/class-gap-map.html?materialId=m2');
   await expect(page.locator('#teachNext')).toBeHidden();         // no completers → no teach-next

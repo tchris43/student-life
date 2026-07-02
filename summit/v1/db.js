@@ -2210,6 +2210,80 @@ async function appendFluencySpeedItem({ nodeId, speedRoundId = null, latencyMs =
   return { itemId: data.id, createdAt: data.created_at };
 }
 
+// ----- fluency sentence bank (migration 040, drill runtime TD3) -----
+
+// Appends a sharpened link to the sentence bank, VERSIONED per (node_id, link_key)
+// — a new row on each re-sharpen; the latest version is "current." Mirrors
+// appendFluencyTrace's versioned append. sharpSentence is the LEARNER'S own words
+// (the agent supplies it via the sentence-bank write tool — never AI-authored).
+async function appendSharpSentence({ nodeId, linkKey, sharpSentence, sourceDrillSessionId = null }) {
+  const client = getClient();
+  if (!client) throw new Error('appendSharpSentence requires Supabase to be configured');
+  if (!nodeId || !linkKey || !sharpSentence) {
+    throw new Error('appendSharpSentence: nodeId, linkKey, sharpSentence required');
+  }
+  const { data: last, error: maxErr } = await client
+    .from('fluency_sentence_bank')
+    .select('version_index')
+    .eq('node_id', nodeId)
+    .eq('link_key', linkKey)
+    .order('version_index', { ascending: false })
+    .limit(1);
+  if (maxErr) {
+    console.error(`[db] appendSharpSentence max lookup failed node=${nodeId} link=${linkKey}:`, maxErr.message);
+    throw new Error(`appendSharpSentence failed: ${maxErr.message}`);
+  }
+  const nextVersion = (last && last.length ? last[0].version_index : 0) + 1;
+  const { data, error } = await client
+    .from('fluency_sentence_bank')
+    .insert({
+      node_id: nodeId,
+      link_key: linkKey,
+      sharp_sentence: sharpSentence,
+      version_index: nextVersion,
+      source_drill_session_id: sourceDrillSessionId,
+    })
+    .select('id, version_index')
+    .single();
+  if (error) {
+    console.error(`[db] appendSharpSentence insert failed node=${nodeId} link=${linkKey}:`, error.message);
+    throw new Error(`appendSharpSentence failed: ${error.message}`);
+  }
+  return { sentenceId: data.id, versionIndex: data.version_index };
+}
+
+// Returns the CURRENT sharp sentence per link for a node (the latest version of
+// each link_key). Feeds TD1's first-message sharp-link bank + TD4's speed-round
+// match. Returns [] if none. [{ linkKey, sharpSentence, versionIndex, createdAt }].
+// v1: one current form per link. AUDIT: the rare "two equally-consolidated forms
+// per link" case (TD3) would extend this to recent-N; deferred until TD4 needs it.
+async function getSharpSentences({ nodeId }) {
+  const client = getClient();
+  if (!client || !nodeId) return [];
+  const { data, error } = await client
+    .from('fluency_sentence_bank')
+    .select('link_key, sharp_sentence, version_index, created_at')
+    .eq('node_id', nodeId)
+    .order('version_index', { ascending: false });
+  if (error) {
+    console.error(`[db] getSharpSentences failed node=${nodeId}:`, error.message);
+    return [];
+  }
+  const seen = new Set();
+  const out = [];
+  for (const r of data || []) {
+    if (seen.has(r.link_key)) continue; // version-desc → first seen per link = latest
+    seen.add(r.link_key);
+    out.push({
+      linkKey: r.link_key,
+      sharpSentence: r.sharp_sentence,
+      versionIndex: r.version_index,
+      createdAt: r.created_at,
+    });
+  }
+  return out;
+}
+
 // Batch-fetch reps for a set of nodes (the queue read path — one query, not
 // N+1). Returns flat rows ordered by time; the caller groups by node_id.
 async function getFluencyRepsByNodeIds(nodeIds) {
@@ -3135,7 +3209,7 @@ async function beginScoring(sessionId, userId, endId) {
 
 // FIREWALL: persist the two reports to SEPARATE columns and complete the
 // session. One UPDATE writes reports + phase + completion + scored_at.
-async function persistProbeReports(sessionId, { student, prof, principleGaps }) {
+async function persistProbeReports(sessionId, { student, prof, principleGaps, lectureScore }) {
   const client = getClient();
   if (!client) throw new Error('persistProbeReports requires Supabase to be configured');
   const { error } = await client
@@ -3143,7 +3217,8 @@ async function persistProbeReports(sessionId, { student, prof, principleGaps }) 
     .update({
       probe_student_report: student,
       probe_prof_report: prof,
-      probe_principle_gaps: principleGaps ?? null,  // structured per-concept gaps → class map
+      probe_principle_gaps: principleGaps ?? null,    // [{principle_id, score}] → class mean-score map
+      probe_lecture_score: lectureScore ?? null,      // rollup 0-100; NULL until shared-todo #51 lands
       phase: 'probe_v2_report',
       probe_completion: 'complete',
       probe_scored_at: new Date().toISOString(),
@@ -3725,6 +3800,8 @@ module.exports = {
   claimEncodingJob,
   appendFluencyRep,
   appendFluencySpeedItem,
+  appendSharpSentence,
+  getSharpSentences,
   getFluencyRepsByNodeIds,
   getFluencySpeedItemsByNodeIds,
   // Day 3 helpers (project session stats)

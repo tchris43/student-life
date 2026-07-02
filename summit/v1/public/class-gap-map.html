@@ -28,9 +28,9 @@
        Prof-facing class gap map. Two modes:
        - no ?materialId  → the static MOCK (pitch artifact, content below).
        - ?materialId=X   → LIVE data from GET /api/probe/v2/material/:id/reports.
-       "% own it" = solidPct (true ownership; NOT 100 - gap%, because of the
-       'not_probed' third state). Named drill-down appears only when the prof's
-       report level is named_gaps (the response carries `students`).
+       "avg" = the class MEAN score (0-100, mastery-anchored) per concept; a
+       concept nobody was scored on yet shows "not yet scored". Named drill-down
+       appears only when the prof's report level is named_gaps (carries `students`).
        ============================================================ */
     body { display: flex; flex-direction: column; background: #f5f5f7; }
     .gapmap-main { width: 100%; max-width: 780px; margin: 28px auto 48px; padding: 0 20px; box-sizing: border-box; }
@@ -49,10 +49,12 @@
     .own-high { background: #4a9e6f; }
     .own-mid  { background: #d9a441; }
     .own-low  { background: #cf5b4e; }
+    .own-none { background: #dcdcd6; }
     .concept-note { font-size: 13.5px; line-height: 1.5; color: #6a6a62; margin-top: 7px; }
     .concept-pct.own-high-t { color: #3c8a5f; }
     .concept-pct.own-mid-t  { color: #b9892f; }
     .concept-pct.own-low-t  { color: #c14b3e; }
+    .concept-pct.own-none-t { color: #9a9a92; font-weight: 600; }
 
     .teach-next { margin-top: 28px; padding: 18px 20px; background: #f1f1ec; border-left: 3px solid #1a1a3e; border-radius: 6px; font-size: 14.5px; line-height: 1.55; color: #2a2a2a; }
     .teach-next strong { font-weight: 700; }
@@ -73,9 +75,10 @@
     .student-detail { margin-top: 4px; padding: 14px 14px 16px; background: #f7f7f3; border-radius: 8px; }
     .student-detail .gap-text { font-size: 14px; line-height: 1.55; color: #2a2a2a; white-space: pre-wrap; margin-bottom: 12px; }
     .pgap { display: inline-block; font-size: 12px; padding: 3px 9px; border-radius: 999px; margin: 0 6px 6px 0; }
-    .pg-solid { background: #e3f1ea; color: #3c8a5f; }
-    .pg-gap { background: #f6e9e7; color: #c14b3e; }
-    .pg-not_probed { background: #efeef0; color: #8a8a8a; }
+    .pg-high { background: #e3f1ea; color: #3c8a5f; }
+    .pg-mid { background: #f7efe0; color: #b9892f; }
+    .pg-low { background: #f6e9e7; color: #c14b3e; }
+    .pg-none { background: #efeef0; color: #8a8a8a; }
 
     .state-msg { font-size: 14.5px; line-height: 1.55; color: #6a6a62; padding: 10px 0; }
     .state-msg.err { color: #c14b3e; }
@@ -158,27 +161,33 @@
     };
     const FRAMING = 'What your class actually owns, and what only sounds familiar — so you know what to reinforce before the exam.';
     // Footnote is MODE-AWARE — the anonymous claim is FALSE in named mode.
-    const FOOTNOTE_ANON = 'Aggregate and anonymous. We will not show you individual student scores — only where the class as a whole is strong or thin. The diagnostic refuses to hand students the answer, so this measures what they can produce unaided.';
-    const FOOTNOTE_NAMED = 'Per your report settings, this includes individual results. Students were told before the probe that you would see which ideas they struggled with. Summit shows where understanding is real vs. hollow — never a numeric grade.';
+    // COPY: prof-facing trust wording — Taylor owns the final phrasing (embrace-scores direction 2026-07-01).
+    const FOOTNOTE_ANON = 'Aggregate and anonymous — a class average per concept (0–100), measuring what students can produce unaided. The diagnostic refuses to hand students the answer, so the score reflects real reconstruction, not recognition. Individual student scores are not shown in this view.';
+    const FOOTNOTE_NAMED = 'Per your report settings, this includes individual results. Students were told before the probe that you would see how they did. Scores are mastery-anchored (0–100) — what a student can reconstruct unaided — not a curve grade.';
 
     const $ = (id) => document.getElementById(id);
     function ownClass(pct) { return pct >= 70 ? 'own-high' : pct >= 50 ? 'own-mid' : 'own-low'; }
+    // Score-bucket for a per-student concept chip (70 = ready to advance, per the scale).
+    function scoreChipClass(score) { return typeof score !== 'number' ? 'pg-none' : score >= 70 ? 'pg-high' : score >= 50 ? 'pg-mid' : 'pg-low'; }
     function setState(msg, isErr) { const el = $('state'); el.textContent = msg || ''; el.className = 'state-msg' + (isErr ? ' err' : ''); }
     function setNav(view, materialId) {
       if (view) document.querySelectorAll('.vnav-btn[data-view]').forEach((b) => { if (b.dataset.view === view) b.classList.add('active'); });
       if (materialId) $('decompNav').href = '/decomposition-view.html?materialId=' + encodeURIComponent(materialId);
     }
 
-    // Render one concept ownership row. `note` optional (mock only).
-    function renderConcept(container, name, ownPct, sub) {
+    // Render one concept row — the class MEAN score (0-100) for the concept.
+    // `score` may be null (nobody scored on it yet) → shown muted, empty bar. `note` optional.
+    function renderConcept(container, name, score, sub) {
       const row = document.createElement('div'); row.className = 'concept-row';
       const head = document.createElement('div'); head.className = 'concept-head';
       const nm = document.createElement('span'); nm.className = 'concept-name'; nm.textContent = name; // textContent = XSS-safe
-      const cls = ownClass(ownPct);
-      const pct = document.createElement('span'); pct.className = 'concept-pct ' + cls + '-t'; pct.textContent = ownPct + '% own it';
+      const has = typeof score === 'number';
+      const cls = has ? ownClass(score) : 'own-none';
+      const pct = document.createElement('span'); pct.className = 'concept-pct ' + cls + '-t';
+      pct.textContent = has ? ('avg ' + score) : 'not yet scored';
       head.appendChild(nm); head.appendChild(pct);
       const track = document.createElement('div'); track.className = 'bar-track';
-      const fill = document.createElement('div'); fill.className = 'bar-fill ' + cls; fill.style.width = ownPct + '%';
+      const fill = document.createElement('div'); fill.className = 'bar-fill ' + cls; fill.style.width = (has ? score : 0) + '%';
       track.appendChild(fill);
       row.appendChild(head); row.appendChild(track);
       if (sub) { const note = document.createElement('div'); note.className = 'concept-note'; note.textContent = sub; row.appendChild(note); }
@@ -186,16 +195,17 @@
     }
 
     function renderTeachNext(concepts) {
-      // concepts: [{name, own}]. Two thinnest.
-      const weakest = concepts.slice().sort((a, b) => a.own - b.own).slice(0, 2).filter((c) => c.own < 70);
+      // concepts: [{name, score}]. The two lowest-scored concepts below the ready line (70).
+      const weakest = concepts.filter((c) => typeof c.score === 'number' && c.score < 70)
+        .sort((a, b) => a.score - b.score).slice(0, 2);
       const tn = $('teachNext');
       if (!weakest.length) { tn.style.display = 'none'; return; }
       tn.textContent = '';
       const strong = document.createElement('strong'); strong.textContent = 'Where to spend review time: ';
       tn.appendChild(strong);
       tn.appendChild(document.createTextNode(
-        weakest.map((c) => c.name + ' (' + c.own + '% own it)').join(' and ') +
-        ' are the thinnest across the class. The rest are solid enough to skim.'));
+        weakest.map((c) => c.name + ' (avg ' + c.score + ')').join(' and ') +
+        ' are the lowest across the class. The rest are solid enough to skim.'));
       tn.style.display = '';
     }
 
@@ -207,8 +217,8 @@
       $('framing').textContent = FRAMING;
       $('footnote').textContent = FOOTNOTE_ANON;
       const c = $('concepts');
-      MOCK.concepts.forEach((x) => renderConcept(c, x.name, x.own, (100 - x.own) + '% showed a gap · n=' + DEMO_N));
-      renderTeachNext(MOCK.concepts.map((x) => ({ name: x.name, own: x.own })));
+      MOCK.concepts.forEach((x) => renderConcept(c, x.name, x.own, 'class avg · n=' + DEMO_N + ' scored'));
+      renderTeachNext(MOCK.concepts.map((x) => ({ name: x.name, score: x.own })));
     }
 
     // ---- LIVE render ----
@@ -238,8 +248,8 @@
       const det = document.createElement('div'); det.className = 'student-detail';
       if (st.gaps) { const g = document.createElement('div'); g.className = 'gap-text'; g.textContent = st.gaps; det.appendChild(g); } // textContent = XSS-safe
       (st.principleGaps || []).forEach((pg) => {
-        const chip = document.createElement('span'); chip.className = 'pgap pg-' + pg.status;
-        chip.textContent = pg.label + ' · ' + pg.status.replace('_', ' ');
+        const chip = document.createElement('span'); chip.className = 'pgap ' + scoreChipClass(pg.score);
+        chip.textContent = pg.label + ' · ' + (typeof pg.score === 'number' ? pg.score : '—');
         det.appendChild(chip);
       });
       if (!st.gaps && !(st.principleGaps || []).length) { const m = document.createElement('div'); m.className = 'state-msg'; m.textContent = 'No gap detail recorded for this student yet.'; det.appendChild(m); }
@@ -266,10 +276,10 @@
         setState('No students have completed this probe yet — the class map will appear here once they do.', false);
       } else if (agg.length) {
         const c = $('concepts');
-        // sort by ownership ascending so the thinnest are visible first
-        const rows = agg.slice().sort((a, b) => a.solidPct - b.solidPct);
-        rows.forEach((a) => renderConcept(c, a.label, a.solidPct, (a.gapPct + '% showed a gap · n=' + a.n)));
-        renderTeachNext(agg.map((a) => ({ name: a.label, own: a.solidPct })));  // reached only when completed > 0
+        // sort by mean score ascending (thinnest first); unscored (null) sink to the end
+        const rows = agg.slice().sort((a, b) => (a.meanScore ?? 999) - (b.meanScore ?? 999));
+        rows.forEach((a) => renderConcept(c, a.label, a.meanScore, 'n=' + a.n + ' scored'));
+        renderTeachNext(agg.map((a) => ({ name: a.label, score: a.meanScore })));  // reached only when completed > 0
       }
 
       // Named drill-down.
@@ -287,14 +297,14 @@
     // DEV PREVIEW (?preview=named|agg) — render renderLive() against a sample
     // /reports payload so the live layout can be eyeballed without a backend.
     // Harmless in prod (only fires on ?preview=). Remove or keep as a design fixture.
-    const aggFromMF = MF.map((c) => ({ principleId: c.id, label: c.label, solidPct: c.own, gapPct: 100 - c.own, n: DEMO_N }));
+    const aggFromMF = MF.map((c) => ({ principleId: c.id, label: c.label, meanScore: c.own, n: DEMO_N }));
     // A self-consistent small named class (6 students) so the per-student list reads cleanly.
     const NAMED_STUDENTS = [
-      { sessionId: 'a', name: 'Alex Chen', status: 'completed', gaps: 'Strong on externalities, but could not produce the Coase bargaining outcome unaided — stalled on who-pays-whom.', principleGaps: [{ principleId: 'ext', label: 'Externalities & market inefficiency', status: 'solid' }, { principleId: 'coase', label: 'Coase theorem & property rights', status: 'gap' }, { principleId: 'adv', label: 'Adverse selection & the market for lemons', status: 'gap' }] },
-      { sessionId: 'b', name: 'Bo Diaz', status: 'completed', gaps: 'Reconstructed the free-rider problem from first principles; solid throughout.', principleGaps: [{ principleId: 'pub', label: 'Public goods & the free-rider problem', status: 'solid' }, { principleId: 'comm', label: 'Tragedy of the commons', status: 'solid' }] },
-      { sessionId: 'c', name: 'Cam Lee', status: 'completed', gaps: 'Recognizes moral hazard but applies the principal-agent frame inconsistently to new cases.', principleGaps: [{ principleId: 'mh', label: 'Moral hazard & the principal-agent problem', status: 'gap' }, { principleId: 'sig', label: 'Signaling vs. screening', status: 'gap' }] },
-      { sessionId: 'd', name: 'Devon Park', status: 'completed', gaps: 'Can define Pigouvian taxes; could not derive the corrective tax size from the externality.', principleGaps: [{ principleId: 'pig', label: 'Pigouvian taxes & corrective policy', status: 'gap' }, { principleId: 'ext', label: 'Externalities & market inefficiency', status: 'solid' }] },
-      { sessionId: 'e', name: 'Erin Ng', status: 'completed', gaps: 'Solid on the lemons market and signaling — produced the unraveling argument unaided.', principleGaps: [{ principleId: 'adv', label: 'Adverse selection & the market for lemons', status: 'solid' }, { principleId: 'sig', label: 'Signaling vs. screening', status: 'solid' }] },
+      { sessionId: 'a', name: 'Alex Chen', status: 'completed', gaps: 'Strong on externalities, but could not produce the Coase bargaining outcome unaided — stalled on who-pays-whom.', principleGaps: [{ principleId: 'ext', label: 'Externalities & market inefficiency', score: 82 }, { principleId: 'coase', label: 'Coase theorem & property rights', score: 38 }, { principleId: 'adv', label: 'Adverse selection & the market for lemons', score: 44 }] },
+      { sessionId: 'b', name: 'Bo Diaz', status: 'completed', gaps: 'Reconstructed the free-rider problem from first principles; solid throughout.', principleGaps: [{ principleId: 'pub', label: 'Public goods & the free-rider problem', score: 84 }, { principleId: 'comm', label: 'Tragedy of the commons', score: 80 }] },
+      { sessionId: 'c', name: 'Cam Lee', status: 'completed', gaps: 'Recognizes moral hazard but applies the principal-agent frame inconsistently to new cases.', principleGaps: [{ principleId: 'mh', label: 'Moral hazard & the principal-agent problem', score: 46 }, { principleId: 'sig', label: 'Signaling vs. screening', score: 42 }] },
+      { sessionId: 'd', name: 'Devon Park', status: 'completed', gaps: 'Can define Pigouvian taxes; could not derive the corrective tax size from the externality.', principleGaps: [{ principleId: 'pig', label: 'Pigouvian taxes & corrective policy', score: 48 }, { principleId: 'ext', label: 'Externalities & market inefficiency', score: 80 }] },
+      { sessionId: 'e', name: 'Erin Ng', status: 'completed', gaps: 'Solid on the lemons market and signaling — produced the unraveling argument unaided.', principleGaps: [{ principleId: 'adv', label: 'Adverse selection & the market for lemons', score: 83 }, { principleId: 'sig', label: 'Signaling vs. screening', score: 85 }] },
       { sessionId: 'f', name: 'Sam Ortiz', status: 'incomplete', gaps: null, principleGaps: [] },
     ];
     const PREVIEW = {

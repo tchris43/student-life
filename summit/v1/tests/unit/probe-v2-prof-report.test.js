@@ -1,6 +1,7 @@
 // Unit tests for shapeProfReport — the PURE core of the prof-facing report: the
-// disclosure ladder (min rule), the firewall (no student attached to a gap below
-// named mode), the aggregate math, and the failure/edge cases. No DB, no server.
+// disclosure ladder (min rule), the firewall (no student attached to a score below
+// named mode), the aggregate math (per-principle MEAN score, batch 3), and the
+// failure/edge cases. No DB, no server.
 //
 // Run: node --test tests/unit/probe-v2-prof-report.test.js
 
@@ -13,12 +14,12 @@ const { shapeProfReport, REPORT_MODE_ORDER } = require('../../lib/probe-v2.js');
 
 const LABELS = { p1: 'Elasticity', p2: 'Revenue direction', p3: 'Pigouvian tax' };
 
-// A completed session helper.
+// A completed session helper. principleGaps now carries per-principle SCORES 0-100.
 function sess(over = {}) {
   return {
     sessionId: 's1', name: 'Alex', completion: 'complete', phase: 'probe_v2_report',
     disclosedMode: 'named_gaps',
-    principleGaps: [{ principle_id: 'p1', status: 'solid' }, { principle_id: 'p2', status: 'gap' }],
+    principleGaps: [{ principle_id: 'p1', score: 80 }, { principle_id: 'p2', score: 40 }],
     profReport: 'Alex stalled at the revenue link.',
     ...over,
   };
@@ -40,32 +41,33 @@ test('completion mode → roster only, no aggregate/students', () => {
   assert.equal(r.mode, 'completion');
   assert.deepEqual(r.roster, [{ sessionId: 's1', name: 'Alex', status: 'completed' }]);
   assert.ok(!('aggregate' in r), 'no aggregate at completion');
-  assert.ok(!('students' in r), 'no per-student gaps at completion');
+  assert.ok(!('students' in r), 'no per-student scores at completion');
 });
 
-// ── A4: aggregate gaps (anonymous) ────────────────────────────────────
-test('aggregate_gaps → roster + aggregate, NEVER per-student (firewall)', () => {
+// ── A4: aggregate (anonymous MEAN score) ──────────────────────────────
+test('aggregate_gaps → roster + per-principle MEAN score, NEVER per-student (firewall)', () => {
   const r = shapeProfReport({
     reportMode: 'aggregate_gaps',
-    sessions: [sess({ disclosedMode: 'aggregate_gaps' }), sess({ sessionId: 's2', name: 'Bo', disclosedMode: 'aggregate_gaps', principleGaps: [{ principle_id: 'p2', status: 'gap' }, { principle_id: 'p1', status: 'gap' }] })],
+    sessions: [
+      sess({ disclosedMode: 'aggregate_gaps' }), // p1=80, p2=40
+      sess({ sessionId: 's2', name: 'Bo', disclosedMode: 'aggregate_gaps', principleGaps: [{ principle_id: 'p2', score: 20 }, { principle_id: 'p1', score: 60 }] }),
+    ],
     principleLabels: LABELS,
   });
   assert.equal(r.mode, 'aggregate_gaps');
   assert.equal(r.roster.length, 2);
-  assert.ok(!('students' in r), 'FIREWALL: no per-student gaps in anonymous mode');
-  // p2 gapped by both (100%), p1 gapped by one of two (50%), p3 absent → 0%. n=2.
+  assert.ok(!('students' in r), 'FIREWALL: no per-student scores in anonymous mode');
   const byId = Object.fromEntries(r.aggregate.map((a) => [a.principleId, a]));
-  assert.equal(byId.p2.gapPct, 100);
-  assert.equal(byId.p1.gapPct, 50);
-  assert.equal(byId.p3.gapPct, 0, 'a 0-gap principle still appears');
-  assert.equal(byId.p2.n, 2, 'denominator = completers in aggregate');
-  // ownership (solidPct): s1 has p1 solid; s2 has p1 gap → p1 solid in 1 of 2 = 50%.
-  assert.equal(byId.p1.solidPct, 50);
-  assert.equal(byId.p2.solidPct, 0, 'p2 gapped by both → 0% own it');
+  assert.equal(byId.p1.meanScore, 70, 'p1 mean = (80+60)/2');
+  assert.equal(byId.p2.meanScore, 30, 'p2 mean = (40+20)/2');
+  assert.equal(byId.p3.meanScore, null, 'a principle nobody was scored on → null (still shown)');
+  assert.equal(byId.p1.n, 2, 'n = completers scored on this principle');
+  assert.equal(byId.p3.n, 0);
+  assert.equal(byId.p1.completerCount, 2, 'completerCount = total completers');
 });
 
-// ── A5: named gaps ────────────────────────────────────────────────────
-test('named_gaps → roster + aggregate + per-student gaps', () => {
+// ── A5: named scores ──────────────────────────────────────────────────
+test('named_gaps → roster + aggregate + per-student scores', () => {
   const r = shapeProfReport({ reportMode: 'named_gaps', sessions: [sess()], principleLabels: LABELS });
   assert.equal(r.mode, 'named_gaps');
   assert.ok(r.aggregate, 'named mode still has the class map');
@@ -73,28 +75,27 @@ test('named_gaps → roster + aggregate + per-student gaps', () => {
   assert.equal(r.students[0].name, 'Alex');
   assert.equal(r.students[0].gaps, 'Alex stalled at the revenue link.');
   assert.deepEqual(r.students[0].principleGaps, [
-    { principleId: 'p1', label: 'Elasticity', status: 'solid' },
-    { principleId: 'p2', label: 'Revenue direction', status: 'gap' },
+    { principleId: 'p1', label: 'Elasticity', score: 80 },
+    { principleId: 'p2', label: 'Revenue direction', score: 40 },
   ]);
 });
 
 // ── A6: the min rule — each session capped at its DISCLOSED level ──────
-test('A6: material named_gaps, but a session disclosed at completion → in roster, NOT in gaps/aggregate', () => {
+test('A6: material named_gaps, but a session disclosed at completion → in roster, NOT in scores/aggregate', () => {
   const r = shapeProfReport({
     reportMode: 'named_gaps',
     sessions: [
       sess({ sessionId: 'full', name: 'Full', disclosedMode: 'named_gaps' }),
-      sess({ sessionId: 'comp', name: 'Comp', disclosedMode: 'completion', principleGaps: [{ principle_id: 'p1', status: 'gap' }] }),
+      sess({ sessionId: 'comp', name: 'Comp', disclosedMode: 'completion', principleGaps: [{ principle_id: 'p1', score: 30 }] }),
     ],
     principleLabels: LABELS,
   });
-  // both in roster
   assert.deepEqual(r.roster.map((x) => x.name).sort(), ['Comp', 'Full']);
-  // only the named-disclosed student appears in per-student gaps
   assert.deepEqual(r.students.map((x) => x.name), ['Full']);
-  // the completion-disclosed student's gaps do NOT feed the aggregate (eff<2)
+  // the completion-disclosed student's scores do NOT feed the aggregate (eff<2)
   const p1 = r.aggregate.find((a) => a.principleId === 'p1');
   assert.equal(p1.n, 1, 'only the named-disclosed completer counts toward the aggregate');
+  assert.equal(p1.meanScore, 80, "Comp's score excluded → mean = Full's 80");
 });
 
 test('min rule other direction: material completion, session disclosed named → only completion shown (no leak from over-disclosure)', () => {
@@ -121,39 +122,59 @@ test('status mapping: completed / incomplete / pending / in_progress', () => {
 });
 
 // ── F2: empty ─────────────────────────────────────────────────────────
-test('F2: no sessions → empty roster; aggregate all-zero with n=0', () => {
+test('F2: no sessions → empty roster; aggregate all-null with n=0', () => {
   const r = shapeProfReport({ reportMode: 'aggregate_gaps', sessions: [], principleLabels: LABELS });
   assert.deepEqual(r.roster, []);
-  assert.ok(r.aggregate.every((a) => a.gapPct === 0 && a.n === 0));
+  assert.ok(r.aggregate.every((a) => a.meanScore === null && a.n === 0));
 });
 
 // ── completers-only denominator ───────────────────────────────────────
-test('aggregate denominator = completers only — an incomplete session contributes no gaps', () => {
+test('aggregate denominator = completers only — an incomplete session contributes no score', () => {
   const r = shapeProfReport({
     reportMode: 'aggregate_gaps',
     sessions: [
-      sess({ sessionId: 'done', disclosedMode: 'aggregate_gaps', completion: 'complete', principleGaps: [{ principle_id: 'p1', status: 'gap' }] }),
-      sess({ sessionId: 'inc', disclosedMode: 'aggregate_gaps', completion: 'incomplete', phase: 'probe_v2_incomplete', principleGaps: [{ principle_id: 'p1', status: 'gap' }] }),
+      sess({ sessionId: 'done', disclosedMode: 'aggregate_gaps', completion: 'complete', principleGaps: [{ principle_id: 'p1', score: 55 }] }),
+      sess({ sessionId: 'inc', disclosedMode: 'aggregate_gaps', completion: 'incomplete', phase: 'probe_v2_incomplete', principleGaps: [{ principle_id: 'p1', score: 10 }] }),
     ],
     principleLabels: LABELS,
   });
   const p1 = r.aggregate.find((a) => a.principleId === 'p1');
-  assert.equal(p1.n, 1, 'only the 1 completer is the denominator');
-  assert.equal(p1.gapPct, 100);
+  assert.equal(p1.n, 1, 'only the 1 completer is counted');
+  assert.equal(p1.meanScore, 55, "the incomplete session's score is excluded");
 });
 
-// ── solidPct is reported separately (the not_probed third state) ──────
-// Counter-example: a UI that does own% = 100 - gapPct OVERSTATES ownership when
-// some completers were 'not_probed' on a concept. solidPct must be its own number.
-test('aggregate reports solidPct independently — not_probed means solid% != 100 - gap%', () => {
+// ── unprobed principle → absent → null mean (not zero) ─────────────────
+// The numeric model has no 'not_probed' entry: a principle a session wasn't scored
+// on is simply omitted. Its mean is null over 0 entries, never a misleading 0.
+test('a principle nobody was scored on → meanScore null, n 0 (never a false 0)', () => {
   const sessions = [
-    sess({ sessionId: 'a', disclosedMode: 'aggregate_gaps', principleGaps: [{ principle_id: 'p1', status: 'solid' }, { principle_id: 'p2', status: 'not_probed' }] }),
-    sess({ sessionId: 'b', disclosedMode: 'aggregate_gaps', principleGaps: [{ principle_id: 'p1', status: 'gap' }, { principle_id: 'p2', status: 'not_probed' }] }),
+    sess({ sessionId: 'a', disclosedMode: 'aggregate_gaps', principleGaps: [{ principle_id: 'p1', score: 70 }] }),
+    sess({ sessionId: 'b', disclosedMode: 'aggregate_gaps', principleGaps: [{ principle_id: 'p1', score: 50 }] }),
   ];
   const r = shapeProfReport({ reportMode: 'aggregate_gaps', sessions, principleLabels: LABELS });
+  const p1 = r.aggregate.find((a) => a.principleId === 'p1');
   const p2 = r.aggregate.find((a) => a.principleId === 'p2');
-  assert.equal(p2.gapPct, 0, 'nobody gapped p2');
-  assert.equal(p2.solidPct, 0, 'but nobody OWNS p2 either (both not_probed) — 100-0 would be wrong');
+  assert.equal(p1.meanScore, 60);
+  assert.equal(p1.n, 2);
+  assert.equal(p2.meanScore, null, 'nobody scored on p2 → null, not 0');
+  assert.equal(p2.n, 0);
+});
+
+// ── transition-safety: mixed old {status} + new {score} rows ───────────
+// Care item: pre-batch-3 rows hold {status} (no numeric score). The mean must skip
+// them, never NaN. Counter-example: a mean that includes undefined → NaN meanScore.
+test('transition-safe: old {status} rows are skipped; mean over numeric entries only', () => {
+  const r = shapeProfReport({
+    reportMode: 'aggregate_gaps',
+    sessions: [
+      sess({ sessionId: 'old', disclosedMode: 'aggregate_gaps', principleGaps: [{ principle_id: 'p1', status: 'gap' }] }),
+      sess({ sessionId: 'new', disclosedMode: 'aggregate_gaps', principleGaps: [{ principle_id: 'p1', score: 90 }] }),
+    ],
+    principleLabels: LABELS,
+  });
+  const p1 = r.aggregate.find((a) => a.principleId === 'p1');
+  assert.equal(p1.meanScore, 90, 'old {status} row skipped → mean over the one numeric entry');
+  assert.equal(p1.n, 1, 'only the scored (new) completer counts');
 });
 
 // ── F8: no suppression ────────────────────────────────────────────────
@@ -167,15 +188,13 @@ test('F8: a 2-person class in named_gaps shows both students (no suppression)', 
 });
 
 // ── F9: unknown principle id ──────────────────────────────────────────
-test('F9: a gap on an unknown principle id is ignored (no phantom concept)', () => {
+test('F9: a score on an unknown principle id is ignored (no phantom concept)', () => {
   const r = shapeProfReport({
     reportMode: 'named_gaps',
-    sessions: [sess({ principleGaps: [{ principle_id: 'p1', status: 'gap' }, { principle_id: 'GHOST', status: 'gap' }] })],
+    sessions: [sess({ principleGaps: [{ principle_id: 'p1', score: 65 }, { principle_id: 'GHOST', score: 10 }] })],
     principleLabels: LABELS,
   });
-  // aggregate has only known principles
   assert.ok(!r.aggregate.some((a) => a.principleId === 'GHOST'));
-  // named drill-down dropped the ghost too
   assert.ok(!r.students[0].principleGaps.some((g) => g.principleId === 'GHOST'));
   assert.equal(r.students[0].principleGaps.length, 1);
 });

@@ -293,7 +293,7 @@ test('reports: owner → 200, shaped by shapeProfReport (named_gaps)', async (t)
     return {
       reportMode: 'named_gaps',
       principleLabels: { p1: 'Elasticity' },
-      sessions: [{ sessionId: 's1', name: 'Alex', completion: 'complete', phase: 'probe_v2_report', disclosedMode: 'named_gaps', principleGaps: [{ principle_id: 'p1', status: 'gap' }], profReport: 'gap text' }],
+      sessions: [{ sessionId: 's1', name: 'Alex', completion: 'complete', phase: 'probe_v2_report', disclosedMode: 'named_gaps', principleGaps: [{ principle_id: 'p1', score: 35 }], profReport: 'gap text' }],
     };
   };
   const res = await get('/api/probe/v2/material/m1/reports', { headers: AUTH });

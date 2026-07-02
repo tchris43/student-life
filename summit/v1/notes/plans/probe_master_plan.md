@@ -17,10 +17,10 @@
 | **AC4** Prober neutral, fires end-signal | `END_PROBE_TOOL` probe-v2.js:~371; detected in `handleProbeV2Chat` → `runScoringTrigger` | **BUILT** (behavior owned by Prober prompt) | wire Scott's new prompt (see §3) |
 | **AC5** pause/resume same session | session messages re-fetched by id (resume within a session) | **PARTIAL** | confirm a stepped-away learner resumes same session, not fresh; no cross-session persistence yet |
 | **AC6** end-signal triggers Scorer w/ transcript | `runScoringTrigger` probe-v2.js:35 (idempotent, owner-scoped, lease-recoverable) | **BUILT** | none |
-| **AC7** numeric 0–100 per principle + Scorer lecture_score | `EMIT_REPORTS_TOOL.principle_gaps` is **categorical** `{principle_id, status}` probe-v2.js:121-132; **no `lecture_score`** | **ABSENT (categorical model in place)** | replace status→score 0–100; add `lecture_score`; update DB + cohort aggregate; Scott's prompt edit (todo logged) |
+| **AC7** numeric 0–100 per principle + Scorer lecture_score | `emit_reports.principle_gaps` now `{principle_id, score 0-100}`; `lecture_score` added (OPTIONAL, flip-marker); migration 042; Scott's real Scorer wired | **✅ BUILT 2026-07-01** (batch 3) | `lecture_score` flips to required when Scott emits it (todo #51); migration 042 must be applied |
 | **AC8** student endpoint returns only student_report | `persistReports` separate fields probe-v2.js:87; `getProbeResult` selects student only db.js:~3213 | **BUILT** | none (re-verify after AC7 schema change) |
 | **AC9** expert-tier (no-rubric) judged on merits | Scorer prompt instruction | **BUILT** (prompt) | wire new scorer prompt |
-| **AC10** anonymous cohort gap map | `shapeProfReport` probe-v2.js:~530 aggregates **status='gap'** counts | **PARTIAL** | re-aggregate over numeric scores once AC7 lands; per-principle absence rule already holds |
+| **AC10** anonymous cohort gap map | `shapeProfReport` now aggregates **per-principle MEAN score** (transition-safe); `class-gap-map.html` renders mean scores | **✅ BUILT 2026-07-01** (batch 3) | prof-read spec updated to mean score; UI copy embraces scores |
 | **Inv: report firewall (student)** | persistReports + getProbeResult | **BUILT** | none |
 | **Inv: commerce firewall** | agents have no payment-state access; credit decrement isolated in server.js pre-fork | **BUILT** | none |
 | **Inv: text-authoritative** | Decomposer prompt | **BUILT** (prompt) | wire new decomposer prompt |
@@ -146,6 +146,6 @@ Current code loads `agent_decomposer.md` / `agent_prober.md` / `agent_scorer.md`
 ## 8. Build batch order (proposed)
 
 1. ~~**Answer-seal split (§2.1)** + its security test~~ — ✅ **DONE 2026-06-29** (146/146 green).
-2. **New-prompt wiring (§3)** — pull 4 prompts local, repoint loaders, ship live Prober (defer dev/live tag-strip). ← NEXT
-3. **Numeric scoring (§2.2)** — schema + migration + aggregate, gated on Scott's prompt edit. Pseudocode-review (touches storage + cohort math).
+2. ~~**New-prompt wiring (§3)**~~ — ✅ **DONE 2026-06-30**. Decomposer + Prober synced to Scott's 06-25 versions (md5-exact); loaders unchanged (overwrote live `.md`). Scorer swap moved into batch 3.
+3. ~~**Numeric scoring (§2.2)** — schema + migration + aggregate + Scott's Scorer + frontend~~ — ✅ **DONE 2026-07-01** (425/425 green). `lecture_score` OPTIONAL until Scott (#51); migration 042 pending apply.
 4. Backlog (separate specs as they come up): validation correlation, conversion CTA, dev/live tag-strip, pause/resume, seed QC, access gate, naming rename.

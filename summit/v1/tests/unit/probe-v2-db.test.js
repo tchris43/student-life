@@ -116,17 +116,30 @@ test('beginScoring throws on RPC error', async () => {
 // ── persistProbeReports (the firewall write) ──────────────────────────
 // Counter-example: writing both reports to one column, or to probe_learner_report
 // instead of probe_student_report → firewall break / blank report.
-test('persistProbeReports writes the two reports to SEPARATE columns + flips phase/completion', async () => {
+test('persistProbeReports writes the two reports to SEPARATE columns + scores + lecture_score + flips phase/completion', async () => {
   const { client, calls } = buildFakeClient();
   db.__setMockClient(client);
-  await db.persistProbeReports('s1', { student: { s: 1 }, prof: { p: 1 } });
+  const scores = [{ principle_id: 'p1', score: 80 }, { principle_id: 'p2', score: 40 }];
+  await db.persistProbeReports('s1', { student: { s: 1 }, prof: { p: 1 }, principleGaps: scores, lectureScore: 62 });
   const u = calls.updates.find((c) => c.table === 'sessions');
   assert.ok(u, 'sessions UPDATE must fire');
   assert.deepEqual(u.args.probe_student_report, { s: 1 });
   assert.deepEqual(u.args.probe_prof_report, { p: 1 });
+  assert.deepEqual(u.args.probe_principle_gaps, scores);
+  assert.equal(u.args.probe_lecture_score, 62, 'new lecture-score column written');
   assert.equal(u.args.phase, 'probe_v2_report');
   assert.equal(u.args.probe_completion, 'complete');
   assert.equal(u.where.session_id, 's1');
+});
+
+// lecture_score is OPTIONAL for now (Scott's prompt doesn't emit it yet — todo #51):
+// an absent lectureScore must persist as NULL, not undefined/crash.
+test('persistProbeReports: absent lectureScore → probe_lecture_score NULL', async () => {
+  const { client, calls } = buildFakeClient();
+  db.__setMockClient(client);
+  await db.persistProbeReports('s1', { student: { s: 1 }, prof: { p: 1 }, principleGaps: [] });
+  const u = calls.updates.find((c) => c.table === 'sessions');
+  assert.equal(u.args.probe_lecture_score, null);
 });
 
 // ── setProbeIncomplete ────────────────────────────────────────────────
@@ -509,14 +522,14 @@ test('getProbeMaterialConfig returns null for non-owner', async () => {
 test('getProbeReportsForMaterial owner-gates, builds labels, maps sessions', async () => {
   const { client } = buildFakeClient({
     selectSingleReturn: { data: { report_mode: 'named_gaps', probe_payload: { principle_hierarchy: [{ id: 'p1', label: 'Elasticity' }] } }, error: null },
-    selectListReturn: { data: [{ session_id: 's1', tester_name: 'Alex', probe_completion: 'complete', phase: 'probe_v2_report', disclosed_mode: 'named_gaps', probe_principle_gaps: [{ principle_id: 'p1', status: 'gap' }], probe_prof_report: 'gap text' }], error: null },
+    selectListReturn: { data: [{ session_id: 's1', tester_name: 'Alex', probe_completion: 'complete', phase: 'probe_v2_report', disclosed_mode: 'named_gaps', probe_principle_gaps: [{ principle_id: 'p1', score: 35 }], probe_prof_report: 'gap text' }], error: null },
   });
   db.__setMockClient(client);
   const r = await db.getProbeReportsForMaterial('m1', 'prof1');
   assert.equal(r.reportMode, 'named_gaps');
   assert.deepEqual(r.principleLabels, { p1: 'Elasticity' });
   assert.equal(r.sessions.length, 1);
-  assert.deepEqual(r.sessions[0], { sessionId: 's1', name: 'Alex', completion: 'complete', phase: 'probe_v2_report', disclosedMode: 'named_gaps', principleGaps: [{ principle_id: 'p1', status: 'gap' }], profReport: 'gap text' });
+  assert.deepEqual(r.sessions[0], { sessionId: 's1', name: 'Alex', completion: 'complete', phase: 'probe_v2_report', disclosedMode: 'named_gaps', principleGaps: [{ principle_id: 'p1', score: 35 }], profReport: 'gap text' });
 });
 
 test('getProbeReportsForMaterial returns null for non-owner / unknown material', async () => {

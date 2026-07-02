@@ -87,7 +87,8 @@ async function runScoringTrigger(deps, { sessionId, userId, endId }) {
   await deps.persistReports(sessionId, {
     student: reports.student_report,
     prof: reports.prof_report,
-    principleGaps: reports.principle_gaps,
+    principleGaps: reports.principle_gaps, // now carries [{principle_id, score}]
+    lectureScore: reports.lecture_score,
   });
   // Optional post-score hook (first-session-probe bridge — Mechanism B). Injected
   // ONLY for project-bound probes via buildProbeScoringDeps; standalone probes pass
@@ -107,29 +108,35 @@ async function runScoringTrigger(deps, { sessionId, userId, endId }) {
 // strict is left off (Ajv post-validate + retry, like A2); no top-level allOf.
 const EMIT_REPORTS_TOOL = {
   name: 'emit_reports',
-  description: 'Emit the probe reports: a free-form student-facing report, a free-form professor-facing report, and a STRUCTURED per-concept gap result — one entry per principle in the decomposition, keyed by its id. The structured result feeds the anonymous class gap map; the free-text prof_report feeds the named per-student view.',
+  description: 'Emit the probe reports: a free-form student-facing report, a free-form professor-facing report, a STRUCTURED per-principle SCORE (0-100) — one entry per PROBED principle, keyed by its id (unprobed principles omitted) — and the overall lecture_score (0-100, the rollup). The per-principle scores feed the anonymous class mean-score map; the free-text prof_report feeds the named per-student view.',
   input_schema: {
     type: 'object',
     additionalProperties: false,
+    // >>> TODO(FLIP-LECTURE-SCORE-REQUIRED): lecture_score is OPTIONAL for now because
+    // Scott's scorer prompt does not yet emit it (shared-todo #51). Once the prompt
+    // emits it, ADD 'lecture_score' to this required[] list. Tracked in master plan §2.2. <<<
     required: ['student_report', 'prof_report', 'principle_gaps'],
     properties: {
       student_report: { type: 'string', pattern: '\\S' },
       prof_report: { type: 'string', pattern: '\\S' },
-      // Structured gap result keyed to the decomposition's principle_hierarchy ids.
-      // 'gap' = the learner has a real gap here; 'solid' = demonstrated; 'not_probed'
-      // = the diagnostic didn't reach it. The aggregate counts 'gap' per principle.
+      // principle_gaps: kept this NAME (Scott's scorer prompt emits it) but the CONTENT is
+      // now a per-PROBED-principle score 0-100, keyed to the decomposition's principle_hierarchy
+      // ids. Unprobed principles are OMITTED (not zero-filled). Feeds the anonymous class
+      // mean-score map (mean across completers per principle).
       principle_gaps: {
         type: 'array',
         items: {
           type: 'object',
           additionalProperties: false,
-          required: ['principle_id', 'status'],
+          required: ['principle_id', 'score'],
           properties: {
             principle_id: { type: 'string', pattern: '\\S' },
-            status: { type: 'string', enum: ['solid', 'gap', 'not_probed'] },
+            score: { type: 'integer', minimum: 0, maximum: 100 },
           },
         },
       },
+      // The rollup across probed principles. OPTIONAL until shared-todo #51 (see TODO above).
+      lecture_score: { type: 'integer', minimum: 0, maximum: 100 },
     },
   },
 };
@@ -170,7 +177,8 @@ async function runScorer({ transcript, payload }, scorerDeps) {
   return {
     student_report: block.input.student_report,
     prof_report: block.input.prof_report,
-    principle_gaps: block.input.principle_gaps,
+    principle_gaps: block.input.principle_gaps,        // content now [{principle_id, score}]
+    lecture_score: block.input.lecture_score ?? null, // OPTIONAL until shared-todo #51
   };
 }
 
@@ -544,8 +552,10 @@ function _probeSessionStatus(s) {
   return 'in_progress';                                // probe_v2_active — student still probing
 }
 
-// Enrich raw {principle_id, status} gaps with labels, DROPPING any id not in the
-// decomposition (F9 — Scorer drift must never surface a phantom concept).
+// Enrich raw {principle_id, score} results with labels, DROPPING any id not in the
+// decomposition (F9 — Scorer drift must never surface a phantom concept). Transition
+// note: pre-batch-3 rows hold {principle_id, status}; g.score is then undefined and
+// callers (the mean aggregate) skip it.
 function _knownGaps(principleGaps, principleLabels) {
   const labels = principleLabels || {};
   const out = [];
@@ -554,7 +564,7 @@ function _knownGaps(principleGaps, principleLabels) {
       console.warn(`[shapeProfReport] unknown principle_id '${g.principle_id}' — ignored`);
       continue;
     }
-    out.push({ principleId: g.principle_id, label: labels[g.principle_id], status: g.status });
+    out.push({ principleId: g.principle_id, label: labels[g.principle_id], score: g.score });
   }
   return out;
 }
@@ -579,25 +589,29 @@ function shapeProfReport({ reportMode, sessions, principleLabels }) {
   // Aggregate gap map — sessions at eff>=2 that actually COMPLETED (the denominator).
   if (mat >= 2) {
     const completers = visible.filter((x) => x.eff >= 2 && x.s.completion === 'complete').map((x) => x.s);
-    const n = completers.length;
-    const gapCount = {};
-    const solidCount = {};
+    const completerCount = completers.length;
+    // Per-principle MEAN score (0-100) across completers scored on it. Transition-safe:
+    // pre-batch-3 rows hold {status} (g.score undefined) and are SKIPPED, so a mixed
+    // old/new cohort yields a mean over the numeric entries only — never NaN.
+    const scoreSum = {};
+    const scoreCount = {};
     for (const s of completers) {
       for (const g of _knownGaps(s.principleGaps, principleLabels)) {
-        if (g.status === 'gap') gapCount[g.principleId] = (gapCount[g.principleId] || 0) + 1;
-        else if (g.status === 'solid') solidCount[g.principleId] = (solidCount[g.principleId] || 0) + 1;
+        if (typeof g.score === 'number') {
+          scoreSum[g.principleId] = (scoreSum[g.principleId] || 0) + g.score;
+          scoreCount[g.principleId] = (scoreCount[g.principleId] || 0) + 1;
+        }
       }
     }
-    // One row per principle in the decomposition (a 0-data concept still shows).
-    // solidPct (true ownership) is reported alongside gapPct because the third
-    // state 'not_probed' means solidPct !== 100 - gapPct — the UI's "% own it"
-    // must use solidPct, not invert the gap, or it overstates ownership.
+    // One row per principle in the decomposition (a concept no one was scored on still
+    // shows, meanScore=null). n = completers scored on THIS principle (the mean's
+    // denominator) — differs per principle since unprobed principles are omitted.
     out.aggregate = Object.keys(principleLabels || {}).map((pid) => ({
       principleId: pid,
       label: principleLabels[pid],
-      gapPct: n ? Math.round(((gapCount[pid] || 0) / n) * 100) : 0,
-      solidPct: n ? Math.round(((solidCount[pid] || 0) / n) * 100) : 0,
-      n,
+      meanScore: scoreCount[pid] ? Math.round(scoreSum[pid] / scoreCount[pid]) : null,
+      n: scoreCount[pid] || 0,
+      completerCount,
     }));
   }
 

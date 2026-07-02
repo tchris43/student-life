@@ -2,6 +2,9 @@
 
 Status: LOCKED (Taylor decisions, gap-found 2026-06-12). Technology-free behavior
 contract. The plan (`notes/plans/probe_prof_read_plan.md`) maps each criterion to mechanism.
+**Revised 2026-06-30 (master-spec cascade, batch 3):** the anonymous class map is now
+**mean score (0–100) per concept across completers**, not "% with a gap" — follows the
+numeric-scoring ratification in `probe_master_spec.md` AC7. Threshold/"% below X" view deferred.
 
 ---
 
@@ -13,7 +16,7 @@ professor chooses, per material, **one of four report levels**:
 1. **None** — no report at all.
 2. **Completion (by name)** — who completed the probe, by name. No gaps.
 3. **Completion + anonymous gaps** — who completed (by name) **plus** an anonymous
-   class-level map of which concepts had the highest gaps, by percentage. No
+   class-level map of the **mean score (0–100) per concept across completers**. No
    per-student gaps.
 4. **Completion + named gaps** — the same completion list and the same class gap
    map, **plus** the ability to see an individual student's specific gaps (by
@@ -59,8 +62,8 @@ student's name and completion status (completed / incomplete / not-yet-started) 
 
 **A4 — Completion + anonymous gaps.**
 Given report level = completion+anonymous-gaps, When the owner views the report, Then
-they see the completion list (by name) **and** a class-level map of which concepts
-had the highest gap percentages — with **no** student attached to any gap.
+they see the completion list (by name) **and** a class-level map of the **mean score
+(0–100) per concept across completers** — with **no** student attached to any score.
 
 **A5 — Completion + named gaps.**
 Given report level = completion+named-gaps, When the owner views the report, Then they
