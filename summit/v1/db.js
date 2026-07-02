@@ -2210,7 +2210,7 @@ async function appendFluencySpeedItem({ nodeId, speedRoundId = null, latencyMs =
   return { itemId: data.id, createdAt: data.created_at };
 }
 
-// ----- fluency sentence bank (migration 040, drill runtime TD3) -----
+// ----- fluency sentence bank (migration 043, drill runtime TD3) -----
 
 // Appends a sharpened link to the sentence bank, VERSIONED per (node_id, link_key)
 // — a new row on each re-sharpen; the latest version is "current." Mirrors

@@ -35,7 +35,7 @@
 - **Decay is built in** — retrievability falls as `elapsed` grows. No separate decay field.
 
 ### Automaticity — derived from `fluency_speed_items`
-- A node's automaticity = a **recency-weighted score over its speed-round items**, combining **accuracy** (% correct) and **latency** (faster → higher). Fast + correct under time pressure = automatic.
+- A node's automaticity = a **recency-weighted speed score over its CORRECT speed-round items**. **Correctness GATES speed (Scott ruling #3), not a blend:** a wrong item scores **zero** — fast-but-wrong is guessing, not fluency. Speed is scored **only among correct** items; among those, faster → higher (a correct-but-slow item scores low too). So automaticity is high only when the node fires fast **and** correctly, consistently.
 - **No separate decay model** — retention's half-life already carries the temporal "due" signal. Automaticity is a *quality snapshot* (how automatic when last measured), retention is the *urgency*.
 
 ### Depth — deliberately EXCLUDED (noted decision)
@@ -58,7 +58,7 @@ This **only estimates the scores and orders the queue for recommendations** — 
 2. **Given** a speed-round item, **When** recorded, **Then** one row is appended to `fluency_speed_items` (node, speed-round, latency, correct, timestamp) — **separate** from reps.
 3. **Given** a node with reps, **When** retention is requested, **Then** it is computed on read as `2^(−elapsed / half_life)` with `half_life` folded from the node's reps — **no stored score is read**.
 4. **Given** a rep, **When** it folds into `half_life`, **Then** the growth is graded by assistance and boosted when retrievability-at-recall was low (Bjork); a failed/heavy rep resets `half_life` small.
-5. **Given** a node with speed-round items, **When** automaticity is requested, **Then** it is computed on read as a recency-weighted accuracy + latency score — **no stored score is read**.
+5. **Given** a node with speed-round items, **When** automaticity is requested, **Then** it is computed on read as a **recency-weighted speed score over the CORRECT items** (correctness gates speed) — **no stored score is read**.
 6. **Given** a node with **no reps** (retention) or **no speed items** (automaticity), **When** that score is requested, **Then** it is **unknown**, and the queue treats unknown as **high priority** (surface to gather data).
 7. **Given** the priority order (lean B), **When** the queue reads nodes, **Then** low-retention nodes surface regardless (the floor), and among well-retained nodes the lower-automaticity rank higher. *(Exact policy = slice 2/Scott.)*
 8. **Given** Scott changes the multiplier/weighting config, **When** scores are next read, **Then** they reflect the **new** config (because derived) — no stale stored values, no migration.
@@ -68,17 +68,21 @@ This **only estimates the scores and orders the queue for recommendations** — 
 
 10. **Given** the logs, **When** retained, **Then** full history is kept — no pruning (T7).
 11. **Given** two appends to a log concurrently, **When** both write, **Then** both are retained (append-only; no read-modify-write on a node score → no lost-update race).
+12. **Given** a **fast but wrong** speed-round item, **When** automaticity is computed, **Then** it contributes **zero** — correctness gates speed (a wrong answer is never automatic, however fast).
 
 ---
 
-## Open items → Scott (everything for his review, in one place)
+## Scott's rulings (resolved 2026-06-26 — `fluency_strength_rulings_scott_v1.md`)
 
-- **Assistance:** the enum **levels** (the nudge taxonomy), the **multiplier values**, and the **Bjork bonus** shape.
-- **"Success" / "confirmed strong":** what outcome counts as a clean recall.
-- **Outcome** shape (pass/fail vs. richer); **rep grain** (>1 per turn — confirmed allowed, confirm modeling).
-- **Automaticity scoring:** how to weight **accuracy vs. latency**, the **recency** window, and what counts as "automatic enough."
-- **Priority combination:** confirm **lean B** (retention floor → then automaticity), or pick another (A retention-only / C weighted blend / D union) — feeds slice 2.
-- **Depth:** confirm it stays **excluded** (handled upstream in Summit), as discussed.
+All the open items are resolved and folded above:
+- **Outcome = binary pass/fail;** gradation carried by **assistance level + latency**, not a third outcome state.
+- **Conceptual nudge = weak pass, never a fail** (×1.05); **fail** (reset) is reserved for genuine non-production.
+- **Half-life boost scales by recall effort = retrievability-at-recall** (relative to current strength) — the Bjork bonus.
+- **Automaticity = correctness gates speed** (fast-wrong = 0; speed scored only among correct); **automatic** is a **high bar**.
+- **Assistance enum = the existing five-tier ladder** + operational/conceptual (P2/P3/P16) — not a new taxonomy.
+- **Depth excluded; priority lean B; rep grain >1 allowed** — all confirmed.
+
+**Still open — deferred, not blocking:** the config **numbers** (assistance multipliers, Bjork magnitude, recency window, bucket thresholds) — `fluency_strength_config_defaults_for_scott.md` (#50). They derive on read, so any value re-applies retroactively.
 
 **Framing for Scott (Taylor):** the moat is **not** the scheduler — spaced repetition is a commodity. Keep the scheduler dead-simple. The differentiation is **rep quality** (generative, own-words nudges) and surfacing the **right two things**: *what you're about to forget* (retention) **and** *what isn't automatic yet* (automaticity — Fluency's actual goal). That pairing is the review experience no flashcard tool offers.
 

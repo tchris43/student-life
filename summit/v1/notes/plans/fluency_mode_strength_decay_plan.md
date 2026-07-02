@@ -94,13 +94,14 @@ computeRetention(reps /* chronological */, now, config):
     prevAt = rep.created_at
   return 2 ** (-(now - lastRepAt) / h)
 
-// AC5: automaticity = recency-weighted accuracy + latency over the speed items.
+// AC5/AC12: automaticity = recency-weighted SPEED over the CORRECT items.
+// Correctness GATES speed (Scott #3): a wrong item → 0; speed scored only among correct.
 computeAutomaticity(speedItems, now, config):
   if speedItems is empty → return UNKNOWN
-  weight each item by recency (newer → higher; config window)
-  return combine(weightedAccuracy, weightedSpeed)   // accuracy↔latency weighting [SCOTT]
+  for each item: w = recencyWeight(item, config); itemScore = item.correct ? latencyScore(item) : 0
+  return Σ(w·itemScore) / Σ(w)
 ```
-- **`STRENGTH_CONFIG`** = `{ initialHalfLife, multiplierByAssistance, resetHalfLife, bjork params, automaticity weights + recency window }` — **placeholder values, `[SCOTT]`-tunable.** Structure is engineering; the numbers are Scott's.
+- **`STRENGTH_CONFIG`** = `{ initialHalfLife, multiplierByAssistance, resetHalfLife, bjork peak, automaticity recency window + latency band }` — **placeholder values, `[SCOTT]`-tunable.** No accuracy/latency blend weights — **correctness gates speed.** Structure is engineering; the numbers are Scott's.
 
 **`db.js` helpers:**
 - `appendFluencyRep({ nodeId, drillSessionId, assistanceLevel, latencyMs, outcome })` — **INSERT only** (no node update — full-derive).
@@ -122,11 +123,11 @@ computeAutomaticity(speedItems, now, config):
 ## 6. Test strategy (TDD the math — real surface)
 Unit-test `lib/fluency-strength.js` against a **fixed test-config** (not Scott's final numbers — test the *mechanism*; counter-examples = wrong direction):
 - `computeRetention`: single clean rep → `h = initial`; `2^(−elapsed/h)` matches (`elapsed=h → 0.5`); a failed rep mid-history resets `h`; **Bjork** — a rep recalled at low retrievability yields a bigger `h` than the same rep at high retrievability; empty reps → `UNKNOWN`.
-- `computeAutomaticity`: faster+more-correct items → higher score; recency weighting (newer items dominate); empty → `UNKNOWN`.
+- `computeAutomaticity`: fast+correct → high; **any-wrong → 0** (correctness gates speed — the counter-example for the old blend); correct-but-slow → low; recency weighting (newer dominates); empty → `UNKNOWN`.
 `db` append helpers: light/in-process with a fake db (Spec A pattern); assert INSERT-only (no node write).
 
 ## 7. Deferred
 - **Slice 2:** the queue/prioritizer (T10) — order by retention + automaticity per **lean B** (Scott's exact weighting).
-- **Scott:** assistance levels + multipliers, Bjork shape, "success" def, automaticity accuracy↔latency weighting + recency window.
+- **Scott (config numbers only — rulings landed `fluency_strength_rulings_scott_v1.md`):** assistance multiplier values, Bjork magnitude, the automaticity recency window + latency band, bucket thresholds — `fluency_strength_config_defaults_for_scott.md` (#50).
 - **Drill runtime (T13):** standalone Fluency routing that creates drill/speed sessions + calls the append helpers.
 - **Depth:** excluded (handled upstream in Summit) — no work here.

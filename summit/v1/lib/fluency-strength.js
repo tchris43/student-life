@@ -34,14 +34,15 @@ const DEFAULT_CONFIG = {
   bjorkPeakRetrievability: 0.5,
   automaticity: {
     recencyHalfLifeDays: 7, // older speed items weigh exponentially less
-    accuracyWeight: 0.6,
-    latencyWeight: 0.4,
+    // Correctness GATES speed (Scott ruling #3) — no accuracy/latency blend weights.
     fastLatencyMs: 1500, // at/under → full speed credit
     slowLatencyMs: 6000, // at/over → zero speed credit
   },
   // Queue bucket thresholds (slice 2): retention below the floor → "at-risk";
-  // automaticity at/above the target → "automatic enough". [SCOTT] tunes these.
-  thresholds: { retentionFloor: 0.6, automaticityTarget: 0.7 },
+  // automaticity at/above the target → "automatic enough". [SCOTT rulings #8/#9]:
+  // at-risk floor ~0.70–0.75 (ripen, don't catch early); automaticity = a HIGH bar.
+  // Tunable against real data; the posture is the ruling.
+  thresholds: { retentionFloor: 0.72, automaticityTarget: 0.85 },
 };
 
 // [SCOTT] outcome shape — what counts as a failed rep.
@@ -96,29 +97,27 @@ function computeRetention(reps, now, config = DEFAULT_CONFIG) {
   return Math.pow(2, -elapsedDays / h);
 }
 
-// Automaticity = recency-weighted blend of accuracy + speed over the node's
-// speed-round items. speedItems: array of { correct, latency_ms, created_at }.
-// UNKNOWN if empty.
+// Automaticity = recency-weighted speed over the node's CORRECT speed-round items.
+// Correctness GATES speed (Scott ruling #3): a WRONG item scores 0 — fast-but-wrong
+// is guessing, not fluency; speed is scored ONLY among correct items. speedItems:
+// array of { correct, latency_ms, created_at }. UNKNOWN if empty.
 function computeAutomaticity(speedItems, now, config = DEFAULT_CONFIG) {
   if (!Array.isArray(speedItems) || speedItems.length === 0) return UNKNOWN;
   const cfg = config.automaticity;
   const nowMs = msOf(now);
   let wSum = 0;
-  let accSum = 0;
-  let spdSum = 0;
+  let scoreSum = 0;
   for (const it of speedItems) {
     const ageDays = (nowMs - msOf(it.created_at)) / DAY_MS;
     const w = Math.pow(2, -ageDays / cfg.recencyHalfLifeDays); // recency weight
-    const acc = it.correct ? 1 : 0;
-    const spd = latencyScore(it.latency_ms, cfg);
+    // correct → its latency score; wrong → 0 (the gate). Among correct, faster =
+    // more automatic; a correct-but-slow item scores low too.
+    const itemScore = it.correct ? latencyScore(it.latency_ms, cfg) : 0;
     wSum += w;
-    accSum += w * acc;
-    spdSum += w * spd;
+    scoreSum += w * itemScore;
   }
   if (wSum === 0) return UNKNOWN;
-  const accuracy = accSum / wSum;
-  const speed = spdSum / wSum;
-  return cfg.accuracyWeight * accuracy + cfg.latencyWeight * speed;
+  return scoreSum / wSum;
 }
 
 // 1 at/under fastLatencyMs, 0 at/over slowLatencyMs, linear between. null → 0.

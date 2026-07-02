@@ -19,8 +19,7 @@ const TEST_CONFIG = {
   defaultMultiplier: 1,
   bjorkPeakRetrievability: 0.5, // full growth at r≤0.5, none at r=1 (massed)
   automaticity: {
-    recencyHalfLifeDays: 7, accuracyWeight: 0.5, latencyWeight: 0.5,
-    fastLatencyMs: 1000, slowLatencyMs: 5000,
+    recencyHalfLifeDays: 7, fastLatencyMs: 1000, slowLatencyMs: 5000,
   },
 };
 
@@ -100,6 +99,19 @@ test('automaticity: fast + correct → 1, slow + wrong → 0', () => {
   const slow = [{ correct: false, latency_ms: 6000, created_at: at(0) }];
   close(computeAutomaticity(fast, at(0), TEST_CONFIG), 1.0);
   close(computeAutomaticity(slow, at(0), TEST_CONFIG), 0.0);
+});
+
+test('automaticity: FAST + WRONG → 0 (correct gates speed — Scott #3)', () => {
+  // The counter-example for the old blend, which leaked latencyWeight·speed > 0.
+  const fastWrong = [{ correct: false, latency_ms: 500, created_at: at(0) }];
+  close(computeAutomaticity(fastWrong, at(0), TEST_CONFIG), 0.0);
+});
+
+test('automaticity: correct-but-slow scores low (speed still matters among correct)', () => {
+  const correctSlow = [{ correct: true, latency_ms: 5000, created_at: at(0) }];
+  close(computeAutomaticity(correctSlow, at(0), TEST_CONFIG), 0.0); // slowLatencyMs → 0 speed
+  const correctMid = [{ correct: true, latency_ms: 3000, created_at: at(0) }];
+  close(computeAutomaticity(correctMid, at(0), TEST_CONFIG), 0.5); // midpoint
 });
 
 test('automaticity: recency-weighted — recent good dominates old bad', () => {
