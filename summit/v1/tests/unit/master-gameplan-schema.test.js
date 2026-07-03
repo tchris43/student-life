@@ -1,0 +1,191 @@
+// Unit tests for lib/master-gameplan-schema.js — the master_gameplan contract
+// validator (Scott's master_builder_technical_scope §3, locked 2026-07-03).
+//
+// Covers both layers: Ajv structural shape + the dependency-completeness
+// invariant (referential integrity + session ordering).
+//
+// Run: node --test tests/unit/master-gameplan-schema.test.js
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {
+  validateMasterShape,
+  checkDependencyCompleteness,
+  validateMaster,
+} = require('../../lib/master-gameplan-schema.js');
+
+// A well-formed, dependency-complete master: p2 depends on p1 (same session 1),
+// p4 depends on p3 (p3 in session 1, p4 in session 2 — earlier session).
+function goodMaster() {
+  return {
+    scope: 'Intro microeconomics — supply, demand, elasticity',
+    standard_of_mastery: {
+      target: 'conceptual',
+      mastery_unit: 'mechanisms',
+      done_looks_like: 'can derive the elasticity→revenue link unaided',
+      depth: 'through price elasticity of demand',
+    },
+    decomposition: [
+      { unit_id: 'p1', label: 'Supply', depends_on: [] },
+      { unit_id: 'p2', label: 'Demand', depends_on: ['p1'] },
+      { unit_id: 'p3', label: 'Equilibrium', depends_on: ['p1', 'p2'] },
+      { unit_id: 'p4', label: 'Elasticity', depends_on: ['p3'] },
+    ],
+    curriculum: [
+      { session_index: 1, units: ['p1', 'p2', 'p3'], focus: 'the market', rationale: 'foundation' },
+      { session_index: 2, units: ['p4'], focus: 'elasticity', rationale: 'depends on p3' },
+    ],
+    decomposed_source_material: 'Supply slopes up; demand slopes down; equilibrium at intersection; elasticity = %ΔQ/%ΔP.',
+    completion: { model: 'fixed-arc', criteria: 'done when session_index > curriculum.length' },
+  };
+}
+
+// ---- Shape (Ajv) layer -------------------------------------------------
+
+// Counter-example: fails if the schema stopped requiring the load-bearing
+// fields, letting a shapeless master through to the invariant check.
+test('validateMasterShape: a well-formed master passes', () => {
+  assert.equal(validateMasterShape(goodMaster()).valid, true);
+});
+
+// Counter-example: fails if decomposed_source_material became optional — the
+// exact regression agent2.md:165 warns about (A3 with no material to teach).
+test('validateMasterShape: empty decomposed_source_material is rejected', () => {
+  const m = goodMaster();
+  m.decomposed_source_material = '';
+  assert.equal(validateMasterShape(m).valid, false);
+});
+
+test('validateMasterShape: missing decomposed_source_material is rejected', () => {
+  const m = goodMaster();
+  delete m.decomposed_source_material;
+  assert.equal(validateMasterShape(m).valid, false);
+});
+
+// Counter-example: fails if `curriculum` minItems dropped, allowing a
+// zero-session arc (nothing for the Phase-0 gate to count).
+test('validateMasterShape: empty curriculum array is rejected', () => {
+  const m = goodMaster();
+  m.curriculum = [];
+  assert.equal(validateMasterShape(m).valid, false);
+});
+
+test('validateMasterShape: a decomposition item missing depends_on is rejected', () => {
+  const m = goodMaster();
+  delete m.decomposition[0].depends_on;
+  assert.equal(validateMasterShape(m).valid, false);
+});
+
+// ---- Dependency-completeness invariant --------------------------------
+
+test('checkDependencyCompleteness: the good master is fully valid, no warnings', () => {
+  const r = checkDependencyCompleteness(goodMaster());
+  assert.equal(r.valid, true);
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.warnings, []);
+});
+
+// Same-session dependency must be allowed (p2 depends on p1, both taught in
+// session 1). Counter-example: fails if the check required deps in a strictly
+// earlier session — that would reject every multi-unit session.
+test('same-session dependency is allowed', () => {
+  const m = goodMaster();
+  // p1 and p2 already share session 1; assert that specific pairing is fine.
+  const r = checkDependencyCompleteness(m);
+  assert.equal(r.valid, true);
+});
+
+// The core ordering bug: a unit taught before its dependency (dep in a LATER
+// session). Counter-example: fails if ordering weren't enforced — the wander.
+test('dependency sequenced AFTER its dependent → error', () => {
+  const m = goodMaster();
+  // Move p4 (depends on p3) to session 1, and p3 to session 2 → p4 before p3.
+  m.curriculum = [
+    { session_index: 1, units: ['p1', 'p2', 'p4'] },
+    { session_index: 2, units: ['p3'] },
+  ];
+  const r = checkDependencyCompleteness(m);
+  assert.equal(r.valid, false);
+  assert.ok(r.errors.some((e) => e.code === 'dependency_sequenced_after' && e.unit_id === 'p4'));
+});
+
+// Referential integrity: curriculum names a unit with no decomposition entry.
+test('curriculum unit not in decomposition → error', () => {
+  const m = goodMaster();
+  m.curriculum[1].units = ['p4', 'p99'];
+  const r = checkDependencyCompleteness(m);
+  assert.equal(r.valid, false);
+  assert.ok(r.errors.some((e) => e.code === 'curriculum_unit_not_in_decomposition' && e.unit_id === 'p99'));
+});
+
+// depends_on references a non-existent unit.
+test('unknown depends_on reference → error', () => {
+  const m = goodMaster();
+  m.decomposition[3].depends_on = ['p3', 'ghost'];
+  const r = checkDependencyCompleteness(m);
+  assert.equal(r.valid, false);
+  assert.ok(r.errors.some((e) => e.code === 'unknown_dependency' && e.missing === 'ghost'));
+});
+
+// Duplicate unit_id in decomposition.
+test('duplicate unit_id → error', () => {
+  const m = goodMaster();
+  m.decomposition.push({ unit_id: 'p1', label: 'Supply (dupe)', depends_on: [] });
+  const r = checkDependencyCompleteness(m);
+  assert.equal(r.valid, false);
+  assert.ok(r.errors.some((e) => e.code === 'duplicate_unit_id' && e.unit_id === 'p1'));
+});
+
+// Orphan unit: in decomposition but never taught → HARD error (Taylor
+// 2026-07-03, Scott's dependency-complete rule).
+// Counter-example: fails if orphans were downgraded to warnings (would let a
+// "complete" project leave a decomposed principle untaught).
+test('orphan decomposition unit → error, invalid', () => {
+  const m = goodMaster();
+  m.decomposition.push({ unit_id: 'p5', label: 'Never taught', depends_on: [] });
+  const r = checkDependencyCompleteness(m);
+  assert.equal(r.valid, false);
+  assert.ok(r.errors.some((e) => e.code === 'orphan_unit' && e.unit_id === 'p5'));
+});
+
+// Curriculum sort is defensive — out-of-order session_index still validates
+// against the real teaching order, not array order.
+test('out-of-order session_index array still validated by real order', () => {
+  const m = goodMaster();
+  m.curriculum = [
+    { session_index: 2, units: ['p4'] },
+    { session_index: 1, units: ['p1', 'p2', 'p3'] },
+  ];
+  const r = checkDependencyCompleteness(m);
+  assert.equal(r.valid, true, 'p4 depends on p3; real order (1 then 2) satisfies it despite array order');
+});
+
+// ---- Combined gate ----------------------------------------------------
+
+test('validateMaster: good master → valid, stage ok', () => {
+  const r = validateMaster(goodMaster());
+  assert.equal(r.valid, true);
+  assert.equal(r.stage, 'ok');
+});
+
+// Shape failure short-circuits before the invariant check.
+test('validateMaster: shape failure short-circuits with stage=shape', () => {
+  const m = goodMaster();
+  delete m.decomposed_source_material;
+  const r = validateMaster(m);
+  assert.equal(r.valid, false);
+  assert.equal(r.stage, 'shape');
+});
+
+// Well-shaped but dependency-broken → stage=dependency.
+test('validateMaster: shaped-but-mis-sequenced → stage=dependency', () => {
+  const m = goodMaster();
+  m.curriculum = [
+    { session_index: 1, units: ['p4'] },
+    { session_index: 2, units: ['p1', 'p2', 'p3'] },
+  ];
+  const r = validateMaster(m);
+  assert.equal(r.valid, false);
+  assert.equal(r.stage, 'dependency');
+});

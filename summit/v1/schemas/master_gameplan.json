@@ -1,0 +1,78 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Summit master_gameplan",
+  "description": "Master Builder curriculum contract (Scott's master_builder_technical_scope_2026-06-30.md §3). Locked with Taylor 2026-07-03: this is the shape the Master-Architect emits and the persistence tool-call writes. `standard_of_mastery` + `completion` inner fields are intentionally LOOSE (additionalProperties, no required inner keys) pending Scott's open decisions D3 (standard_of_mastery fields) and D4 (completion model). `decomposition` + `curriculum` item shapes ARE strict — they are the load-bearing wiring contract the per-session Agent 2 reads and the Phase-0 past-last-rung gate depends on.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["scope", "standard_of_mastery", "decomposition", "curriculum", "decomposed_source_material"],
+  "properties": {
+    "scope": {
+      "type": "string",
+      "minLength": 1,
+      "description": "One line — what this project covers."
+    },
+    "standard_of_mastery": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "LOOSE pending Scott D3. Suggested inner fields below are validated only when present.",
+      "properties": {
+        "target": { "type": "string" },
+        "mastery_unit": { "type": "string" },
+        "done_looks_like": { "type": "string" },
+        "depth": { "type": "string" }
+      }
+    },
+    "decomposition": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Dependency map of every unit. Must be dependency-complete (enforced beyond Ajv by checkDependencyCompleteness).",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["unit_id", "label", "depends_on"],
+        "properties": {
+          "unit_id": { "type": "string", "minLength": 1 },
+          "label": { "type": "string", "minLength": 1 },
+          "depends_on": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      }
+    },
+    "curriculum": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Ordered session arc. Each session names the decomposition units it builds. curriculum.length is the rung count the Phase-0 gate reads.",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["session_index", "units"],
+        "properties": {
+          "session_index": { "type": "integer", "minimum": 1 },
+          "units": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string" }
+          },
+          "focus": { "type": "string" },
+          "rationale": { "type": "string" }
+        }
+      }
+    },
+    "decomposed_source_material": {
+      "type": "string",
+      "minLength": 1,
+      "description": "REQUIRED + non-empty. The facts/terms/examples Agent 3 teaches from; agent2.md:165 — A3 breaks (asks the learner to paste material mid-session) if this is empty."
+    },
+    "completion": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "LOOSE pending Scott D4 (fixed-arc | mastery-gated | hybrid).",
+      "properties": {
+        "model": { "type": "string" },
+        "criteria": { "type": "string" }
+      }
+    }
+  }
+}

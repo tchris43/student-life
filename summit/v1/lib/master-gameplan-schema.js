@@ -1,0 +1,180 @@
+// Master Builder — master_gameplan validation.
+//
+// The master_gameplan is "the contract everything depends on" (Scott's
+// master_builder_technical_scope §3): the Master-Architect emits it, the
+// persistence tool-call writes it, the per-session Agent 2 reads it, and the
+// Phase-0 past-last-rung gate reads its curriculum length. This module makes
+// that contract executable so a bad master is caught at WRITE time — before any
+// learner hits a mis-sequenced curriculum.
+//
+// Two layers, same double-validate rationale as lib/three-agent.js:
+//   1. validateMasterShape — Ajv structural check against schemas/master_gameplan.json.
+//   2. checkDependencyCompleteness — the §3 invariant Ajv can't express:
+//      referential integrity + dependency ordering across the session arc.
+// validateMaster runs both and merges the result.
+//
+// Consumers (later Phase-1 slices): the Architect synthesis loop (retry on
+// invalid, mirroring synthesizeAndStore) and the promote-draft-to-master step.
+// Pure + dependency-free so it unit-tests without db or the HTTP handler.
+
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const Ajv = require('ajv');
+
+// =====================================================================
+// Ajv setup — compile the master_gameplan schema once at module load.
+// =====================================================================
+// AUDIT: Loaded synchronously at require-time (mirrors three-agent.js). A
+// missing/malformed schema file throws on require → app fails to boot, which is
+// the right fail-loud-at-startup behavior for a load-bearing contract.
+const _ajv = new Ajv({ allErrors: true, strict: false });
+const _schemaPath = path.join(__dirname, '..', 'schemas', 'master_gameplan.json');
+const _masterSchema = JSON.parse(fs.readFileSync(_schemaPath, 'utf8'));
+const _validateMasterShapeFn = _ajv.compile(_masterSchema);
+
+// =====================================================================
+// validateMasterShape(candidate) → { valid, errors? }
+// =====================================================================
+// Ajv structural validation only. Returns Ajv's error array on failure.
+function validateMasterShape(candidate) {
+  const valid = _validateMasterShapeFn(candidate);
+  if (valid) return { valid: true };
+  return { valid: false, errors: _validateMasterShapeFn.errors };
+}
+
+// =====================================================================
+// checkDependencyCompleteness(master) → { valid, errors, warnings }
+// =====================================================================
+// The §3 invariant, beyond what Ajv can express. Assumes `master` already
+// passed validateMasterShape (decomposition + curriculum are well-formed arrays
+// of the right item shape) — but stays defensive so it never throws on partial
+// input (returns structured errors instead).
+//
+// ERRORS (hard — a master with any of these must not be persisted):
+//   - duplicate_unit_id: two decomposition units share a unit_id.
+//   - unknown_dependency: a unit's depends_on references a unit_id that isn't
+//     in decomposition.
+//   - curriculum_unit_not_in_decomposition: a session teaches a unit_id with no
+//     decomposition entry (A2 would have no material for it).
+//   - dependency_sequenced_after: a unit is taught before a unit it depends on
+//     (the dep lands in a LATER session). This is the exact class of bug that
+//     produces the "teach elasticity before supply/demand" wander.
+//   - orphan_unit: a decomposition unit that NO session ever teaches. A "done"
+//     project would leave this principle untaught. HARD error (Taylor
+//     2026-07-03): enforces Scott's "dependency-COMPLETE — every unit has a
+//     role, no orphaned connective material" rule. The Architect must either
+//     schedule every decomposed unit in the curriculum or drop it from
+//     decomposition.
+//
+// WARNINGS: none currently. (`warnings` is still returned — always [] — so
+// callers have a uniform shape and soft checks can be added later.)
+//
+// DECISION (Taylor 2026-07-03): a unit's dependency may be satisfied by an
+// EARLIER session OR the SAME session (a session legitimately builds several
+// dependent units in one sitting — Scott's §3 example has session 1 = [p1,p2,p3]
+// where p2 depends on p1). Only a dep landing in a strictly LATER session is an
+// error. Intra-session ordering of the `units` array is NOT enforced here.
+function checkDependencyCompleteness(master) {
+  const errors = [];
+  const warnings = [];
+  const decomposition = Array.isArray(master && master.decomposition) ? master.decomposition : [];
+  const curriculum = Array.isArray(master && master.curriculum) ? master.curriculum : [];
+
+  // Build the unit set + depends map from decomposition.
+  const unitIds = new Set();
+  const dependsMap = new Map();
+  for (const u of decomposition) {
+    if (!u || typeof u.unit_id !== 'string') continue;
+    if (unitIds.has(u.unit_id)) {
+      errors.push({ code: 'duplicate_unit_id', unit_id: u.unit_id });
+    }
+    unitIds.add(u.unit_id);
+    dependsMap.set(u.unit_id, Array.isArray(u.depends_on) ? u.depends_on : []);
+  }
+
+  // depends_on must reference existing units.
+  for (const [unitId, deps] of dependsMap.entries()) {
+    for (const dep of deps) {
+      if (!unitIds.has(dep)) {
+        errors.push({ code: 'unknown_dependency', unit_id: unitId, missing: dep });
+      }
+    }
+  }
+
+  // Walk the curriculum in session_index order, accumulating what's been taught.
+  // Sort defensively — never trust the array to be pre-ordered.
+  const taughtAnywhere = new Set();
+  const sorted = [...curriculum].sort(
+    (a, b) => (a && a.session_index) - (b && b.session_index)
+  );
+  const cumulative = new Set(); // units taught in earlier sessions
+  for (const session of sorted) {
+    const units = Array.isArray(session && session.units) ? session.units : [];
+    const sameSession = new Set(units);
+    for (const unitId of units) {
+      taughtAnywhere.add(unitId);
+      // Referential integrity: the taught unit must exist in decomposition.
+      if (!unitIds.has(unitId)) {
+        errors.push({
+          code: 'curriculum_unit_not_in_decomposition',
+          unit_id: unitId,
+          session_index: session && session.session_index,
+        });
+        continue; // no depends info to check for an unknown unit
+      }
+      // Ordering: each dependency must be satisfied by an earlier session or
+      // this same session.
+      for (const dep of dependsMap.get(unitId) || []) {
+        if (!cumulative.has(dep) && !sameSession.has(dep)) {
+          errors.push({
+            code: 'dependency_sequenced_after',
+            unit_id: unitId,
+            missing_dependency: dep,
+            session_index: session && session.session_index,
+          });
+        }
+      }
+    }
+    // Only after processing the whole session do its units count as "earlier".
+    for (const unitId of units) cumulative.add(unitId);
+  }
+
+  // Orphans: decomposition units never taught by any session. HARD error
+  // (Taylor 2026-07-03) — a "complete" project must not leave a decomposed
+  // principle untaught (Scott's dependency-complete rule).
+  for (const unitId of unitIds) {
+    if (!taughtAnywhere.has(unitId)) {
+      errors.push({ code: 'orphan_unit', unit_id: unitId });
+    }
+  }
+
+  return { valid: errors.length === 0, errors, warnings };
+}
+
+// =====================================================================
+// validateMaster(candidate) → { valid, errors, warnings }
+// =====================================================================
+// The full gate: structural shape THEN the dependency invariant. Short-circuits
+// on shape failure (the invariant check assumes well-formed arrays). Always
+// returns `warnings` (possibly empty) so callers have a uniform shape.
+function validateMaster(candidate) {
+  const shape = validateMasterShape(candidate);
+  if (!shape.valid) {
+    return { valid: false, stage: 'shape', errors: shape.errors, warnings: [] };
+  }
+  const dep = checkDependencyCompleteness(candidate);
+  return {
+    valid: dep.valid,
+    stage: dep.valid ? 'ok' : 'dependency',
+    errors: dep.errors,
+    warnings: dep.warnings,
+  };
+}
+
+module.exports = {
+  validateMasterShape,
+  checkDependencyCompleteness,
+  validateMaster,
+};
