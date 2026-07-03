@@ -1,8 +1,9 @@
 // Tests for the Fluency speed-round checker (Spec C, TD4). PURE — no DB/LLM.
 // Pins the load-bearing balance: NORMALIZATION gives wiggle room (trivial form
-// diffs pass, so the learner isn't annoyed) while the THRESHOLD keeps it tight
-// (a reworded paraphrase fails). The counter-example on the paraphrase test is
-// the whole reason we chose lexical over embedding.
+// diffs pass, so the learner isn't annoyed) while DIRECTIONAL FULL COVERAGE keeps
+// it tight (Scott #94 B: every load-bearing word present — a dropped content word
+// or a reworded paraphrase fails). The counter-example on the paraphrase test is
+// the whole reason we chose lexical over embedding (#94 A).
 //
 // Run: node --test tests/unit/fluency-speed-checker.test.js
 'use strict';
@@ -11,7 +12,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const {
-  checkSpeedItem, tokenOverlap, normalizeTokens, DEFAULT_SPEED_CONFIG,
+  checkSpeedItem, tokenOverlap, targetCoverage, normalizeTokens, DEFAULT_SPEED_CONFIG,
 } = require('../../lib/fluency-speed-checker.js');
 
 const TARGET = 'the hut still stands after everyone left';
@@ -44,9 +45,21 @@ test('checkSpeedItem: loose paraphrase (same gist, different words) → NOT corr
   assert.equal(r.correct, false);
 });
 
-test('checkSpeedItem: dropping ~1 of 6 content words still passes; dropping more fails', () => {
-  assert.equal(checkSpeedItem('the hut still stands after everyone', TARGET).correct, true); // 5/6 ≈ 0.83 ≥ 0.8
-  assert.equal(checkSpeedItem('the hut stands', TARGET).correct, false); // 2/6 ≈ 0.33
+// Scott #94 B: every load-bearing word must be present — no dropped content words.
+// Full coverage of the 6 target content words passes; dropping ANY of them fails.
+// CE: this test fails if someone reverts to a partial-overlap threshold (e.g. 0.8),
+// which would let "dropped one content word" pass again.
+test('checkSpeedItem: every content word must be present; any dropped content word fails', () => {
+  assert.equal(checkSpeedItem('the hut still stands after everyone left', TARGET).correct, true); // all 6 present
+  assert.equal(checkSpeedItem('the hut still stands after everyone', TARGET).correct, false); // drops "left" (1 of 6)
+  assert.equal(checkSpeedItem('the hut stands', TARGET).correct, false); // drops several
+});
+
+// Directional: extra words in the production don't fail it — the ruling constrains
+// presence of the target's words, not the learner's verbosity.
+test('checkSpeedItem: extra words in the production still pass when all target words present', () => {
+  assert.equal(targetCoverage('the little hut still quietly stands there after everyone finally left', TARGET), 1);
+  assert.equal(checkSpeedItem('the little hut still quietly stands there after everyone finally left', TARGET).correct, true);
 });
 
 // Terminal/recall items use the stricter threshold (near-exact key-match).
@@ -58,6 +71,6 @@ test('checkSpeedItem: terminal kind is strict — normalization-equal passes, ne
 
 test('checkSpeedItem: reports the score + the threshold it used', () => {
   const r = checkSpeedItem('x y z', TARGET, { config: DEFAULT_SPEED_CONFIG });
-  assert.equal(r.threshold, DEFAULT_SPEED_CONFIG.conceptualThreshold);
+  assert.equal(r.threshold, DEFAULT_SPEED_CONFIG.coverageThreshold);
   assert.equal(typeof r.score, 'number');
 });

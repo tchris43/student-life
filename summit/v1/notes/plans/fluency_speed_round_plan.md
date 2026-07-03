@@ -14,7 +14,7 @@ The speed round is **pure measurement** — a tight timed production window only
 ## Inline contract
 **Acceptance**
 1. **Given** a stored sharp link with a `cue`, **When** the learner produces a close variant of their crystallized sentence under the clock, **Then** the checker returns `correct` and the item is recorded (latency + correct).
-2. **Given** a loose paraphrase (same gist, different content words), **When** checked, **Then** `correct = false` (tight — the precision requirement).
+2. **Given** a loose paraphrase (same gist, different content words) **or any dropped content word**, **When** checked, **Then** `correct = false` (tight — Scott #94 B: every load-bearing word present).
 3. **Given** a terminal/recall item, **When** checked, **Then** a strict near-exact key-match decides `correct`.
 4. **Given** the speed round, **When** items are selected, **Then** they draw from **well-retained, not-yet-automatic** nodes (queue priority) and **rotate which link** is asked across a chain's consolidated links.
 5. **Given** correctness gates speed, **When** automaticity is derived, **Then** latency counts **only among correct** items (slice-1 rule, already enforced).
@@ -27,13 +27,14 @@ The speed round is **pure measurement** — a tight timed production window only
 ## The HOW
 
 ### TD4 — the checker (BUILT) — `lib/fluency-speed-checker.js`
-Pure, deterministic, LEXICAL (not embedding — see the finding below).
+Pure, deterministic, LEXICAL (not embedding — RULED, see below).
 - `normalizeTokens(s)`: lowercase → strip punctuation → split → crude tense/plural fold (`stem`, only when ≥3 chars remain) → drop stopwords (articles/filler). Order-independent.
-- `tokenOverlap(a,b)`: Jaccard over the normalized content-token sets ∈ [0,1].
-- `checkSpeedItem(production, target, {kind, config})` → `{correct, score, threshold}`. `kind:'conceptual'` uses `conceptualThreshold` (0.8), `kind:'terminal'` uses `terminalThreshold` (0.95). **Thresholds are config ([SCOTT]/#50).**
-- **The design in one line:** normalization gives the *wiggle room* (trivial diffs never reach the threshold → learner isn't annoyed); the threshold enforces *tightness* (content words must overlap → paraphrase fails).
+- `tokenOverlap(a,b)`: Jaccard over the normalized content-token sets ∈ [0,1] — used for **terminal** items.
+- `targetCoverage(production, target)`: fraction of the **target's** content tokens present in the production ∈ [0,1] — directional (extra production words don't lower it) — used for **conceptual** items.
+- `checkSpeedItem(production, target, {kind, config})` → `{correct, score, threshold}`. `kind:'conceptual'` requires **directional full coverage** of the target's content tokens vs `coverageThreshold` (**1.0** — Scott #94 B); `kind:'terminal'` uses `terminalThreshold` (0.95, near-exact key-match). **Thresholds are config ([SCOTT]/#50).**
+- **The design in one line:** normalization gives the *wiggle room* (trivial form diffs never count against coverage → learner isn't annoyed); full coverage enforces *tightness* (every load-bearing word must be present → a dropped content word or a paraphrase fails).
 
-**⚠ Lexical supersedes #81's "embedding" (flagged to Scott).** Scott ruled embedding + tight. Building it surfaced a tension: embeddings score *meaning*, so they ACCEPT same-gist-different-words — exactly the loose paraphrase Scott said to reject. Matching a *specific* crystallized sentence is a lexical problem. Lexical is also simpler + truly AI-free/instant (no external embedding service). **Awaiting Scott's confirm** (relayed via Taylor); the threshold stays tunable either way.
+**✅ RULED 2026-07-03 (Scott #94).** (A) **Lexical, not embedding** — embeddings score *meaning* and ACCEPT same-gist-different-words, exactly the loose paraphrase to reject; matching a *specific* crystallized sentence is a lexical problem (also simpler + truly AI-free/instant). (B) **Every load-bearing word present, no dropped content words** → encoded as directional full coverage (`coverageThreshold` 1.0, tunable). Supersedes the earlier `conceptualThreshold` 0.8 partial-overlap rule (which let one dropped content word pass).
 
 ### The cue source (BUILT) — store-at-drill-time
 The bank stored the *answer* (sharp link), not the *question*. Decision: the drill agent emits a **`cue`** when it `sharpen`s a link; it's stored on `fluency_sentence_bank.cue` (**migration 044**). The timed round reads `(cue, sharp_sentence)` pairs — zero agent in the loop.
@@ -51,7 +52,7 @@ Client-side timer (AI-free, instant); capture per-item latency; surface the lear
 - No other schema. Selection + scoring derive from the existing bank + logs.
 
 ## Test strategy (→ acceptance)
-- **`fluency-speed-checker`** (BUILT, 7 tests): close variant → correct (AC1/F6); loose paraphrase → not correct (AC2 — the CE vs embedding); drop ~1/6 content words passes, more fails; terminal strict (AC3); normalize drops stopwords/folds tense; reports score+threshold.
+- **`fluency-speed-checker`** (BUILT, 8 tests): close variant → correct (AC1/F6); loose paraphrase → not correct (AC2 — the CE vs embedding); **any dropped content word fails, full coverage passes (Scott #94 B)**; extra production words still pass (directional); terminal strict (AC3); normalize drops stopwords/folds tense; reports score+threshold.
 - **cue storage** (BUILT, in `fluency-drill`/`db` tests): `sharpen` threads `cue` → `appendSharpSentence`; `getSharpSentences` returns it.
 - **`fluency-speed-round`** (BUILT, 5 tests): draws only the not-yet-automatic bucket (AC7); only cued links → items, uncued skipped (F10); caps nodes + links; empty → [].
 - **DEFERRED:** UI/E2E (TD5) lands with that piece.

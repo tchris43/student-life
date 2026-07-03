@@ -2,7 +2,7 @@
 
 *Spec layer (WHAT/WHY + acceptance/failure) · v0.1 · 2026-07-03. The **measurement** half of the drill. Behavior contract — no implementation. Pedagogy-facing; the decisions at the bottom need Scott's ruling. Companion plan: [`../plans/fluency_speed_round_plan.md`](../plans/fluency_speed_round_plan.md). Part of **Spec C — Drill Runtime** (TD4–TD6).*
 
-> **Note on order:** the checker (TD4) + cue storage were built ahead of this spec (committed `d913b66`) and are **provisional** until Scott confirms decision A below. This spec is the contract they answer to.
+> **Note on order:** the checker (TD4) + cue storage were built ahead of this spec (committed `d913b66`). **Scott RULED the flagged decisions 2026-07-03 (shared-todo #94)** — see the ruled decisions at the bottom; the checker was updated to match (directional full coverage). This spec is the contract they answer to.
 
 ## WHY
 The speed round is **pure measurement** — a tight timed production window only a *chunked* schema can clear. Imposed speed crowds out stepwise reconstruction: a consolidated chain fires the link; a chain still being reasoned out can't beat the clock. It produces Fluency's actual goal-signal — **automaticity** — and doubles as the motivational capstone (the learner races their own previous time; the session ends on capacity language — "watch how fast that fired versus last week" — never grading). It is **never a matching task**: matching is recognition, the illusion Fluency exists to kill.
@@ -16,7 +16,7 @@ The speed round is **pure measurement** — a tight timed production window only
 - **Terminal / recall:** the cue asks for a crisp answer; the learner produces it fast.
 
 **Correctness is deterministic — the agent does not judge it.**
-- **Conceptual:** matched against the learner's **own stored sharp link**. The standard is **tight**: accept **close variants** of that crystallized sentence, **reject a loose paraphrase** that keeps the gist but loses the precision. Trivial differences (case, punctuation, tense, a dropped article, word order) **pass** — the learner is not dinged for wording noise; a reworded restatement **fails**.
+- **Conceptual:** matched against the learner's **own stored sharp link**. The standard is **tight**: **every load-bearing word must be present** (Scott #94 B — no dropped content words). Trivial differences (case, punctuation, tense, a dropped **article/stopword**, word order) **pass** — the learner is not dinged for wording noise; a **dropped load-bearing word**, or a reworded restatement that loses the precise words, **fails**.
 - **Terminal:** a strict, near-exact match to the answer.
 
 **Correctness gates speed.** A fast **wrong** answer scores **zero** automaticity; speed is scored **only among correct** items.
@@ -31,8 +31,8 @@ The speed round is **pure measurement** — a tight timed production window only
 
 ## Acceptance criteria
 1. **Given** a consolidated link with a stored cue, **When** the learner produces a close variant of their crystallized sentence under the clock, **Then** it is scored **correct** and recorded (time + correct).
-2. **Given** a loose paraphrase (same idea, reworded, precision lost), **When** scored, **Then** it is **incorrect**.
-3. **Given** trivial form differences (case, punctuation, tense, dropped article, word order), **When** scored, **Then** it is **correct**.
+2. **Given** a loose paraphrase (same idea, reworded, precision lost) **or a production missing any load-bearing content word**, **When** scored, **Then** it is **incorrect**.
+3. **Given** trivial form differences (case, punctuation, tense, a dropped **article/stopword**, word order) with **every load-bearing word present**, **When** scored, **Then** it is **correct**.
 4. **Given** a terminal/recall item, **When** scored, **Then** a **strict near-exact** match decides correctness.
 5. **Given** a fast but **wrong** answer, **When** automaticity is computed, **Then** it contributes **zero** (correctness gates speed).
 6. **Given** a conceptual chain drawn across a session series, **When** items are selected, **Then** **which link is asked rotates** across the learner's consolidated links.
@@ -46,11 +46,14 @@ The speed round is **pure measurement** — a tight timed production window only
 12. **Given** the timed loop, **When** an item is scored, **Then** **no AI/LLM judgment** runs inside it — scoring is deterministic and instant.
 13. **Given** the learner abandons mid-round, **When** they return, **Then** recorded items stand; the timed round is a **fresh measurement** each session (not resumed).
 
-## Decisions flagged for Scott (please rule)
-- **A. Lexical vs. embedding (the #81 revisit).** You ruled an embedding (semantic) match with a tight threshold. Building it surfaced a tension: embeddings score **meaning**, so they *accept* same-idea-different-words — exactly the loose paraphrase you said to **reject**. Engineering recommends a **normalized lexical match** instead (forgive form, reject reworded content), which fits "tight, reject paraphrase" and is simpler + truly AI-free. **Does lexical honor your intent?**
-- **B. How tight is "tight."** The cutoff is tunable, but the *starting* strictness is a pedagogy call: should a learner who drops **one** content word still pass, or must every load-bearing word be present? (Current lean: allow ~one dropped content word.)
-- **C. Cue authoring.** The drill prompt must have the agent produce a cue for each sharpened link. **How should the agent phrase cues** — a fixed question shape, or its judgment per link? (Prompt work — yours.)
-- **D. Correctness visibility.** During the round, show the learner **only their time** (not right/wrong per item), so the close stays capacity-language per your "never grading" rule — correctness feeds automaticity silently. Confirm, or do you want per-item right/wrong shown?
+## Decisions — RULED by Scott 2026-07-03 (shared-todo #94)
+- **A. Lexical vs. embedding (the #81 revisit). → RULED: lexical, not embedding.** Embeddings score *meaning* and accept same-idea-different-words — exactly the loose paraphrase to reject. A normalized lexical match (forgive form, reject reworded content) fits "tight, reject paraphrase" and is truly AI-free. *Implemented in `lib/fluency-speed-checker.js`.*
+- **B. How tight is "tight." → RULED: every load-bearing word must be present — no dropped content words.** (Reverses the earlier "allow ~one dropped content word" lean.) Encoded as **directional full coverage**: every content token in the target must appear in the production (`coverageThreshold` default `1.0`, tunable — Scott may loosen later without a code change). Extra words in the production don't fail it — the ruling constrains *presence*, not verbosity.
+- **C. Cue authoring. → RULED: the agent's own judgment per link, not a fixed template.** (Prompt work — Scott's lane; lands in the drill prompt, not this checker.)
+- **D. Terminal strictness. → RULED: strict near-exact match (confirmed).** Terminal/recall items use the stricter `terminalThreshold` (near-exact key-match), distinct from the conceptual coverage rule. *(Ref AC4.)*
+- **E. Anything missing? → RULED: spec reviewed in full, no gaps.** Speed-round behavior contract is locked; safe to build against.
+
+> **Carry-over (unruled, low-stakes):** an earlier draft of this section had a *Decision D — correctness visibility* (show the learner only their time, right/wrong fed to automaticity silently). It was **not** in the version Scott ruled on (that version's D was terminal strictness, above). It remains an engineering default per the "never grading" closure rule; flag to Scott only if per-item right/wrong display is later wanted.
 
 ## Config defaults (engineering — tunable, not load-bearing; Scott may override)
 - Round length / item count; selection breadth (top-N not-yet-automatic nodes); the tight-match threshold; "beat your time" scope (per node). All config (#50), sane defaults set in code.
