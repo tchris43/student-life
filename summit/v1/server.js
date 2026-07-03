@@ -1473,6 +1473,19 @@ async function buildA2ProjectContextBlock(sessionMeta) {
   }
 }
 
+// Master Builder Phase 0 — pure predicate for the "past the last rung" gate.
+// A project whose curriculum arc is fully taught must not spin a fresh teaching
+// session (Scott's Master Builder scope §4b — the wander fix). Returns true ONLY
+// when a valid, non-empty curriculum has been fully consumed by closed sessions.
+// FAIL-OPEN by design: a null / non-array / empty curriculum returns false, so a
+// project with no master yet (session 1) or a malformed arc can never brick a
+// learner mid-project. Pure + exported so the gate's behavior is unit-tested
+// without booting the /api/chat handler.
+function isProjectPastLastRung(closedCount, curriculum) {
+  if (!Array.isArray(curriculum) || curriculum.length === 0) return false;
+  return closedCount >= curriculum.length;
+}
+
 // Chat endpoint — receives messages, streams response back via SSE
 app.post('/api/chat', async (req, res) => {
   // Check for API key before attempting a call
@@ -1729,6 +1742,23 @@ app.post('/api/chat', async (req, res) => {
         const probeStatus = await db.getProbeMaterialStatusById(ownedProject.probeMaterialId);
         if (probeStatus && probeOnProject.isProbeStatusGating(probeStatus.status)) {
           return res.status(409).json({ error: 'probe_preparing', status: probeStatus.status });
+        }
+      }
+      // ---- Master Builder Phase 0: past-last-rung completion gate ----
+      // A project whose curriculum arc is fully taught must not spin a fresh
+      // teaching session (Scott Master Builder scope §4b — the wander fix).
+      // Skip standalone-in-project sessions (they bypass the curriculum). The
+      // predicate fails open on a null/empty/malformed arc, so session 1 (no
+      // master yet) and any garbage curriculum proceed normally — only a valid,
+      // fully-consumed arc returns 409.
+      if (!(req.body && req.body.bypassCurriculum)) {
+        const projMaster = await db.getProjectMasterGameplan(projectIdFromBody);
+        const projArc = projMaster ? projMaster.curriculum : null;
+        if (Array.isArray(projArc) && projArc.length > 0) {
+          const closedCount = await db.countClosedSessions({ projectId: projectIdFromBody });
+          if (isProjectPastLastRung(closedCount, projArc)) {
+            return res.status(409).json({ error: 'project_complete', rungs: projArc.length });
+          }
         }
       }
     }
@@ -4603,6 +4633,23 @@ app.get('/api/projects/:id', requireProjectOwnership, async (req, res) => {
     project.probeStatus = null;
     project.probeGated = false;
   }
+  // Master Builder Phase 0: tell the UI when the curriculum arc is fully taught
+  // so it can disable "start next session" (mirrors the /api/chat 409 gate).
+  // Fail-open on any read error → projectComplete:false (never block the UI).
+  try {
+    const master = await db.getProjectMasterGameplan(req.params.id);
+    const arc = master ? master.curriculum : null;
+    project.curriculumRungs = Array.isArray(arc) ? arc.length : null;
+    if (Array.isArray(arc) && arc.length > 0) {
+      const closedCount = await db.countClosedSessions({ projectId: req.params.id });
+      project.projectComplete = isProjectPastLastRung(closedCount, arc);
+    } else {
+      project.projectComplete = false;
+    }
+  } catch (e) {
+    console.error(`[GET /api/projects/:id] completion check failed project=${req.params.id}:`, e.message);
+    project.projectComplete = false;
+  }
   res.json({ project });
 });
 
@@ -6419,6 +6466,7 @@ module.exports = {
   callModelWithTool,
   callModel,
   selectAgent1Prompt, // exported for unit tests (returning-session prompt selection)
+  isProjectPastLastRung, // exported for unit tests (Master Builder Phase 0 past-last-rung gate)
   browserOptedIntoDrafts, // exported for unit tests (per-browser dev-draft cookie gate)
   buildWhySummitSeedBlock, // exported for unit tests (Why Summit probe seed block)
   excludeIndictmentExchange, // exported for unit tests (Why Summit A4 indictment exclusion)

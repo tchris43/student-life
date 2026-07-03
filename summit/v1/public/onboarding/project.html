@@ -504,8 +504,19 @@
           + '</div>'
         : '';
 
+      // Master Builder Phase 0: the curriculum arc is fully taught. The server
+      // returns projectComplete + would 409 project_complete on a start attempt,
+      // so disable the start button here. Resume of an in-progress session still
+      // wins (unreachable via the 409 gate, but don't strand a live session).
+      const projectComplete = !!project.projectComplete && !inProgress;
+      const completeBanner = projectComplete
+        ? '<div class="error-banner" style="background:#eef6ff; border-color:#bcd7ff; color:#1e40af;">'
+          + '🎉 You’ve reached the top — every session in this project’s curriculum is complete. You can still run an off-curriculum standalone session below.'
+          + '</div>'
+        : '';
+
       const container = document.getElementById('container');
-      container.innerHTML = probeBanner
+      container.innerHTML = probeBanner + completeBanner
         + '<section class="project-hero">'
         +   '<div class="mountain">' + mountainSVG({ fillPercent, flagColor: tint, size: 'large' }) + '</div>'
         +   '<div class="info">'
@@ -522,6 +533,9 @@
         +     '<div class="actions">'
         +       (probeGated
                 ? '<button class="primary" disabled style="opacity:.6; cursor:default;">⏳ Probe building…</button>'
+                : projectComplete
+                ? '<button class="primary" disabled style="opacity:.6; cursor:default;">✓ Curriculum complete</button>'
+                  + '<a class="secondary" href="/?projectId=' + encodeURIComponent(project.id) + '&standalone=1&new=1" title="Off-curriculum session that still uses project memory">+ Standalone in this project</a>'
                 : '<a class="primary" href="' + primaryHref + '">' + primaryLabel + '</a>'
                   + (inProgress
                     ? '<a class="secondary" href="/?projectId=' + encodeURIComponent(project.id) + '&new=1">Start a fresh session</a>'
