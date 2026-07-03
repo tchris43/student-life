@@ -2236,7 +2236,7 @@ async function setFluencyNodePartial(nodeId) {
 // — a new row on each re-sharpen; the latest version is "current." Mirrors
 // appendFluencyTrace's versioned append. sharpSentence is the LEARNER'S own words
 // (the agent supplies it via the sentence-bank write tool — never AI-authored).
-async function appendSharpSentence({ nodeId, linkKey, sharpSentence, sourceDrillSessionId = null }) {
+async function appendSharpSentence({ nodeId, linkKey, sharpSentence, cue = null, sourceDrillSessionId = null }) {
   const client = getClient();
   if (!client) throw new Error('appendSharpSentence requires Supabase to be configured');
   if (!nodeId || !linkKey || !sharpSentence) {
@@ -2260,6 +2260,7 @@ async function appendSharpSentence({ nodeId, linkKey, sharpSentence, sourceDrill
       node_id: nodeId,
       link_key: linkKey,
       sharp_sentence: sharpSentence,
+      cue,
       version_index: nextVersion,
       source_drill_session_id: sourceDrillSessionId,
     })
@@ -2282,7 +2283,7 @@ async function getSharpSentences({ nodeId }) {
   if (!client || !nodeId) return [];
   const { data, error } = await client
     .from('fluency_sentence_bank')
-    .select('link_key, sharp_sentence, version_index, created_at')
+    .select('link_key, sharp_sentence, cue, version_index, created_at')
     .eq('node_id', nodeId)
     .order('version_index', { ascending: false });
   if (error) {
@@ -2297,6 +2298,7 @@ async function getSharpSentences({ nodeId }) {
     out.push({
       linkKey: r.link_key,
       sharpSentence: r.sharp_sentence,
+      cue: r.cue,
       versionIndex: r.version_index,
       createdAt: r.created_at,
     });

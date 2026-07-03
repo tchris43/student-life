@@ -1,0 +1,26 @@
+-- =====================================================================
+-- Migration 044 — Fluency sentence bank: cue column (speed-round questions)
+-- Date: 2026-07-03
+-- Author: Taylor (design) / Claude (SQL drafting)
+-- =====================================================================
+-- Purpose:
+--   The speed round reads (cue, sharp_sentence) pairs — the `cue` is the
+--   QUESTION put under the clock; `sharp_sentence` is the TARGET the
+--   deterministic (normalized-lexical) checker matches the learner's timed
+--   production against. Decision (Taylor 2026-07-03): store the cue at
+--   DRILL-TIME (the agent emits it when it sharpens a link), not generate it
+--   fresh each round — so the timed round is a pure read + deterministic check,
+--   zero agent in the loop.
+--
+--   Nullable: backward-compatible until Scott's drill prompt starts emitting
+--   cues on `sharpen`. Existing/absent cues just mean that link isn't yet a
+--   speed-round item.
+--
+-- Safe: fluency_sentence_bank is EMPTY (Fluency ships behind
+-- FLUENCY_ENCODING_ENABLED, off) — no backfill.
+--
+-- GRANTs: none — altering an existing service-role-granted table (043), not
+-- creating a new one. The 2026-10-30 new-table GRANT rule does not apply.
+-- =====================================================================
+
+ALTER TABLE public.fluency_sentence_bank ADD COLUMN IF NOT EXISTS cue text;

@@ -136,6 +136,7 @@ const DRILL_TOOLS = [
         node_key: { type: 'string', description: 'The node key from the DRILL QUEUE (e.g. p3).' },
         link_key: { type: 'string', description: 'Stable identifier for the load-bearing link.' },
         sharp_sentence: { type: 'string', description: "The learner's own sharpest phrasing." },
+        cue: { type: 'string', description: 'The speed-round question that will elicit this link under the clock (e.g. "what load-bearing link connects the indictment to the call to repentance?"). Stored for the speed round; optional.' },
       },
       required: ['node_key', 'link_key', 'sharp_sentence'],
     },
@@ -193,6 +194,7 @@ function buildDispatch(deps, ctx) {
       nodeId: node.id,
       linkKey: i.link_key,
       sharpSentence: i.sharp_sentence,
+      cue: i.cue ?? null, // speed-round question, stored at drill-time (may be absent until Scott's prompt emits it)
       sourceDrillSessionId: sid,
     })),
     [TOOL_NAMES.SET_PARTIAL]: (i) => withNode(i, (node) => db.setFluencyNodePartial(node.id)),

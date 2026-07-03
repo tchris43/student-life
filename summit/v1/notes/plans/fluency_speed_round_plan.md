@@ -1,0 +1,64 @@
+# Fluency Mode — Plan: The Speed Round (Spec C — TD4–TD6)
+
+*Plan layer · v0.1 · 2026-07-03. Compact plan-with-inline-contract (modification path — the behavior lives in Scott's prompt + the strength/queue slices; this wires the *measurement* half). Author: Claude from Taylor's decisions. Reviewed by: Taylor (pending).*
+
+## Related docs
+- **Engineering delta:** [`../specs/fluency_drill_taylor_responsibilities.md`](../specs/fluency_drill_taylor_responsibilities.md) — TD4 (checker), TD5 (timed UI), TD6 (selection/rotation).
+- **Drill runtime plan:** [`fluency_drill_runtime_plan.md`](fluency_drill_runtime_plan.md) — the process phase + the tool surface; the `cue` capture (below) extends its `sharpen` path.
+- **Builds on:** Spec C slice 1 (automaticity, mig 039), slice 2 (queue), TD3 sentence bank (mig 043), the drill runtime.
+
+## WHY
+The speed round is **pure measurement** — a tight timed production window only a chunked schema can clear; imposed speed crowds out stepwise reconstruction. It produces Fluency's actual goal-signal (**automaticity**) and doubles as the motivational capstone ("watch how fast that fired vs. last week"). **Correctness gates speed** — a fast-wrong answer scores zero. It is never a matching task; matching is recognition, the illusion Fluency exists to kill.
+
+## Inline contract
+**Acceptance**
+1. **Given** a stored sharp link with a `cue`, **When** the learner produces a close variant of their crystallized sentence under the clock, **Then** the checker returns `correct` and the item is recorded (latency + correct).
+2. **Given** a loose paraphrase (same gist, different content words), **When** checked, **Then** `correct = false` (tight — the precision requirement).
+3. **Given** a terminal/recall item, **When** checked, **Then** a strict near-exact key-match decides `correct`.
+4. **Given** the speed round, **When** items are selected, **Then** they draw from **well-retained, not-yet-automatic** nodes (queue priority) and **rotate which link** is asked across a chain's consolidated links.
+5. **Given** correctness gates speed, **When** automaticity is derived, **Then** latency counts **only among correct** items (slice-1 rule, already enforced).
+
+**Failure / edge**
+6. **Given** trivial form diffs (case, punctuation, tense, dropped articles, word order), **When** checked, **Then** `correct = true` — normalization absorbs them (don't annoy the learner).
+7. **Given** a link with **no stored `cue`**, **When** the round is built, **Then** that link is **not** a speed item (skipped) — no cue, no question.
+8. **Given** the checker is AI-free, **When** it runs, **Then** it makes **no** model/network call in the timed loop (deterministic + instant).
+
+## The HOW
+
+### TD4 — the checker (BUILT) — `lib/fluency-speed-checker.js`
+Pure, deterministic, LEXICAL (not embedding — see the finding below).
+- `normalizeTokens(s)`: lowercase → strip punctuation → split → crude tense/plural fold (`stem`, only when ≥3 chars remain) → drop stopwords (articles/filler). Order-independent.
+- `tokenOverlap(a,b)`: Jaccard over the normalized content-token sets ∈ [0,1].
+- `checkSpeedItem(production, target, {kind, config})` → `{correct, score, threshold}`. `kind:'conceptual'` uses `conceptualThreshold` (0.8), `kind:'terminal'` uses `terminalThreshold` (0.95). **Thresholds are config ([SCOTT]/#50).**
+- **The design in one line:** normalization gives the *wiggle room* (trivial diffs never reach the threshold → learner isn't annoyed); the threshold enforces *tightness* (content words must overlap → paraphrase fails).
+
+**⚠ Lexical supersedes #81's "embedding" (flagged to Scott).** Scott ruled embedding + tight. Building it surfaced a tension: embeddings score *meaning*, so they ACCEPT same-gist-different-words — exactly the loose paraphrase Scott said to reject. Matching a *specific* crystallized sentence is a lexical problem. Lexical is also simpler + truly AI-free/instant (no external embedding service). **Awaiting Scott's confirm** (relayed via Taylor); the threshold stays tunable either way.
+
+### The cue source (BUILT) — store-at-drill-time
+The bank stored the *answer* (sharp link), not the *question*. Decision: the drill agent emits a **`cue`** when it `sharpen`s a link; it's stored on `fluency_sentence_bank.cue` (**migration 044**). The timed round reads `(cue, sharp_sentence)` pairs — zero agent in the loop.
+- **`sharpen` tool** gains an optional `cue` field; **`appendSharpSentence({..., cue})`** stores it; **`getSharpSentences`** returns it. All BUILT + tested.
+- **Requires a drill-prompt change (Scott):** the agent must produce the cue at sharpen-time. Relayed to Scott (todo). Optional/nullable until then (F7: no cue → not a speed item).
+
+### TD6 — item selection + rotation (DEFERRED — designed)
+Draw nodes where automaticity is the live question (`buildQueue` bucket *Not-automatic*: well-retained, low/unknown automaticity). For a conceptual chain, rotate which `link_key` is asked across the node's `getSharpSentences` (each scored against its own target). Window length / item count = config (#50). A pure selection function over the existing queue + bank — no new storage.
+
+### TD5 — timed UI + "beat your time" (DEFERRED — frontend)
+Client-side timer (AI-free, instant); capture per-item latency; surface the learner's previous time. The learner sees their *time* immediately; the checker resolves `correct` a beat later without blocking the loop. Each item → `emit_speed_item({node_key, latency_ms, correct})` where **`correct` is the checker's output, not the agent's** (supersedes the v1 agent-supplied path noted in the drill plan). **⚠ Overlaps the Master Builder onboarding frontend / server.js — coordinate on surface (gameplan collision flag).**
+
+## Data model
+- **`fluency_sentence_bank.cue`** — `text`, nullable (**migration 044**, ADD COLUMN; table empty, no backfill; no new GRANT — altering an existing granted table).
+- No other schema. Selection + scoring derive from the existing bank + logs.
+
+## Test strategy (→ acceptance)
+- **`fluency-speed-checker`** (BUILT, 7 tests): close variant → correct (AC1/F6); loose paraphrase → not correct (AC2 — the CE vs embedding); drop ~1/6 content words passes, more fails; terminal strict (AC3); normalize drops stopwords/folds tense; reports score+threshold.
+- **cue storage** (BUILT, in `fluency-drill`/`db` tests): `sharpen` threads `cue` → `appendSharpSentence`; `getSharpSentences` returns it.
+- **DEFERRED:** selection function tests (TD6) + UI/E2E (TD5) land with those pieces.
+
+## Status
+- **BUILT + tested (this batch):** the lexical checker (TD4 core) + the cue-storage path (migration 044 + `sharpen` cue + helpers). 32 fluency tests green.
+- **DEFERRED:** TD6 selection/rotation (a pure function over queue+bank — next), TD5 timed UI (frontend, coordinate with Master Builder), the `emit_speed_item`-from-checker wiring (the checker output replaces the agent-supplied `correct`).
+- **Scott-gated:** confirm lexical-over-embedding; add the cue step to the drill prompt (both relayed).
+- **Latent** behind `FLUENCY_ENCODING_ENABLED` until the record populates + the prompt is live-tested.
+
+## Migrations to apply (Taylor, in Supabase)
+- **044** `ADD COLUMN fluency_sentence_bank.cue text` — apply before the drill prompt starts emitting cues.

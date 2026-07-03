@@ -195,12 +195,13 @@ test('buildDispatch: the other four verbs resolve node_key + map to their helper
   const d = buildDispatch({ db: dbSpy }, { sessionId: 's', nodeIndex });
   await d[TOOL_NAMES.EMIT_SPEED_ITEM]({ node_key: 'p1', latency_ms: 300, correct: true });
   await d[TOOL_NAMES.WRITE_TRACE]({ node_key: 'p1', regenerated_reasoning: 'because X' });
-  await d[TOOL_NAMES.SHARPEN]({ node_key: 'p1', link_key: 'L', sharp_sentence: 'tight' });
+  await d[TOOL_NAMES.SHARPEN]({ node_key: 'p1', link_key: 'L', sharp_sentence: 'tight', cue: 'what links X to Y?' });
   await d[TOOL_NAMES.SET_PARTIAL]({ node_key: 'p1' });
   assert.deepEqual(dbSpy.calls.map((c) => c.name), ['appendFluencySpeedItem', 'appendFluencyTrace', 'appendSharpSentence', 'setFluencyNodePartial']);
   assert.equal(dbSpy.calls[0].arg.nodeId, 'u1'); // resolved id, not the key
   assert.equal(dbSpy.calls[0].arg.speedRoundId, 's');
   assert.equal(dbSpy.calls[2].arg.sharpSentence, 'tight');
+  assert.equal(dbSpy.calls[2].arg.cue, 'what links X to Y?'); // cue stored at drill-time
   assert.equal(dbSpy.calls[3].arg, 'u1'); // set_partial gets the RESOLVED id
 });
 
