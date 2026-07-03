@@ -15,6 +15,7 @@ const db = require('./db.js');
 const tokenUsage = require('./token-usage.js');
 const threeAgent = require('./lib/three-agent.js');
 const probeChat = require('./lib/probe-chat.js');
+const fluencyDrill = require('./lib/fluency-drill.js');
 const probeV2 = require('./lib/probe-v2.js');
 const firstSessionProbe = require('./lib/first-session-probe.js');
 const probeOnProject = require('./lib/probe-on-project.js');
@@ -5653,6 +5654,19 @@ app.get('/api/probe/v2/:sessionId/result', async (req, res) => {
   return probeV2.handleProbeV2Result(req, res, {
     isValidSessionId,
     getProbeResult: db.getProbeResult,
+  });
+});
+
+// POST /api/fluency/drill — Fluency consolidation drill runtime (Spec C — Drill
+// Runtime, TD1+TD2). Standalone, entitlement-gated agent mirroring the Probe
+// handler. LATENT until the encoding record populates (Scott's A5 + A2, behind
+// FLUENCY_ENCODING_ENABLED) and the v1 drill prompt is live-tested.
+// Plan: notes/plans/fluency_drill_runtime_plan.md
+app.post('/api/fluency/drill', async (req, res) => {
+  return fluencyDrill.handleFluencyDrill(req, res, {
+    db,
+    callModel,
+    isValidSessionId,
   });
 });
 
