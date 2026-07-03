@@ -17,12 +17,6 @@
 // AUDIT: this function NEVER throws. Every path ends in a status write
 // ('complete' or 'failed'), so the fire-and-forget caller in scoreSession
 // can't trip an unhandled rejection (Plan A §3).
-//
-// [SCOTT-PENDING] The A5 SYSTEM PROMPT below is a STUB — the real pedagogy
-// (what counts as a node, trunk/leaf rule, verbatim-snippet discipline,
-// thin-flagging) is Scott's lane (handoff Q1–Q4). The TOOL SCHEMA (the
-// structured-output contract) is engineering and is defined here; the
-// `type` and `encoding_metadata` fields land but stay Scott-pending.
 // =====================================================================
 
 const fs = require('fs');
@@ -134,11 +128,14 @@ function buildA5Messages(messages, gameplan, existingNodes) {
 
 // Calls A5 with retry. Returns the parsed { nodes: [...] } input, or throws
 // after MAX_A5_RETRIES so the caller flips status to 'failed'.
-async function callA5(messages, callModelWithTool) {
+async function callA5(messages, callModelWithTool, a5Prompt) {
   let lastErr;
   for (let attempt = 0; attempt <= MAX_A5_RETRIES; attempt++) {
     try {
-      const resp = await callModelWithTool(loadA5Prompt(), messages, A5_TOOL, {
+      // a5Prompt = admin dev-draft passed in when the closing browser is opted
+      // into DEV mode (server resolves it cookie-gated); else undefined →
+      // published prompts/agent5.md. Lets Scott test an A5 edit on his own close.
+      const resp = await callModelWithTool(a5Prompt || loadA5Prompt(), messages, A5_TOOL, {
         tool_choice: { type: 'tool', name: A5_TOOL.name },
         // A5 = close-time structured extraction (like the Scorer); Scott #43 sets
         // Sonnet (Haiku risks slipping the no-reach + verbatim discipline). Default
@@ -159,8 +156,10 @@ async function callA5(messages, callModelWithTool) {
 }
 
 // The job. sessionId is the only required input (retry path has nothing else).
-// deps: { db, callModelWithTool }. Never throws.
-async function runEncodingRecord(sessionId, { db, callModelWithTool }) {
+// deps: { db, callModelWithTool, a5Prompt? }. a5Prompt is an optional pre-resolved
+// admin dev-draft (cookie-gated at the server call site); absent → published
+// prompts/agent5.md. Never throws.
+async function runEncodingRecord(sessionId, { db, callModelWithTool, a5Prompt }) {
   try {
     const loaded = await db.getSession(sessionId);
     const meta = loaded && loaded.meta;
@@ -192,7 +191,7 @@ async function runEncodingRecord(sessionId, { db, callModelWithTool }) {
 
     let out;
     try {
-      out = await callA5(a5Messages, callModelWithTool);
+      out = await callA5(a5Messages, callModelWithTool, a5Prompt);
     } catch {
       // AC11: retries exhausted → 'failed'. The retry path re-fires on next
       // visit (server status endpoint, Option B), so no permanent gap.
