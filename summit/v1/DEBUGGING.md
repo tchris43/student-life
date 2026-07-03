@@ -39,6 +39,9 @@ When switching from the direct Anthropic API to any cloud provider:
 
 ---
 
+## Probe Mode (probe-v2)
+- If **the live Prober prompt shows developer tags** — `[Probe — <phase>]` blocks, a "DEVELOPER PROBE MODE … revision N" header, or a "Signed off by Scott" line entering the model's system prompt: the dev→live **tag-strip has not been built yet** (shared-todo #32 / Probe build #10). The Prober draft is served GLOBALLY via `loadProberPrompt` → `loadActivePrompt('agent_prober')` (no per-browser opt-in like A1–A4), so probe sessions currently receive the TAGGED developer prompt verbatim. Fix = a render-time tag-strip that removes THREE things: (1) the `[Probe — <phase>]` block, (2) the "DEVELOPER PROBE MODE … revision N" header line, (3) the "Signed off by Scott" line. Note: repo `prompts/agent_prober.md` may be a stale pre-rev-7 file that is overridden at runtime by the DB draft. (Confirmed live 2026-06-26, shared-todo #54.)
+
 ## Server (server.js)
 
 - If **server won't start**: check that `npm install` was run and `.env` exists (even if empty)

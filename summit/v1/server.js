@@ -748,7 +748,7 @@ function getGameplanTool() {
   const { allOf, oneOf, anyOf, ...schemaForAnthropic } = fullSchema;
   return {
     name: 'produce_gameplan',
-    description: 'Produce a structured Gameplan for Agent 3 to teach against. The Gameplan is the entire interface between Agent 1 (intake) and Agent 3 (core loop). It must capture topic and motivation (why the learner is here), the background_landscape Agent 1 surfaced (with verification status), observed_relationship_to_material (the learner\'s opening production on the topic), huge_vein and what_didnt_surface (Agent 1\'s notes on what stood out and what was missing), analogical_domain (the domain Agent 3 can reach for during analogical reasoning, or null), posture (starting tier_1 through tier_5 per Scott\'s A3 design), principle_hierarchy (ordered sub-principles with depends_on and per-principle analogical_rating), and source_material_refs.',
+    description: 'Produce a structured Gameplan for Agent 3 to teach against. The Gameplan is the entire interface between Agent 1 (intake) and Agent 3 (core loop). It must capture topic and motivation (why the learner is here), the background_landscape Agent 1 surfaced (with verification status), observed_relationship_to_material (the learner\'s opening production on the topic), huge_vein and what_didnt_surface (Agent 1\'s notes on what stood out and what was missing), analogical_domain (the domain Agent 3 can reach for during analogical reasoning, or null), posture (free-text descent calibration for Agent 3 per Scott\'s 2026-06-30 overhaul — every learner enters Tier 4 and A2 hands forward where descent has landed, it does NOT commit a starting tier), principle_hierarchy (ordered sub-principles with depends_on, per-principle analogical_rating, and optional trunk/leaf type), and source_material_refs.',
     input_schema: schemaForAnthropic,
   };
 }
@@ -809,8 +809,8 @@ function getEndLoopTool() {
         tier: {
           type: 'integer',
           minimum: 1,
-          maximum: 5,
-          description: 'The posture tier the session closed at (1-5). Used as scoring context.',
+          maximum: 4,
+          description: 'The scaffolding tier the session closed at (1-4, per Scott\'s 2026-06-30 dial: Tier 4 = minimal scaffolding / entry default, descending to Tier 1 = full Guided Reading). Used as scoring context.',
         },
         brief_summary: {
           type: 'string',
@@ -879,9 +879,10 @@ async function callModelWithTool(systemPrompt, messages, tool, options = {}) {
               student_report: '[mock] You reached a wall connecting elasticity to revenue.',
               prof_report: '[mock] Gap: did not produce the elasticity→total-revenue mechanism.',
               principle_gaps: [
-                { principle_id: 'p1', status: 'solid' },
-                { principle_id: 'p2', status: 'gap' },
+                { principle_id: 'p1', score: 82 },
+                { principle_id: 'p2', score: 45 },
               ],
+              lecture_score: 64,
             },
           },
         ],
@@ -981,7 +982,7 @@ async function callModelWithTool(systemPrompt, messages, tool, options = {}) {
           id: 'mock_tool_use_id',
           name: tool.name,
           input: {
-            schema_version: '2.1.0',
+            schema_version: '2.2.0',
             mode: 'standalone',
             course_id: null,
             topic: 'JavaScript closures',
@@ -997,10 +998,10 @@ async function callModelWithTool(systemPrompt, messages, tool, options = {}) {
             huge_vein: null,
             what_didnt_surface: '',
             analogical_domain: { domain: 'carpentry', depth_notes: 'Has framed houses.' },
-            posture: 'tier_1',
+            posture: 'no history — start at Tier 4',
             principle_hierarchy: [
-              { id: 'p1', label: 'Functions are values', depends_on: [], analogical_rating: 'workable' },
-              { id: 'p2', label: 'Closures capture enclosing scope', depends_on: ['p1'], analogical_rating: 'strong' },
+              { id: 'p1', label: 'Functions are values', depends_on: [], analogical_rating: 'workable', type: 'trunk' },
+              { id: 'p2', label: 'Closures capture enclosing scope', depends_on: ['p1'], analogical_rating: 'strong', type: 'leaf' },
             ],
             source_material_refs: null,
           },

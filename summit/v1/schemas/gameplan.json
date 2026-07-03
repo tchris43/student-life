@@ -23,8 +23,8 @@
   "properties": {
     "schema_version": {
       "type": "string",
-      "const": "2.1.0",
-      "description": "Pin to this version. Bump when the schema shape changes; Agent 2 / Agent 3 prompts and the validator are tied to it. v2.0.0 = rehaul to Scott's A1/A3 design (2026-05-12). v2.1.0 = additive extension for projects/memory feature (2026-05-27): adds decomposed_source_material, curriculum, session_index, prior_session_summaries, gaps_from_previous; repurposes source_material_refs from pgvector IDs to project_source_files.id values."
+      "const": "2.2.0",
+      "description": "Pin to this version. Bump when the schema shape changes; Agent 2 / Agent 3 prompts and the validator are tied to it. v2.0.0 = rehaul to Scott's A1/A3 design (2026-05-12). v2.1.0 = additive extension for projects/memory feature (2026-05-27): adds decomposed_source_material, curriculum, session_index, prior_session_summaries, gaps_from_previous; repurposes source_material_refs from pgvector IDs to project_source_files.id values. v2.2.0 = Scott's 2026-06-30 tier overhaul (2026-07-01): posture repurposed from a committed starting tier (enum) to a free-text descent-calibration string (every learner now enters Tier 4; A2 no longer pre-assigns a tier); tier ladder is now 1-4 (tier_5 dissolved into a condition); principle_hierarchy items gain an optional trunk/leaf `type` (activates the Fluency encoding record). Old stored gameplans keep 2.1.0 and are not re-validated on read."
     },
     "mode": {
       "type": "string",
@@ -117,10 +117,37 @@
         }
       ]
     },
+    "bridging_world": {
+      "type": "object",
+      "required": ["opening", "setting", "role", "tension", "stakes"],
+      "additionalProperties": false,
+      "description": "Bridging mode (DEFAULT teaching mode, Taylor 2026-07-03). The immersive world Agent 1 opens during intake and Agent 2 captures here, so Agent 3 stays inside it for the whole session — the learner BECOMES a role facing a real tension, not a spectator to an analogy. Agent 3 reads this from the gameplan block and teaches within it. OPTIONAL during rollout (absent = pre-bridging / non-immersive session; a stray omission does not fail synthesis); once the A1/A2 bridging prompts land, Agent 2 populates it every session. This is the CONTAINER the session lives in — it does not replace analogical_domain, which still operates for individual principle bridges inside the world.",
+      "properties": {
+        "opening": {
+          "type": "string",
+          "description": "The actual first line(s) that drop the learner INTO the world — the immersive hook delivered to open the session. First person, present tense, ends on the tension so the learner must act rather than nod. Synthesizes setting + role + tension + stakes into what the learner hears. Example: \"You're three weeks into running your Jamba Juice franchise. The numbers just came in — your new smoothie line is the best seller, but somehow you're making LESS money than last month. You're standing in the back office trying to figure out how that's even possible. Where do you start?\""
+        },
+        "setting": {
+          "type": "string",
+          "description": "The concrete world/context the learner is dropped into. Specific, not generic. Example: 'You just took over a Jamba Juice franchise that opened last month.'"
+        },
+        "role": {
+          "type": "string",
+          "description": "Who the learner becomes — the role they inherit and act FROM (first person). Example: 'the owner-operator who has to make the money calls.'"
+        },
+        "tension": {
+          "type": "string",
+          "description": "The unresolved problem or decision the learner faces in that world — the thing they must work out, which the session's principle_hierarchy resolves. Example: 'You can't tell whether the new smoothie line is actually making money or quietly bleeding you.'"
+        },
+        "stakes": {
+          "type": "string",
+          "description": "Why it matters in the world — what's at risk and what a good outcome looks like. Keeps the productive struggle motivated. Example: 'Guess wrong and you keep pouring cash into a loser; get it right and you free up the margin to open a second location.'"
+        }
+      }
+    },
     "posture": {
       "type": "string",
-      "enum": ["tier_1", "tier_2", "tier_3", "tier_4", "tier_5"],
-      "description": "Agent 2's starting posture tier for Agent 3, per Scott's A3 design: tier_1 = Conclusions Only / Low Reasoning Quality. tier_2 = Partial Reasoning. tier_3 = Rich Knowledge / Poor Architecture. tier_4 = Self-Built System (Safari Guide). tier_5 = Incorrect Reasoning. A2 chooses from indirect signals in the intake transcript; A3 continuously adapts."
+      "description": "Descent calibration for Agent 3 (Scott's 2026-06-30 overhaul, schema v2.2.0). A2 no longer commits a starting tier — every learner enters at Tier 4 (minimal scaffolding) and A3 descends only as production thins. This field is free-text calibration for that descent, NOT a floor: on session 1, 'no history — start at Tier 4'; in a project (session 2+), where descent has tended to land across prior sessions and what thinning to expect, drawn from accumulated history (never from a single prior-session moment). The tier vocabulary A3 owns: Tier 4 = pose questions + associations (entry default); Tier 3 = point at the organizing structure; Tier 2 = targeted probe on a specific gap; Tier 1 = full scaffolding / Guided Reading. Empty string is valid when A2 has nothing to hand forward."
     },
     "principle_hierarchy": {
       "type": "array",
@@ -148,6 +175,11 @@
             "type": "string",
             "enum": ["strong", "workable", "insufficient"],
             "description": "How well the top-level analogical_domain maps to this principle, per Scott's A3 Analogy Escalation Sequence. strong = A3 begins at Nudge. workable = A3 begins at Concrete Scenario. insufficient = A3 falls back to universal domains or searches for an alternative in the moment. When analogical_domain is null, set this to 'insufficient' for every principle."
+          },
+          "type": {
+            "type": "string",
+            "enum": ["trunk", "leaf"],
+            "description": "Structural role of this principle in the MASTER dependency graph (Scott's 2026-06-30 overhaul, schema v2.2.0). trunk = something depends on it — must be built in a full session; Fluency Mode may only *consolidate* it. leaf = nothing depends on it — Fluency Mode may *originate* or consolidate it. Computed over the whole master graph, not just this session's depends_on. Default to 'trunk' when ambiguous (the safe error: misclassifying a trunk as a leaf would let Fluency originate a structural node and break its boundary). OPTIONAL: A2 (post-2026-06-30) emits it, but it is not in `required` so a stray omission does not fail synthesis — the Fluency encoding record stores it null in that case."
           }
         }
       }

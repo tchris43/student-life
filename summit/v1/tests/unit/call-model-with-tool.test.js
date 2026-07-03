@@ -28,7 +28,7 @@ const server = require('../../server.js');
 //   - Mock omits a required Gameplan field (e.g. forgets `posture`) → fails.
 //   - Mock-mode short-circuit removed and the function tries to hit Anthropic
 //     without an API key → fails (network/auth error from real SDK).
-//   - Mock pins schema_version to a value other than '2.1.0' → fails.
+//   - Mock pins schema_version to a value other than '2.2.0' → fails.
 test('callModelWithTool: mock mode returns tool_use block with all required Gameplan fields', async () => {
   const tool = server.getGameplanTool();
   const result = await server.callModelWithTool(
@@ -50,8 +50,8 @@ test('callModelWithTool: mock mode returns tool_use block with all required Game
     'tool_use.input is an object'
   );
 
-  // All 13 required Gameplan fields present (v2.1.0 — the 5 new optional
-  // fields from the projects/memory extension are NOT in `required`, so
+  // All 13 required Gameplan fields present (v2.2.0 — the projects/memory
+  // optional fields and the new principle `type` are NOT in `required`, so
   // the required list is unchanged from v2.0.0).
   const required = [
     'schema_version',
@@ -78,8 +78,8 @@ test('callModelWithTool: mock mode returns tool_use block with all required Game
   // Pin specific values that downstream code depends on.
   assert.strictEqual(
     toolUseBlock.input.schema_version,
-    '2.1.0',
-    'schema_version must be "2.1.0"'
+    '2.2.0',
+    'schema_version must be "2.2.0"'
   );
   assert.ok(
     ['standalone', 'course'].includes(toolUseBlock.input.mode),

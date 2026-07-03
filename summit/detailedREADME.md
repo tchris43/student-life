@@ -30,6 +30,15 @@ Scott built a working prototype as a Claude Project (Anthropic's built-in projec
 
 ## Key Architecture Decisions
 
+### Probe lecture score — who computes the rollup (decided 2026-06-26, Scott)
+
+Canonical contract for the Probe Scorer's numeric output. Agents working on the Probe pipeline should read this before touching `emit_reports` / `EMIT_REPORTS_TOOL`.
+
+- The **Scorer** (Agent-4-for-probe) computes the lecture score — NOT the server. It emits `lecture_score` (0–100) as its **own explicit field** in the `emit_reports` tool output, alongside the per-principle `principle_gaps [{principle_id, score}]`. The number is structured data, not prose buried in a report.
+- **Rollup = simple (unweighted) average** of the probed per-principle scores, rounded to the nearest whole number. Chosen deliberately so it is reproducible from `principle_gaps` for the exam-correlation validation (shared-todo #28), rather than the Scorer applying hidden professorial weighting.
+- Provenance: shared-todo **#51** (Scott's ruling) → resolves the open decision in shared-todo **#27**. Implemented under the probe master-spec rework (gameplan flag `probe-master-rework-active`: `sessions.probe_lecture_score` + `EMIT_REPORTS_TOOL` schema).
+- ⚠ **Spec reconciliation pending:** `notes/specs/probe_scoring_report_spec.md` still reads *"no numeric score is produced anywhere"* (its earlier no-score framing). That LOCKED spec needs a reviewed amendment to match this contract — do not treat the spec's no-score line as current.
+
 ### Server exists to protect the API key
 The browser cannot call Claude's API directly because that would expose the API key in frontend code. Anyone could scrape it and run up the bill. The server acts as a secure middleman — the API key lives on the server only.
 

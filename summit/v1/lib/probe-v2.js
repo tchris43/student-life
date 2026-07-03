@@ -9,7 +9,6 @@
 // ── Batch 1: the scoring trigger (the idempotent end_probe → Scorer core) ──
 
 'use strict';
-
 // Spec: Scorer "retries twice; on final failure → results_delayed" → 3 attempts.
 const SCORER_MAX_ATTEMPTS = 3;
 // Spec: ">5 exchanges → Scorer runs; ≤5 → incomplete, no Scorer".

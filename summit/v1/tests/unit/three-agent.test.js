@@ -23,11 +23,11 @@ const {
 // Fixtures
 // =====================================================================
 
-// A valid gameplan that matches schemas/gameplan.json (v2.1.0 — Scott's
+// A valid gameplan that matches schemas/gameplan.json (v2.2.0 — Scott's
 // A1/A3 rehaul + projects/memory additive extension 2026-05-27).
 // Same shape as the canned mock in callModelWithTool.
 const VALID_GAMEPLAN = {
-  schema_version: '2.1.0',
+  schema_version: '2.2.0',
   mode: 'standalone',
   course_id: null,
   topic: 'JavaScript closures',
@@ -43,10 +43,10 @@ const VALID_GAMEPLAN = {
   huge_vein: 'Treats functions as black boxes — closures will land hardest by reframing scope as a captured environment.',
   what_didnt_surface: 'No prior exposure to higher-order functions.',
   analogical_domain: { domain: 'carpentry', depth_notes: 'Has framed houses.' },
-  posture: 'tier_3',
+  posture: 'no history — start at Tier 4',
   principle_hierarchy: [
-    { id: 'p1', label: 'Functions are values', depends_on: [], analogical_rating: 'workable' },
-    { id: 'p2', label: 'Closures capture enclosing scope', depends_on: ['p1'], analogical_rating: 'strong' },
+    { id: 'p1', label: 'Functions are values', depends_on: [], analogical_rating: 'workable', type: 'trunk' },
+    { id: 'p2', label: 'Closures capture enclosing scope', depends_on: ['p1'], analogical_rating: 'strong', type: 'leaf' },
   ],
   source_material_refs: null,
 };
