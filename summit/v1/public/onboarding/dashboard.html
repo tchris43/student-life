@@ -406,6 +406,10 @@
           <div class="bc-title">A probe</div>
           <div class="bc-sub">A quick diagnostic from your instructor — find where your gaps are.</div>
         </button>
+        <button class="begin-choice" data-begin="fluency">
+          <div class="bc-title">Fluency Mode</div>
+          <div class="bc-sub">Consolidate what you've already built — drill a project or session toward automatic recall.</div>
+        </button>
       </div>
       <div class="modal-actions">
         <button type="button" class="secondary" id="cancel-begin">Cancel</button>
@@ -619,6 +623,8 @@
           showView('courses');
         } else if (choice === 'probe') {
           document.getElementById('nav-probe').click();
+        } else if (choice === 'fluency') {
+          window.location.href = '/fluency.html';
         }
       });
     });
