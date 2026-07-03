@@ -332,6 +332,15 @@ const VALID_AGENTS = new Set([
   'demo/agent1_demo_standalone',
   'demo/agent2_demo_standalone',
   'demo/agent3_demo_standalone',
+  // Added 2026-07-03 — admin editability + cookie-gated hot-swap for the Fluency +
+  // Curriculum Designer prompts. Their lib loaders now honor a dev-draft passed
+  // from the server (getDraftPromptForAgent) so Save-draft + DEV mode lets Scott
+  // test edits live; learners keep the published file. (agent_master_intake has a
+  // slot but no runtime caller yet — Scott's #89 intake/architect split.)
+  'agent5',                // Fluency Agent 5 — encoding capture (lib/encoding-record.js)
+  'agent_fluency_drill',   // Fluency drill tutor (lib/fluency-drill.js)
+  'agent_master_architect',// Curriculum Designer — architect (lib/curriculum-designer.js)
+  'agent_master_intake',   // Curriculum Designer — intake (Scott's #89, wiring pending)
 ]);
 
 function livePromptPath(agent) { return path.join(__dirname, 'prompts', `${agent}.md`); }
@@ -1110,7 +1119,9 @@ app.get('/api/session/:id/encoding-status', async (req, res) => {
   // runEncodingRecord dedups against a close-path fire still in flight.
   if (process.env.FLUENCY_ENCODING_ENABLED === '1'
       && meta.phase === 'closed' && (status === 'failed' || status == null)) {
-    encodingRecord.runEncodingRecord(sessionId, { db, callModelWithTool }).catch((e) =>
+    encodingRecord.runEncodingRecord(sessionId, {
+      db, callModelWithTool, a5Prompt: getDraftPromptForAgent(req, 'agent5'),
+    }).catch((e) =>
       console.error(`[encoding-status] re-fire crashed session=${sessionId}:`, e.message));
     return res.json({ status: 'pending' });
   }
@@ -1500,13 +1511,17 @@ function isProjectPastLastRung(closedCount, curriculum) {
 // Deps bundle for the Curriculum Designer handler (Master Builder Phase 1).
 // The tool input_schema is the locked master_gameplan contract; validateMaster
 // is the shape + dependency-completeness gate.
-function buildDesignerDeps() {
+function buildDesignerDeps(req) {
   return {
     db,
     isValidSessionId,
     callModel,
     PROPOSE_CURRICULUM_TOOL_SCHEMA: MASTER_GAMEPLAN_SCHEMA,
     validateMaster: masterGameplanSchema.validateMaster,
+    // Admin dev-draft override (cookie-gated): the Architect prompt draft when the
+    // caller's browser is in DEV mode, else undefined → published file. Lets Scott
+    // test a Curriculum-Designer prompt edit live without publishing.
+    draftArchitect: req ? getDraftPromptForAgent(req, 'agent_master_architect') : undefined,
   };
 }
 
@@ -1636,7 +1651,7 @@ app.post('/api/chat', async (req, res) => {
       // Curriculum Designer (Master Builder Phase 1): a resumed design session
       // routes to the design handler purely on phase (like the probe branches).
       if (existingSessionMeta && curriculumDesigner.DESIGN_PHASES.has(existingSessionMeta.phase)) {
-        return curriculumDesigner.handleDesignChat(req, res, buildDesignerDeps());
+        return curriculumDesigner.handleDesignChat(req, res, buildDesignerDeps(req));
       }
       if (isFirstTurn) {
         // Curriculum Designer (Master Builder Phase 1, dark behind the flag): a
@@ -1650,7 +1665,7 @@ app.post('/api/chat', async (req, res) => {
           if (!designMaster) {
             const ownedForDesign = await db.getProject(req.user_id, req.body.projectId);
             if (!ownedForDesign) return res.status(404).json({ error: 'project_not_found' });
-            return curriculumDesigner.handleDesignChat(req, res, buildDesignerDeps());
+            return curriculumDesigner.handleDesignChat(req, res, buildDesignerDeps(req));
           }
         }
         // Route to Probe when EITHER (a) the caller explicitly asked for it via
@@ -3906,7 +3921,12 @@ async function scoreSession({
     // (db.claimEncodingJob) flips status to 'pending' and dedups against the
     // status-endpoint retry, so we don't pre-set 'pending' here. The .catch is a
     // backstop against an unexpected synchronous throw before the promise forms.
-    encodingRecord.runEncodingRecord(sessionId, { db, callModelWithTool }).catch((e) =>
+    // Cookie-gated A5 draft: resolved synchronously here (req is alive) so the
+    // fire-and-forget job uses Scott's draft only when HIS browser closed the
+    // session in DEV mode; learners' closes get the published prompt.
+    encodingRecord.runEncodingRecord(sessionId, {
+      db, callModelWithTool, a5Prompt: getDraftPromptForAgent(req, 'agent5'),
+    }).catch((e) =>
       console.error(`[score] runEncodingRecord crashed session=${sessionId}:`, e.message));
   }
 
@@ -5772,6 +5792,9 @@ app.post('/api/fluency/drill', async (req, res) => {
     db,
     callModel,
     isValidSessionId,
+    // Admin dev-draft override (cookie-gated): only an opted-in browser gets the
+    // draft; learners keep the published prompt. Lets Scott test drill edits live.
+    draftPrompt: getDraftPromptForAgent(req, 'agent_fluency_drill'),
   });
 });
 

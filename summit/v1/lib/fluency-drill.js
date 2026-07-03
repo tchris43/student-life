@@ -22,11 +22,14 @@ const path = require('path');
 const { buildQueue } = require('./fluency-queue.js');
 const { ownsScope } = require('./fluency-scope.js');
 
-// Scott's drill prompt. DEV location under notes/prompts/fluency/; relocates to
-// prompts/ at go-live. Read per request so Scott can iterate without a restart.
-// AUDIT: at go-live, move to prompts/ + load via server loadPromptFile.
+// Scott's drill prompt. Lives at prompts/agent_fluency_drill.md so the admin
+// panel can view/edit/publish it (agent key 'agent_fluency_drill'). Read per
+// request so Scott can iterate without a restart.
+// AUDIT: loads the file directly (not via the server draft-override), so a
+// "Save dev draft" in admin won't hot-swap this runtime — only Publish (which
+// writes the live prompts/agent_fluency_drill.md) takes effect here.
 const DRILL_PROMPT_PATH = path.join(
-  __dirname, '..', 'notes', 'prompts', 'fluency', 'fluency_mode_drill_prompt_developer.md',
+  __dirname, '..', 'prompts', 'agent_fluency_drill.md',
 );
 function loadDrillPrompt() {
   return fs.readFileSync(DRILL_PROMPT_PATH, 'utf8');
@@ -443,7 +446,11 @@ async function handleFluencyDrill(req, res, deps) {
   let nodeIndex;
   try {
     const ctx = await buildDrillContext(deps, { scope });
-    systemPrompt = loadDrillPrompt() + ctx.contextText;
+    // deps.draftPrompt = the admin dev-draft for this agent when the caller's
+    // browser is opted into DEV mode (server resolves it via getDraftPromptForAgent);
+    // else undefined → published prompts/agent_fluency_drill.md. Lets Scott test a
+    // drill-prompt edit live from his own browser without publishing.
+    systemPrompt = (deps.draftPrompt || loadDrillPrompt()) + ctx.contextText;
     nodeIndex = ctx.nodeIndex;
   } catch (err) {
     console.error(`[fluency-drill] context assembly failed session=${sessionId}: ${err.message}`);

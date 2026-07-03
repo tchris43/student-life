@@ -266,7 +266,10 @@ async function handleDesignChat(req, res, deps) {
   const testerName = (req.body && typeof req.body.testerName === 'string') ? req.body.testerName : null;
 
   // -- Build the Architect turn --
-  const basePrompt = loadPrompt('agent_master_architect.md');
+  // deps.draftArchitect = admin dev-draft when the caller's browser is opted into
+  // DEV mode (cookie-gated, resolved in server.js); else undefined → published
+  // prompts/agent_master_architect.md. Lets Scott test a prompt edit live.
+  const basePrompt = deps.draftArchitect || loadPrompt('agent_master_architect.md');
   const contextBlock = await buildDesignContextBlock(deps, {
     userId: req.user_id,
     projectId,

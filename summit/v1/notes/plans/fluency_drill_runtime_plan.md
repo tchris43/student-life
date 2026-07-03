@@ -3,7 +3,7 @@
 *Plan layer · v0.1 · 2026-07-02. Folds the locked WHAT/WHY + acceptance/failure **inline** (modification-mirrors-Probe path — the behavior IP lives in Scott's drill prompt; this plan wires it to the substrate). Author: Claude, from Taylor's locked decisions this session. Reviewed by: Taylor (pending).*
 
 ## Related docs
-- **The prompt (Scott, behavior core):** [`../prompts/fluency/fluency_mode_drill_prompt_developer.md`](../prompts/fluency/fluency_mode_drill_prompt_developer.md)
+- **The prompt (Scott, behavior core):** [`../../prompts/agent_fluency_drill.md`](../../prompts/agent_fluency_drill.md) (relocated 2026-07-03 from notes/prompts/fluency/ so the admin panel can edit it; admin key `agent_fluency_drill`)
 - **Engineering delta (TD1–TD7):** [`../specs/fluency_drill_taylor_responsibilities.md`](../specs/fluency_drill_taylor_responsibilities.md) — TD1+TD2 are the blocking pair this plan covers.
 - **Index:** [`../specs/fluency_mode_index.md`](../specs/fluency_mode_index.md) (Spec C — Drill Runtime)
 - **Builds on:** Spec A (encoding record, mig 036), Spec B (scope/unlock, mig 038), Spec C slice 1 (strength, mig 039), slice 2 (queue, `lib/fluency-queue.js`), TD3 (sentence bank, mig 043). Mirrors `lib/probe-chat.js`.

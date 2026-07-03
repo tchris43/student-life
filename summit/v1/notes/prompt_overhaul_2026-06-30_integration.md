@@ -52,7 +52,7 @@ Live files (what the runtime serves — source of truth per Scott's overview) ge
 | `agent2_why_summit_developer_v0_1_6_30.md` | `prompts/agent2_why_summit.md` | ✅ |
 | `agent3_why_summit_developer_v0_2_6_30.md` | `prompts/agent3_why_summit.md` | ✅ |
 | `agent1_returning_live_6_30.md` | `prompts/agent1_returning.md` | ✅ |
-| `Fluency_Mode_Drill_Prompt_Developer_6_30.md` | `notes/prompts/fluency/fluency_mode_drill_prompt_developer.md` | ✅ |
+| `Fluency_Mode_Drill_Prompt_Developer_6_30.md` | `prompts/agent_fluency_drill.md` (relocated 2026-07-03) | ✅ |
 
 **NOT auto-mapped (flagged for Taylor):** `agent2_developer_6_30.md`, `agent3_developer_6_30.md`, `agent1_returning_6_30.md` — Scott's dev-lane working copies. The repo has no tracked `agent2.dev.md` / `agent3.dev.md`, and live is source of truth, so these were **not** landed as `.dev.md` drafts. If Scott wants his dev-editing lane refreshed too, create the corresponding `.dev.md` files.
 
