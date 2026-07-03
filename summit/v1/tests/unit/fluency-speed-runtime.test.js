@@ -1,0 +1,116 @@
+// Tests for the speed-round runtime handlers (Spec C, the glue). In-process,
+// mock deps.db + fake req/res. Pins: the head gates, the anti-cheat (build
+// strips the target), and the submit scoring/recording path.
+//
+// Run: node --test tests/unit/fluency-speed-runtime.test.js
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { handleSpeedRoundBuild, handleSpeedRoundSubmit } = require('../../lib/fluency-speed-runtime.js');
+
+const FLAG = 'FLUENCY_ENCODING_ENABLED';
+let saved;
+test.beforeEach(() => { saved = process.env[FLAG]; process.env[FLAG] = '1'; });
+test.afterEach(() => { if (saved === undefined) delete process.env[FLAG]; else process.env[FLAG] = saved; });
+
+function fakeRes() {
+  return {
+    statusCode: null, jsonBody: null,
+    status(c) { this.statusCode = c; return this; },
+    json(o) { this.jsonBody = o; return this; },
+  };
+}
+
+// A node that lands in the NOT-automatic bucket: one rep just now (retention ≈ 1),
+// no speed items (automaticity UNKNOWN), one cued sharp link.
+function mockDb({ appendThrows = false } = {}) {
+  const now = Date.now();
+  const calls = [];
+  return {
+    calls,
+    async listFluencyNodes() { return [{ id: 'n1', nodeKey: 'p1', type: 'leaf' }]; },
+    async getFluencyRepsByNodeIds() { return [{ node_id: 'n1', assistance_level: 'none', outcome: 'pass', created_at: now }]; },
+    async getFluencySpeedItemsByNodeIds() { return []; },
+    async getSharpSentences() { return [{ linkKey: 'L1', sharpSentence: 'the hut still stands', cue: 'q1' }]; },
+    async appendFluencySpeedItem(arg) {
+      if (appendThrows) throw new Error('db down');
+      calls.push({ name: 'appendFluencySpeedItem', arg });
+      return { itemId: 'x' };
+    },
+  };
+}
+
+const P = { projectId: 'proj-1' };
+
+// ---------- build ----------
+
+test('build: no user → 401; bad scope → 400; un-entitled → 402', async () => {
+  let r = fakeRes();
+  await handleSpeedRoundBuild({ body: { scope: P } }, r, { db: mockDb() });
+  assert.equal(r.statusCode, 401);
+
+  r = fakeRes();
+  await handleSpeedRoundBuild({ body: { scope: { projectId: 'a', sessionId: 'b' } }, user_id: 'u' }, r, { db: mockDb() });
+  assert.equal(r.statusCode, 400);
+
+  delete process.env[FLAG];
+  r = fakeRes();
+  await handleSpeedRoundBuild({ body: { scope: P }, user_id: 'u' }, r, { db: mockDb() });
+  assert.equal(r.statusCode, 402);
+});
+
+// CE (anti-cheat): if build returned the target, the client could echo it back.
+test('build: returns items with the cue but NOT the target', async () => {
+  const r = fakeRes();
+  await handleSpeedRoundBuild({ body: { scope: P }, user_id: 'u' }, r, { db: mockDb() });
+  assert.deepEqual(r.jsonBody.items, [{ node_key: 'p1', link_key: 'L1', cue: 'q1' }]);
+  const it = r.jsonBody.items[0];
+  assert.ok(!('target' in it) && !('sharpSentence' in it), 'target must not leak to the client');
+});
+
+// ---------- submit ----------
+
+test('submit: close variant → correct:true recorded, bare ack (no correctness leaked)', async () => {
+  const db = mockDb();
+  const r = fakeRes();
+  await handleSpeedRoundSubmit(
+    { body: { scope: P, node_key: 'p1', link_key: 'L1', production: 'The hut is still standing', latency_ms: 800 }, user_id: 'u' },
+    r, { db },
+  );
+  assert.deepEqual(r.jsonBody, { recorded: true }); // no correct/incorrect in the response (D4)
+  assert.equal(db.calls.length, 1);
+  assert.equal(db.calls[0].arg.nodeId, 'n1');
+  assert.equal(db.calls[0].arg.correct, true);
+  assert.equal(db.calls[0].arg.latencyMs, 800);
+});
+
+// CE: an embedding would accept this paraphrase; the lexical checker rejects it.
+test('submit: loose paraphrase → correct:false recorded', async () => {
+  const db = mockDb();
+  const r = fakeRes();
+  await handleSpeedRoundSubmit(
+    { body: { scope: P, node_key: 'p1', link_key: 'L1', production: 'Zion is isolated like a shelter', latency_ms: 900 }, user_id: 'u' },
+    r, { db },
+  );
+  assert.equal(db.calls[0].arg.correct, false);
+});
+
+test('submit: unknown node → 400 unknown_node; unknown link → 400 unknown_link', async () => {
+  let r = fakeRes();
+  await handleSpeedRoundSubmit({ body: { scope: P, node_key: 'ghost', link_key: 'L1', production: 'x' }, user_id: 'u' }, r, { db: mockDb() });
+  assert.equal(r.statusCode, 400);
+  assert.equal(r.jsonBody.error, 'unknown_node');
+
+  r = fakeRes();
+  await handleSpeedRoundSubmit({ body: { scope: P, node_key: 'p1', link_key: 'L9', production: 'x' }, user_id: 'u' }, r, { db: mockDb() });
+  assert.equal(r.statusCode, 400);
+  assert.equal(r.jsonBody.error, 'unknown_link');
+});
+
+test('submit: missing node_key/link_key → 400', async () => {
+  const r = fakeRes();
+  await handleSpeedRoundSubmit({ body: { scope: P, production: 'x' }, user_id: 'u' }, r, { db: mockDb() });
+  assert.equal(r.statusCode, 400);
+});

@@ -16,6 +16,7 @@ const tokenUsage = require('./token-usage.js');
 const threeAgent = require('./lib/three-agent.js');
 const probeChat = require('./lib/probe-chat.js');
 const fluencyDrill = require('./lib/fluency-drill.js');
+const fluencySpeed = require('./lib/fluency-speed-runtime.js');
 const probeV2 = require('./lib/probe-v2.js');
 const firstSessionProbe = require('./lib/first-session-probe.js');
 const probeOnProject = require('./lib/probe-on-project.js');
@@ -5771,6 +5772,16 @@ app.post('/api/fluency/drill', async (req, res) => {
     callModel,
     isValidSessionId,
   });
+});
+
+// Fluency speed round (Spec C, deterministic — no model call). BUILD returns the
+// round's items WITHOUT their answers; SUBMIT scores one production against the
+// learner's stored sharp link + records it. Plan: notes/plans/fluency_speed_round_plan.md
+app.post('/api/fluency/speed-round', async (req, res) => {
+  return fluencySpeed.handleSpeedRoundBuild(req, res, { db });
+});
+app.post('/api/fluency/speed-round/submit', async (req, res) => {
+  return fluencySpeed.handleSpeedRoundSubmit(req, res, { db });
 });
 
 // POST /api/probe/v2/start — STUB entry gate (option b). Mints a probe_v2_active
