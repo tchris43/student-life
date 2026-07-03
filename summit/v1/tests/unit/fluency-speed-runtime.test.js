@@ -67,9 +67,31 @@ test('build: no user → 401; bad scope → 400; un-entitled → 402', async () 
 test('build: returns items with the cue but NOT the target', async () => {
   const r = fakeRes();
   await handleSpeedRoundBuild({ body: { scope: P }, user_id: 'u' }, r, { db: mockDb() });
-  assert.deepEqual(r.jsonBody.items, [{ node_key: 'p1', link_key: 'L1', cue: 'q1' }]);
+  assert.deepEqual(r.jsonBody.items, [{ node_key: 'p1', link_key: 'L1', cue: 'q1', prev_best_ms: null }]);
   const it = r.jsonBody.items[0];
   assert.ok(!('target' in it) && !('sharpSentence' in it), 'target must not leak to the client');
+});
+
+// CE: taking last/any latency instead of fastest-correct → wrong "time to beat".
+test('build: prev_best_ms = fastest CORRECT latency (ignores wrong items)', async () => {
+  const now = Date.now();
+  const db = {
+    async getProject(u, p) { return { id: p }; },
+    async getSessionMeta() { return { userId: 'u' }; },
+    async listFluencyNodes() { return [{ id: 'n1', nodeKey: 'p1', type: 'leaf' }]; },
+    async getFluencyRepsByNodeIds() { return [{ node_id: 'n1', assistance_level: 'none', outcome: 'pass', created_at: now }]; },
+    async getFluencySpeedItemsByNodeIds() {
+      return [
+        { node_id: 'n1', correct: true, latency_ms: 5000, created_at: now - 20 * 86400000 },
+        { node_id: 'n1', correct: true, latency_ms: 3200, created_at: now - 25 * 86400000 },
+        { node_id: 'n1', correct: false, latency_ms: 900, created_at: now - 86400000 }, // wrong → ignored
+      ];
+    },
+    async getSharpSentences() { return [{ linkKey: 'L1', sharpSentence: 'x', cue: 'q1' }]; },
+  };
+  const r = fakeRes();
+  await handleSpeedRoundBuild({ body: { scope: P }, user_id: 'u' }, r, { db });
+  assert.equal(r.jsonBody.items[0].prev_best_ms, 3200);
 });
 
 // CE (IDOR): without the ownership gate an intruder could read another user's cues.

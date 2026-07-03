@@ -71,10 +71,19 @@ async function assembleSpeedRound(deps, scope, now = Date.now()) {
     // eslint-disable-next-line no-await-in-loop
     sharpByNodeId[n.id] = await deps.db.getSharpSentences({ nodeId: n.id });
   }
-  const items = buildSpeedRound(
-    nodes, groupByNodeId(repsFlat), groupByNodeId(speedFlat), sharpByNodeId, now,
-  );
-  return { items };
+  const speedByNodeId = groupByNodeId(speedFlat);
+  const items = buildSpeedRound(nodes, groupByNodeId(repsFlat), speedByNodeId, sharpByNodeId, now);
+  // "beat your time": attach each node's fastest CORRECT latency so far (or null).
+  return { items: items.map((it) => ({ ...it, prevBestMs: bestCorrectLatency(speedByNodeId[it.nodeId]) })) };
+}
+
+// Fastest latency among a node's CORRECT speed items — the time to beat. null if none.
+function bestCorrectLatency(rows) {
+  let best = null;
+  for (const r of rows || []) {
+    if (r.correct && typeof r.latency_ms === 'number' && (best === null || r.latency_ms < best)) best = r.latency_ms;
+  }
+  return best;
 }
 
 // POST /api/fluency/speed-round — build a round. Returns items WITHOUT targets.
@@ -86,8 +95,9 @@ async function handleSpeedRoundBuild(req, res, deps) {
   if (!(await ownsScope(deps, req.user_id, scope))) return res.status(403).json({ error: 'forbidden' });
   try {
     const { items } = await assembleSpeedRound(deps, scope);
-    // strip the target — the client must never see the answer it's scored against
-    const clientItems = items.map((i) => ({ node_key: i.nodeKey, link_key: i.linkKey, cue: i.cue }));
+    // strip the target — the client must never see the answer it's scored against;
+    // carry prev_best_ms so the UI can show "beat your time".
+    const clientItems = items.map((i) => ({ node_key: i.nodeKey, link_key: i.linkKey, cue: i.cue, prev_best_ms: i.prevBestMs ?? null }));
     return res.json({ items: clientItems });
   } catch (err) {
     console.error(`[fluency-speed] build failed: ${err.message}`);

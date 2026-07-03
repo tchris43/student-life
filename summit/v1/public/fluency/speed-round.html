@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Speed Round — Summit</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpolygon points='50,15 85,80 15,80' fill='%232c3e50'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/theme.css" />
+  <style>
+    html, body { height: 100%; margin: 0; }
+    body { display: flex; flex-direction: column; }
+    header.bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--border, #dcdfe4); flex: 0 0 auto; }
+    header.bar h1 { font-size: 1.05rem; margin: 0; }
+    .stage { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 24px 16px; max-width: 640px; width: 100%; margin: 0 auto; box-sizing: border-box; }
+    .progress { color: var(--muted, #778); font-size: .85rem; margin-bottom: 12px; }
+    .timer { font-size: 2.4rem; font-variant-numeric: tabular-nums; font-weight: 700; color: var(--accent, #2c3e50); margin: 4px 0; }
+    .beat { color: var(--muted, #778); font-size: .9rem; min-height: 1.2em; }
+    .cue { font-size: 1.25rem; line-height: 1.5; text-align: center; margin: 18px 0; }
+    .answer { width: 100%; display: flex; gap: 8px; }
+    .answer textarea { flex: 1 1 auto; resize: none; border: 1px solid var(--border, #dcdfe4); border-radius: 12px; padding: 10px 12px; font: inherit; min-height: 46px; max-height: 140px; }
+    .answer button { flex: 0 0 auto; }
+    .done { text-align: center; }
+    .done .cap { font-size: 1.15rem; line-height: 1.6; margin: 12px 0 20px; }
+    .msg { color: var(--muted, #778); text-align: center; }
+  </style>
+</head>
+<body>
+  <header class="bar">
+    <h1>⏱️ Speed Round</h1>
+    <a class="nav-btn" href="/fluency.html">← Fluency</a>
+  </header>
+  <div class="stage" id="stage"><div class="msg">Building your round…</div></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDU4ODk4MjMsImV4cCI6MjA2MTQ2NTgyM30.qCr9Oj5V2vQ0k7pHwZ8wOZ9mQZ0nJZ4oRW9NqZ8Z0A';
+    const client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    async function authedFetch(url, options) {
+      const opts = options || {};
+      const headers = Object.assign({}, opts.headers || {});
+      try {
+        const { data } = await client.auth.getSession();
+        const token = data && data.session && data.session.access_token;
+        if (token) headers['Authorization'] = 'Bearer ' + token;
+      } catch (e) { /* server handles unauth via 401 */ }
+      return fetch(url, Object.assign({}, opts, { headers }));
+    }
+    function escapeHtml(s) {
+      return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+    const fmt = (ms) => (ms / 1000).toFixed(1) + 's';
+
+    const params = new URLSearchParams(window.location.search);
+    const scope = params.get('projectId') ? { projectId: params.get('projectId') }
+      : params.get('sessionId') ? { sessionId: params.get('sessionId') } : null;
+
+    const stage = document.getElementById('stage');
+    let items = [], idx = 0, startTime = 0, timerInterval = null;
+
+    function showMsg(t) { stage.innerHTML = '<div class="msg">' + escapeHtml(t) + '</div>'; }
+    function done(cap) {
+      stage.innerHTML = '<div class="done"><p class="cap">' + escapeHtml(cap) + '</p>'
+        + '<a class="begin-btn" href="/fluency.html">Done</a></div>';
+    }
+
+    function renderItem() {
+      const it = items[idx];
+      const beat = (typeof it.prev_best_ms === 'number') ? 'Beat your best: ' + fmt(it.prev_best_ms) : '';
+      stage.innerHTML =
+        '<div class="progress">' + (idx + 1) + ' of ' + items.length + '</div>'
+        + '<div class="timer" id="timer">0.0s</div>'
+        + '<div class="beat">' + escapeHtml(beat) + '</div>'
+        + '<div class="cue">' + escapeHtml(it.cue) + '</div>'
+        + '<div class="answer"><textarea id="ans" rows="1" placeholder="Produce it — fast"></textarea>'
+        + '<button class="begin-btn" id="go">Go</button></div>';
+      const ans = document.getElementById('ans');
+      const go = document.getElementById('go');
+      ans.focus();
+      go.addEventListener('click', submit);
+      ans.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } });
+      // start the clock the moment the cue is on screen
+      startTime = Date.now();
+      timerInterval = setInterval(() => {
+        const t = document.getElementById('timer');
+        if (t) t.textContent = fmt(Date.now() - startTime);
+      }, 100);
+    }
+
+    async function submit() {
+      const ans = document.getElementById('ans');
+      const production = ans ? ans.value.trim() : '';
+      if (!production) return;
+      const latency = Date.now() - startTime;
+      clearInterval(timerInterval);
+      const it = items[idx];
+      // D4: show only the TIME, never right/wrong — correctness is recorded silently.
+      const t = document.getElementById('timer'); if (t) t.textContent = fmt(latency);
+      const go = document.getElementById('go'); if (go) go.disabled = true;
+      try {
+        await authedFetch('/api/fluency/speed-round/submit', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ scope, node_key: it.node_key, link_key: it.link_key, production, latency_ms: latency }),
+        });
+      } catch (e) { /* recording is best-effort; don't block the round */ }
+      idx += 1;
+      setTimeout(() => {
+        if (idx >= items.length) done('You fired ' + items.length + ' link' + (items.length === 1 ? '' : 's') + ' from memory. Watch how fast that was — come back and beat it.');
+        else renderItem();
+      }, 650);
+    }
+
+    (async function boot() {
+      const { data: { session } } = await client.auth.getSession();
+      if (!session) { window.location.href = '/intro.html'; return; }
+      if (!scope) { showMsg('No project or session selected.'); return; }
+      let res;
+      try {
+        res = await authedFetch('/api/fluency/speed-round', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scope }),
+        });
+      } catch (e) { showMsg('Something went wrong.'); return; }
+      if (res.status === 401) { window.location.href = '/onboarding/signin.html'; return; }
+      if (res.status === 402) { showMsg('Fluency Mode isn\'t available yet.'); return; }
+      if (res.status === 403) { showMsg('You don\'t have access to this scope.'); return; }
+      if (!res.ok) { showMsg('Something went wrong.'); return; }
+      items = (await res.json()).items || [];
+      if (!items.length) { done('Nothing to speed-test yet — drill a few links first, then come back to race the clock.'); return; }
+      renderItem();
+    })();
+  </script>
+</body>
+</html>

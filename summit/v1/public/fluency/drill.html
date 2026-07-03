@@ -29,7 +29,10 @@
 <body>
   <header class="bar">
     <h1>🔁 Fluency Drill</h1>
-    <a class="nav-btn" href="/fluency.html">← Change scope</a>
+    <div style="display:flex; gap:8px;">
+      <a class="nav-btn" id="speed-link" href="/fluency/speed-round.html">Speed round →</a>
+      <a class="nav-btn" href="/fluency.html">← Change scope</a>
+    </div>
   </header>
 
   <div id="messages"></div>
@@ -66,6 +69,12 @@
     const drillSessionId = crypto.randomUUID();
     const conversationHistory = [];
     let busy = false;
+
+    // The speed round takes the same scope — carry the query string straight over.
+    (function () {
+      const sl = document.getElementById('speed-link');
+      if (sl) sl.href = '/fluency/speed-round.html' + window.location.search;
+    })();
 
     const messagesEl = document.getElementById('messages');
     const inputEl = document.getElementById('input');
