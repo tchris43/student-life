@@ -176,36 +176,54 @@ test('streamDrillTurn: malformed tool input → input {} , no throw', async () =
 // buildDispatch — the tool→helper arg mapping (silent no-growth risk)
 // =================================================================
 
-test('buildDispatch: log_rep maps every field + injects drillSessionId', async () => {
+test('buildDispatch: log_rep resolves node_key→id + maps every field', async () => {
   const dbSpy = spyDb();
-  const d = buildDispatch({ db: dbSpy }, { sessionId: 'sess1' });
-  await d[TOOL_NAMES.LOG_REP]({ node_id: 'n1', assistance_level: 'conceptual', latency_ms: 800, outcome: 'pass' });
-  // CE: dropping assistanceLevel (or renaming) → the scorer sees undefined →
-  // defaultMultiplier → the rep silently earns no half-life growth.
+  const nodeIndex = new Map([['p3', { id: 'uuid-3', nodeKey: 'p3' }]]);
+  const d = buildDispatch({ db: dbSpy }, { sessionId: 'sess1', nodeIndex });
+  await d[TOOL_NAMES.LOG_REP]({ node_key: 'p3', assistance_level: 'conceptual', latency_ms: 800, outcome: 'pass' });
+  // CE: dropping assistanceLevel, OR not resolving node_key→id → the scorer sees
+  // undefined / a phantom node → the rep silently earns no growth or a bad row.
   assert.deepEqual(dbSpy.calls[0], {
     name: 'appendFluencyRep',
-    arg: { nodeId: 'n1', drillSessionId: 'sess1', assistanceLevel: 'conceptual', latencyMs: 800, outcome: 'pass' },
+    arg: { nodeId: 'uuid-3', drillSessionId: 'sess1', assistanceLevel: 'conceptual', latencyMs: 800, outcome: 'pass' },
   });
 });
 
-test('buildDispatch: the other four verbs map to their helpers', async () => {
+test('buildDispatch: the other four verbs resolve node_key + map to their helpers', async () => {
   const dbSpy = spyDb();
-  const d = buildDispatch({ db: dbSpy }, { sessionId: 's' });
-  await d[TOOL_NAMES.EMIT_SPEED_ITEM]({ node_id: 'n', latency_ms: 300, correct: true });
-  await d[TOOL_NAMES.WRITE_TRACE]({ node_id: 'n', regenerated_reasoning: 'because X' });
-  await d[TOOL_NAMES.SHARPEN]({ node_id: 'n', link_key: 'L', sharp_sentence: 'tight' });
-  await d[TOOL_NAMES.SET_PARTIAL]({ node_id: 'n' });
+  const nodeIndex = new Map([['p1', { id: 'u1', nodeKey: 'p1' }]]);
+  const d = buildDispatch({ db: dbSpy }, { sessionId: 's', nodeIndex });
+  await d[TOOL_NAMES.EMIT_SPEED_ITEM]({ node_key: 'p1', latency_ms: 300, correct: true });
+  await d[TOOL_NAMES.WRITE_TRACE]({ node_key: 'p1', regenerated_reasoning: 'because X' });
+  await d[TOOL_NAMES.SHARPEN]({ node_key: 'p1', link_key: 'L', sharp_sentence: 'tight' });
+  await d[TOOL_NAMES.SET_PARTIAL]({ node_key: 'p1' });
   assert.deepEqual(dbSpy.calls.map((c) => c.name), ['appendFluencySpeedItem', 'appendFluencyTrace', 'appendSharpSentence', 'setFluencyNodePartial']);
-  assert.equal(dbSpy.calls[0].arg.speedRoundId, 's'); // drill session threaded as speed_round id
+  assert.equal(dbSpy.calls[0].arg.nodeId, 'u1'); // resolved id, not the key
+  assert.equal(dbSpy.calls[0].arg.speedRoundId, 's');
   assert.equal(dbSpy.calls[2].arg.sharpSentence, 'tight');
-  assert.equal(dbSpy.calls[3].arg, 'n'); // set_partial takes the bare node id
+  assert.equal(dbSpy.calls[3].arg, 'u1'); // set_partial gets the RESOLVED id
 });
 
-// enum alignment guard — the tool schemas must offer exactly the scorer's keys.
-test('DRILL_TOOLS: assistance_level + outcome enums match the scorer contract', () => {
+// CE: skipping the nodeIndex check → a hallucinated/typo'd key writes a phantom
+// or failed row instead of a visible no-op. This is the code-enforced binding.
+test('buildDispatch: unknown node_key → {ok:false, unknown_node}, no db write', async () => {
+  const dbSpy = spyDb();
+  const d = buildDispatch({ db: dbSpy }, { sessionId: 's', nodeIndex: new Map() });
+  const r = await d[TOOL_NAMES.LOG_REP]({ node_key: 'ghost', assistance_level: 'none', outcome: 'pass' });
+  assert.deepEqual(r, { ok: false, error: 'unknown_node' });
+  assert.equal(dbSpy.calls.length, 0);
+});
+
+// enum alignment guard — the tool schemas must offer exactly the scorer's keys,
+// and reference nodes by node_key (not a raw UUID the agent would mangle).
+test('DRILL_TOOLS: enums match the scorer + tools key on node_key', () => {
   const logRep = DRILL_TOOLS.find((t) => t.name === 'log_rep');
   assert.deepEqual(logRep.input_schema.properties.assistance_level.enum, ['none', 'operational', 'conceptual']);
   assert.deepEqual(logRep.input_schema.properties.outcome.enum, ['pass', 'fail']);
+  for (const t of DRILL_TOOLS) {
+    assert.ok(t.input_schema.required.includes('node_key'), `${t.name} requires node_key`);
+    assert.ok(!t.input_schema.properties.node_id, `${t.name} must not expose node_id`);
+  }
 });
 
 // =================================================================
@@ -236,44 +254,50 @@ test('buildDrillContext: scope.sessionId → listFluencyNodes(scopeId=sessionId)
   assert.equal(dbm.seen.scopeId, 's9');
 });
 
-test('buildDrillContext: empty scope → no-nodes context', async () => {
-  const out = await buildDrillContext({ db: ctxDb({ nodes: [] }) }, { scope: { projectId: 'p1' } });
-  assert.match(out, /No consolidated nodes/);
+test('buildDrillContext: empty scope → no-nodes context + empty nodeIndex', async () => {
+  const { contextText, nodeIndex } = await buildDrillContext({ db: ctxDb({ nodes: [] }) }, { scope: { projectId: 'p1' } });
+  assert.match(contextText, /No consolidated nodes/);
+  assert.equal(nodeIndex.size, 0);
 });
 
-test('buildDrillContext: node with bank renders the sharp link', async () => {
+test('buildDrillContext: node with bank renders key + link + indexes the node', async () => {
   const nodes = [{ id: 'n1', nodeKey: 'k1', type: 'leaf', isThin: false, isPartial: false }];
   const sharp = { n1: [{ linkKey: 'L1', sharpSentence: 'the hut still stands', versionIndex: 2 }] };
-  const out = await buildDrillContext({ db: ctxDb({ nodes, sharp }) }, { scope: { projectId: 'p1' } });
-  assert.match(out, /DRILL CONTEXT/);
-  assert.match(out, /node k1/);
-  assert.match(out, /the hut still stands/);
+  const { contextText, nodeIndex } = await buildDrillContext({ db: ctxDb({ nodes, sharp }) }, { scope: { projectId: 'p1' } });
+  assert.match(contextText, /DRILL QUEUE/);
+  assert.match(contextText, /key: k1/);
+  assert.match(contextText, /the hut still stands/);
+  // CE: not returning nodeIndex → the dispatch has nothing to bind against.
+  assert.equal(nodeIndex.get('k1').id, 'n1');
 });
 
 // CE (F9): fabricating phrasing for a thin/empty node instead of the re-elicit note.
 test('buildDrillContext: thin node w/ empty bank → re-elicit note, no fabricated phrasing', async () => {
   const nodes = [{ id: 'n1', nodeKey: 'k1', type: 'leaf', isThin: true, isPartial: false }];
-  const out = await buildDrillContext({ db: ctxDb({ nodes, sharp: {} }) }, { scope: { projectId: 'p1' } });
-  assert.match(out, /flags:thin/);
-  assert.match(out, /no sharp links yet/);
-  assert.match(out, /do NOT invent phrasing/);
+  const { contextText } = await buildDrillContext({ db: ctxDb({ nodes, sharp: {} }) }, { scope: { projectId: 'p1' } });
+  assert.match(contextText, /flags: thin/);
+  assert.match(contextText, /none yet/);
+  assert.match(contextText, /do NOT invent phrasing/);
 });
 
 // =================================================================
 // runDrill — the tool-dispatch loop (the load-bearing core)
 // =================================================================
 
-test('runDrill: tool turn then end_turn → tool executed, text concatenated, terminates', async () => {
+const NIDX = new Map([['p1', { id: 'u1', nodeKey: 'p1' }]]);
+
+test('runDrill: tool turn then end_turn → tool executed (resolved), text concatenated, terminates', async () => {
   const dbSpy = spyDb();
   const callModel = queuedCallModel([
-    turnEvents('Good. ', [{ index: 1, id: 't1', name: 'log_rep', inputStr: '{"node_id":"n1","assistance_level":"none","outcome":"pass"}' }]),
+    turnEvents('Good. ', [{ index: 1, id: 't1', name: 'log_rep', inputStr: '{"node_key":"p1","assistance_level":"none","outcome":"pass"}' }]),
     turnEvents('Next?', []),
   ]);
   const res = fakeRes();
-  const text = await runDrill({ db: dbSpy, callModel }, res, { sessionId: 'sess1', systemPrompt: 'P', messages: [{ role: 'user', content: 'hi' }] });
+  const text = await runDrill({ db: dbSpy, callModel }, res, { sessionId: 'sess1', systemPrompt: 'P', messages: [{ role: 'user', content: 'hi' }], nodeIndex: NIDX });
   assert.equal(text, 'Good. Next?');
   assert.equal(dbSpy.calls.length, 1);
   assert.equal(dbSpy.calls[0].name, 'appendFluencyRep');
+  assert.equal(dbSpy.calls[0].arg.nodeId, 'u1'); // resolved from node_key
   assert.equal(callModel.seen.length, 2);
 });
 
@@ -282,12 +306,12 @@ test('runDrill: all tool_results returned in ONE user message', async () => {
   const dbSpy = spyDb();
   const callModel = queuedCallModel([
     turnEvents('', [
-      { index: 0, id: 't1', name: 'log_rep', inputStr: '{"node_id":"n1","assistance_level":"none","outcome":"pass"}' },
-      { index: 1, id: 't2', name: 'sharpen', inputStr: '{"node_id":"n1","link_key":"L","sharp_sentence":"x"}' },
+      { index: 0, id: 't1', name: 'log_rep', inputStr: '{"node_key":"p1","assistance_level":"none","outcome":"pass"}' },
+      { index: 1, id: 't2', name: 'sharpen', inputStr: '{"node_key":"p1","link_key":"L","sharp_sentence":"x"}' },
     ]),
     turnEvents('ok', []),
   ]);
-  await runDrill({ db: dbSpy, callModel }, fakeRes(), { sessionId: 's', systemPrompt: 'P', messages: [{ role: 'user', content: 'hi' }] });
+  await runDrill({ db: dbSpy, callModel }, fakeRes(), { sessionId: 's', systemPrompt: 'P', messages: [{ role: 'user', content: 'hi' }], nodeIndex: NIDX });
   const secondCallMsgs = callModel.seen[1].messages;
   const lastUser = secondCallMsgs[secondCallMsgs.length - 1];
   assert.equal(lastUser.role, 'user');
@@ -300,10 +324,10 @@ test('runDrill: all tool_results returned in ONE user message', async () => {
 test('runDrill: a throwing tool is fault-isolated → drill continues, {ok:false} returned', async () => {
   const dbSpy = spyDb({ appendFluencyRep: () => { throw new Error('db down'); } });
   const callModel = queuedCallModel([
-    turnEvents('', [{ index: 0, id: 't1', name: 'log_rep', inputStr: '{"node_id":"n1","assistance_level":"none","outcome":"pass"}' }]),
+    turnEvents('', [{ index: 0, id: 't1', name: 'log_rep', inputStr: '{"node_key":"p1","assistance_level":"none","outcome":"pass"}' }]),
     turnEvents('kept going', []),
   ]);
-  const text = await muteConsole(() => runDrill({ db: dbSpy, callModel }, fakeRes(), { sessionId: 's', systemPrompt: 'P', messages: [{ role: 'user', content: 'hi' }] }));
+  const text = await muteConsole(() => runDrill({ db: dbSpy, callModel }, fakeRes(), { sessionId: 's', systemPrompt: 'P', messages: [{ role: 'user', content: 'hi' }], nodeIndex: NIDX }));
   assert.equal(text, 'kept going');
   const lastUser = callModel.seen[1].messages[callModel.seen[1].messages.length - 1];
   assert.equal(lastUser.content[0].content, JSON.stringify({ ok: false }));
@@ -315,9 +339,9 @@ test('runDrill: MAX_TOOL_HOPS caps a runaway tool loop', async () => {
   let calls = 0;
   const callModel = (sp, msgs) => {
     calls += 1;
-    return Promise.resolve(fakeStream(turnEvents('', [{ index: 0, id: `t${calls}`, name: 'log_rep', inputStr: '{"node_id":"n","assistance_level":"none","outcome":"pass"}' }])));
+    return Promise.resolve(fakeStream(turnEvents('', [{ index: 0, id: `t${calls}`, name: 'log_rep', inputStr: '{"node_key":"p1","assistance_level":"none","outcome":"pass"}' }])));
   };
-  await muteConsole(() => runDrill({ db: dbSpy, callModel }, fakeRes(), { sessionId: 's', systemPrompt: 'P', messages: [{ role: 'user', content: 'hi' }] }));
+  await muteConsole(() => runDrill({ db: dbSpy, callModel }, fakeRes(), { sessionId: 's', systemPrompt: 'P', messages: [{ role: 'user', content: 'hi' }], nodeIndex: NIDX }));
   assert.equal(calls, MAX_TOOL_HOPS); // stops at the ceiling, does not hang
 });
 

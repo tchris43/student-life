@@ -76,7 +76,7 @@ const DRILL_TOOLS = [
     input_schema: {
       type: 'object',
       properties: {
-        node_id: { type: 'string', description: 'The node drilled.' },
+        node_key: { type: 'string', description: 'The node key from the DRILL QUEUE (e.g. p3) — not a UUID.' },
         assistance_level: {
           type: 'string',
           enum: ['none', 'operational', 'conceptual'],
@@ -90,7 +90,7 @@ const DRILL_TOOLS = [
           description: 'Produced (pass) or genuine non-production (fail).',
         },
       },
-      required: ['node_id', 'assistance_level', 'outcome'],
+      required: ['node_key', 'assistance_level', 'outcome'],
     },
   },
   // AUDIT (#81/TD4, resolved 2026-07-03): v1 lets the agent supply `correct`,
@@ -105,11 +105,11 @@ const DRILL_TOOLS = [
     input_schema: {
       type: 'object',
       properties: {
-        node_id: { type: 'string' },
+        node_key: { type: 'string', description: 'The node key from the DRILL QUEUE (e.g. p3).' },
         latency_ms: { type: 'integer', description: 'Time to produce, in ms.' },
         correct: { type: 'boolean' },
       },
-      required: ['node_id', 'correct'],
+      required: ['node_key', 'correct'],
     },
   },
   {
@@ -119,10 +119,10 @@ const DRILL_TOOLS = [
     input_schema: {
       type: 'object',
       properties: {
-        node_id: { type: 'string' },
+        node_key: { type: 'string', description: 'The node key from the DRILL QUEUE (e.g. p3).' },
         regenerated_reasoning: { type: 'string' },
       },
-      required: ['node_id', 'regenerated_reasoning'],
+      required: ['node_key', 'regenerated_reasoning'],
     },
   },
   {
@@ -133,11 +133,11 @@ const DRILL_TOOLS = [
     input_schema: {
       type: 'object',
       properties: {
-        node_id: { type: 'string' },
+        node_key: { type: 'string', description: 'The node key from the DRILL QUEUE (e.g. p3).' },
         link_key: { type: 'string', description: 'Stable identifier for the load-bearing link.' },
         sharp_sentence: { type: 'string', description: "The learner's own sharpest phrasing." },
       },
-      required: ['node_id', 'link_key', 'sharp_sentence'],
+      required: ['node_key', 'link_key', 'sharp_sentence'],
     },
   },
   {
@@ -147,44 +147,55 @@ const DRILL_TOOLS = [
       + 'do not eject the learner.',
     input_schema: {
       type: 'object',
-      properties: { node_id: { type: 'string' } },
-      required: ['node_id'],
+      properties: { node_key: { type: 'string', description: 'The node key from the DRILL QUEUE.' } },
+      required: ['node_key'],
     },
   },
 ];
 
 // DISPATCH: tool name → async handler(input) → result object. drillSessionId is
-// the drill session (= sessionId); the rest comes from the tool input. Each wires
-// to a built db helper. Injectable via deps for testing.
+// the drill session (= sessionId). The agent references a node by its short
+// `node_key`; the handler RESOLVES that against ctx.nodeIndex (the code-held set
+// of valid nodes for this scope) to the real node record, then calls the db
+// helper with the resolved UUID. An unknown key → {ok:false, error:'unknown_node'}
+// — a hallucinated/typo'd reference becomes a visible no-op, never a phantom row.
+// This is the "tied to specific nodes through code" binding: server-side lookup,
+// not trusting the agent to reproduce a UUID from prose.
 function buildDispatch(deps, ctx) {
   const { db } = deps;
   const sid = ctx.sessionId;
+  const nodeIndex = ctx.nodeIndex || new Map();
+  const withNode = (i, fn) => {
+    const node = nodeIndex.get(i.node_key);
+    if (!node) return Promise.resolve({ ok: false, error: 'unknown_node' });
+    return fn(node);
+  };
   return {
-    [TOOL_NAMES.LOG_REP]: (i) => db.appendFluencyRep({
-      nodeId: i.node_id,
+    [TOOL_NAMES.LOG_REP]: (i) => withNode(i, (node) => db.appendFluencyRep({
+      nodeId: node.id,
       drillSessionId: sid,
       assistanceLevel: i.assistance_level,
       latencyMs: i.latency_ms ?? null,
       outcome: i.outcome,
-    }),
-    [TOOL_NAMES.EMIT_SPEED_ITEM]: (i) => db.appendFluencySpeedItem({
-      nodeId: i.node_id,
+    })),
+    [TOOL_NAMES.EMIT_SPEED_ITEM]: (i) => withNode(i, (node) => db.appendFluencySpeedItem({
+      nodeId: node.id,
       speedRoundId: sid,
       latencyMs: i.latency_ms ?? null,
       correct: i.correct,
-    }),
-    [TOOL_NAMES.WRITE_TRACE]: (i) => db.appendFluencyTrace({
-      nodeId: i.node_id,
+    })),
+    [TOOL_NAMES.WRITE_TRACE]: (i) => withNode(i, (node) => db.appendFluencyTrace({
+      nodeId: node.id,
       sourceSessionId: sid,
       reasoningTrace: i.regenerated_reasoning,
-    }),
-    [TOOL_NAMES.SHARPEN]: (i) => db.appendSharpSentence({
-      nodeId: i.node_id,
+    })),
+    [TOOL_NAMES.SHARPEN]: (i) => withNode(i, (node) => db.appendSharpSentence({
+      nodeId: node.id,
       linkKey: i.link_key,
       sharpSentence: i.sharp_sentence,
       sourceDrillSessionId: sid,
-    }),
-    [TOOL_NAMES.SET_PARTIAL]: (i) => db.setFluencyNodePartial(i.node_id),
+    })),
+    [TOOL_NAMES.SET_PARTIAL]: (i) => withNode(i, (node) => db.setFluencyNodePartial(node.id)),
   };
 }
 
@@ -199,25 +210,34 @@ function groupByNodeId(rows) {
   return out;
 }
 
-function renderNodeSlice(scored, sharp) {
+// One structured queue item, keyed by node_key (the reference the agent echoes
+// in tool calls). Legible but explicitly labeled — the "structure" that matters
+// for the code binding is nodeIndex, returned separately (Taylor 2026-07-03: the
+// queue must tie to specific nodes through code, not a loose markdown blob).
+function renderNodeItem(idx, scored, sharp) {
   const n = scored.node;
   const flags = [n.isThin && 'thin', n.isPartial && 'partial'].filter(Boolean).join(',') || 'none';
   const ret = scored.retention === null ? 'unknown' : scored.retention.toFixed(2);
   const auto = scored.automaticity === null ? 'unknown' : scored.automaticity.toFixed(2);
   // F9: an empty sharp-bank is omitted with an explicit re-elicit note — never
   // fabricate phrasing to nudge from.
-  const bankLine = sharp.length
-    ? sharp.map((s) => `    - [${s.linkKey}] "${s.sharpSentence}"`).join('\n')
-    : '    - (no sharp links yet — re-elicit a fresh anchor; do NOT invent phrasing)';
-  return `- node ${n.nodeKey} (${n.type || 'untyped'}) · flags:${flags} · `
-    + `retention:${ret} · automaticity:${auto}\n  sharp-link bank:\n${bankLine}`;
+  const bank = sharp.length
+    ? sharp.map((s) => `     - [${s.linkKey}] "${s.sharpSentence}"`).join('\n')
+    : '     - (none yet — re-elicit a fresh anchor; do NOT invent phrasing)';
+  return `${idx}. key: ${n.nodeKey} | type: ${n.type || 'untyped'} | flags: ${flags} | `
+    + `retention: ${ret} | automaticity: ${auto}\n   sharp links:\n${bank}`;
 }
 
+// Returns { contextText, nodeIndex } — the agent-facing queue text AND the
+// code-held Map(node_key → node record) that the dispatch validates against.
+// nodeIndex covers ALL nodes in scope (not just the top-N shown), so free
+// selection works: the learner may drill any node, and its key still resolves.
 async function buildDrillContext(deps, { scope }) {
   const scopeId = scope.projectId || scope.sessionId;
   const nodes = (await deps.db.listFluencyNodes({ scopeId })) || [];
+  const nodeIndex = new Map(nodes.map((n) => [n.nodeKey, n]));
   if (!nodes.length) {
-    return '\n\n# DRILL CONTEXT\n(No consolidated nodes in this scope yet.)\n';
+    return { contextText: '\n\n# DRILL QUEUE\n(No consolidated nodes in this scope yet.)\n', nodeIndex };
   }
   const nodeIds = nodes.map((n) => n.id);
   const [repsFlat, speedFlat] = await Promise.all([
@@ -226,18 +246,19 @@ async function buildDrillContext(deps, { scope }) {
   ]);
   const queue = buildQueue(nodes, groupByNodeId(repsFlat), groupByNodeId(speedFlat), Date.now());
   const topN = queue.slice(0, TOP_N);
-  const slices = [];
-  for (const item of topN) {
+  const items = [];
+  for (let i = 0; i < topN.length; i += 1) {
     // eslint-disable-next-line no-await-in-loop
-    const sharp = await deps.db.getSharpSentences({ nodeId: item.node.id });
-    slices.push(renderNodeSlice(item, sharp));
+    const sharp = await deps.db.getSharpSentences({ nodeId: topN[i].node.id });
+    items.push(renderNodeItem(i + 1, topN[i], sharp));
   }
-  return '\n\n# DRILL CONTEXT (consolidate — v1)\n'
-    + "## Queue — what's worth practicing now (priority order; free selection — the "
-    + 'learner may pick any node)\n'
-    + `${slices.join('\n')}\n`
+  const contextText = '\n\n# DRILL QUEUE (consolidate — v1; priority order)\n'
+    + 'Nodes worth practicing now. Free selection — the learner may pick any. In tool '
+    + 'calls (log_rep, sharpen, set_partial, …) reference a node by its `key` below.\n\n'
+    + `${items.join('\n')}\n`
     + '<!-- v1: source-material pre-inject (T11) + originate-cold-leaf surface '
     + '(slice-2 half) DEFERRED. Consolidate-only. -->\n';
+  return { contextText, nodeIndex };
 }
 
 // -----------------------------------------------------------------------------
@@ -293,14 +314,14 @@ async function streamDrillTurn(anthropicStream, res) {
 // tools, executes them (fault-isolated), returns ALL tool_results in ONE user
 // message, and continues until the agent stops calling tools or MAX_TOOL_HOPS.
 // Returns the concatenated agent text (for persistence).
-async function runDrill(deps, res, { sessionId, systemPrompt, messages }) {
+async function runDrill(deps, res, { sessionId, systemPrompt, messages, nodeIndex }) {
   // AUDIT (OPEN INTENT — Taylor 2026-07-02, unresolved): mid-turn logging. This
   // loop executes each tool the instant the agent calls it and CONTINUES the
   // conversation (≥2 model calls per logged turn). Whether logging stays mid-turn
   // or becomes terminal (log, end the turn, no continuation) is a "feel" decision
   // Taylor deferred — may change. If it flips to terminal, the loop stops round-
   // tripping and returns after the first tool batch.
-  const dispatch = buildDispatch(deps, { sessionId });
+  const dispatch = buildDispatch(deps, { sessionId, nodeIndex });
   const convo = messages.slice();
   let textAll = '';
 
@@ -333,7 +354,7 @@ async function runDrill(deps, res, { sessionId, systemPrompt, messages }) {
         r = dispatch[tu.name] ? await dispatch[tu.name](tu.input) : { ok: false, error: 'unknown_tool' };
       } catch (e) {
         // F12: fault-isolate — a failed logging write costs one row, not the turn.
-        console.error(`[FLUENCY-TOOL-FAIL] ${tu.name} node=${tu.input && tu.input.node_id}: ${e.message}`);
+        console.error(`[FLUENCY-TOOL-FAIL] ${tu.name} node=${tu.input && tu.input.node_key}: ${e.message}`);
         r = { ok: false };
       }
       results.push({ type: 'tool_result', tool_use_id: tu.id, content: JSON.stringify(r == null ? { ok: true } : r) });
@@ -411,8 +432,11 @@ async function handleFluencyDrill(req, res, deps) {
 
   // -- assemble context BEFORE opening SSE, so a context error is a clean JSON 500 --
   let systemPrompt;
+  let nodeIndex;
   try {
-    systemPrompt = loadDrillPrompt() + (await buildDrillContext(deps, { scope }));
+    const ctx = await buildDrillContext(deps, { scope });
+    systemPrompt = loadDrillPrompt() + ctx.contextText;
+    nodeIndex = ctx.nodeIndex;
   } catch (err) {
     console.error(`[fluency-drill] context assembly failed session=${sessionId}: ${err.message}`);
     return res.status(500).json({ error: 'handler_failed' });
@@ -421,7 +445,7 @@ async function handleFluencyDrill(req, res, deps) {
   // -- stream the drill; any mid-loop throw becomes an SSE error + clean end --
   openSse(res);
   try {
-    const fullResponse = await runDrill(deps, res, { sessionId, systemPrompt, messages });
+    const fullResponse = await runDrill(deps, res, { sessionId, systemPrompt, messages, nodeIndex });
     persistDrillExchange(deps, {
       sessionId, messages, fullResponse, systemPromptChars: systemPrompt.length, consent: false,
     });

@@ -54,11 +54,13 @@ nodes   = db.listFluencyNodes({ scopeId })                    // [] if empty (la
 reps    = groupByNodeId(db.getFluencyRepsByNodeIds(nodeIds))  // flat → {nodeId: rows[]}
 speed   = groupByNodeId(db.getFluencySpeedItemsByNodeIds(nodeIds))
 queue   = buildQueue(nodes, reps, speed, Date.now())          // slice-2, [{node,retention,automaticity,bucket}]
-topN    = queue.slice(0, TOP_N)                               // D1a: top-N of the scope's view
+topN      = queue.slice(0, TOP_N)                             // D1a: top-N of the scope's view
+nodeIndex = Map(node_key → node) over ALL scope nodes         // code-held binding (#1, 2026-07-03)
 for item in topN: slice + db.getSharpSentences({nodeId: item.node.id})   // TD3
-→ render a markdown context block appended to the drill system prompt
+→ return { contextText, nodeIndex } — a structured queue keyed by node_key + the
+  node set the dispatch validates against. contextText is appended to the system prompt.
 ```
-*AUDIT (F9): a node with `isThin` renders its flag; an empty sharp-bank is omitted (no fabricated phrasing). AUDIT (D1b): source material is NOT injected here in v1 — resolved to **pre-inject top-K when source access (T11) lands**; a live `fetch_source` tool was rejected (extra round-trip). Stubbed with a TODO. AUDIT (scope): originate-cold-leaf surface deferred — consolidate-only.*
+*AUDIT (node binding — #1, Taylor 2026-07-03): the queue is "tied to specific nodes through code," not a loose markdown blob. The agent references a node by its short `node_key` (echo-able, unlike a 36-char UUID); the dispatch resolves `node_key → node.id` against `nodeIndex`. `nodeIndex` covers ALL scope nodes (not just the top-N shown) so free selection resolves. AUDIT (F9): an `isThin` node renders its flag; an empty sharp-bank is omitted (no fabricated phrasing). AUDIT (D1b): source material is NOT injected in v1 — resolved to **pre-inject top-K when source access (T11) lands**; a live `fetch_source` tool was rejected (extra round-trip). AUDIT (scope): originate-cold-leaf surface deferred — consolidate-only.*
 
 ### Step 2 — the tool-dispatch loop (load-bearing) — `runDrill` + `streamDrillTurn`
 `streamDrillTurn(stream, res)` consumes the Anthropic SDK stream (`toReadableStream()` + reader, mirroring probe-chat), forwarding text as SSE `token` events and accumulating **every** tool_use block **by `content_block.index`** (id + name + streamed `input_json_delta` → parse at `content_block_stop`). Returns `{ fullText, toolUses:[{id,name,input}], stopReason }`.
@@ -81,8 +83,7 @@ return textAll                                                  // persisted as 
 ```
 *AUDIT: each tool hop forces a second model call to continue → a logged turn is ≥2 calls; prompt-caching softens token cost, not latency. `MAX_TOOL_HOPS` (=8) caps runaway; on exhaustion, log + return what we have. AUDIT (double-log, F13): a retried turn can re-run a tool → append-only double-counts. v1 accepts; a dedupe key (drill_session_id + turn index) is a later hardening.*
 
-**`DISPATCH` (TD2)** — name → built helper, `drillSessionId = sessionId`:
-`log_rep→appendFluencyRep · emit_speed_item→appendFluencySpeedItem · write_trace→appendFluencyTrace · sharpen→appendSharpSentence · set_partial→setFluencyNodePartial(new)`.
+**`DISPATCH` (TD2)** — tools take **`node_key`** (the short queue key, not a UUID); each handler **resolves `node_key → node.id` against `nodeIndex`** before calling its helper (`drillSessionId = sessionId`). An unknown key → `{ok:false, error:'unknown_node'}`, **no db write** — the code-enforced binding (a hallucinated/typo'd reference is a visible no-op, never a phantom row). Mapping: `log_rep→appendFluencyRep · emit_speed_item→appendFluencySpeedItem · write_trace→appendFluencyTrace · sharpen→appendSharpSentence · set_partial→setFluencyNodePartial(new)`.
 
 ### Step 3 — `handleFluencyDrill(req, res, deps)` (mirror `handleProbeChat`)
 validate (`messages` array, `sessionId`, `scope` XOR, `req.user_id`) → **entitlement gate at head → 402 if un-entitled** → `openSse` → `buildDrillContext` → `runDrill` → `persistDrillExchange` (mirror `persistProbeExchange`: learner text + full agent text; tools live in their own tables) → `{type:'done'}`. **Wrap the loop in try/catch that closes the SSE (`error` event + `res.end()`) so a mid-loop throw never leaves a half-open stream.**
@@ -108,16 +109,18 @@ validate (`messages` array, `sessionId`, `scope` XOR, `req.user_id`) → **entit
 - F9 thin node → context omits fabricated phrasing.
 - F10 un-built trunk → surfaced flagged (Spec B).
 - F11 concurrent appends → append-only (slice 1).
+- Unknown `node_key` (#1) → dispatch returns `{ok:false, error:'unknown_node'}`, no db write (code-enforced node binding).
 
-## Test strategy (→ acceptance; all mock-DB / mock-anthropic — record is empty)
-- **`buildDrillContext`** unit (mock `deps.db`): AC1 payload; `scope.projectId` vs `scope.sessionId` picks the right `scopeId`; `isThin` node omits sharp-bank (F9); empty scope → empty-context string.
-- **`streamDrillTurn`** unit against a canned event array: two tool_use blocks at different indices → both captured with correct id/name/parsed input; text between them forwarded; `stopReason` read.
-- **dispatch loop** in-process w/ mock-anthropic emitting tool_use: AC2–6 each tool → its helper called with mapped args + `drillSessionId=sessionId`; F12 a throwing helper → loop continues, `{ok:false}` returned, drill completes; `MAX_TOOL_HOPS` respected. **Requires extending the mock-anthropic short-circuit to emit tool_use blocks** (same extension the paywall specs needed).
-- **`handleFluencyDrill`** in-process (mirror probe handler tests): AC8/D3 un-entitled → 402 before side effects; missing/both scope → 400; happy path → SSE `done`.
-- **`setFluencyNodePartial`** light in-process: sets `is_partial=true`, leaves `is_thin` untouched (counter-example: a version that flips both fails).
+## Test strategy (→ acceptance; all in-process with injected fakes — no live DB/API; record is empty). **25 tests, gate green.**
+- **`buildDrillContext`** (mock `deps.db`): `scope.projectId` vs `scope.sessionId` picks the right `scopeId`; returns `{contextText, nodeIndex}`; `isThin` node omits the sharp-bank (F9); empty scope → empty context + empty `nodeIndex`; a node's `node_key` resolves in `nodeIndex` (the binding).
+- **`streamDrillTurn`** against a canned event array: two tool_use blocks at different indices → both captured (id/name/parsed input); fragmented input accumulated; text forwarded; `stopReason` read; malformed input → `{}` no-throw.
+- **`buildDispatch`**: each verb resolves `node_key → id` + maps its args; **unknown `node_key` → `{ok:false, error:'unknown_node'}`, no db write**; enum + node_key contract pinned.
+- **`runDrill`** (injected `callModel` returning fake streams — no global mock needed): tool turn → helper called with the resolved id, loop continues + terminates; all `tool_result`s in ONE user message; F12 throwing helper → `{ok:false}`, drill completes; `MAX_TOOL_HOPS` caps runaway.
+- **`handleFluencyDrill`** (fake req/res): un-entitled → 402 before any SSE; missing messages / both-or-neither scope → 400; no user → 401; entitled happy path → SSE `done`.
+- **`setFluencyNodePartial`** (mock Supabase client via `__setMockClient`): `UPDATE is_partial=true` by id, leaves `is_thin`; DB error throws.
 
 ## Spec↔plan trace
-AC1→step1 · AC2–6→step2 DISPATCH · AC7→queue advisory (no lock in path) · AC8→step3 head gate · F9→step1 render · F10→Spec B · F11→slice 1 · F12→step2 catch · F13→resume on `sessionId` (persist key).
+AC1→step1 · AC2–6→step2 DISPATCH · AC7→queue advisory (no lock in path) · AC8→step3 head gate · F9→step1 render · F10→Spec B · F11→slice 1 · F12→step2 catch · F13→resume on `sessionId` (persist key) · node binding (#1)→step1 `nodeIndex` + step2 dispatch resolve/`unknown_node`.
 
 ## Open intent (flagged, unresolved)
 - **Mid-turn logging (Taylor 2026-07-02).** The loop logs each tool inline and continues the turn (≥2 model calls per logged turn). Whether logging should stay mid-turn or become **terminal** (log, end turn, no continuation) is a feel decision Taylor deferred — may change after live testing. Flagged in `runDrill` (AUDIT). If it flips, the loop returns after the first tool batch.
