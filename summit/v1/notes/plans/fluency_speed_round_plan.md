@@ -3,6 +3,7 @@
 *Plan layer · v0.1 · 2026-07-03. Compact plan-with-inline-contract (modification path — the behavior lives in Scott's prompt + the strength/queue slices; this wires the *measurement* half). Author: Claude from Taylor's decisions. Reviewed by: Taylor (pending).*
 
 ## Related docs
+- **Spec (WHAT/WHY + acceptance/failure, Scott-facing):** [`../specs/fluency_speed_round_spec.md`](../specs/fluency_speed_round_spec.md) — the behavior contract + the decisions flagged for Scott (lexical-vs-embedding, tightness, cue authoring, correctness visibility).
 - **Engineering delta:** [`../specs/fluency_drill_taylor_responsibilities.md`](../specs/fluency_drill_taylor_responsibilities.md) — TD4 (checker), TD5 (timed UI), TD6 (selection/rotation).
 - **Drill runtime plan:** [`fluency_drill_runtime_plan.md`](fluency_drill_runtime_plan.md) — the process phase + the tool surface; the `cue` capture (below) extends its `sharpen` path.
 - **Builds on:** Spec C slice 1 (automaticity, mig 039), slice 2 (queue), TD3 sentence bank (mig 043), the drill runtime.
@@ -39,7 +40,7 @@ The bank stored the *answer* (sharp link), not the *question*. Decision: the dri
 - **`sharpen` tool** gains an optional `cue` field; **`appendSharpSentence({..., cue})`** stores it; **`getSharpSentences`** returns it. All BUILT + tested.
 - **Requires a drill-prompt change (Scott):** the agent must produce the cue at sharpen-time. Relayed to Scott (todo). Optional/nullable until then (F7: no cue → not a speed item).
 
-### TD6 — item selection + rotation (DEFERRED — designed)
+### TD6 — item selection (BUILT) — `lib/fluency-speed-round.js`
 Draw nodes where automaticity is the live question (`buildQueue` bucket *Not-automatic*: well-retained, low/unknown automaticity). For a conceptual chain, rotate which `link_key` is asked across the node's `getSharpSentences` (each scored against its own target). Window length / item count = config (#50). A pure selection function over the existing queue + bank — no new storage.
 
 ### TD5 — timed UI + "beat your time" (DEFERRED — frontend)
@@ -52,11 +53,16 @@ Client-side timer (AI-free, instant); capture per-item latency; surface the lear
 ## Test strategy (→ acceptance)
 - **`fluency-speed-checker`** (BUILT, 7 tests): close variant → correct (AC1/F6); loose paraphrase → not correct (AC2 — the CE vs embedding); drop ~1/6 content words passes, more fails; terminal strict (AC3); normalize drops stopwords/folds tense; reports score+threshold.
 - **cue storage** (BUILT, in `fluency-drill`/`db` tests): `sharpen` threads `cue` → `appendSharpSentence`; `getSharpSentences` returns it.
-- **DEFERRED:** selection function tests (TD6) + UI/E2E (TD5) land with those pieces.
+- **`fluency-speed-round`** (BUILT, 5 tests): draws only the not-yet-automatic bucket (AC7); only cued links → items, uncued skipped (F10); caps nodes + links; empty → [].
+- **DEFERRED:** UI/E2E (TD5) lands with that piece.
 
 ## Status
-- **BUILT + tested (this batch):** the lexical checker (TD4 core) + the cue-storage path (migration 044 + `sharpen` cue + helpers). 32 fluency tests green.
-- **DEFERRED:** TD6 selection/rotation (a pure function over queue+bank — next), TD5 timed UI (frontend, coordinate with Master Builder), the `emit_speed_item`-from-checker wiring (the checker output replaces the agent-supplied `correct`).
+- **BUILT + tested:** the lexical checker (TD4 core), the cue-storage path (migration 044 + `sharpen` cue + helpers), **and TD6 item selection (`lib/fluency-speed-round.js`)**. Fluency tests green.
+- **DEFERRED / deferrals surfaced building TD6:**
+  - **The speed-round runtime** — a server-side handler that runs a round: `buildSpeedRound` → serve items → receive (production, latency) → `checkSpeedItem` → `emit_speed_item`. Wires selection + checker + storage; the checker's output replaces the v1 agent-supplied `correct`. *(Next buildable piece; safe — its contract is stable regardless of the lexical-vs-embedding internals.)*
+  - **TD5 timed UI** (frontend, coordinate with Master Builder).
+  - **Cross-session per-link rotation (AC6)** — `fluency_speed_items` has **no `link_key`**, so it can't tell which link was tested. v1 does *within-round* rotation only; true cross-session rotation (+ per-link automaticity) needs a `link_key` column (a migration) — deferred.
+  - **Terminal/recall items (AC4)** — need their own `(cue, answer)` store; v1 is conceptual-only. Deferred.
 - **Scott-gated:** confirm lexical-over-embedding; add the cue step to the drill prompt (both relayed).
 - **Latent** behind `FLUENCY_ENCODING_ENABLED` until the record populates + the prompt is live-tested.
 
