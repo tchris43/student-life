@@ -1,7 +1,10 @@
 {
   "permissions": {
     "allow": [
-      "Bash(find /c/Users/taych/projects/student-life/upShift/v1_dev/experiments/estimation/batch_results -type f -name *.json)"
+      "Bash(find /c/Users/taych/projects/student-life/upShift/v1_dev/experiments/estimation/batch_results -type f -name *.json)",
+      "Bash(node --check lib/probe-v2.js)",
+      "Bash(node --test --test-reporter=tap tests/unit/probe-v2-scorer.test.js)",
+      "Bash(TEST_MOCK_ANTHROPIC=1 SUPABASE_URL='' SUPABASE_SERVICE_KEY='' PORT=3055 node server.js)"
     ]
   }
 }

@@ -101,6 +101,73 @@ says so.** Status legend: 🔴 not started · 🟡 in progress · ✅ done.
   `user` modes). Currently untracked. **Decide:** keep + track it as a dev tool,
   or delete after the walkthrough. Genuinely useful for probe debugging.
 
+### 9. 🔴 Finish "freezes" — scoring is awaited BEFORE the "scoring started" signal reaches the browser (logged 2026-06-18)
+- **Symptom:** after a probe ends, the screen looks frozen with nothing happening;
+  results only appear after a manual refresh. Taylor hit this on the **project
+  first-session probe**, 2026-06-18. **This is why #3's spinner didn't fix the
+  perceived problem** — the spinner is real + animates, but `toScoring()` only fires
+  AFTER the freeze is over.
+- **Root cause (code-confirmed, BOTH end paths):** scoring runs synchronously and
+  the "scoring started" signal is sent only AFTER it completes (~20-40s).
+  - **Prober `end_probe` path** — `lib/probe-v2.js:469-474`: `await trigger(...)`
+    (full Scorer) runs, THEN `_writeSse({type:'phase_transition', to:'scoring'})`,
+    THEN `done`. The SSE stream sits open + silent for the whole Scorer call.
+    Frontend `streamTurn` doesn't call `toScoring()` until the stream closes
+    (`probe.html:186-187`) → chat screen freezes on the Prober's last message.
+  - **Finish-button path** — `lib/probe-v2.js:326-327`: `/finish` does
+    `await trigger(...)` then returns; `finishProbe()` awaits that full response
+    before `toScoring()` (`probe.html:201`). Same freeze.
+  - **Why refresh "works":** `enterResumedSession()` reads `/result` directly; by
+    then scoring has usually finished server-side (phase=`probe_v2_report`) → `ready`
+    → report renders. The refresh reads a result that was silently completing.
+  - The poll design (`pollResult` + `results_delayed`) was built for ASYNC scoring,
+    but scoring is synchronous-blocking, so the poll only ever runs after scoring
+    is already done.
+- **Fix shape — Approach A (recommended): decouple "scoring started" from "finished".**
+  Emit `phase_transition: scoring` (Prober path) / return `{ok:true, status:'scoring'}`
+  (Finish path) FIRST, then run `trigger()` fire-and-forget (`.catch` for errors).
+  The existing poll then covers the wait (`results_delayed` → `ready`). Scoring
+  errors degrade to the existing 6-min manual-retry path.
+  - **Tradeoff:** scoring runs after `res.end()` — safe on Render (persistent Node,
+    event loop stays alive); NOT safe on serverless. Note this in-code if it lands.
+  - Frontend-only (show scoring screen on Finish click) is a PARTIAL fix — can't fix
+    the Prober-ended path, since the browser learns scoring is coming too late.
+- **Tier:** Watch (load-bearing scoring orchestration + async/stream lifecycle).
+  Claude writes, Taylor cold-reads. Regression test: assert the phase_transition/
+  response fires WITHOUT the mocked `trigger` having resolved (deps are injectable).
+- **Status:** 🔴 diagnosed, not started. Supersedes the "perceived" half of #3 (the
+  affordance exists; this is why it wasn't seen). Cross-ref: `feedback_registry.md` § Scoring / Rubric.
+
+### 8. 🔴 Probe doesn't render markdown — `public/probe.html` (logged 2026-06-18)
+- **Symptom:** the Prober's `**bold**`, `# headers`, `- lists`, and ```` ``` ````
+  code fences render as literal text in the probe chat + student report. The
+  normal chat (`index.html`) renders them; probe never got that treatment. Same
+  class of bug as the 2026-05-06 code-fence issue index.html had before marked
+  landed 2026-05-07.
+- **Root cause (confirmed):**
+  - probe.html **never loads marked** — head (`probe.html:8-9`) loads only
+    Supabase, no `/lib/marked.min.js`.
+  - bot bubble + report use `textContent`, never `marked.parse`:
+    `probe.html:171` (stream: `bot.textContent = full`), `probe.html:221`
+    (report: `$('report').textContent = studentReport`).
+  - **CSS gotcha:** `.msg` and `.report` bake `white-space: pre-wrap` into the
+    BASE class (`probe.html:42,51`). index.html instead applies pre-wrap only via
+    a `.streaming` modifier that `renderToBubble` REMOVES before injecting marked
+    HTML (`index.html:1948-1965`, comment at `:918-920`). If marked is turned on
+    without fixing the CSS, raw asterisks become double-spaced paragraphs. The fix
+    has a CSS half, not just JS.
+- **Fix shape (mirrors index.html's tested pattern):** (a) add the
+  `/lib/marked.min.js` include; (b) add a `renderMarkdown()` helper = index.html's
+  `renderToBubble` minus the why-summit strip (textContent fallback if marked
+  missing/throws); (c) stream as plain text, swap to rendered markdown on
+  stream-end + move pre-wrap to a `.streaming` modifier; (d) render the student
+  report through markdown too; (e) mobile: wrap/scroll `<pre>` so echoed code
+  blocks don't overflow narrow viewports.
+- **Tier:** Review (frontend rendering plumbing, mirrors a shipped pattern). One
+  trust-boundary note: switches probe output `textContent`→`marked.parse` innerHTML
+  — SAME posture index.html already ships (marked escapes HTML by default).
+- **Status:** 🔴 logged, not started. Cross-ref: `feedback_registry.md` § Rendering / UI.
+
 ---
 
 ## REMAINING VALIDATION STEPS (not changes — walkthrough continuation)
