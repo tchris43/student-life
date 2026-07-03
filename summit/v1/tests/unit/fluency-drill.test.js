@@ -235,6 +235,8 @@ function ctxDb({ nodes = [], sharp = {} } = {}) {
   const seen = {};
   return {
     seen,
+    async getProject(userId) { return userId === 'u' ? { id: 'p' } : null; }, // 'u' owns the scope
+    async getSessionMeta() { return { userId: 'u' }; },
     async listFluencyNodes({ scopeId }) { seen.scopeId = scopeId; return nodes; },
     async getFluencyRepsByNodeIds() { return []; },
     async getFluencySpeedItemsByNodeIds() { return []; },
@@ -403,6 +405,14 @@ test('handleFluencyDrill: entitled happy path → streams to done', async () => 
   assert.ok(types.includes('token'));
   assert.equal(types[types.length - 1], 'done');
   assert.equal(res.ended, true);
+});
+
+// CE (IDOR): without the ownership gate a signed-in user could drill another user's scope.
+test('handleFluencyDrill: caller does not own the scope → 403', async () => {
+  process.env[FLAG] = '1';
+  const res = fakeRes();
+  await handleFluencyDrill({ body: { messages: [{ role: 'user', content: 'hi' }], sessionId: 's', scope: { projectId: 'p' } }, user_id: 'intruder' }, res, baseDeps());
+  assert.equal(res.statusCode, 403);
 });
 
 // =================================================================

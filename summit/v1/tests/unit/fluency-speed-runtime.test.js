@@ -30,6 +30,8 @@ function mockDb({ appendThrows = false } = {}) {
   const calls = [];
   return {
     calls,
+    async getProject(userId, pid) { return userId === 'u' ? { id: pid } : null; }, // 'u' owns
+    async getSessionMeta() { return { userId: 'u' }; },
     async listFluencyNodes() { return [{ id: 'n1', nodeKey: 'p1', type: 'leaf' }]; },
     async getFluencyRepsByNodeIds() { return [{ node_id: 'n1', assistance_level: 'none', outcome: 'pass', created_at: now }]; },
     async getFluencySpeedItemsByNodeIds() { return []; },
@@ -68,6 +70,13 @@ test('build: returns items with the cue but NOT the target', async () => {
   assert.deepEqual(r.jsonBody.items, [{ node_key: 'p1', link_key: 'L1', cue: 'q1' }]);
   const it = r.jsonBody.items[0];
   assert.ok(!('target' in it) && !('sharpSentence' in it), 'target must not leak to the client');
+});
+
+// CE (IDOR): without the ownership gate an intruder could read another user's cues.
+test('build: caller does not own the scope → 403', async () => {
+  const r = fakeRes();
+  await handleSpeedRoundBuild({ body: { scope: P }, user_id: 'intruder' }, r, { db: mockDb() });
+  assert.equal(r.statusCode, 403);
 });
 
 // ---------- submit ----------
@@ -113,4 +122,11 @@ test('submit: missing node_key/link_key → 400', async () => {
   const r = fakeRes();
   await handleSpeedRoundSubmit({ body: { scope: P, production: 'x' }, user_id: 'u' }, r, { db: mockDb() });
   assert.equal(r.statusCode, 400);
+});
+
+// CE (IDOR): without the ownership gate an intruder could write against another user's node.
+test('submit: caller does not own the scope → 403', async () => {
+  const r = fakeRes();
+  await handleSpeedRoundSubmit({ body: { scope: P, node_key: 'p1', link_key: 'L1', production: 'x' }, user_id: 'intruder' }, r, { db: mockDb() });
+  assert.equal(r.statusCode, 403);
 });

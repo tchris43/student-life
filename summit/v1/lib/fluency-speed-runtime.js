@@ -27,6 +27,7 @@
 
 const { buildSpeedRound } = require('./fluency-speed-round.js');
 const { checkSpeedItem } = require('./fluency-speed-checker.js');
+const { ownsScope } = require('./fluency-scope.js');
 
 // scope must be exactly one of projectId / sessionId (XOR) — same shape as the drill.
 function validScope(scope) {
@@ -41,13 +42,10 @@ function entitled() {
   return process.env.FLUENCY_ENCODING_ENABLED === '1';
 }
 
-// AUDIT (⚠ IDOR — surfaced in cold-read 2026-07-03, fix deferred by Taylor): the
-// handlers below gate on signed-in + entitled but do NOT verify the user OWNS the
-// scope's project/session — listFluencyNodes filters by scope_id only, so a
-// signed-in user could build/submit against another user's scope. LATENT (flag
-// off) → not exploitable yet, but MUST be closed before FLUENCY_ENCODING_ENABLED
-// flips. Same gap in handleFluencyDrill. Fix: an ownership check at the head
-// (getProject(user_id, projectId) / getSessionMeta(sessionId).user_id === user_id).
+// ✅ IDOR closed (2026-07-03): each handler verifies scope ownership via
+// ownsScope (project → getProject filters by user_id; session → user_id match)
+// right after the entitlement gate, before any scoped read/write. Same fix in
+// handleFluencyDrill.
 
 function groupByNodeId(rows) {
   const out = {};
@@ -85,6 +83,7 @@ async function handleSpeedRoundBuild(req, res, deps) {
   if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
   if (!validScope(scope)) return res.status(400).json({ error: 'invalid_request' });
   if (!entitled()) return res.status(402).json({ error: 'not_entitled' });
+  if (!(await ownsScope(deps, req.user_id, scope))) return res.status(403).json({ error: 'forbidden' });
   try {
     const { items } = await assembleSpeedRound(deps, scope);
     // strip the target — the client must never see the answer it's scored against
@@ -104,6 +103,7 @@ async function handleSpeedRoundSubmit(req, res, deps) {
   if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
   if (!validScope(scope) || !nodeKey || !linkKey) return res.status(400).json({ error: 'invalid_request' });
   if (!entitled()) return res.status(402).json({ error: 'not_entitled' });
+  if (!(await ownsScope(deps, req.user_id, scope))) return res.status(403).json({ error: 'forbidden' });
   try {
     const scopeId = scope.projectId || scope.sessionId;
     const nodes = (await deps.db.listFluencyNodes({ scopeId })) || [];

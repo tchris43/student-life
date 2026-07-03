@@ -20,6 +20,7 @@
 const fs = require('fs');
 const path = require('path');
 const { buildQueue } = require('./fluency-queue.js');
+const { ownsScope } = require('./fluency-scope.js');
 
 // Scott's drill prompt. DEV location under notes/prompts/fluency/; relocates to
 // prompts/ at go-live. Read per request so Scott can iterate without a restart.
@@ -430,6 +431,11 @@ async function handleFluencyDrill(req, res, deps) {
   // -- entitlement gate at the head, before openSse / any side effect --
   if (!isFluencyEntitled(req, deps)) {
     return res.status(402).json({ error: 'not_entitled' });
+  }
+
+  // -- ownership: the caller must own the scope (IDOR fix, 2026-07-03) --
+  if (!(await ownsScope(deps, req.user_id, scope))) {
+    return res.status(403).json({ error: 'forbidden' });
   }
 
   // -- assemble context BEFORE opening SSE, so a context error is a clean JSON 500 --
