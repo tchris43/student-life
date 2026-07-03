@@ -21,6 +21,14 @@ const firstSessionProbe = require('./lib/first-session-probe.js');
 const probeOnProject = require('./lib/probe-on-project.js');
 const { decideLanding } = require('./lib/landing.js');
 const encodingRecord = require('./lib/encoding-record.js');
+const curriculumDesigner = require('./lib/curriculum-designer.js');
+const masterGameplanSchema = require('./lib/master-gameplan-schema.js');
+const MASTER_GAMEPLAN_SCHEMA = require('./schemas/master_gameplan.json');
+// Master Builder Phase 1 dark-ship flag. OFF → null-master projects keep the
+// current A1→A2 silent master build; ON → the first turn on a null-master
+// project routes to the Curriculum Designer (design session). Flip when Scott's
+// #89 prompts are live-tested + E2E smoke passes (shared-todos #92).
+const CURRICULUM_DESIGNER_ENABLED = process.env.CURRICULUM_DESIGNER_ENABLED === '1';
 const Ajv = require('ajv');
 const Stripe = require('stripe');
 
@@ -1487,6 +1495,19 @@ function isProjectPastLastRung(closedCount, curriculum) {
   return closedCount >= curriculum.length;
 }
 
+// Deps bundle for the Curriculum Designer handler (Master Builder Phase 1).
+// The tool input_schema is the locked master_gameplan contract; validateMaster
+// is the shape + dependency-completeness gate.
+function buildDesignerDeps() {
+  return {
+    db,
+    isValidSessionId,
+    callModel,
+    PROPOSE_CURRICULUM_TOOL_SCHEMA: MASTER_GAMEPLAN_SCHEMA,
+    validateMaster: masterGameplanSchema.validateMaster,
+  };
+}
+
 // Chat endpoint — receives messages, streams response back via SSE
 app.post('/api/chat', async (req, res) => {
   // Check for API key before attempting a call
@@ -1610,7 +1631,26 @@ app.post('/api/chat', async (req, res) => {
       if (existingSessionMeta && probeV2.PROBE_V2_PHASES.has(existingSessionMeta.phase)) {
         return probeV2.handleProbeV2Chat(req, res, buildProberDeps(req));
       }
+      // Curriculum Designer (Master Builder Phase 1): a resumed design session
+      // routes to the design handler purely on phase (like the probe branches).
+      if (existingSessionMeta && curriculumDesigner.DESIGN_PHASES.has(existingSessionMeta.phase)) {
+        return curriculumDesigner.handleDesignChat(req, res, buildDesignerDeps());
+      }
       if (isFirstTurn) {
+        // Curriculum Designer (Master Builder Phase 1, dark behind the flag): a
+        // first turn starting a project whose curriculum has NOT been designed
+        // yet (null master) routes to the design session instead of A1→A2. The
+        // handler mints the phase='design' row. Flag OFF → skipped entirely and
+        // the project falls through to the current build path untouched.
+        // bypassCurriculum (standalone-in-project) is never a design start.
+        if (CURRICULUM_DESIGNER_ENABLED && req.body && req.body.projectId && !req.body.bypassCurriculum) {
+          const designMaster = await db.getProjectMasterGameplan(req.body.projectId);
+          if (!designMaster) {
+            const ownedForDesign = await db.getProject(req.user_id, req.body.projectId);
+            if (!ownedForDesign) return res.status(404).json({ error: 'project_not_found' });
+            return curriculumDesigner.handleDesignChat(req, res, buildDesignerDeps());
+          }
+        }
         // Route to Probe when EITHER (a) the caller explicitly asked for it via
         // the Probe button — paid/bypass on-demand diagnosis (spec cl. 7a/16/AC11),
         // FREE because handleProbeChat never decrements — OR (b) the user is a
@@ -4712,6 +4752,69 @@ app.delete('/api/projects/:id', requireProjectOwnership, async (req, res) => {
       err.message,
     );
     res.status(500).json({ error: 'delete_failed' });
+  }
+});
+
+// POST /api/projects/:id/curriculum/approve — Curriculum Designer (Master Builder
+// Phase 1, AC6/F1). Promote a design session's proposed curriculum to the
+// project's master gameplan and start teaching. Body: { sessionId } (the
+// phase='design' session holding the draft on sessions.gameplan).
+app.post('/api/projects/:id/curriculum/approve', requireProjectOwnership, async (req, res) => {
+  const sessionId = req.body && req.body.sessionId;
+  if (!sessionId || !isValidSessionId(sessionId)) {
+    return res.status(400).json({ error: 'invalid_session_id' });
+  }
+  try {
+    const session = await db.getSessionMeta(sessionId);
+    // Tie the design session to THIS owned project + this user (404, no leak).
+    if (!session || session.userId !== req.user_id || session.projectId !== req.params.id) {
+      return res.status(404).json({ error: 'session_not_found' });
+    }
+    if (session.phase !== curriculumDesigner.DESIGN_PHASE) {
+      return res.status(409).json({ error: 'not_a_design_session', phase: session.phase });
+    }
+    const draft = session.gameplan;
+    if (!draft) {
+      return res.status(409).json({ error: 'no_draft' });
+    }
+    // Defensive re-validation (F1) — never promote a broken curriculum, even if
+    // the draft was persisted before a validation rule changed.
+    const v = masterGameplanSchema.validateMaster(draft);
+    if (!v.valid) {
+      return res.status(409).json({ error: 'curriculum_invalid', stage: v.stage, errors: v.errors });
+    }
+    await db.setProjectMasterGameplan({ projectId: req.params.id, gameplan: draft });
+    await db.updateSessionPhase({ sessionId, phase: 'closed' });
+    return res.json({ started: true });
+  } catch (err) {
+    console.error(`[POST /api/projects/:id/curriculum/approve] failed project=${req.params.id}:`, err.message);
+    return res.status(500).json({ error: 'approve_failed' });
+  }
+});
+
+// PUT /api/projects/:id/curriculum — Curriculum Designer edit-after-start
+// (AC11-13/F3). The sanctioned master-edit path (PATCH refuses master_gameplan).
+// Validates the edited curriculum; rejects a break of dependency-completeness
+// so an edit can't silently corrupt the arc; recomputes the project's
+// complete-state against the (possibly new) session count.
+app.put('/api/projects/:id/curriculum', requireProjectOwnership, async (req, res) => {
+  const gameplan = req.body && req.body.gameplan;
+  if (!gameplan || typeof gameplan !== 'object') {
+    return res.status(400).json({ error: 'gameplan_required' });
+  }
+  const v = masterGameplanSchema.validateMaster(gameplan);
+  if (!v.valid) {
+    return res.status(409).json({ error: 'curriculum_invalid', stage: v.stage, errors: v.errors });
+  }
+  try {
+    await db.setProjectMasterGameplan({ projectId: req.params.id, gameplan });
+    const arc = Array.isArray(gameplan.curriculum) ? gameplan.curriculum : [];
+    const closedCount = await db.countClosedSessions({ projectId: req.params.id });
+    const projectComplete = isProjectPastLastRung(closedCount, arc);
+    return res.json({ updated: true, projectComplete, curriculumRungs: arc.length });
+  } catch (err) {
+    console.error(`[PUT /api/projects/:id/curriculum] failed project=${req.params.id}:`, err.message);
+    return res.status(500).json({ error: 'edit_failed' });
   }
 });
 

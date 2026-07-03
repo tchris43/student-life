@@ -1111,6 +1111,76 @@
                 if (data.disclosure && data.disclosure.notice) {
                   sessionStorage.setItem('summitProbeDisclosure', data.disclosure.notice);
                 }
+              } else if (data.type === 'proposal_ready') {
+                // Curriculum Designer (Master Builder Phase 1): the Architect
+                // proposed a VALID curriculum. Show the arc + an Approve control
+                // that promotes it (POST …/curriculum/approve) and starts session 1.
+                // Dynamic values rendered via textContent (XSS-safe — scope/focus
+                // are model-authored). Responsive: actions wrap on narrow screens.
+                if (cursorSpan.parentNode) cursorSpan.remove();
+                const arc = Array.isArray(data.curriculum) ? data.curriculum : [];
+                const bar = document.createElement('div');
+                bar.style.cssText = 'max-width:100%;margin:10px 0;padding:14px;border:1px solid #bcd7ff;border-radius:12px;background:#f4f8ff;';
+                const caTitle = document.createElement('p');
+                caTitle.style.cssText = 'margin:0 0 8px;font-weight:600;color:#1e40af;';
+                caTitle.textContent = 'Proposed plan' + (data.scope ? ': ' + data.scope : '');
+                bar.appendChild(caTitle);
+                const ol = document.createElement('ol');
+                ol.style.cssText = 'margin:0 0 10px;padding-left:20px;color:#334;';
+                arc.forEach((s) => {
+                  const li = document.createElement('li');
+                  li.textContent = 'Session ' + (s && s.session_index)
+                    + (s && s.focus ? ' — ' + s.focus : '');
+                  ol.appendChild(li);
+                });
+                bar.appendChild(ol);
+                const actions = document.createElement('div');
+                actions.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;';
+                const approveBtn = document.createElement('button');
+                approveBtn.type = 'button';
+                approveBtn.style.cssText = 'padding:9px 16px;border:none;border-radius:8px;background:#2563eb;color:#fff;font-weight:600;cursor:pointer;';
+                approveBtn.textContent = 'Approve & start session 1';
+                const caHint = document.createElement('span');
+                caHint.style.cssText = 'color:#667;font-size:0.9em;';
+                caHint.textContent = 'or keep chatting to refine it';
+                actions.appendChild(approveBtn);
+                actions.appendChild(caHint);
+                bar.appendChild(actions);
+                (assistantBubble.parentNode || document.body).appendChild(bar);
+                approveBtn.addEventListener('click', async () => {
+                  approveBtn.disabled = true;
+                  approveBtn.textContent = 'Starting…';
+                  const pid = window.__projectIdFromUrl;
+                  try {
+                    const r = await window.authedFetch('/api/projects/' + encodeURIComponent(pid) + '/curriculum/approve', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ sessionId }),
+                    });
+                    if (r.ok) {
+                      window.location.href = '/?projectId=' + encodeURIComponent(pid) + '&new=1';
+                      return;
+                    }
+                    const j = await r.json().catch(() => ({}));
+                    caHint.textContent = j.error === 'curriculum_invalid'
+                      ? 'The plan needs a fix — ask me to adjust it.'
+                      : 'Could not start — please try again.';
+                  } catch (e) {
+                    caHint.textContent = 'Could not start — please try again.';
+                  }
+                  approveBtn.disabled = false;
+                  approveBtn.textContent = 'Approve & start session 1';
+                });
+                scrollToBottom();
+              } else if (data.type === 'proposal_invalid') {
+                // The Architect proposed an invalid curriculum — not persisted.
+                // Nudge the learner to refine rather than silently swallowing it.
+                if (cursorSpan.parentNode) cursorSpan.remove();
+                const note = document.createElement('div');
+                note.style.cssText = 'max-width:100%;margin:8px 0;padding:10px 12px;border:1px solid #ffd591;border-radius:8px;background:#fff7e6;color:#874d00;font-size:0.92em;';
+                note.textContent = 'That plan had an issue (a topic was left out or sequenced out of order). Ask me to adjust it.';
+                (assistantBubble.parentNode || document.body).appendChild(note);
+                scrollToBottom();
               } else if (data.type === 'done') {
                 // Stream complete — switch from textContent (used during streaming
                 // for performance) to rendered markdown.

@@ -577,6 +577,7 @@
       document.getElementById('open-delete').addEventListener('click', () => {
         document.getElementById('delete-modal').hidden = false;
       });
+      wireCurriculumEdit(project);
       // Wire up collapsible description. The description renders clamped to
       // 4 lines (.clamped). We only reveal the Show more/less toggle when the
       // text actually overflows that clamp — otherwise short descriptions get
@@ -662,19 +663,36 @@
       const principles = master.principle_hierarchy || [];
       const closedCount = (project.sessions || []).filter(s => s.phase === 'closed').length;
 
-      // Curriculum-present path: show next-up principles + progress.
+      // Curriculum-present path: show the FULL approved arc (AC7 — the learner
+      // sees the roadmap) + an Edit-curriculum affordance (AC11). Handles the
+      // Curriculum Designer schema (`curriculum[].focus`) and the legacy A2
+      // schema (`curriculum[].focus_principles` → principle labels).
       if (Array.isArray(curriculum) && curriculum.length > 0) {
-        const nextEntry = curriculum.find(e => e.session_index > closedCount) || curriculum[curriculum.length - 1];
-        const nextPrincipleLabels = (nextEntry.focus_principles || [])
-          .map(id => {
-            const p = principles.find(pp => pp.id === id);
-            return p ? p.label : id;
-          })
-          .join(', ');
+        const rows = curriculum.map(e => {
+          const idx = e.session_index;
+          const done = idx <= closedCount;
+          const focus = e.focus
+            ? e.focus
+            : (Array.isArray(e.focus_principles)
+                ? e.focus_principles.map(id => {
+                    const p = principles.find(pp => pp.id === id);
+                    return p ? p.label : id;
+                  }).join(', ')
+                : '');
+          return '<li style="display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid #eee;">'
+            + '<span style="width:22px;height:22px;border-radius:50%;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;font-size:0.8em;'
+            + (done ? 'background:#d1fae5;color:#059669;' : 'background:#eef;color:#3552cc;') + '">'
+            + (done ? '✓' : idx) + '</span>'
+            + '<span style="font-size:0.92em;color:#333;">' + escapeHtml(focus || ('Session ' + idx)) + '</span>'
+            + '</li>';
+        }).join('');
         return ''
           + '<div class="gameplan-card">'
-          +   '<p class="next-up">Next up: ' + escapeHtml(nextPrincipleLabels || 'unspecified') + '</p>'
-          +   '<p class="session-count">' + closedCount + ' of ' + curriculum.length + ' sessions complete</p>'
+          +   '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">'
+          +     '<p class="session-count" style="margin:0;">' + closedCount + ' of ' + curriculum.length + ' sessions complete</p>'
+          +     '<button type="button" class="secondary" id="edit-curriculum" style="padding:5px 12px;font-size:0.85em;">Edit curriculum</button>'
+          +   '</div>'
+          +   '<ol style="list-style:none;padding:0;margin:8px 0 0;">' + rows + '</ol>'
           + '</div>';
       }
 
@@ -700,6 +718,60 @@
                 + (moreCount > 0 ? '<p style="font-size:0.82em; color:#888; margin:6px 0 0 0;">+ ' + moreCount + ' more</p>' : '')
               : '')
         + '</div>';
+    }
+
+    // Curriculum Designer edit-after-start (AC11). The "Edit curriculum" button
+    // swaps the arc card for a JSON editor; Save PUTs to /curriculum, which
+    // validates (rejects a broken arc, F3) and recomputes the complete-state.
+    // PHASE-1 SHORTCUT: raw-JSON editor. A friendlier structured editor is later
+    // UI work; "edit the curriculum text" (AC11) is satisfied literally for now.
+    function wireCurriculumEdit(project) {
+      const btn = document.getElementById('edit-curriculum');
+      if (!btn) return;
+      btn.addEventListener('click', () => {
+        const card = btn.closest('.gameplan-card');
+        if (!card) return;
+        card.innerHTML = ''
+          + '<p style="margin:0 0 8px;font-size:0.85em;color:#666;">Edit the curriculum (JSON). It is validated on save — a break in dependency order or an untaught unit is rejected.</p>'
+          + '<textarea id="curriculum-editor" style="width:100%;box-sizing:border-box;min-height:280px;font-family:monospace;font-size:0.82em;padding:10px;border:1px solid #cfcfd6;border-radius:8px;"></textarea>'
+          + '<p id="curriculum-edit-error" style="color:#c0392b;font-size:0.85em;margin:8px 0 0;display:none;"></p>'
+          + '<div style="display:flex;gap:8px;margin-top:10px;">'
+          +   '<button type="button" class="primary" id="curriculum-save" style="padding:7px 16px;">Save curriculum</button>'
+          +   '<button type="button" class="secondary" id="curriculum-cancel" style="padding:7px 16px;">Cancel</button>'
+          + '</div>';
+        // Fill the textarea via .value (never innerHTML) — no HTML parsing, XSS-safe.
+        document.getElementById('curriculum-editor').value = JSON.stringify(project.masterGameplan, null, 2);
+        const errEl = document.getElementById('curriculum-edit-error');
+        document.getElementById('curriculum-cancel').addEventListener('click', loadProject);
+        document.getElementById('curriculum-save').addEventListener('click', async () => {
+          errEl.style.display = 'none';
+          let parsed;
+          try { parsed = JSON.parse(document.getElementById('curriculum-editor').value); }
+          catch (e) { errEl.textContent = 'Not valid JSON: ' + e.message; errEl.style.display = 'block'; return; }
+          const saveBtn = document.getElementById('curriculum-save');
+          saveBtn.disabled = true; saveBtn.textContent = 'Saving…';
+          try {
+            const res = await authedFetch('/api/projects/' + encodeURIComponent(project.id) + '/curriculum', {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ gameplan: parsed }),
+            });
+            if (res.ok) { loadProject(); return; }
+            const j = await res.json().catch(() => ({}));
+            if (j.error === 'curriculum_invalid') {
+              const first = Array.isArray(j.errors) && j.errors[0];
+              errEl.textContent = 'Rejected: ' + (first ? (first.code + (first.unit_id ? ' (' + first.unit_id + ')' : '')) : 'invalid curriculum');
+            } else {
+              errEl.textContent = 'Save failed (' + (j.error || res.status) + ')';
+            }
+            errEl.style.display = 'block';
+          } catch (e) {
+            errEl.textContent = 'Save failed: ' + e.message;
+            errEl.style.display = 'block';
+          }
+          saveBtn.disabled = false; saveBtn.textContent = 'Save curriculum';
+        });
+      });
     }
 
     function renderSessionsList(project) {
