@@ -1,0 +1,448 @@
+// =====================================================================
+// Fluency Mode — Drill Runtime (Spec C — Drill Runtime; TD1 + TD2).
+// =====================================================================
+// Wires Scott's standalone drill prompt to the substrate: assembles the first-
+// message context (TD1), exposes the five tool verbs the prompt calls (TD2),
+// streams the drill over SSE, persists the exchange. Mirrors lib/probe-chat.js.
+//
+// CONSOLIDATE-ONLY v1. The originate-cold-leaf surface (slice-2 half) + source-
+// material pre-inject (T11) are TOOL-DISPATCHdeferred; entitlement is a stub (Spec D). The
+// whole runtime is LATENT until the encoding record populates (Scott's A5 + A2,
+// behind FLUENCY_ENCODING_ENABLED) and the v1 prompt is live-tested.
+//
+// The load-bearing piece is the  LOOP (runDrill): unlike Probe's
+// single-expected-tool phase signal, the drill fires MULTIPLE tools mid-
+// conversation (tool_choice:auto) as side-effect logs — a manual agentic loop
+// with tool_result round-trips. See notes/plans/fluency_drill_runtime_plan.md.
+// =====================================================================
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const { buildQueue } = require('./fluency-queue.js');
+
+// Scott's drill prompt. DEV location under notes/prompts/fluency/; relocates to
+// prompts/ at go-live. Read per request so Scott can iterate without a restart.
+// AUDIT: at go-live, move to prompts/ + load via server loadPromptFile.
+const DRILL_PROMPT_PATH = path.join(
+  __dirname, '..', 'notes', 'prompts', 'fluency', 'fluency_mode_drill_prompt_developer.md',
+);
+function loadDrillPrompt() {
+  return fs.readFileSync(DRILL_PROMPT_PATH, 'utf8');
+}
+
+// Runaway guard: a prompt that keeps calling tools would loop forever. Cap tool
+// round-trips per learner turn. [SCOTT/#50 not relevant — engineering ceiling.]
+const MAX_TOOL_HOPS = 8;
+const TOP_N = 10; // queue depth injected into context (D1a) [#50-tunable]
+
+// -----------------------------------------------------------------------------
+// SSE helpers (mirror probe-chat)
+// -----------------------------------------------------------------------------
+function writeSse(res, payload) {
+  res.write(`data: ${JSON.stringify(payload)}\n\n`);
+}
+function openSse(res) {
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+    Connection: 'keep-alive',
+  });
+}
+
+// -----------------------------------------------------------------------------
+// TD2 — the tool surface the drill prompt calls.
+//
+// input_schema kept FLAT (no nested objects, no top-level allOf) per Anthropic
+// tool-schema constraints. Enums align EXACTLY with the scorer: assistance_level
+// ∈ fluency-strength config keys (none/operational/conceptual); outcome's fail
+// value ∈ isFailure(). A drift here = reps that silently earn no half-life growth.
+// -----------------------------------------------------------------------------
+const TOOL_NAMES = {
+  LOG_REP: 'log_rep',
+  EMIT_SPEED_ITEM: 'emit_speed_item',
+  WRITE_TRACE: 'write_trace',
+  SHARPEN: 'sharpen',
+  SET_PARTIAL: 'set_partial',
+};
+
+const DRILL_TOOLS = [
+  {
+    name: TOOL_NAMES.LOG_REP,
+    description: 'Log one generative drill rep on a node, after the learner produces '
+      + '(or fails to produce). outcome is binary; a conceptual nudge is a weak pass '
+      + '(outcome=pass, assistance_level=conceptual), never a fail. Multiple reps per '
+      + 'node per turn are allowed — call once per rep.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        node_id: { type: 'string', description: 'The node drilled.' },
+        assistance_level: {
+          type: 'string',
+          enum: ['none', 'operational', 'conceptual'],
+          description: 'How much assistance the rep needed. none = unaided; operational = '
+            + 'a sequencing/organization nudge; conceptual = a pointer at the concept (weak pass).',
+        },
+        latency_ms: { type: 'integer', description: 'Time to produce, in ms, if measured.' },
+        outcome: {
+          type: 'string',
+          enum: ['pass', 'fail'],
+          description: 'Produced (pass) or genuine non-production (fail).',
+        },
+      },
+      required: ['node_id', 'assistance_level', 'outcome'],
+    },
+  },
+  // AUDIT (#81/TD4, resolved 2026-07-03): v1 lets the agent supply `correct`,
+  // following Scott's prompt. When the speed-round slice (TD4) lands, speed-item
+  // correctness is rendered by the DETERMINISTIC embedding checker (tight cosine
+  // for conceptual links, strict key-match for terminal) — NOT the agent. This
+  // tool's `correct` becomes checker-supplied then; the agent-judged path is v1.
+  {
+    name: TOOL_NAMES.EMIT_SPEED_ITEM,
+    description: 'Record one speed-round item (timed production). Correctness gates speed: '
+      + 'a fast wrong answer scores zero automaticity.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        node_id: { type: 'string' },
+        latency_ms: { type: 'integer', description: 'Time to produce, in ms.' },
+        correct: { type: 'boolean' },
+      },
+      required: ['node_id', 'correct'],
+    },
+  },
+  {
+    name: TOOL_NAMES.WRITE_TRACE,
+    description: "Write the learner's REGENERATED reasoning back as the node's new trace "
+      + 'after a repair (they articulated both the error and the fix). Their own words, never yours.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        node_id: { type: 'string' },
+        regenerated_reasoning: { type: 'string' },
+      },
+      required: ['node_id', 'regenerated_reasoning'],
+    },
+  },
+  {
+    name: TOOL_NAMES.SHARPEN,
+    description: "Store the learner's sharpened load-bearing link — their own tightest "
+      + 'phrasing of one link, converged through reps. Never authored phrasing; the sharp '
+      + "form is always the learner's own production.",
+    input_schema: {
+      type: 'object',
+      properties: {
+        node_id: { type: 'string' },
+        link_key: { type: 'string', description: 'Stable identifier for the load-bearing link.' },
+        sharp_sentence: { type: 'string', description: "The learner's own sharpest phrasing." },
+      },
+      required: ['node_id', 'link_key', 'sharp_sentence'],
+    },
+  },
+  {
+    name: TOOL_NAMES.SET_PARTIAL,
+    description: 'Flag a leaf partial when consolidating/originating it reveals it needs '
+      + 'structural support that was never built. Do the job as far as it honestly goes; '
+      + 'do not eject the learner.',
+    input_schema: {
+      type: 'object',
+      properties: { node_id: { type: 'string' } },
+      required: ['node_id'],
+    },
+  },
+];
+
+// DISPATCH: tool name → async handler(input) → result object. drillSessionId is
+// the drill session (= sessionId); the rest comes from the tool input. Each wires
+// to a built db helper. Injectable via deps for testing.
+function buildDispatch(deps, ctx) {
+  const { db } = deps;
+  const sid = ctx.sessionId;
+  return {
+    [TOOL_NAMES.LOG_REP]: (i) => db.appendFluencyRep({
+      nodeId: i.node_id,
+      drillSessionId: sid,
+      assistanceLevel: i.assistance_level,
+      latencyMs: i.latency_ms ?? null,
+      outcome: i.outcome,
+    }),
+    [TOOL_NAMES.EMIT_SPEED_ITEM]: (i) => db.appendFluencySpeedItem({
+      nodeId: i.node_id,
+      speedRoundId: sid,
+      latencyMs: i.latency_ms ?? null,
+      correct: i.correct,
+    }),
+    [TOOL_NAMES.WRITE_TRACE]: (i) => db.appendFluencyTrace({
+      nodeId: i.node_id,
+      sourceSessionId: sid,
+      reasoningTrace: i.regenerated_reasoning,
+    }),
+    [TOOL_NAMES.SHARPEN]: (i) => db.appendSharpSentence({
+      nodeId: i.node_id,
+      linkKey: i.link_key,
+      sharpSentence: i.sharp_sentence,
+      sourceDrillSessionId: sid,
+    }),
+    [TOOL_NAMES.SET_PARTIAL]: (i) => db.setFluencyNodePartial(i.node_id),
+  };
+}
+
+// -----------------------------------------------------------------------------
+// TD1 — input contract assembly (consolidate-only v1).
+// -----------------------------------------------------------------------------
+function groupByNodeId(rows) {
+  const out = {};
+  for (const r of rows || []) {
+    (out[r.node_id] = out[r.node_id] || []).push(r);
+  }
+  return out;
+}
+
+function renderNodeSlice(scored, sharp) {
+  const n = scored.node;
+  const flags = [n.isThin && 'thin', n.isPartial && 'partial'].filter(Boolean).join(',') || 'none';
+  const ret = scored.retention === null ? 'unknown' : scored.retention.toFixed(2);
+  const auto = scored.automaticity === null ? 'unknown' : scored.automaticity.toFixed(2);
+  // F9: an empty sharp-bank is omitted with an explicit re-elicit note — never
+  // fabricate phrasing to nudge from.
+  const bankLine = sharp.length
+    ? sharp.map((s) => `    - [${s.linkKey}] "${s.sharpSentence}"`).join('\n')
+    : '    - (no sharp links yet — re-elicit a fresh anchor; do NOT invent phrasing)';
+  return `- node ${n.nodeKey} (${n.type || 'untyped'}) · flags:${flags} · `
+    + `retention:${ret} · automaticity:${auto}\n  sharp-link bank:\n${bankLine}`;
+}
+
+async function buildDrillContext(deps, { scope }) {
+  const scopeId = scope.projectId || scope.sessionId;
+  const nodes = (await deps.db.listFluencyNodes({ scopeId })) || [];
+  if (!nodes.length) {
+    return '\n\n# DRILL CONTEXT\n(No consolidated nodes in this scope yet.)\n';
+  }
+  const nodeIds = nodes.map((n) => n.id);
+  const [repsFlat, speedFlat] = await Promise.all([
+    deps.db.getFluencyRepsByNodeIds(nodeIds),
+    deps.db.getFluencySpeedItemsByNodeIds(nodeIds),
+  ]);
+  const queue = buildQueue(nodes, groupByNodeId(repsFlat), groupByNodeId(speedFlat), Date.now());
+  const topN = queue.slice(0, TOP_N);
+  const slices = [];
+  for (const item of topN) {
+    // eslint-disable-next-line no-await-in-loop
+    const sharp = await deps.db.getSharpSentences({ nodeId: item.node.id });
+    slices.push(renderNodeSlice(item, sharp));
+  }
+  return '\n\n# DRILL CONTEXT (consolidate — v1)\n'
+    + "## Queue — what's worth practicing now (priority order; free selection — the "
+    + 'learner may pick any node)\n'
+    + `${slices.join('\n')}\n`
+    + '<!-- v1: source-material pre-inject (T11) + originate-cold-leaf surface '
+    + '(slice-2 half) DEFERRED. Consolidate-only. -->\n';
+}
+
+// -----------------------------------------------------------------------------
+// Step 2 — the tool-dispatch loop.
+//
+// streamDrillTurn: consume ONE Anthropic streamed turn, forward text as SSE
+// tokens, and accumulate EVERY tool_use block BY INDEX (id + name + streamed
+// input_json_delta, parsed at content_block_stop). Returns all tool_uses so the
+// loop can execute them and continue.
+// -----------------------------------------------------------------------------
+async function streamDrillTurn(anthropicStream, res) {
+  const reader = anthropicStream.toReadableStream().getReader();
+  const decoder = new TextDecoder();
+  let fullText = '';
+  let stopReason = null;
+  const blocks = {}; // content_block index → { id, name, inputRaw }
+  const toolUses = [];
+
+  while (true) {
+    // eslint-disable-next-line no-await-in-loop
+    const { done, value } = await reader.read();
+    if (done) break;
+    let evt;
+    try { evt = JSON.parse(decoder.decode(value, { stream: true })); } catch (e) { continue; }
+
+    if (evt.type === 'content_block_start' && evt.content_block && evt.content_block.type === 'tool_use') {
+      blocks[evt.index] = { id: evt.content_block.id, name: evt.content_block.name, inputRaw: '' };
+    } else if (evt.type === 'content_block_delta' && evt.delta && evt.delta.type === 'text_delta') {
+      fullText += evt.delta.text;
+      writeSse(res, { type: 'token', content: evt.delta.text });
+    } else if (evt.type === 'content_block_delta' && evt.delta && evt.delta.type === 'input_json_delta') {
+      const b = blocks[evt.index];
+      if (b) b.inputRaw += evt.delta.partial_json || '';
+    } else if (evt.type === 'content_block_stop') {
+      const b = blocks[evt.index];
+      if (b) {
+        let input = {};
+        try {
+          input = JSON.parse(b.inputRaw || '{}');
+        } catch (e) {
+          console.error(`[fluency-drill] tool input parse failed name=${b.name} raw=${b.inputRaw}`);
+        }
+        toolUses.push({ id: b.id, name: b.name, input });
+      }
+    } else if (evt.type === 'message_delta' && evt.delta && evt.delta.stop_reason) {
+      stopReason = evt.delta.stop_reason;
+    }
+  }
+  return { fullText, toolUses, stopReason };
+}
+
+// runDrill: the manual agentic loop. Streams the turn; if the agent called
+// tools, executes them (fault-isolated), returns ALL tool_results in ONE user
+// message, and continues until the agent stops calling tools or MAX_TOOL_HOPS.
+// Returns the concatenated agent text (for persistence).
+async function runDrill(deps, res, { sessionId, systemPrompt, messages }) {
+  // AUDIT (OPEN INTENT — Taylor 2026-07-02, unresolved): mid-turn logging. This
+  // loop executes each tool the instant the agent calls it and CONTINUES the
+  // conversation (≥2 model calls per logged turn). Whether logging stays mid-turn
+  // or becomes terminal (log, end the turn, no continuation) is a "feel" decision
+  // Taylor deferred — may change. If it flips to terminal, the loop stops round-
+  // tripping and returns after the first tool batch.
+  const dispatch = buildDispatch(deps, { sessionId });
+  const convo = messages.slice();
+  let textAll = '';
+
+  for (let hop = 0; hop < MAX_TOOL_HOPS; hop += 1) {
+    // eslint-disable-next-line no-await-in-loop
+    const stream = await deps.callModel(systemPrompt, convo, {
+      tools: DRILL_TOOLS,
+      tool_choice: { type: 'auto' },
+    });
+    // eslint-disable-next-line no-await-in-loop
+    const { fullText, toolUses, stopReason } = await streamDrillTurn(stream, res);
+    textAll += fullText;
+
+    if (stopReason !== 'tool_use' || toolUses.length === 0) return textAll; // agent done
+
+    // Reconstruct the assistant turn (text + tool_use blocks) for the follow-up.
+    const assistantContent = [];
+    if (fullText) assistantContent.push({ type: 'text', text: fullText });
+    for (const tu of toolUses) {
+      assistantContent.push({ type: 'tool_use', id: tu.id, name: tu.name, input: tu.input });
+    }
+    convo.push({ role: 'assistant', content: assistantContent });
+
+    // Execute every tool; collect ALL results into ONE user message (parallel-safe).
+    const results = [];
+    for (const tu of toolUses) {
+      let r;
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        r = dispatch[tu.name] ? await dispatch[tu.name](tu.input) : { ok: false, error: 'unknown_tool' };
+      } catch (e) {
+        // F12: fault-isolate — a failed logging write costs one row, not the turn.
+        console.error(`[FLUENCY-TOOL-FAIL] ${tu.name} node=${tu.input && tu.input.node_id}: ${e.message}`);
+        r = { ok: false };
+      }
+      results.push({ type: 'tool_result', tool_use_id: tu.id, content: JSON.stringify(r == null ? { ok: true } : r) });
+    }
+    convo.push({ role: 'user', content: results });
+    writeSse(res, { type: 'tool', names: toolUses.map((t) => t.name) });
+  }
+
+  console.warn(`[fluency-drill] MAX_TOOL_HOPS(${MAX_TOOL_HOPS}) reached session=${sessionId}`);
+  return textAll;
+}
+
+// -----------------------------------------------------------------------------
+// Persistence (mirror persistProbeExchange) — learner text + full agent text;
+// tool effects live in their own tables (fluency_reps etc.), not the transcript.
+// -----------------------------------------------------------------------------
+function persistDrillExchange(deps, { sessionId, messages, fullResponse, systemPromptChars, consent }) {
+  try {
+    if (!deps.db.isEnabled || !deps.db.isEnabled()) return;
+    const userMsg = messages[messages.length - 1];
+    const userContent = userMsg && userMsg.role === 'user' && typeof userMsg.content === 'string'
+      ? userMsg.content : '';
+    deps.db.recordChatExchange({
+      sessionId,
+      testerName: null,
+      consent: !!consent, // AUDIT: v1 defaults false; source from profiles.consent_research like probe (follow-up).
+      userContent,
+      assistantContent: fullResponse || '',
+      systemPromptChars,
+      agent: 'fluency_drill',
+    });
+  } catch (err) {
+    console.error(`[PERSIST-FAILURE] persistDrillExchange failed session=${sessionId}: ${err.message}`);
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Entitlement gate (v1 STUB). Fluency is entitlement-gated + unmetered (T15);
+// the real mechanism (subscription / per-project unlock) is Spec D. v1: allow
+// only when the feature flag is on. Refuses at the HANDLER HEAD, before openSse
+// or any side effect — the security boundary.
+// -----------------------------------------------------------------------------
+function isFluencyEntitled(/* req, deps */) {
+  return process.env.FLUENCY_ENCODING_ENABLED === '1';
+}
+
+// -----------------------------------------------------------------------------
+// handleFluencyDrill — entry point (mirror handleProbeChat). The caller is a
+// thin app.post that injects { db, callModel, isValidSessionId }.
+// -----------------------------------------------------------------------------
+async function handleFluencyDrill(req, res, deps) {
+  const { messages, sessionId, scope } = req.body || {};
+
+  // -- validation --
+  if (!messages || !Array.isArray(messages)) {
+    return res.status(400).json({ error: 'invalid_request' });
+  }
+  if (!sessionId || !deps.isValidSessionId(sessionId)) {
+    return res.status(400).json({ error: 'invalid_request' });
+  }
+  if (!req.user_id) {
+    return res.status(401).json({ error: 'sign_in_required' });
+  }
+  // scope must be exactly one of projectId / sessionId (XOR)
+  const hasProject = !!(scope && scope.projectId);
+  const hasSession = !!(scope && scope.sessionId);
+  if (hasProject === hasSession) {
+    return res.status(400).json({ error: 'invalid_request' });
+  }
+
+  // -- entitlement gate at the head, before openSse / any side effect --
+  if (!isFluencyEntitled(req, deps)) {
+    return res.status(402).json({ error: 'not_entitled' });
+  }
+
+  // -- assemble context BEFORE opening SSE, so a context error is a clean JSON 500 --
+  let systemPrompt;
+  try {
+    systemPrompt = loadDrillPrompt() + (await buildDrillContext(deps, { scope }));
+  } catch (err) {
+    console.error(`[fluency-drill] context assembly failed session=${sessionId}: ${err.message}`);
+    return res.status(500).json({ error: 'handler_failed' });
+  }
+
+  // -- stream the drill; any mid-loop throw becomes an SSE error + clean end --
+  openSse(res);
+  try {
+    const fullResponse = await runDrill(deps, res, { sessionId, systemPrompt, messages });
+    persistDrillExchange(deps, {
+      sessionId, messages, fullResponse, systemPromptChars: systemPrompt.length, consent: false,
+    });
+    writeSse(res, { type: 'done' });
+  } catch (err) {
+    console.error(`[fluency-drill] handler failed session=${sessionId}: ${err.message}`);
+    writeSse(res, { type: 'error', error: 'handler_failed' });
+  } finally {
+    res.end();
+  }
+  return undefined;
+}
+
+module.exports = {
+  handleFluencyDrill,
+  buildDrillContext,
+  buildDispatch,
+  streamDrillTurn,
+  runDrill,
+  isFluencyEntitled,
+  DRILL_TOOLS,
+  TOOL_NAMES,
+  MAX_TOOL_HOPS,
+};

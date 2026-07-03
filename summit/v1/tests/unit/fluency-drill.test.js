@@ -1,0 +1,419 @@
+// Tests for the Fluency drill runtime (Spec C — Drill Runtime, TD1+TD2).
+//
+// The module takes INJECTED deps (callModel, db), so the whole runtime is
+// testable in-process with plain fakes — no global mock-anthropic needed. A
+// fake Anthropic stream feeds streamDrillTurn / runDrill the exact SDK event
+// shapes; a fake res captures SSE writes; a spy db records helper calls.
+//
+// CHARACTERIZATION discipline: the code is written, so each test documents its
+// counter-example (CE) — the code change that would break it.
+//
+// Run: node --test tests/unit/fluency-drill.test.js
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const drill = require('../../lib/fluency-drill.js');
+const db = require('../../db.js');
+
+const {
+  streamDrillTurn, buildDispatch, buildDrillContext, runDrill, handleFluencyDrill,
+  DRILL_TOOLS, TOOL_NAMES, MAX_TOOL_HOPS,
+} = drill;
+
+// ---------------------------------------------------------------
+// Fakes
+// ---------------------------------------------------------------
+
+// Fake Anthropic stream: yields one JSON event per reader.read(), matching
+// anthropicStream.toReadableStream().getReader() + TextDecoder in streamDrillTurn.
+function fakeStream(events) {
+  const enc = new TextEncoder();
+  let i = 0;
+  return {
+    toReadableStream() {
+      return {
+        getReader() {
+          return {
+            read() {
+              if (i >= events.length) return Promise.resolve({ done: true, value: undefined });
+              return Promise.resolve({ done: false, value: enc.encode(JSON.stringify(events[i += 1, i - 1])) });
+            },
+          };
+        },
+      };
+    },
+  };
+}
+
+// Build the event list for one streamed turn.
+// tools: [{ index, id, name, inputStr | inputChunks[] }]. stop_reason is
+// 'tool_use' when tools present, else 'end_turn' — unless overridden.
+function turnEvents(text, tools = [], stopOverride) {
+  const evts = [];
+  if (text) {
+    evts.push({ type: 'content_block_start', index: 0, content_block: { type: 'text' } });
+    evts.push({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } });
+    evts.push({ type: 'content_block_stop', index: 0 });
+  }
+  for (const t of tools) {
+    evts.push({ type: 'content_block_start', index: t.index, content_block: { type: 'tool_use', id: t.id, name: t.name } });
+    const chunks = t.inputChunks || [t.inputStr];
+    for (const c of chunks) {
+      evts.push({ type: 'content_block_delta', index: t.index, delta: { type: 'input_json_delta', partial_json: c } });
+    }
+    evts.push({ type: 'content_block_stop', index: t.index });
+  }
+  evts.push({ type: 'message_delta', delta: { stop_reason: stopOverride || (tools.length ? 'tool_use' : 'end_turn') } });
+  return evts;
+}
+
+function fakeRes() {
+  return {
+    statusCode: null, jsonBody: null, headers: null, chunks: [], ended: false,
+    status(c) { this.statusCode = c; return this; },
+    json(o) { this.jsonBody = o; return this; },
+    writeHead(c, h) { this.statusCode = c; this.headers = h; },
+    write(s) { this.chunks.push(s); },
+    end() { this.ended = true; },
+  };
+}
+function sseEvents(res) {
+  return res.chunks.map((c) => JSON.parse(c.replace(/^data: /, '').trim()));
+}
+
+// Spy db: records every fluency-helper call, resolves ok. Override a helper to
+// throw for the fault-isolation test.
+function spyDb(overrides = {}) {
+  const calls = [];
+  const rec = (name) => (arg) => { calls.push({ name, arg }); return Promise.resolve({ ok: true }); };
+  return {
+    calls,
+    appendFluencyRep: overrides.appendFluencyRep || rec('appendFluencyRep'),
+    appendFluencySpeedItem: overrides.appendFluencySpeedItem || rec('appendFluencySpeedItem'),
+    appendFluencyTrace: overrides.appendFluencyTrace || rec('appendFluencyTrace'),
+    appendSharpSentence: overrides.appendSharpSentence || rec('appendSharpSentence'),
+    setFluencyNodePartial: overrides.setFluencyNodePartial || rec('setFluencyNodePartial'),
+  };
+}
+
+// callModel that returns a queued fake stream per call; records args in .seen.
+function queuedCallModel(turnList) {
+  let i = 0;
+  const fn = (systemPrompt, messages, opts) => {
+    fn.seen.push({ systemPrompt, messages: messages.map((m) => ({ role: m.role, content: m.content })), opts });
+    const evts = turnList[i] || turnEvents('', []);
+    i += 1;
+    return Promise.resolve(fakeStream(evts));
+  };
+  fn.seen = [];
+  return fn;
+}
+
+function muteConsole(fn) {
+  const oe = console.error; const ow = console.warn;
+  console.error = () => {}; console.warn = () => {};
+  return Promise.resolve().then(fn).finally(() => { console.error = oe; console.warn = ow; });
+}
+
+// =================================================================
+// streamDrillTurn — the fiddly SDK-event parsing (multi-tool, by index)
+// =================================================================
+
+test('streamDrillTurn: text + one tool → text forwarded, input parsed, stop read', async () => {
+  const res = fakeRes();
+  const evts = turnEvents('Nice. ', [{ index: 1, id: 't1', name: 'log_rep', inputStr: '{"node_id":"n1","assistance_level":"none","outcome":"pass"}' }]);
+  const out = await streamDrillTurn(fakeStream(evts), res);
+  assert.equal(out.fullText, 'Nice. ');
+  assert.equal(out.stopReason, 'tool_use');
+  assert.equal(out.toolUses.length, 1);
+  assert.deepEqual(out.toolUses[0], { id: 't1', name: 'log_rep', input: { node_id: 'n1', assistance_level: 'none', outcome: 'pass' } });
+  // text streamed to client as a token event
+  assert.deepEqual(sseEvents(res), [{ type: 'token', content: 'Nice. ' }]);
+});
+
+// CE: tracking a single expected tool (Probe-style) instead of by index → the
+// SECOND tool_use block is silently lost.
+test('streamDrillTurn: TWO tools at different indices → BOTH captured', async () => {
+  const res = fakeRes();
+  const evts = turnEvents('', [
+    { index: 0, id: 't1', name: 'log_rep', inputStr: '{"node_id":"n1","assistance_level":"none","outcome":"pass"}' },
+    { index: 1, id: 't2', name: 'sharpen', inputStr: '{"node_id":"n1","link_key":"L1","sharp_sentence":"the hut still stands"}' },
+  ]);
+  const out = await streamDrillTurn(fakeStream(evts), res);
+  assert.equal(out.toolUses.length, 2);
+  assert.equal(out.toolUses[0].name, 'log_rep');
+  assert.equal(out.toolUses[1].name, 'sharpen');
+  assert.equal(out.toolUses[1].input.link_key, 'L1');
+});
+
+// CE: parsing per-delta instead of accumulating → fragmented JSON fails to parse.
+test('streamDrillTurn: input split across deltas is accumulated then parsed', async () => {
+  const res = fakeRes();
+  const evts = turnEvents('', [{ index: 0, id: 't1', name: 'log_rep', inputChunks: ['{"node_id":"n1","assist', 'ance_level":"none","outcome":"pass"}'] }]);
+  const out = await streamDrillTurn(fakeStream(evts), res);
+  assert.deepEqual(out.toolUses[0].input, { node_id: 'n1', assistance_level: 'none', outcome: 'pass' });
+});
+
+test('streamDrillTurn: text-only end_turn → no tools', async () => {
+  const res = fakeRes();
+  const out = await streamDrillTurn(fakeStream(turnEvents('done', [])), res);
+  assert.equal(out.stopReason, 'end_turn');
+  assert.equal(out.toolUses.length, 0);
+  assert.equal(out.fullText, 'done');
+});
+
+// CE: not guarding JSON.parse → a malformed tool input throws and kills the stream.
+test('streamDrillTurn: malformed tool input → input {} , no throw', async () => {
+  const res = fakeRes();
+  const evts = turnEvents('', [{ index: 0, id: 't1', name: 'log_rep', inputStr: '{"node_id":' }]);
+  const out = await muteConsole(() => streamDrillTurn(fakeStream(evts), res));
+  assert.deepEqual(out.toolUses[0].input, {});
+});
+
+// =================================================================
+// buildDispatch — the tool→helper arg mapping (silent no-growth risk)
+// =================================================================
+
+test('buildDispatch: log_rep maps every field + injects drillSessionId', async () => {
+  const dbSpy = spyDb();
+  const d = buildDispatch({ db: dbSpy }, { sessionId: 'sess1' });
+  await d[TOOL_NAMES.LOG_REP]({ node_id: 'n1', assistance_level: 'conceptual', latency_ms: 800, outcome: 'pass' });
+  // CE: dropping assistanceLevel (or renaming) → the scorer sees undefined →
+  // defaultMultiplier → the rep silently earns no half-life growth.
+  assert.deepEqual(dbSpy.calls[0], {
+    name: 'appendFluencyRep',
+    arg: { nodeId: 'n1', drillSessionId: 'sess1', assistanceLevel: 'conceptual', latencyMs: 800, outcome: 'pass' },
+  });
+});
+
+test('buildDispatch: the other four verbs map to their helpers', async () => {
+  const dbSpy = spyDb();
+  const d = buildDispatch({ db: dbSpy }, { sessionId: 's' });
+  await d[TOOL_NAMES.EMIT_SPEED_ITEM]({ node_id: 'n', latency_ms: 300, correct: true });
+  await d[TOOL_NAMES.WRITE_TRACE]({ node_id: 'n', regenerated_reasoning: 'because X' });
+  await d[TOOL_NAMES.SHARPEN]({ node_id: 'n', link_key: 'L', sharp_sentence: 'tight' });
+  await d[TOOL_NAMES.SET_PARTIAL]({ node_id: 'n' });
+  assert.deepEqual(dbSpy.calls.map((c) => c.name), ['appendFluencySpeedItem', 'appendFluencyTrace', 'appendSharpSentence', 'setFluencyNodePartial']);
+  assert.equal(dbSpy.calls[0].arg.speedRoundId, 's'); // drill session threaded as speed_round id
+  assert.equal(dbSpy.calls[2].arg.sharpSentence, 'tight');
+  assert.equal(dbSpy.calls[3].arg, 'n'); // set_partial takes the bare node id
+});
+
+// enum alignment guard — the tool schemas must offer exactly the scorer's keys.
+test('DRILL_TOOLS: assistance_level + outcome enums match the scorer contract', () => {
+  const logRep = DRILL_TOOLS.find((t) => t.name === 'log_rep');
+  assert.deepEqual(logRep.input_schema.properties.assistance_level.enum, ['none', 'operational', 'conceptual']);
+  assert.deepEqual(logRep.input_schema.properties.outcome.enum, ['pass', 'fail']);
+});
+
+// =================================================================
+// buildDrillContext — TD1 input contract (consolidate-only v1)
+// =================================================================
+
+function ctxDb({ nodes = [], sharp = {} } = {}) {
+  const seen = {};
+  return {
+    seen,
+    async listFluencyNodes({ scopeId }) { seen.scopeId = scopeId; return nodes; },
+    async getFluencyRepsByNodeIds() { return []; },
+    async getFluencySpeedItemsByNodeIds() { return []; },
+    async getSharpSentences({ nodeId }) { return sharp[nodeId] || []; },
+  };
+}
+
+test('buildDrillContext: scope.projectId → listFluencyNodes(scopeId=projectId)', async () => {
+  const dbm = ctxDb({ nodes: [] });
+  await buildDrillContext({ db: dbm }, { scope: { projectId: 'p1' } });
+  assert.equal(dbm.seen.scopeId, 'p1');
+});
+
+// CE: reading sessionId when projectId is present (or vice-versa) → wrong scope's queue.
+test('buildDrillContext: scope.sessionId → listFluencyNodes(scopeId=sessionId)', async () => {
+  const dbm = ctxDb({ nodes: [] });
+  await buildDrillContext({ db: dbm }, { scope: { sessionId: 's9' } });
+  assert.equal(dbm.seen.scopeId, 's9');
+});
+
+test('buildDrillContext: empty scope → no-nodes context', async () => {
+  const out = await buildDrillContext({ db: ctxDb({ nodes: [] }) }, { scope: { projectId: 'p1' } });
+  assert.match(out, /No consolidated nodes/);
+});
+
+test('buildDrillContext: node with bank renders the sharp link', async () => {
+  const nodes = [{ id: 'n1', nodeKey: 'k1', type: 'leaf', isThin: false, isPartial: false }];
+  const sharp = { n1: [{ linkKey: 'L1', sharpSentence: 'the hut still stands', versionIndex: 2 }] };
+  const out = await buildDrillContext({ db: ctxDb({ nodes, sharp }) }, { scope: { projectId: 'p1' } });
+  assert.match(out, /DRILL CONTEXT/);
+  assert.match(out, /node k1/);
+  assert.match(out, /the hut still stands/);
+});
+
+// CE (F9): fabricating phrasing for a thin/empty node instead of the re-elicit note.
+test('buildDrillContext: thin node w/ empty bank → re-elicit note, no fabricated phrasing', async () => {
+  const nodes = [{ id: 'n1', nodeKey: 'k1', type: 'leaf', isThin: true, isPartial: false }];
+  const out = await buildDrillContext({ db: ctxDb({ nodes, sharp: {} }) }, { scope: { projectId: 'p1' } });
+  assert.match(out, /flags:thin/);
+  assert.match(out, /no sharp links yet/);
+  assert.match(out, /do NOT invent phrasing/);
+});
+
+// =================================================================
+// runDrill — the tool-dispatch loop (the load-bearing core)
+// =================================================================
+
+test('runDrill: tool turn then end_turn → tool executed, text concatenated, terminates', async () => {
+  const dbSpy = spyDb();
+  const callModel = queuedCallModel([
+    turnEvents('Good. ', [{ index: 1, id: 't1', name: 'log_rep', inputStr: '{"node_id":"n1","assistance_level":"none","outcome":"pass"}' }]),
+    turnEvents('Next?', []),
+  ]);
+  const res = fakeRes();
+  const text = await runDrill({ db: dbSpy, callModel }, res, { sessionId: 'sess1', systemPrompt: 'P', messages: [{ role: 'user', content: 'hi' }] });
+  assert.equal(text, 'Good. Next?');
+  assert.equal(dbSpy.calls.length, 1);
+  assert.equal(dbSpy.calls[0].name, 'appendFluencyRep');
+  assert.equal(callModel.seen.length, 2);
+});
+
+// CE: splitting tool_results across messages → trains the agent to stop batching.
+test('runDrill: all tool_results returned in ONE user message', async () => {
+  const dbSpy = spyDb();
+  const callModel = queuedCallModel([
+    turnEvents('', [
+      { index: 0, id: 't1', name: 'log_rep', inputStr: '{"node_id":"n1","assistance_level":"none","outcome":"pass"}' },
+      { index: 1, id: 't2', name: 'sharpen', inputStr: '{"node_id":"n1","link_key":"L","sharp_sentence":"x"}' },
+    ]),
+    turnEvents('ok', []),
+  ]);
+  await runDrill({ db: dbSpy, callModel }, fakeRes(), { sessionId: 's', systemPrompt: 'P', messages: [{ role: 'user', content: 'hi' }] });
+  const secondCallMsgs = callModel.seen[1].messages;
+  const lastUser = secondCallMsgs[secondCallMsgs.length - 1];
+  assert.equal(lastUser.role, 'user');
+  assert.ok(Array.isArray(lastUser.content));
+  assert.equal(lastUser.content.length, 2); // BOTH results in one message
+  assert.deepEqual(lastUser.content.map((r) => r.tool_use_id), ['t1', 't2']);
+});
+
+// CE (F12): letting a tool error throw → the learner's turn dies on a log write.
+test('runDrill: a throwing tool is fault-isolated → drill continues, {ok:false} returned', async () => {
+  const dbSpy = spyDb({ appendFluencyRep: () => { throw new Error('db down'); } });
+  const callModel = queuedCallModel([
+    turnEvents('', [{ index: 0, id: 't1', name: 'log_rep', inputStr: '{"node_id":"n1","assistance_level":"none","outcome":"pass"}' }]),
+    turnEvents('kept going', []),
+  ]);
+  const text = await muteConsole(() => runDrill({ db: dbSpy, callModel }, fakeRes(), { sessionId: 's', systemPrompt: 'P', messages: [{ role: 'user', content: 'hi' }] }));
+  assert.equal(text, 'kept going');
+  const lastUser = callModel.seen[1].messages[callModel.seen[1].messages.length - 1];
+  assert.equal(lastUser.content[0].content, JSON.stringify({ ok: false }));
+});
+
+// CE: no cap → an always-tool-calling agent loops forever.
+test('runDrill: MAX_TOOL_HOPS caps a runaway tool loop', async () => {
+  const dbSpy = spyDb();
+  let calls = 0;
+  const callModel = (sp, msgs) => {
+    calls += 1;
+    return Promise.resolve(fakeStream(turnEvents('', [{ index: 0, id: `t${calls}`, name: 'log_rep', inputStr: '{"node_id":"n","assistance_level":"none","outcome":"pass"}' }])));
+  };
+  await muteConsole(() => runDrill({ db: dbSpy, callModel }, fakeRes(), { sessionId: 's', systemPrompt: 'P', messages: [{ role: 'user', content: 'hi' }] }));
+  assert.equal(calls, MAX_TOOL_HOPS); // stops at the ceiling, does not hang
+});
+
+// =================================================================
+// handleFluencyDrill — validation + the entitlement security boundary
+// =================================================================
+
+const FLAG = 'FLUENCY_ENCODING_ENABLED';
+let savedFlag;
+test.beforeEach(() => { savedFlag = process.env[FLAG]; });
+test.afterEach(() => {
+  if (savedFlag === undefined) delete process.env[FLAG]; else process.env[FLAG] = savedFlag;
+});
+
+function baseDeps(dbm) {
+  return { db: dbm || ctxDb({ nodes: [] }), callModel: queuedCallModel([turnEvents('hello', [])]), isValidSessionId: () => true };
+}
+
+test('handleFluencyDrill: missing messages → 400', async () => {
+  const res = fakeRes();
+  await handleFluencyDrill({ body: { sessionId: 's', scope: { projectId: 'p' } }, user_id: 'u' }, res, baseDeps());
+  assert.equal(res.statusCode, 400);
+  assert.deepEqual(res.jsonBody, { error: 'invalid_request' });
+});
+
+test('handleFluencyDrill: no user_id → 401', async () => {
+  const res = fakeRes();
+  await handleFluencyDrill({ body: { messages: [], sessionId: 's', scope: { projectId: 'p' } }, user_id: null }, res, baseDeps());
+  assert.equal(res.statusCode, 401);
+});
+
+// CE: reading either scope field independently → both-or-neither slips through.
+test('handleFluencyDrill: scope both / neither → 400 (XOR)', async () => {
+  const both = fakeRes();
+  await handleFluencyDrill({ body: { messages: [], sessionId: 's', scope: { projectId: 'p', sessionId: 's2' } }, user_id: 'u' }, both, baseDeps());
+  assert.equal(both.statusCode, 400);
+  const neither = fakeRes();
+  await handleFluencyDrill({ body: { messages: [], sessionId: 's', scope: {} }, user_id: 'u' }, neither, baseDeps());
+  assert.equal(neither.statusCode, 400);
+});
+
+// CE: gating AFTER openSse / after a side effect → an un-entitled request can
+// still trigger work. The 402 must fire at the head, before streaming.
+test('handleFluencyDrill: un-entitled → 402 before any SSE', async () => {
+  delete process.env[FLAG];
+  const res = fakeRes();
+  await handleFluencyDrill({ body: { messages: [{ role: 'user', content: 'hi' }], sessionId: 's', scope: { projectId: 'p' } }, user_id: 'u' }, res, baseDeps());
+  assert.equal(res.statusCode, 402);
+  assert.deepEqual(res.jsonBody, { error: 'not_entitled' });
+  assert.equal(res.chunks.length, 0); // no SSE was opened/written
+});
+
+test('handleFluencyDrill: entitled happy path → streams to done', async () => {
+  process.env[FLAG] = '1';
+  const res = fakeRes();
+  await handleFluencyDrill({ body: { messages: [{ role: 'user', content: 'hi' }], sessionId: 's', scope: { projectId: 'p' } }, user_id: 'u' }, res, baseDeps());
+  const types = sseEvents(res).map((e) => e.type);
+  assert.ok(types.includes('token'));
+  assert.equal(types[types.length - 1], 'done');
+  assert.equal(res.ended, true);
+});
+
+// =================================================================
+// setFluencyNodePartial (db.js) — UPDATE-only, is_partial=true by id
+// =================================================================
+
+test.afterEach(() => { db.__setMockClient(null); });
+
+// CE: an UPSERT that also writes is_thin/false would flip a thin node; the seam
+// must ONLY set is_partial (mirrors the upsert that deliberately omits it).
+test('setFluencyNodePartial: UPDATE fluency_nodes SET is_partial=true WHERE id', async () => {
+  let cap;
+  db.__setMockClient({
+    from(table) {
+      return {
+        update(args) {
+          cap = { table, args };
+          return { eq(col, val) { cap.eq = [col, val]; return Promise.resolve({ error: null }); } };
+        },
+      };
+    },
+  });
+  const r = await db.setFluencyNodePartial('n1');
+  assert.deepEqual(r, { ok: true });
+  assert.equal(cap.table, 'fluency_nodes');
+  assert.equal(cap.args.is_partial, true);
+  assert.ok(!('is_thin' in cap.args)); // never touches is_thin
+  assert.ok(cap.args.updated_at); // bumps updated_at
+  assert.deepEqual(cap.eq, ['id', 'n1']);
+});
+
+test('setFluencyNodePartial: DB error throws', async () => {
+  db.__setMockClient({
+    from() { return { update() { return { eq() { return Promise.resolve({ error: { message: 'boom' } }); } }; } }; },
+  });
+  await muteConsole(async () => {
+    await assert.rejects(() => db.setFluencyNodePartial('n1'), /setFluencyNodePartial failed: boom/);
+  });
+});

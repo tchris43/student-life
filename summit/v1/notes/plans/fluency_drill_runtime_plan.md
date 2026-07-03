@@ -1,0 +1,131 @@
+# Fluency Mode — Plan: Drill Runtime (TD1 input contract + TD2 tool surface + endpoint)
+
+*Plan layer · v0.1 · 2026-07-02. Folds the locked WHAT/WHY + acceptance/failure **inline** (modification-mirrors-Probe path — the behavior IP lives in Scott's drill prompt; this plan wires it to the substrate). Author: Claude, from Taylor's locked decisions this session. Reviewed by: Taylor (pending).*
+
+## Related docs
+- **The prompt (Scott, behavior core):** [`../prompts/fluency/fluency_mode_drill_prompt_developer.md`](../prompts/fluency/fluency_mode_drill_prompt_developer.md)
+- **Engineering delta (TD1–TD7):** [`../specs/fluency_drill_taylor_responsibilities.md`](../specs/fluency_drill_taylor_responsibilities.md) — TD1+TD2 are the blocking pair this plan covers.
+- **Index:** [`../specs/fluency_mode_index.md`](../specs/fluency_mode_index.md) (Spec C — Drill Runtime)
+- **Builds on:** Spec A (encoding record, mig 036), Spec B (scope/unlock, mig 038), Spec C slice 1 (strength, mig 039), slice 2 (queue, `lib/fluency-queue.js`), TD3 (sentence bank, mig 043). Mirrors `lib/probe-chat.js`.
+
+---
+
+## Scope (v1 — read before building)
+- **Covers:** TD1 input contract + TD2 tool surface + `POST /api/fluency/drill`.
+- **Consolidate-only.** The **originate-cold-leaf** surface (un-built leaves from the gameplan) is NOT built — Slice 2 deferred the originate/composition half (A2-gated). v1 drills nodes that already exist in the record; origination waits.
+- **Speed round (TD4–6) is a later slice.** #81's embedding-storage decision is carried here only as a flagged data-model forward-ref.
+- **Latent until two external gates clear:** (a) the encoding record has to *populate* — the drill reads it, and it only fills when the A5 agent writes at session close (needs Scott's `agent5.md` + A2 type-tagging; `FLUENCY_ENCODING_ENABLED` off until then); (b) Scott's drill prompt is a v1 draft with **zero live runs** (Prober took 7). So v1 ships **built + unit-tested with mocks/seeded data**; live E2E waits on (a)+(b).
+
+## Inline contract (locked with Taylor 2026-07-02)
+**WHY.** The runtime makes the consolidation engine live — the seam where Scott's pedagogy (the prompt) meets Taylor's substrate (record, logs, scores). Wire it to the wrong queue, wrong encoding slice, or a tool that silently drops and the governing law breaks: *generation repeated until automatic* quietly becomes *exposure repeated until familiar*, and Fluency degrades to the flashcard tool it exists to beat.
+
+**Acceptance**
+1. **Given** a learner opens a drill for an unlocked scope, **When** the first message is assembled, **Then** the agent's context carries the priority queue (top-N) + per-node encoding slice (trace/flags/type/scope/strength + sharp-link bank). *(source pre-inject + originate surface deferred — see Scope.)*
+2. **Given** a rep completes, **When** `log_rep` fires, **Then** one row appends to `fluency_reps`.
+3. **Given** a speed item, **When** `emit_speed_item` fires, **Then** one row appends to `fluency_speed_items`.
+4. **Given** repair regenerates a trace, **When** `write_trace` fires, **Then** a versioned trace is appended.
+5. **Given** the learner produces a tighter link, **When** `sharpen` fires, **Then** a versioned sharp sentence is appended per `(node, link_key)`.
+6. **Given** a hollow leaf is found, **When** `set_partial` fires, **Then** `is_partial=true` on the node.
+7. **Given** the queue is shown, **When** the learner picks any node (incl. off-queue), **Then** the drill runs it — never locks (prioritizer, not gatekeeper).
+8. **Given** an un-entitled learner, **When** they open a drill, **Then** the endpoint refuses at the head (402) before any side effect. *(entitlement mechanism = Spec D; v1 gate is a stub.)*
+
+**Failure / edge**
+9. **Given** a node flagged `is_thin`, **When** assembled, **Then** the slice carries the flag and **no fabricated phrasing** (empty sharp-bank omitted — the agent re-elicits, never nudges from phrasing that doesn't exist).
+10. **Given** an un-built trunk in scope, **When** surfaced, **Then** flagged, best-effort, **no eject** (inherits Spec B).
+11. **Given** two tool appends land concurrently, **When** both write, **Then** both retained (append-only; no read-modify-write).
+12. **Given** a tool call hits a DB error mid-drill, **When** it fires, **Then** it is fault-isolated (`{ok:false}`, logged) and the drill turn continues — a dropped log costs one row, never the learner's turn.
+13. **Given** the learner abandons mid-drill, **When** they return, **Then** the same drill session resumes (persistence keys on `sessionId`); logged reps stand.
+
+## Design-soundness triage
+**Verdict: LOW-except-one.** SSE, persist, endpoint, entitlement-gate shape mirror [probe-chat.js](../../lib/probe-chat.js) + the paywall gate — tested patterns, green. **The one HIGHER-attention spot: the tool-dispatch loop (§How step 2)** — Probe treats tool_use as a terminal single-tool phase signal; the drill uses tools as *mid-conversation, multi-tool, `tool_choice:auto`* side-effects, which requires a manual agentic loop with `tool_result` round-trips. New vs. Probe; touches Anthropic tool-loop mechanics. Everything else: rest quickly.
+
+**Attention routed to Taylor (intent + blind spots):** (a) *intent* — logging is mid-turn (agent logs then keeps talking); silent rep-loss on tool error is accepted (F12). (b) *blind spots* — `MAX_TOOL_HOPS` runaway guard; **double-logging on retry** (append-only + a retried turn can double-count a rep — v1 accepts this, flagged); SSE closed cleanly on mid-loop error; all `tool_result`s for one turn returned in ONE user message; streamed tool input accumulated **per block index** and parsed at `content_block_stop`.
+
+---
+
+## The HOW
+
+**New module `lib/fluency-drill.js`** (mirrors `probe-chat.js`). **One new db helper** (`setFluencyNodePartial`). **One route** in `server.js`.
+
+### Step 1 — input contract assembly (TD1) — `buildDrillContext(deps, { scope })`
+`scope = { projectId } XOR { sessionId }` → `scopeId = projectId || sessionId` (mirrors Spec A `scope_id`).
+```
+nodes   = db.listFluencyNodes({ scopeId })                    // [] if empty (latent)
+reps    = groupByNodeId(db.getFluencyRepsByNodeIds(nodeIds))  // flat → {nodeId: rows[]}
+speed   = groupByNodeId(db.getFluencySpeedItemsByNodeIds(nodeIds))
+queue   = buildQueue(nodes, reps, speed, Date.now())          // slice-2, [{node,retention,automaticity,bucket}]
+topN    = queue.slice(0, TOP_N)                               // D1a: top-N of the scope's view
+for item in topN: slice + db.getSharpSentences({nodeId: item.node.id})   // TD3
+→ render a markdown context block appended to the drill system prompt
+```
+*AUDIT (F9): a node with `isThin` renders its flag; an empty sharp-bank is omitted (no fabricated phrasing). AUDIT (D1b): source material is NOT injected here in v1 — resolved to **pre-inject top-K when source access (T11) lands**; a live `fetch_source` tool was rejected (extra round-trip). Stubbed with a TODO. AUDIT (scope): originate-cold-leaf surface deferred — consolidate-only.*
+
+### Step 2 — the tool-dispatch loop (load-bearing) — `runDrill` + `streamDrillTurn`
+`streamDrillTurn(stream, res)` consumes the Anthropic SDK stream (`toReadableStream()` + reader, mirroring probe-chat), forwarding text as SSE `token` events and accumulating **every** tool_use block **by `content_block.index`** (id + name + streamed `input_json_delta` → parse at `content_block_stop`). Returns `{ fullText, toolUses:[{id,name,input}], stopReason }`.
+```
+convo = messages.slice(); textAll = ''
+for hop in 0..MAX_TOOL_HOPS:                                   // runaway guard
+  stream = callModel(drillPrompt+context, convo, {tools: DRILL_TOOLS, tool_choice:{type:'auto'}})
+  {fullText, toolUses, stopReason} = streamDrillTurn(stream, res)
+  textAll += fullText
+  if stopReason != 'tool_use' or toolUses is empty: break     // agent done this turn
+  convo.push({role:'assistant', content:[ text?, ...tool_use blocks ]})   // reconstruct turn
+  results = []
+  for tu in toolUses:
+    try  r = DISPATCH[tu.name](tu.input)                       // execute side-effect
+    catch e: log '[FLUENCY-TOOL-FAIL]'; r = {ok:false}         // F12 fault-isolate
+    results.push({type:'tool_result', tool_use_id:tu.id, content: JSON.stringify(r ?? {ok:true})})
+  convo.push({role:'user', content: results})                 // ALL results, ONE message (parallel-safe)
+  writeSse(res, {type:'tool', names: toolUses.map(t=>t.name)})
+return textAll                                                  // persisted as the agent turn
+```
+*AUDIT: each tool hop forces a second model call to continue → a logged turn is ≥2 calls; prompt-caching softens token cost, not latency. `MAX_TOOL_HOPS` (=8) caps runaway; on exhaustion, log + return what we have. AUDIT (double-log, F13): a retried turn can re-run a tool → append-only double-counts. v1 accepts; a dedupe key (drill_session_id + turn index) is a later hardening.*
+
+**`DISPATCH` (TD2)** — name → built helper, `drillSessionId = sessionId`:
+`log_rep→appendFluencyRep · emit_speed_item→appendFluencySpeedItem · write_trace→appendFluencyTrace · sharpen→appendSharpSentence · set_partial→setFluencyNodePartial(new)`.
+
+### Step 3 — `handleFluencyDrill(req, res, deps)` (mirror `handleProbeChat`)
+validate (`messages` array, `sessionId`, `scope` XOR, `req.user_id`) → **entitlement gate at head → 402 if un-entitled** → `openSse` → `buildDrillContext` → `runDrill` → `persistDrillExchange` (mirror `persistProbeExchange`: learner text + full agent text; tools live in their own tables) → `{type:'done'}`. **Wrap the loop in try/catch that closes the SSE (`error` event + `res.end()`) so a mid-loop throw never leaves a half-open stream.**
+
+## API contract
+`POST /api/fluency/drill` · auth: signed-in (`req.user_id`) + **entitlement gate at function head**.
+- req `{ scope: {projectId} | {sessionId}, sessionId, messages[] }`
+- **200** SSE (`token` / `tool` / `done` / `error` events)
+- **402** `{error:'not_entitled'}` (v1 stub always-allow behind flag; real check → Spec D) → frontend routes to paywall
+- **400** `{error:'invalid_request'}` (bad messages / missing-or-both scope / bad sessionId)
+- **401** `{error:'sign_in_required'}`
+- **500** `{error:'handler_failed'}`
+
+## Data model (verified against the live DB)
+- **Reads:** `fluency_nodes` (`type,is_thin,is_partial,scope_id` — mig 036/038), `fluency_reps`/`fluency_speed_items` (mig 039), `fluency_sentence_bank` (mig 043), traces + gameplan.
+- **Writes:** the five effects (helpers exist) + **NEW `setFluencyNodePartial(nodeId)`** — `UPDATE fluency_nodes SET is_partial=true, updated_at=now()`; mirrors the upsert seam (upsert deliberately omits `is_partial` so it isn't cleared on re-run — mig 038 comment). **No migration** (`is_partial` exists).
+- **#81 CONFIRMED (D6; Scott 2026-07-03).** Conceptual-link speed items use a **deterministic SEMANTIC (embedding) match, TIGHT threshold** (accept close variants of the crystallized sentence, reject a loose paraphrase that loses precision); terminal/recall stay strict key-match; no LLM judge in the timed loop. **Consequence for the sentence bank:** it **will** gain an `embedding` column, precomputed at `sharpen`-time. **Still deferred to the speed-round slice (TD4)** — the checker is the consumer, and there's no historical data to backfill (latent feature), so nothing lands in this batch.
+
+## Error handling (→ failure case)
+- F12 tool DB error → try/catch in the loop → `{ok:false}` + `[FLUENCY-TOOL-FAIL]` log → continue.
+- Mid-loop throw (SSE lifecycle) → outer try/catch → `error` event + `res.end()` (no half-open stream).
+- un-entitled → 402 at head, before `openSse` / any side effect.
+- F9 thin node → context omits fabricated phrasing.
+- F10 un-built trunk → surfaced flagged (Spec B).
+- F11 concurrent appends → append-only (slice 1).
+
+## Test strategy (→ acceptance; all mock-DB / mock-anthropic — record is empty)
+- **`buildDrillContext`** unit (mock `deps.db`): AC1 payload; `scope.projectId` vs `scope.sessionId` picks the right `scopeId`; `isThin` node omits sharp-bank (F9); empty scope → empty-context string.
+- **`streamDrillTurn`** unit against a canned event array: two tool_use blocks at different indices → both captured with correct id/name/parsed input; text between them forwarded; `stopReason` read.
+- **dispatch loop** in-process w/ mock-anthropic emitting tool_use: AC2–6 each tool → its helper called with mapped args + `drillSessionId=sessionId`; F12 a throwing helper → loop continues, `{ok:false}` returned, drill completes; `MAX_TOOL_HOPS` respected. **Requires extending the mock-anthropic short-circuit to emit tool_use blocks** (same extension the paywall specs needed).
+- **`handleFluencyDrill`** in-process (mirror probe handler tests): AC8/D3 un-entitled → 402 before side effects; missing/both scope → 400; happy path → SSE `done`.
+- **`setFluencyNodePartial`** light in-process: sets `is_partial=true`, leaves `is_thin` untouched (counter-example: a version that flips both fails).
+
+## Spec↔plan trace
+AC1→step1 · AC2–6→step2 DISPATCH · AC7→queue advisory (no lock in path) · AC8→step3 head gate · F9→step1 render · F10→Spec B · F11→slice 1 · F12→step2 catch · F13→resume on `sessionId` (persist key).
+
+## Open intent (flagged, unresolved)
+- **Mid-turn logging (Taylor 2026-07-02).** The loop logs each tool inline and continues the turn (≥2 model calls per logged turn). Whether logging should stay mid-turn or become **terminal** (log, end turn, no continuation) is a feel decision Taylor deferred — may change after live testing. Flagged in `runDrill` (AUDIT). If it flips, the loop returns after the first tool batch.
+
+## Deferred (not this batch)
+- Speed round (now unblocked — #81 resolved 2026-07-03): TD4 deterministic embedding checker (tight cosine for conceptual, strict key-match for terminal) **+ the `embedding` column populated at sharpen-time**, TD5 timed UI, TD6 rotation. **Note:** when TD4 lands, speed-item `correct` is rendered by the checker (server-side), **not** the drill agent — v1's agent-supplied `correct` on `emit_speed_item` follows Scott's prompt and is superseded then.
+- Originate-cold-leaf write path (T6/P8) + the originate queue surface (slice-2 half).
+- Source-material pre-inject (T11) into `buildDrillContext`.
+- Entitlement mechanism (Spec D) — replaces the v1 stub gate.
+- Prompt relocation `notes/prompts/fluency/` → `prompts/` at go-live; token-usage recording; prompt-cache-friendly context placement.
+- Double-log dedupe key; per-turn client-disconnect check.

@@ -2210,6 +2210,26 @@ async function appendFluencySpeedItem({ nodeId, speedRoundId = null, latencyMs =
   return { itemId: data.id, createdAt: data.created_at };
 }
 
+// Sets is_partial=true on a node — the drill discovered a hollow leaf (needs
+// structure that was never built; Spec B T5 / the hollow-branch move). UPDATE-
+// only: mirrors the upsertFluencyNode seam that DELIBERATELY omits is_partial
+// (migration 038) so a re-run can't clear it. Idempotent; cleared server-side at
+// a later close once the structure exists. Drill-runtime TD2 `set_partial` tool.
+async function setFluencyNodePartial(nodeId) {
+  const client = getClient();
+  if (!client) throw new Error('setFluencyNodePartial requires Supabase to be configured');
+  if (!nodeId) throw new Error('setFluencyNodePartial: nodeId required');
+  const { error } = await client
+    .from('fluency_nodes')
+    .update({ is_partial: true, updated_at: new Date().toISOString() })
+    .eq('id', nodeId);
+  if (error) {
+    console.error(`[db] setFluencyNodePartial failed node=${nodeId}:`, error.message);
+    throw new Error(`setFluencyNodePartial failed: ${error.message}`);
+  }
+  return { ok: true };
+}
+
 // ----- fluency sentence bank (migration 043, drill runtime TD3) -----
 
 // Appends a sharpened link to the sentence bank, VERSIONED per (node_id, link_key)
@@ -3800,6 +3820,7 @@ module.exports = {
   claimEncodingJob,
   appendFluencyRep,
   appendFluencySpeedItem,
+  setFluencyNodePartial,
   appendSharpSentence,
   getSharpSentences,
   getFluencyRepsByNodeIds,
