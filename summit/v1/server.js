@@ -1995,6 +1995,7 @@ app.post('/api/chat', async (req, res) => {
       const result = await scoreSession({
         session: fullSession,
         agent4Prompt,
+        a5DraftPrompt: getDraftPromptForAgent(req, 'agent5'),
         applicationProblem: pendingClose.application_problem,
         applicationResponse,
       });
@@ -2574,6 +2575,7 @@ app.post('/api/chat', async (req, res) => {
             const result = await scoreSession({
               session: syntheticSession,
               agent4Prompt,
+              a5DraftPrompt: getDraftPromptForAgent(req, 'agent5'),
               applicationProblem: null,
               applicationResponse: null,
             });
@@ -3655,6 +3657,10 @@ async function scoreSession({
   applicationResponse = null,
   // eslint-disable-next-line no-unused-vars
   priorMemories = null,
+  // Optional pre-resolved admin dev-draft for A5 (cookie-gated at the call site,
+  // where req is alive). Null → the background job falls back to the published
+  // prompts/agent5.md. Same resolved-and-passed pattern as agent4Prompt.
+  a5DraftPrompt = null,
 }) {
   const sessionId = session.meta.sessionId || session.id;
 
@@ -3921,11 +3927,12 @@ async function scoreSession({
     // (db.claimEncodingJob) flips status to 'pending' and dedups against the
     // status-endpoint retry, so we don't pre-set 'pending' here. The .catch is a
     // backstop against an unexpected synchronous throw before the promise forms.
-    // Cookie-gated A5 draft: resolved synchronously here (req is alive) so the
-    // fire-and-forget job uses Scott's draft only when HIS browser closed the
-    // session in DEV mode; learners' closes get the published prompt.
+    // Cookie-gated A5 draft: a5DraftPrompt is resolved by the caller (where req is
+    // alive) and passed in — same pattern as agent4Prompt. So the fire-and-forget
+    // job uses Scott's draft only when HIS browser closed the session in DEV mode;
+    // learners' closes (and callers that pass null) get the published prompt.
     encodingRecord.runEncodingRecord(sessionId, {
-      db, callModelWithTool, a5Prompt: getDraftPromptForAgent(req, 'agent5'),
+      db, callModelWithTool, a5Prompt: a5DraftPrompt,
     }).catch((e) =>
       console.error(`[score] runEncodingRecord crashed session=${sessionId}:`, e.message));
   }
@@ -4196,6 +4203,7 @@ app.post('/api/session/score', async (req, res) => {
   const result = await scoreSession({
     session,
     agent4Prompt,
+    a5DraftPrompt: getDraftPromptForAgent(req, 'agent5'),
     applicationProblem: null,
     applicationResponse: null,
   });
