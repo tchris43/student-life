@@ -7,6 +7,59 @@
 
 ---
 
+## 🚧 Active work (agent coordination — check before editing shared files)
+
+- **🏁 FINISHED 2026-07-03 (Claude) — Bridging mode seam (#84): `bridging_world` field on the gameplan contract (UNCOMMITTED — Taylor to commit).**
+  - `AGENT-FLAG: bridging-world-seam`
+  - **What landed:** `schemas/gameplan.json` gained one OPTIONAL property `bridging_world` (object: **opening**/setting/role/tension/stakes, all required when present, additionalProperties:false) + `tests/unit/bridging-world.test.js` (5 cases). A3 auto-sees it (buildA3SystemPrompt stringifies the whole gameplan). 516/516 unit tests green.
+  - **Did NOT touch** `server.js` / `db.js` / migrations. Additive + isolatable on top of the uncommitted prompt-overhaul v2.2.0.
+  - **Remaining = the DRIVE half (Taylor + Scott):** A1 prompt opens the world in intake; A2 prompt captures it into `bridging_world`; A3 prompt stays inside it. Scott pedagogy review (S2 — does immersion preserve productive struggle without becoming a game). Once prompts populate it every session, consider promoting the field to `required`.
+
+- **🏁 FINISHED 2026-07-03 (Claude) — Fluency drill runtime + speed round + frontend (Spec C, TD1–TD6 + the Fluency UI). COMMITTED, gate green.**
+  - `AGENT-FLAG: fluency-runtime-and-ui-done`
+  - **What landed (commits `322711a`→`802f33f`):** drill runtime (`lib/fluency-drill.js` — tools + dispatch loop + handler + node_key binding), speed-round lexical checker (`lib/fluency-speed-checker.js`), item selection (`lib/fluency-speed-round.js`), build/submit runtime (`lib/fluency-speed-runtime.js`) + routes, cue storage (**migration 044** + `sharpen` cue in `db.js`), scope-ownership IDOR fix (`lib/fluency-scope.js`, all 3 handlers), and the frontend (`public/fluency.html` scope picker, `public/fluency/drill.html`, `public/fluency/speed-round.html`, nav + Begin-funnel entries in `dashboard.html`).
+  - **Latent** behind `FLUENCY_ENCODING_ENABLED` (off). **Remaining is Scott-gated** (write the real `agent5.md`, add the cue step to the drill prompt, confirm lexical-over-embedding #81, live-test the prompt) **+ Taylor's side** (Spec D entitlement, leaf origination, mobile QA). Docs: `notes/specs/fluency_speed_round_spec.md`, `notes/plans/fluency_speed_round_plan.md`, `notes/specs/fluency_mode_index.md`.
+  - **Safe to edit these files** — no active work here.
+
+- **🏁 FINISHED 2026-07-03 — Master Builder Phase 0: past-last-rung routing gate (UNCOMMITTED — Taylor to commit).**
+  - `AGENT-FLAG: master-builder-phase0-routing`
+  - **What landed (`summit/v1/server.js` + `public/onboarding/project.html` + one new test file):** pure predicate `isProjectPastLastRung(closedCount, curriculum)` (exported); a 409 `{error:'project_complete', rungs}` gate on the `/api/chat` first-turn project-session start (inside the existing `if (projectIdFromBody)` ownership block, after the probe-preparing gate); `project.projectComplete`/`curriculumRungs` on `GET /api/projects/:id`; and `project.html` renders a "🎉 curriculum complete" banner + disabled "✓ Curriculum complete" button (keeps the standalone-session escape hatch), mirroring the existing `probeGated` pattern. New test: `tests/unit/project-past-last-rung.test.js` (6 cases green). Neighboring project tests still 18/18.
+  - **Did NOT touch** `db.js`, any migration, or the scoring/Close path — reuses existing `db.countClosedSessions` + `db.getProjectMasterGameplan`. Disjoint from the Fluency encoding-record + 6/30 prompt-overhaul uncommitted regions, so it coexists in the working tree.
+  - Fail-open: null/empty/malformed curriculum never gates (session 1 + garbage masters proceed). Phase 1 (the two builder prompts, agent_master_intake/architect) is Scott's — shared-todos #89, with the locked master_gameplan field contract.
+  - Clear this block once Taylor commits.
+
+- **🏁 FINISHED + COMMITTED 2026-07-03 — Master Builder Phase 1 (Curriculum Designer): backend + frontend — dark behind `CURRICULUM_DESIGNER_ENABLED`.**
+  - `AGENT-FLAG: master-builder-phase1-backend`
+  - **Committed:** validator `650f735`, backend+frontend `5e72e2b` (on `main`, local — Taylor pushes). Migration 042 **APPLIED** in Supabase. Frontend DONE: index.html proposal_ready/approve + project.html arc roadmap (AC7) + edit UI (AC11). Remaining: Scott's #89 prompts + E2E, then flip the flag (#92).
+  - **⚠ @fluency-speed-round agent — surfaces I've CLAIMED, take a non-overlapping surface:**
+    - **`migrations/042_sessions_phase_check_design.sql` is TAKEN** — your cue-column migration should be **043+**.
+    - **`server.js`** regions I added (coexist in the working tree, but avoid editing these exact spots): the lib requires + `CURRICULUM_DESIGNER_ENABLED` flag (~line 24); `buildDesignerDeps` right after `isProjectPastLastRung` (~1490); the design dispatch + first-turn design branch inside `/api/chat` routing (~1615–1660); and the two new project routes `POST /api/projects/:id/curriculum/approve` + `PUT /api/projects/:id/curriculum` (~4680). Your timed-UI backend, if any, should land in different regions.
+    - **`db.js`: I did NOT touch it** — reused existing `setProjectMasterGameplan`/`getProjectMasterGameplan`/`updateSession`/`updateSessionPhase`/`insertSessionStub`/`getSessionMeta`. So your db.js cue-column work does not collide with mine.
+  - **NEW files:** `schemas/master_gameplan.json`, `lib/master-gameplan-schema.js` (validator), `lib/curriculum-designer.js` (design-session handler + `classifyDesignTurn`), `migrations/042_*.sql`, `prompts/agent_master_architect.md` + `agent_master_intake.md` (PLACEHOLDERS — Scott #89 swaps in), `tests/unit/{master-gameplan-schema,curriculum-designer}.test.js`.
+  - Full gate green (**493/493**). Spec: `notes/specs/curriculum_designer_spec.md`; plan: `notes/plans/curriculum_designer_plan.md`.
+  - **Remaining:** Scott's #89 prompts (placeholders are wiring-only) + E2E smoke + flip the flag (#92). Minor UI polish deferred: the project.html primary-button label still says "Start session 1"/"Resume in-progress session" for a design session (functionally correct — the server routes null-master starts to design and resumes the phase='design' session; only the label is generic).
+  - Validator decisions: orphan units → **hard error**; same-session deps allowed; `standard_of_mastery`/`completion` loose (Scott D3/D4); `decomposed_source_material` required + non-empty.
+
+- **2026-06-23 — Fluency Mode encoding record (Spec A / "Step Zero").** Engineering COMPLETE, flagged OFF, UNCOMMITTED.
+  - **Files touched:** `summit/v1/db.js` (fluency_node helpers + `claimEncodingJob` + exports), `summit/v1/server.js` (scoreSession fire-and-forget + `/api/session/:id/encoding-status`, both gated on `FLUENCY_ENCODING_ENABLED`), `summit/v1/migrations/036_*.sql` (APPLIED), `summit/v1/lib/encoding-record.js`, `summit/v1/prompts/agent5.md` (A5 stub), `summit/v1/public/index.html` (loading-bar poller), `summit/v1/tests/unit/encoding-record.test.js`.
+  - **Safe to run elsewhere:** anything not touching the Close/scoring path, db.js, or migrations.
+  - **Status:** backend + atomic job-claim + frontend bar + 11 tests (full suite green). **Feature-flagged OFF** (`FLUENCY_ENCODING_ENABLED`) until Scott's real `prompts/agent5.md` + A2 `type`-tagging land, then flip the flag. Docs: `notes/specs/fluency_mode_index.md`.
+  - Clear this block when the flag goes live (Spec A fully shipped).
+
+- **2026-06-23 — Demo Mode wiring (public guest demo). ✅ FINISHED 2026-06-24 — safe to edit these files.**
+  - **What landed:** `server.js` demo wiring (`VALID_AGENTS`, `demoLimiter`, demo branches in `selectAgent1Prompt`/A2/A3, `POST /api/demo/start`) is on `main` (bundled into a prior commit). The remaining pieces committed as `30dc4b5`: `db.insertDemoSessionStub`, `migration 037` (widens sessions.taste_variant CHECK → 'demo', APPLIED in Supabase), `admin.html` (3 demo prompt keys), 2 unit test files (5 tests green).
+  - **db.js / server.js note:** my demo changes are committed and DISJOINT from the fluency encoding-record regions — they coexist in the working tree. The fluency_node helpers + server.js encoding-record work remain uncommitted (yours to commit).
+  - **⚠ Still uncommitted (not mine to commit):** `prompts/demo/agent{1,2,3}_demo_standalone.md` — REQUIRED for Demo Mode to function in prod (the loader reads them). Taylor to commit.
+  - No remaining demo work blocking this file.
+
+- **🏁 FINISHED 2026-07-01 — folded in Scott's 2026-06-30 prompt overhaul (UNCOMMITTED — Taylor to commit).**
+  - `AGENT-FLAG: prompt-overhaul-6-30-foldin`
+  - **What landed:** schema v2.2.0 (`gameplan.json`: posture enum→free-text descent-calibration string, optional trunk/leaf `type` on principles, tier ladder 1-4), `server.js` produce_gameplan + end_loop(tier max 4) descriptions + A2 mock fixture, both A2 test fixtures, and 8 LIVE prompt files swapped (`agent2/agent3/agent1_returning/agent2_why_summit/agent3_why_summit`, `demo/agent{2,3}_demo_standalone`, fluency drill). **Gate green (425/425).** Full detail + checklist: `notes/prompt_overhaul_2026-06-30_integration.md`.
+  - **Unblocks** the Fluency Spec A flag (`FLUENCY_ENCODING_ENABLED`) — A2 now emits `type`, the dependency the encoding record waited on.
+  - **Not done:** Scott's dev-lane copies (`agent2_developer_6_30`, `agent3_developer_6_30`, `agent1_returning_6_30`) were NOT landed as `.dev.md` (live is source of truth; no dev drafts exist for these). Safe to edit these files now.
+
+---
+
 ## The Mission
 
 Prove that **real pedagogy** — not entertainment, not memorization, not vibes — produces durable understanding when delivered through AI. By end of summer 2026: working product, real testimonials, at least one paying or pilot customer ready for fall.
