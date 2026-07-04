@@ -110,6 +110,19 @@
         <button class="btn" id="nextSessionBtn">Continue to your next session →</button>
         <div class="file-hint" style="margin-top:8px;">Your next session uses what this probe found to start you at the right level.</div>
       </div>
+      <!-- #8 conversion CTA: standalone probe → capture email for access. Post-report
+           ONLY (per Scott's #8: never inside the diagnostic or report body). Reuses
+           /api/interest (Option E: email → interest signal, access granted manually). -->
+      <div id="emailCta" style="display:none; margin-top:24px; border-top:1px solid #e5e5e5; padding-top:20px;">
+        <div style="font-weight:600; margin-bottom:6px;">Want to close these gaps?</div>
+        <div class="file-hint" style="margin-bottom:10px;">Drop your email to get access to continue with Summit.</div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <input id="emailInput" type="email" placeholder="you@example.com" autocomplete="email"
+            style="flex:1 1 200px; padding:9px 12px; border:1px solid #dcdcd6; border-radius:8px; font-size:14px; box-sizing:border-box;">
+          <button class="btn" id="emailSubmitBtn">Get access →</button>
+        </div>
+        <div id="emailState" class="state-msg" style="margin-top:10px;"></div>
+      </div>
       <!-- Always-present escape so the result screen is never a dead-end (incomplete
            probes don't reveal the Summit CTA above). -->
       <div style="margin-top:18px;">
@@ -143,14 +156,24 @@
       window.scrollTo(0, document.documentElement.scrollHeight);
     }
 
+    // #10 tag-strip backstop: strip [Probe — <phase>] tags (from the DEVELOPER Prober
+    // variant) out of the DISPLAY only. `full` / the messages array stay raw so the
+    // server transcript + Scorer keep the tags. Harmless no-op for the LIVE Prober
+    // (which has no tags). Mirrors stripWhySummitTags in index.html.
+    function stripProbeTags(text) {
+      if (typeof text !== 'string') return text;
+      return text.replace(/\[\s*Probe\s*[—–-]\s*[^\]]*\]\s*/gi, '');
+    }
+
     function addMsg(role, text) {
       const div = document.createElement('div');
       div.className = 'msg ' + (role === 'user' ? 'user' : 'bot');
       // Prober prose renders as markdown (like the main chat); user text stays plain.
+      const shown = role === 'user' ? text : stripProbeTags(text);
       if (role !== 'user' && window.marked && typeof window.marked.parse === 'function') {
-        div.innerHTML = window.marked.parse(text || '');
+        div.innerHTML = window.marked.parse(shown || '');
       } else {
-        div.textContent = text;            // textContent = XSS-safe
+        div.textContent = shown;            // textContent = XSS-safe
       }
       $('messages').appendChild(div);
       scrollToBottom();
@@ -181,7 +204,7 @@
           const line = p.replace(/^data: /, '').trim();
           if (!line) continue;
           let evt; try { evt = JSON.parse(line); } catch (e) { continue; }
-          if (evt.type === 'token') { full += evt.content; bot.textContent = full; scrollToBottom(); }
+          if (evt.type === 'token') { full += evt.content; bot.textContent = stripProbeTags(full); scrollToBottom(); }
           else if (evt.type === 'phase_transition' && evt.to === 'scoring') { outcome = 'scoring'; }
           else if (evt.type === 'error') { bot.textContent = '(' + (evt.error === 'probe_not_ready' ? 'This probe isn’t ready yet.' : 'Something went wrong.') + ')'; outcome = 'error'; }
         }
@@ -189,7 +212,8 @@
       if (full) {
         messages.push({ role: 'assistant', content: full });
         // Streaming used textContent (fast); swap to rendered markdown once complete.
-        if (window.marked && typeof window.marked.parse === 'function') bot.innerHTML = window.marked.parse(full);
+        // Strip tags for display only — `full` pushed to messages (line above) stays raw.
+        if (window.marked && typeof window.marked.parse === 'function') bot.innerHTML = window.marked.parse(stripProbeTags(full));
       }
       return outcome;
     }
@@ -252,9 +276,41 @@
         cta.style.display = '';
         $('nextSessionBtn').onclick = () => { window.location.href = '/?projectId=' + encodeURIComponent(projectId); };
       } else {
-        // Standalone probe → the one free Summit session (Why Summit).
-        $('summitCta').style.display = '';
+        // Standalone probe → capture email for access (#8). Replaces the auto free-Summit
+        // button; access is granted via /api/interest (Option E: interest signal → manual
+        // grant / code redemption). To restore the free-session button, show summitCta here.
+        $('emailCta').style.display = '';
+        wireEmailCta();
       }
+    }
+    // #8: wire the post-report email-capture CTA → /api/interest (guest-friendly: plain
+    // fetch, no auth needed; the endpoint takes user_id||null).
+    function wireEmailCta() {
+      const btn = $('emailSubmitBtn');
+      if (!btn || btn.dataset.wired) return;
+      btn.dataset.wired = '1';
+      btn.onclick = async () => {
+        const email = ($('emailInput').value || '').trim();
+        if (!email || !email.includes('@') || email.length > 254) {
+          $('emailState').textContent = 'Please enter a valid email.'; $('emailState').className = 'state-msg err'; return;
+        }
+        btn.disabled = true; $('emailState').className = 'state-msg'; $('emailState').textContent = 'Submitting…';
+        try {
+          const res = await fetch('/api/interest', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, source: 'probe_report' }),
+          });
+          if (res.ok) {
+            $('emailCta').innerHTML = '<div style="font-weight:600;">Thanks — we’ll be in touch with access.</div>';
+          } else {
+            const j = await res.json().catch(() => ({}));
+            $('emailState').textContent = j.error === 'invalid_email' ? 'Please enter a valid email.' : 'Could not submit — please try again.';
+            $('emailState').className = 'state-msg err'; btn.disabled = false;
+          }
+        } catch (e) {
+          $('emailState').textContent = 'Could not reach the server.'; $('emailState').className = 'state-msg err'; btn.disabled = false;
+        }
+      };
     }
     function renderIncomplete() {
       clearScoring();
