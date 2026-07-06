@@ -3121,13 +3121,49 @@ function checkAdminPassword(req, res) {
   return true;
 }
 
+// Like checkAdminPassword, but ALSO accepts DRAFT_PASSWORD (if configured) — a
+// lower-privilege credential scoped to the dev-draft endpoints (read live/original,
+// read/save draft) so a prompt collaborator (Scott) can author + test drafts
+// WITHOUT the admin password. Publish + delete deliberately stay on
+// checkAdminPassword, so a draft credential structurally CANNOT go live or wipe
+// drafts — the wall is code, not convention.
+// AUDIT: Constant-time compare against each configured secret (same rationale as
+// checkAdminPassword — hash both sides to fixed length, timingSafeEqual). The
+// draft compare runs whenever DRAFT_PASSWORD is set, regardless of the admin
+// result, so there's no admin-vs-draft timing oracle. DRAFT_PASSWORD is OPTIONAL:
+// if unset, this behaves exactly like checkAdminPassword. If it's ever set equal
+// to ADMIN_PASSWORD the scoping is pointless — pick a distinct value.
+function checkPromptAccess(req, res) {
+  const adminPassword = process.env.ADMIN_PASSWORD;
+  if (!adminPassword) {
+    res.status(503).json({ error: 'Admin not configured — set ADMIN_PASSWORD env var' });
+    return false;
+  }
+  const provided = req.headers['x-admin-password'] || '';
+  const providedHash = crypto.createHash('sha256').update(provided).digest();
+  const matches = (secret) =>
+    crypto.timingSafeEqual(providedHash, crypto.createHash('sha256').update(secret).digest());
+
+  let ok = matches(adminPassword);
+  const draftPassword = process.env.DRAFT_PASSWORD;
+  if (draftPassword && matches(draftPassword)) ok = true;
+
+  if (!ok) {
+    const ip = req.ip || req.headers['x-forwarded-for'] || 'unknown';
+    console.warn(`[PROMPT AUTH FAIL] ${new Date().toISOString()} ip=${ip} path=${req.path}`);
+    res.status(401).json({ error: 'Wrong password' });
+    return false;
+  }
+  return true;
+}
+
 // GET /api/prompt?agent=agent1 — read the live file for that agent. Reads from
 // prompts/agent{N}.md fresh each time so admin always sees what's deployed.
 // AUDIT: This does NOT prefer the draft over the live file — the admin's
 // editor calls this to load the LIVE prompt as a baseline; the draft (if any)
 // is what their browser already has in its textarea after Save.
 app.get('/api/prompt', (req, res) => {
-  if (!checkAdminPassword(req, res)) return;
+  if (!checkPromptAccess(req, res)) return;
   const agent = req.query.agent;
   if (!VALID_AGENTS.has(agent)) {
     return res.status(400).json({ error: 'agent must be agent1, agent2, agent3, or agent4' });
@@ -3150,7 +3186,7 @@ app.get('/api/prompt', (req, res) => {
 // AUDIT: Per-agent. Body must include both `agent` and `prompt`. Saving an
 // agent2 draft only affects synthesis; saving agent1 only affects intake.
 app.post('/api/prompt', async (req, res) => {
-  if (!checkAdminPassword(req, res)) return;
+  if (!checkPromptAccess(req, res)) return;
   const { agent, prompt } = req.body;
   if (!VALID_AGENTS.has(agent)) {
     return res.status(400).json({ error: 'agent must be agent1, agent2, agent3, or agent4' });
@@ -3184,7 +3220,7 @@ app.post('/api/prompt', async (req, res) => {
 // does NOT include prompt content for the same reason — index.html calls
 // draft-status without admin auth.
 app.get('/api/prompt/draft', (req, res) => {
-  if (!checkAdminPassword(req, res)) return;
+  if (!checkPromptAccess(req, res)) return;
   const agent = req.query.agent;
   if (!VALID_AGENTS.has(agent)) {
     return res.status(400).json({ error: 'agent must be agent1, agent2, agent3, or agent4' });
@@ -3201,6 +3237,8 @@ app.get('/api/prompt/draft', (req, res) => {
 // AUDIT: Cookie is only cleared when all three slots are empty after this
 // delete — otherwise the cookie stays so the remaining drafts keep matching.
 app.delete('/api/prompt/draft', async (req, res) => {
+  // AUDIT: Intentionally checkAdminPassword, NOT checkPromptAccess — a draft-only
+  // credential (DRAFT_PASSWORD) must not be able to wipe drafts (esp. ?agent=all).
   if (!checkAdminPassword(req, res)) return;
   const agent = req.query.agent;
   if (agent !== 'all' && !VALID_AGENTS.has(agent)) {
@@ -3230,7 +3268,7 @@ app.delete('/api/prompt/draft', async (req, res) => {
 // editor. If it's missing (e.g. someone deleted prompt-versions/), we 404 and
 // the admin page silently skips seeding.
 app.get('/api/prompt/original', (req, res) => {
-  if (!checkAdminPassword(req, res)) return;
+  if (!checkPromptAccess(req, res)) return;
   try {
     const p = path.join(__dirname, 'prompt-versions', 'original.md');
     res.json({ prompt: fs.readFileSync(p, 'utf-8') });
@@ -3248,6 +3286,9 @@ app.get('/api/prompt/original', (req, res) => {
 // AUDIT: Requires GITHUB_TOKEN env var (personal access token with repo scope).
 // The prompt is committed to the repo so it survives future deploys.
 app.post('/api/prompt/publish', async (req, res) => {
+  // AUDIT: Intentionally checkAdminPassword, NOT checkPromptAccess — publishing
+  // goes live to ALL learners, so a draft-only credential (DRAFT_PASSWORD) must
+  // never reach here. This is the code wall behind "Scott can test but not publish."
   if (!checkAdminPassword(req, res)) return;
 
   const githubToken = process.env.GITHUB_TOKEN;
