@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Summit — Probe</title>
+  <title>Summit — Session</title>
   <link rel="stylesheet" href="/theme.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="/lib/marked.min.js"></script>
@@ -23,9 +23,15 @@
     };
   </script>
   <style>
-    body { display: flex; flex-direction: column; min-height: 100vh; background: #f5f5f7; margin: 0; }
-    .probe-main { width: 100%; max-width: 720px; margin: 0 auto; padding: 0 16px; box-sizing: border-box; flex: 1; display: flex; flex-direction: column; }
-    .card { background: #fbfbf8; border-radius: 14px; padding: 28px 30px; box-shadow: 0 2px 18px rgba(26,26,62,0.08); margin: 24px 0; }
+    /* Fixed-viewport shell so the chat screen gets a real internal scroll region
+       (like index.html) instead of the page growing top-down. */
+    html, body { height: 100%; }
+    body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; background: #f5f5f7; margin: 0; }
+    .probe-main { flex: 1; min-height: 0; display: flex; flex-direction: column; width: 100%; }
+
+    /* start / result screens: centered card in a scrollable region. */
+    .screen { flex: 1; min-height: 0; overflow-y: auto; padding: 0 16px; }
+    .card { background: #fbfbf8; border-radius: 14px; padding: 28px 30px; box-shadow: 0 2px 18px rgba(26,26,62,0.08); margin: 24px auto; max-width: 720px; box-sizing: border-box; }
     .card h1 { font-size: 21px; font-weight: 700; margin-bottom: 8px; }
     .card p { font-size: 14.5px; line-height: 1.6; color: #4a4a46; }
     .btn { font-size: 14.5px; font-weight: 600; padding: 11px 20px; border-radius: 9px; border: none; cursor: pointer; background: #1a1a3e; color: #fff; }
@@ -34,22 +40,25 @@
     .btn-secondary { background: #ececea; color: #4a4a52; }
     .state-msg { font-size: 14.5px; color: #6a6a62; padding: 12px 0; }
     .state-msg.err { color: #c14b3e; }
+    .file-hint { font-size: 13px; color: #6a6a62; line-height: 1.5; }
 
     /* disclosure banner */
     .disclosure { font-size: 13px; line-height: 1.5; color: #5a5a52; background: #f3f1ea; border: 1px solid #e6e1cf; border-radius: 9px; padding: 11px 14px; margin: 18px 0 10px; }
 
-    /* chat */
-    .chat-scroll { flex: 1; overflow-y: auto; padding: 8px 0 12px; }
-    .msg { max-width: 86%; padding: 11px 15px; border-radius: 14px; margin: 10px 0; font-size: 14.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: break-word; }
-    .msg.user { background: #1a1a3e; color: #fff; margin-left: auto; border-bottom-right-radius: 5px; }
-    .msg.bot { background: #fff; color: #2a2a2a; border: 1px solid #ececea; border-bottom-left-radius: 5px; }
-    .composer { display: flex; gap: 8px; padding: 10px 0 18px; position: sticky; bottom: 0; background: #f5f5f7; }
-    .composer textarea { flex: 1; resize: none; padding: 11px 14px; border: 1px solid #dcdcd6; border-radius: 10px; font-size: 14.5px; font-family: inherit; box-sizing: border-box; }
-    .composer .controls { display: flex; flex-direction: column; gap: 6px; }
-    .finish-row { text-align: center; padding-bottom: 14px; }
+    /* CHAT — mirrors index.html: full-width white message column with bubbles
+       constrained + a centered composer, all inside a fixed-viewport internal
+       scroll. The visual styling (.messages / .message.* / .input-area /
+       .input-row / code blocks) comes from theme.css so it matches the main chat. */
+    .chat-screen { flex: 1; min-height: 0; display: flex; flex-direction: column; background: #ffffff; }
+    .chat-screen .messages { flex: 1; min-height: 0; }
+    /* streaming bubbles keep newlines until marked.parse() runs on completion —
+       same trick as index.html's .message.streaming. */
+    .chat-screen .message.assistant.streaming { white-space: pre-wrap; }
+    .chat-screen .disclosure { margin: 14px 20px 4px; }
+    .finish-row { text-align: center; padding: 8px 0 2px; background: #ffffff; }
     .finish-link { font-size: 12.5px; color: #8a8a82; background: none; border: none; cursor: pointer; text-decoration: underline; }
 
-    .report { font-size: 15px; line-height: 1.65; color: #2a2a2a; white-space: pre-wrap; overflow-wrap: break-word; }
+    .report { font-size: 15px; line-height: 1.65; color: #2a2a2a; overflow-wrap: break-word; }
     /* result loading affordance (#3): a visible spinner while scoring runs */
     .scoring-row { display: flex; align-items: center; gap: 11px; padding: 6px 0; }
     .spinner { width: 20px; height: 20px; flex: 0 0 auto; border: 3px solid #e2e2da; border-top-color: #1a1a3e; border-radius: 50%; animation: spin 0.8s linear infinite; }
@@ -65,33 +74,38 @@
         <polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
       </svg>
       <h1>SUMMIT</h1>
-      <span class="header-subtitle">Probe</span>
+      <span class="header-subtitle">Session</span>
     </div>
   </header>
 
   <main class="probe-main">
     <!-- start -->
-    <div class="card" id="startScreen">
-      <h1>A quick diagnostic</h1>
-      <p>This is a short conversation that finds where your understanding is solid and where it’s thin — it won’t teach you or hand you answers. Answer as best you can; there’s no grade.</p>
-      <div id="startState" class="state-msg"></div>
-      <div id="disclosure" class="disclosure" style="display:none"></div>
-      <button class="btn" id="beginBtn" style="margin-top:8px">Begin</button>
+    <div class="screen" id="startScreen">
+      <div class="card">
+        <h1>A quick session</h1>
+        <p>This is a short session that finds where your understanding is solid and where it’s thin — it won’t teach you or hand you answers. Answer as best you can; there’s no grade.</p>
+        <div id="startState" class="state-msg"></div>
+        <div id="disclosure" class="disclosure" style="display:none"></div>
+        <button class="btn" id="beginBtn" style="margin-top:8px">Join a session</button>
+      </div>
     </div>
 
-    <!-- chat -->
-    <div id="chatScreen" style="display:none; flex:1; flex-direction:column;">
+    <!-- chat — laid out like index.html's main chat (theme.css classes) -->
+    <div id="chatScreen" class="chat-screen" style="display:none;">
       <div class="disclosure" id="chatDisclosure" style="display:none"></div>
-      <div class="chat-scroll" id="messages"></div>
-      <div class="finish-row"><button class="finish-link" id="finishBtn">I’m done — finish the diagnostic</button></div>
-      <div class="composer">
-        <textarea id="input" rows="2" placeholder="Type your response…"></textarea>
-        <div class="controls"><button class="btn" id="sendBtn">Send</button></div>
+      <div class="messages" id="messages"></div>
+      <div class="finish-row"><button class="finish-link" id="finishBtn">I’m done — finish</button></div>
+      <div class="input-area">
+        <div class="input-row">
+          <textarea id="input" rows="1" placeholder="Type your response…"></textarea>
+          <button class="send-btn" id="sendBtn">Send</button>
+        </div>
       </div>
     </div>
 
     <!-- result -->
-    <div class="card" id="resultScreen" style="display:none">
+    <div class="screen" id="resultScreen" style="display:none">
+      <div class="card">
       <h1>What surfaced</h1>
       <!-- #3: spinner sits beside the status text so "scoring" reads as active work, not a dead screen. -->
       <div class="scoring-row"><div class="spinner" id="resultSpinner" style="display:none"></div><div id="resultState" class="state-msg" style="padding:8px 0"></div></div>
@@ -108,7 +122,7 @@
            the probe (the bridge wrote the findings to project memory). -->
       <div id="projectCta" style="display:none; margin-top:24px; border-top:1px solid #e5e5e5; padding-top:20px;">
         <button class="btn" id="nextSessionBtn">Continue to your next session →</button>
-        <div class="file-hint" style="margin-top:8px;">Your next session uses what this probe found to start you at the right level.</div>
+        <div class="file-hint" style="margin-top:8px;">Your next session uses what this session found to start you at the right level.</div>
       </div>
       <!-- #8 conversion CTA: standalone probe → capture email for access. Post-report
            ONLY (per Scott's #8: never inside the diagnostic or report body). Reuses
@@ -127,6 +141,7 @@
            probes don't reveal the Summit CTA above). -->
       <div style="margin-top:18px;">
         <a href="/onboarding/dashboard.html" class="btn-secondary" style="display:inline-block; text-decoration:none;">← Back to dashboard</a>
+      </div>
       </div>
     </div>
   </main>
@@ -167,7 +182,8 @@
 
     function addMsg(role, text) {
       const div = document.createElement('div');
-      div.className = 'msg ' + (role === 'user' ? 'user' : 'bot');
+      // Mirror index.html's bubble classes so probe's chat looks like the main chat.
+      div.className = 'message ' + (role === 'user' ? 'user' : 'assistant');
       // Prober prose renders as markdown (like the main chat); user text stays plain.
       const shown = role === 'user' ? text : stripProbeTags(text);
       if (role !== 'user' && window.marked && typeof window.marked.parse === 'function') {
@@ -184,6 +200,7 @@
     // fresh bot bubble. Returns 'scoring' if end_probe fired, else 'continue'.
     async function streamTurn() {
       const bot = addMsg('bot', '');
+      bot.classList.add('streaming');   // pre-wrap while tokens stream (index.html parity)
       let full = '';
       let outcome = 'continue';
       const res = await window.authedFetch('/api/chat', {
@@ -206,13 +223,14 @@
           let evt; try { evt = JSON.parse(line); } catch (e) { continue; }
           if (evt.type === 'token') { full += evt.content; bot.textContent = stripProbeTags(full); scrollToBottom(); }
           else if (evt.type === 'phase_transition' && evt.to === 'scoring') { outcome = 'scoring'; }
-          else if (evt.type === 'error') { bot.textContent = '(' + (evt.error === 'probe_not_ready' ? 'This probe isn’t ready yet.' : 'Something went wrong.') + ')'; outcome = 'error'; }
+          else if (evt.type === 'error') { bot.textContent = '(' + (evt.error === 'probe_not_ready' ? 'This isn’t ready yet.' : 'Something went wrong.') + ')'; outcome = 'error'; }
         }
       }
       if (full) {
         messages.push({ role: 'assistant', content: full });
         // Streaming used textContent (fast); swap to rendered markdown once complete.
         // Strip tags for display only — `full` pushed to messages (line above) stays raw.
+        bot.classList.remove('streaming');   // drop pre-wrap before rendering markdown
         if (window.marked && typeof window.marked.parse === 'function') bot.innerHTML = window.marked.parse(stripProbeTags(full));
       }
       return outcome;
@@ -349,7 +367,7 @@
         if (res.status === 401) { $('startState').textContent = 'Please sign in to begin.'; $('startState').className = 'state-msg err'; $('beginBtn').disabled = false; return; }
         const j = await res.json().catch(() => ({}));
         if (res.status !== 200 || !j.sessionId) {
-          $('startState').textContent = j.error === 'probe_not_ready' ? 'This diagnostic isn’t available yet.' : 'Could not start. Please try again.';
+          $('startState').textContent = j.error === 'probe_not_ready' ? 'This isn’t available yet.' : 'Could not start. Please try again.';
           $('startState').className = 'state-msg err'; $('beginBtn').disabled = false; return;
         }
         sessionId = j.sessionId;
@@ -448,7 +466,7 @@
       // one re-views its report (#2). enterResumedSession decides via /result.
       enterResumedSession();
     } else {
-      if (!materialId) { $('startState').textContent = 'No probe specified.'; $('startState').className = 'state-msg err'; $('beginBtn').disabled = true; }
+      if (!materialId) { $('startState').textContent = 'No session specified.'; $('startState').className = 'state-msg err'; $('beginBtn').disabled = true; }
       $('beginBtn').addEventListener('click', begin);
     }
     $('sendBtn').addEventListener('click', () => sendTurn($('input').value));

@@ -37,8 +37,8 @@
     .demo-ribbon { font-size: 12px; letter-spacing: 0.5px; text-transform: uppercase; color: #8a8a92; text-align: center; margin-bottom: 14px; }
     .gapmap-card { background: #fbfbf8; color: #2a2a2a; border-radius: 14px; padding: 34px 38px 30px; box-shadow: 0 2px 18px rgba(26, 26, 62, 0.08); overflow-wrap: break-word; }
     .gapmap-card h1 { font-size: 22px; font-weight: 700; letter-spacing: 0.3px; margin-bottom: 4px; }
-    .gapmap-card .context { font-size: 13.5px; color: #7a7a72; margin-bottom: 18px; }
-    .gapmap-card .framing { font-size: 15.5px; line-height: 1.55; color: #3a3a36; margin-bottom: 26px; padding-bottom: 22px; border-bottom: 1px solid #ececea; }
+    .gapmap-card .context { font-size: 13.5px; color: #7a7a72; margin-bottom: 16px; }
+    .gapmap-card .context strong { color: #3a3a36; font-weight: 700; }
 
     .concept-row { margin-bottom: 22px; }
     .concept-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 7px; }
@@ -56,9 +56,61 @@
     .concept-pct.own-low-t  { color: #c14b3e; }
     .concept-pct.own-none-t { color: #9a9a92; font-weight: 600; }
 
-    .teach-next { margin-top: 28px; padding: 18px 20px; background: #f1f1ec; border-left: 3px solid #1a1a3e; border-radius: 6px; font-size: 14.5px; line-height: 1.55; color: #2a2a2a; }
-    .teach-next strong { font-weight: 700; }
+    /* Scale anchor — the callout that kills the "44 = failing grade" misread.
+       Promoted from fine-print to a bordered, tinted panel a prof can't miss. */
+    .scale-anchor { font-size: 13.5px; line-height: 1.55; color: #4a4a44; margin: 0 0 24px; padding: 13px 16px; background: #f4f4ef; border: 1px solid #e6e6df; border-radius: 10px; }
+    .scale-anchor strong { color: #2a2a2a; font-weight: 700; }
+
+    /* Hero stat — the single fact a prof leans in on. */
+    .hero-stat { display: flex; align-items: baseline; gap: 12px; background: #faf3f1; border: 1px solid #f0dcd7; border-radius: 10px; padding: 14px 18px; margin-bottom: 24px; }
+    .hero-stat .hero-num { font-size: 30px; font-weight: 800; line-height: 1; color: #c14b3e; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+    .hero-stat .hero-text { font-size: 14.5px; line-height: 1.4; color: #3a3a36; }
+    .hero-stat .hero-text strong { font-weight: 700; }
+
+    /* Band pill — the WORD that carries the meaning (number is secondary). */
+    .concept-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+    .band-pill { font-size: 11.5px; font-weight: 700; letter-spacing: 0.2px; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+    .band-pill.own-high { background: #e3f1ea; color: #2f7a52; }
+    .band-pill.own-mid  { background: #f7efe0; color: #a5761f; }
+    .band-pill.own-low  { background: #f7e4e0; color: #b8412f; }
+    .band-pill.own-none { background: #efeef0; color: #8a8a8a; }
+
+    /* Ready line — the 70 threshold, drawn subtly on every bar. */
+    .bar-track { position: relative; }
+    .ready-line { position: absolute; top: -3px; bottom: -3px; left: 70%; width: 2px; background: rgba(26, 26, 62, 0.22); border-radius: 2px; }
+
+    /* Focus band — a quiet border around the concepts most in trouble. */
+    .concept-row.concept-focus { border: 1px solid #eecbc3; background: #fdf7f5; border-radius: 10px; padding: 14px 16px; margin: 0 -16px 22px; }
+
     .footnote { margin-top: 22px; font-size: 12.5px; line-height: 1.5; color: #9a9a92; }
+
+    /* Per-concept distribution drill-down (MOCK-only — click a row to open). */
+    .concept-row.expandable { cursor: pointer; }
+    .concept-row.expandable:hover { background: #f6f6f1; border-radius: 10px; }
+    .concept-row.concept-focus.expandable:hover { background: #fbf1ee; }
+    .dist-toggle { font-size: 11px; color: #a5a59c; flex-shrink: 0; transition: transform 0.2s ease; }
+    .concept-row.dist-open .dist-toggle { transform: rotate(180deg); }
+    .dist-panel { margin-top: 14px; padding: 13px 15px; background: #f4f4ef; border: 1px solid #ececea; border-radius: 9px; }
+    .dist-row { display: flex; align-items: center; gap: 11px; margin-bottom: 9px; }
+    .dist-label { font-size: 12.5px; color: #5a5a52; width: 122px; flex-shrink: 0; }
+    .dist-track { flex: 1; background: #e6e6e0; border-radius: 999px; height: 9px; overflow: hidden; }
+    .dist-fill { display: block; height: 100%; border-radius: 999px; transition: width 0.4s ease; }
+    .dist-count { font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; width: 22px; text-align: right; color: #4a4a44; flex-shrink: 0; }
+    .dist-cap { font-size: 11.5px; color: #9a9a92; margin-top: 8px; }
+
+    /* Per-concept histogram (MOCK-only) — ten 10-point bins, bars colored by band. */
+    .hist { position: relative; margin-top: 2px; }
+    .hist-bars { display: flex; align-items: flex-end; gap: 3px; min-height: 84px; padding-top: 18px; border-bottom: 1px solid #dcdcd6; position: relative; }
+    .hist-bin { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; min-width: 0; }
+    .hist-bar { width: 100%; border-radius: 3px 3px 0 0; }
+    .hist-bar.own-low  { background: #cf5b4e; }
+    .hist-bar.own-mid  { background: #d9a441; }
+    .hist-bar.own-high { background: #4a9e6f; }
+    .hist-count { font-size: 10px; font-weight: 700; color: #9a9a92; line-height: 1; margin-bottom: 3px; height: 11px; font-variant-numeric: tabular-nums; }
+    .hist-ready { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(26, 26, 62, 0.34); border-radius: 2px; z-index: 2; }
+    .hist-ready-label { position: absolute; top: 1px; font-size: 9.5px; font-weight: 700; color: #3a3a62; transform: translateX(-50%); white-space: nowrap; z-index: 2; }
+    .hist-xaxis { display: flex; gap: 3px; margin-top: 5px; }
+    .hist-xtick { flex: 1; text-align: center; font-size: 9px; color: #a5a59c; font-variant-numeric: tabular-nums; min-width: 0; }
 
     /* Named drill-down (named_gaps mode only). */
     .students-section { margin-top: 30px; padding-top: 24px; border-top: 1px solid #ececea; }
@@ -74,11 +126,15 @@
     .st-pending, .st-in_progress { background: #efeef0; color: #7a7a82; }
     .student-detail { margin-top: 4px; padding: 14px 14px 16px; background: #f7f7f3; border-radius: 8px; }
     .student-detail .gap-text { font-size: 14px; line-height: 1.55; color: #2a2a2a; white-space: pre-wrap; margin-bottom: 12px; }
-    .pgap { display: inline-block; font-size: 12px; padding: 3px 9px; border-radius: 999px; margin: 0 6px 6px 0; }
-    .pg-high { background: #e3f1ea; color: #3c8a5f; }
-    .pg-mid { background: #f7efe0; color: #b9892f; }
-    .pg-low { background: #f6e9e7; color: #c14b3e; }
-    .pg-none { background: #efeef0; color: #8a8a8a; }
+    /* Per-student gaps as a small aligned table — concept left, score+band right. */
+    .gap-list { display: flex; flex-direction: column; }
+    .gap-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 2px; border-bottom: 1px solid #ececea; }
+    .gap-item:last-child { border-bottom: none; }
+    .gap-label { font-size: 13.5px; color: #3a3a36; min-width: 0; overflow-wrap: break-word; }
+    .gap-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+    .gap-bar { width: 66px; height: 7px; background: #e6e6e0; border-radius: 999px; overflow: hidden; display: inline-block; }
+    .gap-bar-fill { display: block; height: 100%; border-radius: 999px; }
+    .gap-score { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; width: 22px; text-align: right; color: #4a4a44; }
 
     .state-msg { font-size: 14.5px; line-height: 1.55; color: #6a6a62; padding: 10px 0; }
     .state-msg.err { color: #c14b3e; }
@@ -117,15 +173,15 @@
     <div class="gapmap-card">
       <h1 id="courseTitle">Class Understanding Map</h1>
       <p class="context" id="courseContext"></p>
-      <p class="framing" id="framing">What your class actually owns, and what only sounds familiar — so you know what to reinforce before the exam.</p>
       <div class="view-nav" id="viewNav">
         <a class="vnav-btn" data-view="agg" href="/class-gap-map.html?preview=agg">Class map · anonymous</a>
         <a class="vnav-btn" data-view="named" href="/class-gap-map.html?preview=named">Per-student · named</a>
         <a class="vnav-btn" id="decompNav" href="/decomposition-view.html">What we extracted →</a>
       </div>
+      <p class="scale-anchor" id="scaleAnchor" style="display:none"></p>
+      <div class="hero-stat" id="heroStat" style="display:none"></div>
       <div id="state"></div>
       <div id="concepts"></div>
-      <div class="teach-next" id="teachNext" style="display:none"></div>
       <div class="students-section" id="studentsSection" style="display:none">
         <h2>Individual students</h2>
         <p class="students-sub">Select a student to see the specific ideas they struggled with.</p>
@@ -141,84 +197,173 @@
     // ============================================================
     // MOCK content (no ?materialId) — the pitch artifact. Taylor owns this copy.
     // ============================================================
-    // Shared demo concepts — the Market Failures unit, so every demo surface
-    // (this map, the named view, the decomposition) is about the SAME material.
+    // Shared demo concepts — the Big-O unit (notes/demo/bigO_source_material.md),
+    // so every demo surface (this map, the named view, the decomposition) is about
+    // the SAME material. Original content — safe to demo, no real class source.
+    // Array order is curriculum order; renderMock sorts weakest-first for the shot.
     const MF = [
-      { id: 'ext', label: 'Externalities & market inefficiency', own: 72 },
-      { id: 'pig', label: 'Pigouvian taxes & corrective policy', own: 58 },
-      { id: 'coase', label: 'Coase theorem & property rights', own: 44 },
-      { id: 'pub', label: 'Public goods & the free-rider problem', own: 64 },
-      { id: 'comm', label: 'Tragedy of the commons', own: 69 },
-      { id: 'mh', label: 'Moral hazard & the principal-agent problem', own: 49 },
-      { id: 'adv', label: 'Adverse selection & the market for lemons', own: 37 },
-      { id: 'sig', label: 'Signaling vs. screening', own: 41 },
+      { id: 'cnt',  label: 'Running time = counting operations, not seconds', own: 85 },
+      { id: 'ub',   label: 'Big-O as an upper bound on growth', own: 73 },
+      { id: 'drop', label: 'Dropping constants & lower-order terms', own: 48 },
+      { id: 'cls',  label: 'The standard growth classes (O(1)–O(n²))', own: 64 },
+      { id: 'cmp',  label: 'Comparing algorithms by growth class', own: 59 },
+      { id: 'wc',   label: 'Worst-case — the performance guarantee', own: 43 },
     ];
-    const DEMO_N = 28;
+    const DEMO_N = 26;
     const MOCK = {
-      title: 'ECON 110 · Section 2 — Class Understanding Map',
-      context: DEMO_N + ' students completed the Probe · Market Failures unit · 2 weeks before Midterm 2',
+      title: 'CS 240 · Algorithmic Efficiency & Big-O',
+      // HTML (trusted const) — the response count is emphasized so a prof reads
+      // "how many answered" at a glance; "class averages" flags that each score
+      // is a mean, not one student.
+      context: '<strong>26 of 30 responses</strong> · class averages · 1 week before Exam 2',
       concepts: MF.map((c) => ({ name: c.label, own: c.own })),
     };
-    const FRAMING = 'What your class actually owns, and what only sounds familiar — so you know what to reinforce before the exam.';
-    // Footnote is MODE-AWARE — the anonymous claim is FALSE in named mode.
+    // Scale anchor — the line that stops a prof reading "43" as a failing grade.
+    const SCALE_ANCHOR = 'Scores are 0–100 — <strong>what students can reconstruct on their own, unaided</strong> (Summit never hands them the answer). Not an exam grade — read the band, not the number. 70+ = ready to build on.';
+    // Named footnote only — the anonymous view no longer carries a footnote.
     // COPY: prof-facing trust wording — Taylor owns the final phrasing (embrace-scores direction 2026-07-01).
-    const FOOTNOTE_ANON = 'Aggregate and anonymous — a class average per concept (0–100), measuring what students can produce unaided. The diagnostic refuses to hand students the answer, so the score reflects real reconstruction, not recognition. Individual student scores are not shown in this view.';
     const FOOTNOTE_NAMED = 'Per your report settings, this includes individual results. Students were told before the probe that you would see how they did. Scores are mastery-anchored (0–100) — what a student can reconstruct unaided — not a curve grade.';
 
     const $ = (id) => document.getElementById(id);
     function ownClass(pct) { return pct >= 70 ? 'own-high' : pct >= 50 ? 'own-mid' : 'own-low'; }
-    // Score-bucket for a per-student concept chip (70 = ready to advance, per the scale).
-    function scoreChipClass(score) { return typeof score !== 'number' ? 'pg-none' : score >= 70 ? 'pg-high' : score >= 50 ? 'pg-mid' : 'pg-low'; }
     function setState(msg, isErr) { const el = $('state'); el.textContent = msg || ''; el.className = 'state-msg' + (isErr ? ' err' : ''); }
     function setNav(view, materialId) {
       if (view) document.querySelectorAll('.vnav-btn[data-view]').forEach((b) => { if (b.dataset.view === view) b.classList.add('active'); });
       if (materialId) $('decompNav').href = '/decomposition-view.html?materialId=' + encodeURIComponent(materialId);
     }
 
+    // Qualitative band — the WORD that carries the meaning so a prof doesn't read
+    // the raw number as a letter grade. Thresholds match the code's 70/50 lines.
+    function bandFor(score) {
+      if (typeof score !== 'number') return { label: 'not yet scored', cls: 'own-none' };
+      if (score >= 70) return { label: 'Solid', cls: 'own-high' };
+      if (score >= 50) return { label: 'Partial', cls: 'own-mid' };
+      return { label: 'Not yet', cls: 'own-low' };
+    }
+
+    // ---- Per-concept distribution (MOCK-only drill-down) ----
+    // The mock stores only a MEAN per concept. To show a plausible class spread we
+    // synthesize `n` per-student scores as a rough bell around the mean (clamped
+    // 0-100) and CACHE the raw array per concept so re-opening is stable. The
+    // histogram buckets those scores into ten 10-point bins. Live has no per-student
+    // scores, so this never runs in live mode.
+    const DIST_CACHE = {};
+    function synthScoresFor(key, mean, n) {
+      if (DIST_CACHE[key]) return DIST_CACHE[key];
+      const scores = [];
+      for (let i = 0; i < n; i++) {
+        // sum of 3 uniforms → approx-normal bell centered on 0, spread ~±1.
+        const bell = (Math.random() + Math.random() + Math.random()) / 3 - 0.5;
+        scores.push(Math.max(0, Math.min(100, Math.round(mean + bell * 2 * 22))));
+      }
+      DIST_CACHE[key] = scores;
+      return scores;
+    }
+    // Bin's band by its lower bound — same 70/50 thresholds as the bars.
+    function bandForBin(binLow) { return binLow < 50 ? 'own-low' : binLow < 70 ? 'own-mid' : 'own-high'; }
+    function renderHistogram(scores, n) {
+      const panel = document.createElement('div'); panel.className = 'dist-panel';
+      // Ten 10-point bins across 0–100 (0–9, 10–19, … 90–100). 100 → the top bin.
+      const bins = new Array(10).fill(0);
+      scores.forEach((s) => { bins[Math.min(9, Math.floor(s / 10))] += 1; });
+      const maxCount = Math.max(1, ...bins);
+      const MAX_BAR = 72;   // px — tallest bar
+
+      const hist = document.createElement('div'); hist.className = 'hist';
+      const barsWrap = document.createElement('div'); barsWrap.className = 'hist-bars';
+      bins.forEach((count, i) => {
+        const binLow = i * 10;
+        const bin = document.createElement('div'); bin.className = 'hist-bin';
+        const cnt = document.createElement('div'); cnt.className = 'hist-count'; cnt.textContent = count ? String(count) : '';
+        bin.appendChild(cnt);
+        if (count) {
+          const bar = document.createElement('div'); bar.className = 'hist-bar ' + bandForBin(binLow);
+          bar.style.height = Math.max(2, Math.round(count / maxCount * MAX_BAR)) + 'px';
+          bin.appendChild(bar);
+        }
+        barsWrap.appendChild(bin);
+      });
+      // Ready line — the 70 boundary on the 0–100 axis.
+      const ready = document.createElement('div'); ready.className = 'hist-ready'; ready.style.left = '70%';
+      const rlbl = document.createElement('div'); rlbl.className = 'hist-ready-label'; rlbl.style.left = '70%'; rlbl.textContent = 'ready 70';
+      barsWrap.appendChild(ready); barsWrap.appendChild(rlbl);
+      hist.appendChild(barsWrap);
+
+      const axis = document.createElement('div'); axis.className = 'hist-xaxis';
+      for (let i = 0; i < 10; i++) { const t = document.createElement('div'); t.className = 'hist-xtick'; t.textContent = String(i * 10); axis.appendChild(t); }
+      hist.appendChild(axis);
+
+      const cap = document.createElement('div'); cap.className = 'dist-cap'; cap.textContent = 'distribution across ' + n + ' responses';
+      hist.appendChild(cap);
+      panel.appendChild(hist);
+      return panel;
+    }
+
     // Render one concept row — the class MEAN score (0-100) for the concept.
-    // `score` may be null (nobody scored on it yet) → shown muted, empty bar. `note` optional.
-    function renderConcept(container, name, score, sub) {
-      const row = document.createElement('div'); row.className = 'concept-row';
-      const head = document.createElement('div'); head.className = 'concept-head';
-      const nm = document.createElement('span'); nm.className = 'concept-name'; nm.textContent = name; // textContent = XSS-safe
+    // Leads with the band label; the number is secondary precision. A ready-line
+    // marks 70; rows below 50 get the focus-band border. `score` may be null.
+    // When `expandable` (mock only), the row toggles a per-concept distribution.
+    function renderConcept(container, name, score, sub, expandable) {
       const has = typeof score === 'number';
-      const cls = has ? ownClass(score) : 'own-none';
-      const pct = document.createElement('span'); pct.className = 'concept-pct ' + cls + '-t';
-      pct.textContent = has ? ('avg ' + score) : 'not yet scored';
-      head.appendChild(nm); head.appendChild(pct);
+      const band = bandFor(score);
+      const row = document.createElement('div');
+      row.className = 'concept-row' + (has && score < 50 ? ' concept-focus' : '') + (expandable && has ? ' expandable' : '');
+      const head = document.createElement('div'); head.className = 'concept-head';
+      const nm = document.createElement('span'); nm.className = 'concept-name'; nm.textContent = name; // XSS-safe
+      const right = document.createElement('span'); right.className = 'concept-right';
+      const pill = document.createElement('span'); pill.className = 'band-pill ' + band.cls; pill.textContent = band.label;
+      const pct = document.createElement('span'); pct.className = 'concept-pct ' + band.cls + '-t';
+      pct.textContent = has ? 'avg ' + score : '—';
+      right.appendChild(pill); right.appendChild(pct);
+      if (expandable && has) { const car = document.createElement('span'); car.className = 'dist-toggle'; car.textContent = '▾'; right.appendChild(car); }
+      head.appendChild(nm); head.appendChild(right);
       const track = document.createElement('div'); track.className = 'bar-track';
-      const fill = document.createElement('div'); fill.className = 'bar-fill ' + cls; fill.style.width = (has ? score : 0) + '%';
-      track.appendChild(fill);
+      const fill = document.createElement('div'); fill.className = 'bar-fill ' + band.cls; fill.style.width = (has ? score : 0) + '%';
+      const line = document.createElement('div'); line.className = 'ready-line'; // the 70 threshold
+      track.appendChild(fill); track.appendChild(line);
       row.appendChild(head); row.appendChild(track);
       if (sub) { const note = document.createElement('div'); note.className = 'concept-note'; note.textContent = sub; row.appendChild(note); }
+      if (expandable && has) {
+        row.addEventListener('click', () => {
+          const wasOpen = !!row.querySelector('.dist-panel');
+          // one open at a time — close every open distribution in this list
+          container.querySelectorAll('.dist-panel').forEach((p) => p.remove());
+          container.querySelectorAll('.concept-row.dist-open').forEach((r) => r.classList.remove('dist-open'));
+          if (wasOpen) return;                       // second click on same row → leave closed
+          row.classList.add('dist-open');
+          row.appendChild(renderHistogram(synthScoresFor(name, score, DEMO_N), DEMO_N));
+        });
+      }
       container.appendChild(row);
     }
 
-    function renderTeachNext(concepts) {
-      // concepts: [{name, score}]. The two lowest-scored concepts below the ready line (70).
-      const weakest = concepts.filter((c) => typeof c.score === 'number' && c.score < 70)
-        .sort((a, b) => a.score - b.score).slice(0, 2);
-      const tn = $('teachNext');
-      if (!weakest.length) { tn.style.display = 'none'; return; }
-      tn.textContent = '';
-      const strong = document.createElement('strong'); strong.textContent = 'Where to spend review time: ';
-      tn.appendChild(strong);
-      tn.appendChild(document.createTextNode(
-        weakest.map((c) => c.name + ' (avg ' + c.score + ')').join(' and ') +
-        ' are the lowest across the class. The rest are solid enough to skim.'));
-      tn.style.display = '';
+    // Hero stat + scale anchor — shared by mock and live. `concepts` = [{name, score}].
+    function renderHeaderStats(concepts) {
+      $('scaleAnchor').innerHTML = SCALE_ANCHOR; $('scaleAnchor').style.display = '';
+      const scored = concepts.filter((c) => typeof c.score === 'number');
+      const below = scored.filter((c) => c.score < 70).length;
+      if (!scored.length) return;
+      const hero = $('heroStat');
+      hero.textContent = '';
+      const num = document.createElement('span'); num.className = 'hero-num'; num.textContent = below;
+      const txt = document.createElement('span'); txt.className = 'hero-text';
+      txt.innerHTML = 'of ' + scored.length + ' concepts fall <strong>below the ready line</strong> — start your review here.';
+      hero.appendChild(num); hero.appendChild(txt);
+      hero.style.display = '';
     }
 
     // ---- MOCK render ----
     function renderMock() {
       $('ribbon').style.display = '';
       $('courseTitle').textContent = MOCK.title;
-      $('courseContext').textContent = MOCK.context;
-      $('framing').textContent = FRAMING;
-      $('footnote').textContent = FOOTNOTE_ANON;
+      $('courseContext').innerHTML = MOCK.context;   // trusted const — carries the <strong> emphasis
+      $('footnote').textContent = '';                // anonymous view: no footnote (named view keeps its consent note)
+      const rows = MOCK.concepts.map((x) => ({ name: x.name, score: x.own }))
+        .sort((a, b) => a.score - b.score);  // weakest first — eye lands on the problem
+      renderHeaderStats(rows);
       const c = $('concepts');
-      MOCK.concepts.forEach((x) => renderConcept(c, x.name, x.own, 'class avg · n=' + DEMO_N + ' scored'));
-      renderTeachNext(MOCK.concepts.map((x) => ({ name: x.name, score: x.own })));
+      // no per-row note (the "26 of 30 responses" subtitle carries the count); expandable → click for the histogram
+      rows.forEach((x) => renderConcept(c, x.name, x.score, null, true));
     }
 
     // ---- LIVE render ----
@@ -247,17 +392,32 @@
       document.querySelectorAll('.student-detail').forEach((d) => d.remove());
       const det = document.createElement('div'); det.className = 'student-detail';
       if (st.gaps) { const g = document.createElement('div'); g.className = 'gap-text'; g.textContent = st.gaps; det.appendChild(g); } // textContent = XSS-safe
-      (st.principleGaps || []).forEach((pg) => {
-        const chip = document.createElement('span'); chip.className = 'pgap ' + scoreChipClass(pg.score);
-        chip.textContent = pg.label + ' · ' + (typeof pg.score === 'number' ? pg.score : '—');
-        det.appendChild(chip);
-      });
-      if (!st.gaps && !(st.principleGaps || []).length) { const m = document.createElement('div'); m.className = 'state-msg'; m.textContent = 'No gap detail recorded for this student yet.'; det.appendChild(m); }
+      const pgs = st.principleGaps || [];
+      if (pgs.length) {
+        // Structured mini-table: concept label left, mini bar + score + band right.
+        const gl = document.createElement('div'); gl.className = 'gap-list';
+        pgs.forEach((pg) => {
+          const band = bandFor(pg.score);
+          const has = typeof pg.score === 'number';
+          const item = document.createElement('div'); item.className = 'gap-item';
+          const lbl = document.createElement('span'); lbl.className = 'gap-label'; lbl.textContent = pg.label; // XSS-safe
+          const rt = document.createElement('span'); rt.className = 'gap-right';
+          const bar = document.createElement('span'); bar.className = 'gap-bar';
+          const barFill = document.createElement('span'); barFill.className = 'gap-bar-fill ' + band.cls; barFill.style.width = (has ? pg.score : 0) + '%';
+          bar.appendChild(barFill);
+          const sc = document.createElement('span'); sc.className = 'gap-score'; sc.textContent = has ? pg.score : '—'; // XSS-safe
+          const pill = document.createElement('span'); pill.className = 'band-pill ' + band.cls; pill.textContent = band.label;
+          rt.appendChild(bar); rt.appendChild(sc); rt.appendChild(pill);
+          item.appendChild(lbl); item.appendChild(rt);
+          gl.appendChild(item);
+        });
+        det.appendChild(gl);
+      }
+      if (!st.gaps && !pgs.length) { const m = document.createElement('div'); m.className = 'state-msg'; m.textContent = 'No gap detail recorded for this student yet.'; det.appendChild(m); }
       row.after(det);
     }
 
     function renderLive(data) {
-      $('framing').textContent = FRAMING;
       if (data.reportsDisabled || data.mode === 'none') {
         setState('Reports are turned off for this material. Turn them on in the material settings to see class results.', false);
         $('footnote').textContent = '';
@@ -278,8 +438,9 @@
         const c = $('concepts');
         // sort by mean score ascending (thinnest first); unscored (null) sink to the end
         const rows = agg.slice().sort((a, b) => (a.meanScore ?? 999) - (b.meanScore ?? 999));
+        renderHeaderStats(rows.map((a) => ({ name: a.label, score: a.meanScore })));
+        // no `expandable` arg → live rows are not clickable (no per-student scores to distribute)
         rows.forEach((a) => renderConcept(c, a.label, a.meanScore, 'n=' + a.n + ' scored'));
-        renderTeachNext(agg.map((a) => ({ name: a.label, score: a.meanScore })));  // reached only when completed > 0
       }
 
       // Named drill-down.
@@ -290,7 +451,7 @@
         renderStudentList('');
         $('footnote').textContent = FOOTNOTE_NAMED;
       } else {
-        $('footnote').textContent = FOOTNOTE_ANON;
+        $('footnote').textContent = '';   // anonymous view: no footnote
       }
     }
 
@@ -300,12 +461,12 @@
     const aggFromMF = MF.map((c) => ({ principleId: c.id, label: c.label, meanScore: c.own, n: DEMO_N }));
     // A self-consistent small named class (6 students) so the per-student list reads cleanly.
     const NAMED_STUDENTS = [
-      { sessionId: 'a', name: 'Alex Chen', status: 'completed', gaps: 'Strong on externalities, but could not produce the Coase bargaining outcome unaided — stalled on who-pays-whom.', principleGaps: [{ principleId: 'ext', label: 'Externalities & market inefficiency', score: 82 }, { principleId: 'coase', label: 'Coase theorem & property rights', score: 38 }, { principleId: 'adv', label: 'Adverse selection & the market for lemons', score: 44 }] },
-      { sessionId: 'b', name: 'Bo Diaz', status: 'completed', gaps: 'Reconstructed the free-rider problem from first principles; solid throughout.', principleGaps: [{ principleId: 'pub', label: 'Public goods & the free-rider problem', score: 84 }, { principleId: 'comm', label: 'Tragedy of the commons', score: 80 }] },
-      { sessionId: 'c', name: 'Cam Lee', status: 'completed', gaps: 'Recognizes moral hazard but applies the principal-agent frame inconsistently to new cases.', principleGaps: [{ principleId: 'mh', label: 'Moral hazard & the principal-agent problem', score: 46 }, { principleId: 'sig', label: 'Signaling vs. screening', score: 42 }] },
-      { sessionId: 'd', name: 'Devon Park', status: 'completed', gaps: 'Can define Pigouvian taxes; could not derive the corrective tax size from the externality.', principleGaps: [{ principleId: 'pig', label: 'Pigouvian taxes & corrective policy', score: 48 }, { principleId: 'ext', label: 'Externalities & market inefficiency', score: 80 }] },
-      { sessionId: 'e', name: 'Erin Ng', status: 'completed', gaps: 'Solid on the lemons market and signaling — produced the unraveling argument unaided.', principleGaps: [{ principleId: 'adv', label: 'Adverse selection & the market for lemons', score: 83 }, { principleId: 'sig', label: 'Signaling vs. screening', score: 85 }] },
-      { sessionId: 'f', name: 'Sam Ortiz', status: 'incomplete', gaps: null, principleGaps: [] },
+      { sessionId: 'a', name: 'Maya Peterson', status: 'completed', gaps: 'Counts operations cleanly, but treated 3n+7 as if every term mattered — could not justify dropping the constant.', principleGaps: [{ principleId: 'cnt', label: 'Running time = counting operations, not seconds', score: 86 }, { principleId: 'drop', label: 'Dropping constants & lower-order terms', score: 41 }] },
+      { sessionId: 'b', name: 'Daniel Okafor', status: 'completed', gaps: 'Reconstructed why O(n log n) beats O(n^2) at scale unaided — strong on comparison.', principleGaps: [{ principleId: 'cmp', label: 'Comparing algorithms by growth class', score: 84 }, { principleId: 'cls', label: 'The standard growth classes (O(1)–O(n²))', score: 78 }] },
+      { sessionId: 'c', name: 'Priya Nair', status: 'completed', gaps: 'Names the growth classes but placed a nested loop at O(n) instead of O(n^2); shaky on the worst case.', principleGaps: [{ principleId: 'cls', label: 'The standard growth classes (O(1)–O(n²))', score: 53 }, { principleId: 'wc', label: 'Worst-case — the performance guarantee', score: 39 }] },
+      { sessionId: 'd', name: 'Ethan Brooks', status: 'completed', gaps: 'Can state Big-O is an upper bound; could not derive the bound from a step count on a new example.', principleGaps: [{ principleId: 'ub', label: 'Big-O as an upper bound on growth', score: 74 }, { principleId: 'drop', label: 'Dropping constants & lower-order terms', score: 47 }] },
+      { sessionId: 'e', name: 'Sofia Reyes', status: 'completed', gaps: 'Produced the worst-case argument for linear search unaided — solid on why we quote the worst case.', principleGaps: [{ principleId: 'wc', label: 'Worst-case — the performance guarantee', score: 81 }, { principleId: 'cnt', label: 'Running time = counting operations, not seconds', score: 88 }] },
+      { sessionId: 'f', name: 'Jordan Kim', status: 'incomplete', gaps: null, principleGaps: [] },
     ];
     const PREVIEW = {
       agg: { mode: 'aggregate_gaps', roster: Array.from({ length: DEMO_N }, (_, i) => ({ sessionId: 's' + i, name: '', status: 'completed' })), aggregate: aggFromMF },

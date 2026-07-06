@@ -122,6 +122,61 @@
   <script>
     'use strict';
     const $ = (id) => document.getElementById(id);
+
+    // ============================================================
+    // SAMPLE decomposition (no ?materialId) — the pitch artifact. Big-O unit,
+    // matching notes/demo/bigO_source_material.md and the 6 principles the
+    // class-gap-map demo uses (same labels + dependency order), so every demo
+    // surface is about the SAME material. Original content — safe to screen-record.
+    // Inlined (rather than fetched) so the demo owns its own copy.
+    // ============================================================
+    const SAMPLE_DECOMP = {
+      principle_hierarchy: [
+        { id: 'P1', label: 'Running time = counting operations, not seconds', depends_on: [], kind: 'recall' },
+        { id: 'P2', label: 'Big-O as an upper bound on growth', depends_on: ['P1'], kind: 'conceptual' },
+        { id: 'P3', label: 'Dropping constants & lower-order terms', depends_on: ['P2'], kind: 'conceptual' },
+        { id: 'P4', label: 'The common growth classes: O(1) → O(n²)', depends_on: ['P3'], kind: 'recall' },
+        { id: 'P5', label: 'Comparing algorithms by their Big-O class', depends_on: ['P4'], kind: 'conceptual' },
+        { id: 'P6', label: 'Worst-case vs. average-case', depends_on: ['P1'], kind: 'conceptual' },
+      ],
+      seeds: [
+        {
+          problem: 'A function runs one loop over an array of n items, doing 5 operations per item, plus 12 setup operations before the loop starts. (a) Write the exact step-count as a function of n. (b) Give its Big-O class. (c) Justify why the constants disappear.',
+          answer: '(a) 5n + 12 steps. (b) O(n). (c) Big-O describes growth as n gets large: the coefficient 5 and the additive 12 are dwarfed by the linear term once n is big, so we keep only the fastest-growing term and drop its coefficient — 5n + 12 becomes O(n).',
+          rubric: 'Full credit: correct step-count (5n + 12); correct class O(n); explanation that constants and lower-order terms are dropped because they stop mattering as n grows. Partial credit for the correct class without the justification, or the justification without the exact step-count.',
+          extensions: [
+            {
+              condition: 'Change the single loop to a pair of nested loops over the same array.',
+              answer: 'The work becomes about n × n = n² (plus lower-order terms), so the class is O(n²). Doubling n now roughly quadruples the work instead of doubling it.',
+              rubric: 'Credit for identifying nested loops as ~n² work, naming O(n²), and stating the doubling-quadruples intuition.'
+            },
+            {
+              condition: 'Ask which is faster for large n: this O(n) function or an O(log n) one.',
+              answer: 'O(log n) grows more slowly than O(n) — it adds only one step per doubling of the input — so for large n the O(log n) function does less work and is faster.',
+              rubric: 'Credit for ranking log n below n in growth rate and concluding the O(log n) function wins at scale.'
+            }
+          ]
+        },
+        {
+          problem: 'Algorithm A sorts n numbers in O(n²) time; Algorithm B sorts them in O(n log n) time. (a) Which is preferable for very large n, and why? (b) On a list of 8 already-sorted numbers, A happens to finish faster — does that change your answer? (c) When we say B is O(n log n), which case are we usually describing?',
+          answer: '(a) B is preferable for large n: n log n grows more slowly than n², so B does decisively less work as the data scales. (b) No — Big-O describes growth as n gets large, not the time on one small input, so A winning on 8 sorted items does not change the asymptotic comparison. (c) The worst case — unless we say otherwise, Big-O quotes the most work the algorithm could do on any input of size n.',
+          rubric: 'Full credit: chooses B for large n with growth-class reasoning; explains the small-input result does not change the asymptotic answer; identifies worst-case as the default. Partial credit for the correct choice without the small-input or worst-case reasoning.',
+          extensions: [
+            {
+              condition: 'Ask for a concrete input size where B’s advantage is decisive.',
+              answer: 'At n = 10,000,000: n² ≈ 10^14 operations while n log n ≈ 2.3 × 10^8 — B does hundreds of thousands of times less work, the difference between seconds and days.',
+              rubric: 'Credit for plugging a large n into both classes and showing the gap widens dramatically as n grows.'
+            },
+            {
+              condition: 'Ask how the average case could differ from the worst case for a linear search.',
+              answer: 'A linear search’s worst case is O(n) — the target is last or absent. Its average case over random positions is about n/2 comparisons: still O(n), but fewer expected operations. Worst-case is the guarantee; average-case describes typical behavior.',
+              rubric: 'Credit for distinguishing the worst-case guarantee from the average-case expectation, and noting both are O(n) for linear search.'
+            }
+          ]
+        }
+      ],
+      depth_target: 'Students must be able to: (1) count an algorithm’s basic operations as a function of input size n rather than reasoning in seconds; (2) express that step-count as a Big-O upper bound and explain what the bound claims about growth; (3) drop constant factors and lower-order terms with justification; (4) recognize the common growth classes from O(1) to O(n²) and place a given loop structure in the right one; (5) compare two algorithms by their Big-O class and predict which scales better for large n; and (6) explain why Big-O quotes the worst case and how that differs from the average case.'
+    };
     function setState(msg, isErr) { const el = $('state'); el.textContent = msg || ''; el.className = 'state-msg' + (isErr ? ' err' : ''); }
     function field(parent, label, value, keyClass) {
       if (!value) return;
@@ -226,9 +281,9 @@
         let payload;
         if (!materialId) {
           $('ribbon').style.display = '';
-          $('sourceLink').style.display = '';   // demo: link the real source PDF
-          const res = await fetch('/sample-decomposition.json');
-          payload = await res.json();
+          // No source-PDF link in the Big-O demo — there's no PDF for the inline sample,
+          // so #sourceLink stays hidden (leaving the old /sample-source.pdf pointer dead).
+          payload = SAMPLE_DECOMP;              // inline Big-O demo (matches the gap-map's 6 principles)
         } else {
           const res = await window.authedFetch('/api/probe/v2/material/' + encodeURIComponent(materialId) + '/payload');
           if (res.status === 401) { setState('Please sign in to view this.', true); return; }

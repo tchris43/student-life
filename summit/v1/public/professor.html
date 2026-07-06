@@ -60,15 +60,34 @@
     .form-msg { font-size: 13px; color: #6a6a62; }
     .form-msg.err { color: #c14b3e; }
 
-    /* decomposing indicator — animated dots + rotating status */
-    #decomposing { display: none; border: 1px solid #ece3cf; background: #fbf8ef; border-radius: 10px; padding: 18px 20px; margin-top: 14px; }
-    .dz-title { font-size: 14.5px; font-weight: 600; color: #5a5142; display: flex; align-items: center; gap: 8px; }
-    .dz-dots i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #b9a45f; margin-left: 3px; animation: blink 1.2s infinite both; }
-    .dz-dots i:nth-child(2) { animation-delay: .2s; }
-    .dz-dots i:nth-child(3) { animation-delay: .4s; }
-    @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
-    .dz-msg { font-size: 14px; color: #6a6a62; margin-top: 8px; min-height: 20px; transition: opacity .3s; }
-    .dz-note { font-size: 12.5px; color: #9a9a92; margin-top: 10px; }
+    /* Advanced options disclosure — keeps Course + Score Privacy off the happy path
+       but still in the DOM so the submit handler reads both selects either way. */
+    details.adv { margin: 4px 0 12px; border-top: 1px solid #ececea; padding-top: 11px; }
+    details.adv > summary { font-size: 13px; font-weight: 600; color: #6a6a62; cursor: pointer; list-style: none; user-select: none; }
+    details.adv > summary::-webkit-details-marker { display: none; }
+    details.adv > summary::before { content: '▸'; display: inline-block; width: 14px; font-size: 11px; color: #a5a59c; }
+    details.adv[open] > summary::before { content: '▾'; }
+    .adv-body { margin-top: 12px; }
+
+    /* decomposing indicator — sleek indeterminate progress + cross-fading status.
+       Borderless, roomy; a moving navy→violet shimmer reads as active work without
+       the old boxed-panel-with-blinking-dots feel. */
+    #decomposing { display: none; padding: 26px 6px 20px; margin-top: 10px; }
+    .dz-msg { font-size: 16.5px; font-weight: 600; letter-spacing: 0.2px; color: #1a1a3e; min-height: 23px; transition: opacity .4s ease; }
+    .dz-msg.fading { opacity: 0; }
+    /* Indeterminate bar — a soft gradient wedge sweeps left→right on a quiet track. */
+    .dz-bar { position: relative; height: 4px; border-radius: 999px; background: #eceaf3; overflow: hidden; margin: 17px 0 15px; }
+    .dz-bar::before {
+      content: ''; position: absolute; top: 0; left: -45%; height: 100%; width: 45%; border-radius: 999px;
+      background: linear-gradient(90deg, rgba(106,106,176,0) 0%, #8a8ab0 42%, #1a1a3e 62%, rgba(26,26,62,0) 100%);
+      animation: dzsweep 1.7s cubic-bezier(.4,.05,.35,1) infinite;
+    }
+    @keyframes dzsweep { 0% { left: -45%; } 100% { left: 100%; } }
+    .dz-note { font-size: 12.5px; line-height: 1.5; color: #9a9a92; margin-top: 2px; max-width: 64ch; }
+    @media (prefers-reduced-motion: reduce) {
+      .dz-bar::before { animation: none; left: 0; width: 100%; opacity: .45; }
+      .dz-msg { transition: none; }
+    }
     @media (max-width: 600px) { .card { padding: 22px 18px 20px; } }
   </style>
 </head>
@@ -89,37 +108,41 @@
 
   <main class="prof-main">
     <div class="card">
-      <h1>Your probe materials</h1>
-      <p class="intro">Each material is a unit you’ve set up for the diagnostic. Review what Summit extracted, publish it for students, and read the class results.</p>
+      <h1>Your class materials</h1>
+      <p class="intro">Each material is a unit you’ve set up for an understanding check. Review what Summit extracted, publish it for students, and read the class results.</p>
       <a class="demo-link" href="/class-gap-map.html">▸ See a sample class report (demo)</a>
       <div style="margin-top:14px">
         <button class="act act-primary" id="newBtn" type="button">+ New material</button>
       </div>
       <form id="newForm" style="display:none; margin-top:14px">
         <div class="flabel">Title</div>
-        <input class="ipt" id="mTitle" type="text" placeholder="e.g. Market Failures unit" autocomplete="off">
-        <div class="flabel">Course</div>
-        <select class="ipt" id="mCourse">
-          <option value="">Not tied to a course — standalone probe</option>
-        </select>
-        <div class="flabel">What you’ll see from this material</div>
-        <select class="ipt" id="mMode">
-          <option value="none">No reports — just for me</option>
-          <option value="completion">Completion only (by name)</option>
-          <option value="aggregate_gaps">Completion + anonymous class gaps</option>
-          <option value="named_gaps" selected>Completion + per-student gaps (named)</option>
-        </select>
+        <input class="ipt" id="mTitle" type="text" placeholder="e.g. Big-O / Algorithmic Efficiency" autocomplete="off">
         <div class="flabel">Source material</div>
         <input class="ipt" id="mFile" type="file" accept=".pdf,.docx,.pptx,.txt,.md">
         <div class="or">— or paste it —</div>
         <textarea class="ipt" id="mText" rows="4" placeholder="Paste the lecture / reading text…"></textarea>
+        <details class="adv">
+          <summary>Advanced options</summary>
+          <div class="adv-body">
+            <div class="flabel">Course</div>
+            <select class="ipt" id="mCourse">
+              <option value="">N/A</option>
+            </select>
+            <div class="flabel">Student Score Privacy</div>
+            <select class="ipt" id="mMode">
+              <option value="aggregate_gaps">Anonymous scores</option>
+              <option value="named_gaps" selected>Names and scores</option>
+            </select>
+          </div>
+        </details>
         <div class="form-actions">
           <button type="submit" class="act act-primary" id="mSubmit">Create material</button>
           <span class="form-msg" id="mMsg"></span>
         </div>
       </form>
       <div id="decomposing">
-        <div class="dz-title"><span id="dzMsg">Building your diagnostic</span> <span class="dz-dots"><i></i><i></i><i></i></span></div>
+        <div class="dz-msg" id="dzMsg">Building your understanding check</div>
+        <div class="dz-bar" aria-hidden="true"></div>
         <div class="dz-note">This can take a few minutes for a large file. You can leave this page open — it’ll appear below when it’s ready. If it’s still going after a few minutes, it’s safe to leave and check back later; if it didn’t finish, you’ll be able to try again.</div>
       </div>
       <div id="state"></div>
@@ -311,7 +334,7 @@
         if (!res.ok) { setState('Could not load your materials (error ' + res.status + ').', true); return; }
         const { materials } = await res.json();
         if (!materials || !materials.length) {
-          setState('You don’t have any probe materials yet.', false);
+          setState('You don’t have any class materials yet.', false);
           return;
         }
         setState('', false);
@@ -331,16 +354,23 @@
     // Rotating status while decomposing — reassures it isn't frozen + narrates the work.
     const DECOMP_MSGS = [
       'Reading the material…', 'Identifying the key concepts…', 'Mapping how concepts build on each other…',
-      'Picking out the terms to recall…', 'Writing diagnostic problems…', 'Building answer keys and rubrics…',
+      'Picking out the terms to recall…', 'Writing the problems…', 'Building answer keys and rubrics…',
       'Setting the exam-relevant depth…', 'Refining the plan…',
     ];
     let dzTimer = null;
+    // Cross-fade the status line: fade out → swap text → fade back in (CSS transitions
+    // the .fading opacity). Smoother than a hard textContent swap on the 6s rotation.
+    function dzSwap(text) {
+      const el = $('dzMsg');
+      el.classList.add('fading');
+      setTimeout(() => { el.textContent = text; el.classList.remove('fading'); }, 240);
+    }
     function startDz(firstMsg) {
       let i = firstMsg ? -1 : 0;   // firstMsg (e.g. "Uploading…") shows first, then the rotation
       $('decomposing').style.display = 'block'; $('dzMsg').textContent = firstMsg || DECOMP_MSGS[0]; // 'block' not '' — CSS sets display:none
       $('decomposing').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       if (dzTimer) clearInterval(dzTimer);
-      dzTimer = setInterval(() => { i = Math.min(i + 1, DECOMP_MSGS.length - 1); $('dzMsg').textContent = DECOMP_MSGS[i]; }, 6000);
+      dzTimer = setInterval(() => { i = Math.min(i + 1, DECOMP_MSGS.length - 1); dzSwap(DECOMP_MSGS[i]); }, 6000);
     }
     function stopDz() { if (dzTimer) clearInterval(dzTimer); dzTimer = null; $('decomposing').style.display = 'none'; }
 

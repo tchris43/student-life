@@ -39,3 +39,6 @@ Date: 2026-07-03.
 - **Typo in aha:** "less likely to teach" → "cheat."
 - **Add the arrival-prepared beat explicitly:** "they walk into your class having already grappled with the material."
 - **Emotional order (decided):** open on anxiety-relief hook → dashboard as visual centerpiece → CTA held as final frame.
+
+## Shot notes
+- **The decompose "thinking" beat (professor.html).** The rotating status while Summit decomposes ("Reading the material… Identifying key concepts… Writing the problems… Building answer keys…") is a strong "Summit is thinking, not just uploading a file" moment. Feature it in the decompose shot; slow the cadence so 2–3 messages land on camera.

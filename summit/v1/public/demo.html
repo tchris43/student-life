@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Summit — Request a demo</title>
+  <link rel="stylesheet" href="/theme.css">
+  <style>
+    /* CTA landing page — the QR/link destination from the demo video.
+       Prof-facing: one-line value prop + a frictionless email drop (→ /api/interest).
+       No auth needed; guest-friendly plain fetch. Copy is Taylor's to tune. */
+    body { display: flex; flex-direction: column; min-height: 100vh; background: #f5f5f7; margin: 0; }
+    .demo-main { flex: 1; display: flex; align-items: center; justify-content: center; padding: 32px 16px; box-sizing: border-box; }
+    .card { width: 100%; max-width: 480px; background: #fbfbf8; border-radius: 16px; padding: 36px 34px 30px; box-shadow: 0 4px 26px rgba(26, 26, 62, 0.10); box-sizing: border-box; }
+    .card .mtn { width: 44px; height: 44px; display: block; margin-bottom: 18px; }
+    .card h1 { font-size: 25px; font-weight: 700; line-height: 1.2; letter-spacing: 0.2px; color: #1a1a3e; margin: 0 0 12px; }
+    .card .sub { font-size: 15px; line-height: 1.6; color: #4a4a46; margin: 0 0 24px; }
+    .card .sub strong { font-weight: 700; color: #2a2a2a; }
+
+    .field-label { font-size: 12.5px; font-weight: 600; color: #6a6a62; margin-bottom: 5px; }
+    .ipt { width: 100%; box-sizing: border-box; padding: 12px 14px; border: 1px solid #dcdcd6; border-radius: 10px; font-size: 15px; font-family: inherit; margin-bottom: 14px; }
+    .ipt:focus { outline: none; border-color: #8a8ab0; box-shadow: 0 0 0 3px rgba(138, 138, 176, 0.18); }
+    textarea.ipt { resize: vertical; min-height: 64px; }
+
+    .btn { width: 100%; box-sizing: border-box; font-size: 15.5px; font-weight: 700; padding: 13px 20px; border-radius: 10px; border: none; cursor: pointer; background: #e85d4a; color: #fff; transition: background 0.15s; }
+    .btn:hover { background: #d04a37; }
+    .btn:disabled { background: #ccc; cursor: default; }
+
+    .state { font-size: 14px; line-height: 1.5; margin-top: 14px; color: #6a6a62; }
+    .state.err { color: #c14b3e; }
+    .success { text-align: center; padding: 10px 0; }
+    .success .check { font-size: 40px; line-height: 1; }
+    .success h2 { font-size: 20px; font-weight: 700; color: #1a1a3e; margin: 12px 0 6px; }
+    .success p { font-size: 14.5px; line-height: 1.6; color: #4a4a46; margin: 0; }
+
+    .foot { text-align: center; font-size: 12.5px; color: #9a9a92; padding: 4px 0 26px; }
+    @media (max-width: 520px) { .card { padding: 28px 22px 24px; } .card h1 { font-size: 22px; } }
+  </style>
+</head>
+<body>
+  <main class="demo-main">
+    <div class="card" id="card">
+      <svg class="mtn" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Summit">
+        <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.6"/>
+        <polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
+        <polygon points="14,4 17,10 11,10" fill="#fff"/>
+      </svg>
+      <h1>See Summit in your class</h1>
+      <p class="sub">An understanding check your students <strong>can't cheat</strong> — it makes them do the thinking themselves, then shows you exactly where the class is weak <strong>before the exam</strong>. Drop your email and we'll set up a demo.</p>
+
+      <form id="form">
+        <div class="field-label">Your email</div>
+        <input class="ipt" id="email" type="email" placeholder="you@university.edu" autocomplete="email" required>
+        <div class="field-label">Anything you'd want it to do for your class? <span style="font-weight:400;color:#9a9a92;">(optional)</span></div>
+        <textarea class="ipt" id="notes" placeholder="e.g. the course I teach, what you'd want to see…"></textarea>
+        <button class="btn" id="submit" type="submit">Get a demo →</button>
+        <div class="state" id="state"></div>
+      </form>
+    </div>
+  </main>
+  <div class="foot">Built by BYU students · Summit</div>
+
+  <script>
+    'use strict';
+    const $ = (id) => document.getElementById(id);
+    const form = $('form');
+
+    function setState(msg, isErr) { const el = $('state'); el.textContent = msg || ''; el.className = 'state' + (isErr ? ' err' : ''); }
+
+    function showSuccess() {
+      // Replace the card body with a clean confirmation (textContent → XSS-safe).
+      const card = $('card');
+      card.innerHTML = '';
+      const wrap = document.createElement('div'); wrap.className = 'success';
+      const check = document.createElement('div'); check.className = 'check'; check.textContent = '✓';
+      const h2 = document.createElement('h2'); h2.textContent = 'Thanks — we’ll be in touch.';
+      const p = document.createElement('p'); p.textContent = 'We’ll reach out to set up a demo for your class. Talk soon.';
+      wrap.appendChild(check); wrap.appendChild(h2); wrap.appendChild(p);
+      card.appendChild(wrap);
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = ($('email').value || '').trim();
+      const notes = ($('notes').value || '').trim();
+      if (!email || !email.includes('@') || email.length > 254) {
+        setState('Please enter a valid email.', true); $('email').focus(); return;
+      }
+      const btn = $('submit'); btn.disabled = true; btn.textContent = 'Sending…'; setState('');
+      try {
+        // Guest-friendly: plain fetch (no auth). /api/interest takes {email, source, notes}.
+        const res = await fetch('/api/interest', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, source: 'prof_demo_video', notes: notes || null }),
+        });
+        if (res.ok) { showSuccess(); return; }
+        const j = await res.json().catch(() => ({}));
+        setState(j.error === 'invalid_email' ? 'Please enter a valid email.' : 'Something went wrong — please try again.', true);
+        btn.disabled = false; btn.textContent = 'Get a demo →';
+      } catch (err) {
+        setState('Could not reach the server — please try again.', true);
+        btn.disabled = false; btn.textContent = 'Get a demo →';
+      }
+    });
+  </script>
+</body>
+</html>
