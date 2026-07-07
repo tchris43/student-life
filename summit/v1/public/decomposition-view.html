@@ -49,6 +49,7 @@
     /* seeds */
     .seed { background: #fff; border: 1px solid #ececea; border-radius: 10px; padding: 18px 20px; margin-bottom: 16px; }
     .seed-q { font-size: 14.5px; font-weight: 600; line-height: 1.55; margin-bottom: 12px; overflow-wrap: break-word; }
+    .seed-code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre; background: #f6f6f4; border: 1px solid #ececea; border-radius: 8px; padding: 12px 14px; font-size: 13px; line-height: 1.55; color: #2a2a2a; overflow-x: auto; margin: 0 0 12px; }
     .seed-field { margin-top: 10px; }
     .seed-field .fl { font-size: 11px; letter-spacing: 0.5px; text-transform: uppercase; color: #9a9a92; margin-bottom: 3px; }
     .seed-field .fv { font-size: 13.5px; line-height: 1.55; color: #3a3a36; white-space: pre-wrap; overflow-wrap: break-word; }
@@ -143,7 +144,8 @@
       ],
       seeds: [
         {
-          problem: 'Consider factorial(n): if n <= 1 return 1, otherwise return n * factorial(n-1). (a) Trace factorial(4): list the calls made on the way down, and the value each returns on the way back up. (b) Which call returns first, and why isn’t it factorial(4)? (c) What happens if the base case (n <= 1) is removed?',
+          code: 'def factorial(n):\n    if n <= 1:                    # base case\n        return 1\n    return n * factorial(n - 1)   # recursive case',
+          problem: 'For the function below: (a) Trace factorial(4): list the calls made on the way down, and the value each returns on the way back up. (b) Which call returns first, and why isn’t it factorial(4)? (c) What happens if the base case (n <= 1) is removed?',
           answer: '(a) Down: factorial(4) → factorial(3) → factorial(2) → factorial(1). Up: factorial(1) returns 1, factorial(2) returns 2×1 = 2, factorial(3) returns 3×2 = 6, factorial(4) returns 4×6 = 24. (b) factorial(1) returns first — it hits the base case, so it is the deepest call and the first that can finish. Every call above it is suspended, waiting on the call directly beneath it, so none of them can return until the one below does. (c) Without the base case the recursion never stops: it keeps calling factorial(n-1) with ever-smaller n, the call stack grows without bound, and the program crashes with a stack overflow.',
           rubric: 'Full credit: correct down-then-up trace with the four return values (1, 2, 6, 24); identifies factorial(1)/the base case as the first to return and explains the suspension ordering; identifies infinite recursion / stack overflow when the base case is removed. Partial credit for the trace without the suspension explanation, or the crash answer without the trace.',
           extensions: [
@@ -215,6 +217,8 @@
       (payload.seeds || []).forEach((s, i) => {
         const seed = document.createElement('div'); seed.className = 'seed';
         const q = document.createElement('div'); q.className = 'seed-q'; q.textContent = 'Problem ' + (i + 1) + ': ' + (s.problem || ''); seed.appendChild(q);
+        // Code snippet rendered as a monospace block (textContent → XSS-safe).
+        if (s.code) { const pre = document.createElement('pre'); pre.className = 'seed-code'; pre.textContent = s.code; seed.appendChild(pre); }
         field(seed, 'Correct answer', s.answer, 'answer-key');
         field(seed, 'Reasoning rubric', s.rubric);
         if (s.extensions && s.extensions.length) {
