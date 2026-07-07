@@ -221,8 +221,7 @@
       context: '<strong>26 of 30 responses</strong> · class averages · 1 week before Exam 2',
       concepts: MF.map((c) => ({ name: c.label, own: c.own })),
     };
-    // Scale anchor — the line that stops a prof reading "43" as a failing grade.
-    const SCALE_ANCHOR = 'Scores measure <strong>mastery</strong>, graded with a research-backed method — not a class grade.';
+    // Scale anchor + hero stat boxes removed 2026-07-07 (Taylor) — no header explainer copy.
     // Named footnote only — the anonymous view no longer carries a footnote.
     // COPY: prof-facing trust wording — Taylor owns the final phrasing (embrace-scores direction 2026-07-01).
     const FOOTNOTE_NAMED = 'Per your report settings, this includes individual results. Students were told before the probe that you would see how they did. Scores are mastery-anchored (0–100) — what a student can reconstruct unaided — not a curve grade.';
@@ -340,19 +339,10 @@
       container.appendChild(row);
     }
 
-    // Hero stat + scale anchor — shared by mock and live. `concepts` = [{name, score}].
+    // Header explainer boxes removed 2026-07-07 (Taylor) — hide both, keep the callers happy.
     function renderHeaderStats(concepts) {
-      $('scaleAnchor').innerHTML = SCALE_ANCHOR; $('scaleAnchor').style.display = '';
-      const scored = concepts.filter((c) => typeof c.score === 'number');
-      const below = scored.filter((c) => c.score < 70).length;
-      if (!scored.length) return;
-      const hero = $('heroStat');
-      hero.textContent = '';
-      const num = document.createElement('span'); num.className = 'hero-num'; num.textContent = below;
-      const txt = document.createElement('span'); txt.className = 'hero-text';
-      txt.innerHTML = 'of ' + scored.length + ' concepts fall <strong>below the ready line</strong> — start your review here.';
-      hero.appendChild(num); hero.appendChild(txt);
-      hero.style.display = '';
+      const sa = $('scaleAnchor'); if (sa) sa.style.display = 'none';
+      const hero = $('heroStat'); if (hero) hero.style.display = 'none';
     }
 
     // ---- MOCK render ----
