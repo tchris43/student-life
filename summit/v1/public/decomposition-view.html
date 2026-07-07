@@ -124,58 +124,60 @@
     const $ = (id) => document.getElementById(id);
 
     // ============================================================
-    // SAMPLE decomposition (no ?materialId) — the pitch artifact. Big-O unit,
-    // matching notes/demo/bigO_source_material.md and the 6 principles the
-    // class-gap-map demo uses (same labels + dependency order), so every demo
+    // SAMPLE decomposition (no ?materialId) — the pitch artifact. Recursion unit,
+    // matching notes/demo/recursion_source_material.md and the 6 concepts the
+    // class-gap-map demo uses (SAME labels + dependency order), so every demo
     // surface is about the SAME material. Original content — safe to screen-record.
     // Inlined (rather than fetched) so the demo owns its own copy.
+    // NOTE: the `label` strings here MUST stay byte-for-byte identical to the MF
+    // labels in class-gap-map.html — the two demo surfaces name the same concepts.
     // ============================================================
     const SAMPLE_DECOMP = {
       principle_hierarchy: [
-        { id: 'P1', label: 'Running time = counting operations, not seconds', depends_on: [], kind: 'recall' },
-        { id: 'P2', label: 'Big-O as an upper bound on growth', depends_on: ['P1'], kind: 'conceptual' },
-        { id: 'P3', label: 'Dropping constants & lower-order terms', depends_on: ['P2'], kind: 'conceptual' },
-        { id: 'P4', label: 'The common growth classes: O(1) → O(n²)', depends_on: ['P3'], kind: 'recall' },
-        { id: 'P5', label: 'Comparing algorithms by their Big-O class', depends_on: ['P4'], kind: 'conceptual' },
-        { id: 'P6', label: 'Worst-case vs. average-case', depends_on: ['P1'], kind: 'conceptual' },
+        { id: 'P1', label: 'What recursion is — a function that calls itself', depends_on: [], kind: 'recall' },
+        { id: 'P2', label: 'The base case — the stopping condition', depends_on: ['P1'], kind: 'conceptual' },
+        { id: 'P3', label: 'The recursive case — moving toward the base case', depends_on: ['P1', 'P2'], kind: 'conceptual' },
+        { id: 'P4', label: 'The call stack — suspended calls waiting to finish', depends_on: ['P3'], kind: 'conceptual' },
+        { id: 'P5', label: 'The unwind — returning values back up the stack', depends_on: ['P4'], kind: 'conceptual' },
+        { id: 'P6', label: 'Recursion vs. iteration — when recursion fits', depends_on: ['P1'], kind: 'conceptual' },
       ],
       seeds: [
         {
-          problem: 'A function runs one loop over an array of n items, doing 5 operations per item, plus 12 setup operations before the loop starts. (a) Write the exact step-count as a function of n. (b) Give its Big-O class. (c) Justify why the constants disappear.',
-          answer: '(a) 5n + 12 steps. (b) O(n). (c) Big-O describes growth as n gets large: the coefficient 5 and the additive 12 are dwarfed by the linear term once n is big, so we keep only the fastest-growing term and drop its coefficient — 5n + 12 becomes O(n).',
-          rubric: 'Full credit: correct step-count (5n + 12); correct class O(n); explanation that constants and lower-order terms are dropped because they stop mattering as n grows. Partial credit for the correct class without the justification, or the justification without the exact step-count.',
+          problem: 'Consider fact(n): if n <= 1 return 1, otherwise return n * fact(n-1). (a) Trace fact(4): list the calls made on the way down, and the value each returns on the way back up. (b) Which call returns first, and why isn’t it fact(4)? (c) What happens if the base case (n <= 1) is removed?',
+          answer: '(a) Down: fact(4) → fact(3) → fact(2) → fact(1). Up: fact(1) returns 1, fact(2) returns 2×1 = 2, fact(3) returns 3×2 = 6, fact(4) returns 4×6 = 24. (b) fact(1) returns first — it hits the base case, so it is the deepest call and the first that can finish. Every call above it is suspended, waiting on the call directly beneath it, so none of them can return until the one below does. (c) Without the base case the recursion never stops: fact keeps calling fact(n-1) with ever-smaller n, the call stack grows without bound, and the program crashes with a stack overflow.',
+          rubric: 'Full credit: correct down-then-up trace with the four return values (1, 2, 6, 24); identifies fact(1)/the base case as the first to return and explains the suspension ordering; identifies infinite recursion / stack overflow when the base case is removed. Partial credit for the trace without the suspension explanation, or the crash answer without the trace.',
           extensions: [
             {
-              condition: 'Change the single loop to a pair of nested loops over the same array.',
-              answer: 'The work becomes about n × n = n² (plus lower-order terms), so the class is O(n²). Doubling n now roughly quadruples the work instead of doubling it.',
-              rubric: 'Credit for identifying nested loops as ~n² work, naming O(n²), and stating the doubling-quadruples intuition.'
+              condition: 'Change the recursive line so it forgets to shrink n — it calls fact(n) instead of fact(n-1).',
+              answer: 'The recursive case no longer moves toward the base case, so n never reaches 1 — you get infinite recursion and a stack overflow, even though a base case still exists. A base case only works if every recursive call provably marches toward it.',
+              rubric: 'Credit for spotting that the recursive case must make progress toward the base case, not merely that a base case exists.'
             },
             {
-              condition: 'Ask which is faster for large n: this O(n) function or an O(log n) one.',
-              answer: 'O(log n) grows more slowly than O(n) — it adds only one step per doubling of the input — so for large n the O(log n) function does less work and is faster.',
-              rubric: 'Credit for ranking log n below n in growth rate and concluding the O(log n) function wins at scale.'
+              condition: 'Ask how the same computation would look written as a loop instead.',
+              answer: 'An iterative version keeps a running product in a variable and multiplies 1 through n in a for-loop — no call stack, constant extra memory. Recursion expresses the same result but pays for one stack frame per call.',
+              rubric: 'Credit for giving an accumulator loop and noting the stack-memory tradeoff versus recursion.'
             }
           ]
         },
         {
-          problem: 'Algorithm A sorts n numbers in O(n²) time; Algorithm B sorts them in O(n log n) time. (a) Which is preferable for very large n, and why? (b) On a list of 8 already-sorted numbers, A happens to finish faster — does that change your answer? (c) When we say B is O(n log n), which case are we usually describing?',
-          answer: '(a) B is preferable for large n: n log n grows more slowly than n², so B does decisively less work as the data scales. (b) No — Big-O describes growth as n gets large, not the time on one small input, so A winning on 8 sorted items does not change the asymptotic comparison. (c) The worst case — unless we say otherwise, Big-O quotes the most work the algorithm could do on any input of size n.',
-          rubric: 'Full credit: chooses B for large n with growth-class reasoning; explains the small-input result does not change the asymptotic answer; identifies worst-case as the default. Partial credit for the correct choice without the small-input or worst-case reasoning.',
+          problem: 'You must sum every number in a nested list that can contain other lists to any depth, e.g. [1, [2, [3, 4]], 5]. (a) Why is recursion a natural fit for this problem? (b) State the base case and the recursive case. (c) A classmate writes only the recursive case (recurse into each element) with no base case — what goes wrong?',
+          answer: '(a) The structure is self-similar: a list holds numbers or more lists, and each sub-list is the same kind of problem, so a function that handles one level and calls itself on any sub-list mirrors the data’s shape. (b) Base case: a plain number contributes itself, with no recursion. Recursive case: a list contributes the sum of recursively summing each of its elements. (c) With no base case the function keeps trying to “go deeper” even on a plain number — it never bottoms out, so it overflows the stack. The number base case is what lets the recursion terminate.',
+          rubric: 'Full credit: identifies the self-similar / nested structure as why recursion fits; states a terminating base case (a number) and a progress-making recursive case (recurse over the elements); explains that the missing base case causes non-termination. Partial credit for the base/recursive case split without the “why recursion fits” reasoning.',
           extensions: [
             {
-              condition: 'Ask for a concrete input size where B’s advantage is decisive.',
-              answer: 'At n = 10,000,000: n² ≈ 10^14 operations while n log n ≈ 2.3 × 10^8 — B does hundreds of thousands of times less work, the difference between seconds and days.',
-              rubric: 'Credit for plugging a large n into both classes and showing the gap widens dramatically as n grows.'
+              condition: 'Ask whether a single flat for-loop could replace the recursion here.',
+              answer: 'It can’t: the nesting depth is unknown, so a flat loop would need its own stack to remember where it was at each level — which is exactly what recursion provides for free. Recursion is the natural fit for arbitrarily nested, tree-shaped data.',
+              rubric: 'Credit for recognizing that unbounded depth defeats a plain loop and that recursion (or an explicit stack) is required.'
             },
             {
-              condition: 'Ask how the average case could differ from the worst case for a linear search.',
-              answer: 'A linear search’s worst case is O(n) — the target is last or absent. Its average case over random positions is about n/2 comparisons: still O(n), but fewer expected operations. Worst-case is the guarantee; average-case describes typical behavior.',
-              rubric: 'Credit for distinguishing the worst-case guarantee from the average-case expectation, and noting both are O(n) for linear search.'
+              condition: 'Ask what the call stack looks like at the deepest point of summing [1, [2, [3, 4]], 5].',
+              answer: 'At the deepest point three frames are stacked: the call on the outer list, suspended on the call on [2, [3, 4]], suspended on the call on [3, 4] — each waiting for the one beneath it to return its partial sum before it can finish its own.',
+              rubric: 'Credit for describing nested suspended frames and the wait-on-the-one-below ordering of the stack.'
             }
           ]
         }
       ],
-      depth_target: 'Students must be able to: (1) count an algorithm’s basic operations as a function of input size n rather than reasoning in seconds; (2) express that step-count as a Big-O upper bound and explain what the bound claims about growth; (3) drop constant factors and lower-order terms with justification; (4) recognize the common growth classes from O(1) to O(n²) and place a given loop structure in the right one; (5) compare two algorithms by their Big-O class and predict which scales better for large n; and (6) explain why Big-O quotes the worst case and how that differs from the average case.'
+      depth_target: 'Students must be able to: (1) recognize recursion as a function defined in terms of itself on a smaller input; (2) identify the base case that stops the recursion and explain what happens without one (infinite recursion / stack overflow); (3) write a recursive case that provably moves toward the base case on every call; (4) describe the call stack — how each call suspends and waits on the call directly below it; (5) trace the unwind, following the returned values back up the stack to the final result; and (6) judge when recursion is the natural fit (self-similar, nested, tree-shaped data) versus when a simple loop is simpler.'
     };
     function setState(msg, isErr) { const el = $('state'); el.textContent = msg || ''; el.className = 'state-msg' + (isErr ? ' err' : ''); }
     function field(parent, label, value, keyClass) {
@@ -281,9 +283,9 @@
         let payload;
         if (!materialId) {
           $('ribbon').style.display = '';
-          // No source-PDF link in the Big-O demo — there's no PDF for the inline sample,
+          // No source-PDF link in the recursion demo — there's no PDF for the inline sample,
           // so #sourceLink stays hidden (leaving the old /sample-source.pdf pointer dead).
-          payload = SAMPLE_DECOMP;              // inline Big-O demo (matches the gap-map's 6 principles)
+          payload = SAMPLE_DECOMP;              // inline recursion demo (matches the gap-map's 6 concepts)
         } else {
           const res = await window.authedFetch('/api/probe/v2/material/' + encodeURIComponent(materialId) + '/payload');
           if (res.status === 401) { setState('Please sign in to view this.', true); return; }

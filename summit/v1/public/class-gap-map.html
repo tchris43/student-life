@@ -174,7 +174,7 @@
       <h1 id="courseTitle">Class Understanding Map</h1>
       <p class="context" id="courseContext"></p>
       <div class="view-nav" id="viewNav">
-        <a class="vnav-btn" data-view="agg" href="/class-gap-map.html?preview=agg">Class map · anonymous</a>
+        <a class="vnav-btn" data-view="agg" href="/class-gap-map.html">Class map · anonymous</a>
         <a class="vnav-btn" data-view="named" href="/class-gap-map.html?preview=named">Per-student · named</a>
         <a class="vnav-btn" id="decompNav" href="/decomposition-view.html">What we extracted →</a>
       </div>
@@ -197,21 +197,24 @@
     // ============================================================
     // MOCK content (no ?materialId) — the pitch artifact. Taylor owns this copy.
     // ============================================================
-    // Shared demo concepts — the Big-O unit (notes/demo/bigO_source_material.md),
+    // Shared demo concepts — the Recursion unit (notes/demo/recursion_source_material.md),
     // so every demo surface (this map, the named view, the decomposition) is about
     // the SAME material. Original content — safe to demo, no real class source.
     // Array order is curriculum order; renderMock sorts weakest-first for the shot.
+    // NOTE: these `label` strings MUST stay byte-for-byte identical to the
+    // principle_hierarchy labels in decomposition-view.html — same concepts, same names.
+    // "The unwind" is the intentional weakest band (the pedagogical money concept).
     const MF = [
-      { id: 'cnt',  label: 'Running time = counting operations, not seconds', own: 85 },
-      { id: 'ub',   label: 'Big-O as an upper bound on growth', own: 73 },
-      { id: 'drop', label: 'Dropping constants & lower-order terms', own: 48 },
-      { id: 'cls',  label: 'The standard growth classes (O(1)–O(n²))', own: 64 },
-      { id: 'cmp',  label: 'Comparing algorithms by growth class', own: 59 },
-      { id: 'wc',   label: 'Worst-case — the performance guarantee', own: 43 },
+      { id: 'self',   label: 'What recursion is — a function that calls itself', own: 88 },
+      { id: 'base',   label: 'The base case — the stopping condition', own: 71 },
+      { id: 'rec',    label: 'The recursive case — moving toward the base case', own: 58 },
+      { id: 'stack',  label: 'The call stack — suspended calls waiting to finish', own: 46 },
+      { id: 'unwind', label: 'The unwind — returning values back up the stack', own: 38 },
+      { id: 'iter',   label: 'Recursion vs. iteration — when recursion fits', own: 63 },
     ];
     const DEMO_N = 26;
     const MOCK = {
-      title: 'CS 240 · Algorithmic Efficiency & Big-O',
+      title: 'CS 240 · Recursion',
       // HTML (trusted const) — the response count is emphasized so a prof reads
       // "how many answered" at a glance; "class averages" flags that each score
       // is a mean, not one student.
@@ -461,11 +464,11 @@
     const aggFromMF = MF.map((c) => ({ principleId: c.id, label: c.label, meanScore: c.own, n: DEMO_N }));
     // A self-consistent small named class (6 students) so the per-student list reads cleanly.
     const NAMED_STUDENTS = [
-      { sessionId: 'a', name: 'Maya Peterson', status: 'completed', gaps: 'Counts operations cleanly, but treated 3n+7 as if every term mattered — could not justify dropping the constant.', principleGaps: [{ principleId: 'cnt', label: 'Running time = counting operations, not seconds', score: 86 }, { principleId: 'drop', label: 'Dropping constants & lower-order terms', score: 41 }] },
-      { sessionId: 'b', name: 'Daniel Okafor', status: 'completed', gaps: 'Reconstructed why O(n log n) beats O(n^2) at scale unaided — strong on comparison.', principleGaps: [{ principleId: 'cmp', label: 'Comparing algorithms by growth class', score: 84 }, { principleId: 'cls', label: 'The standard growth classes (O(1)–O(n²))', score: 78 }] },
-      { sessionId: 'c', name: 'Priya Nair', status: 'completed', gaps: 'Names the growth classes but placed a nested loop at O(n) instead of O(n^2); shaky on the worst case.', principleGaps: [{ principleId: 'cls', label: 'The standard growth classes (O(1)–O(n²))', score: 53 }, { principleId: 'wc', label: 'Worst-case — the performance guarantee', score: 39 }] },
-      { sessionId: 'd', name: 'Ethan Brooks', status: 'completed', gaps: 'Can state Big-O is an upper bound; could not derive the bound from a step count on a new example.', principleGaps: [{ principleId: 'ub', label: 'Big-O as an upper bound on growth', score: 74 }, { principleId: 'drop', label: 'Dropping constants & lower-order terms', score: 47 }] },
-      { sessionId: 'e', name: 'Sofia Reyes', status: 'completed', gaps: 'Produced the worst-case argument for linear search unaided — solid on why we quote the worst case.', principleGaps: [{ principleId: 'wc', label: 'Worst-case — the performance guarantee', score: 81 }, { principleId: 'cnt', label: 'Running time = counting operations, not seconds', score: 88 }] },
+      { sessionId: 'a', name: 'Maya Peterson', status: 'completed', gaps: 'States the base case cleanly, but could not trace values coming back up — lost track of what each call returns on the way out.', principleGaps: [{ principleId: 'self', label: 'What recursion is — a function that calls itself', score: 87 }, { principleId: 'unwind', label: 'The unwind — returning values back up the stack', score: 40 }] },
+      { sessionId: 'b', name: 'Daniel Okafor', status: 'completed', gaps: 'Reconstructed the full unwind of fact(4) unaided — strong on how returned values propagate back up the stack.', principleGaps: [{ principleId: 'unwind', label: 'The unwind — returning values back up the stack', score: 82 }, { principleId: 'stack', label: 'The call stack — suspended calls waiting to finish', score: 76 }] },
+      { sessionId: 'c', name: 'Priya Nair', status: 'completed', gaps: 'Can name a base case but chose a base case that is never reached; shaky on what the call stack holds mid-recursion.', principleGaps: [{ principleId: 'base', label: 'The base case — the stopping condition', score: 55 }, { principleId: 'stack', label: 'The call stack — suspended calls waiting to finish', score: 38 }] },
+      { sessionId: 'd', name: 'Ethan Brooks', status: 'completed', gaps: 'Can state what recursion is; could not write a recursive case that provably moves toward the base case on a new example.', principleGaps: [{ principleId: 'rec', label: 'The recursive case — moving toward the base case', score: 52 }, { principleId: 'unwind', label: 'The unwind — returning values back up the stack', score: 44 }] },
+      { sessionId: 'e', name: 'Sofia Reyes', status: 'completed', gaps: 'Traced the whole unwind of a nested-list sum unaided — solid on both the stack and the return propagation.', principleGaps: [{ principleId: 'unwind', label: 'The unwind — returning values back up the stack', score: 84 }, { principleId: 'self', label: 'What recursion is — a function that calls itself', score: 89 }] },
       { sessionId: 'f', name: 'Jordan Kim', status: 'incomplete', gaps: null, principleGaps: [] },
     ];
     const PREVIEW = {
