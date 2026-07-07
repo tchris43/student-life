@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Summit — See it in your class</title>
+  <link rel="stylesheet" href="/theme.css">
+  <!-- Local, self-contained QR generator. Vendored because the deployed pages run
+       under a strict CSP that blocks external CDNs/hosts (no QR-service dependency). -->
+  <script src="/lib/qr.js"></script>
+  <style>
+    /* Demo-video END CARD — a clean, full-screen final shot Taylor screen-records.
+       A prof watching on a screen scans the QR with their phone -> lands on demo.html.
+       Aesthetic mirrors demo.html: cream card, navy ink, coral accent, mountain mark. */
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      /* Soft navy backdrop so the cream card pops on camera. */
+      background: radial-gradient(120% 120% at 50% 0%, #23234d 0%, #16162e 70%);
+      box-sizing: border-box;
+      padding: 40px 20px;
+    }
+    .card {
+      width: 100%;
+      max-width: 560px;
+      background: #fbfbf8;
+      border-radius: 22px;
+      padding: 48px 44px 40px;
+      box-shadow: 0 18px 60px rgba(0, 0, 0, 0.34);
+      box-sizing: border-box;
+      text-align: center;
+    }
+    .mtn { width: 56px; height: 56px; display: block; margin: 0 auto 22px; }
+    .brand { font-size: 14px; font-weight: 700; letter-spacing: 2.5px; text-transform: uppercase; color: #8a8ab0; margin: 0 0 14px; }
+    h1 { font-size: 32px; font-weight: 700; line-height: 1.18; letter-spacing: 0.2px; color: #1a1a3e; margin: 0 0 10px; }
+    .sub { font-size: 16.5px; line-height: 1.55; color: #4a4a46; margin: 0 0 30px; }
+
+    /* QR frame — white plate + quiet zone keep it crisp + scannable on camera. */
+    .qr-plate {
+      display: inline-block;
+      background: #fff;
+      padding: 16px;
+      border-radius: 16px;
+      box-shadow: 0 3px 16px rgba(26, 26, 62, 0.14);
+      line-height: 0;
+    }
+    .qr-plate svg { width: 232px; height: 232px; display: block; }
+    .qr-fallback { font-size: 13px; color: #c14b3e; padding: 40px 20px; line-height: 1.5; }
+
+    .scan-hint { font-size: 14.5px; font-weight: 600; color: #6a6a62; margin: 22px 0 4px; }
+    .url {
+      font-size: 17px;
+      font-weight: 700;
+      color: #e85d4a;
+      margin: 2px 0 0;
+      word-break: break-all;
+      letter-spacing: 0.2px;
+    }
+    .foot { font-size: 12.5px; color: #9a9a92; margin: 30px 0 0; }
+
+    @media (max-width: 560px) {
+      .card { padding: 36px 26px 30px; }
+      h1 { font-size: 26px; }
+      .qr-plate svg { width: 200px; height: 200px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <svg class="mtn" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Summit">
+      <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.6"/>
+      <polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
+      <polygon points="14,4 17,10 11,10" fill="#fff"/>
+    </svg>
+    <p class="brand">Summit</p>
+    <h1>See Summit in your class</h1>
+    <p class="sub">Scan to set up a demo — an understanding check your students can&rsquo;t cheat.</p>
+
+    <div class="qr-plate">
+      <div id="qr"><div class="qr-fallback">Loading QR&hellip;</div></div>
+    </div>
+
+    <p class="scan-hint">Point your phone camera here</p>
+    <p class="url" id="url-text"></p>
+
+    <p class="foot">Built by BYU students &middot; Summit</p>
+  </div>
+
+  <script>
+    'use strict';
+    // --- The demo page this end-card points to. -------------------------------
+    // Encodes the real Render production origin (summit-d3mf.onrender.com), found
+    // in the repo's deploy notes. If the prod domain ever changes, swap THIS ONE
+    // LINE and the QR + printed link regenerate automatically.
+    // TODO: confirm/update prod domain if the Render service is renamed.
+    var DEMO_URL = 'https://summit-d3mf.onrender.com/demo.html';
+
+    // Human-readable link under the QR (drop the scheme for a cleaner read).
+    document.getElementById('url-text').textContent = DEMO_URL.replace(/^https?:\/\//, '');
+
+    // Render the QR as inline SVG (navy modules to match the card's ink).
+    try {
+      document.getElementById('qr').innerHTML = QR.generateSvg(DEMO_URL, {
+        scale: 8, quiet: 4, dark: '#1a1a3e', light: '#ffffff'
+      });
+    } catch (err) {
+      document.getElementById('qr').innerHTML =
+        '<div class="qr-fallback">QR failed to render.<br>Visit: ' + DEMO_URL + '</div>';
+    }
+  </script>
+</body>
+</html>
