@@ -6,6 +6,15 @@
 
 Some problems are easiest to solve by noticing that they contain smaller copies of themselves. Summing a nested list, walking a folder tree, computing a factorial — in each case the whole is built out of the same kind of thing, just smaller. **Recursion** is the technique of writing a function that solves such a problem by calling itself on those smaller copies, and it is one of the first ideas where students can recite the definition perfectly and still have no idea what actually happens when the code runs.
 
+The example this walkthrough uses throughout is computing a factorial:
+
+```python
+def factorial(n):
+    if n <= 1:                    # base case
+        return 1
+    return n * factorial(n - 1)   # recursive case
+```
+
 **1. Recursion is a function that calls itself.** A recursive function solves a problem by referring to itself on a smaller version of the same problem. `factorial(n)` is defined in terms of `factorial(n-1)`; a function that sums a list is defined in terms of summing a shorter list. This is legal and normal — the function does not need to be "finished" being defined before it can mention its own name. The whole idea rests on the problem being *self-similar*: solvable in terms of a smaller instance of itself.
 
 **2. The base case stops the recursion.** Every recursive function needs at least one input it can answer **without** calling itself — the **base case**. For `factorial` it is `n <= 1 → return 1`; for summing a list it is the empty list → `0`. The base case is the floor the recursion stands on. Remove it, and the function calls itself forever on ever-smaller inputs that never bottom out: the program runs until it exhausts memory and crashes with a **stack overflow**. A recursion with no reachable base case is not a slow program — it is a broken one.
