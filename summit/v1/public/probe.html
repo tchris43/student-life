@@ -86,14 +86,12 @@
         <h1>A quick session</h1>
         <p>This is a short session that finds where your understanding is solid and where it’s thin — it won’t teach you or hand you answers. Answer as best you can; there’s no grade.</p>
         <div id="startState" class="state-msg"></div>
-        <div id="disclosure" class="disclosure" style="display:none"></div>
         <button class="btn" id="beginBtn" style="margin-top:8px">Join a session</button>
       </div>
     </div>
 
     <!-- chat — laid out like index.html's main chat (theme.css classes) -->
     <div id="chatScreen" class="chat-screen" style="display:none;">
-      <div class="disclosure" id="chatDisclosure" style="display:none"></div>
       <div class="messages" id="messages"></div>
       <div class="finish-row"><button class="finish-link" id="finishBtn">I’m done — finish</button></div>
       <div class="input-area">
@@ -376,8 +374,6 @@
           $('startState').className = 'state-msg err'; $('beginBtn').disabled = false; return;
         }
         sessionId = j.sessionId;
-        // Disclosure (mode-dependent) shown as a persistent banner in the chat.
-        if (j.disclosure && j.disclosure.notice) { $('chatDisclosure').textContent = j.disclosure.notice; $('chatDisclosure').style.display = ''; }
         hide($('startScreen')); show($('chatScreen')); $('input').focus();
         // Kick off — the Prober opens the diagnostic.
         busy = true; $('sendBtn').disabled = true;
@@ -394,13 +390,7 @@
     // with the hidden 'Begin.' opener, same as begin().
     async function resume() {
       sessionId = resumeSessionId;
-      // Disclosure notice carried over from index.html (the fork emitted it).
-      const notice = sessionStorage.getItem('summitProbeDisclosure');
-      if (notice) {
-        $('chatDisclosure').textContent = notice;
-        $('chatDisclosure').style.display = '';
-        sessionStorage.removeItem('summitProbeDisclosure');
-      }
+      sessionStorage.removeItem('summitProbeDisclosure');   // clear any stale disclosure carryover
       hide($('startScreen')); show($('chatScreen')); $('input').focus();
       busy = true; $('sendBtn').disabled = true;
       messages.push({ role: 'user', content: 'Begin.' });   // hidden opener — not shown

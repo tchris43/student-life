@@ -84,13 +84,13 @@ test('decomposition view LIVE (ready) shows a Publish button + hides the class-m
   await expect(page.locator('#backlink')).toBeHidden();           // review-before-publish: no class-map link
 });
 
-// ── learner probe: start → stream → disclosure ────────────────────────
-test('probe page: begin → disclosure banner + streamed Prober message', async ({ page }) => {
+// ── learner probe: start → stream (no disclosure banner) ──────────────
+test('probe page: begin → streamed Prober message, no disclosure banner', async ({ page }) => {
   await page.route('**/api/probe/v2/start', (r) => r.fulfill({ json: { ok: true, sessionId: 's1', disclosure: { mode: 'named_gaps', notice: 'Your instructor will see which ideas you found hardest.' } } }));
   await page.route('**/api/chat', (r) => r.fulfill({ status: 200, contentType: 'text/event-stream', body: 'data: {"type":"token","content":"Let\'s begin. Walk me through a negative externality."}\n\ndata: {"type":"done"}\n\n' }));
   await page.goto('/probe.html?materialId=m1');
   await page.getByRole('button', { name: 'Begin' }).click();
-  await expect(page.locator('#chatDisclosure')).toContainText('instructor will see');
+  await expect(page.locator('#chatDisclosure')).toHaveCount(0);   // banner removed 2026-07-08
   await expect(page.locator('#messages')).toContainText('Walk me through a negative externality');
 });
 
