@@ -96,8 +96,9 @@
     // Encodes the real Render production origin (summit-d3mf.onrender.com), found
     // in the repo's deploy notes. If the prod domain ever changes, swap THIS ONE
     // LINE and the QR + printed link regenerate automatically.
-    // TODO: confirm/update prod domain if the Render service is renamed.
-    var DEMO_URL = 'https://summit-d3mf.onrender.com/demo.html';
+    // AUDIT: summitproficiency.com must be configured (DNS + custom domain on
+    // Render) to serve /demo.html, or a scanned QR 404s. Verify before recording.
+    var DEMO_URL = 'https://summitproficiency.com/demo.html';
 
     // Human-readable link under the QR (drop the scheme for a cleaner read).
     document.getElementById('url-text').textContent = DEMO_URL.replace(/^https?:\/\//, '');
