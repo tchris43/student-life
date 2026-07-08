@@ -274,13 +274,33 @@
 
     function toScoring() {
       hide($('startScreen')); hide($('chatScreen')); show($('resultScreen'));
-      setScoring('Reading your responses…');
+      startScoringCycle();
       pollResult(0);
     }
 
     // #3: spinner + status line move together.
-    function setScoring(text) { $('resultSpinner').style.display = ''; $('resultState').textContent = text; }
-    function clearScoring() { $('resultSpinner').style.display = 'none'; }
+    function setScoring(text) { stopScoringCycle(); $('resultSpinner').style.display = ''; $('resultState').textContent = text; }
+    function clearScoring() { stopScoringCycle(); $('resultSpinner').style.display = 'none'; }
+
+    // #3b: cycle the scoring status line through stages so a long Scorer call (Opus,
+    // ~10-30s) reads as active progress rather than a frozen line. The spinner keeps
+    // rotating throughout (CSS); this only advances the TEXT, then holds on the last
+    // stage. Any explicit setScoring()/clearScoring() cancels the cycle so error/retry
+    // text wins. Stages are neutral — no verdict language (mirrors the Prober's neutrality).
+    const SCORING_STAGES = ['Reading your responses…', 'Mapping where your reasoning held…', 'Writing up your results…'];
+    let scoringCycleTimer = null;
+    function startScoringCycle() {
+      stopScoringCycle();
+      $('resultSpinner').style.display = '';
+      let i = 0;
+      $('resultState').textContent = SCORING_STAGES[0];
+      scoringCycleTimer = setInterval(() => {
+        i = Math.min(i + 1, SCORING_STAGES.length - 1);          // advance, then hold on the final stage
+        $('resultState').textContent = SCORING_STAGES[i];
+        if (i === SCORING_STAGES.length - 1) stopScoringCycle();  // end reached — stop timer; spinner keeps spinning
+      }, 4000);
+    }
+    function stopScoringCycle() { if (scoringCycleTimer) { clearInterval(scoringCycleTimer); scoringCycleTimer = null; } }
 
     // Render a ready report. Shared by fresh-finish polling AND re-view of an
     // already-scored session (#2) so both paths look identical.
@@ -357,7 +377,7 @@
         clearScoring();
         $('resultState').innerHTML = 'Your results are taking longer than expected. <button id="retryPoll" class="finish-link">Check again</button>';
         const btn = $('retryPoll');
-        if (btn) btn.addEventListener('click', () => { setScoring('Reading your responses…'); pollResult(0); });
+        if (btn) btn.addEventListener('click', () => { startScoringCycle(); pollResult(0); });
         return;
       }
       setTimeout(() => pollResult(tries + 1), tries < 12 ? 2500 : 5000);
