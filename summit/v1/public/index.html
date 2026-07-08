@@ -298,6 +298,7 @@
        old plain-text behavior rather than breaking the chat. -->
   <script src="/lib/marked.min.js"></script>
   <script src="/lib/driver.js.iife.js"></script>
+  <script src="/lib/code-composer.js"></script>
 </head>
 <body class="chat-page">
 
@@ -369,19 +370,19 @@
             <span class="file-indicator-name" id="fileName"></span>
             <button class="file-indicator-remove" onclick="removeFile()" title="Remove file">&times;</button>
           </div>
-          <label class="upload-btn" title="Upload study material">
+          <!-- Single "+" opener: a polished menu (Upload files / Code block).
+               Was a <label> wrapping the file input; now a <button> that opens the
+               composer menu, and the menu's "Upload files" item triggers #fileInput. -->
+          <div class="cmp-add-wrap">
+            <button type="button" class="upload-btn" id="addBtn" title="Add code or files">
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+                <path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+            </button>
             <input type="file" id="fileInput" onchange="handleFileUpload()" hidden
               accept=".pdf,.txt,.md,.csv,.docx,.pptx,.png,.jpg,.jpeg,.webp,.gif">
-            <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-              <path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-            </svg>
-          </label>
-          <textarea
-            id="userInput"
-            placeholder="Type your message..."
-            rows="1"
-            autofocus
-          ></textarea>
+          </div>
+          <div class="composer" id="userInput"></div>
           <button class="send-btn" id="sendBtn" onclick="sendMessage()">Send</button>
           <button class="finish-btn hidden" id="finishBtn" onclick="endSession()">Finished</button>
           <!-- PROBE FLOW: shown during probe_triage only; ends the scan on demand
@@ -795,7 +796,6 @@
       input.disabled = false;
       input.placeholder = 'Type your message...';
       input.value = '';
-      input.style.height = '44px';
       document.getElementById('sendBtn').disabled = false;
       document.getElementById('finishBtn').disabled = false;
       input.focus();
@@ -939,7 +939,6 @@
       if (!syntheticUserMessage) {
         appendMessage('user', text);
         input.value = '';
-        input.style.height = '44px';
       }
 
       // Disable input while streaming
@@ -2113,6 +2112,10 @@
         renderToBubble(bubble, content);
       } else if (role === 'summary') {
         renderToBubble(bubble, content);
+      } else if (role === 'user') {
+        // Safe render: textContent-only, so code blocks show as code and student
+        // input can never inject HTML. See lib/code-composer.js renderUserContent.
+        window.CodeComposer.renderUserContent(bubble, content);
       } else {
         bubble.textContent = content;
       }
@@ -2180,17 +2183,25 @@
     // KEYBOARD HANDLING
     // ============================================================
 
-    document.getElementById('userInput').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.shiftKey) {
-        e.preventDefault();
-        sendMessage();
-      }
-    });
-
-    // Auto-resize textarea as user types
-    document.getElementById('userInput').addEventListener('input', (e) => {
-      e.target.style.height = '44px';
-      e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px';
+    // Rich composer: contenteditable block editor with a + code-block button.
+    // attach() augments #userInput with a textarea-compatible facade
+    // (.value / .disabled / .placeholder / .focus()) so every existing call site
+    // that talked to the old <textarea> keeps working unchanged. It owns Enter
+    // (prose Enter → send; Enter inside a code block → newline) and its own height,
+    // so the old keydown + auto-resize listeners are gone.
+    window.CodeComposer.attach(document.getElementById('userInput'), {
+      plusButton: document.getElementById('addBtn'),
+      placeholder: 'Type your message...',
+      onEnterSend: () => sendMessage(),
+      // The "+" opens a menu: Upload files (triggers the hidden file input) +
+      // the built-in Code block item. With this extra item present, the button
+      // renders a menu instead of inserting a code block directly.
+      extraMenuItems: [{
+        label: 'Upload files',
+        sub: 'PDF, slides, docs, images',
+        iconSvg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>',
+        onClick: () => document.getElementById('fileInput').click(),
+      }],
     });
 
     // ============================================================

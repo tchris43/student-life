@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/theme.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="/lib/marked.min.js"></script>
+  <script src="/lib/code-composer.js"></script>
   <script>
     const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
     const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
@@ -97,7 +98,8 @@
       <div class="finish-row"><button class="finish-link" id="finishBtn">I’m done — finish</button></div>
       <div class="input-area">
         <div class="input-row">
-          <textarea id="input" rows="1" placeholder="Type your response…"></textarea>
+          <div class="cmp-add-wrap"><button type="button" class="cmp-add-btn" id="addBtn" title="Add a code block">+</button></div>
+          <div class="composer" id="input"></div>
           <button class="send-btn" id="sendBtn">Send</button>
         </div>
       </div>
@@ -184,12 +186,15 @@
       const div = document.createElement('div');
       // Mirror index.html's bubble classes so probe's chat looks like the main chat.
       div.className = 'message ' + (role === 'user' ? 'user' : 'assistant');
-      // Prober prose renders as markdown (like the main chat); user text stays plain.
-      const shown = role === 'user' ? text : stripProbeTags(text);
-      if (role !== 'user' && window.marked && typeof window.marked.parse === 'function') {
-        div.innerHTML = window.marked.parse(shown || '');
+      // Prober prose renders as markdown (like the main chat). User text renders via
+      // the composer's safe renderer (textContent only) so code blocks show as code
+      // AND student-authored content can never inject HTML.
+      if (role === 'user') {
+        window.CodeComposer.renderUserContent(div, text);
+      } else if (window.marked && typeof window.marked.parse === 'function') {
+        div.innerHTML = window.marked.parse(stripProbeTags(text) || '');
       } else {
-        div.textContent = shown;            // textContent = XSS-safe
+        div.textContent = stripProbeTags(text);   // textContent = XSS-safe
       }
       $('messages').appendChild(div);
       scrollToBottom();
@@ -469,8 +474,15 @@
       if (!materialId) { $('startState').textContent = 'No session specified.'; $('startState').className = 'state-msg err'; $('beginBtn').disabled = true; }
       $('beginBtn').addEventListener('click', begin);
     }
+    // Rich composer: contenteditable block editor with a + code-block button.
+    // Augments #input with a textarea-compatible facade (.value/.focus) so the
+    // existing $('input').value / .focus() call sites work unchanged.
+    window.CodeComposer.attach($('input'), {
+      plusButton: $('addBtn'),
+      placeholder: 'Type your response…',
+      onEnterSend: () => sendTurn($('input').value),
+    });
     $('sendBtn').addEventListener('click', () => sendTurn($('input').value));
-    $('input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendTurn($('input').value); } });
   </script>
 </body>
 </html>

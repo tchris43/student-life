@@ -605,6 +605,143 @@ body.chat-page {
   color: #999;
 }
 
+/* ---- Code-block composer (lib/code-composer.js) ------------------------- */
+/* A contenteditable block editor that stands in for the <textarea>. Prose lines
+   render normally; code blocks render monospace-on-dark so student code "looks
+   like code" as they type. */
+.composer {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  position: relative;
+  background: #f5f5f7;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  padding: 10px 14px;
+  max-height: 160px;
+  overflow-y: auto;
+  transition: border-color 0.2s;
+}
+.composer:focus-within { border-color: #3d3570; }
+.composer.cmp-disabled { opacity: 0.5; pointer-events: none; }
+
+.cmp-line {
+  outline: none;
+  min-height: 21px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #333;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.cmp-code {
+  outline: none;
+  margin: 3px 0;
+  padding: 8px 12px;
+  background: #1e1e2e;
+  color: #e8e8f0;
+  border-radius: 6px;
+  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+  font-size: 12.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-x: auto;
+}
+.cmp-placeholder {
+  position: absolute;
+  top: 10px;
+  left: 14px;
+  color: #999;
+  font-size: 14px;
+  pointer-events: none;
+}
+
+/* + button that opens the block menu. Sits in the input-row (not floating) so it
+   can't collide with the mobile on-screen keyboard. */
+.cmp-add-wrap { position: relative; display: flex; align-items: stretch; flex-shrink: 0; }
+.cmp-add-btn {
+  background: #ececef;
+  border: 1px solid #ddd;
+  color: #3d3570;
+  border-radius: 8px;
+  width: 40px;
+  cursor: pointer;
+  font-size: 20px;
+  line-height: 1;
+  transition: border-color 0.2s;
+}
+.cmp-add-btn:hover { border-color: #3d3570; }
+.cmp-add-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.cmp-menu {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  margin-bottom: 8px;
+  min-width: 232px;
+  background: #ffffff;
+  border: 1px solid #e6e6ec;
+  border-radius: 13px;
+  box-shadow: 0 10px 30px rgba(20, 20, 50, 0.16);
+  padding: 6px;
+  z-index: 50;
+}
+.cmp-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  background: none;
+  border: none;
+  padding: 9px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s;
+}
+.cmp-menu-item:hover { background: #f4f3fb; }
+.cmp-menu-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: #ecebf7;
+  color: #3d3570;
+}
+.cmp-menu-icon svg { width: 18px; height: 18px; }
+.cmp-menu-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.cmp-menu-label { font-size: 13.5px; font-weight: 600; color: #29293a; }
+.cmp-menu-sub { font-size: 11.5px; color: #8a8a97; }
+
+/* Code blocks inside a rendered USER message bubble (theme only styled assistant/
+   summary code before). renderUserContent emits <pre class="user-code"><code>. */
+.message.user pre,
+.message.user .user-code {
+  background: #12122a;
+  color: #e8e8f0;
+  padding: 8px 12px;
+  border-radius: 6px;
+  margin: 6px 0;
+  overflow-x: auto;
+  font-size: 12.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.message.user pre code,
+.message.user .user-code code {
+  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+.message.user .user-text { white-space: pre-wrap; }
+
 .send-btn {
   background: #3d3570;
   border: none;
