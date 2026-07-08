@@ -226,41 +226,39 @@
       if (Array.isArray(opts.extraMenuItems)) items.push.apply(items, opts.extraMenuItems);
       items.push({ label: 'Code block', sub: 'Type code that renders as a block', iconSvg: CODE_ICON, onClick: insertCodeBlock });
 
-      if (items.length === 1) {
-        // Standalone: the button performs its single action directly (no menu).
-        opts.plusButton.addEventListener('click', (e) => { e.preventDefault(); if (!state.disabled) items[0].onClick(); });
-      } else {
-        const wrap = opts.plusButton.parentNode;
-        const menu = document.createElement('div');
-        menu.className = 'cmp-menu';
-        menu.style.display = 'none';
-        const closeMenu = () => { menu.style.display = 'none'; document.removeEventListener('click', onOutside, true); };
-        const onOutside = (ev) => {
-          if (menu.contains(ev.target)) return;
-          if (ev.target === opts.plusButton || opts.plusButton.contains(ev.target)) return;
-          closeMenu();
-        };
-        for (const it of items) {
-          const b = document.createElement('button');
-          b.type = 'button';
-          b.className = 'cmp-menu-item';
-          // iconSvg is trusted (module/page constant, never user input); label/sub via textContent.
-          b.innerHTML = '<span class="cmp-menu-icon">' + (it.iconSvg || '') + '</span>'
-            + '<span class="cmp-menu-text"><span class="cmp-menu-label"></span>'
-            + (it.sub ? '<span class="cmp-menu-sub"></span>' : '') + '</span>';
-          b.querySelector('.cmp-menu-label').textContent = it.label || '';
-          if (it.sub) b.querySelector('.cmp-menu-sub').textContent = it.sub;
-          b.addEventListener('click', (e) => { e.preventDefault(); closeMenu(); it.onClick(); });
-          menu.appendChild(b);
-        }
-        if (wrap) wrap.appendChild(menu);
-        opts.plusButton.addEventListener('click', (e) => {
-          e.preventDefault();
-          if (state.disabled) return;
-          if (menu.style.display === 'none') { menu.style.display = ''; setTimeout(() => document.addEventListener('click', onOutside, true), 0); }
-          else closeMenu();
-        });
+      // Always present a menu (never insert on the raw click) so pressing "+"
+      // offers the option rather than doing it automatically — even when Code
+      // block is the only item (probe's standalone button).
+      const wrap = opts.plusButton.parentNode;
+      const menu = document.createElement('div');
+      menu.className = 'cmp-menu';
+      menu.style.display = 'none';
+      const closeMenu = () => { menu.style.display = 'none'; document.removeEventListener('click', onOutside, true); };
+      const onOutside = (ev) => {
+        if (menu.contains(ev.target)) return;
+        if (ev.target === opts.plusButton || opts.plusButton.contains(ev.target)) return;
+        closeMenu();
+      };
+      for (const it of items) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'cmp-menu-item';
+        // iconSvg is trusted (module/page constant, never user input); label/sub via textContent.
+        b.innerHTML = '<span class="cmp-menu-icon">' + (it.iconSvg || '') + '</span>'
+          + '<span class="cmp-menu-text"><span class="cmp-menu-label"></span>'
+          + (it.sub ? '<span class="cmp-menu-sub"></span>' : '') + '</span>';
+        b.querySelector('.cmp-menu-label').textContent = it.label || '';
+        if (it.sub) b.querySelector('.cmp-menu-sub').textContent = it.sub;
+        b.addEventListener('click', (e) => { e.preventDefault(); closeMenu(); it.onClick(); });
+        menu.appendChild(b);
       }
+      if (wrap) wrap.appendChild(menu);
+      opts.plusButton.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (state.disabled) return;
+        if (menu.style.display === 'none') { menu.style.display = ''; setTimeout(() => document.addEventListener('click', onOutside, true), 0); }
+        else closeMenu();
+      });
     }
 
     // ---- textarea-compatible facade --------------------------------------
