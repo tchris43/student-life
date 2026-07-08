@@ -171,13 +171,16 @@
       window.scrollTo(0, document.documentElement.scrollHeight);
     }
 
-    // #10 tag-strip backstop: strip [Probe — <phase>] tags (from the DEVELOPER Prober
-    // variant) out of the DISPLAY only. `full` / the messages array stay raw so the
-    // server transcript + Scorer keep the tags. Harmless no-op for the LIVE Prober
-    // (which has no tags). Mirrors stripWhySummitTags in index.html.
+    // #10 tag-strip backstop: strip any [Probe …] bracket tag out of the DISPLAY only.
+    // Catches the DEVELOPER variant's [Probe — <phase>] AND model-invented shapes like
+    // [Probe SEED — Problem] (the live Prober self-labels its seed even though its prompt
+    // never asks it to). `full` / the messages array stay raw so the server transcript +
+    // Scorer keep whatever was emitted. Mirrors stripWhySummitTags in index.html.
+    // AUDIT: display-only — the real fix is agent_prober.md telling the model to emit no
+    // leading tag, so the Scorer stops grading against a stray [Probe …] label too.
     function stripProbeTags(text) {
       if (typeof text !== 'string') return text;
-      return text.replace(/\[\s*Probe\s*[—–-]\s*[^\]]*\]\s*/gi, '');
+      return text.replace(/\[\s*Probe\b[^\]]*\]\s*/gi, '');
     }
 
     function addMsg(role, text) {
