@@ -64,7 +64,55 @@
     .scoring-row { display: flex; align-items: center; gap: 11px; padding: 6px 0; }
     .spinner { width: 20px; height: 20px; flex: 0 0 auto; border: 3px solid #e2e2da; border-top-color: #1a1a3e; border-radius: 50%; animation: spin 0.8s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
-    @media (max-width: 600px) { .card { padding: 22px 18px; } }
+
+    /* ── End-of-probe GAP VIEW (structured student report) ──────────────────
+       Per-principle SCORES come from the endpoint (principleGaps); names + the
+       short read are parsed from the student-report markdown. Focus is the gaps;
+       holding + advice are secondary. All classes gv- prefixed to avoid collision
+       with the rest of probe.html's styles. */
+    #resultScreen .card { max-width: 800px; }
+    .gv { --gv-ink:#1b1b2b; --gv-soft:#54545f; --gv-muted:#8b8b95; --gv-line:#e6e6ea;
+          --gv-accent:#33336e; --gv-good:#2e7d52; --gv-good-bg:#e9f3ed; --gv-good-line:#cfe6da;
+          --gv-warn:#b06f18; --gv-warn-bg:#f7efe0; --gv-warn-line:#ecdcc0;
+          --gv-bad:#c0402c; --gv-bad-bg:#f7e8e4; --gv-bad-line:#eecfc7;
+          --gv-neutral:#7c7c86; --gv-neutral-bg:#eeeef1;
+          color:var(--gv-ink); font-size:15.5px; line-height:1.55; }
+    .gv-head { display:flex; align-items:flex-end; justify-content:space-between; gap:18px; }
+    .gv-eyebrow { font-size:11.5px; font-weight:700; letter-spacing:.13em; text-transform:uppercase; color:var(--gv-accent); margin:0 0 5px; }
+    .gv-title { font-size:24px; font-weight:750; letter-spacing:-.015em; margin:0; color:var(--gv-ink); }
+    .gv-score { display:flex; align-items:baseline; gap:3px; line-height:1; flex:0 0 auto; }
+    .gv-score b { font-size:34px; font-weight:760; letter-spacing:-.03em; font-variant-numeric:tabular-nums; }
+    .gv-score span { font-size:14px; font-weight:600; color:var(--gv-muted); }
+    .gv-sub { color:var(--gv-soft); font-size:14px; margin:10px 0 0; }
+    .gv-label { font-size:11.5px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--gv-soft); margin:22px 0 11px; display:flex; align-items:center; gap:10px; }
+    .gv-label::after { content:""; flex:1; height:1px; background:var(--gv-line); }
+    .gv-gaps { display:flex; flex-direction:column; gap:9px; }
+    .gv-gap { background:#fff; border:1px solid var(--gv-line); border-left:4px solid var(--gc); border-radius:11px; box-shadow:0 1px 2px rgba(27,27,43,.04),0 6px 20px rgba(27,27,43,.05); padding:12px 16px; }
+    .gv-gap.gap { --gc:var(--gv-bad); } .gv-gap.fragile { --gc:var(--gv-warn); }
+    .gv-gtop { display:flex; align-items:center; gap:11px; }
+    .gv-pill { font-size:10.5px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; padding:3px 9px; border-radius:999px; border:1px solid var(--pl); color:var(--pc); background:var(--pb); white-space:nowrap; }
+    .gv-pill.gap { --pc:var(--gv-bad); --pb:var(--gv-bad-bg); --pl:var(--gv-bad-line); }
+    .gv-pill.fragile { --pc:var(--gv-warn); --pb:var(--gv-warn-bg); --pl:var(--gv-warn-line); }
+    .gv-gname { font-weight:640; font-size:16px; letter-spacing:-.005em; color:var(--gv-ink); }
+    .gv-gname .gv-pid { color:var(--gv-muted); font-weight:600; margin-right:7px; font-variant-numeric:tabular-nums; }
+    .gv-gscore { margin-left:auto; font-size:17px; font-weight:720; font-variant-numeric:tabular-nums; color:var(--gc); }
+    .gv-gscore small { font-size:10.5px; font-weight:600; color:var(--gv-muted); }
+    .gv-gexp { margin:7px 0 0; color:var(--gv-soft); font-size:14px; line-height:1.55; }
+    .gv-gexp p { margin:0; }
+    .gv-gexp code { font-family:Consolas,Menlo,monospace; font-size:.85em; background:#f0f0f3; border:1px solid var(--gv-line); border-radius:5px; padding:.05em .35em; color:#2b2b45; }
+    .gv-strip { display:flex; flex-wrap:wrap; gap:8px 10px; align-items:center; margin-top:13px; }
+    .gv-strip .gv-lead { font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--gv-muted); }
+    .gv-chip { display:inline-flex; align-items:center; gap:7px; font-size:12.5px; color:var(--gv-soft); background:#fff; border:1px solid var(--gv-line); border-radius:999px; padding:5px 11px; }
+    .gv-chip b { font-variant-numeric:tabular-nums; color:var(--gv-good); font-weight:700; }
+    .gv-chip .gv-dot { width:7px; height:7px; border-radius:50%; background:var(--gv-good); }
+    .gv-chip.dim { color:var(--gv-muted); } .gv-chip.dim b { color:var(--gv-muted); font-weight:600; } .gv-chip.dim .gv-dot { background:var(--gv-neutral); }
+    .gv-advice { margin-top:16px; background:#fff; border:1px solid var(--gv-line); border-left:4px solid var(--gv-accent); border-radius:11px; padding:12px 16px; box-shadow:0 1px 2px rgba(27,27,43,.04); }
+    .gv-advice b { color:var(--gv-accent); font-size:14px; }
+    .gv-advice p { margin:4px 0 0; color:var(--gv-soft); font-size:14px; }
+    .gv-advice code { font-family:Consolas,Menlo,monospace; font-size:.85em; background:#f0f0f3; border:1px solid var(--gv-line); border-radius:5px; padding:.05em .35em; }
+    .gv-allclear { background:var(--gv-good-bg); border:1px solid var(--gv-good-line); border-radius:11px; padding:14px 16px; color:#215d3d; font-size:14.5px; }
+
+    @media (max-width: 600px) { .card { padding: 22px 18px; } .gv-title { font-size:21px; } .gv-score b { font-size:30px; } }
   </style>
 </head>
 <body>
@@ -302,17 +350,115 @@
     }
     function stopScoringCycle() { if (scoringCycleTimer) { clearInterval(scoringCycleTimer); scoringCycleTimer = null; } }
 
+    // ── Structured end-of-probe GAP VIEW ────────────────────────────────────
+    // Per-principle SCORES come from the endpoint (principleGaps: [{principle_id,
+    // score}]); principle NAMES + the short read are parsed out of the student
+    // report markdown (the Scorer's own prose). The view leads with the gaps;
+    // holding principles + advice are secondary. If scores are absent (older or
+    // ungraded sessions) or the report doesn't parse, we fall back to the plain
+    // markdown render, so nothing regresses.
+    function gvEsc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c])); }
+    function gvMd(s) { return (window.marked && typeof marked.parse === 'function') ? marked.parse(String(s)) : '<p>' + gvEsc(s) + '</p>'; }
+    function gvStatus(score) {
+      if (score == null) return 'none';
+      if (score >= 65) return 'holding';
+      if (score >= 50) return 'fragile';
+      return 'gap';
+    }
+    // Parse the student-report markdown into { topic, overall, principles[], advice }.
+    function parseStudentReport(md) {
+      const text = String(md || '').replace(/\r\n/g, '\n');
+      const topicM = text.match(/Probe Results\s*[—–-]\s*([^\n*]+)/i);
+      const overallM = text.match(/Overall lecture score:\s*(\d+)/i);
+      const principles = [];
+      // Each principle block: **P<n> — Name** followed by its prose, up to the next
+      // **P<n> —**, the **What's fragile** section, the **Advice** section, or EOF.
+      const re = /\*\*\s*(P\d+)\s*[—–-]\s*([^*\n]+?)\s*\*\*\s*([\s\S]*?)(?=\n\s*\*\*\s*P\d+\s*[—–-]|\n\s*\*\*\s*What'?s fragile|\n\s*\*\*\s*Advice|$)/gi;
+      let m;
+      while ((m = re.exec(text))) {
+        let blurb = m[3].trim().replace(/\s*-{3,}\s*$/, '').trim();   // drop a trailing --- separator
+        principles.push({ id: m[1].toUpperCase(), name: m[2].trim(), blurb });
+      }
+      const adviceM = text.match(/\*\*\s*Advice for closing the gaps:?\s*\*\*\s*([\s\S]*?)$/i);
+      return {
+        topic: topicM ? topicM[1].trim() : '',
+        overall: overallM ? parseInt(overallM[1], 10) : null,
+        principles,
+        advice: adviceM ? adviceM[1].trim().replace(/\s*-{3,}\s*$/, '').trim() : '',
+      };
+    }
+    function renderGapView(parsed, principleGaps) {
+      const scoreById = {};
+      (principleGaps || []).forEach(g => { if (g && g.principle_id != null) scoreById[String(g.principle_id).toUpperCase()] = g.score; });
+      const rows = parsed.principles.map(p => {
+        const score = (p.id in scoreById) ? scoreById[p.id] : null;
+        return Object.assign({}, p, { score, status: gvStatus(score) });
+      });
+      const gaps = rows.filter(r => r.status === 'gap' || r.status === 'fragile').sort((a, b) => a.score - b.score);
+      const holding = rows.filter(r => r.status === 'holding');
+      const notProbed = rows.filter(r => r.status === 'none');
+
+      const gapCards = gaps.map(r => `
+        <div class="gv-gap ${r.status}">
+          <div class="gv-gtop">
+            <span class="gv-pill ${r.status}">${r.status === 'gap' ? 'Gap' : 'Fragile'}</span>
+            <span class="gv-gname"><span class="gv-pid">${gvEsc(r.id)}</span>${gvEsc(r.name)}</span>
+            ${r.score != null ? `<span class="gv-gscore">${r.score}<small>/100</small></span>` : ''}
+          </div>
+          <div class="gv-gexp">${gvMd(r.blurb)}</div>
+        </div>`).join('');
+
+      const chip = (r, dim) => `<span class="gv-chip${dim ? ' dim' : ''}"><span class="gv-dot"></span>${gvEsc(r.id + ' ' + r.name)} <b>${dim ? 'not probed' : r.score}</b></span>`;
+      const stripChips = holding.map(r => chip(r, false)).concat(notProbed.map(r => chip(r, true))).join('');
+
+      const gapsSection = gaps.length
+        ? `<p class="gv-label">The gaps to close</p><div class="gv-gaps">${gapCards}</div>`
+        : `<div class="gv-allclear">No gaps surfaced — you held every principle probed. Strong session.</div>`;
+
+      return `
+        <div class="gv">
+          <div class="gv-head">
+            <div>
+              <p class="gv-eyebrow">Probe Results${parsed.topic ? ' · ' + gvEsc(parsed.topic) : ''}</p>
+              <h2 class="gv-title">Where your understanding thinned</h2>
+            </div>
+            ${parsed.overall != null ? `<div class="gv-score"><b>${parsed.overall}</b><span>/ 100</span></div>` : ''}
+          </div>
+          <p class="gv-sub">These are the places to work — the rest of the read continues in Summit.</p>
+          ${gapsSection}
+          ${stripChips ? `<div class="gv-strip"><span class="gv-lead">Holding</span>${stripChips}</div>` : ''}
+          ${parsed.advice ? `<div class="gv-advice"><b>To close them</b>${gvMd(parsed.advice)}</div>` : ''}
+        </div>`;
+    }
+
     // Render a ready report. Shared by fresh-finish polling AND re-view of an
     // already-scored session (#2) so both paths look identical.
-    function renderReport(studentReport, projectId) {
+    function renderReport(studentReport, projectId, principleGaps) {
       clearScoring(); $('resultState').textContent = '';
-      // Render the report as markdown (same as the main chat). Falls back to plain
-      // text if marked didn't load. Self-content (the learner's own report).
       const md = studentReport || '';
-      if (window.marked && typeof window.marked.parse === 'function') {
-        $('report').innerHTML = window.marked.parse(md);
-      } else {
-        $('report').textContent = md;
+      const h1 = document.querySelector('#resultScreen h1');
+      // Prefer the structured gap view when we have per-principle scores AND the
+      // report parses into principles; otherwise fall back to plain markdown.
+      let rendered = false;
+      if (principleGaps && principleGaps.length) {
+        try {
+          const parsed = parseStudentReport(md);
+          if (parsed.principles.length) {
+            $('report').innerHTML = renderGapView(parsed, principleGaps);
+            if (h1) h1.style.display = 'none';   // the gap view carries its own title
+            rendered = true;
+          }
+        } catch (e) { /* fall through to markdown */ }
+      }
+      if (!rendered) {
+        if (h1) h1.style.display = '';
+        // Render the report as markdown (same as the main chat). Falls back to plain
+        // text if marked didn't load. Self-content (the learner's own report).
+        if (window.marked && typeof window.marked.parse === 'function') {
+          $('report').innerHTML = window.marked.parse(md);
+        } else {
+          $('report').textContent = md;
+        }
       }
       if (projectId) {
         // Project probe → continue into the project's next session (gameplan builds there).
@@ -368,7 +514,7 @@
       try {
         const res = await window.authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/result');
         const j = await res.json().catch(() => ({}));
-        if (j.status === 'ready') { renderReport(j.studentReport, j.projectId); return; }
+        if (j.status === 'ready') { renderReport(j.studentReport, j.projectId, j.principleGaps); return; }
         if (j.status === 'incomplete') { renderIncomplete(); return; }
         // 'results_delayed' (scoring in flight) or 'in_progress' → keep polling.
       } catch (e) { /* transient — keep trying */ }
@@ -433,7 +579,7 @@
         const res = await window.authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/result');
         if (res.ok) {
           const j = await res.json().catch(() => ({}));
-          if (j.status === 'ready') { hide($('startScreen')); show($('resultScreen')); renderReport(j.studentReport, j.projectId); return; }
+          if (j.status === 'ready') { hide($('startScreen')); show($('resultScreen')); renderReport(j.studentReport, j.projectId, j.principleGaps); return; }
           if (j.status === 'incomplete') { hide($('startScreen')); show($('resultScreen')); renderIncomplete(); return; }
           if (j.status === 'results_delayed') { toScoring(); return; }   // scoring in flight → poll
           // 'in_progress' → fall through to resume() (the active first-session probe)

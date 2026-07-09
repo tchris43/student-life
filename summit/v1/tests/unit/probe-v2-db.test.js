@@ -242,23 +242,38 @@ test('getProbePayload throws on error', async () => {
 });
 
 // ── getProbeResult (firewall READ) ────────────────────────────────────
-// Selects the STUDENT report + status only — structurally NEVER probe_prof_report,
-// so the student result endpoint physically cannot leak prof gaps.
+// Selects the STUDENT report + per-principle SCORES + status — structurally NEVER
+// probe_prof_report, so the student result endpoint physically cannot leak prof
+// gap content. probe_principle_gaps is scores-only ([{principle_id, score}]) and IS
+// surfaced to the student for the scored gap view (Taylor greenlit 2026-07-09).
 // Counter-example: adding probe_prof_report to the select → the firewall breaks.
-test('getProbeResult selects student_report (+status) and NEVER prof_report', async () => {
+test('getProbeResult selects student_report + principle scores (+status) and NEVER prof_report', async () => {
   const { client, calls } = buildFakeClient({
     selectSingleReturn: {
-      data: { user_id: 'u1', phase: 'probe_v2_report', probe_completion: 'complete', probe_student_report: { s: 1 }, project_id: 'proj-x' },
+      data: { user_id: 'u1', phase: 'probe_v2_report', probe_completion: 'complete', probe_student_report: { s: 1 }, probe_principle_gaps: [{ principle_id: 'P1', score: 68 }], project_id: 'proj-x' },
       error: null,
     },
   });
   db.__setMockClient(client);
   const r = await db.getProbeResult('s1');
-  assert.deepEqual(r, { userId: 'u1', phase: 'probe_v2_report', completion: 'complete', studentReport: { s: 1 }, projectId: 'proj-x' });
+  assert.deepEqual(r, { userId: 'u1', phase: 'probe_v2_report', completion: 'complete', studentReport: { s: 1 }, principleGaps: [{ principle_id: 'P1', score: 68 }], projectId: 'proj-x' });
   const sel = calls.selects.find((c) => c.table === 'sessions');
   assert.equal(sel.where.session_id, 's1');
   assert.ok(sel.fields.includes('probe_student_report'), 'must select student report');
+  assert.ok(sel.fields.includes('probe_principle_gaps'), 'must select per-principle scores for the gap view');
   assert.ok(!sel.fields.includes('probe_prof_report'), 'FIREWALL: must NOT select prof report');
+});
+
+test('getProbeResult returns principleGaps: null when the column is empty', async () => {
+  const { client } = buildFakeClient({
+    selectSingleReturn: {
+      data: { user_id: 'u1', phase: 'probe_v2_report', probe_completion: 'complete', probe_student_report: { s: 1 }, probe_principle_gaps: null, project_id: null },
+      error: null,
+    },
+  });
+  db.__setMockClient(client);
+  const r = await db.getProbeResult('s1');
+  assert.equal(r.principleGaps, null);   // client falls back to the plain markdown render
 });
 
 test('getProbeResult returns null when not found', async () => {

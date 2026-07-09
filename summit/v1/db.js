@@ -3348,12 +3348,18 @@ async function convertSessionToProbeV2({ sessionId, materialId, disclosedMode })
 // endpoint. Selects probe_student_report ONLY — NEVER probe_prof_report — so the
 // student endpoint physically cannot return prof gap content. user_id is read
 // for the owner check; the prof report is structurally absent from the query.
+// AUDIT: probe_principle_gaps ([{principle_id, score}]) is now ALSO returned to
+// the student, to render per-principle scores in the end-of-probe gap view.
+// This is a deliberate firewall relaxation (Taylor greenlit 2026-07-09; Scott
+// to be looped): it exposes SCORES only — id+number, no gap-fill/answer/mechanism
+// — so the "resolution never reaches the student" rule still holds. prof_report
+// stays structurally absent. Do NOT widen this select to prof_report.
 async function getProbeResult(sessionId) {
   const client = getClient();
   if (!client) throw new Error('getProbeResult requires Supabase to be configured');
   const { data, error } = await client
     .from('sessions')
-    .select('user_id, phase, probe_completion, probe_student_report, project_id')
+    .select('user_id, phase, probe_completion, probe_student_report, probe_principle_gaps, project_id')
     .eq('session_id', sessionId)
     .maybeSingle();
   if (error) throw new Error(`getProbeResult failed: ${error.message}`);
@@ -3363,6 +3369,7 @@ async function getProbeResult(sessionId) {
     phase: data.phase,
     completion: data.probe_completion,
     studentReport: data.probe_student_report,
+    principleGaps: data.probe_principle_gaps ?? null,   // [{principle_id, score}] — scores only, never gap-fill
     projectId: data.project_id ?? null,   // non-null → a project probe (offer "next session", not the free-Summit CTA)
   };
 }

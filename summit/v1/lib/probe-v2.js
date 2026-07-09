@@ -356,10 +356,13 @@ async function handleProbeV2Result(req, res, deps) {
 
   switch (result.phase) {
     case PHASES.REPORT:
-      // FIREWALL: only the student report is ever in this payload. projectId (the
-      // learner's own project, not sensitive) lets the client offer "continue to
-      // your next session" for a project probe instead of the free-Summit CTA.
-      return res.status(200).json({ status: 'ready', studentReport: result.studentReport, projectId: result.projectId });
+      // FIREWALL: only the student report + per-principle SCORES are in this
+      // payload — never prof_report, never gap-fill. principleGaps is [{principle_id,
+      // score}] (id+number only); the client renders the scored gap view from it +
+      // names/explanations parsed out of the student report. projectId (the learner's
+      // own project, not sensitive) lets the client offer "continue to your next
+      // session" for a project probe instead of the free-Summit CTA.
+      return res.status(200).json({ status: 'ready', studentReport: result.studentReport, principleGaps: result.principleGaps, projectId: result.projectId });
     case PHASES.INCOMPLETE:
       return res.status(200).json({ status: 'incomplete' });
     case PHASES.SCORING:
