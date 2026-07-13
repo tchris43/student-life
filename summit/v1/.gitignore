@@ -18,3 +18,9 @@ token-usage.csv
 # prompts here, then push as a dev draft to the running server). The live
 # prompt is prompts/<agent>.md; the .dev.md is never the committed source.
 prompts/*.dev.md
+
+# Throwaway experiments / spikes. Not product code — keep out of main history.
+spikes/
+
+# Handoff/build artifacts (opaque zips don't belong in git).
+scott-draft-kit.zip
