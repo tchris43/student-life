@@ -124,6 +124,21 @@ function openSse(res) {
 // count stay correct. Harmless; the map/score live in their own columns.
 // -----------------------------------------------------------------------------
 
+// stripLeadingProbeTag — the live Prober self-labels EVERY turn with a leading
+// [Probe SEED — <phase>] despite agent_prober.md:252 forbidding it. That label
+// is noise the Scorer should not grade against (probe-v2.js builds the transcript
+// straight from these rows). Strip it forward-only, at the DB-write boundary, so
+// what's persisted + what the Scorer reads is the learner-facing text alone.
+// Anchored to start so a bracket later in the message is untouched. Mirrors
+// stripProbeTags in probe.html (display side). Forward-only: existing rows keep
+// their tags. AUDIT: fidelity loss — the stored transcript no longer reflects the
+// raw model output's leading label. Acceptable (tag is noise); flagged here so a
+// future debugger knows the DB is stripped, not the model's literal emission.
+function stripLeadingProbeTag(text) {
+  if (typeof text !== 'string') return text;
+  return text.replace(/^\s*\[\s*Probe\b[^\]]*\]\s*/i, '');
+}
+
 function persistProbeExchange(deps, { sessionId, messages, fullResponse, systemPromptChars, agent, consent, testerName }) {
   try {
     // Probe routing is already gated on db.isEnabled() in server.js, but guard
@@ -138,7 +153,7 @@ function persistProbeExchange(deps, { sessionId, messages, fullResponse, systemP
       testerName: testerName || null,
       consent: !!consent,
       userContent,
-      assistantContent: fullResponse || '',
+      assistantContent: stripLeadingProbeTag(fullResponse) || '',
       systemPromptChars,
       agent,
     });

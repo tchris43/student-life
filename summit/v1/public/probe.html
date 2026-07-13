@@ -228,7 +228,16 @@
     // leading tag, so the Scorer stops grading against a stray [Probe …] label too.
     function stripProbeTags(text) {
       if (typeof text !== 'string') return text;
-      return text.replace(/\[\s*Probe\b[^\]]*\]\s*/gi, '');
+      // 1) completed tags anywhere: [Probe SEED — Probe] etc.
+      // 2) the SAME tag still mid-stream — the closing ] hasn't arrived yet, so
+      //    the completed-tag regex above can't match and the partial [Probe SEED…
+      //    renders visibly until ] lands, then vanishes (the flicker). Anchored
+      //    to start so only a LEADING in-flight tag is stripped; a bracket later
+      //    in real prose is left alone. The model emits the tag first, so during
+      //    the gap there is no real content after it to eat.
+      return text
+        .replace(/\[\s*Probe\b[^\]]*\]\s*/gi, '')
+        .replace(/^\s*\[\s*Probe\b[^\]]*$/i, '');
     }
 
     function addMsg(role, text) {
@@ -276,7 +285,15 @@
           if (!line) continue;
           let evt; try { evt = JSON.parse(line); } catch (e) { continue; }
           if (evt.type === 'token') { full += evt.content; bot.textContent = stripProbeTags(full); scrollToBottom(); }
-          else if (evt.type === 'phase_transition' && evt.to === 'scoring') { outcome = 'scoring'; }
+          else if (evt.type === 'phase_transition' && evt.to === 'scoring') {
+            outcome = 'scoring';
+            // Switch to the scoring screen NOW, mid-stream, so the loading animation
+            // shows while the Scorer runs. Keep reading the stream below (don't return)
+            // to hold the connection open so the server-side Scorer isn't aborted by a
+            // client disconnect. Idempotent via toScoring's scoringStarted guard, so the
+            // second call at sendTurn's `outcome === 'scoring'` line is a safe no-op.
+            toScoring();
+          }
           else if (evt.type === 'error') { bot.textContent = '(' + (evt.error === 'probe_not_ready' ? 'This isn’t ready yet.' : 'Something went wrong.') + ')'; outcome = 'error'; }
         }
       }
@@ -320,7 +337,16 @@
       } catch (e) { /* leave the scoring screen up; pollResult keeps trying */ }
     }
 
+    // Idempotent: the natural end_probe path calls this twice (once mid-stream on the
+    // phase_transition event, once when streamTurn returns 'scoring'), and the finish
+    // button + results_delayed resume also route here. Guard so only the FIRST call
+    // switches screens and starts polling — a second pollResult(0) would run a duplicate
+    // 6-min polling loop. The "Check again" retry bypasses this by calling pollResult
+    // directly, so it still works after a timeout.
+    let scoringStarted = false;
     function toScoring() {
+      if (scoringStarted) return;
+      scoringStarted = true;
       hide($('startScreen')); hide($('chatScreen')); show($('resultScreen'));
       startScoringCycle();
       pollResult(0);
