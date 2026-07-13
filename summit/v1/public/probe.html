@@ -294,7 +294,25 @@
             // second call at sendTurn's `outcome === 'scoring'` line is a safe no-op.
             toScoring();
           }
-          else if (evt.type === 'error') { bot.textContent = '(' + (evt.error === 'probe_not_ready' ? 'This isn’t ready yet.' : 'Something went wrong.') + ')'; outcome = 'error'; }
+          else if (evt.type === 'error') {
+            if (scoringStarted) {
+              // Already switched to the scoring screen (end_probe fired, then the Scorer
+              // trigger threw server-side). The chat bubble is hidden now, so routing the
+              // error there swallows it → the user sits on the spinner to the 6-min poll
+              // timeout. Surface it on the RESULT screen instead, with a RE-TRIGGER retry
+              // (re-POST /finish): a re-poll can't recover a trigger that never scored —
+              // the session is still probe_v2_active and /result only reports in_progress.
+              // finishProbe re-triggers idempotently; the already-running pollResult loop
+              // (started by toScoring on phase_transition) picks up the result once it lands.
+              stopScoringCycle();
+              $('resultState').innerHTML = 'Scoring didn’t start. <button id="retryTrigger" class="finish-link">Try again</button>';
+              const rb = $('retryTrigger');
+              if (rb) rb.addEventListener('click', () => { startScoringCycle(); finishProbe(); });
+            } else {
+              bot.textContent = '(' + (evt.error === 'probe_not_ready' ? 'This isn’t ready yet.' : 'Something went wrong.') + ')';
+            }
+            outcome = 'error';
+          }
         }
       }
       if (full) {

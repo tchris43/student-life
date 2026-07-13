@@ -511,11 +511,21 @@ async function handleProbeV2Chat(req, res, deps) {
     // NOT the injected payload. countProbeExchanges stays honest.
     await persist({ sessionId, messages, fullResponse: result.fullResponse, systemPromptChars: systemPrompt.length });
 
+    // ✅ COLD-READ VERIFIED 2026-07-13 — end_probe→scoring handoff + emit-before-trigger ordering
     if (result.toolDetected) {
+      // Tell the client to switch to the scoring screen NOW — BEFORE the slow Scorer
+      // call — so the loading animation runs during the wait instead of after it.
+      // Mirrors the finish button, which flips to scoring on click and lets pollResult
+      // drive the result. The client keeps draining this stream (holding the connection
+      // open) until `done`, so trigger() isn't aborted by a client disconnect.
+      // AUDIT: emit moved ahead of trigger() intentionally. If trigger() then throws
+      // (transient DB in count/payload/transcript) the client is already on the scoring
+      // screen and degrades to the 6-min "Check again" poll timeout rather than an inline
+      // chat error — accepted tradeoff for the common-path loading UX.
+      _writeSse(res, { type: 'phase_transition', to: 'scoring' });
       // Agent-driven natural end → the SAME scoring path as the finish button.
       const endId = newEndId ? newEndId() : require('crypto').randomUUID();
       await trigger(scoringDeps, { sessionId, userId: req.user_id, endId });
-      _writeSse(res, { type: 'phase_transition', to: 'scoring' });
     }
     // else: no tool → next turn re-enters this phase; or the user clicks finish.
   } catch (err) {
