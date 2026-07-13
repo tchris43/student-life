@@ -433,9 +433,13 @@
           <input type="file" name="files" id="project-files" multiple accept=".pdf,.docx,.pptx,.txt,.md">
           <div class="file-hint">PDF, DOCX, PPTX, TXT, or MD. Total parsed text is capped — large files get truncated.</div>
         </label>
-        <label style="display:flex; gap:8px; align-items:flex-start; font-weight:400;">
-          <input type="checkbox" name="probe_optin" id="project-probe-optin" style="margin-top:3px;">
-          <span>Start with a diagnostic probe — answer a few questions first so Summit can map what you already know about this material. <span style="color:#888;">(requires source files; takes about a minute to prepare)</span></span>
+        <label style="display:flex; gap:10px; align-items:flex-start; font-weight:400; background:#fdf0ed; border:1px solid #f0b8ac; border-left:4px solid #e85d4a; border-radius:8px; padding:12px 14px; cursor:pointer;">
+          <input type="checkbox" name="probe_optin" id="project-probe-optin" style="margin-top:2px; width:18px; height:18px; flex:0 0 auto; cursor:pointer; accent-color:#e85d4a;">
+          <span>
+            <strong style="display:block; color:#c0392b; margin-bottom:3px;">Start with a diagnostic probe <span style="color:#e85d4a; font-weight:600;">— recommended</span></strong>
+            Answer a few questions first so Summit can map what you already know about this material — sessions start sharper when it knows where you stand.
+            <span style="color:#888; display:block; margin-top:4px; font-size:0.9em;">Requires source files · takes about a minute to prepare.</span>
+          </span>
         </label>
         <div class="modal-actions">
           <button type="button" class="secondary" id="cancel-new-project">Cancel</button>
