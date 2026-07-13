@@ -99,3 +99,47 @@ test('probe page with no materialId shows an error + disabled Begin', async ({ p
   await expect(page.locator('#startState')).toContainText('No probe specified');
   await expect(page.getByRole('button', { name: 'Begin' })).toBeDisabled();
 });
+
+// ── learner probe: a Scorer-trigger failure after end_probe surfaces on the RESULT screen ─
+// The Prober fires end_probe → the client switches to the scoring screen (phase_transition),
+// then the server-side runScoringTrigger throws and emits an `error` on the still-open stream.
+// Because the chat bubble is now hidden, the error MUST render on the result screen with a
+// RE-TRIGGER retry (re-POST /finish) — routing it to the bubble would swallow it and degrade
+// to the silent 6-min poll timeout. Regression for the probe.html `scoringStarted` error branch.
+// Counter-example: revert that branch (write the error to `bot` unconditionally) → #resultState
+// never shows "Try again", the retry never re-POSTs /finish, and this test fails.
+test('probe trigger failure after end_probe → error on result screen with a re-trigger retry', async ({ page }) => {
+  let finishCalled = false;
+  // Stub the external Supabase CDN so probe.html's top-level createClient() + authedFetch
+  // init succeeds offline (page.route fulfills before the network — no external egress).
+  await page.route('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2', (r) => r.fulfill({
+    contentType: 'application/javascript',
+    body: 'window.supabase = { createClient: () => ({ auth: { getSession: async () => ({ data: { session: null } }) } }) };',
+  }));
+  await page.route('**/api/probe/v2/start', (r) => r.fulfill({ json: { ok: true, sessionId: 's1' } }));
+  // /result keeps reporting in_progress so pollResult stays in its poll loop (no report, no crash).
+  await page.route('**/api/probe/v2/*/result', (r) => r.fulfill({ json: { status: 'in_progress' } }));
+  // The re-trigger retry re-POSTs /finish — capture the call to prove it re-triggers, not re-polls.
+  await page.route('**/api/probe/v2/finish', (r) => { finishCalled = true; return r.fulfill({ json: { ok: true } }); });
+  // Scripted stream: opener token → end_probe transition → trigger throw → done.
+  await page.route('**/api/chat', (r) => r.fulfill({
+    status: 200, contentType: 'text/event-stream',
+    body:
+      'data: {"type":"token","content":"Walk me through recursion."}\n\n' +
+      'data: {"type":"phase_transition","to":"scoring"}\n\n' +
+      'data: {"type":"error","error":"handler_failed"}\n\n' +
+      'data: {"type":"done"}\n\n',
+  }));
+
+  await page.goto('/probe.html?materialId=m1');
+  await page.locator('#beginBtn').click();   // id, not text — the label ("Join a session") drifts
+
+  // Error routed to the RESULT screen, not the hidden chat bubble.
+  await expect(page.locator('#resultState')).toContainText('Try again');
+  await expect(page.locator('#retryTrigger')).toBeVisible();
+  await expect(page.locator('#messages')).not.toContainText('Something went wrong'); // NOT swallowed into chat
+
+  // The retry re-triggers scoring via /finish (a re-poll can't recover a never-scored session).
+  await page.locator('#retryTrigger').click();
+  await expect.poll(() => finishCalled).toBe(true);
+});
