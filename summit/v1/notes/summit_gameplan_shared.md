@@ -9,6 +9,10 @@
 
 ## 🚧 Active work (agent coordination — check before editing shared files)
 
+- **🏁 FINISHED 2026-07-07 (Claude) — recursion demo sample swap (UNCOMMITTED — Taylor to review).**
+  - `AGENT-FLAG: recursion-sample-swap`
+  - **What landed:** new `notes/demo/recursion_source_material.md` (6-concept recursion explainer, parallel to `bigO_source_material.md` which is KEPT as history); `public/decomposition-view.html` `SAMPLE_DECOMP` swapped to recursion; `public/class-gap-map.html` `MF` + `MOCK.title` + `NAMED_STUDENTS` swapped to recursion; `public/professor.html` new-material placeholder hint → "e.g. Recursion". The 6 concept labels now match byte-for-byte across the decomposition + gap-map pages (fixing the prior Big-O label mismatch). "The unwind" is the intentional weakest band (money concept). All inline JS `node --check` green. No commit — Taylor's to review/commit.
+
 - **🏁 FINISHED 2026-07-03 (Claude) — Bridging mode seam (#84): `bridging_world` field on the gameplan contract (UNCOMMITTED — Taylor to commit).**
   - `AGENT-FLAG: bridging-world-seam`
   - **What landed:** `schemas/gameplan.json` gained one OPTIONAL property `bridging_world` (object: **opening**/setting/role/tension/stakes, all required when present, additionalProperties:false) + `tests/unit/bridging-world.test.js` (5 cases). A3 auto-sees it (buildA3SystemPrompt stringifies the whole gameplan). 516/516 unit tests green.

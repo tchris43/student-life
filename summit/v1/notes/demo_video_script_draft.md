@@ -2,7 +2,27 @@
 
 **⚠️ VERY ROUGH DRAFT — Taylor's skeleton, un-refined. Not shot-ready.**
 Feeds shared todo #85. Positioning locked in [professor_aims_positioning.md](professor_aims_positioning.md).
-Date: 2026-07-03.
+Date: 2026-07-03 (v0) · revised 2026-07-06.
+
+---
+
+## Revised draft — CURRENT (2026-07-06, ~80s)
+
+*Taylor's working draft (saved verbatim, mid-iteration — HOLD, do not edit until Taylor says). Typos intact. Sent-to-Scott version is in #114; Taylor is brainstorming what to show in the recorded session (topic TBD — Big-O vs recursion). The v0 skeleton + pressure-test flags are preserved below as history.*
+
+> Many professors are asking the same thing: how do I let students use AI without letting them cheat - or stop thinking? Summit is an AI learning system created by BYU students designed to help students build long-term understanding.
+>
+> Rather than giving students the answer and doing the work for them, Summit gets students to generate the answer themselves, mapping each idea to something they already understand -- from any material you give it.
+>
+> You can upload your lecture slides or reading material, and Summit breaks it down into the concepts students need to understand. Students take a short session on it before a class or review session and quickly get a sense of where their understanding lies. They can then walk into class having already grappled with the material. That same prep gives you a map of exactly where your class is solid -- and where they're not so you know where to focus class time and effectively prepare them for exams.
+>
+> You can then assign additonal readings or sessions on Summit trusting it will help students think harder, not less. The more your students engage with Summit, the more the way they learn will change and benefit them the rest of their lives.
+>
+> Want to see Summit in your class? Scan the QR code or tap the link drop your email.
+>
+> We're actively building and would love to hear your thoughts on what you'd change. Please share your thoughts here:
+
+**Open for Scott (#114):** (a) the ONE research finding for the on-screen caption at the hero/dashboard beat; (b) what to show in the recorded student session (the refuse-to-answer + reconstruct moment). **Demo order:** start with a CS demo (real Big-O understanding check already published) since Reynolds forwards it + the CS prof is the primary channel.
 
 ---
 

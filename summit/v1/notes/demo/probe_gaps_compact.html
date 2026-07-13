@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Probe Gaps — Recursion</title>
+<style>
+  :root{
+    --ink:#1b1b2b; --ink-soft:#54545f; --muted:#8b8b95;
+    --line:#e6e6ea; --ground:#f3f3f6; --card:#ffffff;
+    --accent:#33336e;
+    --good:#2e7d52; --good-bg:#e9f3ed; --good-line:#cfe6da;
+    --warn:#b06f18; --warn-bg:#f7efe0; --warn-line:#ecdcc0;
+    --bad:#c0402c;  --bad-bg:#f7e8e4;  --bad-line:#eecfc7;
+    --neutral:#7c7c86; --neutral-bg:#eeeef1;
+    --shadow:0 1px 2px rgba(27,27,43,.04), 0 8px 26px rgba(27,27,43,.06);
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--ground); color:var(--ink);
+    font-family:"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;
+    line-height:1.5; -webkit-font-smoothing:antialiased;
+    min-height:100vh; display:flex; align-items:center; justify-content:center;
+  }
+  code{font-family:"Cascadia Code","SF Mono",Consolas,Menlo,monospace; font-size:.85em;
+       background:#f0f0f3; border:1px solid var(--line); border-radius:5px; padding:.05em .35em; color:#2b2b45}
+  em{font-style:italic}
+
+  .wrap{width:100%; max-width:760px; padding:22px 26px}
+
+  /* header row */
+  .head{display:flex; align-items:flex-end; justify-content:space-between; gap:20px}
+  .eyebrow{font-size:12px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; color:var(--accent); margin:0 0 6px}
+  h1{font-size:29px; font-weight:750; letter-spacing:-.015em; margin:0}
+  .score{display:flex; align-items:baseline; gap:3px; line-height:1}
+  .score b{font-size:40px; font-weight:760; letter-spacing:-.03em; font-variant-numeric:tabular-nums}
+  .score span{font-size:16px; font-weight:600; color:var(--muted)}
+  .sub{color:var(--ink-soft); font-size:14.5px; margin:9px 0 0; max-width:60ch}
+
+  .label{font-size:12px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--ink-soft);
+         margin:20px 0 11px; display:flex; align-items:center; gap:10px}
+  .label::after{content:""; flex:1; height:1px; background:var(--line)}
+
+  /* gap rows */
+  .gaps{display:flex; flex-direction:column; gap:9px}
+  .gap{
+    background:var(--card); border:1px solid var(--line); border-left:4px solid var(--c);
+    border-radius:11px; box-shadow:var(--shadow); padding:12px 17px;
+  }
+  .gap.bad{--c:var(--bad)} .gap.warn{--c:var(--warn)}
+  .gtop{display:flex; align-items:center; gap:12px}
+  .pill{font-size:11px; font-weight:700; letter-spacing:.05em; text-transform:uppercase;
+        padding:3px 9px; border-radius:999px; border:1px solid var(--pl); color:var(--pc); background:var(--pb); white-space:nowrap}
+  .pill.bad{--pc:var(--bad);--pb:var(--bad-bg);--pl:var(--bad-line)}
+  .pill.warn{--pc:var(--warn);--pb:var(--warn-bg);--pl:var(--warn-line)}
+  .gname{font-weight:640; font-size:16.5px; letter-spacing:-.005em}
+  .gname .pid{color:var(--muted); font-weight:600; margin-right:7px; font-variant-numeric:tabular-nums}
+  .gscore{margin-left:auto; font-size:18px; font-weight:720; font-variant-numeric:tabular-nums; color:var(--c)}
+  .gscore small{font-size:11px; font-weight:600; color:var(--muted)}
+  .gexp{margin:8px 0 0; color:var(--ink-soft); font-size:14.5px; line-height:1.55}
+
+  /* holding strip */
+  .strip{display:flex; flex-wrap:wrap; gap:8px 10px; align-items:center; margin-top:11px}
+  .chip{display:inline-flex; align-items:center; gap:7px; font-size:13px; color:var(--ink-soft);
+        background:var(--card); border:1px solid var(--line); border-radius:999px; padding:6px 12px}
+  .chip b{font-variant-numeric:tabular-nums; color:var(--good); font-weight:700}
+  .chip.dim b{color:var(--muted)}
+  .dot{width:7px; height:7px; border-radius:50%; background:var(--good)}
+  .chip.dim .dot{background:var(--neutral)}
+  .strip .lead{font-size:12px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); margin-right:2px}
+
+  /* advice footer */
+  .advice{margin-top:15px; background:var(--card); border:1px solid var(--line); border-left:4px solid var(--accent);
+          border-radius:11px; padding:12px 17px; box-shadow:var(--shadow)}
+  .advice b{color:var(--accent)}
+  .advice p{margin:4px 0 0; color:var(--ink-soft); font-size:14.5px}
+</style>
+</head>
+<body>
+  <main class="wrap">
+
+    <div class="head">
+      <div>
+        <p class="eyebrow">Probe Results · Recursion</p>
+        <h1>Where your understanding thinned</h1>
+      </div>
+      <div class="score"><b>62</b><span>/ 100</span></div>
+    </div>
+    <p class="sub">You've got the traces; the mechanism underneath them isn't owned yet. These are the places to work — the rest of the read continues in Summit.</p>
+
+    <p class="label">The gaps to close</p>
+    <div class="gaps">
+
+      <div class="gap bad">
+        <div class="gtop">
+          <span class="pill bad">Gap</span>
+          <span class="gname"><span class="pid">P5</span>Infinite recursion &amp; stack overflow</span>
+          <span class="gscore">42<small>/100</small></span>
+        </div>
+        <p class="gexp">You couldn't produce the crash mechanism cold — <em>non-shrinking argument → base case unreachable → stack overflow</em> had to be scaffolded piece by piece. Your first instinct was about the output value, not the program's behavior.</p>
+      </div>
+
+      <div class="gap warn">
+        <div class="gtop">
+          <span class="pill warn">Fragile</span>
+          <span class="gname"><span class="pid">P7</span>Progress guarantee</span>
+          <span class="gscore">55<small>/100</small></span>
+        </div>
+        <p class="gexp">You knew n "gets smaller" each call — but when the guarantee was violated (<code>mystery(n)</code> vs <code>mystery(n-1)</code>) you couldn't name the structural failure. The causal chain isn't owned.</p>
+      </div>
+
+      <div class="gap warn">
+        <div class="gtop">
+          <span class="pill warn">Fragile</span>
+          <span class="gname"><span class="pid">P4</span>Call stack: frames accumulate &amp; unwind</span>
+          <span class="gscore">60<small>/100</small></span>
+        </div>
+        <p class="gexp">You listed the 5 frames correctly, but needed prompting to see that <code>mystery(4)</code> is <em>waiting</em> on <code>mystery(3)</code> before it can finish. Right under pressure — not owned going in.</p>
+      </div>
+
+    </div>
+
+    <div class="strip">
+      <span class="lead">Holding</span>
+      <span class="chip"><span class="dot"></span>P1 Self-referential reduction <b>68</b></span>
+      <span class="chip"><span class="dot"></span>P2 Base case <b>65</b></span>
+      <span class="chip"><span class="dot"></span>P3 Recursive case <b>65</b></span>
+      <span class="chip dim"><span class="dot"></span>P6 Leap-of-faith <b>not probed</b></span>
+    </div>
+
+    <div class="advice">
+      <b>To close them</b>
+      <p>Trace a broken recursion by hand — after 3 calls, 10, 1000 — then explain the crash in your own words, no prompting. Generate the causal chain from scratch; don't re-read it.</p>
+    </div>
+
+  </main>
+</body>
+</html>

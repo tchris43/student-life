@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Probe Results — Recursion</title>
+<style>
+  :root{
+    --ink:#1b1b2b; --ink-soft:#54545f; --muted:#8b8b95;
+    --line:#e6e6ea; --line-soft:#eeeef1;
+    --ground:#f3f3f6; --card:#ffffff;
+    --accent:#33336e; --accent-soft:#ecebf4;
+    --good:#2e7d52; --good-bg:#e9f3ed; --good-line:#cfe6da;
+    --warn:#b06f18; --warn-bg:#f7efe0; --warn-line:#ecdcc0;
+    --bad:#c0402c;  --bad-bg:#f7e8e4;  --bad-line:#eecfc7;
+    --neutral:#7c7c86; --neutral-bg:#eeeef1;
+    --radius:14px;
+    --shadow:0 1px 2px rgba(27,27,43,.04), 0 8px 30px rgba(27,27,43,.06);
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0; background:var(--ground); color:var(--ink);
+    font-family:"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;
+    font-size:16.5px; line-height:1.62;
+    -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+  }
+  code{
+    font-family:"Cascadia Code","SF Mono",Consolas,"Liberation Mono",Menlo,monospace;
+    font-size:.86em; background:#f0f0f3; border:1px solid var(--line);
+    border-radius:5px; padding:.08em .38em; color:#2b2b45;
+  }
+  pre{
+    margin:10px 0 0; padding:13px 15px; border-radius:9px; overflow-x:auto;
+    background:#15152a; color:#e8e8f4; border:1px solid #2a2a44;
+    font-family:"Cascadia Code","SF Mono",Consolas,"Liberation Mono",Menlo,monospace;
+    font-size:13.5px; line-height:1.55;
+  }
+  pre code{background:none; border:0; padding:0; color:inherit; font-size:inherit}
+  em{font-style:italic; color:var(--ink)}
+
+  .page{max-width:820px; margin:0 auto; padding:56px 24px 80px}
+
+  /* ── Masthead ── */
+  .eyebrow{
+    font-size:12.5px; font-weight:700; letter-spacing:.14em; text-transform:uppercase;
+    color:var(--accent); margin:0 0 10px;
+  }
+  h1{
+    font-size:34px; line-height:1.1; font-weight:750; letter-spacing:-.015em;
+    margin:0; text-wrap:balance;
+  }
+  .subject-note{color:var(--ink-soft); font-size:15px; margin:10px 0 0; max-width:60ch}
+  .provenance{
+    margin:16px 0 0; display:flex; flex-wrap:wrap; gap:8px 10px; align-items:center;
+    font-size:12.5px; color:var(--muted);
+  }
+  .provenance span{
+    background:var(--card); border:1px solid var(--line); border-radius:999px;
+    padding:4px 11px; font-weight:600; letter-spacing:.01em;
+  }
+
+  /* ── Score header card ── */
+  .score-head{
+    margin-top:28px; background:var(--card); border:1px solid var(--line);
+    border-radius:var(--radius); box-shadow:var(--shadow);
+    padding:26px 28px;
+    display:grid; grid-template-columns:auto 1fr; gap:26px; align-items:center;
+  }
+  .score-figure{display:flex; align-items:baseline; gap:4px; line-height:1}
+  .score-num{font-size:64px; font-weight:760; letter-spacing:-.03em; font-variant-numeric:tabular-nums}
+  .score-den{font-size:22px; font-weight:600; color:var(--muted)}
+  .score-side .label{
+    font-size:12.5px; font-weight:700; letter-spacing:.12em; text-transform:uppercase;
+    color:var(--muted); margin:0 0 6px;
+  }
+  .score-side .verdict{font-size:16px; color:var(--ink-soft); margin:0 0 14px; max-width:46ch}
+  .omframe{position:relative}
+  .ometer{position:relative; height:9px; background:#e8e8ee; border-radius:6px; overflow:hidden}
+  .ometer > i{position:absolute; inset:0 auto 0 0; width:74%; background:linear-gradient(90deg,#4a4a86,#33336e); border-radius:6px}
+  .thresh{position:absolute; top:-4px; bottom:-4px; left:70%; width:2px; background:var(--ink); opacity:.32}
+  .thresh-cap{position:absolute; left:70%; top:16px; transform:translateX(-50%); font-size:11px; color:var(--muted); white-space:nowrap}
+
+  /* ── Section headings ── */
+  .section{margin-top:44px}
+  h2{
+    font-size:13px; font-weight:700; letter-spacing:.12em; text-transform:uppercase;
+    color:var(--ink-soft); margin:0 0 16px; display:flex; align-items:center; gap:10px;
+  }
+  h2::after{content:""; flex:1; height:1px; background:var(--line)}
+
+  /* ── Where to focus band ── */
+  .focus-grid{display:grid; grid-template-columns:repeat(3,1fr); gap:12px}
+  .focus{
+    background:var(--card); border:1px solid var(--line); border-top:3px solid var(--c);
+    border-radius:11px; padding:14px 15px; box-shadow:var(--shadow);
+  }
+  .focus .ftag{font-size:11.5px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--c)}
+  .focus .fname{font-weight:640; font-size:15px; margin:6px 0 0; line-height:1.35}
+  .focus .fscore{font-size:13px; color:var(--muted); margin-top:8px}
+  .focus.bad{--c:var(--bad)} .focus.warn{--c:var(--warn)}
+
+  /* ── Principle list ── */
+  .plist{display:flex; flex-direction:column; gap:10px}
+  details.prow{
+    background:var(--card); border:1px solid var(--line); border-radius:12px;
+    box-shadow:var(--shadow); overflow:hidden;
+  }
+  details.prow[open]{border-color:#dcdce4}
+  summary{
+    list-style:none; cursor:pointer; padding:16px 18px;
+    display:grid; grid-template-columns:1fr auto; gap:6px 16px; align-items:center;
+  }
+  summary::-webkit-details-marker{display:none}
+  summary:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+  .pname{font-weight:640; font-size:16.5px; letter-spacing:-.005em}
+  .pid{color:var(--muted); font-weight:600; margin-right:8px; font-variant-numeric:tabular-nums}
+  .pright{display:flex; align-items:center; gap:14px; justify-self:end}
+  .pill{
+    font-size:12px; font-weight:700; letter-spacing:.04em; text-transform:uppercase;
+    padding:4px 10px; border-radius:999px; border:1px solid var(--pl); color:var(--pc); background:var(--pb); white-space:nowrap;
+  }
+  .pill.good{--pc:var(--good);--pb:var(--good-bg);--pl:var(--good-line)}
+  .pill.warn{--pc:var(--warn);--pb:var(--warn-bg);--pl:var(--warn-line)}
+  .pill.bad{--pc:var(--bad);--pb:var(--bad-bg);--pl:var(--bad-line)}
+  .pill.neutral{--pc:var(--neutral);--pb:var(--neutral-bg);--pl:var(--line)}
+  .chev{width:11px; height:11px; border-right:2px solid var(--muted); border-bottom:2px solid var(--muted);
+        transform:rotate(45deg); transition:transform .18s ease; margin-left:2px}
+  details[open] .chev{transform:rotate(225deg)}
+  .pbody{padding:2px 18px 18px; color:var(--ink-soft); font-size:15.5px; border-top:1px solid var(--line-soft); margin-top:2px; padding-top:14px}
+  .pbody code{background:#f0f0f3}
+
+  /* ── Callouts ── */
+  .callout{
+    background:var(--card); border:1px solid var(--line); border-left:4px solid var(--cl);
+    border-radius:12px; padding:18px 20px; box-shadow:var(--shadow);
+  }
+  .callout h3{font-size:15px; font-weight:700; margin:0 0 8px; letter-spacing:.01em}
+  .callout p{margin:0; color:var(--ink-soft); font-size:15.5px}
+  .callout + .callout{margin-top:12px}
+  .callout.fragile{--cl:var(--warn)} .callout.fragile h3{color:var(--warn)}
+  .callout.advice{--cl:var(--accent)} .callout.advice h3{color:var(--accent)}
+  .callout.advice .lead{color:var(--ink); font-weight:560}
+
+  /* ── Transcript ── */
+  .thread{display:flex; flex-direction:column; gap:16px}
+  .turn{display:flex; flex-direction:column; gap:6px; max-width:88%}
+  .turn.student{align-self:flex-end; align-items:flex-end}
+  .role{
+    font-size:11px; font-weight:700; letter-spacing:.11em; text-transform:uppercase;
+  }
+  .turn.summit .role{color:var(--accent)}
+  .turn.student .role{color:var(--muted)}
+  .bubble{
+    border-radius:13px; padding:14px 17px; box-shadow:var(--shadow);
+    font-size:15.5px; line-height:1.58;
+  }
+  .turn.summit .bubble{background:var(--card); border:1px solid var(--line); border-top-left-radius:4px}
+  .turn.student .bubble{background:var(--accent-soft); border:1px solid #dcdce4; border-top-right-radius:4px; color:#26263f}
+  .bubble p{margin:0}
+  .bubble p + p{margin-top:10px}
+  .phase-tag{
+    display:inline-block; font-size:10.5px; font-weight:700; letter-spacing:.08em;
+    text-transform:uppercase; color:var(--muted); background:#f0f0f3;
+    border:1px solid var(--line); border-radius:6px; padding:2px 7px; margin-bottom:9px;
+  }
+  .rule{height:1px; background:var(--line); border:0; margin:12px 0}
+
+  footer{margin-top:44px; padding-top:22px; border-top:1px solid var(--line); text-align:center}
+  footer p{color:var(--muted); font-size:13.5px; margin:0}
+
+  @media (max-width:640px){
+    .page{padding:36px 18px 60px}
+    h1{font-size:27px}
+    .score-head{grid-template-columns:1fr; gap:18px; padding:22px}
+    .score-num{font-size:52px}
+    .focus-grid{grid-template-columns:1fr}
+    .turn{max-width:100%}
+  }
+  @media (prefers-reduced-motion:reduce){ .chev{transition:none} }
+</style>
+
+</head>
+<body>
+<main class="page">
+
+  <p class="eyebrow">Summit · Probe Results</p>
+  <h1>Recursion</h1>
+  <p class="subject-note">A short adaptive diagnostic that finds the exact edge of a student's understanding — then a map of where it holds and where it thins. Not a grade to chase; a diagnosis to work from.</p>
+  <div class="provenance">
+    <span>Completed July 13, 2026</span>
+    <span>Intro CS · recursion</span>
+    <span>10 questions · one sitting</span>
+    <span>Auto-scored</span>
+  </div>
+
+  <!-- Overall score -->
+  <div class="score-head">
+    <div class="score-figure">
+      <span class="score-num">74</span><span class="score-den">/ 100</span>
+    </div>
+    <div class="score-side">
+      <p class="label">Overall</p>
+      <p class="verdict">Solid reasoning across the core principles — base case, recursive case, trace, and the infinite-recursion diagnosis. The two soft spots are recall of precise labels, not gaps in reasoning.</p>
+      <div class="omframe">
+        <div class="ometer"><i></i></div>
+        <span class="thresh"></span><span class="thresh-cap">70 · ready to advance</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Where to focus -->
+  <section class="section">
+    <h2>Where to focus</h2>
+    <div class="focus-grid">
+      <div class="focus warn">
+        <div class="ftag">Recall gap</div>
+        <p class="fname">Naming the non-shrinking-call mistake</p>
+        <p class="fscore">P5 · P10 — mechanism understood, label not retrievable</p>
+      </div>
+      <div class="focus warn">
+        <div class="ftag">Framing note</div>
+        <p class="fname">Base case: <code>n&nbsp;&lt;&nbsp;10</code> vs <code>n&nbsp;==&nbsp;0</code></p>
+        <p class="fscore">P2 — works, but a narrower framing than canonical</p>
+      </div>
+      <div class="focus warn">
+        <div class="ftag">Untested</div>
+        <p class="fname">Nested-list &amp; efficiency extensions</p>
+        <p class="fscore">Not yet probed — ceiling unknown here</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Principle by principle -->
+  <section class="section">
+    <h2>Principle by principle</h2>
+    <div class="plist">
+
+      <details class="prow" open>
+        <summary>
+          <span class="pname"><span class="pid">P1</span>Recursion as self-referential reduction</span>
+          <span class="pright"><span class="pill good">Holding</span><span class="chev"></span></span>
+        </summary>
+        <div class="pbody">Produced clearly. The initial function showed a grasp of the shape of a recursive solution, and the trace explanation confirmed a view of recursion as "call the same function on the smaller version." Solid foundation.</div>
+      </details>
+
+      <details class="prow">
+        <summary>
+          <span class="pname"><span class="pid">P2</span>Base case</span>
+          <span class="pright"><span class="pill warn">Thin gap</span><span class="chev"></span></span>
+        </summary>
+        <div class="pbody">Identified the base case correctly after a prompt — <code>n == 0</code>, return 0 — and placed it correctly, with a clear account of why it stops the recursion. One note: the ground-truth base case is <code>n &lt; 10</code> (a single digit). The <code>n == 0</code> version works for non-negative integers, but it's a slightly narrower framing than the canonical one. A thin gap, not a deep hole.</div>
+      </details>
+
+      <details class="prow">
+        <summary>
+          <span class="pname"><span class="pid">P3</span>Recursive case</span>
+          <span class="pright"><span class="pill good">Holding</span><span class="chev"></span></span>
+        </summary>
+        <div class="pbody">Produced the correct recursive case (<code>n % 10 + sumDigits(n // 10)</code>) and explained the structure: peel the last digit, recurse on the rest. Clear and correct.</div>
+      </details>
+
+      <details class="prow">
+        <summary>
+          <span class="pname"><span class="pid">P4</span>Call stack mechanics — descent &amp; unwinding</span>
+          <span class="pright"><span class="pill good">Strongest</span><span class="chev"></span></span>
+        </summary>
+        <div class="pbody">The trace was complete and correct — descent to the base case, then the unwinding phase with results flowing back up to 10. This is the strongest evidence in the transcript: the full stack trace produced cold, without scaffolding.</div>
+      </details>
+
+      <details class="prow" open>
+        <summary>
+          <span class="pname"><span class="pid">P5</span>Infinite recursion &amp; stack overflow</span>
+          <span class="pright"><span class="pill warn">Partial</span><span class="chev"></span></span>
+        </summary>
+        <div class="pbody">Correctly identified what happens when <code>n</code> is passed instead of <code>n // 10</code>: the argument never shrinks, the base case is never reached, calls stack up, the program crashes — "stack overflow" named as the crash. What couldn't be produced independently was the specific name for the <em>mistake in the code</em> — the "non-shrinking recursive call" category. Got close ("not making progress toward the base case"), which shows the mechanism is understood, but the precise label wasn't there.</div>
+      </details>
+
+      <details class="prow">
+        <summary>
+          <span class="pname"><span class="pid">P7</span>Leap-of-faith reasoning</span>
+          <span class="pright"><span class="pill good">Holding</span><span class="chev"></span></span>
+        </summary>
+        <div class="pbody">Articulated, though informally: "if I already believe the function works, calling it on the smaller number should give me the right answer." That's the core of the idea, and it held under the follow-up question rather than being a recited phrase.</div>
+      </details>
+
+      <details class="prow">
+        <summary>
+          <span class="pname"><span class="pid">P8</span>Progress toward the base case</span>
+          <span class="pright"><span class="pill good">Holding</span><span class="chev"></span></span>
+        </summary>
+        <div class="pbody">Demonstrated through both the trace and the infinite-recursion diagnosis — correctly identifying that <code>n // 10</code> is what makes the argument shrink each call.</div>
+      </details>
+
+      <details class="prow">
+        <summary>
+          <span class="pname"><span class="pid">P9</span>Recursion vs. iteration trade-offs</span>
+          <span class="pright"><span class="pill good">Strong</span><span class="chev"></span></span>
+        </summary>
+        <div class="pbody">A nuanced answer. Confirmed the classmate is right about memory (O(d) stack frames vs. O(1)), correctly noted that for digit-count inputs the difference is negligible, and gave a legitimate reason to prefer recursion (clarity, mirrors the problem description). Also produced the key tree insight independently: a tree is made of smaller trees, so the problem has the same shape inside itself, and recursion matches that structure. Right reasoning, not just the right answer.</div>
+      </details>
+
+      <details class="prow" open>
+        <summary>
+          <span class="pname"><span class="pid">P10</span>Common-mistake taxonomy</span>
+          <span class="pright"><span class="pill warn">Recall gap</span><span class="chev"></span></span>
+        </summary>
+        <div class="pbody">Partial. The mechanism of the non-shrinking-call error was understood completely, but the specific label from the taxonomy ("non-shrinking recursive call") couldn't be retrieved — "infinite recursion" and "stack overflow" name the <em>consequence</em>, not the <em>code-level mistake</em>. A recall gap, not a reasoning gap.</div>
+      </details>
+
+    </div>
+  </section>
+
+  <!-- Ceiling + advice -->
+  <section class="section">
+    <h2>What this maps to</h2>
+    <div class="callout fragile">
+      <h3>Where the ceiling sits</h3>
+      <p>Reasoning is solid across the core principles — base case, recursive case, trace, leap-of-faith, and the infinite-recursion diagnosis. The gaps are (1) the precise taxonomy label for the non-shrinking call mistake, and (2) the base-case framing (<code>n &lt; 10</code> vs. <code>n == 0</code>) — a small but real distinction. The nested-list extension and the mystery-function efficiency analysis weren't reached, so those remain unknown.</p>
+    </div>
+    <div class="callout advice">
+      <h3>What would close the gaps</h3>
+      <p><span class="lead">The recall gap on mistake taxonomy is best closed by generating the list from memory — not re-reading it.</span> Write out the four common recursive mistakes from scratch, then check. For the base-case framing, generate a case where <code>n == 0</code> and <code>n &lt; 10</code> behave differently and reason through which is more general. Both are generation tasks — the retrieval practice is what builds storage strength.</p>
+    </div>
+  </section>
+
+  <!-- Transcript -->
+  <section class="section">
+    <h2>The conversation behind this diagnosis</h2>
+    <p class="subject-note" style="margin:0 0 20px">Every score above is grounded in what the student actually said. This is the full probe, unedited — the tutor adapts each question to the previous answer, pushing until it finds the edge.</p>
+
+    <div class="thread">
+
+      <div class="turn summit">
+        <span class="role">Summit</span>
+        <div class="bubble">
+          <span class="phase-tag">Seed problem</span>
+          <p>This is a diagnostic — not a grade. You'll likely hit a wall somewhere, and that's exactly what I'm here to find. Here's the problem:</p>
+          <hr class="rule">
+          <p>Write a recursive function called <code>sumDigits(n)</code> that takes a non-negative integer <code>n</code> and returns the sum of its digits. For example, <code>sumDigits(253)</code> should return <code>10</code> (because 2 + 5 + 3 = 10), and <code>sumDigits(7)</code> should return <code>7</code>. You may use <code>n % 10</code> to get the last digit and <code>n // 10</code> to remove the last digit.</p>
+          <p>Clearly identify your base case and recursive case, and trace through <code>sumDigits(253)</code> step by step.</p>
+        </div>
+      </div>
+
+      <div class="turn student">
+        <span class="role">Student</span>
+        <div class="bubble">
+          <pre><code>def sumDigits(n):
+    return n % 10 + sumDigits(n // 10)</code></pre>
+        </div>
+      </div>
+
+      <div class="turn summit">
+        <span class="role">Summit</span>
+        <div class="bubble"><p>What's the base case, and where is it in your function?</p></div>
+      </div>
+
+      <div class="turn student">
+        <span class="role">Student</span>
+        <div class="bubble">
+          <p>i think the base case is when n is 0? like when theres nothing left to add you just return 0 and stop.</p>
+          <p>and it goes at the top of the function before the recursive part:</p>
+          <pre><code>def sumDigits(n):
+    if n == 0:
+        return 0
+    return n % 10 + sumDigits(n // 10)</code></pre>
+          <p>so when it gets down to sumDigits(0) it just returns 0 instead of calling itself again, and thats what makes it stop. does that look right?</p>
+        </div>
+      </div>
+
+      <div class="turn summit">
+        <span class="role">Summit</span>
+        <div class="bubble"><p>Walk me through <code>sumDigits(253)</code> step by step — show the calls going down and the results coming back up.</p></div>
+      </div>
+
+      <div class="turn student">
+        <span class="role">Student</span>
+        <div class="bubble">
+          <p>going down:</p>
+          <pre><code>sumDigits(253) = 3 + sumDigits(25)
+sumDigits(25)  = 5 + sumDigits(2)
+sumDigits(2)   = 2 + sumDigits(0)
+sumDigits(0)   = 0   &larr; base case, stops here</code></pre>
+          <p>coming back up:</p>
+          <pre><code>sumDigits(0)   gives 0
+sumDigits(2)   = 2 + 0 = 2
+sumDigits(25)  = 5 + 2 = 7
+sumDigits(253) = 3 + 7 = 10</code></pre>
+          <p>so it returns 10 &check;</p>
+        </div>
+      </div>
+
+      <div class="turn summit">
+        <span class="role">Summit</span>
+        <div class="bubble"><p>When you write <code>return n % 10 + sumDigits(n // 10)</code>, you're trusting that <code>sumDigits(n // 10)</code> already gives you the correct sum of the remaining digits — without tracing every level yourself. What's the reasoning that makes it okay to just trust that?</p></div>
+      </div>
+
+      <div class="turn student">
+        <span class="role">Student</span>
+        <div class="bubble"><p>umm because if i already believe the function works, then calling it on the smaller number (25) should just... give me the right answer for 25's digits? so i dont have to check inside it, i just trust it does its job.</p></div>
+      </div>
+
+      <div class="turn summit">
+        <span class="role">Summit</span>
+        <div class="bubble"><p>Now suppose someone writes the recursive case as <code>return (n % 10) + sumDigits(n)</code> — using <code>n</code> instead of <code>n // 10</code>. What happens when this is called, and why?</p></div>
+      </div>
+
+      <div class="turn student">
+        <span class="role">Student</span>
+        <div class="bubble">
+          <p>it runs forever. sumDigits(n) calls itself with the same n so it never gets smaller and never reaches the base case. it just keeps stacking calls until it crashes — stack overflow i think.</p>
+          <p>the n // 10 is what makes it shrink each time so it can actually reach n == 0 and stop.</p>
+        </div>
+      </div>
+
+      <div class="turn summit">
+        <span class="role">Summit</span>
+        <div class="bubble"><p>What's the name for this specific category of mistake — passing <code>n</code> instead of <code>n // 10</code>?</p></div>
+      </div>
+
+      <div class="turn student">
+        <span class="role">Student</span>
+        <div class="bubble"><p>ummm... infinite recursion? like the recursion that never ends.</p></div>
+      </div>
+
+      <div class="turn summit">
+        <span class="role">Summit</span>
+        <div class="bubble">
+          <span class="phase-tag">Recall check</span>
+          <p>From the common mistakes in recursive functions — there's a specific name for the error where the argument doesn't shrink. Can you produce it?</p>
+        </div>
+      </div>
+
+      <div class="turn student">
+        <span class="role">Student</span>
+        <div class="bubble"><p>stack overflow</p></div>
+      </div>
+
+      <div class="turn summit">
+        <span class="role">Summit</span>
+        <div class="bubble"><p>Stack overflow is what happens — the crash. What's the name of the mistake in the <em>code</em> that causes it?</p></div>
+      </div>
+
+      <div class="turn student">
+        <span class="role">Student</span>
+        <div class="bubble"><p>i think its called not making progress toward the base case? like the recursive call has to move n closer to the base case and this one doesnt.</p></div>
+      </div>
+
+      <div class="turn summit">
+        <span class="role">Summit</span>
+        <div class="bubble"><p>A classmate rewrites <code>sumDigits</code> iteratively with a <code>while</code> loop and says their version is strictly better because it uses less memory. Are they right?</p></div>
+      </div>
+
+      <div class="turn student">
+        <span class="role">Student</span>
+        <div class="bubble"><p>hmm. i think theyre kind of right about the memory part? like the recursive version stacks up a bunch of calls waiting to finish, and each one takes up space, so a long number would use more memory. the while loop just uses one variable and keeps adding, so its lighter.</p></div>
+      </div>
+
+      <div class="turn summit">
+        <span class="role">Summit</span>
+        <div class="bubble"><p>Under what conditions does that memory difference actually matter — and is there any reason to prefer the recursive version?</p></div>
+      </div>
+
+      <div class="turn student">
+        <span class="role">Student</span>
+        <div class="bubble">
+          <p>i think the memory only really matters if the number is huge... like if n has a ton of digits then the recursion stacks up that many calls and could run out of room. but a normal number is only like 10 digits so its basically nothing. so for this problem it doesnt matter at all.</p>
+          <p>reason to prefer recursion... the code is shorter and reads closer to how you describe the problem (the last digit plus the sum of the rest). so its easier to understand and less to get wrong maybe?</p>
+        </div>
+      </div>
+
+      <div class="turn summit">
+        <span class="role">Summit</span>
+        <div class="bubble"><p>Is there a type of problem — not this one specifically — where recursion is the clearly better tool, not just shorter but more naturally suited?</p></div>
+      </div>
+
+      <div class="turn student">
+        <span class="role">Student</span>
+        <div class="bubble"><p>yeah, trees i think. like my professor mentioned that — folders inside folders inside folders, or a family tree kind of thing. where each piece has more pieces branching off it.</p></div>
+      </div>
+
+      <div class="turn summit">
+        <span class="role">Summit</span>
+        <div class="bubble"><p>What is it about trees that makes recursion the more natural fit there?</p></div>
+      </div>
+
+      <div class="turn student">
+        <span class="role">Student</span>
+        <div class="bubble"><p>i think its because a tree is kind of made of smaller trees? like each branch is itself a tree with its own branches. so the problem has the same shape inside itself, and recursion is basically "call the same function on the smaller version" — so it matches.</p></div>
+      </div>
+
+      <div class="turn summit">
+        <span class="role">Summit</span>
+        <div class="bubble">
+          <span class="phase-tag">Close</span>
+          <p>That's everything I need — I'm putting your results together now.</p>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <footer>
+    <p>Summit · adaptive diagnostic probe · reconstructed from the recorded session of July 13, 2026</p>
+  </footer>
+
+</main>
+</body>
+</html>
