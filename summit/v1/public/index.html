@@ -408,6 +408,11 @@
     // server-side persistence comes later.
     let conversationHistory = [];
     let isStreaming = false;
+    // Master Builder: track that the design session has handed to the Architect
+    // (one-way door) so every architect turn shows a "building/revising a plan"
+    // indicator. planProposedOnce distinguishes the first build from revisions.
+    let inArchitectPhase = false;
+    let planProposedOnce = false;
     let currentSessionId = null; // Tracks which saved session is loaded (null = new unsaved)
     let sessionEnded = false; // Tracks if the current session was ended via Finished button
 
@@ -955,6 +960,21 @@
       cursorSpan.className = 'cursor';
       assistantBubble.appendChild(cursorSpan);
 
+      // Master Builder: once in the Architect phase, every turn is potentially
+      // building/revising a plan for proposal — show a working indicator until
+      // the proposal (or the turn) resolves. Removed in proposal_ready /
+      // proposal_invalid / done / error below.
+      let planLoader = null;
+      if (inArchitectPhase) {
+        planLoader = document.createElement('div');
+        planLoader.className = 'synthesizing-loader';
+        planLoader.innerHTML =
+          '<span>' + (planProposedOnce ? 'Revising your plan' : 'Building your plan') + '</span>'
+          + '<span class="dot"></span><span class="dot"></span><span class="dot"></span>';
+        assistantBubble.parentNode.appendChild(planLoader);
+        scrollToBottom();
+      }
+
       const startTime = Date.now();
       let fullResponse = '';
 
@@ -1122,6 +1142,7 @@
                 // Architect's first proposal, and show a transition beat so the
                 // hand-off doesn't read as a dead pause.
                 architectKickoff = true;
+                inArchitectPhase = true;
                 if (!synthesizingLoader && assistantBubble && assistantBubble.parentNode) {
                   synthesizingLoader = document.createElement('div');
                   synthesizingLoader.className = 'synthesizing-loader';
@@ -1138,6 +1159,8 @@
                 // Dynamic values rendered via textContent (XSS-safe — scope/focus
                 // are model-authored). Responsive: actions wrap on narrow screens.
                 if (cursorSpan.parentNode) cursorSpan.remove();
+                if (planLoader) { planLoader.remove(); planLoader = null; }
+                inArchitectPhase = true; planProposedOnce = true;
                 const arc = Array.isArray(data.curriculum) ? data.curriculum : [];
                 const bar = document.createElement('div');
                 bar.style.cssText = 'max-width:100%;margin:10px 0;padding:14px;border:1px solid #bcd7ff;border-radius:12px;background:#f4f8ff;';
@@ -1196,6 +1219,8 @@
                 // The Architect proposed an invalid curriculum — not persisted.
                 // Nudge the learner to refine rather than silently swallowing it.
                 if (cursorSpan.parentNode) cursorSpan.remove();
+                if (planLoader) { planLoader.remove(); planLoader = null; }
+                inArchitectPhase = true;
                 const note = document.createElement('div');
                 note.style.cssText = 'max-width:100%;margin:8px 0;padding:10px 12px;border:1px solid #ffd591;border-radius:8px;background:#fff7e6;color:#874d00;font-size:0.92em;';
                 note.textContent = 'That plan had an issue (a topic was left out or sequenced out of order). Ask me to adjust it.';
@@ -1209,6 +1234,9 @@
                   synthesizingLoader.remove();
                   synthesizingLoader = null;
                 }
+                // Fallback: clear the plan-building indicator if a turn ends
+                // without emitting a proposal (e.g. the Architect asked a question).
+                if (planLoader) { planLoader.remove(); planLoader = null; }
                 // Slice E: skip renderToBubble when score/session_closed already
                 // handled the close. The bubble may have been removed (no A3
                 // text in the score-path turn), and re-rendering an empty
@@ -1241,6 +1269,7 @@
                 }
               } else if (data.type === 'error') {
                 streamError = true;
+                if (planLoader) { planLoader.remove(); planLoader = null; }
                 // 3-agent: if a synthesizing loader is showing, this 'error' is
                 // a synthesis failure — NOT a transient network error. Don't
                 // silently retry (would just re-trigger the same path). Show
