@@ -980,6 +980,11 @@
       // instead of running A2. After the stream closes we redirect to the probe UI
       // (probe.html) for the SAME session, now in phase=probe_v2_active.
       let firstSessionProbeRedirect = false;
+      // MASTER BUILDER two-call split: set when the Master-Intake fires
+      // 'intake_complete' (server flipped phase → design_architect). After the
+      // stream closes, auto-fire the Architect's first turn via Option A' (a
+      // hidden synthetic-user primer), mirroring the probe triage kickoff.
+      let architectKickoff = false;
 
       // AUDIT: We send the full conversation history on every request.
       // As conversations grow, this increases token count and cost.
@@ -1109,6 +1114,22 @@
                 }
                 if (data.disclosure && data.disclosure.notice) {
                   sessionStorage.setItem('summitProbeDisclosure', data.disclosure.notice);
+                }
+              } else if (data.type === 'intake_complete') {
+                // Master Builder two-call: the Master-Intake finished (its six-field
+                // summary just streamed above) and the server flipped the session to
+                // phase=design_architect. Flag the post-stream auto-fire into the
+                // Architect's first proposal, and show a transition beat so the
+                // hand-off doesn't read as a dead pause.
+                architectKickoff = true;
+                if (!synthesizingLoader && assistantBubble && assistantBubble.parentNode) {
+                  synthesizingLoader = document.createElement('div');
+                  synthesizingLoader.className = 'synthesizing-loader';
+                  assistantBubble.parentNode.appendChild(synthesizingLoader);
+                  synthesizingLoader.innerHTML =
+                    '<span>Designing your curriculum</span>'
+                    + '<span class="dot"></span><span class="dot"></span><span class="dot"></span>';
+                  scrollToBottom();
                 }
               } else if (data.type === 'proposal_ready') {
                 // Curriculum Designer (Master Builder Phase 1): the Architect
@@ -1498,6 +1519,14 @@
       }
       if (probeTriageKickoff) {
         await sendMessage({ syntheticUserMessage: 'Begin.' });
+      }
+
+      // MASTER BUILDER intake→architect: same Option A' kickoff. The Master-Intake
+      // fired intake_complete and the server flipped phase to design_architect;
+      // auto-send a hidden primer so the Architect streams its first proposal.
+      // Done AFTER the stream closed so the intake-turn persist + phase flip landed.
+      if (architectKickoff) {
+        await sendMessage({ syntheticUserMessage: '[begin design]' });
       }
     }
 

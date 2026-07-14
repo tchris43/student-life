@@ -15,7 +15,13 @@ process.env.TEST_MOCK_ANTHROPIC = '1';
 
 const db = require('../../db.js');
 const { app } = require('../../server.js');
-const { classifyDesignTurn } = require('../../lib/curriculum-designer.js');
+const {
+  classifyDesignTurn,
+  handleDesignChat,
+  DESIGN_ARCHITECT_PHASE,
+  INTAKE_COMPLETE_TOOL_NAME,
+  PROPOSE_CURRICULUM_TOOL_NAME,
+} = require('../../lib/curriculum-designer.js');
 
 // A structurally + dependency-valid master_gameplan.
 function validMaster() {
@@ -206,4 +212,169 @@ test('edit: missing gameplan body → 400', async () => {
   });
   assert.equal(res.status, 400);
   restoreDb();
+});
+
+// The two-call split moved the draft onto the ARCHITECT-phase row. Approve must
+// accept it (set-membership gate, not exact `=== 'design'`).
+// COUNTER-EXAMPLE: revert server.js approve gate to `!== DESIGN_PHASE` → 409 here.
+test('approve: draft on a design_architect session → 200 promoted (two-call split gate fix)', async () => {
+  const rec = { promotes: [], phaseUpdates: [], closedCount: 0 };
+  baseMocks(rec);
+  const draft = validMaster();
+  db.getSessionMeta = async () => ({ sessionId: 's1', userId: 'owner', projectId: 'proj1', phase: 'design_architect', gameplan: draft });
+  const res = await approve('owner', 'proj1', VALID_SID);
+  assert.equal(res.status, 200, 'architect-phase design session must be approvable');
+  assert.equal(rec.promotes.length, 1);
+  assert.deepEqual(rec.promotes[0].gameplan, draft);
+  restoreDb();
+});
+
+// =====================================================================
+// 4. handleDesignChat — the two-call phase branch (intake vs architect).
+//    Characterization tests: exercise the live handler with a mock Anthropic
+//    stream + fake res; each carries its counter-example. (These are the load-
+//    bearing state-machine spots the split introduced.)
+// =====================================================================
+
+// streamWithToolDetection reads anthropicStream.toReadableStream() and JSON.parses
+// each chunk as one re-framed SDK event. Emit one event per chunk.
+function makeStream(events) {
+  const enc = new TextEncoder();
+  return {
+    toReadableStream() {
+      let i = 0;
+      return new ReadableStream({
+        pull(controller) {
+          if (i < events.length) controller.enqueue(enc.encode(JSON.stringify(events[i++])));
+          else controller.close();
+        },
+      });
+    },
+  };
+}
+const textTurn = (t) => makeStream([
+  { type: 'content_block_delta', delta: { type: 'text_delta', text: t } },
+  { type: 'message_delta', delta: { stop_reason: 'end_turn' } },
+]);
+const toolTurn = (name, input) => makeStream([
+  { type: 'content_block_start', content_block: { type: 'tool_use', name } },
+  { type: 'content_block_delta', delta: { type: 'input_json_delta', partial_json: JSON.stringify(input || {}) } },
+  { type: 'content_block_stop' },
+  { type: 'message_delta', delta: { stop_reason: 'tool_use' } },
+]);
+
+// Fake res: capture the SSE payloads the handler writes.
+function makeRes() {
+  const sse = [];
+  return {
+    sse,
+    writeHead() {},
+    write(chunk) { const m = /^data: ([\s\S]*)\n\n$/.exec(chunk); if (m) sse.push(JSON.parse(m[1])); },
+    end() { this.ended = true; },
+    status() { return { json() {} }; },
+  };
+}
+
+// Mock deps for a RESUMED design turn (getSessionMeta non-null → skips the mint path).
+function designerDeps({ session, stream, flipFails }) {
+  const rec = { phaseUpdates: [], sessionUpdates: [], modelMessages: null, modelTools: null, exchanges: [] };
+  const deps = {
+    isValidSessionId: () => true,
+    validateMaster: () => ({ valid: true }),
+    PROPOSE_CURRICULUM_TOOL_SCHEMA: { type: 'object', properties: {} },
+    callModel: async (_sys, messages, opts) => { rec.modelMessages = messages; rec.modelTools = opts.tools; return stream; },
+    db: {
+      isEnabled: () => true,
+      getSessionMeta: async () => session,
+      getProfile: async () => ({ consentResearch: false }),
+      getProject: async (u, p) => ({ id: p, scopeDescription: 's' }),
+      getProjectSourceText: async () => 'SRC',
+      updateSessionPhase: async (a) => { rec.phaseUpdates.push(a); if (flipFails) throw new Error('flip boom'); },
+      updateSession: async (a) => { rec.sessionUpdates.push(a); },
+      recordChatExchange: async (a) => { rec.exchanges.push(a); },
+      insertSessionStub: async () => {},
+    },
+  };
+  return { deps, rec };
+}
+function designReq(messages) {
+  return { body: { messages: messages || [{ role: 'user', content: 'hi' }], sessionId: VALID_SID, projectId: 'proj1' }, user_id: 'owner' };
+}
+
+// -- INTAKE branch --
+// COUNTER-EXAMPLE: if the intake branch flipped phase every turn, phaseUpdates > 0.
+test('handleDesignChat[intake]: no tool → elicit; no flip, no signal, intake_complete tool offered', async () => {
+  const { deps, rec } = designerDeps({
+    session: { phase: 'design', userId: 'owner', projectId: 'proj1', gameplan: null },
+    stream: textTurn('What are you learning?'),
+  });
+  const res = makeRes();
+  await handleDesignChat(designReq(), res, deps);
+  assert.equal(rec.phaseUpdates.length, 0, 'a plain elicit turn must not flip phase');
+  assert.ok(!res.sse.some((e) => e.type === 'intake_complete'), 'no handoff signal on elicit');
+  assert.ok(res.sse.some((e) => e.type === 'token'), 'intake text streamed');
+  assert.equal(rec.modelTools[0].name, INTAKE_COMPLETE_TOOL_NAME, 'intake stage offers intake_complete only');
+});
+
+// COUNTER-EXAMPLE: if the handler ignored intake_complete → no flip + no signal.
+test('handleDesignChat[intake]: intake_complete → flip to design_architect + signal (AC-S2)', async () => {
+  const { deps, rec } = designerDeps({
+    session: { phase: 'design', userId: 'owner', projectId: 'proj1', gameplan: null },
+    stream: toolTurn(INTAKE_COMPLETE_TOOL_NAME, {}),
+  });
+  const res = makeRes();
+  await handleDesignChat(designReq(), res, deps);
+  assert.deepEqual(rec.phaseUpdates.map((u) => u.phase), [DESIGN_ARCHITECT_PHASE], 'flips exactly to architect');
+  assert.ok(res.sse.some((e) => e.type === 'intake_complete'), 'signals handoff so the client auto-fires');
+});
+
+// COUNTER-EXAMPLE: signalling before/regardless of the flip write → intake_complete
+// would appear even when the flip failed, stranding the learner between agents.
+test('handleDesignChat[intake]: phase-flip failure → error signal, NOT intake_complete (F-S3)', async () => {
+  const { deps } = designerDeps({
+    session: { phase: 'design', userId: 'owner', projectId: 'proj1', gameplan: null },
+    stream: toolTurn(INTAKE_COMPLETE_TOOL_NAME, {}),
+    flipFails: true,
+  });
+  const res = makeRes();
+  await handleDesignChat(designReq(), res, deps);
+  assert.ok(res.sse.some((e) => e.type === 'error' && e.error === 'handoff_failed'), 'surfaces the handoff failure');
+  assert.ok(!res.sse.some((e) => e.type === 'intake_complete'), 'must NOT signal handoff when the flip did not persist');
+});
+
+// -- ARCHITECT branch --
+// COUNTER-EXAMPLE: no primer injection → the model call ends on the intake summary
+// (assistant), which the API rejects (no trailing user turn) → 400 in prod.
+test('handleDesignChat[architect]: opening turn (trailing assistant) → server injects user primer (F-S2)', async () => {
+  const messages = [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'six-field summary…' }];
+  const { deps, rec } = designerDeps({
+    session: { phase: 'design_architect', userId: 'owner', projectId: 'proj1', gameplan: null },
+    stream: textTurn('Here is a first draft…'),
+  });
+  const res = makeRes();
+  await handleDesignChat(designReq(messages), res, deps);
+  const last = rec.modelMessages[rec.modelMessages.length - 1];
+  assert.equal(last.role, 'user', 'the architect model call must end on a user turn');
+  assert.match(last.content, /begin the design/i);
+  assert.equal(rec.modelMessages.length, messages.length + 1, 'primer appended for the model call only');
+  assert.ok(!/begin the design/i.test(rec.exchanges[0].userContent || ''), 'primer is NOT persisted to the transcript');
+  assert.equal(rec.modelTools[0].name, PROPOSE_CURRICULUM_TOOL_NAME, 'architect stage offers propose_curriculum');
+});
+
+// COUNTER-EXAMPLE: if the draft persisted with phase:'design' (the pre-split
+// constant), the session would silently revert from architect to intake.
+test('handleDesignChat[architect]: valid propose_curriculum → proposal_ready + draft kept on design_architect', async () => {
+  const draft = validMaster();
+  const messages = [{ role: 'user', content: 'looks good' }]; // trailing user → no primer
+  const { deps, rec } = designerDeps({
+    session: { phase: 'design_architect', userId: 'owner', projectId: 'proj1', gameplan: null },
+    stream: toolTurn(PROPOSE_CURRICULUM_TOOL_NAME, draft),
+  });
+  const res = makeRes();
+  await handleDesignChat(designReq(messages), res, deps);
+  assert.ok(res.sse.some((e) => e.type === 'proposal_ready'), 'surfaces the proposal');
+  assert.equal(rec.sessionUpdates.length, 1);
+  assert.equal(rec.sessionUpdates[0].phase, DESIGN_ARCHITECT_PHASE, 'draft persisted without clobbering the architect phase');
+  assert.deepEqual(rec.sessionUpdates[0].gameplan, draft);
+  assert.equal(rec.modelMessages.length, messages.length, 'no primer when a real user turn is present');
 });

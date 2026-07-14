@@ -880,7 +880,12 @@
           }
         }
         progressEl.textContent = 'Project created. Redirecting...';
-        window.location.href = '/onboarding/project.html?id=' + encodeURIComponent(projectId);
+        // Go straight into the session start for the new project. With the
+        // Curriculum Designer flag ON + a null master, the first /api/chat turn
+        // routes to the Design-Curriculum intake (server.js dispatch); with the
+        // flag OFF it starts session 1 directly. Either way we skip the empty
+        // project page — a brand-new project's only next action is to start.
+        window.location.href = '/?projectId=' + encodeURIComponent(projectId) + '&new=1';
       } catch (err) {
         console.error('[dashboard] new project failed:', err);
         progressEl.style.display = 'none';

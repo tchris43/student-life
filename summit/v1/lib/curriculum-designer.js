@@ -31,15 +31,37 @@
 const path = require('path');
 const fs = require('fs');
 
-// Phase carried by a design-session row. Any session with this phase routes to
-// handleDesignChat (server.js dispatch), regardless of profile state.
-const DESIGN_PHASE = 'design';
-const DESIGN_PHASES = new Set([DESIGN_PHASE]);
+// Phases carried by a design-session row. Any of these routes to
+// handleDesignChat (server.js dispatch, DESIGN_PHASES membership), regardless of
+// profile state. The two-call split (Master Builder Phase 1):
+//   'design'            → Master-Intake  (elicits; calls intake_complete)
+//   'design_architect'  → Master-Architect (proposes the curriculum)
+// The design session mints in 'design'; on intake_complete it flips to
+// 'design_architect' (migration 043 widened the CHECK). One sessions row spans
+// both stages → unified transcript + free resume.
+const DESIGN_PHASE = 'design';                        // intake (mint + backward name)
+const DESIGN_ARCHITECT_PHASE = 'design_architect';    // architect
+const DESIGN_PHASES = new Set([DESIGN_PHASE, DESIGN_ARCHITECT_PHASE]);
+// AUDIT: any phase gate on a design session MUST use DESIGN_PHASES.has(phase),
+//        NOT `phase === 'design'` exact-match — else it misses architect-stage
+//        sessions (e.g. the approve endpoint). Fixed at server.js approve gate.
 
-// The tool name the Architect calls to emit a proposed curriculum. The
-// input_schema (= schemas/master_gameplan.json) is passed in via deps so there
-// is one source of truth (server.js builds PROPOSE_CURRICULUM_TOOL).
+// Tool names. The Intake calls intake_complete (a bare one-way-door signal — it
+// carries NO args; the six-field summary rides as its final assistant TEXT in the
+// shared transcript). The Architect calls propose_curriculum; its input_schema
+// (= schemas/master_gameplan.json) is passed via deps so there's one source of truth.
+const INTAKE_COMPLETE_TOOL_NAME = 'intake_complete';
 const PROPOSE_CURRICULUM_TOOL_NAME = 'propose_curriculum';
+
+// Bare signal tool — empty schema on purpose (transport = transcript, not args).
+const INTAKE_COMPLETE_TOOL = {
+  name: INTAKE_COMPLETE_TOOL_NAME,
+  description:
+    'Call this ONLY when the six-field intake summary has been delivered and '
+    + 'elicitation is complete. It hands the learner to the Master-Architect and '
+    + 'is a one-way door — never call it in the same turn as a question.',
+  input_schema: { type: 'object', properties: {}, additionalProperties: false },
+};
 
 // -----------------------------------------------------------------------------
 // SSE helpers (same protocol as probe-chat.js / index.html reader)
@@ -97,7 +119,7 @@ function classifyDesignTurn({ toolDetected, toolInputParsed }, validateMasterFn)
 // persistDesignExchange — fire-and-forget transcript write for one design turn.
 // Mirrors persistProbeExchange (probe-chat.js). Consent sourced per-account.
 // -----------------------------------------------------------------------------
-function persistDesignExchange(deps, { sessionId, messages, fullResponse, systemPromptChars, consent, testerName }) {
+function persistDesignExchange(deps, { sessionId, messages, fullResponse, systemPromptChars, consent, testerName, agent }) {
   try {
     if (!deps.db.isEnabled || !deps.db.isEnabled()) return;
     const userMsg = messages[messages.length - 1];
@@ -111,7 +133,7 @@ function persistDesignExchange(deps, { sessionId, messages, fullResponse, system
       userContent,
       assistantContent: fullResponse || '',
       systemPromptChars,
-      agent: 'master_architect',
+      agent: agent || 'master_architect',
     });
   } catch (err) {
     console.error(`[PERSIST-FAILURE] persistDesignExchange failed session=${sessionId}: ${err.message}`);
@@ -174,24 +196,38 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName) {
 // optional) + any prior draft to the Architect's system prompt, so the model
 // can propose against the real material and refine a prior proposal.
 // -----------------------------------------------------------------------------
-async function buildDesignContextBlock(deps, { userId, projectId, priorDraft }) {
+// includeSource=true (Architect): inject the raw source + prior draft + a labeling
+// note telling it the transcript shape. includeSource=false (Intake): scope only —
+// the Intake elicits from the learner and only confirms "what you brought", so it
+// doesn't need the full raw source dump (per the transport ruling).
+async function buildDesignContextBlock(deps, { userId, projectId, priorDraft, includeSource }) {
   let scope = null;
   let sourceText = null;
   try {
     const project = await deps.db.getProject(userId, projectId);
     scope = project ? project.scopeDescription : null;
   } catch (e) { /* scope stays null */ }
-  try {
-    sourceText = await deps.db.getProjectSourceText(projectId);
-  } catch (e) { /* AC2: source-less design — sourceText stays null */ }
+  if (includeSource) {
+    try {
+      sourceText = await deps.db.getProjectSourceText(projectId);
+    } catch (e) { /* AC2: source-less design — sourceText stays null */ }
+  }
 
   const context = {
     project_id: projectId,
     scope_description: scope,
-    source_material: sourceText, // null → source-less design (AC2)
-    prior_draft: priorDraft || null, // the last VALID proposed curriculum, if any
+    source_material: includeSource ? sourceText : null, // Intake gets scope, not raw source
+    prior_draft: includeSource ? (priorDraft || null) : null, // draft only matters to the Architect
   };
-  return `\n\n--- DESIGN CONTEXT ---\n${JSON.stringify(context, null, 2)}\n--- END OF DESIGN CONTEXT ---`;
+  // Persistent labeling for the Architect (caveat #1): the history it receives IS
+  // the raw intake transcript, ending in the six-field structured summary (its
+  // PRIMARY contract). Matches Scott's architect prompt "YOUR INPUT" section.
+  const labeling = includeSource
+    ? '\n\nThe conversation history above is the Master-Intake session: the raw '
+      + 'transcript, ending in the six-field structured summary (your PRIMARY '
+      + 'contract). Your own design turns follow after it.'
+    : '';
+  return `\n\n--- DESIGN CONTEXT ---\n${JSON.stringify(context, null, 2)}\n--- END OF DESIGN CONTEXT ---${labeling}`;
 }
 
 // -----------------------------------------------------------------------------
@@ -265,63 +301,110 @@ async function handleDesignChat(req, res, deps) {
   }
   const testerName = (req.body && typeof req.body.testerName === 'string') ? req.body.testerName : null;
 
-  // -- Build the Architect turn --
-  // deps.draftArchitect = admin dev-draft when the caller's browser is opted into
-  // DEV mode (cookie-gated, resolved in server.js); else undefined → published
-  // prompts/agent_master_architect.md. Lets Scott test a prompt edit live.
-  const basePrompt = deps.draftArchitect || loadPrompt('agent_master_architect.md');
+  // -- Stage-branch: intake vs architect --
+  // The session's phase is the routing key. New sessions mint in DESIGN_PHASE
+  // (intake); on intake_complete the phase flips to DESIGN_ARCHITECT_PHASE and
+  // every subsequent turn is the architect (one-way door, AC-S3).
+  const phase = session.phase || DESIGN_PHASE;
+  const isArchitect = (phase === DESIGN_ARCHITECT_PHASE);
+
+  // Prompt + tool by stage. draftArchitect/draftIntake = admin dev-draft when the
+  // caller's browser is opted into DEV mode (cookie-gated, resolved in server.js);
+  // else undefined → published prompts/agent_master_{architect,intake}.md.
+  const basePrompt = isArchitect
+    ? (deps.draftArchitect || loadPrompt('agent_master_architect.md'))
+    : (deps.draftIntake || loadPrompt('agent_master_intake.md'));
   const contextBlock = await buildDesignContextBlock(deps, {
     userId: req.user_id,
     projectId,
     priorDraft: session.gameplan || null,
+    includeSource: isArchitect,
   });
   const systemPrompt = basePrompt + contextBlock;
 
-  const proposeTool = {
-    name: PROPOSE_CURRICULUM_TOOL_NAME,
-    description:
-      'Propose the project curriculum (the master gameplan) when you have gathered enough — goal, standard of mastery, number of sessions, and depth — and can lay out a dependency-ordered session arc. Emit the full master_gameplan: scope, standard_of_mastery, decomposition (every unit with depends_on), curriculum (ordered sessions naming their units), decomposed_source_material, completion. Every curriculum unit must exist in decomposition; never sequence a unit before its dependencies; do not leave any decomposed unit untaught.',
-    input_schema: deps.PROPOSE_CURRICULUM_TOOL_SCHEMA,
-  };
+  const tool = isArchitect
+    ? {
+        name: PROPOSE_CURRICULUM_TOOL_NAME,
+        description:
+          'Propose the project curriculum (the master gameplan) when you have gathered enough — goal, standard of mastery, number of sessions, and depth — and can lay out a dependency-ordered session arc. Emit the full master_gameplan: scope, standard_of_mastery, decomposition (every unit with depends_on), curriculum (ordered sessions naming their units), decomposed_source_material, completion. Every curriculum unit must exist in decomposition; never sequence a unit before its dependencies; do not leave any decomposed unit untaught.',
+        input_schema: deps.PROPOSE_CURRICULUM_TOOL_SCHEMA,
+      }
+    : INTAKE_COMPLETE_TOOL;
+  const expectedToolName = isArchitect ? PROPOSE_CURRICULUM_TOOL_NAME : INTAKE_COMPLETE_TOOL_NAME;
+
+  // F-S2 safety net: the architect's OPENING turn can arrive with the messages
+  // array ending on the intake summary (assistant) — the API needs a trailing
+  // user turn. The client normally supplies a synthetic-user primer (Option A'),
+  // but on a resume landing exactly at the handoff boundary it may not, so inject
+  // one server-side FOR THE MODEL CALL ONLY (never persisted, never displayed).
+  let modelMessages = messages;
+  const lastRole = messages[messages.length - 1] && messages[messages.length - 1].role;
+  if (isArchitect && lastRole === 'assistant') {
+    // AUDIT: array-ends-in-assistant only happens at the intake→architect handoff
+    //        (or a resume there). Mid-loop the learner's reply ends it in 'user',
+    //        and a proposal never auto-continues — so no false positive.
+    modelMessages = messages.concat([{
+      role: 'user',
+      content: '[The Master-Intake session above is complete. Begin the design now: '
+        + 'decompose the source, propose the arc, and put the compact proposal to the learner.]',
+    }]);
+  }
 
   openSse(res);
 
   try {
-    const stream = await deps.callModel(systemPrompt, messages, {
-      tools: [proposeTool],
+    const stream = await deps.callModel(systemPrompt, modelMessages, {
+      tools: [tool],
       max_tokens: 8192,
     });
-    const result = await streamWithToolDetection(stream, res, PROPOSE_CURRICULUM_TOOL_NAME);
+    const result = await streamWithToolDetection(stream, res, expectedToolName);
 
-    const decision = classifyDesignTurn(result, deps.validateMaster);
-
-    if (decision.kind === 'proposal_ready') {
-      // Persist the valid draft on the design session row. MUST pass phase to
-      // avoid clobbering it (updateSession writes gameplan+phase together).
-      try {
-        await deps.db.updateSession({ sessionId, gameplan: decision.draft, phase: DESIGN_PHASE });
-      } catch (err) {
-        console.error(`[curriculum-designer] draft persist failed session=${sessionId}:`, err.message);
+    if (isArchitect) {
+      // ── ARCHITECT: propose_curriculum → validate → persist/surface (unchanged) ──
+      const decision = classifyDesignTurn(result, deps.validateMaster);
+      if (decision.kind === 'proposal_ready') {
+        // Persist the valid draft on the design session row. MUST pass phase to
+        // avoid clobbering it (updateSession writes gameplan+phase together).
+        try {
+          await deps.db.updateSession({ sessionId, gameplan: decision.draft, phase: DESIGN_ARCHITECT_PHASE });
+        } catch (err) {
+          console.error(`[curriculum-designer] draft persist failed session=${sessionId}:`, err.message);
+        }
+        writeSse(res, {
+          type: 'proposal_ready',
+          curriculum: decision.draft.curriculum,
+          scope: decision.draft.scope,
+        });
+      } else if (decision.kind === 'proposal_invalid') {
+        // Do NOT persist — a broken curriculum must never become the draft that
+        // approve promotes. Surface so the conversation refines it (F1/F3).
+        writeSse(res, { type: 'proposal_invalid', errors: decision.errors });
       }
-      writeSse(res, {
-        type: 'proposal_ready',
-        curriculum: decision.draft.curriculum,
-        scope: decision.draft.scope,
-      });
-    } else if (decision.kind === 'proposal_invalid') {
-      // Do NOT persist — a broken curriculum must never become the draft that
-      // approve promotes. Surface so the conversation refines it (F1/F3).
-      writeSse(res, { type: 'proposal_invalid', errors: decision.errors });
+      // 'elicit' (F-S3/F4) → architect still clarifying; nothing to persist.
+    } else {
+      // ── INTAKE: intake_complete → flip phase → signal handoff ──
+      if (result.toolDetected) {
+        // F-S3 ordering: flip phase FIRST; only signal handoff if the write
+        // succeeds — never strand the learner between agents.
+        try {
+          await deps.db.updateSessionPhase({ sessionId, phase: DESIGN_ARCHITECT_PHASE });
+          writeSse(res, { type: 'intake_complete' }); // → client auto-fires the architect turn (AC-S2)
+        } catch (err) {
+          console.error(`[curriculum-designer] phase flip failed session=${sessionId}:`, err.message);
+          writeSse(res, { type: 'error', error: 'handoff_failed' });
+        }
+      }
+      // else → intake still eliciting; the streamed text WAS the intake talking.
     }
-    // 'elicit' → nothing to persist; the streamed text was the designer talking.
 
     persistDesignExchange(deps, {
       sessionId,
-      messages,
+      messages, // original (NOT modelMessages) — the synthetic primer is never persisted
       fullResponse: result.fullResponse,
       systemPromptChars: systemPrompt.length,
       consent: consentResearch,
       testerName,
+      agent: isArchitect ? 'master_architect' : 'master_intake',
     });
   } catch (err) {
     console.error(`[curriculum-designer] handler failed session=${sessionId}:`, err.message);
@@ -333,7 +416,9 @@ async function handleDesignChat(req, res, deps) {
 
 module.exports = {
   DESIGN_PHASE,
+  DESIGN_ARCHITECT_PHASE,
   DESIGN_PHASES,
+  INTAKE_COMPLETE_TOOL_NAME,
   PROPOSE_CURRICULUM_TOOL_NAME,
   classifyDesignTurn, // exported for unit tests
   handleDesignChat,

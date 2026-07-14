@@ -1518,10 +1518,11 @@ function buildDesignerDeps(req) {
     callModel,
     PROPOSE_CURRICULUM_TOOL_SCHEMA: MASTER_GAMEPLAN_SCHEMA,
     validateMaster: masterGameplanSchema.validateMaster,
-    // Admin dev-draft override (cookie-gated): the Architect prompt draft when the
-    // caller's browser is in DEV mode, else undefined → published file. Lets Scott
-    // test a Curriculum-Designer prompt edit live without publishing.
+    // Admin dev-draft override (cookie-gated): the Intake/Architect prompt drafts
+    // when the caller's browser is in DEV mode, else undefined → published files.
+    // Lets Scott test a Curriculum-Designer prompt edit live without publishing.
     draftArchitect: req ? getDraftPromptForAgent(req, 'agent_master_architect') : undefined,
+    draftIntake: req ? getDraftPromptForAgent(req, 'agent_master_intake') : undefined,
   };
 }
 
@@ -4841,7 +4842,10 @@ app.post('/api/projects/:id/curriculum/approve', requireProjectOwnership, async 
     if (!session || session.userId !== req.user_id || session.projectId !== req.params.id) {
       return res.status(404).json({ error: 'session_not_found' });
     }
-    if (session.phase !== curriculumDesigner.DESIGN_PHASE) {
+    // Set-membership, NOT exact-match: the draft lives on the ARCHITECT-phase row
+    // ('design_architect') after the two-call split — a `!== 'design'` gate here
+    // would 409 every real approval.
+    if (!curriculumDesigner.DESIGN_PHASES.has(session.phase)) {
       return res.status(409).json({ error: 'not_a_design_session', phase: session.phase });
     }
     const draft = session.gameplan;
