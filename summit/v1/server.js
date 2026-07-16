@@ -6366,6 +6366,51 @@ const INTEREST_CREDITS_GRANT = parseInt(
   10,
 );
 
+// Fire-and-forget Discord alert on a new demo signup. Best-effort ONLY: it must
+// never block or fail the signup response, so all errors are swallowed.
+// - Webhook URL lives in an env var (it's a secret — anyone holding it can post
+//   to the channel) and is never committed. Unset = alerts disabled (no-op).
+// - PII: the email + note are sent to Discord (an external service). This is why
+//   it's opt-in via env var and points at a private channel.
+// - Security: email/notes are user-typed. allowed_mentions.parse=[] hard-disables
+//   ALL mention parsing so an injected "@everyone" in the note can't ping anyone.
+async function notifyDiscordSignup({ email, notes, source }) {
+  const webhookUrl = process.env.DISCORD_INTEREST_WEBHOOK_URL;
+  if (!webhookUrl) return; // alerts disabled when unset
+
+  // AUDIT: 3s timeout via AbortController so a slow/hung Discord never piles up
+  // pending requests. Tied to the fetch cancellation seam.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3000);
+  try {
+    const lines = [
+      '**New Summit demo signup** 🏔️',
+      `**Email:** ${email}`,
+      notes ? `**Note:** ${notes}` : null,
+      `**Source:** ${source || 'unknown'}`,
+    ].filter(Boolean);
+    const res = await fetch(webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        content: lines.join('\n'),
+        allowed_mentions: { parse: [] },
+      }),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      // AUDIT: log status only — never the email (PII). Email is already in the DB.
+      console.error(`[interest] Discord alert failed: HTTP ${res.status}`);
+    }
+  } catch (err) {
+    console.error(
+      `[interest] Discord alert error: ${err.name === 'AbortError' ? 'timeout' : err.message}`,
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 app.post('/api/interest', async (req, res) => {
   try {
     const { email, source, notes, declined } = req.body || {};
@@ -6403,6 +6448,12 @@ app.post('/api/interest', async (req, res) => {
     console.log(
       `[interest] signup_id=${result.signup_id} declined=${isDecline} credits_added=${result.credits_added || 0} source=${source || 'paywall_v1'} user_id=${req.user_id || 'anon'}`,
     );
+
+    // Fire-and-forget Discord alert on real signups (skip declines — no email).
+    // Not awaited: a slow webhook must not delay the user's response.
+    if (!isDecline && email) {
+      notifyDiscordSignup({ email, notes, source: source || 'paywall_v1' }).catch(() => {});
+    }
 
     return res.status(200).json({
       success: true,
