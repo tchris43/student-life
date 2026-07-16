@@ -12,7 +12,7 @@
 
 ## Scope (v1 — read before building)
 - **Covers:** TD1 input contract + TD2 tool surface + `POST /api/fluency/drill`.
-- **Consolidate-only.** The **originate-cold-leaf** surface (un-built leaves from the gameplan) is NOT built — Slice 2 deferred the originate/composition half (A2-gated). v1 drills nodes that already exist in the record; origination waits.
+- **Consolidate-only.** The **originate-cold-leaf** surface (un-built leaves from the gameplan) is NOT built — Slice 2 deferred the originate/composition half (A2-gated). v1 drills nodes that already exist in the record; origination waits. **Corollary (AC14):** because v1 only consolidates existing nodes, an **empty scope has nothing to drill** → the endpoint refuses (`409 empty_scope`) rather than improvise a cold session. When origination lands, this may relax to "originate against an empty scope"; until then, empty = refuse.
 - **Speed round (TD4–6) is a later slice.** #81's embedding-storage decision is carried here only as a flagged data-model forward-ref.
 - **Latent until two external gates clear:** (a) the encoding record has to *populate* — the drill reads it, and it only fills when the A5 agent writes at session close (needs Scott's `agent5.md` + A2 type-tagging; `FLUENCY_ENCODING_ENABLED` off until then); (b) Scott's drill prompt is a v1 draft with **zero live runs** (Prober took 7). So v1 ships **built + unit-tested with mocks/seeded data**; live E2E waits on (a)+(b).
 
@@ -35,6 +35,8 @@
 11. **Given** two tool appends land concurrently, **When** both write, **Then** both retained (append-only; no read-modify-write).
 12. **Given** a tool call hits a DB error mid-drill, **When** it fires, **Then** it is fault-isolated (`{ok:false}`, logged) and the drill turn continues — a dropped log costs one row, never the learner's turn.
 13. **Given** the learner abandons mid-drill, **When** they return, **Then** the same drill session resumes (persistence keys on `sessionId`); logged reps stand.
+14. **Given** a scope with **zero consolidated nodes** (nothing encoded yet), **When** a drill is opened, **Then** the endpoint refuses **before streaming** — `409 {error:'empty_scope'}` — and the client renders a redirect to run a Summit session first. The drill **MUST NOT** improvise a cold "produce it yourself" session against an empty record — that degrades *generation → exposure*, the governing-law violation named in WHY. *(was the gap; closed 2026-07-16 — the old code fell through to a placeholder queue and let the prompt fake a first-drill, the root of shared-todo #124.)*
+15. **Given** learning encoded under a scope, **When** the learner enters the drill, **Then** the entry resolves to the **same `scope_id` the encoding wrote under** (project scope for project-backed learning — see Spec A `scope_id = projectId || sessionId`), so the record is found; a picker entry that resolves to an **empty** scope fails safe via #14 (never a faked drill). *(scope-continuity contract — 2026-07-16. Picker-side prevention = Deferred.)*
 
 ## Design-soundness triage
 **Verdict: LOW-except-one.** SSE, persist, endpoint, entitlement-gate shape mirror [probe-chat.js](../../lib/probe-chat.js) + the paywall gate — tested patterns, green. **The one HIGHER-attention spot: the tool-dispatch loop (§How step 2)** — Probe treats tool_use as a terminal single-tool phase signal; the drill uses tools as *mid-conversation, multi-tool, `tool_choice:auto`* side-effects, which requires a manual agentic loop with `tool_result` round-trips. New vs. Probe; touches Anthropic tool-loop mechanics. Everything else: rest quickly.
@@ -86,13 +88,15 @@ return textAll                                                  // persisted as 
 **`DISPATCH` (TD2)** — tools take **`node_key`** (the short queue key, not a UUID); each handler **resolves `node_key → node.id` against `nodeIndex`** before calling its helper (`drillSessionId = sessionId`). An unknown key → `{ok:false, error:'unknown_node'}`, **no db write** — the code-enforced binding (a hallucinated/typo'd reference is a visible no-op, never a phantom row). Mapping: `log_rep→appendFluencyRep · emit_speed_item→appendFluencySpeedItem · write_trace→appendFluencyTrace · sharpen→appendSharpSentence · set_partial→setFluencyNodePartial(new)`.
 
 ### Step 3 — `handleFluencyDrill(req, res, deps)` (mirror `handleProbeChat`)
-validate (`messages` array, `sessionId`, `scope` XOR, `req.user_id`) → **entitlement gate at head → 402 if un-entitled** → `openSse` → `buildDrillContext` → `runDrill` → `persistDrillExchange` (mirror `persistProbeExchange`: learner text + full agent text; tools live in their own tables) → `{type:'done'}`. **Wrap the loop in try/catch that closes the SSE (`error` event + `res.end()`) so a mid-loop throw never leaves a half-open stream.**
+validate (`messages` array, `sessionId`, `scope` XOR, `req.user_id`) → **402 entitlement gate at head** → **403 ownership (`ownsScope`)** → `buildDrillContext` (assembled BEFORE SSE, so a context error is a clean JSON 500) → **409 `empty_scope` if `nodeIndex.size === 0` (before `openSse` — AC14: never fake a cold drill on an empty record)** → `openSse` → `runDrill` → `persistDrillExchange` (mirror `persistProbeExchange`: learner text + full agent text; tools live in their own tables) → `{type:'done'}`. **Wrap the loop in try/catch that closes the SSE (`error` event + `res.end()`) so a mid-loop throw never leaves a half-open stream.** *Ownership stays BEFORE the empty check so scope-emptiness is never disclosed to a non-owner.*
 
 ## API contract
 `POST /api/fluency/drill` · auth: signed-in (`req.user_id`) + **entitlement gate at function head**.
 - req `{ scope: {projectId} | {sessionId}, sessionId, messages[] }`
 - **200** SSE (`token` / `tool` / `done` / `error` events)
 - **402** `{error:'not_entitled'}` (v1 stub always-allow behind flag; real check → Spec D) → frontend routes to paywall
+- **403** `{error:'forbidden'}` (caller does not own the scope — IDOR gate)
+- **409** `{error:'empty_scope'}` (scope owned + entitled but has **zero encoded nodes** → frontend redirects to a Summit session; AC14) — returned before `openSse`, never as a faked drill
 - **400** `{error:'invalid_request'}` (bad messages / missing-or-both scope / bad sessionId)
 - **401** `{error:'sign_in_required'}`
 - **500** `{error:'handler_failed'}`
@@ -106,6 +110,7 @@ validate (`messages` array, `sessionId`, `scope` XOR, `req.user_id`) → **entit
 - F12 tool DB error → try/catch in the loop → `{ok:false}` + `[FLUENCY-TOOL-FAIL]` log → continue.
 - Mid-loop throw (SSE lifecycle) → outer try/catch → `error` event + `res.end()` (no half-open stream).
 - un-entitled → 402 at head, before `openSse` / any side effect.
+- **Empty scope (AC14) → 409 `empty_scope` at head, before `openSse` — the drill never improvises a cold "produce it yourself" session against an empty record. This is the fix for #124's cold-first-drill symptom.**
 - F9 thin node → context omits fabricated phrasing.
 - F10 un-built trunk → surfaced flagged (Spec B).
 - F11 concurrent appends → append-only (slice 1).
@@ -116,11 +121,11 @@ validate (`messages` array, `sessionId`, `scope` XOR, `req.user_id`) → **entit
 - **`streamDrillTurn`** against a canned event array: two tool_use blocks at different indices → both captured (id/name/parsed input); fragmented input accumulated; text forwarded; `stopReason` read; malformed input → `{}` no-throw.
 - **`buildDispatch`**: each verb resolves `node_key → id` + maps its args; **unknown `node_key` → `{ok:false, error:'unknown_node'}`, no db write**; enum + node_key contract pinned.
 - **`runDrill`** (injected `callModel` returning fake streams — no global mock needed): tool turn → helper called with the resolved id, loop continues + terminates; all `tool_result`s in ONE user message; F12 throwing helper → `{ok:false}`, drill completes; `MAX_TOOL_HOPS` caps runaway.
-- **`handleFluencyDrill`** (fake req/res): un-entitled → 402 before any SSE; missing messages / both-or-neither scope → 400; no user → 401; entitled happy path → SSE `done`.
+- **`handleFluencyDrill`** (fake req/res): un-entitled → 402 before any SSE; missing messages / both-or-neither scope → 400; no user → 401; **empty scope (0 nodes) → 409 `empty_scope` before any SSE (AC14)**; caller not owner → 403; entitled happy path (**non-empty** scope) → SSE `done`.
 - **`setFluencyNodePartial`** (mock Supabase client via `__setMockClient`): `UPDATE is_partial=true` by id, leaves `is_thin`; DB error throws.
 
 ## Spec↔plan trace
-AC1→step1 · AC2–6→step2 DISPATCH · AC7→queue advisory (no lock in path) · AC8→step3 head gate · F9→step1 render · F10→Spec B · F11→slice 1 · F12→step2 catch · F13→resume on `sessionId` (persist key) · node binding (#1)→step1 `nodeIndex` + step2 dispatch resolve/`unknown_node`.
+AC1→step1 · AC2–6→step2 DISPATCH · AC7→queue advisory (no lock in path) · AC8→step3 head gate · F9→step1 render · F10→Spec B · F11→slice 1 · F12→step2 catch · F13→resume on `sessionId` (persist key) · node binding (#1)→step1 `nodeIndex` + step2 dispatch resolve/`unknown_node` · **AC14→step3 `409 empty_scope` gate (before `openSse`)** · **AC15→step1 `scopeId = projectId || sessionId` continuity (matches Spec A) + picker-side prevention (Deferred)**.
 
 ## Open intent (flagged, unresolved)
 - **Mid-turn logging (Taylor 2026-07-02).** The loop logs each tool inline and continues the turn (≥2 model calls per logged turn). Whether logging should stay mid-turn or become **terminal** (log, end turn, no continuation) is a feel decision Taylor deferred — may change after live testing. Flagged in `runDrill` (AUDIT). If it flips, the loop returns after the first tool batch.
@@ -132,3 +137,5 @@ AC1→step1 · AC2–6→step2 DISPATCH · AC7→queue advisory (no lock in path
 - Entitlement mechanism (Spec D) — replaces the v1 stub gate.
 - Prompt relocation `notes/prompts/fluency/` → `prompts/` at go-live; token-usage recording; prompt-cache-friendly context placement.
 - Double-log dedupe key; per-turn client-disconnect check.
+- **Picker-side empty-scope prevention (AC15):** filter the scope picker (`public/fluency.html`) to only offer scopes that actually have encoded nodes, so an empty-scope entry is never presented at all. Until then, AC14's `409` guard is the fail-safe (a dead-end entry gets a clean redirect, not a faked drill). Needs a "which scopes have nodes" read.
+- **Token-usage recording for the drill endpoint** (currently unrecorded — see line above): without it we have zero real cost data for drills even after live runs. Flagged 2026-07-16 as the one tracking gap to close before the Rollins validation study, so drill API cost is measured, not modeled.

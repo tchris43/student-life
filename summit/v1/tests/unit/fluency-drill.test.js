@@ -397,10 +397,25 @@ test('handleFluencyDrill: un-entitled → 402 before any SSE', async () => {
   assert.equal(res.chunks.length, 0); // no SSE was opened/written
 });
 
-test('handleFluencyDrill: entitled happy path → streams to done', async () => {
+// CE (AC14 — the #124 fix): falling through to a cold "produce it yourself" drill
+// on an empty record is the exact #124 symptom. An entitled + owned scope with
+// ZERO encoded nodes must refuse BEFORE any SSE — never a faked first-drill.
+test('handleFluencyDrill: empty scope (0 nodes) → 409 empty_scope, no SSE', async () => {
   process.env[FLAG] = '1';
   const res = fakeRes();
+  // baseDeps() uses ctxDb({ nodes: [] }) — owned by 'u', entitled, but empty.
   await handleFluencyDrill({ body: { messages: [{ role: 'user', content: 'hi' }], sessionId: 's', scope: { projectId: 'p' } }, user_id: 'u' }, res, baseDeps());
+  assert.equal(res.statusCode, 409);
+  assert.deepEqual(res.jsonBody, { error: 'empty_scope' });
+  assert.equal(res.chunks.length, 0); // never opened SSE / streamed a cold drill
+});
+
+test('handleFluencyDrill: entitled happy path (non-empty scope) → streams to done', async () => {
+  process.env[FLAG] = '1';
+  const res = fakeRes();
+  // AC14: the happy path now REQUIRES nodes in scope — an empty scope is a 409.
+  const dbm = ctxDb({ nodes: [{ id: 'n1', nodeKey: 'k1', type: 'leaf', isThin: false, isPartial: false }] });
+  await handleFluencyDrill({ body: { messages: [{ role: 'user', content: 'hi' }], sessionId: 's', scope: { projectId: 'p' } }, user_id: 'u' }, res, baseDeps(dbm));
   const types = sseEvents(res).map((e) => e.type);
   assert.ok(types.includes('token'));
   assert.equal(types[types.length - 1], 'done');

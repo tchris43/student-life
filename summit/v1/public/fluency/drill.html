@@ -164,6 +164,9 @@
         bubble.parentNode.className = 'message error';
         if (err.status === 402) bubble.textContent = 'Fluency Mode isn\'t available yet.';
         else if (err.status === 403) bubble.textContent = 'You don\'t have access to this scope.';
+        // AC14: nothing has been consolidated for this scope yet — don't fake a cold
+        // drill; send the learner back to build the understanding in a Summit session.
+        else if (err.status === 409) bubble.textContent = 'Nothing has been consolidated for this scope yet — complete a Summit session first, then come back to drill.';
         else bubble.textContent = 'Something went wrong — try again.';
       } finally {
         busy = false; sendBtn.disabled = false; inputEl.focus();

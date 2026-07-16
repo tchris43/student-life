@@ -457,6 +457,17 @@ async function handleFluencyDrill(req, res, deps) {
     return res.status(500).json({ error: 'handler_failed' });
   }
 
+  // -- AC14: empty record → refuse BEFORE opening SSE. An entitled + owned scope
+  // with zero encoded nodes has nothing to consolidate (consolidate-only v1). The
+  // drill must NOT improvise a cold "produce it yourself" session against an empty
+  // record — that degrades generation→exposure (the governing-law violation in the
+  // plan's WHY, and the root of shared-todo #124's cold-first-drill symptom). The
+  // client renders a redirect to run a Summit session first. nodeIndex covers ALL
+  // scope nodes, so size===0 ⟺ nothing encoded for this scope.
+  if (!nodeIndex || nodeIndex.size === 0) {
+    return res.status(409).json({ error: 'empty_scope' });
+  }
+
   // -- stream the drill; any mid-loop throw becomes an SSE error + clean end --
   openSse(res);
   try {
