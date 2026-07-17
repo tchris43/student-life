@@ -6775,6 +6775,12 @@ if (require.main === module) {
       rehydrateDraftCache()
         .then((n) => console.log(`[boot] dev-draft cache rehydrated (${n || 0} draft(s) loaded)`))
         .catch((err) => console.error('[boot] dev-draft cache rehydrate failed:', err.message));
+      // Boot-time schema↔code tripwire: shout LOUD if messages_agent_check is
+      // missing any agent label the persist paths write (a deploy against a DB
+      // without a widening migration → silent transcript loss, migrations
+      // 033/047). Non-fatal — fail-softs so a Supabase hiccup never bricks boot.
+      db.checkAgentLabelDrift()
+        .catch((err) => console.warn('[boot] agent-label drift check errored (skipped):', err.message));
     }
   });
 }

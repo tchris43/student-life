@@ -147,6 +147,72 @@ async function _writeExchange({
   if (msgErr) throw new Error(`insert messages: ${msgErr.message}`);
 }
 
+// ============================================================
+// Canonical persist-agent-label list — SINGLE SOURCE OF TRUTH
+// ============================================================
+// Every `agent` label recordChatExchange (and the per-mode persist wrappers:
+// probe-chat persistProbeExchange, curriculum-designer persistDesignExchange,
+// fluency-drill persistDrillExchange) can write into messages.agent. This list
+// MUST stay a subset of the live messages_agent_check CHECK allowlist — a label
+// here that the constraint rejects is silently dropped (fire-and-forget), which
+// has caused transcript loss 3× (migrations 033, 047). checkAgentLabelDrift()
+// below compares this list against the live constraint at boot and shouts on a
+// mismatch. The live regression test imports THIS constant so it can't drift.
+// When you add a new persist label: add it here + in a widening migration, in
+// the SAME commit.
+const PERSIST_AGENT_LABELS = [
+  'agent1', 'agent2', 'agent3',
+  'prober', 'scorer',
+  'agent1_why_summit', 'agent2_why_summit', 'agent3_why_summit',
+  'master_intake', 'master_architect',
+  'fluency_drill',
+];
+
+// checkAgentLabelDrift — boot-time schema↔code tripwire.
+//
+// Reads the live messages_agent_check definition (via the migration-048 RPC)
+// and shouts LOUD if PERSIST_AGENT_LABELS contains any label the constraint
+// does NOT permit — i.e. a deploy has gone live against a DB missing a widening
+// migration, opening a silent transcript-loss window. Non-fatal by design
+// (Taylor's ruling 2026-07-17): a Supabase hiccup at boot must never brick the
+// app, so every failure path fail-softs to a warning and returns.
+async function checkAgentLabelDrift() {
+  if (!isEnabled()) return;
+  let def = null;
+  try {
+    const client = getClient();
+    const { data, error } = await client.rpc('messages_agent_check_def');
+    if (error) {
+      console.warn(`[schema-check] could not verify messages_agent_check (skipping): ${error.message}`);
+      return;
+    }
+    def = data;
+  } catch (err) {
+    console.warn(`[schema-check] could not verify messages_agent_check (skipping): ${err.message}`);
+    return;
+  }
+  if (!def || typeof def !== 'string') {
+    console.warn('[schema-check] messages_agent_check def unavailable (RPC returned empty) — skipping drift check.');
+    return;
+  }
+  // The def text lists each allowed label as a quoted literal, e.g.
+  // ('master_intake'::text). A label the code writes but the constraint omits
+  // is a drift. Substring match on the quoted label is unambiguous (labels are
+  // distinct and none is a substring of another).
+  const missing = PERSIST_AGENT_LABELS.filter((label) => !def.includes(`'${label}'`));
+  if (missing.length) {
+    console.error(
+      '\n⚠⚠⚠ [SCHEMA-DRIFT] messages_agent_check is MISSING agent label(s) the code writes: '
+      + `${missing.join(', ')}.\n`
+      + '    Transcript rows for these agents WILL be silently dropped (recordChatExchange is fire-and-forget).\n'
+      + '    Apply the pending messages_agent_check widening migration NOW, then redeploy.\n'
+      + '⚠⚠⚠\n',
+    );
+  } else {
+    console.log(`[schema-check] messages_agent_check OK (${PERSIST_AGENT_LABELS.length} persist labels all permitted).`);
+  }
+}
+
 // Public fire-and-forget entrypoint. Returns true if Supabase is configured
 // (write was spawned), false if not (caller should fall back to file path).
 // Errors during the async work are caught and logged — never throw to caller.
@@ -3933,6 +3999,8 @@ module.exports = {
   sweepStrandedDecomposes,
   setProbeMaterialCourse,
   recordChatExchange,
+  PERSIST_AGENT_LABELS,
+  checkAgentLabelDrift,
   __setMockClient,
   updateSession,
   updateSessionPhase,

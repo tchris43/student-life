@@ -34,16 +34,11 @@ const sb = createClient(url, key);
 
 // Every agent label the persist paths (db.recordChatExchange / probe-chat
 // persistProbeExchange / curriculum-designer persistDesignExchange /
-// fluency-drill persistDrillExchange) can write. Keep in sync with the LATEST
-// messages_agent_check migration (033 widened for probe/why-summit; 047 added
-// the design-session + fluency labels).
-const AGENT_LABELS = [
-  'agent1', 'agent2', 'agent3',
-  'prober', 'scorer',
-  'agent1_why_summit', 'agent2_why_summit', 'agent3_why_summit',
-  'master_intake', 'master_architect',
-  'fluency_drill',
-];
+// fluency-drill persistDrillExchange) can write. Imported from db.js so this
+// test and the app share ONE source of truth — adding a label in one place can
+// no longer drift from the other. The LATEST messages_agent_check migration
+// (033 probe/why-summit; 047 design + fluency) must permit every entry.
+const { PERSIST_AGENT_LABELS: AGENT_LABELS } = require('../db');
 
 (async () => {
   // FK-safe: attach the throwaway test rows to an EXISTING session
