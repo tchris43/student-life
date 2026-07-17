@@ -30,7 +30,7 @@
     }
     .card label { display: block; font-size: 0.95em; font-weight: 500; margin-bottom: 6px; color: #333; }
     .field { margin-bottom: 16px; }
-    .card input[type="email"], .card input[type="password"] {
+    .card input[type="email"], .card input[type="password"], .card input[type="text"] {
       width: 100%; padding: 12px; font-size: 16px; border: 1px solid #ccc;
       border-radius: 6px; box-sizing: border-box; font-family: inherit;
     }
@@ -115,6 +115,16 @@
         </div>
       </div>
 
+      <!-- Optional beta access code — redeemed right after signup (inline).
+           Blank = normal free flow. A valid code grants bypass/credits so the
+           user lands in full Summit without hitting the paywall (and without
+           Taylor granting it by hand). -->
+      <div class="field">
+        <label for="access-code">Access code <span style="color:#999;font-weight:400;">(optional)</span></label>
+        <input type="text" id="access-code" placeholder="e.g. TRY-SUMMIT" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase;">
+        <div class="hint">Have a beta access code? Enter it to unlock full access.</div>
+      </div>
+
       <!-- Consent: confirmed line if carried from the landing, else a required checkbox -->
       <div class="consent-confirmed hidden" id="consent-confirmed">&check; You agreed to the beta terms.</div>
       <label class="consent-row" id="consent-checkbox-row">
@@ -124,6 +134,9 @@
 
       <button class="submit" id="create-btn">Create account</button>
       <div class="error" id="error"></div>
+      <!-- Appears only if a code redemption fails after the account was created,
+           so the user is never trapped on this screen with an account already made. -->
+      <div class="alt-link hidden" id="skip-code-wrap"><a href="#" id="skip-code">Skip and continue to Summit &rarr;</a></div>
     </div>
 
     <!-- Step 2: confirmation needed (only if Supabase email-confirm is on) -->
@@ -176,13 +189,20 @@
     const els = {
       email: document.getElementById('email'),
       password: document.getElementById('password'),
+      accessCode: document.getElementById('access-code'),
       consent: document.getElementById('consent-checkbox'),
       createBtn: document.getElementById('create-btn'),
       error: document.getElementById('error'),
+      skipWrap: document.getElementById('skip-code-wrap'),
       stepForm: document.getElementById('step-form'),
       stepConfirm: document.getElementById('step-confirm'),
       confirmEmail: document.getElementById('confirm-email'),
     };
+
+    // Set true once the Supabase account exists, so a retry after a failed code
+    // redemption skips signUp() (which would 400 "user already registered") and
+    // only re-attempts the code.
+    let accountCreated = false;
 
     function routeToDashboard() {
       // Role is client-side for now; decides which dashboard you land on.
@@ -209,10 +229,68 @@
       } catch (e) { /* best-effort */ }
     }
 
+    // Redeem the optional access code (if any) with the just-created session,
+    // then route into Summit. Blank code → straight through. Mirrors the redeem
+    // flow in welcome.html; the /api/redeem-code endpoint is race-safe and
+    // applies bypass OR credits based on the code's grants column.
+    async function redeemAndRoute() {
+      const code = els.accessCode.value.trim();
+      if (!code) { routeToDashboard(); return; }
+
+      els.createBtn.disabled = true;
+      els.createBtn.textContent = 'Applying code...';
+      els.error.textContent = '';
+      try {
+        const { data } = await client.auth.getSession();
+        const token = data && data.session && data.session.access_token;
+        // AUDIT: email confirmation is OFF, so a session always exists here. If
+        // confirmation is ever turned ON, data.session is null at signup → no
+        // token → this fails and shows the invalid-code error. Revisit then
+        // (stash the code + redeem on first login).
+        const res = await fetch('/api/redeem-code', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+          body: JSON.stringify({ code }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          els.error.textContent = err.error === 'already_redeemed_by_user'
+            ? "You've already used that code."
+            : "That code isn't valid. Check it, or skip to continue.";
+          els.createBtn.disabled = false;
+          els.createBtn.textContent = 'Apply code';
+          els.skipWrap.classList.remove('hidden');
+          return;
+        }
+        // Redeemed → bypass/credits applied. Into Summit.
+        routeToDashboard();
+      } catch (e) {
+        console.error('[signup] redeem failed:', e);
+        els.error.textContent = 'Network error applying the code. Try again or skip.';
+        els.createBtn.disabled = false;
+        els.createBtn.textContent = 'Apply code';
+        els.skipWrap.classList.remove('hidden');
+      }
+    }
+
+    // Skip a failed code and go in without it (account already exists).
+    document.getElementById('skip-code').addEventListener('click', (e) => {
+      e.preventDefault();
+      routeToDashboard();
+    });
+
     els.createBtn.addEventListener('click', async () => {
+      els.error.textContent = '';
+
+      // Retry path: account already made, only the code redemption failed.
+      // Skip signUp (would 400 "user already registered") and re-attempt the code.
+      if (accountCreated) {
+        await redeemAndRoute();
+        return;
+      }
+
       const email = els.email.value.trim();
       const password = els.password.value;
-      els.error.textContent = '';
 
       if (!email) { els.error.textContent = 'Enter an email.'; return; }
       if (password.length < 6) { els.error.textContent = 'Password must be at least 6 characters.'; return; }
@@ -238,8 +316,9 @@
       // Session present → email-confirmation is OFF; proceed straight in.
       // No session → confirmation required; show the check-email step.
       if (data && data.session) {
+        accountCreated = true;
         await writeConsent();
-        routeToDashboard();
+        await redeemAndRoute();
       } else {
         try { localStorage.setItem('summit_role', selectedRole); } catch (e) { /* ignore */ }
         els.confirmEmail.textContent = email;
