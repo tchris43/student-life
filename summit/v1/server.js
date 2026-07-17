@@ -1509,6 +1509,25 @@ function isProjectPastLastRung(closedCount, curriculum) {
   return closedCount >= curriculum.length;
 }
 
+// GUARD (#126): on a transfer_problem close, did A3 actually POSE the problem in
+// its VISIBLE turn text, or only stash it in the hidden tool field? In session
+// 306364ef A3 streamed a bare lead-in ("Now — the close.") + end_loop with the
+// problem only in application_problem; the learner saw nothing to answer, typed
+// "ok", and A4 scored the "ok". agent3.md:358 requires pose-then-end_loop in ONE
+// turn — the visible message IS the posed problem.
+//
+// Length proxy: if the learner-facing text is shorter than the tool's problem
+// copy, it cannot have contained the problem → not posed. FAIL-OPEN: any doubt
+// (equal-or-longer visible text) returns true so a genuine close is never blocked;
+// a false pass only reproduces pre-guard behavior. String() coerces a non-string
+// tool field (endLoopInput is parsed but not schema-validated) so .trim() can't
+// throw. Pure + exported so the boundary is unit-tested without the SSE stream.
+function posedProblemVisible(visibleText, applicationProblem) {
+  const visibleLen = String(visibleText == null ? '' : visibleText).trim().length;
+  const problemLen = String(applicationProblem == null ? '' : applicationProblem).trim().length;
+  return visibleLen >= problemLen;
+}
+
 // Deps bundle for the Curriculum Designer handler (Master Builder Phase 1).
 // The tool input_schema is the locked master_gameplan contract; validateMaster
 // is the shape + dependency-completeness gate.
@@ -2461,6 +2480,21 @@ app.post('/api/chat', async (req, res) => {
         // present when close_type=transfer_problem. Soft-fail per design.
         console.warn(
           `[end_loop] transfer_problem without application_problem session=${sessionId} — staying in loop`,
+        );
+      } else if (
+        closeType === 'transfer_problem'
+        && !posedProblemVisible(fullResponse, applicationProblem)
+      ) {
+        // GUARD (#126): A3 called end_loop(transfer_problem) but never posed the
+        // problem in its VISIBLE text (see posedProblemVisible above for the full
+        // rationale + the 306364ef incident). Soft-fail — stay in 'loop', write NO
+        // pending_close — so A3's next turn re-poses. Silent (no client event): the
+        // next A3 turn is the fix; the escape hatch if A3 loops on it is the
+        // learner's Finished button (manual incomplete_session close).
+        console.warn(
+          `[end_loop] transfer_problem posed in tool but not in visible text ` +
+          `session=${sessionId} visibleLen=${fullResponse.trim().length} ` +
+          `problemLen=${String(applicationProblem).trim().length} — staying in loop`,
         );
       } else if (closeType === 'transfer_problem') {
         // Slice D: A3 posed a transfer problem and called end_loop. The next
@@ -6757,6 +6791,7 @@ module.exports = {
   callModel,
   selectAgent1Prompt, // exported for unit tests (returning-session prompt selection)
   isProjectPastLastRung, // exported for unit tests (Master Builder Phase 0 past-last-rung gate)
+  posedProblemVisible, // exported for unit tests (#126 transfer_problem close guard boundary)
   browserOptedIntoDrafts, // exported for unit tests (per-browser dev-draft cookie gate)
   buildWhySummitSeedBlock, // exported for unit tests (Why Summit probe seed block)
   excludeIndictmentExchange, // exported for unit tests (Why Summit A4 indictment exclusion)
