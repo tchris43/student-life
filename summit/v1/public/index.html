@@ -226,19 +226,39 @@
     // agent greets with agent1_returning's WelcomeBack, instead of waiting for
     // the learner to type — which previously surfaced the generic agent1
     // Priming ("what are you working on?") as the first message.
+    // Reveal the design-session expectation-setting interstitial, then run the
+    // kickoff on Continue. Fail-open: if the overlay markup is ever removed,
+    // just start the session so this never blocks intake.
+    function showDesignIntakeIntro(onContinue) {
+      const overlay = document.getElementById('designIntakeIntro');
+      if (!overlay) { onContinue(); return; }
+      overlay.hidden = false;
+      const btn = document.getElementById('designIntakeContinue');
+      btn.addEventListener('click', () => {
+        overlay.hidden = true;
+        onContinue();
+      }, { once: true });
+    }
+
     if (window.__projectIdFromUrl && !window.__sessionIdFromUrl) {
       window.addEventListener('load', async () => {
-        await window.showProjectIndicator(window.__projectIdFromUrl);
-        // Auto-fire the opening turn for BOTH a new-project intake (session 1,
-        // no master yet) and a returning session (master exists → WelcomeBack),
-        // so the agent speaks first instead of the learner having to type.
-        // Still skip standalone-in-project sessions — those intentionally wait
-        // for the learner. Synthetic 'Begin.' bubble is suppressed; only the
-        // agent's opener renders (same pattern as the probe auto-kick below).
-        if (!window.__standaloneInProject && typeof sendMessage === 'function') {
-          sendMessage({ syntheticUserMessage: 'Begin.' }).catch((err) => {
-            console.error('[auto-greet] project kickoff failed:', err);
-          });
+        const project = await window.showProjectIndicator(window.__projectIdFromUrl);
+        // Standalone-in-project sessions intentionally wait for the learner.
+        if (window.__standaloneInProject || typeof sendMessage !== 'function') return;
+
+        // Synthetic 'Begin.' bubble is suppressed; only the agent's opener
+        // renders (same pattern as the probe auto-kick below).
+        const fireKickoff = () => sendMessage({ syntheticUserMessage: 'Begin.' })
+          .catch((err) => console.error('[auto-greet] project kickoff failed:', err));
+
+        const isReturning = !!(project && project.masterGameplan);
+        if (isReturning) {
+          // Returning session (master exists) → greet immediately (WelcomeBack).
+          fireKickoff();
+        } else {
+          // New project → design session. Set expectations first; Continue
+          // drops the learner into the intake.
+          showDesignIntakeIntro(fireKickoff);
         }
       });
     }
@@ -303,6 +323,26 @@
   <script src="/lib/code-composer.js"></script>
 </head>
 <body class="chat-page">
+
+  <!-- DESIGN-SESSION INTRO — expectation-setting interstitial shown before a
+       NEW project's design intake kicks off. Continue fires the kickoff.
+       Hidden by default; revealed by showDesignIntakeIntro() for new projects
+       only (returning sessions greet immediately). -->
+  <div class="intake-intro-overlay" id="designIntakeIntro" hidden>
+    <div class="intake-intro-card">
+      <svg class="intake-intro-logo" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.6"/>
+        <polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
+        <polygon points="14,4 17,10 11,10" fill="#ffffff"/>
+        <line x1="14" y1="4" x2="14" y2="1" stroke="#ffffff" stroke-width="0.8"/>
+        <polygon points="14,1 19,2.5 14,4" fill="#e85d4a"/>
+      </svg>
+      <h2>You're about to begin the design session</h2>
+      <p>Summit will ask you a few quick questions to understand your preferences for how the course is built &mdash; your goals, what you already know, and how you like to learn.</p>
+      <p class="intake-intro-time">Takes about 3&ndash;5 minutes.</p>
+      <button class="intake-intro-btn" id="designIntakeContinue">Continue</button>
+    </div>
+  </div>
 
   <!-- DRAFT BANNER — shown only when this browser has an admin draft cookie set.
        AUDIT: The banner is purely informational (no clear button here on purpose —
