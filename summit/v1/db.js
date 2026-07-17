@@ -2083,6 +2083,7 @@ async function writeCanonicalFluencyNodes({ userId, scopeId, projectId = null, d
       label: branch.label ?? unit.label ?? null,
       canonical_text: branch.canonical_text ?? null,
       canonical_reasoning: branch.reasoning ?? null,
+      material_type: branch.material_type ?? null,  // #144: cue direction; branch-level only, NULL until Architect emits
       is_canonical: true,
       updated_at: now,
     });
@@ -2099,6 +2100,7 @@ async function writeCanonicalFluencyNodes({ userId, scopeId, projectId = null, d
         label: leaf.label ?? null,
         canonical_text: leaf.canonical_text ?? null,
         canonical_reasoning: null,
+        material_type: null,  // #144: cue direction is branch-level; leaves derive it from their parent
         is_canonical: true,
         updated_at: now,
       });
@@ -2166,7 +2168,7 @@ async function listFluencyNodes({ scopeId }) {
   if (!client || !scopeId) return null;
   const { data, error } = await client
     .from('fluency_nodes')
-    .select('id, node_key, parent_node_key, type, label, canonical_text, canonical_reasoning, is_canonical, is_thin, is_partial, created_at, updated_at')
+    .select('id, node_key, parent_node_key, type, label, canonical_text, canonical_reasoning, material_type, is_canonical, is_thin, is_partial, created_at, updated_at')
     .eq('scope_id', scopeId)        // LOAD-BEARING: scope (project_id OR session_id)
     .order('created_at', { ascending: true });
   if (error) {
@@ -2181,6 +2183,7 @@ async function listFluencyNodes({ scopeId }) {
     label: n.label,
     canonicalText: n.canonical_text,        // word bank: the drill target (null until Scott's Architect emits it)
     canonicalReasoning: n.canonical_reasoning,
+    materialType: n.material_type,          // #144: cue direction ('principle'|'narrative'), null until Architect emits
     isCanonical: n.is_canonical,
     isThin: n.is_thin,
     isPartial: n.is_partial,
@@ -2202,7 +2205,7 @@ async function listFluencyScopesForUser(userId) {
   if (!client || !userId) return null;
   const { data, error } = await client
     .from('fluency_nodes')
-    .select('id, node_key, parent_node_key, type, label, canonical_text, canonical_reasoning, is_canonical, is_thin, is_partial, created_at, updated_at, scope_id, project_id')
+    .select('id, node_key, parent_node_key, type, label, canonical_text, canonical_reasoning, material_type, is_canonical, is_thin, is_partial, created_at, updated_at, scope_id, project_id')
     .eq('user_id', userId)          // LOAD-BEARING: the ownership boundary for this read
     .order('created_at', { ascending: true });
   if (error) {
@@ -2227,6 +2230,7 @@ async function listFluencyScopesForUser(userId) {
       label: n.label,
       canonicalText: n.canonical_text,
       canonicalReasoning: n.canonical_reasoning,
+      materialType: n.material_type,
       isCanonical: n.is_canonical,
       isThin: n.is_thin,
       isPartial: n.is_partial,

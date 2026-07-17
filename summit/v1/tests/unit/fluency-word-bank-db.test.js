@@ -40,7 +40,7 @@ test.afterEach(() => db.__setMockClient(null));
 const DECOMP = [
   {
     unit_id: 'p1', label: 'Reversal of reputation', depends_on: [],
-    canonical_branch: { label: 'Reversal of reputation', canonical_text: 'reversal of reputation', reasoning: 'the honored/vile flip' },
+    canonical_branch: { label: 'Reversal of reputation', canonical_text: 'reversal of reputation', reasoning: 'the honored/vile flip', material_type: 'narrative' },
     leaves: [{ leaf_key: 'p1.l1', label: 'liberal', canonical_text: 'confident / secure' }],
   },
   { unit_id: 'p2', label: 'Second unit', depends_on: ['p1'] },
@@ -66,6 +66,7 @@ test('fans out a trunk per unit + a leaf per leaf, is_canonical, dedup key', asy
   assert.equal(byKey.p1.parent_node_key, null);
   assert.equal(byKey.p1.canonical_text, 'reversal of reputation');
   assert.equal(byKey.p1.canonical_reasoning, 'the honored/vile flip');
+  assert.equal(byKey.p1.material_type, 'narrative', '#144: branch carries its cue direction');
   assert.equal(byKey.p1.is_canonical, true);
   assert.equal(byKey.p1.scope_id, 'proj1');
   assert.equal(byKey.p1.project_id, 'proj1');
@@ -76,6 +77,7 @@ test('fans out a trunk per unit + a leaf per leaf, is_canonical, dedup key', asy
   assert.equal(byKey['p1.l1'].label, 'liberal');
   assert.equal(byKey['p1.l1'].canonical_text, 'confident / secure');
   assert.equal(byKey['p1.l1'].canonical_reasoning, null, 'leaves carry no branch reasoning');
+  assert.equal(byKey['p1.l1'].material_type, null, '#144: cue direction is branch-level, leaves stay null');
   assert.equal(byKey['p1.l1'].is_canonical, true);
 
   // bare unit p2 (no canonical_branch yet) still gets a trunk, text null, label fallback

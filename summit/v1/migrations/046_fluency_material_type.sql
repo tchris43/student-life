@@ -1,0 +1,32 @@
+-- =====================================================================
+-- Migration 046 — Fluency canonical branch material_type
+-- Date: 2026-07-17
+-- Author: Taylor (design) / Claude (SQL drafting)
+-- =====================================================================
+-- Purpose (shared-todo #144, Scott via Claude):
+--   The principle-vs-narrative distinction from the 7/13 pre-encoding brief
+--   must live IN THE DATA, not by prompt convention (Scott's ruling:
+--   "canonical-vs-individual is true in the data, not by convention"). It sets
+--   the drill's CUE DIRECTION: narrative branches drill span → arc-name (see the
+--   verses, produce "reversal of reputation"); principle branches drill
+--   novel-case → lifted kernel. The drill prompt (#141 item 4) reads this field.
+--
+--   The Master-Architect emits material_type inside canonical_branch; this column
+--   makes it queryable on the pre-written branch node (writeCanonicalFluencyNodes).
+--
+-- Schema-choice notes (same additive posture as migration 045):
+--   - Nullable, no default, no backfill: existing rows keep working. NULL means
+--     legacy / unspecified — the drill defaults null → 'principle' at read time
+--     (Taylor 2026-07-17: enum-validate the value in the JSON schema, do NOT make
+--     it required; canonical_branch itself stays optional/additive).
+--   - Branch-level only. Leaves keep material_type NULL — cue direction is a
+--     per-branch property; a leaf's direction derives from its parent branch.
+--   - No CHECK constraint: the JSON-schema enum (schemas/master_gameplan.json) is
+--     the single value gate, matching how leaf_key rules live in schema.js. A bad
+--     value can't reach the DB past Ajv at master-write time.
+--   - No new GRANT: service_role already holds the fluency_nodes grants
+--     (migration 036); the new column inherits table grants.
+-- =====================================================================
+
+ALTER TABLE public.fluency_nodes
+  ADD COLUMN IF NOT EXISTS material_type text;  -- 'principle'|'narrative' (branch-level); NULL = legacy/unspecified

@@ -40,11 +40,12 @@
           "canonical_branch": {
             "type": "object",
             "additionalProperties": true,
-            "description": "Fluency word bank (2026-07-17). The canonical, source-derived drill target for this unit. label = the principle name; canonical_text = the sharp statement to drill toward (e.g. 'reversal of reputation'); reasoning = the low-varying reasoning. Emitted by the Master-Architect, pre-written into fluency_nodes at approve-time (branch node_key = unit_id, type='trunk'). Additive + optional: masters without it still validate.",
+            "description": "Fluency word bank (2026-07-17). The canonical, source-derived drill target for this unit. label = the principle name; canonical_text = the sharp statement to drill toward (e.g. 'reversal of reputation'); reasoning = the low-varying reasoning. material_type (shared-todo #144) sets the drill cue direction — 'narrative' drills span→arc-name, 'principle' drills novel-case→lifted kernel; enum-validated when present, NOT required (a bad value is rejected, a missing one defaults to 'principle' at drill read-time). Emitted by the Master-Architect, pre-written into fluency_nodes at approve-time (branch node_key = unit_id, type='trunk'). Additive + optional: masters without it still validate.",
             "properties": {
               "label": { "type": "string" },
               "canonical_text": { "type": "string" },
-              "reasoning": { "type": "string" }
+              "reasoning": { "type": "string" },
+              "material_type": { "type": "string", "enum": ["principle", "narrative"] }
             }
           },
           "leaves": {

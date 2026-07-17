@@ -200,6 +200,36 @@ test('leaves: leaf_key colliding with a unit_id → leaf_key_collides_with_unit 
   assert.ok(r.errors.some((e) => e.code === 'leaf_key_collides_with_unit' && e.leaf_key === 'p2'));
 });
 
+// ---- canonical_branch material_type (shared-todo #144, 2026-07-17) -----
+
+// material_type is enum-validated when present. Both legal values pass.
+// CE: fails if the enum were dropped/mistyped and a valid value stopped passing.
+test('material_type: principle and narrative both validate', () => {
+  for (const mt of ['principle', 'narrative']) {
+    const m = goodMaster();
+    m.decomposition[0].canonical_branch = { label: 'Supply', canonical_text: 'x', material_type: mt };
+    assert.equal(validateMasterShape(m).valid, true, `${mt} should pass`);
+  }
+});
+
+// A value outside the enum is rejected at shape time. CE: fails if material_type
+// were left as a free-form string — 'story' (or any typo) would slip through and
+// the drill's cue-direction switch would get an unknown value.
+test('material_type: a value outside the enum is rejected', () => {
+  const m = goodMaster();
+  m.decomposition[0].canonical_branch = { label: 'Supply', canonical_text: 'x', material_type: 'story' };
+  assert.equal(validateMasterShape(m).valid, false);
+});
+
+// material_type is NOT required — a canonical_branch without it still validates
+// (Taylor 2026-07-17: additive/optional, drill defaults null→principle at read).
+// CE: fails if material_type were added to canonical_branch.required.
+test('material_type: absent is allowed (not required)', () => {
+  const m = goodMaster();
+  m.decomposition[0].canonical_branch = { label: 'Supply', canonical_text: 'x' };
+  assert.equal(validateMasterShape(m).valid, true);
+});
+
 // ---- Combined gate ----------------------------------------------------
 
 test('validateMaster: good master → valid, stage ok', () => {
