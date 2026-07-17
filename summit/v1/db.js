@@ -1838,9 +1838,20 @@ async function setProjectStage(projectId, stage) {
 
 // ----- project session stats (Day 3 helpers) -----
 
-// Returns the number of sessions in this project with phase='closed'.
-// Used by selectAgent1Prompt to decide between agent1.md (first session)
-// and agent1_returning.md (session 2+). Returns 0 on error/no client.
+// Returns the number of CLOSED TEACHING sessions that advanced this project's
+// curriculum arc (AC6a). Used for session numbering (session_index), the
+// past-last-rung completion gate, and selectAgent1Prompt's first-vs-returning
+// choice. Returns 0 on error/no client.
+//
+// AC6a (todo #133): count only rung-advancing teaching sessions. TWO exclusions:
+//   1. The Design Curriculum session taught no rung — it closes to the distinct
+//      phase 'design_closed' (see approve endpoint), so the phase='closed' filter
+//      already skips it. No filter needed here for that one.
+//   2. Standalone-in-project (off-curriculum) sessions ALSO close to 'closed' with
+//      a project_id set (migration 014); they teach a one-off topic, not a rung,
+//      so exclude them via bypass_project_curriculum. The column is NOT NULL
+//      DEFAULT false, so a plain `.eq(..., false)` is exact — no NULL hazard, and
+//      every normal teaching session (false) is still counted.
 async function countClosedSessions({ projectId }) {
   const client = getClient();
   if (!client || !projectId) return 0;
@@ -1848,7 +1859,8 @@ async function countClosedSessions({ projectId }) {
     .from('sessions')
     .select('session_id', { count: 'exact', head: true })
     .eq('project_id', projectId)
-    .eq('phase', 'closed');
+    .eq('phase', 'closed')
+    .eq('bypass_project_curriculum', false);
   if (error) {
     console.error(`[db] countClosedSessions failed project=${projectId}:`, error.message);
     return 0;

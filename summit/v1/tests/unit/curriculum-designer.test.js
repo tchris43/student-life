@@ -133,7 +133,26 @@ test('approve: valid draft → promotes master + closes design session + 200 sta
   assert.equal((await res.json()).started, true);
   assert.equal(rec.promotes.length, 1, 'master must be promoted');
   assert.deepEqual(rec.promotes[0].gameplan, draft);
-  assert.ok(rec.phaseUpdates.some((u) => u.phase === 'closed'), 'design session must be closed');
+  assert.ok(rec.phaseUpdates.some((u) => u.phase === 'design_closed'), 'design session must reach its terminal phase');
+  restoreDb();
+});
+
+// AC6/AC6a REGRESSION (todo #133 — session-1 skip). The design session taught no
+// curriculum rung, so approve must close it to the DISTINCT terminal phase
+// 'design_closed' — NOT 'closed'. countClosedSessions filters phase='closed', so
+// a design session closed to 'closed' inflates the rung count and the first
+// teaching session opens at session_index 2 (session 1 skipped).
+// COUNTER-EXAMPLE: revert server.js approve to updateSessionPhase({phase:'closed'})
+// → this test fails (phase is 'closed', not 'design_closed').
+test('approve: design session closes to design_closed, never plain closed (AC6/AC6a — no session-1 skip)', async () => {
+  const rec = { promotes: [], phaseUpdates: [], closedCount: 0 };
+  baseMocks(rec);
+  db.getSessionMeta = async () => ({ sessionId: 's1', userId: 'owner', projectId: 'proj1', phase: 'design_architect', gameplan: validMaster() });
+  const res = await approve('owner', 'proj1', VALID_SID);
+  assert.equal(res.status, 200);
+  assert.equal(rec.phaseUpdates.length, 1, 'exactly one phase write on approve');
+  assert.equal(rec.phaseUpdates[0].phase, 'design_closed', 'design session must NOT count as a taught rung');
+  assert.notEqual(rec.phaseUpdates[0].phase, 'closed');
   restoreDb();
 });
 

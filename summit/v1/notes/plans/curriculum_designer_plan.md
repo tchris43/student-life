@@ -24,8 +24,8 @@ open new project, master_gameplan == null, flag ON
   → POST /api/projects/:id/curriculum/approve
       · re-validateMaster the stored draft (defensive)
       · db.setProjectMasterGameplan(project, draft)      ← promote (AC6)
-      · db.updateSessionPhase(designSession, 'closed')
-      · respond { started: true } → client starts session 1
+      · db.updateSessionPhase(designSession, 'design_closed')  ← distinct terminal phase; NOT 'closed' so countClosedSessions excludes it (AC6/AC6a)
+      · respond { started: true } → client starts session 1 (the first arc rung, session_index 1)
   → subsequent opens: master_gameplan != null → normal returning flow (AC3), designer never re-runs
 ```
 
@@ -65,6 +65,7 @@ handleDesignChat(req, res, deps):
 
 ## Data model (verified against real schema)
 - **No new columns / tables.** `sessions.phase` gains `'design'` via **migration `042_sessions_phase_check_design.sql`** (drop+recreate `sessions_phase_check`, same idiom as 024/028).
+- **`sessions.phase` gains `'design_closed'`** (the terminal phase for an approved design session) via **migration `044_sessions_phase_check_design_closed.sql`** (mirror 042/043 — preserve all phases, add one). Rationale: the design session taught no curriculum rung, so it must NOT be counted by `countClosedSessions` (which filters `phase='closed'`). A distinct terminal phase is the marker; no new column needed.
 - Draft curriculum → **`sessions.gameplan`** (jsonb, existing) on the design-session row via `db.updateSession`.
 - Promoted curriculum → **`projects.master_gameplan`** via `db.setProjectMasterGameplan`.
 - Reads: `db.getProjectMasterGameplan` (AC3, roadmap), `db.getSessionMeta`, `db.getProject` (sessions list → client resume of the design session, AC9).
@@ -75,17 +76,19 @@ handleDesignChat(req, res, deps):
 - **F3** invalid edit → `PUT …/curriculum` runs `validateMaster` before `setProjectMasterGameplan`; on fail returns `409 curriculum_invalid` + which unit, prior master untouched.
 - **F4** source-less underspecified → model keeps eliciting (no `propose_curriculum` emitted) → normal assistant turn.
 - **F5** abandon → design session row persists with phase `design`, master null → AC10 blocks teaching; resume via AC9.
-- **AC13** recompute → `PUT …/curriculum` response returns freshly-computed `projectComplete`/`curriculumRungs` (reuses `isProjectPastLastRung` + `countClosedSessions`); the Phase-0 gate already recomputes per session-start.
+- **AC6/AC6a** session accounting → `countClosedSessions` counts only closed **teaching rungs**: (1) the design session closes to `'design_closed'` so the `phase='closed'` filter skips it; (2) `countClosedSessions` adds a `bypass_project_curriculum = false` filter so standalone-in-project (off-curriculum) sessions are excluded too. This corrects session_index (first teaching session = 1), the past-last-rung completion gate, and agent1-vs-returning selection in one place.
+- **AC13** recompute → `PUT …/curriculum` response returns freshly-computed `projectComplete`/`curriculumRungs` (reuses `isProjectPastLastRung` + `countClosedSessions`, now rung-accurate per AC6a); the Phase-0 gate already recomputes per session-start.
 
 ## Test strategy
 - **Unit (`lib/master-gameplan-schema.js`)** — done (16 cases).
 - **Unit — `PROPOSE_CURRICULUM_TOOL` shape** + designer draft-validate-retry logic (mock `callModel`, mirrors `three-agent`/probe tests): valid draft persists; invalid draft retries then errors; feedback re-proposes.
-- **In-process endpoint tests** (mock db + test-auth, mirrors `chat-project-ownership.test.js`): approve promotes + starts (AC6); approve on invalid draft → 409 (F1); approve with no draft → 409; `PUT …/curriculum` valid → updates + recompute (AC12/13); invalid edit → 409 + prior master intact (F3); ownership 404s.
+- **In-process endpoint tests** (mock db + test-auth, mirrors `chat-project-ownership.test.js`): approve promotes + starts (AC6); **approve closes the design session to `'design_closed'`, NOT `'closed'` (AC6/AC6a regression — the session-1-skip fix, pins the write seam)**; approve on invalid draft → 409 (F1); approve with no draft → 409; `PUT …/curriculum` valid → updates + recompute (AC12/13); invalid edit → 409 + prior master intact (F3); ownership 404s.
+- **`countClosedSessions` rung-count (AC6a)** — the phase + bypass exclusion at the query level needs the live DB (the JS mocks return a fixed count); logged to `test_debt.md` rather than faked in-process.
 - **Flag-off regression:** null-master project first turn with flag OFF still routes to A1 (no behavior change).
 - **Manual E2E (pre-flip):** the full loop with Scott's real prompts.
 
 ## Spec ↔ plan trace
-AC1/AC2 → routing mint `phase:'design'` (AC2: source optional in the appended context). AC3 → master-null check in routing. AC4/AC5 → `handleDesignChat` propose loop. AC6 → approve endpoint. AC7 → GET project `master_gameplan.curriculum` → project.html roadmap. AC8 → `db.updateSession` draft persist. AC9 → client finds `phase:'design'` session in project.sessions. AC10 → routing requires approved master before A1/teaching. AC11/F3 → `PUT …/curriculum` validate. AC12 → `setProjectMasterGameplan` + fresh reads. AC13 → recompute in PUT + Phase-0 gate. F1/F2 → designer retry + approve re-validate. F4 → no-tool elicit turn. F5 → phase stays design.
+AC1/AC2 → routing mint `phase:'design'` (AC2: source optional in the appended context). AC3 → master-null check in routing. AC4/AC5 → `handleDesignChat` propose loop. AC6 → approve endpoint (promote + close design session to `'design_closed'`). AC6a → `countClosedSessions` phase(`'closed'`-only) + `bypass_project_curriculum=false` filters → design + standalone sessions excluded from the rung count. AC7 → GET project `master_gameplan.curriculum` → project.html roadmap. AC8 → `db.updateSession` draft persist. AC9 → client finds `phase:'design'` session in project.sessions. AC10 → routing requires approved master before A1/teaching. AC11/F3 → `PUT …/curriculum` validate. AC12 → `setProjectMasterGameplan` + fresh reads. AC13 → recompute in PUT + Phase-0 gate. F1/F2 → designer retry + approve re-validate. F4 → no-tool elicit turn. F5 → phase stays design.
 
 ## Build order (batches)
 1. **Backend core** (this batch): migration 042 → `lib/curriculum-designer.js` + `PROPOSE_CURRICULUM_TOOL` → server routing/dispatch + approve/edit endpoints → placeholder prompts `agent_master_architect.md` (+ `agent_master_intake.md`) → unit + endpoint tests. All behind the flag.

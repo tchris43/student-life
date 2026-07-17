@@ -4859,7 +4859,12 @@ app.post('/api/projects/:id/curriculum/approve', requireProjectOwnership, async 
       return res.status(409).json({ error: 'curriculum_invalid', stage: v.stage, errors: v.errors });
     }
     await db.setProjectMasterGameplan({ projectId: req.params.id, gameplan: draft });
-    await db.updateSessionPhase({ sessionId, phase: 'closed' });
+    // AC6/AC6a (todo #133): close the design session to a DISTINCT terminal phase,
+    // NOT 'closed'. The design step taught no curriculum rung; countClosedSessions
+    // filters phase='closed', so closing to 'closed' here would count this session
+    // as a taught rung → the first teaching session opens at session_index 2
+    // (session 1 skipped). 'design_closed' is terminal but excluded from the count.
+    await db.updateSessionPhase({ sessionId, phase: 'design_closed' });
     return res.json({ started: true });
   } catch (err) {
     console.error(`[POST /api/projects/:id/curriculum/approve] failed project=${req.params.id}:`, err.message);

@@ -32,7 +32,8 @@ Today the curriculum is built silently by the per-session teaching agent (Agent 
 ### Conversation + approval
 - **AC4.** Given the designer has gathered enough (goal, standard of mastery, session count, depth), When ready, Then it presents a proposed curriculum (ordered session arc) to the learner.
 - **AC5.** Given a proposed curriculum, When the learner gives feedback, Then it is revised and re-presented — looping until the learner approves.
-- **AC6.** Given a proposed curriculum, When the learner approves, Then the curriculum is validated, persisted as the project's master gameplan, and the first teaching session begins.
+- **AC6.** Given a proposed curriculum, When the learner approves, Then the curriculum is validated, persisted as the project's master gameplan, and the first teaching session begins **as session 1 of the arc**. The Design Curriculum step is itself not a teaching session and consumes no rung — teaching starts at the first curriculum unit.
+- **AC6a (session accounting).** Given a project, When the system counts how many curriculum rungs have been taught — for session numbering and for the "complete" state — Then it counts only **closed teaching sessions that advance the curriculum arc**. The Design Curriculum step and any off-curriculum / standalone session in the project are excluded.
 - **AC7.** Given an approved curriculum, When the learner views the project, Then they **see the approved arc** (session roadmap) — it is not hidden.
 
 ### Draft / resume
@@ -43,7 +44,7 @@ Today the curriculum is built silently by the per-session teaching agent (Agent 
 ### Edit-after-start (versioning-by-edit)
 - **AC11.** Given an approved curriculum, When the learner edits the curriculum text from the project page, Then the edit is validated; if it breaks dependency-completeness it is **rejected** and not saved.
 - **AC12.** Given a *valid* edit, When saved, Then subsequent teaching sessions use the edited curriculum; already-closed sessions are unchanged.
-- **AC13.** Given an edit that changes the number of sessions in the curriculum, When saved, Then the project's "complete" state is **recomputed** against the new count — an edit that shrinks the arc below the number of already-closed sessions completes the project; one that grows it can reopen a previously-complete project.
+- **AC13.** Given an edit that changes the number of sessions in the curriculum, When saved, Then the project's "complete" state is **recomputed** against the number of **already-closed teaching sessions (curriculum rungs, per AC6a)** — an edit that shrinks the arc below that number completes the project; one that grows it can reopen a previously-complete project.
 
 ---
 
