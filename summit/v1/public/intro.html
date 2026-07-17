@@ -93,18 +93,28 @@
     button.cta:hover:not(:disabled) { background: #d04a37; }
     button.cta:disabled { opacity: 0.45; cursor: not-allowed; }
 
-    .auth-links {
-      margin-top: 22px;
+    .auth-buttons {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .auth-btn {
+      padding: 9px 24px;
       font-size: 0.95em;
-      color: #888;
-    }
-    .auth-links a {
-      color: #3d3570;
-      text-decoration: none;
       font-weight: 600;
+      color: #3d3570;
+      background: #fff;
+      border: 1px solid #cfcfdf;
+      border-radius: 8px;
+      text-decoration: none;
+      min-height: 40px;
+      display: inline-flex;
+      align-items: center;
+      transition: border-color 0.15s, background 0.15s;
     }
-    .auth-links a:hover { text-decoration: underline; }
-    .auth-links .sep { color: #ccc; margin: 0 8px; }
+    .auth-btn:hover { border-color: #3d3570; background: #f5f5fb; }
+    .auth-btn.disabled { opacity: 0.45; cursor: not-allowed; pointer-events: none; }
 
     .footer-note {
       text-align: center;
@@ -133,7 +143,7 @@
         <polygon points="14,1 19,2.5 14,4" fill="#e85d4a"/>
       </svg>
       <h1>SUMMIT</h1>
-      <p class="tagline">The climb is the reason</p>
+      <p class="tagline">Climb to mastery</p>
     </div>
 
     <p class="value">Master anything by being guided to figure it out yourself &mdash; never handed the answer.</p>
@@ -150,12 +160,11 @@
     </div>
 
     <div class="cta-wrap">
+      <div class="auth-buttons">
+        <a class="auth-btn" href="/onboarding/signin.html">Log in</a>
+        <a class="auth-btn disabled" id="signup-link" href="/onboarding/signup.html">Sign up</a>
+      </div>
       <button class="cta" id="try-demo" disabled>Try a demo</button>
-      <p class="auth-links">
-        Already have an account? <a href="/onboarding/signin.html">Log in</a>
-        <span class="sep">&middot;</span>
-        <a href="/onboarding/signup.html">Sign up</a>
-      </p>
     </div>
 
   </main>
@@ -167,11 +176,21 @@
   <script>
     const consentCheckbox = document.getElementById('consent-checkbox');
     const demoBtn = document.getElementById('try-demo');
+    const signupLink = document.getElementById('signup-link');
 
-    // Consent gates the demo. No server write here — there's no account yet;
-    // it's stashed and the signup page persists it.
+    // Consent gates BOTH the demo and Sign up. No server write here — there's no
+    // account yet; it's stashed in sessionStorage and the signup page persists it.
+    // Gating Sign up too keeps the "already agreed on the landing" premise real,
+    // so the signup page can safely skip its own consent checkbox.
     consentCheckbox.addEventListener('change', () => {
       demoBtn.disabled = !consentCheckbox.checked;
+      signupLink.classList.toggle('disabled', !consentCheckbox.checked);
+    });
+
+    // Stash consent right before navigating to signup so signup.html sees it.
+    signupLink.addEventListener('click', (e) => {
+      if (!consentCheckbox.checked) { e.preventDefault(); return; }
+      try { sessionStorage.setItem('summit_demo_consent', 'true'); } catch (err) { /* ignore */ }
     });
 
     demoBtn.addEventListener('click', async () => {

@@ -228,14 +228,16 @@
     // Priming ("what are you working on?") as the first message.
     if (window.__projectIdFromUrl && !window.__sessionIdFromUrl) {
       window.addEventListener('load', async () => {
-        const project = await window.showProjectIndicator(window.__projectIdFromUrl);
-        const isReturning = !!(project && project.masterGameplan);
-        if (isReturning && !window.__standaloneInProject && typeof sendMessage === 'function') {
-          // Synthetic 'Begin.' kickoff — same pattern as the synthesis
-          // auto-continue (Option A'). The bubble is suppressed; only the
-          // agent's WelcomeBack renders.
+        await window.showProjectIndicator(window.__projectIdFromUrl);
+        // Auto-fire the opening turn for BOTH a new-project intake (session 1,
+        // no master yet) and a returning session (master exists → WelcomeBack),
+        // so the agent speaks first instead of the learner having to type.
+        // Still skip standalone-in-project sessions — those intentionally wait
+        // for the learner. Synthetic 'Begin.' bubble is suppressed; only the
+        // agent's opener renders (same pattern as the probe auto-kick below).
+        if (!window.__standaloneInProject && typeof sendMessage === 'function') {
           sendMessage({ syntheticUserMessage: 'Begin.' }).catch((err) => {
-            console.error('[auto-greet] returning-session kickoff failed:', err);
+            console.error('[auto-greet] project kickoff failed:', err);
           });
         }
       });

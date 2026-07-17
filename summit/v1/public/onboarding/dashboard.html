@@ -285,7 +285,12 @@
       cursor: pointer; background: white; font-family: inherit; transition: all 0.15s;
     }
     .begin-choice:hover { border-color: #3d3570; background: #f3f1fa; }
-    .begin-choice .bc-title { font-weight: 600; font-size: 1.05em; color: #222; }
+    .begin-choice .bc-eyebrow { font-size: 0.8em; font-weight: 500; color: #6b6390; margin-bottom: 4px; }
+    .begin-choice .bc-title { font-weight: 600; font-size: 1.15em; color: #222; }
+    .begin-choice .bc-tag {
+      display: inline-block; margin-top: 8px; font-size: 0.72em; font-weight: 600;
+      color: #3d3570; background: #eeecf7; border-radius: 999px; padding: 3px 10px;
+    }
     .begin-choice .bc-sub { font-size: 0.85em; color: #888; margin-top: 2px; }
 
     @media (max-width: 600px) {
@@ -390,25 +395,15 @@
       <h2>What do you want to work on?</h2>
       <p class="modal-sub">Pick where to climb.</p>
       <div class="begin-choices">
-        <button class="begin-choice" data-begin="project">
-          <div class="bc-title">A project</div>
-          <div class="bc-sub">A multi-session climb on a topic, with source material and memory across sessions.</div>
-        </button>
         <button class="begin-choice" data-begin="standalone">
-          <div class="bc-title">A standalone session</div>
-          <div class="bc-sub">One focused, bounded session on a specific topic.</div>
+          <div class="bc-eyebrow">Just want to dig into one thing right now?</div>
+          <div class="bc-title">Single Session</div>
+          <div class="bc-tag">Single sitting</div>
         </button>
-        <button class="begin-choice" data-begin="course">
-          <div class="bc-title">A course</div>
-          <div class="bc-sub">Join a class with a code, or manage one you teach.</div>
-        </button>
-        <button class="begin-choice" data-begin="probe">
-          <div class="bc-title">A probe</div>
-          <div class="bc-sub">A quick diagnostic from your instructor — find where your gaps are.</div>
-        </button>
-        <button class="begin-choice" data-begin="fluency">
-          <div class="bc-title">Fluency Mode</div>
-          <div class="bc-sub">Consolidate what you've already built — drill a project or session toward automatic recall.</div>
+        <button class="begin-choice" data-begin="project">
+          <div class="bc-eyebrow">Learning something bigger over time?</div>
+          <div class="bc-title">Learning Project</div>
+          <div class="bc-tag">Remembers across sittings</div>
         </button>
       </div>
       <div class="modal-actions">
@@ -420,7 +415,7 @@
   <!-- ---- New project modal ---- -->
   <div class="modal-backdrop" id="new-project-modal" hidden>
     <div class="modal-content">
-      <h2>Pick a peak</h2>
+      <h2>Create a Project</h2>
       <p class="modal-sub">Name your project, describe what it covers, and optionally upload source material. Source files are parsed at upload time — raw files are discarded after parsing.</p>
       <form id="new-project-form">
         <label>Name
@@ -436,7 +431,7 @@
         <label style="display:flex; gap:10px; align-items:flex-start; font-weight:400; background:#fdf0ed; border:1px solid #f0b8ac; border-left:4px solid #e85d4a; border-radius:8px; padding:12px 14px; cursor:pointer;">
           <input type="checkbox" name="probe_optin" id="project-probe-optin" checked style="margin-top:2px; width:18px; height:18px; flex:0 0 auto; cursor:pointer; accent-color:#e85d4a;">
           <span>
-            <strong style="display:block; color:#c0392b; margin-bottom:3px;">Start with a diagnostic probe <span style="color:#e85d4a; font-weight:600;">— recommended</span></strong>
+            <strong style="display:block; color:#c0392b; margin-bottom:3px;">Start with a diagnostic quiz <span style="color:#e85d4a; font-weight:600;">— recommended</span></strong>
             Answer a few questions first so Summit can map what you already know about this material — sessions start sharper when it knows where you stand.
             <span style="color:#888; display:block; margin-top:4px; font-size:0.9em;">Requires source files · takes about a minute to prepare.</span>
           </span>
@@ -665,7 +660,7 @@
           container.innerHTML =
             '<div class="projects-empty">' +
               '<div class="hero-mountain">' + mountainSVG({ fillPercent: 0, size: 'large' }) + '</div>' +
-              '<h3 class="hero-headline">Pick a peak. Start your first climb.</h3>' +
+              '<h3 class="hero-headline">Start your first climb.</h3>' +
               '<p class="hero-sub">A project lets you tackle a topic across multiple sessions. Summit decomposes your source material into a curriculum, remembers what you\'ve built each session, and adapts.</p>' +
               '<button class="primary" onclick="document.getElementById(\'open-new-project\').click()">+ Create your first project</button>' +
             '</div>';
@@ -835,7 +830,7 @@
       if (probeOptIn && files.length === 0) {
         progressEl.style.display = 'none';
         errorEl.style.display = 'block';
-        errorEl.textContent = 'Add source files to enable a probe, or uncheck the probe option.';
+        errorEl.textContent = 'Add source files to enable the diagnostic quiz, or uncheck it.';
         submitBtn.disabled = false;
         return;
       }
