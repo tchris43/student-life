@@ -244,8 +244,22 @@
       window.addEventListener('load', async () => {
         const project = await window.showProjectIndicator(window.__projectIdFromUrl);
         // Standalone-in-project sessions intentionally wait for the learner.
-        if (window.__standaloneInProject || typeof sendMessage !== 'function') return;
+        if (window.__standaloneInProject) return;
 
+        // REFRESH of an in-progress session (no ?new=1, but a session id is
+        // already stashed) → RESUME its transcript instead of firing a fresh
+        // kickoff. Firing 'Begin.' with empty history makes the server treat
+        // it as a continued-but-blank intake and restart elicitation, wiping
+        // the learner's progress (Bug B, 2026-07-17). ?new=1 (mints a fresh id
+        // in the sessionId init) is the only genuine new-session start.
+        let storedId = null;
+        try { storedId = sessionStorage.getItem('summitSessionId'); } catch (e) { /* ignore */ }
+        if (!window.__startNewSession && storedId && typeof loadSession === 'function') {
+          loadSession(storedId).catch((err) => console.error('[resume] project session reload failed:', err));
+          return;
+        }
+
+        if (typeof sendMessage !== 'function') return;
         // Synthetic 'Begin.' bubble is suppressed; only the agent's opener
         // renders (same pattern as the probe auto-kick below).
         const fireKickoff = () => sendMessage({ syntheticUserMessage: 'Begin.' })

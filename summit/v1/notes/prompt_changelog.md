@@ -31,4 +31,11 @@ Append-only log of meaningful edits to Summit's prompts:
 
 ## Entries (newest first)
 
-<append entries here as prompt edits happen>
+## 2026-07-17 — Master-Intake: forbid narrating the hand-off without the tool call
+
+**File:** prompts/agent_master_intake.md (§ SIGNALING INTAKE COMPLETE)
+**Decided by:** Taylor (mechanical bug fix; Scott notified)
+**What changed:** Added a bullet + strengthened the closing instruction stating the `intake_complete` tool call IS the hand-off and prose is not a substitute — announcing "let me draft the arc" etc. without calling the tool in the same turn strands the learner.
+**Why:** Mechanical, not pedagogy. Live design session: the intake said "Let me draft the arc now" as plain text and ended its turn WITHOUT calling `intake_complete`. The server only flips phase → architect on `result.toolDetected` (curriculum-designer.js:386), so with no tool call there was no loader, no architect, dead stop. Prompt now closes the gap.
+**Watch for:** Next design run — the intake should end with the six-field summary + reserved closing line AND fire the tool (frontend shows the "Designing your curriculum" loader, architect proposes the arc).
+
