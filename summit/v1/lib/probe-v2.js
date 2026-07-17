@@ -223,6 +223,10 @@ const DECOMPOSE_TOOL = {
           required: ['problem', 'answer', 'rubric', 'extensions'],
           properties: {
             problem: { type: 'string', pattern: '\\S' }, // a VARIANT, never a verbatim exam item
+            // Optional verbatim code snippet the problem refers to ("For the function
+            // below, …") instead of describing code in prose. Seeds only (extensions
+            // don't carry code). decomposition-view.html already renders it. (todo #122)
+            code: { type: 'string', pattern: '\\S' },
             answer: { type: 'string', pattern: '\\S' },
             rubric: { type: 'string', pattern: '\\S' },
             extensions: { // each evolution state of the seed (may be empty)
