@@ -2189,6 +2189,54 @@ async function listFluencyNodes({ scopeId }) {
   }));
 }
 
+// Cross-project PLANNER read (the global "GO" queue). Returns ALL of a user's
+// fluency nodes grouped by scope into [{ scopeId, scopeType, nodes[] }]. The
+// user_id filter IS the ownership boundary here (unlike listFluencyNodes, which
+// filters by scope_id and relies on the caller's ownsScope). scopeType: a
+// project scope has project_id === scope_id; a standalone-session scope has
+// project_id null (scope_id = session_id). Fail-soft: null on error/missing —
+// the planner coerces that to an empty plan.
+// Plan: notes/plans/fluency_cross_project_queue_plan.md
+async function listFluencyScopesForUser(userId) {
+  const client = getClient();
+  if (!client || !userId) return null;
+  const { data, error } = await client
+    .from('fluency_nodes')
+    .select('id, node_key, parent_node_key, type, label, canonical_text, canonical_reasoning, is_canonical, is_thin, is_partial, created_at, updated_at, scope_id, project_id')
+    .eq('user_id', userId)          // LOAD-BEARING: the ownership boundary for this read
+    .order('created_at', { ascending: true });
+  if (error) {
+    console.error(`[db] listFluencyScopesForUser failed user=${userId}:`, error.message);
+    return null;
+  }
+  const byScope = new Map();
+  for (const n of data || []) {
+    if (!byScope.has(n.scope_id)) {
+      byScope.set(n.scope_id, {
+        scopeId: n.scope_id,
+        // project_id === scope_id → project; else standalone session
+        scopeType: (n.project_id && n.project_id === n.scope_id) ? 'project' : 'session',
+        nodes: [],
+      });
+    }
+    byScope.get(n.scope_id).nodes.push({
+      id: n.id,
+      nodeKey: n.node_key,
+      parentNodeKey: n.parent_node_key,
+      type: n.type,
+      label: n.label,
+      canonicalText: n.canonical_text,
+      canonicalReasoning: n.canonical_reasoning,
+      isCanonical: n.is_canonical,
+      isThin: n.is_thin,
+      isPartial: n.is_partial,
+      createdAt: n.created_at,
+      updatedAt: n.updated_at,
+    });
+  }
+  return [...byScope.values()];
+}
+
 // Sets sessions.encoding_status (null | 'pending' | 'complete' | 'failed').
 // Drives the post-Close loading bar + the record-pending retry (AC11/AC12).
 async function setEncodingStatus(sessionId, status) {
@@ -3947,6 +3995,7 @@ module.exports = {
   writeCanonicalFluencyNodes,
   appendFluencyTrace,
   listFluencyNodes,
+  listFluencyScopesForUser,
   setEncodingStatus,
   getEncodingStatus,
   claimEncodingJob,

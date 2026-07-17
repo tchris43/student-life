@@ -17,6 +17,7 @@ const threeAgent = require('./lib/three-agent.js');
 const probeChat = require('./lib/probe-chat.js');
 const fluencyDrill = require('./lib/fluency-drill.js');
 const fluencySpeed = require('./lib/fluency-speed-runtime.js');
+const fluencyPlan = require('./lib/fluency-plan.js');
 const probeV2 = require('./lib/probe-v2.js');
 const firstSessionProbe = require('./lib/first-session-probe.js');
 const probeOnProject = require('./lib/probe-on-project.js');
@@ -5883,6 +5884,15 @@ app.post('/api/fluency/speed-round', async (req, res) => {
 });
 app.post('/api/fluency/speed-round/submit', async (req, res) => {
   return fluencySpeed.handleSpeedRoundSubmit(req, res, { db });
+});
+
+// GET /api/fluency/plan — the cross-project PRIORITY QUEUE ("GO" button). Read-
+// only: ranks the user's scopes (projects + standalone sessions) by which have
+// nodes due today so the frontend can walk them domain by domain. Reuses the
+// single-scope drill for the actual drilling. Auth + entitlement gated at the
+// head. Plan: notes/plans/fluency_cross_project_queue_plan.md
+app.get('/api/fluency/plan', async (req, res) => {
+  return fluencyPlan.handleFluencyPlan(req, res, { db });
 });
 
 // POST /api/probe/v2/start — STUB entry gate (option b). Mints a probe_v2_active

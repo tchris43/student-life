@@ -35,6 +35,12 @@
     </div>
   </header>
 
+  <!-- Cross-project walk bar (shown only when a "Drill everything" walk is active). -->
+  <div id="walk-bar" style="display:none; align-items:center; justify-content:space-between; gap:10px; padding:8px 16px; background:var(--card-bg,#f6f8fa); border-bottom:1px solid var(--border,#dcdfe4); flex:0 0 auto; font-size:.9rem;">
+    <span id="walk-status" style="color:var(--muted,#667);"></span>
+    <button class="begin-btn" id="walk-next" style="flex:0 0 auto;">Next domain →</button>
+  </div>
+
   <div id="messages"></div>
 
   <div class="inputrow">
@@ -75,6 +81,46 @@
       const sl = document.getElementById('speed-link');
       if (sl) sl.href = '/fluency/speed-round.html' + window.location.search;
     })();
+
+    // ---- cross-project walk (the "Drill everything" queue) ----
+    // The picker stashes { plan:[{scopeId,scopeType,dueCount,label}], index } in
+    // sessionStorage. If this drill is the current step of that walk, show the
+    // "Next domain →" control so the learner advances one domain at a time.
+    let walk = null;
+    try { walk = JSON.parse(sessionStorage.getItem('fluencyWalk') || 'null'); } catch (e) { walk = null; }
+    function walkDrillUrl(p) {
+      const key = p.scopeType === 'project' ? 'projectId=' : 'sessionId=';
+      return '/fluency/drill.html?' + key + encodeURIComponent(p.scopeId);
+    }
+    function walkIsActiveHere() {
+      if (!walk || !Array.isArray(walk.plan) || !walk.plan.length) return false;
+      const cur = walk.plan[walk.index];
+      const curScopeId = scope && (scope.projectId || scope.sessionId);
+      return !!(cur && cur.scopeId === curScopeId);
+    }
+    function advanceWalk() {
+      walk.index += 1;
+      if (walk.index >= walk.plan.length) {
+        sessionStorage.removeItem('fluencyWalk');
+        window.location.href = '/fluency.html?walk=done';
+        return;
+      }
+      sessionStorage.setItem('fluencyWalk', JSON.stringify(walk));
+      window.location.href = walkDrillUrl(walk.plan[walk.index]);
+    }
+    function initWalkBar() {
+      if (!walkIsActiveHere()) return;
+      const bar = document.getElementById('walk-bar');
+      const status = document.getElementById('walk-status');
+      const nextBtn = document.getElementById('walk-next');
+      const cur = walk.plan[walk.index];
+      const n = walk.plan.length;
+      status.textContent = 'Domain ' + (walk.index + 1) + ' of ' + n + ': ' + (cur.label || 'this domain')
+        + ' · ' + cur.dueCount + ' due';
+      nextBtn.textContent = (walk.index + 1 >= n) ? 'Finish ✓' : 'Next domain →';
+      bar.style.display = 'flex';
+      nextBtn.addEventListener('click', advanceWalk);
+    }
 
     const messagesEl = document.getElementById('messages');
     const inputEl = document.getElementById('input');
@@ -192,6 +238,7 @@
       const { data: { session } } = await client.auth.getSession();
       if (!session) { window.location.href = '/intro.html'; return; }
       if (!scope) { appendMessage('system', 'No project or session selected. Go back and pick a scope.'); return; }
+      initWalkBar();
       appendMessage('system', 'Starting your Fluency session…');
       // Kick the agent off so it opens with the queue (hidden — the learner didn't type this).
       sendTurn("I'm ready — let's start.", { hidden: true });
