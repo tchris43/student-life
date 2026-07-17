@@ -33,11 +33,16 @@ if (!url || !key) { console.error('Missing SUPABASE_URL / SUPABASE_SERVICE_KEY i
 const sb = createClient(url, key);
 
 // Every agent label the persist paths (db.recordChatExchange / probe-chat
-// persistProbeExchange) can write. Keep in sync with migration 033's CHECK.
+// persistProbeExchange / curriculum-designer persistDesignExchange /
+// fluency-drill persistDrillExchange) can write. Keep in sync with the LATEST
+// messages_agent_check migration (033 widened for probe/why-summit; 047 added
+// the design-session + fluency labels).
 const AGENT_LABELS = [
   'agent1', 'agent2', 'agent3',
   'prober', 'scorer',
   'agent1_why_summit', 'agent2_why_summit', 'agent3_why_summit',
+  'master_intake', 'master_architect',
+  'fluency_drill',
 ];
 
 (async () => {
