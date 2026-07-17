@@ -775,7 +775,14 @@
     }
 
     function renderSessionsList(project) {
-      const sessions = project.sessions || [];
+      // The Design Curriculum step ("master intake") is NOT a teaching lesson — it
+      // builds the curriculum, then closes to a design_* phase. Exclude it from the
+      // lesson list so the first TEACHING session is "Session 1" (todo #133). This
+      // also fixes the principle-label lookup below, which maps display position →
+      // curriculum rung and was off-by-one while the design session held position 1.
+      const sessions = (project.sessions || []).filter(
+        s => !String(s.phase || '').startsWith('design')
+      );
       if (sessions.length === 0) {
         return '<p class="empty-list">No sessions yet. Click "Start session 1" above to begin.</p>';
       }
