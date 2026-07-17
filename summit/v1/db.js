@@ -2034,6 +2034,51 @@ async function listProjectMemories({ userId, projectId = null, limit = 20, scope
   }));
 }
 
+// Returns the N most recent PROJECT-scoped memories for a user across ALL
+// their projects (optionally excluding one project), most-recent first.
+// Powers cross-project learner-style carry (bug #91): A4 writes a "how this
+// learner learns" note into each project's memory, but it lives project-scoped
+// and is never promoted to global — so a NEW project's A1/A2 re-derives the
+// style cold. This surfaces the learner's recent style notes from OTHER
+// projects into the new project's intake + gameplan.
+// Ownership: the user_id filter is LOAD-BEARING (no cross-user leak).
+// `project_id IS NOT NULL` skips globals (those carry only landscape/analogical
+// and are read separately by listProjectMemories scope='global').
+async function listCrossProjectStyleMemories({ userId, excludeProjectId = null, limit = 2 }) {
+  const client = getClient();
+  if (!client || !userId) return null;
+
+  let query = client
+    .from('learner_memories')
+    .select('id, project_id, session_id, memory_text, created_at')
+    .eq('user_id', userId)                 // LOAD-BEARING: ownership filter
+    .not('project_id', 'is', null)         // project-scoped only — skip globals
+    .order('created_at', { ascending: false })
+    .limit(limit);
+
+  // Exclude the current project so we don't duplicate its own memories, which
+  // already flow via buildA1/A2ProjectContextBlock (scope='project').
+  if (excludeProjectId) query = query.neq('project_id', excludeProjectId);
+
+  const { data, error } = await query;
+  if (error) {
+    console.error(
+      `[db] listCrossProjectStyleMemories failed user=${userId} exclude=${excludeProjectId}:`,
+      error.message,
+    );
+    return null;
+  }
+  return (data || [])
+    .filter((m) => m.memory_text && m.memory_text.trim())
+    .map((m) => ({
+      id: m.id,
+      projectId: m.project_id,
+      sessionId: m.session_id,
+      memoryText: m.memory_text,
+      createdAt: m.created_at,
+    }));
+}
+
 // Writes a memory row. projectId NULL = learner-global memory (written by
 // the server from A1's handoff on first-ever session close). projectId
 // set = project-scoped memory (written by A4 as memory_summary).
@@ -4062,6 +4107,7 @@ module.exports = {
   getProjectMasterGameplan,
   setProjectMasterGameplan,
   listProjectMemories,
+  listCrossProjectStyleMemories,
   recordMemory,
   upsertFluencyNode,
   writeCanonicalFluencyNodes,

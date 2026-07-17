@@ -1343,6 +1343,37 @@ async function loadGlobalLearnerContextBlock(userId) {
   }
 }
 
+// Bug #91 — cross-project learner-style carry. A4 writes a "how this learner
+// learns" note into each project's memory, but it stays project-scoped and is
+// never promoted to global — so a NEW project's A1/A2 re-derives the learner's
+// style (e.g. "text-first, goes verse by verse") from scratch every time.
+// This surfaces the learner's 2 most-recent style notes from their OTHER
+// projects as a labeled block appended to A1 intake + A2 synthesis.
+// Returns '' for new users / no other projects / DB down (zero behavior change).
+// AUDIT: the block label is purely descriptive — it carries no behavioral
+// directive. Whether A1 should *confirm* the style ("last time you went verse
+// by verse — same today?") vs A2 silently seeding it is a prompt hook = Scott's
+// lane (shared-todo #148). The current project is excluded so its own memories
+// (already flowing via buildA1/A2ProjectContextBlock scope='project') aren't
+// duplicated here.
+async function buildCrossProjectStyleBlock(sessionMeta) {
+  const userId = sessionMeta?.userId;
+  if (!userId || !db.isEnabled()) return '';
+  try {
+    const memories = await db.listCrossProjectStyleMemories({
+      userId,
+      excludeProjectId: sessionMeta?.projectId || null,
+      limit: 2,
+    });
+    if (!memories || memories.length === 0) return '';
+    const payload = memories.map((m) => m.memoryText).join('\n\n---\n\n');
+    return `\n\n--- LEARNER STYLE (how this learner has worked in prior Summit sessions on OTHER topics) ---\n${payload}\n--- END OF LEARNER STYLE ---`;
+  } catch (err) {
+    console.error(`[buildCrossProjectStyleBlock] failed user=${userId}:`, err.message);
+    return '';
+  }
+}
+
 // Why Summit seed (spec A6/A7, plan §1.3 option 1): inject the learner-facing
 // report from the user's most recent completed probe into agent1_why_summit's
 // system prompt, plus a directive to SHORTEN A1's own Probe phase (the gaps are
@@ -2167,6 +2198,9 @@ app.post('/api/chat', async (req, res) => {
     }
     const globalCtx = await loadGlobalLearnerContextBlock(existingSessionMeta?.userId);
     if (globalCtx) systemPrompt += globalCtx;
+    // Bug #91: carry the learner's style from their other projects into intake.
+    const a1StyleCtx = await buildCrossProjectStyleBlock(existingSessionMeta);
+    if (a1StyleCtx) systemPrompt += a1StyleCtx;
     // Why Summit free taste: seed A1 with the completed-probe findings + the
     // shorten-Probe-phase directive (plan §1.3 option 1).
     if (existingSessionMeta?.tasteVariant === 'why_summit') {
@@ -2877,6 +2911,12 @@ app.post('/api/chat', async (req, res) => {
       // built. Empty string for new learners / null userId / DB unavailable.
       const a2GlobalCtx = await loadGlobalLearnerContextBlock(existingSessionMeta?.userId);
       if (a2GlobalCtx) agent2Prompt += a2GlobalCtx;
+
+      // Bug #91: carry the learner's style from their OTHER projects into the
+      // gameplan build so a new project isn't shaped as if the learner's
+      // approach (e.g. text-first / verse-by-verse) were unknown.
+      const a2StyleCtx = await buildCrossProjectStyleBlock(existingSessionMeta);
+      if (a2StyleCtx) agent2Prompt += a2StyleCtx;
 
       const gameplanTool = getGameplanTool();
       // Wrap callTool to record A2 synthesis token usage on each Anthropic call.
@@ -6800,6 +6840,7 @@ module.exports = {
   posedProblemVisible, // exported for unit tests (#126 transfer_problem close guard boundary)
   browserOptedIntoDrafts, // exported for unit tests (per-browser dev-draft cookie gate)
   buildWhySummitSeedBlock, // exported for unit tests (Why Summit probe seed block)
+  buildCrossProjectStyleBlock, // exported for unit tests (bug #91 cross-project style carry)
   excludeIndictmentExchange, // exported for unit tests (Why Summit A4 indictment exclusion)
   extractText, // exported for unit tests (PDF/docx/pptx/text extraction)
   __setMockStripeClient, // test-only Stripe client override
