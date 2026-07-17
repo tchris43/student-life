@@ -70,10 +70,23 @@
       // Public Demo Mode (/?demo=1): a guest demo session has no login, so skip
       // the auth gate entirely. Otherwise, a not-signed-in visitor goes to the
       // public LANDING (not signin — the landing offers Try-a-demo + login + signup).
-      window.__demoMode = new URLSearchParams(window.location.search).get('demo') === '1';
+      const __gateParams = new URLSearchParams(window.location.search);
+      window.__demoMode = __gateParams.get('demo') === '1';
       const authKey = 'sb-fqrbvnmkwabruuxeeyge-auth-token';
       if (!window.__demoMode && !localStorage.getItem(authKey)) {
         window.location.replace('/intro.html');
+      } else if (!window.__demoMode && localStorage.getItem(authKey)) {
+        // Authed but landed on bare `/` with NO chat-intent param → the
+        // dashboard is base camp, not an auto-resumed chat. Any deliberate
+        // chat entry (resume a session, start new, open a project, probe)
+        // carries one of these params, so those pass straight through. The
+        // dashboard's "Continue where you left off" card is how a returning
+        // user re-enters an active session. (Taylor 2026-07-17.)
+        const __hasChatIntent = __gateParams.has('sessionId') || __gateParams.has('projectId')
+          || __gateParams.has('new') || __gateParams.has('probe');
+        if (!__hasChatIntent) {
+          window.location.replace('/onboarding/dashboard.html');
+        }
       }
     } catch (e) { /* localStorage unavailable; let server reject if no auth */ }
   </script>

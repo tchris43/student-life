@@ -130,6 +130,65 @@ body.chat-page {
 }
 
 /* ============================================================
+   DESIGN-INTAKE PROGRESS BAR
+   Segmented progress for the Master-Intake stage of a design
+   session — one segment per field the learner decides (Goal ·
+   Source · Mastery · Timeline). Sits above the scrolling
+   messages (flex-shrink:0) so it stays put while they scroll.
+   Driven by the intake phase tag (see updateIntakeProgress()).
+   ============================================================ */
+.intake-progress {
+  flex-shrink: 0;
+  padding: 12px 20px 10px;
+  background: #ffffff;
+  border-bottom: 1px solid #ecebf2;
+}
+.intake-progress-caption {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #8a8aa0;
+}
+.intake-progress-track {
+  display: flex;
+  gap: 6px;
+}
+.ip-seg {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.ip-seg .ip-bar {
+  height: 5px;
+  border-radius: 3px;
+  background: #e6e5ee;
+  transition: background-color 0.4s ease;
+}
+.ip-seg .ip-label {
+  font-size: 11px;
+  text-align: center;
+  color: #adacbc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color 0.4s ease;
+}
+/* filled = a field the learner has already moved past (decided) */
+.ip-seg.filled .ip-bar { background: #e85d4a; }
+.ip-seg.filled .ip-label { color: #6b6b86; }
+/* current = the field being decided right now. The BAR stays unfilled — a
+   segment only fills once the learner moves on to the next phase. The active
+   phase is signalled by the highlighted (gently pulsing) label alone, so the
+   bar never reads as "filling" mid-question. */
+.ip-seg.current .ip-bar { background: #e6e5ee; }
+.ip-seg.current .ip-label { color: #e85d4a; font-weight: 600; animation: ip-pulse 1.6s ease-in-out infinite; }
+@keyframes ip-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+
+/* ============================================================
    MESSAGE BUBBLES
    ============================================================ */
 .message {
@@ -1029,6 +1088,16 @@ body.chat-page {
   background: #6b6b6b;
   border-radius: 50%;
   animation: synth-dot-pulse 1.4s infinite ease-in-out both;
+}
+/* Expectation-setting line under the architect "Building your plan" loader.
+   Muted + a touch smaller than the loader label; sits in the message flow so
+   it scrolls (never collides with the fixed input row). Origin: 2026-07-17. */
+.plan-loader-subtext {
+  margin: 0.05rem 0 0.35rem 0.9rem;
+  font-size: 0.82em;
+  color: #9a9a9a;
+  font-style: italic;
+  line-height: 1.35;
 }
 .synthesizing-loader .dot:nth-child(2) { animation-delay: 0.2s; }
 .synthesizing-loader .dot:nth-child(3) { animation-delay: 0.4s; }
