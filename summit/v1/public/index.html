@@ -52,6 +52,46 @@
       color: #777;
       border: 1px solid #ddd;
     }
+
+    /* ---- Collapsed Master-Intake summary ("Your intake summary") ----
+       The intake's six-field summary turn is doing double duty: it's the
+       Architect's transcript contract AND a user-facing block. Rather than
+       stack it full-size above the Architect draft (two screens to read), we
+       collapse it into a quiet expander. Route B (frontend-only): the agent
+       still emits the summary; we only change how it renders. Applied on top
+       of `.message.assistant` (3-class specificity beats theme.css's 2-class
+       rule) so the bubble chrome is stripped when collapsed. */
+    .message.assistant.intake-collapsed {
+      background: none;
+      border: none;
+      box-shadow: none;
+      padding: 0;
+      margin: 6px 0;
+      max-width: 100%;
+    }
+    .intake-summary > summary {
+      cursor: pointer;
+      list-style: none;              /* hide native disclosure triangle */
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 32px;              /* comfortable touch target on mobile */
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 0.9em;
+      opacity: 0.65;
+      user-select: none;
+    }
+    .intake-summary > summary::-webkit-details-marker { display: none; }
+    .intake-summary > summary::marker { content: ''; }
+    .intake-summary > summary::before {
+      content: '▸';
+      display: inline-block;
+      transition: transform 0.15s ease;
+    }
+    .intake-summary[open] > summary::before { transform: rotate(90deg); }
+    .intake-summary > summary:hover { opacity: 1; background: rgba(127, 127, 127, 0.12); }
+    .intake-summary[open] > summary { opacity: 1; margin-bottom: 4px; }
   </style>
   <!-- Consent is now per-account + server-side (migration 018) — gated by an
        async /api/me/state check below, NOT the old localStorage check. The
@@ -224,6 +264,17 @@
           link.href = '/onboarding/project.html?id=' + encodeURIComponent(projectId);
           indicator.hidden = false;
         }
+        // In a project session: reveal the header "Project" button (back to the
+        // project page) and hide "New Session" — a new session is started from
+        // the project page, not mid-session. Both toggles live here so the two
+        // entry paths (?projectId= deep-link and ?sessionId= resume) both apply.
+        const projectBtn = document.getElementById('project-btn');
+        if (projectBtn && project) {
+          projectBtn.href = '/onboarding/project.html?id=' + encodeURIComponent(projectId);
+          projectBtn.hidden = false;
+        }
+        const newSessionBtn = document.getElementById('new-session-btn');
+        if (newSessionBtn) newSessionBtn.hidden = true;
         return project;
       } catch (err) {
         return null; // Silent — indicator stays hidden.
@@ -406,10 +457,14 @@
       </span>
     </div>
     <div class="header-actions">
-      <button class="header-btn new-session" onclick="startNewSession()">
+      <button class="header-btn new-session" id="new-session-btn" onclick="startNewSession()">
         <span class="btn-text-full">+ New Session</span>
         <span class="btn-text-short">+</span>
       </button>
+      <!-- Back-to-project button — revealed by showProjectIndicator() only when
+           this is a project session (mirrors Dashboard). New Session is hidden
+           in the same call, so the two never show together. -->
+      <a class="header-btn" id="project-btn" href="#" hidden>Project</a>
       <button class="header-btn" onclick="window.location.href='/onboarding/dashboard.html'">Dashboard</button>
       <a href="settings.html" class="header-link">Settings</a>
     </div>
@@ -859,7 +914,13 @@
         messagesDiv.appendChild(welcome);
       } else {
         for (const msg of conversationHistory) {
-          appendMessage(msg.role, msg.content);
+          const bubble = appendMessage(msg.role, msg.content);
+          // Resume path: the intake summary turn (the only one tagged
+          // "— Handoff]") renders collapsed on refresh too, so a reload doesn't
+          // regress it back to a full-size block above the Architect draft.
+          if (msg.role === 'assistant' && parseIntakePhase(msg.content) === 'Handoff') {
+            collapseIntakeSummary(bubble);
+          }
         }
         scrollToBottom();
       }
@@ -1134,6 +1195,10 @@
       // stream closes, auto-fire the Architect's first turn via Option A' (a
       // hidden synthetic-user primer), mirroring the probe triage kickoff.
       let architectKickoff = false;
+      // The intake's summary bubble, captured when intake_complete fires so the
+      // 'done' handler can collapse it into the "Your intake summary" expander
+      // (the resume path collapses via rebuildChatUI instead — see there).
+      let intakeSummaryBubble = null;
 
       // AUDIT: We send the full conversation history on every request.
       // As conversations grow, this increases token count and cost.
@@ -1277,6 +1342,9 @@
                 // hand-off doesn't read as a dead pause.
                 architectKickoff = true;
                 inArchitectPhase = true;
+                // This turn's bubble IS the six-field intake summary — capture it
+                // so the 'done' handler (after markdown renders) can collapse it.
+                intakeSummaryBubble = assistantBubble;
                 // Intake is over — retire the progress bar; the architect shows
                 // its own "Designing your curriculum" indicator from here.
                 hideIntakeBar();
@@ -1387,6 +1455,10 @@
                 if (!closeHandledThisStream && assistantBubble.parentNode) {
                   renderToBubble(assistantBubble, data.fullResponse ?? fullResponse);
                 }
+                // Live path: fold the just-rendered intake summary into the
+                // quiet "Your intake summary" expander (resume path does this in
+                // rebuildChatUI). No-op on every non-intake turn.
+                if (intakeSummaryBubble) collapseIntakeSummary(intakeSummaryBubble);
 
                 // 3-agent: synthesis succeeded this turn — show the "Game Plan built"
                 // notice and flag for auto-continue into A3 (Option A' from §4).
@@ -2391,6 +2463,25 @@
       const r = intakeFurthestRank;
       renderIntakeBar(Math.min(r, 4), r < 4 ? r : -1);
       return true;
+    }
+
+    // Fold a rendered Master-Intake summary turn into a quiet "Your intake
+    // summary" expander. Native <details> = accessible, keyboard/mobile-OK, no
+    // toggle JS. Called from BOTH paths — live ('done' handler after
+    // intake_complete) and resume replay (rebuildChatUI, detected by the
+    // "— Handoff]" tag). Idempotent: re-collapsing is a no-op (the .intake-
+    // collapsed guard), so a resume that somehow re-runs won't double-wrap.
+    function collapseIntakeSummary(bubble) {
+      if (!bubble || bubble.classList.contains('intake-collapsed')) return;
+      bubble.classList.add('intake-collapsed');
+      const details = document.createElement('details');
+      details.className = 'intake-summary';
+      const summary = document.createElement('summary');
+      summary.textContent = 'Your intake summary';
+      details.appendChild(summary);
+      // Move the bubble's already-rendered content into the collapsed body.
+      while (bubble.firstChild) details.appendChild(bubble.firstChild);
+      bubble.appendChild(details);
     }
 
     function renderToBubble(bubble, content) {
