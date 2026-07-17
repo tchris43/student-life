@@ -4859,6 +4859,25 @@ app.post('/api/projects/:id/curriculum/approve', requireProjectOwnership, async 
       return res.status(409).json({ error: 'curriculum_invalid', stage: v.stage, errors: v.errors });
     }
     await db.setProjectMasterGameplan({ projectId: req.params.id, gameplan: draft });
+    // Fluency word bank (2026-07-17): pre-write the Architect's canonical nodes
+    // (branches + leaves) so Fluency Mode has its drill target ready and A5 can
+    // ATTACH the learner's production at session close. Written REGARDLESS of
+    // FLUENCY_ENCODING_ENABLED (Taylor: the decomposition/prompt is the same, so
+    // store it in case the flag flips). scope_id = project_id for a project.
+    // AUDIT: best-effort — a word-bank write failure must NOT block the learner
+    // from starting the project (the feature is dark; a re-approve/edit rewrites
+    // it). TODO(fluency): once the flag is live, promote this to a surfaced
+    // failure so a missing word bank doesn't go unnoticed.
+    try {
+      await db.writeCanonicalFluencyNodes({
+        userId: req.user_id,
+        scopeId: req.params.id,
+        projectId: req.params.id,
+        decomposition: draft.decomposition,
+      });
+    } catch (wbErr) {
+      console.error(`[approve] canonical word-bank write failed project=${req.params.id}:`, wbErr.message);
+    }
     // AC6/AC6a (todo #133): close the design session to a DISTINCT terminal phase,
     // NOT 'closed'. The design step taught no curriculum rung; countClosedSessions
     // filters phase='closed', so closing to 'closed' here would count this session

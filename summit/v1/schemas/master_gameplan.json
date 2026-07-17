@@ -36,6 +36,30 @@
           "depends_on": {
             "type": "array",
             "items": { "type": "string" }
+          },
+          "canonical_branch": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Fluency word bank (2026-07-17). The canonical, source-derived drill target for this unit. label = the principle name; canonical_text = the sharp statement to drill toward (e.g. 'reversal of reputation'); reasoning = the low-varying reasoning. Emitted by the Master-Architect, pre-written into fluency_nodes at approve-time (branch node_key = unit_id, type='trunk'). Additive + optional: masters without it still validate.",
+            "properties": {
+              "label": { "type": "string" },
+              "canonical_text": { "type": "string" },
+              "reasoning": { "type": "string" }
+            }
+          },
+          "leaves": {
+            "type": "array",
+            "description": "Fluency word bank (2026-07-17). Every sub-item/term the learner must understand to own this unit (e.g. the word 'liberal' = confident/secure). Enumerated exhaustively up front (Taylor 2026-07-17), NOT lazily minted at drill-time. Each becomes a fluency_nodes row (node_key = leaf_key, type='leaf', parent_node_key = unit_id). leaf_key must be unique within the master and not collide with any unit_id (enforced in lib/master-gameplan-schema.js). ALTERNATIVE considered + rejected 2026-07-17: a parallel top-level fluency_word_bank[] array instead of per-unit nesting — revisit only if leaves ever need to cross units.",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "required": ["leaf_key", "label"],
+              "properties": {
+                "leaf_key": { "type": "string", "minLength": 1 },
+                "label": { "type": "string", "minLength": 1 },
+                "canonical_text": { "type": "string" }
+              }
+            }
           }
         }
       }

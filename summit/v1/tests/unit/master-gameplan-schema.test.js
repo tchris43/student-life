@@ -161,6 +161,45 @@ test('out-of-order session_index array still validated by real order', () => {
   assert.equal(r.valid, true, 'p4 depends on p3; real order (1 then 2) satisfies it despite array order');
 });
 
+// ---- Leaf-key integrity (Fluency word bank, 2026-07-17) ----------------
+
+// A master carrying canonical_branch + leaves must still validate — the fields
+// are additive/optional, so a normal good master with them passes both layers.
+// CE: fails if the schema rejected the new fields, or the leaf checks flagged a
+// well-formed leaf set.
+test('leaves: a master with canonical_branch + unique leaves is valid', () => {
+  const m = goodMaster();
+  m.decomposition[0].canonical_branch = { label: 'Supply', canonical_text: 'quantity offered rises with price', reasoning: 'sellers gain' };
+  m.decomposition[0].leaves = [
+    { leaf_key: 'p1.l1', label: 'ceteris paribus', canonical_text: 'all else equal' },
+    { leaf_key: 'p1.l2', label: 'quantity supplied', canonical_text: 'amount offered at a price' },
+  ];
+  const r = validateMaster(m);
+  assert.equal(r.valid, true, `expected valid, got ${JSON.stringify(r.errors)}`);
+});
+
+// A duplicate leaf_key would collide on the (scope_id, node_key) UNIQUE when the
+// word bank is written → silent corruption. CE: remove the duplicate_leaf_key
+// check → two leaves with the same key pass and clobber each other at write.
+test('leaves: duplicate leaf_key → duplicate_leaf_key error', () => {
+  const m = goodMaster();
+  m.decomposition[0].leaves = [{ leaf_key: 'x', label: 'a' }];
+  m.decomposition[1].leaves = [{ leaf_key: 'x', label: 'b' }];
+  const r = checkDependencyCompleteness(m);
+  assert.equal(r.valid, false);
+  assert.ok(r.errors.some((e) => e.code === 'duplicate_leaf_key' && e.leaf_key === 'x'));
+});
+
+// A leaf_key equal to a unit_id shares the node_key namespace → same collision.
+// CE: remove the collision check → the leaf and the branch fight over one row.
+test('leaves: leaf_key colliding with a unit_id → leaf_key_collides_with_unit error', () => {
+  const m = goodMaster();
+  m.decomposition[0].leaves = [{ leaf_key: 'p2', label: 'collides with unit p2' }];
+  const r = checkDependencyCompleteness(m);
+  assert.equal(r.valid, false);
+  assert.ok(r.errors.some((e) => e.code === 'leaf_key_collides_with_unit' && e.leaf_key === 'p2'));
+});
+
 // ---- Combined gate ----------------------------------------------------
 
 test('validateMaster: good master → valid, stage ok', () => {

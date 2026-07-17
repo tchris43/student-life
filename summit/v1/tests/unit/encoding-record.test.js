@@ -9,7 +9,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { runEncodingRecord } = require('../../lib/encoding-record.js');
+const { runEncodingRecord, buildA5Messages } = require('../../lib/encoding-record.js');
 
 const SID = 'sess_test_0001';
 
@@ -42,13 +42,22 @@ function makeFakeDb(meta, messages = []) {
     async listFluencyNodes({ scopeId }) {
       return [...nodes.values()]
         .filter((n) => n._scopeId === scopeId)
-        .map((n) => ({ id: n.nodeId, nodeKey: n.nodeKey, parentNodeKey: n.parentNodeKey, type: n.type, isThin: n.isThin, isPartial: !!n.isPartial }));
+        .map((n) => ({ id: n.nodeId, nodeKey: n.nodeKey, parentNodeKey: n.parentNodeKey, type: n.type, label: n.label ?? null, canonicalText: n.canonicalText ?? null, isCanonical: !!n.isCanonical, isThin: n.isThin, isPartial: !!n.isPartial }));
     },
     async upsertFluencyNode(args) {
       const key = `${args.scopeId}::${args.nodeKey}`;
       let n = nodes.get(key);
-      if (!n) { n = { nodeId: `node_${++nodeSeq}`, _scopeId: args.scopeId, nodeKey: args.nodeKey }; nodes.set(key, n); }
-      n.parentNodeKey = args.parentNodeKey; n.type = args.type; n.isThin = args.isThin; n._args = args;
+      if (!n) {
+        // Fresh node: real DB defaults the structure/canonical columns
+        // (type, parent_node_key, canonical_text → null; is_canonical → false).
+        n = { nodeId: `node_${++nodeSeq}`, _scopeId: args.scopeId, nodeKey: args.nodeKey,
+              type: null, parentNodeKey: null, isCanonical: false, canonicalText: null };
+        nodes.set(key, n);
+      }
+      // A5 attach writes ONLY the learner-engagement column — it never clobbers
+      // the Architect-owned structure/canonical columns (mirrors the real
+      // upsertFluencyNode payload, which omits them so an attach preserves them).
+      n.isThin = args.isThin; n._args = args;
       return { nodeId: n.nodeId };
     },
     async appendFluencyTrace(args) {
@@ -87,14 +96,58 @@ test('AC1/AC3: writes one node per engaged node with snippet + metadata; status 
   assert.equal(db._traces.length, 2);
 });
 
-// Decision B: A5 does NOT classify — type + parent_node_key ship null.
-test('decision B: type and parent_node_key are written null', async () => {
+// Batch 3 (2026-07-17, option A): buildA5Messages must surface each canonical
+// node's canonical_text + label so A5 matches productions BY CONTENT (branch AND
+// leaf), independent of whether session-gameplan ids equal master unit_ids.
+// CE: fails if buildA5Messages drops canonical_text/label from the existing block.
+test('buildA5Messages: canonical word bank surfaced with canonical_text + label (branch + leaf)', () => {
+  const existing = [
+    { nodeKey: 'p1', type: 'trunk', parentNodeKey: null, label: 'Reversal of reputation', canonicalText: 'reversal of reputation', isCanonical: true },
+    { nodeKey: 'p1.l1', type: 'leaf', parentNodeKey: 'p1', label: 'liberal', canonicalText: 'confident / secure', isCanonical: true },
+  ];
+  const [msg] = buildA5Messages([{ role: 'user', content: 'hi' }], { principle_hierarchy: [] }, existing);
+  assert.match(msg.content, /reversal of reputation/, 'branch canonical_text present');
+  assert.match(msg.content, /confident \/ secure/, 'leaf canonical_text present');
+  assert.match(msg.content, /"canonical_text"/, 'the field is labeled so A5 knows what to match on');
+  assert.match(msg.content, /"node_key": "p1\.l1"/, 'leaf node is offered for attach too');
+});
+
+// New contract (2026-07-17): the Architect's canonical word-bank write owns
+// structure (type / parent_node_key / canonical_text); A5 only ATTACHES. So A5
+// must NOT pass structure columns, and a fresh off-map node (plan F1: the learner
+// produced something with no canonical node) is created BARE + non-canonical.
+// Counter-example: fails if the A5 call re-adds type/parentNodeKey, or if
+// upsertFluencyNode defaults is_canonical true.
+test('A5 attach passes no structure; off-map node created bare + non-canonical (F1)', async () => {
   const db = makeFakeDb(PROJECT_META);
   await runEncodingRecord(SID, { db, callModelWithTool: a5Returning(TWO_NODES) });
   for (const n of db._nodes.values()) {
-    assert.equal(n.type, null, 'type null until A2');
-    assert.equal(n.parentNodeKey, null, 'parent null until A2');
+    assert.equal(n.type, null, 'off-map node: type null (DB default)');
+    assert.equal(n.parentNodeKey, null, 'off-map node: parent null');
+    assert.equal(n.isCanonical, false, 'off-map node: is_canonical false (F1)');
+    assert.ok(n._args && !('type' in n._args) && !('parentNodeKey' in n._args),
+      'A5 must not pass structure columns to upsertFluencyNode');
   }
+});
+
+// A5 attaching to a PRE-WRITTEN canonical node (the Architect's word bank) must
+// not clobber its structure — and the learner's production still attaches as a
+// trace. Counter-example: fails if upsertFluencyNode writes type/canonical on
+// conflict (the old behavior would have nulled type='trunk').
+test('A5 attach preserves a pre-written canonical node (no clobber)', async () => {
+  const db = makeFakeDb(PROJECT_META);
+  const canonKey = TWO_NODES[0].node_key;                 // 'p1' — the Architect's branch
+  db._nodes.set(`${PROJECT_META.projectId}::${canonKey}`, {
+    nodeId: 'canon_1', _scopeId: PROJECT_META.projectId, nodeKey: canonKey,
+    type: 'trunk', parentNodeKey: null, isCanonical: true,
+    canonicalText: 'reversal of reputation', isThin: false,
+  });
+  await runEncodingRecord(SID, { db, callModelWithTool: a5Returning(TWO_NODES) });
+  const canon = db._nodes.get(`${PROJECT_META.projectId}::${canonKey}`);
+  assert.equal(canon.type, 'trunk', 'canonical type preserved');
+  assert.equal(canon.isCanonical, true, 'is_canonical preserved');
+  assert.equal(canon.canonicalText, 'reversal of reputation', 'canonical_text preserved');
+  assert.ok(db._traces.some((t) => t.nodeId === 'canon_1'), 'production attached to the canonical node');
 });
 
 // AC4 metadata (Scott v1): { analogy_landed, correction } stored; thin node → null.

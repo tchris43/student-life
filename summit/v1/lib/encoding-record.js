@@ -54,9 +54,12 @@ const A5_TOOL = {
             node_key: {
               type: 'string',
               description:
-                'Which gameplan principle this engaged node IS — use that '
-                + "principle's id. If it matches one of the EXISTING nodes "
-                + 'provided, reuse its node_key. Never duplicate an existing node.',
+                'The node this production belongs to. MATCH the production to the '
+                + 'closest CANONICAL node in the provided list by its '
+                + 'canonical_text / label and emit THAT node\'s node_key (a branch '
+                + 'OR a leaf — attach to whichever the learner actually engaged). '
+                + 'Only mint a NEW node_key when the production maps to no canonical '
+                + 'node (an off-map production). Never duplicate an existing node.',
             },
             verbatim_snippet: {
               type: ['string', 'null'],
@@ -113,14 +116,24 @@ function buildA5Messages(messages, gameplan, existingNodes) {
   const plan = gameplan
     ? JSON.stringify(gameplan.principle_hierarchy ?? gameplan, null, 2)
     : '(no gameplan)';
+  // Surface the CANONICAL word bank (branch + leaf) the Architect pre-wrote so
+  // A5 attaches each production to the closest node BY CONTENT (canonical_text /
+  // label) — not by relying on the session-gameplan ids matching the master's
+  // unit_ids (option A, Taylor 2026-07-17). canonical_text is null on nodes for
+  // which Scott's Architect prompt hasn't emitted it yet; A5 falls back to label.
   const existing = (existingNodes || []).map((n) => ({
     node_key: n.nodeKey,
-    type: n.type,
+    type: n.type,                     // 'trunk' (branch) | 'leaf'
     parent_node_key: n.parentNodeKey,
+    label: n.label ?? null,           // human name: branch principle / leaf term
+    canonical_text: n.canonicalText ?? null, // the drill target — MATCH productions to THIS
+    is_canonical: n.isCanonical ?? false,
   }));
   const content =
     `--- SESSION PLAN (principle hierarchy) ---\n${plan}\n\n`
-    + `--- EXISTING NODES IN SCOPE (match against these to avoid duplicates) ---\n`
+    + `--- CANONICAL NODES IN SCOPE (the word bank — match each production to the `
+    + `closest one by its canonical_text / label and reuse its node_key; only mint `
+    + `a new node_key if a production matches none) ---\n`
     + `${JSON.stringify(existing, null, 2)}\n\n`
     + `--- TRANSCRIPT ---\n${transcript}`;
   return [{ role: 'user', content }];
@@ -201,15 +214,18 @@ async function runEncodingRecord(sessionId, { db, callModelWithTool, a5Prompt })
 
     for (const node of out.nodes) {
       if (!node || !node.node_key) continue; // skip malformed entries defensively
-      // Decision B (Taylor 2026-06-24): type + parentNodeKey ship null until
-      // A2's prompt emits structure from depends_on (Scott). A5 never classifies.
+      // Canonical structure (type/parent_node_key/label/canonical_text) is now
+      // owned by the Architect's word-bank write (db.writeCanonicalFluencyNodes)
+      // at approve-time. A5 only ATTACHES: it upserts by (scope_id, node_key) —
+      // matching a pre-written canonical node when node.node_key = its unit_id —
+      // and appends the learner's production as a trace below. upsertFluencyNode
+      // no longer writes structure, so this attach can't clobber the canonical
+      // node; an off-map node_key (plan F1) creates a bare non-canonical node.
       const { nodeId } = await db.upsertFluencyNode({
         userId: meta.userId,
         scopeId,
         projectId,
         nodeKey: node.node_key,
-        parentNodeKey: null,
-        type: null,
         isThin: !!node.is_thin,
       });
       // Scott v1 metadata: { analogy_landed, correction }. Store null when A5

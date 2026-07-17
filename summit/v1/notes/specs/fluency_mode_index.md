@@ -1,6 +1,8 @@
 # Fluency Mode — Document Index
 
-*Discovery anchor for the whole Fluency Mode feature. If you're an AI agent or developer asked about Fluency Mode, start here. Last updated 2026-07-03.*
+*Discovery anchor for the whole Fluency Mode feature. If you're an AI agent or developer asked about Fluency Mode, start here. Last updated 2026-07-17.*
+
+> **Conversation to read (2026-07-17):** [`../scott_fluency_decompose_convo_2026-07-17.md`](../scott_fluency_decompose_convo_2026-07-17.md) — Scott + Taylor working session proposing that the **Architect builds the canonical fluency nodes/branches/leaves up front from source material** (not learner-generated), routes them to a fluency "word bank," and A5 later attaches the learner's closest production. Also: skip-to-Fluency gated on a probe/70-score, flashcard UX, global "GO" drill button. **Not yet a locked spec** — has an open node-provenance conflict with Spec A. Read before touching the encoding record or leaf-origination model.
 
 > **What's new (2026-06-29, from Scott) — the drill runtime is now specced.** The Fluency drill prompt is **written** (was "not yet written" in the prior index). Three new artifacts, brought into the repo from Scott's shared_files on 2026-06-30:
 > - **`../../prompts/agent_fluency_drill.md`** (relocated 2026-07-03 from notes/prompts/fluency/; admin key `agent_fluency_drill`) — the finished v1 drill agent prompt (Scott). The behavioral core of the consolidation runtime: governing law, Rule 1, the 5-tier ladder, the nudge discipline, the rep, repair-then-drill, the sentence-bank sharpening, the speed round, the queue. v1 draft — zero live test runs yet (cf. the Prober's 7 revisions); expect testing to tighten it.

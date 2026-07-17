@@ -103,6 +103,27 @@ function checkDependencyCompleteness(master) {
     }
   }
 
+  // Leaf-key integrity (Fluency word bank, 2026-07-17). Each leaf becomes a
+  // fluency_nodes row keyed (scope_id, leaf_key) — the SAME node_key namespace as
+  // unit_ids. A duplicate leaf_key, or a leaf_key colliding with a unit_id, would
+  // collide on the (scope_id, node_key) UNIQUE when writeCanonicalFluencyNodes
+  // runs → a silent word-bank corruption. Caught here at write time. `leaves` is
+  // optional, so this only fires when the Architect emits them.
+  const seenLeafKeys = new Set();
+  for (const u of decomposition) {
+    if (!u || !Array.isArray(u.leaves)) continue;
+    for (const leaf of u.leaves) {
+      if (!leaf || typeof leaf.leaf_key !== 'string') continue;
+      if (unitIds.has(leaf.leaf_key)) {
+        errors.push({ code: 'leaf_key_collides_with_unit', leaf_key: leaf.leaf_key });
+      }
+      if (seenLeafKeys.has(leaf.leaf_key)) {
+        errors.push({ code: 'duplicate_leaf_key', leaf_key: leaf.leaf_key });
+      }
+      seenLeafKeys.add(leaf.leaf_key);
+    }
+  }
+
   // Walk the curriculum in session_index order, accumulating what's been taught.
   // Sort defensively — never trust the array to be pre-ordered.
   const taughtAnywhere = new Set();

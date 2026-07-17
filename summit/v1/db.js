@@ -2013,7 +2013,16 @@ async function recordMemory({ userId, projectId, sessionId, memoryText, consent 
 // no stored unlock/consolidation state: a node exists ⟺ it's unlocked, and the
 // consolidation LEVEL is derived from rep history (T8). Powers the AC2 dedup.
 // projectId is null for standalone sessions.
-async function upsertFluencyNode({ userId, scopeId, projectId = null, nodeKey, parentNodeKey = null, type = null, isThin = false }) {
+// A5's attach-or-create write (fired per engaged node at session close).
+// Canonical nodes are now pre-written by the Architect (writeCanonicalFluencyNodes)
+// at approve-time, so on conflict this DELIBERATELY writes only the learner-
+// engagement columns (is_thin) + updated_at — it must NOT clobber the Architect-
+// set structure/word-bank columns (type / parent_node_key / label / canonical_text
+// / canonical_reasoning / is_canonical). For an off-map production with no
+// canonical node (plan F1: learner went off-map), the row is created bare —
+// type/parent/canonical default null, is_canonical defaults false — so nothing is
+// lost. DELIBERATELY omits is_partial too (Spec B, upgrade logic preserves it).
+async function upsertFluencyNode({ userId, scopeId, projectId = null, nodeKey, isThin = false }) {
   const client = getClient();
   if (!client) throw new Error('upsertFluencyNode requires Supabase to be configured');
   if (!userId || !scopeId || !nodeKey) {
@@ -2027,8 +2036,6 @@ async function upsertFluencyNode({ userId, scopeId, projectId = null, nodeKey, p
         project_id: projectId,        // null = standalone session
         scope_id: scopeId,
         node_key: nodeKey,
-        parent_node_key: parentNodeKey,
-        type,
         is_thin: !!isThin,
         updated_at: new Date().toISOString(),
       },
@@ -2041,6 +2048,71 @@ async function upsertFluencyNode({ userId, scopeId, projectId = null, nodeKey, p
     throw new Error(`upsertFluencyNode failed: ${error.message}`);
   }
   return { nodeId: data.id };
+}
+
+// Fluency word bank (2026-07-17): pre-writes the Master-Architect's CANONICAL
+// nodes for a scope at project-approve time. One row per decomposition unit
+// (the branch → type='trunk', node_key = unit_id) plus one per leaf
+// (type='leaf', node_key = leaf_key, parent_node_key = unit_id). is_canonical
+// = true marks these as Architect-authored word-bank nodes (vs an A5-discovered
+// off-map node). Batch UPSERT on (scope_id, node_key): a re-approve/edit updates
+// the canonical text in place; the append-only fluency_node_traces (the learner's
+// attached productions) live in a separate table and are untouched (plan A4).
+// A trunk is written for EVERY unit even before Scott's Architect prompt emits
+// canonical_branch/leaves — canonical_text stays null until it does, but the
+// node identity (= unit_id, the same key A5 attaches on) is ready either way.
+// Best-effort at the call site: the caller does not block approval on failure.
+async function writeCanonicalFluencyNodes({ userId, scopeId, projectId = null, decomposition }) {
+  const client = getClient();
+  if (!client) throw new Error('writeCanonicalFluencyNodes requires Supabase to be configured');
+  if (!userId || !scopeId || !Array.isArray(decomposition)) {
+    throw new Error('writeCanonicalFluencyNodes: userId, scopeId, decomposition[] required');
+  }
+  const now = new Date().toISOString();
+  const rows = [];
+  for (const unit of decomposition) {
+    if (!unit || typeof unit.unit_id !== 'string') continue;
+    const branch = unit.canonical_branch || {};
+    rows.push({
+      user_id: userId,
+      project_id: projectId,
+      scope_id: scopeId,
+      node_key: unit.unit_id,
+      parent_node_key: null,
+      type: 'trunk',
+      label: branch.label ?? unit.label ?? null,
+      canonical_text: branch.canonical_text ?? null,
+      canonical_reasoning: branch.reasoning ?? null,
+      is_canonical: true,
+      updated_at: now,
+    });
+    const leaves = Array.isArray(unit.leaves) ? unit.leaves : [];
+    for (const leaf of leaves) {
+      if (!leaf || typeof leaf.leaf_key !== 'string') continue;
+      rows.push({
+        user_id: userId,
+        project_id: projectId,
+        scope_id: scopeId,
+        node_key: leaf.leaf_key,
+        parent_node_key: unit.unit_id,
+        type: 'leaf',
+        label: leaf.label ?? null,
+        canonical_text: leaf.canonical_text ?? null,
+        canonical_reasoning: null,
+        is_canonical: true,
+        updated_at: now,
+      });
+    }
+  }
+  if (!rows.length) return { written: 0 };
+  const { error } = await client
+    .from('fluency_nodes')
+    .upsert(rows, { onConflict: 'scope_id,node_key' });
+  if (error) {
+    console.error(`[db] writeCanonicalFluencyNodes failed scope=${scopeId}:`, error.message);
+    throw new Error(`writeCanonicalFluencyNodes failed: ${error.message}`);
+  }
+  return { written: rows.length };
 }
 
 // Appends a new trace version for a node. version_index = max+1 (1 on first
@@ -2094,7 +2166,7 @@ async function listFluencyNodes({ scopeId }) {
   if (!client || !scopeId) return null;
   const { data, error } = await client
     .from('fluency_nodes')
-    .select('id, node_key, parent_node_key, type, is_thin, is_partial, created_at, updated_at')
+    .select('id, node_key, parent_node_key, type, label, canonical_text, canonical_reasoning, is_canonical, is_thin, is_partial, created_at, updated_at')
     .eq('scope_id', scopeId)        // LOAD-BEARING: scope (project_id OR session_id)
     .order('created_at', { ascending: true });
   if (error) {
@@ -2106,6 +2178,10 @@ async function listFluencyNodes({ scopeId }) {
     nodeKey: n.node_key,
     parentNodeKey: n.parent_node_key,
     type: n.type,
+    label: n.label,
+    canonicalText: n.canonical_text,        // word bank: the drill target (null until Scott's Architect emits it)
+    canonicalReasoning: n.canonical_reasoning,
+    isCanonical: n.is_canonical,
     isThin: n.is_thin,
     isPartial: n.is_partial,
     createdAt: n.created_at,
@@ -3834,6 +3910,7 @@ module.exports = {
   listProjectMemories,
   recordMemory,
   upsertFluencyNode,
+  writeCanonicalFluencyNodes,
   appendFluencyTrace,
   listFluencyNodes,
   setEncodingStatus,
