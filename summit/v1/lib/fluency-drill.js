@@ -220,18 +220,29 @@ function groupByNodeId(rows) {
 // in tool calls). Legible but explicitly labeled — the "structure" that matters
 // for the code binding is nodeIndex, returned separately (Taylor 2026-07-03: the
 // queue must tie to specific nodes through code, not a loose markdown blob).
-function renderNodeItem(idx, scored, sharp) {
+function renderNodeItem(idx, scored, sharp, trace) {
   const n = scored.node;
   const flags = [n.isThin && 'thin', n.isPartial && 'partial'].filter(Boolean).join(',') || 'none';
   const ret = scored.retention === null ? 'unknown' : scored.retention.toFixed(2);
   const auto = scored.automaticity === null ? 'unknown' : scored.automaticity.toFixed(2);
+  // AC16: the learner's own encoded production — the tier signal (prompt L69-73:
+  // rich vs thin vs zero trace) and the nudge / release-valve source (L96/L190:
+  // "their own words, fed back"). Agent-private ground truth; the prompt governs
+  // release and never reads it out as the answer. A node with no trace renders as
+  // a genuine zero-trace node so the agent scaffolds a cold first contact — never
+  // a faked recall. Its absence was the root of shared-todo #124.
+  const traceBlock = (trace && (trace.verbatimSnippet || trace.reasoningTrace))
+    ? '\n   encoding trace (their own words — nudge from these; do NOT read out as the answer):'
+      + (trace.verbatimSnippet ? `\n     verbatim: "${trace.verbatimSnippet}"` : '')
+      + (trace.reasoningTrace ? `\n     reasoning: ${trace.reasoningTrace}` : '')
+    : '\n   encoding trace: (none — zero-trace node; scaffold a cold first contact)';
   // F9: an empty sharp-bank is omitted with an explicit re-elicit note — never
   // fabricate phrasing to nudge from.
   const bank = sharp.length
     ? sharp.map((s) => `     - [${s.linkKey}] "${s.sharpSentence}"`).join('\n')
     : '     - (none yet — re-elicit a fresh anchor; do NOT invent phrasing)';
   return `${idx}. key: ${n.nodeKey} | type: ${n.type || 'untyped'} | flags: ${flags} | `
-    + `retention: ${ret} | automaticity: ${auto}\n   sharp links:\n${bank}`;
+    + `retention: ${ret} | automaticity: ${auto}${traceBlock}\n   sharp links:\n${bank}`;
 }
 
 // Returns { contextText, nodeIndex } — the agent-facing queue text AND the
@@ -246,9 +257,10 @@ async function buildDrillContext(deps, { scope }) {
     return { contextText: '\n\n# DRILL QUEUE\n(No consolidated nodes in this scope yet.)\n', nodeIndex };
   }
   const nodeIds = nodes.map((n) => n.id);
-  const [repsFlat, speedFlat] = await Promise.all([
+  const [repsFlat, speedFlat, tracesByNodeId] = await Promise.all([
     deps.db.getFluencyRepsByNodeIds(nodeIds),
     deps.db.getFluencySpeedItemsByNodeIds(nodeIds),
+    deps.db.getFluencyTracesByNodeIds(nodeIds), // AC16: the agent's ground truth per node
   ]);
   const queue = buildQueue(nodes, groupByNodeId(repsFlat), groupByNodeId(speedFlat), Date.now());
   const topN = queue.slice(0, TOP_N);
@@ -256,7 +268,8 @@ async function buildDrillContext(deps, { scope }) {
   for (let i = 0; i < topN.length; i += 1) {
     // eslint-disable-next-line no-await-in-loop
     const sharp = await deps.db.getSharpSentences({ nodeId: topN[i].node.id });
-    items.push(renderNodeItem(i + 1, topN[i], sharp));
+    const trace = tracesByNodeId[topN[i].node.id] || null;
+    items.push(renderNodeItem(i + 1, topN[i], sharp, trace));
   }
   const contextText = '\n\n# DRILL QUEUE (consolidate — v1; priority order)\n'
     + 'Nodes worth practicing now. Free selection — the learner may pick any. In tool '

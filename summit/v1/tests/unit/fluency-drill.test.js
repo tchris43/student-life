@@ -231,7 +231,7 @@ test('DRILL_TOOLS: enums match the scorer + tools key on node_key', () => {
 // buildDrillContext — TD1 input contract (consolidate-only v1)
 // =================================================================
 
-function ctxDb({ nodes = [], sharp = {} } = {}) {
+function ctxDb({ nodes = [], sharp = {}, traces = {} } = {}) {
   const seen = {};
   return {
     seen,
@@ -241,6 +241,7 @@ function ctxDb({ nodes = [], sharp = {} } = {}) {
     async getFluencyRepsByNodeIds() { return []; },
     async getFluencySpeedItemsByNodeIds() { return []; },
     async getSharpSentences({ nodeId }) { return sharp[nodeId] || []; },
+    async getFluencyTracesByNodeIds(ids) { seen.traceIds = ids; return traces; },
   };
 }
 
@@ -272,6 +273,28 @@ test('buildDrillContext: node with bank renders key + link + indexes the node', 
   assert.match(contextText, /the hut still stands/);
   // CE: not returning nodeIndex → the dispatch has nothing to bind against.
   assert.equal(nodeIndex.get('k1').id, 'n1');
+});
+
+// CE (AC16 — the true #124 fix): the encoding trace must reach the agent's
+// context. A populated node whose verbatim words are NOT injected is exactly the
+// #124 symptom — the agent has no ground truth and asks the learner to produce
+// it cold. This test fails against the pre-fix code (no trace read path existed).
+test('buildDrillContext: populated node injects its verbatim + reasoning trace (AC16)', async () => {
+  const nodes = [{ id: 'n1', nodeKey: '28.A', type: 'leaf', isThin: false, isPartial: false }];
+  const traces = { n1: { verbatimSnippet: 'the last hut standing after everyone left', reasoningTrace: 'pride closes the feedback loop' } };
+  const dbm = ctxDb({ nodes, traces });
+  const { contextText } = await buildDrillContext({ db: dbm }, { scope: { projectId: 'p1' } });
+  assert.match(contextText, /the last hut standing after everyone left/); // the learner's own words are in context
+  assert.match(contextText, /pride closes the feedback loop/);            // their reasoning too
+  assert.deepEqual(dbm.seen.traceIds, ['n1']);                            // fetched by node id
+});
+
+// CE: rendering a fabricated trace for a node that has none → a faked recall.
+// A trace-less node must read as genuinely zero-trace so the agent scaffolds cold.
+test('buildDrillContext: node with no trace → explicit zero-trace line (AC16)', async () => {
+  const nodes = [{ id: 'n1', nodeKey: 'k1', type: 'leaf', isThin: false, isPartial: false }];
+  const { contextText } = await buildDrillContext({ db: ctxDb({ nodes, traces: {} }) }, { scope: { projectId: 'p1' } });
+  assert.match(contextText, /zero-trace/);
 });
 
 // CE (F9): fabricating phrasing for a thin/empty node instead of the re-elicit note.
@@ -465,5 +488,54 @@ test('setFluencyNodePartial: DB error throws', async () => {
   });
   await muteConsole(async () => {
     await assert.rejects(() => db.setFluencyNodePartial('n1'), /setFluencyNodePartial failed: boom/);
+  });
+});
+
+// =================================================================
+// getFluencyTracesByNodeIds (db.js) — latest-trace-per-node read (AC16)
+// =================================================================
+
+// Mock the .select().in().order() chain, returning a fixed rows/error.
+function traceClient(rows, error = null) {
+  return {
+    from(table) {
+      traceClient.table = table;
+      return {
+        select() {
+          return { in(col, ids) { traceClient.eq = [col, ids]; return { order() { return Promise.resolve({ data: rows, error }); } }; } };
+        },
+      };
+    },
+  };
+}
+
+// CE: not deduping by version (or ascending order) → an OLD trace overrides the
+// repaired latest one, and the agent nudges from superseded / wrong words.
+test('getFluencyTracesByNodeIds: latest version wins per node, keyed by node_id', async () => {
+  db.__setMockClient(traceClient([
+    // returned version-desc (order desc) — first seen per node is the latest
+    { node_id: 'n1', verbatim_snippet: 'v2', reasoning_trace: 'r2', version_index: 2 },
+    { node_id: 'n1', verbatim_snippet: 'v1', reasoning_trace: 'r1', version_index: 1 },
+    { node_id: 'n2', verbatim_snippet: 'a', reasoning_trace: 'b', version_index: 0 },
+  ]));
+  const out = await db.getFluencyTracesByNodeIds(['n1', 'n2']);
+  assert.equal(out.n1.verbatimSnippet, 'v2');   // latest, not v1
+  assert.equal(out.n1.reasoningTrace, 'r2');
+  assert.equal(out.n2.verbatimSnippet, 'a');
+  assert.equal(traceClient.table, 'fluency_node_traces');
+  assert.deepEqual(traceClient.eq, ['node_id', ['n1', 'n2']]);
+});
+
+test('getFluencyTracesByNodeIds: empty nodeIds → {} without a query', async () => {
+  db.__setMockClient(traceClient([])); // would throw if the chain were entered wrong
+  assert.deepEqual(await db.getFluencyTracesByNodeIds([]), {});
+});
+
+// CE: throwing on read error → a trace-table hiccup kills the whole drill turn.
+// Fail-soft: return {} so the drill still runs (degraded to cold-leaf tiering).
+test('getFluencyTracesByNodeIds: DB error → {} (fail-soft, drill survives)', async () => {
+  db.__setMockClient(traceClient(null, { message: 'boom' }));
+  await muteConsole(async () => {
+    assert.deepEqual(await db.getFluencyTracesByNodeIds(['n1']), {});
   });
 });

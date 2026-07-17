@@ -2428,6 +2428,40 @@ async function getFluencySpeedItemsByNodeIds(nodeIds) {
   return data || [];
 }
 
+// Batch-fetch the LATEST encoding trace per node — the drill's ground truth
+// (verbatim_snippet = the learner's own words at build time, reasoning_trace =
+// their why). The drill agent feeds these back as the nudge / release valve and
+// reads them to set the scaffolding tier (agent_fluency_drill.md L69-96). The
+// ABSENCE of this read path was the true root of shared-todo #124: nodes were
+// fully traced, but the drill never loaded them, so every populated node drilled
+// cold. Returns { [nodeId]: { verbatimSnippet, reasoningTrace, versionIndex } }.
+// Mirrors getSharpSentences' version-desc first-seen-wins dedup.
+async function getFluencyTracesByNodeIds(nodeIds) {
+  const client = getClient();
+  if (!client || !Array.isArray(nodeIds) || nodeIds.length === 0) return {};
+  const { data, error } = await client
+    .from('fluency_node_traces')
+    .select('node_id, verbatim_snippet, reasoning_trace, version_index')
+    .in('node_id', nodeIds)
+    .order('version_index', { ascending: false }); // latest first (repair rewrites the trace)
+  if (error) {
+    // AUDIT: fail-soft — a trace-read hiccup must NOT kill the drill turn. The
+    // agent degrades to cold-leaf tiering (worse, not broken). Mirrors reps/speed.
+    console.error('[db] getFluencyTracesByNodeIds failed:', error.message);
+    return {};
+  }
+  const out = {};
+  for (const r of data || []) {
+    if (out[r.node_id]) continue; // version-desc → first seen per node = the latest
+    out[r.node_id] = {
+      verbatimSnippet: r.verbatim_snippet,
+      reasoningTrace: r.reasoning_trace,
+      versionIndex: r.version_index,
+    };
+  }
+  return out;
+}
+
 
 // ============================================================
 // Courses feature (migration 016, 2026-05-28)
@@ -3923,6 +3957,7 @@ module.exports = {
   getSharpSentences,
   getFluencyRepsByNodeIds,
   getFluencySpeedItemsByNodeIds,
+  getFluencyTracesByNodeIds,
   // Day 3 helpers (project session stats)
   countClosedSessions,
   getMostRecentScoreGaps,
