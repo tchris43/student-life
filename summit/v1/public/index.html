@@ -407,12 +407,24 @@
 
     <!-- CHAT -->
     <div class="chat-container">
+      <!-- DESIGN-INTAKE PROGRESS — one segment per field the learner decides
+           during the design-session intake (Goal · Source · Mastery · Timeline).
+           Hidden by default; revealed + advanced by updateIntakeProgress() off
+           the intake phase tag, hidden again on hand-off / non-design sessions. -->
+      <div class="intake-progress" id="intake-progress" hidden aria-hidden="true">
+        <p class="intake-progress-caption">Designing your course</p>
+        <div class="intake-progress-track">
+          <div class="ip-seg" data-phase="Goal"><div class="ip-bar"></div><span class="ip-label">Goal</span></div>
+          <div class="ip-seg" data-phase="Source"><div class="ip-bar"></div><span class="ip-label">Source</span></div>
+          <div class="ip-seg" data-phase="Mastery"><div class="ip-bar"></div><span class="ip-label">Mastery</span></div>
+          <div class="ip-seg" data-phase="Timeline"><div class="ip-bar"></div><span class="ip-label">Timeline</span></div>
+        </div>
+      </div>
       <div class="messages" id="messages">
         <!-- Welcome message shown initially -->
         <div class="welcome" id="welcome">
           <h2>SUMMIT</h2>
-          <p>No shortcuts to the top.</p>
-          <p class="tagline">Tell me what you're studying today.</p>
+          <p class="tagline">Climb to mastery.</p>
         </div>
       </div>
 
@@ -721,6 +733,17 @@
 
       rebuildChatUI();
 
+      // Design-intake progress: recompute the bar from history when resuming an
+      // in-progress intake (phase still 'design'); hide it for every other phase
+      // (architect, teaching, probe, closed). hideIntakeBar() resets the rank so
+      // the replay below advances from a clean slate.
+      hideIntakeBar();
+      if (loadedSessionPhase === 'design') {
+        for (const msg of conversationHistory) {
+          if (msg.role === 'assistant') updateIntakeProgress(msg.content);
+        }
+      }
+
       // Restore the "in project X" header indicator when resuming a project
       // session. meta.projectId comes from the session row; standalone
       // sessions have null projectId → indicator stays hidden.
@@ -818,8 +841,7 @@
         welcome.id = 'welcome';
         welcome.innerHTML = `
           <h2>SUMMIT</h2>
-          <p>No shortcuts to the top.</p>
-          <p class="tagline">Tell me what you're studying today.</p>
+          <p class="tagline">Climb to mastery.</p>
         `;
         messagesDiv.appendChild(welcome);
       } else {
@@ -848,6 +870,7 @@
 
       // Reset UI
       rebuildChatUI();
+      hideIntakeBar(); // clear any design-intake progress from the prior session
       document.getElementById('finishBtn').classList.add('hidden');
       document.getElementById('fileIndicator').classList.add('hidden');
       document.getElementById('fileName').textContent = '';
@@ -1021,18 +1044,55 @@
       // the proposal (or the turn) resolves. Removed in proposal_ready /
       // proposal_invalid / done / error below.
       let planLoader = null;
+      let planLoaderTimer = null;
       if (inArchitectPhase) {
+        // planLoader is now a WRAPPER holding the animated row + an
+        // expectation-setting subtext line (so removing planLoader removes both).
         planLoader = document.createElement('div');
-        planLoader.className = 'synthesizing-loader';
-        planLoader.innerHTML =
-          '<span>' + (planProposedOnce ? 'Revising your plan' : 'Building your plan') + '</span>'
+        const planRow = document.createElement('div');
+        planRow.className = 'synthesizing-loader';
+        planRow.innerHTML =
+          '<span class="plan-loader-label">' + (planProposedOnce ? 'Revising your plan' : 'Building your plan') + '</span>'
           + '<span class="dot"></span><span class="dot"></span><span class="dot"></span>';
+        const planSubtext = document.createElement('div');
+        planSubtext.className = 'plan-loader-subtext';
+        planSubtext.textContent = 'This usually takes 20–40 seconds — building your full curriculum.';
+        planLoader.appendChild(planRow);
+        planLoader.appendChild(planSubtext);
         assistantBubble.parentNode.appendChild(planLoader);
         scrollToBottom();
+
+        // Elapsed-aware staged labels + long-run reassurance so a slow architect
+        // build never reads as frozen. NO countdown (build time isn't
+        // deterministic — a wrong clock is worse than none). Self-cleaning: the
+        // interval clears itself once planLoader leaves the DOM (it's removed on
+        // proposal_ready / proposal_invalid / done / error), so the removal sites
+        // below need no extra teardown. Origin: 2026-07-17.
+        const planLabelEl = planRow.querySelector('.plan-loader-label');
+        const planLoaderStart = Date.now();
+        const planStages = planProposedOnce
+          ? ['Revising your plan', 'Reworking the curriculum', 'Almost there — finalizing']
+          : ['Reviewing your goals', 'Structuring the curriculum', 'Almost there — finalizing'];
+        planLoaderTimer = setInterval(function () {
+          if (!planLoader || !document.body.contains(planLoader)) {
+            clearInterval(planLoaderTimer); planLoaderTimer = null; return;
+          }
+          const elapsedSec = (Date.now() - planLoaderStart) / 1000;
+          if (elapsedSec < 10) planLabelEl.textContent = planStages[0];
+          else if (elapsedSec < 25) planLabelEl.textContent = planStages[1];
+          else if (elapsedSec < 45) planLabelEl.textContent = planStages[2];
+          else {
+            planLabelEl.textContent = 'Still working';
+            planSubtext.textContent = 'Bigger plans take a little longer — still running, hang tight.';
+          }
+        }, 1000);
       }
 
       const startTime = Date.now();
       let fullResponse = '';
+      // Design-intake progress: once this turn's phase tag is captured, stop
+      // re-parsing every token (the tag rides at the very start of the turn).
+      let intakeTagFoundThisTurn = false;
 
       // 3-agent: track the synthesis loader element so we can remove it on
       // 'done' or 'error'. `synthesisFailed` is set true if the server sent
@@ -1146,6 +1206,11 @@
 
               if (data.type === 'token') {
                 fullResponse += data.content;
+                // Advance the design-intake progress bar off this turn's phase
+                // tag (no-op on any turn without one). Stop once captured.
+                if (!intakeTagFoundThisTurn && updateIntakeProgress(fullResponse)) {
+                  intakeTagFoundThisTurn = true;
+                }
                 // Remove cursor, update text, re-add cursor. Display is tag-stripped
                 // (Why Summit, A23); fullResponse stays raw for the server.
                 if (cursorSpan.parentNode) cursorSpan.remove();
@@ -1199,6 +1264,9 @@
                 // hand-off doesn't read as a dead pause.
                 architectKickoff = true;
                 inArchitectPhase = true;
+                // Intake is over — retire the progress bar; the architect shows
+                // its own "Designing your curriculum" indicator from here.
+                hideIntakeBar();
                 if (!synthesizingLoader && assistantBubble && assistantBubble.parentNode) {
                   synthesizingLoader = document.createElement('div');
                   synthesizingLoader.className = 'synthesizing-loader';
@@ -2248,6 +2316,68 @@
     function stripWhySummitTags(text) {
       if (typeof text !== 'string') return text;
       return text.replace(/\[\s*Agent\s*\d+\s*[—–-]\s*Why Summit\s*[—–-][^\]]*\]\s*/gi, '');
+    }
+
+    // ---- Design-intake progress bar --------------------------------------
+    // Driven entirely by the Master-Intake phase tag ([Master — Intake — <date>
+    // — <phase>]) that opens each intake turn. Self-gating: only design-intake
+    // turns carry the tag, so the bar shows ONLY during intake and never during
+    // architect or normal teaching turns. Monotonic — furthest phase wins, never
+    // regresses — so the concrete-test follow-up looping in one phase (or a
+    // revisit) can't yank the bar backward. Handoff ⇒ all four filled.
+    // NOTE: this parses the tag for progress only; it does NOT strip it from the
+    // displayed text (a flicker-free strip is deferred, per 2026-07-17).
+    const INTAKE_RANK = { Goal: 0, Source: 1, Mastery: 2, Timeline: 3, Handoff: 4 };
+    // Requires the full [Master — Intake — … — <phase>] shape, so architect tags
+    // ([Master — Architect — …]) and agent tags never match. Loose on dash type
+    // (em/en/hyphen) and whitespace; case-insensitive.
+    const INTAKE_TAG_RE = /\[\s*Master\s*[—–-]\s*Intake\b[^\]]*?[—–-]\s*(Goal|Source|Mastery|Timeline|Handoff)\s*\]/i;
+    let intakeFurthestRank = -1; // furthest intake phase reached this session (-1 = none)
+
+    function parseIntakePhase(text) {
+      if (typeof text !== 'string') return null;
+      // The tag rides at the very START of every intake turn, so only scan the
+      // head — bounds the per-token cost on long non-intake turns and avoids
+      // false matches on phase words appearing later in a message body.
+      const m = (text.length > 200 ? text.slice(0, 200) : text).match(INTAKE_TAG_RE);
+      return m ? m[1] : null;
+    }
+
+    function renderIntakeBar(decided, currentIdx) {
+      const bar = document.getElementById('intake-progress');
+      if (!bar) return;
+      bar.hidden = false;
+      bar.setAttribute('aria-hidden', 'false');
+      bar.querySelectorAll('.ip-seg').forEach((seg, i) => {
+        seg.classList.toggle('filled', i < decided);
+        seg.classList.toggle('current', i === currentIdx);
+      });
+    }
+
+    function hideIntakeBar() {
+      const bar = document.getElementById('intake-progress');
+      if (bar) {
+        bar.hidden = true;
+        bar.setAttribute('aria-hidden', 'true');
+        bar.querySelectorAll('.ip-seg').forEach((s) => s.classList.remove('filled', 'current'));
+      }
+      intakeFurthestRank = -1;
+    }
+
+    // Advance the bar off `text` (streaming turn text OR a full historical turn).
+    // The tag names the phase being ASKED, so `rank` fields are already decided;
+    // the asked phase is "current" until the convo moves past it. Handoff fills
+    // all four. Returns true iff a phase tag was found (lets callers stop parsing
+    // once this turn's tag is captured). Never regresses.
+    function updateIntakeProgress(text) {
+      const phase = parseIntakePhase(text);
+      if (phase == null) return false;
+      const rank = INTAKE_RANK[phase];
+      if (rank == null) return false;
+      if (rank > intakeFurthestRank) intakeFurthestRank = rank;
+      const r = intakeFurthestRank;
+      renderIntakeBar(Math.min(r, 4), r < 4 ? r : -1);
+      return true;
     }
 
     function renderToBubble(bubble, content) {
