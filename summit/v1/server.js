@@ -764,21 +764,34 @@ function getGameplanTool() {
 }
 
 // AUDIT: getEndIntakeTool returns the Anthropic tool-use definition for the
-// signal Agent 1 uses to mark intake complete. Signal-only — the model calls
-// it with {} as input; no arguments. The server detects the tool_use block
-// in A1's stream, runs Agent 2 (synthesis) synchronously, stores the gameplan,
-// and transitions the session phase from 'intake' to 'loop'.
+// signal Agent 1 uses to mark intake complete. The server detects the tool_use
+// block in A1's stream, runs Agent 2 (synthesis) synchronously, stores the
+// gameplan, and transitions the session phase from 'intake' to 'loop'.
 // AUDIT: Description text is also referenced by Agent 1's system prompt
 // (belt-and-suspenders). If Scott rewords the prompt's reference, keep this
 // description aligned or A1 may hesitate to call the tool.
+//
+// 2026-07-17 — end_intake now carries a `handoff` string arg (was signal-only).
+// A1's structured handoff to A2 USED to be written as visible text and thus
+// leaked to the learner (streamed + persisted). It now rides in this tool arg
+// instead, so the only text A1 writes in its final turn is the learner-facing
+// closing line. `handoff` is INTENTIONALLY not required — if A1 omits it (or the
+// input fails to parse, see the stream loop), synthesis still fires and A2 works
+// from the intake transcript alone. Never block synthesis over a missing
+// distillation — that would strand a learner who already finished intake.
 function getEndIntakeTool() {
   return {
     name: 'end_intake',
     description: 'Call this tool when intake is complete — i.e. you have surfaced the analogical domain (if applicable), identified any misconceptions, and found the ceiling (where the learner\'s genuine knowledge ends). Calling this signals the system to synthesize a Gameplan and transition to the core teaching loop. Only call this when intake is genuinely complete — calling too early means the Gameplan is built from incomplete information.',
     input_schema: {
       type: 'object',
-      properties: {},
       additionalProperties: false,
+      properties: {
+        handoff: {
+          type: 'string',
+          description: 'Your structured handoff to Agent 2 — the handoff fields your prompt specifies. This is routed to Agent 2 only and is NEVER shown to the learner. Put the entire handoff here as plain text; do not write it in your visible reply.',
+        },
+      },
     },
   };
 }
@@ -2389,6 +2402,14 @@ app.post('/api/chat', async (req, res) => {
     let endIntakeDetected = false;
     let streamStopReason = null;
 
+    // 3-agent: accumulate end_intake's `handoff` tool input (2026-07-17). Like
+    // end_loop below, the input streams as input_json_delta fragments that
+    // concatenate to valid JSON by content_block_stop. UNLIKE end_loop, a parse
+    // failure here does NOT cancel the signal — synthesis must still fire (the
+    // learner finished intake); we just lose the handoff and A2 uses the transcript.
+    let endIntakeInputJsonAcc = '';
+    let endIntakeInput = null;
+
     // 3-agent: track end_loop signal + accumulate the tool's structured input.
     // Unlike end_intake (no input — flag only), end_loop carries a JSON payload
     // (close_type, application_problem, tier, brief_summary) streamed across
@@ -2422,7 +2443,39 @@ app.post('/api/chat', async (req, res) => {
                    && event.content_block.type === 'tool_use'
                    && event.content_block.name === 'end_intake') {
           // A1 emitted end_intake — set flag; post-stream code will trigger synthesis.
+          // AUDIT: reset the handoff accumulator (defends against a stray second
+          // end_intake block; cheap insurance, mirrors the end_loop reset).
           endIntakeDetected = true;
+          endIntakeInputJsonAcc = '';
+        } else if (event.type === 'content_block_delta'
+                   && event.delta && event.delta.type === 'input_json_delta'
+                   && endIntakeDetected && endIntakeInput === null) {
+          // Accumulate end_intake's streamed `handoff` input (2026-07-17). Same
+          // partial_json concatenation contract as end_loop. Guarded by
+          // `endIntakeInput === null` so a delta after parse can't corrupt it.
+          if (typeof event.delta.partial_json === 'string') {
+            endIntakeInputJsonAcc += event.delta.partial_json;
+          }
+        } else if (event.type === 'content_block_stop'
+                   && endIntakeDetected && endIntakeInput === null
+                   && endIntakeInputJsonAcc !== '') {
+          // All partial_json for end_intake has arrived — parse the handoff.
+          // AUDIT: on parse failure we DELIBERATELY leave endIntakeDetected true
+          // (≠ end_loop, which resets). Synthesis must still fire — the learner
+          // has finished intake; aborting would hang them. We just drop the
+          // handoff and A2 synthesizes from the transcript alone. The
+          // `!== ''` guard means an end_intake with NO handoff arg (empty input,
+          // valid per the optional schema) skips this block and stays null.
+          try {
+            const parsed = JSON.parse(endIntakeInputJsonAcc);
+            endIntakeInput = (parsed && typeof parsed === 'object') ? parsed : null;
+          } catch (err) {
+            console.error(
+              `[end_intake] malformed handoff input: ${err.message}`,
+              `acc=${endIntakeInputJsonAcc.slice(0, 200)}`,
+            );
+            endIntakeInput = null;
+          }
         } else if (event.type === 'content_block_start' && event.content_block
                    && event.content_block.type === 'tool_use'
                    && event.content_block.name === 'end_loop') {
@@ -2862,10 +2915,20 @@ app.post('/api/chat', async (req, res) => {
       // Content is plumbing — tool_choice forces produce_gameplan regardless of what
       // this user message says. Matches the pattern in /api/session/summary,
       // /api/session/continue-summary, /api/session/score. See DEBUGGING.md.
-      const intakeMessages = fullResponse
+      // 2026-07-17: A1's handoff now rides in the end_intake tool arg, not in
+      // fullResponse (which is only the learner-facing closing line). Reconstruct
+      // the assistant turn A2 sees = closing line + handoff. Behaviorally identical
+      // to the pre-fix state where the handoff was embedded in fullResponse, minus
+      // the learner-facing leak. If handoff is absent (omitted or parse soft-fail),
+      // A2 falls back to closing-line + transcript.
+      const a1Handoff = (endIntakeInput && typeof endIntakeInput.handoff === 'string')
+        ? endIntakeInput.handoff
+        : '';
+      const assistantForA2 = [fullResponse, a1Handoff].filter(Boolean).join('\n\n');
+      const intakeMessages = assistantForA2
         ? [
             ...processedMessages,
-            { role: 'assistant', content: fullResponse },
+            { role: 'assistant', content: assistantForA2 },
             { role: 'user', content: 'Please synthesize the gameplan now.' },
           ]
         : processedMessages; // already ends with user from /api/chat validation
