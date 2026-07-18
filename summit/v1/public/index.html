@@ -1299,17 +1299,50 @@
                 // 3-agent: A1 just emitted end_intake; Agent 2 is running synthesis.
                 // Show a non-blocking loader below A1's response so the user knows
                 // the brief pause is intentional. Removed on 'done' or 'error'.
+                //
+                // synthesizingLoader is a WRAPPER (mirrors the Architect planLoader
+                // above): an animated row + an expectation-setting subtext, plus
+                // elapsed-aware staged labels + long-run reassurance so a slow
+                // gameplan build never reads as frozen and the learner can see it's
+                // nearly done instead of getting impatient. NO countdown — A2 is a
+                // single opaque synthesis call with no real sub-phases, so a clock
+                // would be a guess, and a wrong clock is worse than none (same call
+                // the Architect loader makes). Self-cleaning: the interval clears
+                // itself once the loader leaves the DOM (removed on done/error), so
+                // no teardown is needed at those sites. Origin: Taylor 2026-07-17.
                 if (cursorSpan.parentNode) cursorSpan.remove();
                 synthesisShownThisTurn = true;
                 synthesizingLoader = document.createElement('div');
-                synthesizingLoader.className = 'synthesizing-loader';
-                synthesizingLoader.innerHTML =
-                  '<span>Putting together a plan</span>' +
-                  '<span class="dot"></span>' +
-                  '<span class="dot"></span>' +
-                  '<span class="dot"></span>';
+                const synthRow = document.createElement('div');
+                synthRow.className = 'synthesizing-loader';
+                synthRow.innerHTML =
+                  '<span class="plan-loader-label">Building your gameplan</span>' +
+                  '<span class="dot"></span><span class="dot"></span><span class="dot"></span>';
+                const synthSubtext = document.createElement('div');
+                synthSubtext.className = 'plan-loader-subtext';
+                synthSubtext.textContent = 'This usually takes about 20 seconds — tailoring today’s session to you.';
+                synthesizingLoader.appendChild(synthRow);
+                synthesizingLoader.appendChild(synthSubtext);
                 assistantBubble.parentNode.appendChild(synthesizingLoader);
                 scrollToBottom();
+
+                const synthLabelEl = synthRow.querySelector('.plan-loader-label');
+                const synthLoaderStart = Date.now();
+                const synthLoaderRef = synthesizingLoader;
+                const synthStages = ['Reading your session', 'Building your gameplan', 'Almost there — finalizing'];
+                const synthTimer = setInterval(function () {
+                  if (!synthLoaderRef || !document.body.contains(synthLoaderRef)) {
+                    clearInterval(synthTimer); return;
+                  }
+                  const elapsedSec = (Date.now() - synthLoaderStart) / 1000;
+                  if (elapsedSec < 6) synthLabelEl.textContent = synthStages[0];
+                  else if (elapsedSec < 14) synthLabelEl.textContent = synthStages[1];
+                  else if (elapsedSec < 24) synthLabelEl.textContent = synthStages[2];
+                  else {
+                    synthLabelEl.textContent = 'Still working';
+                    synthSubtext.textContent = 'Taking a little longer — still building, hang tight.';
+                  }
+                }, 1000);
               } else if (data.type === 'probe_start') {
                 // First-session-probe fork: the server converted this session to a
                 // diagnostic probe instead of running A2. Stash any disclosure notice
