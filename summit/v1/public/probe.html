@@ -112,7 +112,32 @@
     .gv-advice code { font-family:Consolas,Menlo,monospace; font-size:.85em; background:#f0f0f3; border:1px solid var(--gv-line); border-radius:5px; padding:.05em .35em; }
     .gv-allclear { background:var(--gv-good-bg); border:1px solid var(--gv-good-line); border-radius:11px; padding:14px 16px; color:#215d3d; font-size:14.5px; }
 
-    @media (max-width: 600px) { .card { padding: 22px 18px; } .gv-title { font-size:21px; } .gv-score b { font-size:30px; } }
+    /* ── Anchored score (reframes the raw number against Scott's scale) ─────────
+       The Scorer's number is intentionally harsh (70 = ready to advance; experts
+       land high-80s/low-90s). It never renders naked — always with its band + a
+       scale marking 70 and 85 — so a "56" reads as "partway up a hard climb," not
+       a school-grade F. Copy surfaces the existing scale, no new pedagogy. */
+    .gv-anchor { margin:16px 0 4px; padding:16px 18px 18px; background:#fff; border:1px solid var(--gv-line); border-radius:13px; box-shadow:0 1px 2px rgba(27,27,43,.04),0 6px 20px rgba(27,27,43,.05); }
+    .gv-anchor-top { display:flex; align-items:center; gap:11px; }
+    .gv-anchor-num { font-size:40px; font-weight:780; letter-spacing:-.03em; line-height:1; font-variant-numeric:tabular-nums; color:var(--gv-ink); }
+    .gv-anchor-band { font-size:13px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; padding:4px 12px; border-radius:999px; border:1px solid var(--bl); color:var(--bc); background:var(--bb); }
+    .gv-anchor-band.forming { --bc:var(--gv-warn); --bb:var(--gv-warn-bg); --bl:var(--gv-warn-line); }
+    .gv-anchor-band.holding { --bc:var(--gv-good); --bb:var(--gv-good-bg); --bl:var(--gv-good-line); }
+    .gv-anchor-band.expert  { --bc:var(--gv-accent); --bb:#ecebf6; --bl:#d8d6ee; }
+    .gv-anchor-desc { margin:9px 0 0; color:var(--gv-soft); font-size:14.5px; }
+    .gv-scale { margin:18px 0 0; }
+    .gv-scale-track { position:relative; height:8px; border-radius:999px;
+      background:linear-gradient(90deg, var(--gv-bad-bg), var(--gv-warn-bg) 60%, var(--gv-good-bg) 85%, var(--gv-good-line)); }
+    .gv-scale-tick { position:absolute; top:-4px; width:2px; height:16px; background:var(--gv-muted); border-radius:2px; }
+    .gv-scale-marker { position:absolute; top:50%; width:15px; height:15px; border-radius:50%; background:var(--gv-ink); border:2.5px solid #fff; box-shadow:0 1px 5px rgba(0,0,0,.28); transform:translate(-50%,-50%); }
+    .gv-scale-labels { position:relative; height:30px; margin-top:11px; }
+    .gv-scale-labels span { position:absolute; transform:translateX(-50%); white-space:nowrap; font-size:11px; font-weight:600; color:var(--gv-muted); text-align:center; }
+    .gv-scale-labels span b { display:block; font-weight:700; color:var(--gv-soft); font-size:12px; line-height:1.25; }
+    .gv-scale-labels span small { display:block; font-size:10px; color:var(--gv-muted); font-weight:600; }
+    .gv-anchor-note { margin:16px 0 0; padding-top:13px; border-top:1px solid var(--gv-line); color:var(--gv-soft); font-size:13.5px; line-height:1.55; }
+
+    @media (max-width: 600px) { .card { padding: 22px 18px; } .gv-title { font-size:21px; } .gv-score b { font-size:30px; }
+      .gv-anchor-num { font-size:34px; } .gv-scale-labels span small { display:none; } }
   </style>
 </head>
 <body>
@@ -409,6 +434,44 @@
       if (score >= 50) return 'fragile';
       return 'gap';
     }
+    // The overall score placed on Scott's scale. Band cuts mirror the scale's
+    // fixed anchors (agent_scorer.md:87-93): 70 = ready to advance, 85+ = expert
+    // territory. This is presentation only — the number itself is untouched.
+    function gvBand(score) {
+      if (score >= 85) return { tag: 'expert',  name: 'Expert',  desc: 'Expert territory — multiple perspectives and topic-wide depth.' };
+      if (score >= 70) return { tag: 'holding', name: 'Holding', desc: 'This holds under pressure and transfers. Solid understanding.' };
+      return { tag: 'forming', name: 'Forming', desc: 'The understanding is forming — real in places, with holes still to close.' };
+    }
+    // The anchored-score banner: never renders the raw number without its band +
+    // the scale marking 70 (ready to advance) and 85 (expert), so it reads as a
+    // position on a deliberately-hard climb rather than a school-grade percentage.
+    function gvAnchor(score) {
+      if (score == null) return '';
+      const b = gvBand(score);
+      const pos = Math.max(2, Math.min(98, score));   // keep the marker on the track at the extremes
+      return `
+        <div class="gv-anchor">
+          <div class="gv-anchor-top">
+            <span class="gv-anchor-num">${score}</span>
+            <span class="gv-anchor-band ${b.tag}">${b.name}</span>
+          </div>
+          <p class="gv-anchor-desc">${b.desc}</p>
+          <div class="gv-scale">
+            <div class="gv-scale-track">
+              <span class="gv-scale-tick" style="left:70%"></span>
+              <span class="gv-scale-tick" style="left:85%"></span>
+              <span class="gv-scale-marker" style="left:${pos}%"></span>
+            </div>
+            <div class="gv-scale-labels">
+              <span style="left:0; transform:none; text-align:left">0</span>
+              <span style="left:70%"><b>70</b><small>ready to advance</small></span>
+              <span style="left:85%"><b>85</b><small>expert</small></span>
+              <span style="left:100%; transform:translateX(-100%); text-align:right">100</span>
+            </div>
+          </div>
+          <p class="gv-anchor-note">This scale is deliberately harder than a school grade. 70 means ready to move on — and even experts in a field land in the high-80s to low-90s, so there's always room to grow.</p>
+        </div>`;
+    }
     // Parse the student-report markdown into { topic, overall, principles[], advice }.
     function parseStudentReport(md) {
       const text = String(md || '').replace(/\r\n/g, '\n');
@@ -466,8 +529,8 @@
               <p class="gv-eyebrow">Probe Results${parsed.topic ? ' · ' + gvEsc(parsed.topic) : ''}</p>
               <h2 class="gv-title">Where your understanding thinned</h2>
             </div>
-            ${parsed.overall != null ? `<div class="gv-score"><b>${parsed.overall}</b><span>/ 100</span></div>` : ''}
           </div>
+          ${gvAnchor(parsed.overall)}
           <p class="gv-sub">These are the places to work — the rest of the read continues in Summit.</p>
           ${gapsSection}
           ${stripChips ? `<div class="gv-strip"><span class="gv-lead">Holding</span>${stripChips}</div>` : ''}
