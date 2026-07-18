@@ -1441,14 +1441,48 @@ function buildA3ReviewBlock() {
     + `--- END OF POST-SCORE REVIEW MODE ---`;
 }
 
-// Builds the PROJECT CONTEXT block for A1 returning mode. Shape:
-//   { project_id, session_index, master_gameplan, prior_session_summaries[], gaps_from_previous[] }
-// Returns empty string when no project context applies (session 1, standalone,
-// or DB unavailable) — A1 will run standalone-mode intake in that case.
+// Builds the PROJECT CONTEXT block for A1. Two shapes:
+//   - Returning (curriculum continuation):
+//       { project_id, session_index, master_gameplan, prior_session_summaries[], gaps_from_previous[] }
+//   - Standalone-in-project (bypassProjectCurriculum — focused off-curriculum
+//     session that still draws on prior project work), mirrors A2's bypass block:
+//       { project_id, standalone_in_project: true, scope_description, prior_session_summaries[] }
+// Returns empty string when no project context applies (session 1 with no master,
+// or DB unavailable) — A1 will run standard intake in that case.
 async function buildA1ProjectContextBlock(sessionMeta) {
   if (!sessionMeta || !sessionMeta.projectId || !db.isEnabled()) return '';
   const projectId = sessionMeta.projectId;
   try {
+    // Standalone-in-project: mirror buildA2ProjectContextBlock's bypass branch.
+    // Emit ONLY scope_description + prior_session_summaries — NO master_gameplan,
+    // NO curriculum, NO gaps. The learner wants a FOCUSED session on a topic
+    // outside the project's curriculum but still drawing on prior project work;
+    // injecting the curriculum would pull them back onto the arc, which is exactly
+    // what bypass exists to avoid. Runs regardless of master existence (matches A2).
+    //
+    // NOTE (2026-07-17): agent1.md has no section yet instructing A1 how to consume
+    // this STANDALONE block — its context boundary routes any PROJECT CONTEXT to
+    // returning mode (a separate prompt). Prompt treatment sent to Scott (shared-todo).
+    // Until that lands the memory is PRESENT for A1 but not yet pedagogically wired.
+    if (sessionMeta.bypassProjectCurriculum) {
+      const [project, memories] = await Promise.all([
+        db.getProject(sessionMeta.userId, projectId),
+        db.listProjectMemories({
+          userId: sessionMeta.userId,
+          projectId,
+          scope: 'project',
+          limit: 20,
+        }),
+      ]);
+      const context = {
+        project_id: projectId,
+        standalone_in_project: true,
+        scope_description: project ? project.scopeDescription : null,
+        prior_session_summaries: (memories || []).map((m) => m.memoryText),
+      };
+      return `\n\n--- PROJECT CONTEXT (STANDALONE) ---\n${JSON.stringify(context, null, 2)}\n--- END OF PROJECT CONTEXT ---`;
+    }
+
     const master = await db.getProjectMasterGameplan(projectId);
     if (!master) return '';  // session 1 — no master yet; standard A1 runs
 
@@ -2266,7 +2300,11 @@ app.post('/api/chat', async (req, res) => {
   // gameplan, prior memories, gaps). For ANY A1 session, if the learner has
   // global memories from prior sessions, A1 receives them and skips Op 1+2.
   if (phase === 'intake') {
-    if (turnAgent === 'agent1_returning') {
+    // agent1_returning (curriculum continuation) OR standalone-in-project (focused
+    // off-curriculum session — buildA1ProjectContextBlock emits the trimmed
+    // STANDALONE block for bypassProjectCurriculum so prior project memory still
+    // reaches A1). Non-bypass agent1 paths (first-ever, new-project) return '' here.
+    if (turnAgent === 'agent1_returning' || existingSessionMeta?.bypassProjectCurriculum) {
       const projCtx = await buildA1ProjectContextBlock(existingSessionMeta);
       if (projCtx) systemPrompt += projCtx;
     }

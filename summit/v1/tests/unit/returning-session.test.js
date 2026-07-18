@@ -92,7 +92,13 @@ function installProjectMocks(record, { hasMaster }) {
   };
   // buildA1ProjectContextBlock() reads these; only reached for agent1_returning.
   db.getMostRecentScoreGaps = async (pid) => { record.gapsCalls.push(pid); return []; };
-  db.listProjectMemories = async () => [];
+  // Record args so tests can tell the standalone-in-project A1 block (scope
+  // 'project') apart from the global-context block (scope 'global').
+  db.listProjectMemories = async (args) => {
+    record.memoryCalls = record.memoryCalls || [];
+    record.memoryCalls.push(args);
+    return [];
+  };
   db.countClosedSessions = async () => 1;
   db.getProjectSourceText = async () => '';
   db.recordChatExchange = () => true;
@@ -203,6 +209,43 @@ test('A3 session-1 boundary: project WITHOUT master -> agent1, not returning', a
     'selectAgent1Prompt still reads the master to decide (gets null)');
   assert.equal(record.gapsCalls.length, 0,
     'no master -> agent1 (full intake), so the returning context block is NOT built');
+});
+
+// ---------------------------------------------------------------
+// A4 (STANDALONE-IN-PROJECT MEMORY): first turn of a standalone-in-project
+// session (projectId + bypassCurriculum) must inject the trimmed STANDALONE
+// project block into A1 so prior project memory reaches the fresh intake --
+// WITHOUT reading the curriculum/master. Signals:
+//   - listProjectMemories called with scope:'project' + the session projectId
+//     (proves buildA1ProjectContextBlock's bypass branch ran -- global context
+//     uses scope:'global', so this is unique to the standalone block).
+//   - getMostRecentScoreGaps NOT called (the FULL returning block was not built).
+//   - getProjectMasterGameplan NOT called at all (bypass short-circuits both the
+//     session-start gate's master read and selectAgent1Prompt).
+// Counter-example: revert the call-site gate to `turnAgent === 'agent1_returning'`
+// only -> buildA1ProjectContextBlock never runs for bypass -> no scope:'project'
+// memory read -> this test fails (the original amnesia bug).
+// ---------------------------------------------------------------
+test('A4 standalone-in-project: bypass first turn -> A1 gets the STANDALONE memory block', async (t) => {
+  const record = { insertCalls: [], masterCalls: [], gapsCalls: [], memoryCalls: [] };
+  installProjectMocks(record, { hasMaster: true });
+  t.after(restoreDb);
+
+  const res = await postFirstTurn({
+    headers: { 'X-Test-User-Id': 'u-standalone-mem' },
+    body: { projectId: 'p1', bypassCurriculum: true },
+  });
+
+  assert.equal(res.status, 200);
+  const projectScopedMemoryRead = record.memoryCalls.some(
+    (c) => c && c.scope === 'project' && c.projectId === 'p1',
+  );
+  assert.ok(projectScopedMemoryRead,
+    'buildA1ProjectContextBlock bypass branch must read project-scoped memories (STANDALONE block built)');
+  assert.equal(record.gapsCalls.length, 0,
+    'standalone block must NOT build the full returning block (no score-gaps read)');
+  assert.equal(record.masterCalls.length, 0,
+    'bypass must not read the master gameplan (curriculum stays bypassed)');
 });
 
 // ---------------------------------------------------------------
