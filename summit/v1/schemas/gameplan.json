@@ -117,11 +117,14 @@
         }
       ]
     },
-    "bridging_world": {
+    "mastery_archetype": {
+      "type": "string",
+      "description": "The intended FORM of mastery for this project (Scott's July-8 rework, todo #121 W1). One of: 'produce_the_artifact', 'apply_to_live_case', 'master_the_artifact', 'living_analogy' — but stored as a free string (NOT an enum) FOR NOW: the live A2/Architect prompts emit the 'apply' archetype as the bare token 'apply', not the canonical 'apply_to_live_case', so a strict enum would reject live synthesis. Tighten to an enum once Scott confirms the exact 4 tokens (todo #121 W1). OPTIONAL — absent on standalone sessions and on pre-rework projects. Written once at the master-gameplan commit; recurs into A1-returning's PROJECT CONTEXT every session 2+ (it rides inside master_gameplan, which A1-returning already receives whole)."
+    },
+    "spine": {
       "type": "object",
-      "required": ["opening", "setting", "role", "tension", "stakes"],
-      "additionalProperties": false,
-      "description": "Bridging mode (DEFAULT teaching mode, Taylor 2026-07-03). The immersive world Agent 1 opens during intake and Agent 2 captures here, so Agent 3 stays inside it for the whole session — the learner BECOMES a role facing a real tension, not a spectator to an analogy. Agent 3 reads this from the gameplan block and teaches within it. OPTIONAL during rollout (absent = pre-bridging / non-immersive session; a stray omission does not fail synthesis); once the A1/A2 bridging prompts land, Agent 2 populates it every session. This is the CONTAINER the session lives in — it does not replace analogical_domain, which still operates for individual principle bridges inside the world.",
+      "additionalProperties": true,
+      "description": "The committed world (or lens) the session's episode lives inside — Agent 1 opens it during intake, Agent 2 captures it here, Agent 3 stays inside it. Formerly named 'bridging_world' (renamed to 'spine' 2026-07-17, todo #121 W2, to match the spec + the live A1/A2/A3 prompts, none of which reference the old name). The learner BECOMES a role facing a real tension, not a spectator to an analogy. SHAPE IS LOOSE FOR NOW (additionalProperties:true, no required inner keys): the July-8 A2 draft describes spine as 'the committed world OR lens, with its current state', which is richer than the original 5-field world — a strict shape would reject live synthesis. The 5 world fields below are DOCUMENTED (the bridging-mode shape) but optional; tighten once Scott's per-archetype spine shape lands (todo #121 W2, 'accommodate both modes'). OPTIONAL during rollout (absent does not fail synthesis). Does not replace analogical_domain, which still operates for individual principle bridges inside the world.",
       "properties": {
         "opening": {
           "type": "string",

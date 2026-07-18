@@ -11,6 +11,22 @@
       "minLength": 1,
       "description": "One line — what this project covers."
     },
+    "mastery_archetype": {
+      "type": "string",
+      "description": "The intended FORM of mastery for this project (Scott's July-8 rework, todo #121 W1). One of 'produce_the_artifact' / 'apply_to_live_case' / 'master_the_artifact' / 'living_analogy' — stored as a free string (NOT an enum) FOR NOW because the live Architect emits the 'apply' archetype as the bare token 'apply'; tighten to an enum once Scott confirms the exact tokens. OPTIONAL (not in `required`) — the Architect emits it today but a stray omission must not fail a master build. Recurs into A1-returning's PROJECT CONTEXT every session 2+ (rides inside master_gameplan)."
+    },
+    "spine": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "The committed world (or lens) the project's episodes live inside (Scott's July-8 rework, todo #121 W1/W2). Formerly 'bridging_world' on the per-session gameplan (renamed to 'spine' 2026-07-17 to match the spec + live prompts). SHAPE IS LOOSE FOR NOW (additionalProperties:true, no required inner keys): the July-8 A2 draft describes spine as 'the committed world OR lens, with its current state' — richer than the original 5-field world; a strict shape would reject live synthesis. OPTIONAL — not in `required`; the Architect does not emit it yet (only mastery_archetype), so this box is currently inert-but-ready.",
+      "properties": {
+        "opening": { "type": "string" },
+        "setting": { "type": "string" },
+        "role": { "type": "string" },
+        "tension": { "type": "string" },
+        "stakes": { "type": "string" }
+      }
+    },
     "standard_of_mastery": {
       "type": "object",
       "additionalProperties": true,
