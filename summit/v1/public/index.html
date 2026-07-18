@@ -502,6 +502,16 @@
           <div class="ip-seg" data-phase="Timeline"><div class="ip-bar"></div><span class="ip-label">Timeline</span></div>
         </div>
       </div>
+      <!-- SESSION PROGRESS (teaching loop) — one segment per principle in the
+           Gameplan's principle_hierarchy. Driven by A3's hidden per-turn ⟦n/N⟧
+           marker (see updateLoopProgress()); self-gating — hidden until a marker
+           appears, so it never shows during intake / architect / probe. Reuses
+           the intake bar's CSS classes; segments are built dynamically (N varies
+           per session) and carry no labels — the count lives in the caption. -->
+      <div class="intake-progress loop-progress" id="loop-progress" hidden aria-hidden="true">
+        <p class="intake-progress-caption" id="loop-progress-caption">Building your understanding</p>
+        <div class="intake-progress-track" id="loop-progress-track"></div>
+      </div>
       <div class="messages" id="messages">
         <!-- Welcome message shown initially -->
         <div class="welcome" id="welcome">
@@ -828,6 +838,18 @@
         }
       }
 
+      // Session-progress bar: recompute from history when resuming an in-progress
+      // teaching session (phase 'loop'); hide it for every other phase. Stored
+      // assistant turns are RAW (marker intact), so replaying them advances the
+      // bar to the furthest principle reached. renderToBubble strips the marker
+      // from the already-rebuilt bubbles above.
+      hideLoopBar();
+      if (loadedSessionPhase === 'loop') {
+        for (const msg of conversationHistory) {
+          if (msg.role === 'assistant') updateLoopProgress(msg.content);
+        }
+      }
+
       // Restore the "in project X" header indicator when resuming a project
       // session. meta.projectId comes from the session row; standalone
       // sessions have null projectId → indicator stays hidden.
@@ -974,6 +996,7 @@
       // Reset UI
       rebuildChatUI();
       hideIntakeBar(); // clear any design-intake progress from the prior session
+      hideLoopBar();   // clear any teaching-session progress from the prior session
       document.getElementById('finishBtn').classList.add('hidden');
       document.getElementById('fileIndicator').classList.add('hidden');
       document.getElementById('fileName').textContent = '';
@@ -1201,6 +1224,9 @@
       // Design-intake progress: once this turn's phase tag is captured, stop
       // re-parsing every token (the tag rides at the very start of the turn).
       let intakeTagFoundThisTurn = false;
+      // Session-progress: once this turn's ⟦n/N⟧ marker is captured, stop
+      // re-parsing every token (the marker rides at the very start of the turn).
+      let loopMarkerFoundThisTurn = false;
 
       // 3-agent: track the synthesis loader element so we can remove it on
       // 'done' or 'error'. `synthesisFailed` is set true if the server sent
@@ -1233,6 +1259,32 @@
       // 'done' handler can collapse it into the "Your intake summary" expander
       // (the resume path collapses via rebuildChatUI instead — see there).
       let intakeSummaryBubble = null;
+
+      // Recovery net for an orphaned synthesis. If the SSE stream ends — a clean
+      // close with no terminal 'done', or a thrown network error — while the
+      // "Building your gameplan" loader is still up and we never saw a synthesis
+      // outcome, the connection was almost certainly cut mid-synthesis (a proxy
+      // idle/max-duration cut that slipped past the server heartbeat). The server
+      // may well have FINISHED: gameplan persisted, phase advanced to 'loop' in
+      // the DB. Ask it. If synthesis actually completed, recover exactly as the
+      // happy path would have — drop the loader and mark success so the caller's
+      // Option A' kickoff streams A3's first turn — instead of spinning forever.
+      // Returns true on recovery. Origin: Taylor 2026-07-17.
+      async function recoverOrphanedSynthesis() {
+        if (!synthesisShownThisTurn || synthesisSucceeded || synthesisFailed) return false;
+        let phase = null;
+        try {
+          const r = await window.authedFetch('/api/my-sessions/' + encodeURIComponent(sessionId));
+          if (r.ok) { const d = await r.json(); phase = d && d.meta && d.meta.phase; }
+        } catch { /* offline / unauth — can't confirm; leave the UI as-is */ }
+        if (phase === 'loop') {
+          if (synthesizingLoader) { synthesizingLoader.remove(); synthesizingLoader = null; }
+          if (cursorSpan.parentNode) cursorSpan.remove();
+          synthesisSucceeded = true; // caller fires the A3 kickoff below
+          return true;
+        }
+        return false;
+      }
 
       // AUDIT: We send the full conversation history on every request.
       // As conversations grow, this increases token count and cost.
@@ -1323,12 +1375,23 @@
                 if (!intakeTagFoundThisTurn && updateIntakeProgress(fullResponse)) {
                   intakeTagFoundThisTurn = true;
                 }
+                // Session-progress bar: advance off this turn's ⟦n/N⟧ marker
+                // (no-op on any turn without one — self-gating to loop turns).
+                if (!loopMarkerFoundThisTurn && updateLoopProgress(fullResponse)) {
+                  loopMarkerFoundThisTurn = true;
+                }
                 // Remove cursor, update text, re-add cursor. Display is tag-stripped
-                // (Why Summit, A23); fullResponse stays raw for the server.
+                // (Why Summit A23; loop ⟦n/N⟧ marker); fullResponse stays raw for the server.
                 if (cursorSpan.parentNode) cursorSpan.remove();
-                assistantBubble.textContent = stripWhySummitTags(fullResponse);
+                assistantBubble.textContent = stripLoopMarker(stripWhySummitTags(fullResponse));
                 assistantBubble.appendChild(cursorSpan);
                 scrollToBottom();
+              } else if (data.type === 'ping') {
+                // Server keepalive during a long non-streaming step (A2 synthesis
+                // etc.). No UI — its only job is to keep the connection warm so
+                // proxies don't idle-cut it mid-synthesis. See server.js
+                // startSseHeartbeat. Receiving it also confirms the server is
+                // still working, not dead. Intentionally a no-op.
               } else if (data.type === 'synthesizing') {
                 // 3-agent: A1 just emitted end_intake; Agent 2 is running synthesis.
                 // Show a non-blocking loader below A1's response so the user knows
@@ -1714,6 +1777,15 @@
             window.location.href = '/onboarding/paywall.html';
             return;
           }
+          // Orphaned-synthesis throw: A1 already streamed, then the connection
+          // dropped during the A2 wait. Do NOT retry — a retry would re-POST into
+          // the now-phase=loop session and produce a duplicate A3 opening. Stop
+          // here and let the post-loop recovery net confirm whether the server
+          // finished (→ continue into A3) or not (→ the actionable drop note).
+          if (synthesisShownThisTurn && !synthesisFailed && !synthesisSucceeded) {
+            if (cursorSpan.parentNode) cursorSpan.remove();
+            break;
+          }
           // On first attempt with no partial response, retry silently
           if (attempt === 0 && !fullResponse) {
             fullResponse = '';
@@ -1755,6 +1827,29 @@
             };
             assistantBubble.appendChild(continueBtn);
           }
+        }
+      }
+
+      // Recovery net: the stream ended (clean close OR a throw handled above).
+      // If a synthesis was left orphaned but the server actually finished it,
+      // this flips synthesisSucceeded so the Option A' kickoff below fires A3's
+      // first turn instead of leaving the loader spinning. No-op on every normal
+      // turn. See recoverOrphanedSynthesis.
+      const synthRecovered = await recoverOrphanedSynthesis();
+      // Invariant: the synthesis loader must NEVER outlive the turn's stream
+      // handling. If we couldn't confirm the server finished (phase not 'loop':
+      // it genuinely aborted, or we're offline/unauth), replace the spinner with
+      // an actionable note instead of leaving it spinning forever.
+      if (!synthRecovered && synthesizingLoader && !synthesisSucceeded && !synthesisFailed) {
+        synthesizingLoader.remove();
+        synthesizingLoader = null;
+        const dropNote = document.createElement('div');
+        dropNote.className = 'synthesizing-loader';
+        dropNote.style.color = '#c0392b';
+        dropNote.style.fontStyle = 'normal';
+        dropNote.textContent = 'The connection dropped while building your gameplan — please send your last message again.';
+        if (assistantBubble && assistantBubble.parentNode) {
+          assistantBubble.parentNode.appendChild(dropNote);
         }
       }
 
@@ -2681,6 +2776,95 @@
       return true;
     }
 
+    // ---- Session progress bar (teaching loop) ----------------------------
+    // Driven by A3's hidden per-turn ⟦n/N⟧ marker (n = the principle being built
+    // now, N = total principles in the Gameplan's principle_hierarchy). Self-
+    // gating: only A3 loop turns carry the marker, so the bar shows ONLY during
+    // teaching and never during intake / architect / probe. Monotonic — the
+    // furthest principle wins, never regresses, so a mid-principle re-ask can't
+    // yank the bar backward. n/N is self-contained, so NO gameplan lookup is
+    // needed client-side (the trade for not showing the principle's name). The
+    // marker is stripped from the DISPLAY (stripLoopMarker) but kept in
+    // fullResponse for the server transcript. Origin: Taylor 2026-07-17.
+    const LOOP_MARKER_RE = /⟦\s*(\d+)\s*\/\s*(\d+)\s*⟧/;
+    let loopFurthestN = 0; // furthest principle index reached (0 = none yet)
+    let loopTotalN = 0;    // total principles (from the latest marker)
+
+    function parseLoopMarker(text) {
+      if (typeof text !== 'string') return null;
+      // The marker rides at the very START of every loop turn — scan only the
+      // head to bound per-token cost and avoid matching an ⟦a/b⟧ in body prose.
+      const m = (text.length > 200 ? text.slice(0, 200) : text).match(LOOP_MARKER_RE);
+      if (!m) return null;
+      const n = parseInt(m[1], 10);
+      const N = parseInt(m[2], 10);
+      // Reject nonsense (0, n>N, non-finite) so a garbled marker can't render a
+      // broken bar; an out-of-range marker is treated as "no marker this turn".
+      if (!Number.isInteger(n) || !Number.isInteger(N) || N < 1 || n < 1 || n > N) return null;
+      return { n, N };
+    }
+
+    function renderLoopBar(n, N) {
+      const bar = document.getElementById('loop-progress');
+      const track = document.getElementById('loop-progress-track');
+      const caption = document.getElementById('loop-progress-caption');
+      if (!bar || !track) return;
+      hideIntakeBar(); // mutually exclusive phases — never show both bars at once
+      bar.hidden = false;
+      bar.setAttribute('aria-hidden', 'false');
+      caption.textContent = `Building your understanding · Principle ${n} of ${N}`;
+      // Rebuild segments only when the total changes (cheap; N is small).
+      if (track.childElementCount !== N) {
+        track.innerHTML = '';
+        for (let i = 0; i < N; i++) {
+          const seg = document.createElement('div');
+          seg.className = 'ip-seg';
+          const b = document.createElement('div');
+          b.className = 'ip-bar';
+          seg.appendChild(b);
+          track.appendChild(seg);
+        }
+      }
+      // filled = principles already completed (before the current one);
+      // current = the principle being built right now (pulsing, unfilled) —
+      // mirrors the intake bar so the last segment never reads as "done"
+      // mid-work.
+      track.querySelectorAll('.ip-seg').forEach((seg, i) => {
+        seg.classList.toggle('filled', i < n - 1);
+        seg.classList.toggle('current', i === n - 1);
+      });
+    }
+
+    function hideLoopBar() {
+      const bar = document.getElementById('loop-progress');
+      if (bar) {
+        bar.hidden = true;
+        bar.setAttribute('aria-hidden', 'true');
+      }
+      loopFurthestN = 0;
+      loopTotalN = 0;
+    }
+
+    // Advance the bar off `text` (streaming turn OR a full historical turn).
+    // Never regresses. Returns true iff a marker was found (lets callers stop
+    // re-parsing every token once this turn's marker is captured).
+    function updateLoopProgress(text) {
+      const marker = parseLoopMarker(text);
+      if (marker == null) return false;
+      loopTotalN = marker.N;
+      if (marker.n > loopFurthestN) loopFurthestN = marker.n;
+      renderLoopBar(Math.min(loopFurthestN, loopTotalN), loopTotalN);
+      return true;
+    }
+
+    // Strip a leading ⟦n/N⟧ marker from displayed text (keeps fullResponse raw
+    // for the server transcript / A4 scoring). Harmless no-op on any turn
+    // without one.
+    function stripLoopMarker(text) {
+      if (typeof text !== 'string') return text;
+      return text.replace(/⟦\s*\d+\s*\/\s*\d+\s*⟧\s*/, '');
+    }
+
     // Fold a rendered Master-Intake summary turn into a quiet "Your intake
     // summary" expander. Native <details> = accessible, keyboard/mobile-OK, no
     // toggle JS. Called from BOTH paths — live ('done' handler after
@@ -2706,7 +2890,7 @@
         bubble.textContent = '';
         return;
       }
-      content = stripWhySummitTags(content);
+      content = stripLoopMarker(stripWhySummitTags(content));
       if (typeof window.marked === 'undefined') {
         bubble.textContent = content;
         return;

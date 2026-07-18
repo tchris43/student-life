@@ -1452,14 +1452,20 @@ async function buildA1ProjectContextBlock(sessionMeta) {
     const master = await db.getProjectMasterGameplan(projectId);
     if (!master) return '';  // session 1 — no master yet; standard A1 runs
 
-    const memories = await db.listProjectMemories({
-      userId: sessionMeta.userId,
-      projectId,
-      scope: 'project',
-      limit: 10,
-    });
-    const gaps = await db.getMostRecentScoreGaps(projectId);
-    const closedCount = await db.countClosedSessions({ projectId });
+    // AUDIT: These three fetches are independent — run them in parallel.
+    // They were sequential awaits until 2026-07-17; on Supabase free tier
+    // that stacked ~3 round-trips of latency onto every returning-session
+    // context build. master must resolve first (it gates the early return above).
+    const [memories, gaps, closedCount] = await Promise.all([
+      db.listProjectMemories({
+        userId: sessionMeta.userId,
+        projectId,
+        scope: 'project',
+        limit: 10,
+      }),
+      db.getMostRecentScoreGaps(projectId),
+      db.countClosedSessions({ projectId }),
+    ]);
     const context = {
       project_id: projectId,
       session_index: closedCount + 1,
@@ -1492,13 +1498,15 @@ async function buildA2ProjectContextBlock(sessionMeta) {
     // topic-driven gameplan (mode='standalone' effectively) but still
     // gets learner-context carryover from prior project memories.
     if (sessionMeta.bypassProjectCurriculum) {
-      const project = await db.getProject(sessionMeta.userId, projectId);
-      const memories = await db.listProjectMemories({
-        userId: sessionMeta.userId,
-        projectId,
-        scope: 'project',
-        limit: 20,
-      });
+      const [project, memories] = await Promise.all([
+        db.getProject(sessionMeta.userId, projectId),
+        db.listProjectMemories({
+          userId: sessionMeta.userId,
+          projectId,
+          scope: 'project',
+          limit: 20,
+        }),
+      ]);
       const context = {
         project_id: projectId,
         standalone_in_project: true,
@@ -1513,19 +1521,21 @@ async function buildA2ProjectContextBlock(sessionMeta) {
     if (!master) {
       // Master not built yet — provide source + scope description so A2 produces
       // master_gameplan + curriculum + session-1 gameplan in one shot.
-      const project = await db.getProject(sessionMeta.userId, projectId);
-      const sourceText = await db.getProjectSourceText(projectId);
       // AC3 (first-session-probe): when session 1 ran the PROBE instead of A2, the
       // master is still null here BUT a probe-diagnostic memory exists. Include it
       // so A2 builds the master INFORMED by the probe (the learner starts at level).
       // For a normal project's first session there are no memories yet → empty →
       // zero behavior change. See notes/plans/first_session_probe_plan.md (AC3).
-      const memories = await db.listProjectMemories({
-        userId: sessionMeta.userId,
-        projectId,
-        scope: 'project',
-        limit: 20,
-      });
+      const [project, sourceText, memories] = await Promise.all([
+        db.getProject(sessionMeta.userId, projectId),
+        db.getProjectSourceText(projectId),
+        db.listProjectMemories({
+          userId: sessionMeta.userId,
+          projectId,
+          scope: 'project',
+          limit: 20,
+        }),
+      ]);
       const context = {
         project_id: projectId,
         scope_description: project ? project.scopeDescription : null,
@@ -1538,14 +1548,18 @@ async function buildA2ProjectContextBlock(sessionMeta) {
 
     // Session N+ — provide master + memories + gaps. A2 will refine
     // master.curriculum into today's per-session gameplan.
-    const memories = await db.listProjectMemories({
-      userId: sessionMeta.userId,
-      projectId,
-      scope: 'project',
-      limit: 20,
-    });
-    const gaps = await db.getMostRecentScoreGaps(projectId);
-    const closedCount = await db.countClosedSessions({ projectId });
+    // AUDIT: master already fetched above (gates the branch); these three are
+    // independent — parallelized 2026-07-17 (were sequential awaits).
+    const [memories, gaps, closedCount] = await Promise.all([
+      db.listProjectMemories({
+        userId: sessionMeta.userId,
+        projectId,
+        scope: 'project',
+        limit: 20,
+      }),
+      db.getMostRecentScoreGaps(projectId),
+      db.countClosedSessions({ projectId }),
+    ]);
     const context = {
       project_id: projectId,
       session_index: closedCount + 1,
@@ -1611,6 +1625,34 @@ function buildDesignerDeps(req) {
     draftArchitect: req ? getDraftPromptForAgent(req, 'agent_master_architect') : undefined,
     draftIntake: req ? getDraftPromptForAgent(req, 'agent_master_intake') : undefined,
   };
+}
+
+// AUDIT: SSE keepalive for long non-streaming server work. Agent 2 synthesis
+// (and the Architect curriculum call / probe scoring) blocks for 30-200s while
+// writing NOTHING to the open SSE connection. Idle-watching intermediaries
+// (Render/Cloudflare/corporate proxies, sometimes the browser) then cut the
+// connection as dead; the client never receives its terminal 'done' event and
+// the "Building your gameplan" loader spins forever even though the server
+// already finished and advanced the session phase in the DB. Emitting a tiny
+// {type:'ping'} every intervalMs keeps the connection warm and doubles as a
+// client-side liveness signal (the client no-ops on it). Returns a stop()
+// that clears the timer — ALWAYS call it in a finally so it clears on success,
+// the error branch, AND a throw. Origin: Taylor 2026-07-17 — a returning-session
+// gameplan build hung at 89s synthesis; the server had finished (phase=loop).
+function startSseHeartbeat(res, isDisconnected, intervalMs = 15000) {
+  const timer = setInterval(() => {
+    // AUDIT: never write after the response ended or the client vanished —
+    // that throws ERR_STREAM_WRITE_AFTER_END / writes to a dead socket. The
+    // timer self-clears here too, so a missed finally can't leak it forever.
+    if (res.writableEnded || (typeof isDisconnected === 'function' && isDisconnected())) {
+      clearInterval(timer);
+      return;
+    }
+    res.write(`data: ${JSON.stringify({ type: 'ping' })}\n\n`);
+  }, intervalMs);
+  // AUDIT: unref so a stray timer never keeps the process alive on shutdown.
+  if (typeof timer.unref === 'function') timer.unref();
+  return function stopSseHeartbeat() { clearInterval(timer); };
 }
 
 // Chat endpoint — receives messages, streams response back via SSE
@@ -3073,6 +3115,11 @@ app.post('/api/chat', async (req, res) => {
       }
 
       if (canSynthesize) {
+        // AUDIT: synthesizeAndStore is the long non-streaming blocking call
+        // (avg ~48s, p90 ~99s, max 204s in prod). Keep the SSE connection warm
+        // while it runs so proxies don't idle-cut it and orphan the client on
+        // the "Building your gameplan" loader. Stopped in the finally below.
+        const stopSynthHeartbeat = startSseHeartbeat(res, () => clientDisconnected);
         try {
           const result = await threeAgent.synthesizeAndStore({
             intakeMessages,
@@ -3135,6 +3182,9 @@ app.post('/api/chat', async (req, res) => {
             type: 'error',
             message: 'Synthesis failed — please continue the conversation.',
           })}\n\n`);
+        } finally {
+          // AUDIT: clears on success, the !result.success branch, AND a throw.
+          stopSynthHeartbeat();
         }
       }
       } // end else — normal A2 synthesis path (the probe fork above skips A2)
@@ -6923,6 +6973,7 @@ module.exports = {
   getEndIntakeTool,
   callModelWithTool,
   callModel,
+  startSseHeartbeat, // exported for unit tests (SSE keepalive during long synthesis)
   selectAgent1Prompt, // exported for unit tests (returning-session prompt selection)
   isProjectPastLastRung, // exported for unit tests (Master Builder Phase 0 past-last-rung gate)
   posedProblemVisible, // exported for unit tests (#126 transfer_problem close guard boundary)
