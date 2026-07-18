@@ -266,9 +266,10 @@ test('buildDrillContext: empty scope → no-nodes context + empty nodeIndex', as
 });
 
 test('buildDrillContext: node with bank renders key + link + indexes the node', async () => {
-  const nodes = [{ id: 'n1', nodeKey: 'k1', type: 'leaf', isThin: false, isPartial: false }];
+  const nodes = [{ id: 'n1', nodeKey: 'k1', parentNodeKey: 'u1', type: 'leaf', isThin: false, isPartial: false }];
   const sharp = { n1: [{ linkKey: 'L1', sharpSentence: 'the hut still stands', versionIndex: 2 }] };
-  const { contextText, nodeIndex } = await buildDrillContext({ db: ctxDb({ nodes, sharp }) }, { scope: { projectId: 'p1' } });
+  const traces = { n1: { reasoningTrace: 'built it' } }; // built ⟹ drillable (built-gate 2026-07-18)
+  const { contextText, nodeIndex } = await buildDrillContext({ db: ctxDb({ nodes, sharp, traces }) }, { scope: { projectId: 'p1' } });
   assert.match(contextText, /DRILL QUEUE/);
   assert.match(contextText, /key: k1/);
   assert.match(contextText, /the hut still stands/);
@@ -290,21 +291,68 @@ test('buildDrillContext: populated node injects its verbatim + reasoning trace (
   assert.deepEqual(dbm.seen.traceIds, ['n1']);                            // fetched by node id
 });
 
-// CE: rendering a fabricated trace for a node that has none → a faked recall.
-// A trace-less node must read as genuinely zero-trace so the agent scaffolds cold.
-test('buildDrillContext: node with no trace → explicit zero-trace line (AC16)', async () => {
-  const nodes = [{ id: 'n1', nodeKey: 'k1', type: 'leaf', isThin: false, isPartial: false }];
-  const { contextText } = await buildDrillContext({ db: ctxDb({ nodes, traces: {} }) }, { scope: { projectId: 'p1' } });
-  assert.match(contextText, /zero-trace/);
+// CE: rendering a fabricated trace for a node that has none → a faked recall. A
+// trace-less-but-drillable node must read as genuinely zero-trace so the agent
+// scaffolds cold. Post built-gate (2026-07-18) a lone trace-less LEAF is no longer
+// drillable, so the zero-trace RENDER is now exercised on a TRUNK that unlocked via
+// a built leaf (E2) — the framework has no own trace yet but is consolidatable.
+test('buildDrillContext: trunk unlocked by a built leaf renders zero-trace + is drillable (AC16 + E2)', async () => {
+  const nodes = [
+    { id: 't1', nodeKey: 'u1', parentNodeKey: null, type: 'trunk', isThin: false, isPartial: false },
+    { id: 'l1', nodeKey: 'u1_leaf', parentNodeKey: 'u1', type: 'leaf', isThin: false, isPartial: false },
+  ];
+  const traces = { l1: { reasoningTrace: 'built the leaf' } }; // only the leaf is built
+  const { contextText, nodeIndex } = await buildDrillContext({ db: ctxDb({ nodes, traces }) }, { scope: { projectId: 'p1' } });
+  assert.match(contextText, /zero-trace/);          // the trunk renders zero-trace (no own trace)
+  // CE: require an OWN trace for a trunk → the framework is never consolidatable
+  // even after the learner built its parts. E2: a built leaf unlocks its trunk.
+  assert.ok(nodeIndex.get('u1'), 'trunk is drillable because a leaf under it is built');
 });
 
 // CE (F9): fabricating phrasing for a thin/empty node instead of the re-elicit note.
 test('buildDrillContext: thin node w/ empty bank → re-elicit note, no fabricated phrasing', async () => {
-  const nodes = [{ id: 'n1', nodeKey: 'k1', type: 'leaf', isThin: true, isPartial: false }];
-  const { contextText } = await buildDrillContext({ db: ctxDb({ nodes, sharp: {} }) }, { scope: { projectId: 'p1' } });
+  const nodes = [{ id: 'n1', nodeKey: 'k1', parentNodeKey: 'u1', type: 'leaf', isThin: true, isPartial: false }];
+  const traces = { n1: { reasoningTrace: 'built it' } }; // built ⟹ drillable (built-gate 2026-07-18)
+  const { contextText } = await buildDrillContext({ db: ctxDb({ nodes, sharp: {}, traces }) }, { scope: { projectId: 'p1' } });
   assert.match(contextText, /flags: thin/);
   assert.match(contextText, /none yet/);
   assert.match(contextText, /do NOT invent phrasing/);
+});
+
+// =================================================================
+// buildDrillContext — the BUILT-GATE (2026-07-18): drillable ⟺ ≥1 trace.
+// Canonical word-bank nodes the learner never built are excluded from the queue
+// AND the index; a trunk unlocks when any of its leaves is built (E2). This is the
+// "fluency memory failing" fix — the drill was surfacing never-built canonical
+// nodes at the top and scaffolding them cold (the #124 generation→exposure flaw).
+// =================================================================
+
+// CE: drop the built-gate → the canonical-only key reappears in the queue and is
+// selectable, and the drill scaffolds it cold (the reported bug).
+test('buildDrillContext: built-gate — only traced nodes enter the queue/index (A1/A3/E1)', async () => {
+  const nodes = [
+    { id: 'n1', nodeKey: 'built', parentNodeKey: 'tX', type: 'leaf', isThin: false, isPartial: false },
+    { id: 'n2', nodeKey: 'canon_only', parentNodeKey: 'tY', type: 'leaf', isThin: false, isPartial: false },
+  ];
+  const traces = { n1: { reasoningTrace: 'the learner built this' } }; // n2 has none
+  const { contextText, nodeIndex, drillableCount } = await buildDrillContext({ db: ctxDb({ nodes, traces }) }, { scope: { projectId: 'p1' } });
+  assert.equal(drillableCount, 1);
+  assert.match(contextText, /key: built/);
+  assert.doesNotMatch(contextText, /canon_only/);          // canonical-only node never surfaces (A1)
+  assert.ok(nodeIndex.get('built'));
+  assert.equal(nodeIndex.get('canon_only'), undefined);    // unbuilt ⟹ not selectable (A3)
+});
+
+// CE: keep nodeIndex full on an all-canonical scope → the drill proceeds and
+// scaffolds cold on never-built nodes. drillableCount must be 0 so the handler 409s.
+test('buildDrillContext: all-canonical scope (no traces anywhere) → drillableCount 0, empty index (A4)', async () => {
+  const nodes = [
+    { id: 'n1', nodeKey: 'u1', parentNodeKey: null, type: 'trunk', isThin: false, isPartial: false },
+    { id: 'n2', nodeKey: 'u1_leaf', parentNodeKey: 'u1', type: 'leaf', isThin: false, isPartial: false },
+  ];
+  const { nodeIndex, drillableCount } = await buildDrillContext({ db: ctxDb({ nodes, traces: {} }) }, { scope: { projectId: 'p1' } });
+  assert.equal(drillableCount, 0);
+  assert.equal(nodeIndex.size, 0);
 });
 
 // =================================================================
@@ -437,8 +485,9 @@ test('handleFluencyDrill: empty scope (0 nodes) → 409 empty_scope, no SSE', as
 test('handleFluencyDrill: entitled happy path (non-empty scope) → streams to done', async () => {
   process.env[FLAG] = '1';
   const res = fakeRes();
-  // AC14: the happy path now REQUIRES nodes in scope — an empty scope is a 409.
-  const dbm = ctxDb({ nodes: [{ id: 'n1', nodeKey: 'k1', type: 'leaf', isThin: false, isPartial: false }] });
+  // AC14 + built-gate: the happy path REQUIRES a BUILT (traced) node in scope — an
+  // empty OR all-canonical scope is a 409.
+  const dbm = ctxDb({ nodes: [{ id: 'n1', nodeKey: 'k1', parentNodeKey: 'u1', type: 'leaf', isThin: false, isPartial: false }], traces: { n1: { reasoningTrace: 'built it' } } });
   await handleFluencyDrill({ body: { messages: [{ role: 'user', content: 'hi' }], sessionId: 's', scope: { projectId: 'p' } }, user_id: 'u' }, res, baseDeps(dbm));
   const types = sseEvents(res).map((e) => e.type);
   assert.ok(types.includes('token'));
@@ -451,9 +500,29 @@ test('handleFluencyDrill: entitled happy path (non-empty scope) → streams to d
 // FK and is silently dropped. Mint must run (with the caller's id) before persist.
 test('handleFluencyDrill: happy path mints the drill session row with the owner id', async () => {
   process.env[FLAG] = '1';
-  const dbm = ctxDb({ nodes: [{ id: 'n1', nodeKey: 'k1', type: 'leaf', isThin: false, isPartial: false }] });
+  const dbm = ctxDb({ nodes: [{ id: 'n1', nodeKey: 'k1', parentNodeKey: 'u1', type: 'leaf', isThin: false, isPartial: false }], traces: { n1: { reasoningTrace: 'built it' } } });
   await handleFluencyDrill({ body: { messages: [{ role: 'user', content: 'hi' }], sessionId: 's', scope: { projectId: 'p' } }, user_id: 'u' }, fakeRes(), baseDeps(dbm));
   assert.deepEqual(dbm.seen.minted, { sessionId: 's', userId: 'u' });
+});
+
+// CE (A4 — built-gate): a scope whose canonical map exists but where NOTHING is
+// built must 409 before SSE and mint nothing — the old behavior surfaced those
+// never-built nodes and scaffolded them cold ("fluency memory failing").
+test('handleFluencyDrill: canonical map but zero built nodes → 409 empty_scope, no SSE, no mint', async () => {
+  process.env[FLAG] = '1';
+  const res = fakeRes();
+  const dbm = ctxDb({
+    nodes: [
+      { id: 'n1', nodeKey: 'u1', parentNodeKey: null, type: 'trunk', isThin: false, isPartial: false },
+      { id: 'n2', nodeKey: 'u1_leaf', parentNodeKey: 'u1', type: 'leaf', isThin: false, isPartial: false },
+    ],
+    traces: {},
+  });
+  await handleFluencyDrill({ body: { messages: [{ role: 'user', content: 'hi' }], sessionId: 's', scope: { projectId: 'p' } }, user_id: 'u' }, res, baseDeps(dbm));
+  assert.equal(res.statusCode, 409);
+  assert.deepEqual(res.jsonBody, { error: 'empty_scope' });
+  assert.equal(res.chunks.length, 0);
+  assert.equal(dbm.seen.minted, undefined);
 });
 
 // CE: minting before the empty-scope guard → a refused (0-node) drill leaves an

@@ -252,9 +252,8 @@ function renderNodeItem(idx, scored, sharp, trace) {
 async function buildDrillContext(deps, { scope }) {
   const scopeId = scope.projectId || scope.sessionId;
   const nodes = (await deps.db.listFluencyNodes({ scopeId })) || [];
-  const nodeIndex = new Map(nodes.map((n) => [n.nodeKey, n]));
   if (!nodes.length) {
-    return { contextText: '\n\n# DRILL QUEUE\n(No consolidated nodes in this scope yet.)\n', nodeIndex };
+    return { contextText: '\n\n# DRILL QUEUE\n(No consolidated nodes in this scope yet.)\n', nodeIndex: new Map(), drillableCount: 0 };
   }
   const nodeIds = nodes.map((n) => n.id);
   const [repsFlat, speedFlat, tracesByNodeId] = await Promise.all([
@@ -262,7 +261,38 @@ async function buildDrillContext(deps, { scope }) {
     deps.db.getFluencySpeedItemsByNodeIds(nodeIds),
     deps.db.getFluencyTracesByNodeIds(nodeIds), // AC16: the agent's ground truth per node
   ]);
-  const queue = buildQueue(nodes, groupByNodeId(repsFlat), groupByNodeId(speedFlat), Date.now());
+
+  // BUILT-GATE (2026-07-18). A node is DRILLABLE only if the learner has GENERATED
+  // on it — i.e. it carries ≥1 encoding trace. Canonical word-bank nodes the learner
+  // never built are excluded: drilling them cold is the #124 generation→exposure
+  // inversion (the drill was surfacing never-built canonical nodes at the top of the
+  // UNKNOWN-retention bucket and scaffolding them cold — "fluency memory failing").
+  // Retention is derived from REPS, and a build writes a TRACE not a rep, so the
+  // queue alone cannot tell "built, not yet drilled" from "never built" — this gate
+  // supplies that signal. E2 (Taylor 2026-07-18): a TRUNK unlocks when any of its
+  // leaves is built — you build the framework by building its parts, so it becomes
+  // consolidatable once a part is, even before it has an own trace.
+  const builtTrunkKeys = new Set();
+  for (const n of nodes) {
+    if (tracesByNodeId[n.id] && n.parentNodeKey) builtTrunkKeys.add(n.parentNodeKey);
+  }
+  const isTrunk = (n) => !n.parentNodeKey; // top-level: parent_node_key is null
+  const isDrillable = (n) => !!tracesByNodeId[n.id]                    // built directly (own trace)
+    || (isTrunk(n) && builtTrunkKeys.has(n.nodeKey));                  // trunk unlocked by a built leaf (E2)
+  const drillable = nodes.filter(isDrillable);
+
+  // nodeIndex holds ONLY drillable nodes → an unbuilt node_key resolves to
+  // unknown_node in dispatch (decision 3: an unbuilt node cannot be selected).
+  const nodeIndex = new Map(drillable.map((n) => [n.nodeKey, n]));
+
+  // Map exists but nothing is built → nothing to consolidate. The handler's
+  // empty-nodeIndex guard 409s (empty_scope, reused) → client redirects to run a
+  // Summit session first. drillableCount is the explicit signal for tests/callers.
+  if (!drillable.length) {
+    return { contextText: '\n\n# DRILL QUEUE\n(No built nodes to consolidate yet — run a Summit session first.)\n', nodeIndex, drillableCount: 0 };
+  }
+
+  const queue = buildQueue(drillable, groupByNodeId(repsFlat), groupByNodeId(speedFlat), Date.now());
   const topN = queue.slice(0, TOP_N);
   const items = [];
   for (let i = 0; i < topN.length; i += 1) {
@@ -272,12 +302,12 @@ async function buildDrillContext(deps, { scope }) {
     items.push(renderNodeItem(i + 1, topN[i], sharp, trace));
   }
   const contextText = '\n\n# DRILL QUEUE (consolidate — v1; priority order)\n'
-    + 'Nodes worth practicing now. Free selection — the learner may pick any. In tool '
+    + 'Nodes worth practicing now. Free selection — the learner may pick any BELOW. In tool '
     + 'calls (log_rep, sharpen, set_partial, …) reference a node by its `key` below.\n\n'
     + `${items.join('\n')}\n`
     + '<!-- v1: source-material pre-inject (T11) + originate-cold-leaf surface '
-    + '(slice-2 half) DEFERRED. Consolidate-only. -->\n';
-  return { contextText, nodeIndex };
+    + '(slice-2 half) DEFERRED. Consolidate-only; queue is built-nodes-only. -->\n';
+  return { contextText, nodeIndex, drillableCount: drillable.length };
 }
 
 // -----------------------------------------------------------------------------
@@ -470,13 +500,14 @@ async function handleFluencyDrill(req, res, deps) {
     return res.status(500).json({ error: 'handler_failed' });
   }
 
-  // -- AC14: empty record → refuse BEFORE opening SSE. An entitled + owned scope
-  // with zero encoded nodes has nothing to consolidate (consolidate-only v1). The
-  // drill must NOT improvise a cold "produce it yourself" session against an empty
-  // record — that degrades generation→exposure (the governing-law violation in the
-  // plan's WHY, and the root of shared-todo #124's cold-first-drill symptom). The
-  // client renders a redirect to run a Summit session first. nodeIndex covers ALL
-  // scope nodes, so size===0 ⟺ nothing encoded for this scope.
+  // -- AC14 + BUILT-GATE (2026-07-18): refuse BEFORE opening SSE when there is
+  // nothing the learner has BUILT to consolidate. The drill must NOT improvise a
+  // cold "produce it yourself" session — that degrades generation→exposure (the
+  // governing-law violation in the plan's WHY, and the root of #124's cold-first
+  // symptom). nodeIndex now holds ONLY drillable (≥1-trace, or trunk-unlocked-by-a-
+  // built-leaf) nodes, so size===0 covers BOTH "zero encoded nodes" (AC14) AND
+  // "canonical map exists but nothing built yet" (the new case). The client renders
+  // a redirect to run a Summit session first.
   if (!nodeIndex || nodeIndex.size === 0) {
     return res.status(409).json({ error: 'empty_scope' });
   }
