@@ -1556,14 +1556,10 @@
                   assistantBubble.parentNode.removeChild(assistantBubble);
                 }
                 const messagesDiv = document.getElementById('messages');
-                const loader = document.createElement('div');
-                loader.className = 'synthesizing-loader';
-                loader.id = 'sse-scoring-loader';
-                loader.innerHTML =
-                  '<span>Scoring your session</span>' +
-                  '<span class="dot"></span>' +
-                  '<span class="dot"></span>' +
-                  '<span class="dot"></span>';
+                // Staged scoring loader (mirrors A2/Architect). The id lets the
+                // 'score' handler below find + remove it; removal auto-stops the
+                // loader's self-cleaning interval.
+                const loader = createScoringLoader('sse-scoring-loader');
                 messagesDiv.appendChild(loader);
                 scrollToBottom();
               } else if (data.type === 'score') {
@@ -1887,6 +1883,49 @@
     // learner where they stand and frames gaps as next-Summit-session content
     // per the anti-homework UX rule (see memory: project_summit_anti_homework_ux_rule).
 
+    // Staged "Scoring your session" loader — mirrors the A2 synthesis and
+    // Architect plan loaders above (wrapper = animated row + expectation-
+    // setting subtext, with elapsed-aware staged labels + long-run reassurance
+    // so a slow A4 scoring call never reads as frozen). NO countdown — A4 is a
+    // single opaque tool call (high reasoning effort + a possible Ajv retry),
+    // so build time isn't deterministic and a wrong clock is worse than none
+    // (same call the A2/Architect loaders make). Self-cleaning: the interval
+    // clears itself once the wrapper leaves the DOM, so both removal sites
+    // (the SSE 'score' handler by id + the Finished-button path) need no extra
+    // teardown. Factored into one helper because both scoring paths use the
+    // identical visual. Origin: Taylor 2026-07-17.
+    function createScoringLoader(id) {
+      const wrapper = document.createElement('div');
+      if (id) wrapper.id = id;
+      const row = document.createElement('div');
+      row.className = 'synthesizing-loader';
+      row.innerHTML =
+        '<span class="plan-loader-label">Scoring your session</span>'
+        + '<span class="dot"></span><span class="dot"></span><span class="dot"></span>';
+      const subtext = document.createElement('div');
+      subtext.className = 'plan-loader-subtext';
+      subtext.textContent = 'This usually takes about 15 seconds — grading your session.';
+      wrapper.appendChild(row);
+      wrapper.appendChild(subtext);
+
+      const labelEl = row.querySelector('.plan-loader-label');
+      const start = Date.now();
+      const stages = ['Reviewing your responses', 'Scoring your session', 'Almost there — finalizing'];
+      const timer = setInterval(function () {
+        if (!document.body.contains(wrapper)) { clearInterval(timer); return; }
+        const elapsedSec = (Date.now() - start) / 1000;
+        if (elapsedSec < 7) labelEl.textContent = stages[0];
+        else if (elapsedSec < 16) labelEl.textContent = stages[1];
+        else if (elapsedSec < 28) labelEl.textContent = stages[2];
+        else {
+          labelEl.textContent = 'Still working';
+          subtext.textContent = 'Taking a little longer — still scoring, hang tight.';
+        }
+      }, 1000);
+
+      return wrapper;
+    }
+
     async function endSession() {
       if (isStreaming || conversationHistory.length < 2) return;
 
@@ -1916,17 +1955,12 @@
       }
 
       // --- STEP 2: Score the session (Agent 4) and render the score card ---
-      // Animated-dots loader (~10-15s while Opus 4.7 runs). Reuses the
-      // .synthesizing-loader class for visual consistency with the
-      // "Putting together a plan" loader during Agent 2 synthesis.
+      // Staged scoring loader (~10-20s while A4/Sonnet runs at high effort).
+      // Mirrors the A2 synthesis + Architect plan loaders. Removed via
+      // scoringLoader.parentNode.removeChild below, which auto-stops the
+      // loader's self-cleaning interval.
       const messagesDiv = document.getElementById('messages');
-      const scoringLoader = document.createElement('div');
-      scoringLoader.className = 'synthesizing-loader';
-      scoringLoader.innerHTML =
-        '<span>Scoring your session</span>' +
-        '<span class="dot"></span>' +
-        '<span class="dot"></span>' +
-        '<span class="dot"></span>';
+      const scoringLoader = createScoringLoader();
       messagesDiv.appendChild(scoringLoader);
       scrollToBottom();
 
