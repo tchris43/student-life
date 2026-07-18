@@ -74,6 +74,22 @@
       margin: 0 0 8px 0;
       color: #1a1a3e;
     }
+    /* Edit-project gear: sits inline beside the title, muted until hover so it
+       reads as a settings affordance rather than a primary action. */
+    .project-hero .info h1 .gear {
+      background: none;
+      border: none;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 0.62em;
+      line-height: 1;
+      color: #b8b8c4;
+      padding: 2px 4px;
+      margin-left: 10px;
+      vertical-align: middle;
+      border-radius: 6px;
+    }
+    .project-hero .info h1 .gear:hover { color: #555; background: #f0f0f4; }
     .project-hero .info .description {
       color: #555;
       margin: 0 0 12px 0;
@@ -117,6 +133,18 @@
       gap: 10px;
       margin-top: 16px;
       flex-wrap: wrap;
+    }
+    /* Additional-session affordance wraps to its own line under the primary
+       action (flex-basis:100% forces the wrap in the flex row), with a lead-in
+       prompt above the button. */
+    .project-hero .actions .additional-session {
+      flex-basis: 100%;
+      margin-top: 6px;
+    }
+    .project-hero .actions .additional-session .additional-prompt {
+      font-size: 0.9em;
+      color: #777;
+      margin: 0 0 6px 0;
     }
     @media (max-width: 700px) {
       .project-hero {
@@ -468,6 +496,18 @@
       return params.get('id');
     }
 
+    // The "Create Additional Session" affordance: an off-curriculum standalone
+    // session that still uses project memory. Rendered under the primary action
+    // with a lead-in prompt so learners know it's for a one-off question rather
+    // than the next curriculum lesson.
+    function additionalSessionBlock(project) {
+      return ''
+        + '<div class="additional-session">'
+        +   '<p class="additional-prompt">Have a specific question in mind?</p>'
+        +   '<a class="secondary" href="/?projectId=' + encodeURIComponent(project.id) + '&standalone=1&new=1" title="Off-curriculum session that still uses project memory">Create Additional Session</a>'
+        + '</div>';
+    }
+
     // Render the full project page.
     function render(project) {
       const sessions = project.sessions || [];
@@ -484,9 +524,14 @@
       // ordered created_at DESC by getProject(), so sessions[0] is newest.
       // If found, primary button resumes via /?sessionId=. Otherwise, primary
       // button starts a fresh session in this project via /?projectId=.
-      // 'Start a fresh session' is always available as a secondary button
-      // (escape hatch when the in-progress session is broken).
-      const inProgress = sessions.find(s => s.phase && s.phase !== 'closed');
+      // TERMINAL_PHASES are the phases a session can END in and never be resumed
+      // from. 'closed' = a finished teaching session. 'design_closed' = the
+      // curriculum-design ("master intake") step after it builds the gameplan —
+      // it is NOT a teaching lesson and must not be re-entered (todo #133 fix).
+      // A session mid-design (phase 'design'/'design_architect') is still
+      // resumable, so only design_closed is terminal, not all design* phases.
+      const TERMINAL_PHASES = new Set(['closed', 'design_closed']);
+      const inProgress = sessions.find(s => s.phase && !TERMINAL_PHASES.has(s.phase));
       const primaryLabel = inProgress
         ? 'Resume in-progress session'
         : (closedSessions === 0 ? 'Start session 1' : 'Start next session');
@@ -520,7 +565,9 @@
         + '<section class="project-hero">'
         +   '<div class="mountain">' + mountainSVG({ fillPercent, flagColor: tint, size: 'large' }) + '</div>'
         +   '<div class="info">'
-        +     '<h1>' + escapeHtml(project.name) + '</h1>'
+        +     '<h1>' + escapeHtml(project.name)
+        +       '<button type="button" class="gear" id="open-edit" title="Edit project" aria-label="Edit project">⚙</button>'
+        +     '</h1>'
         +     (project.scopeDescription
               ? '<p class="description clamped" id="project-description">' + escapeHtml(project.scopeDescription) + '</p>'
                 + '<button type="button" class="description-toggle" id="description-toggle">Show more</button>'
@@ -535,13 +582,9 @@
                 ? '<button class="primary" disabled style="opacity:.6; cursor:default;">⏳ Probe building…</button>'
                 : projectComplete
                 ? '<button class="primary" disabled style="opacity:.6; cursor:default;">✓ Curriculum complete</button>'
-                  + '<a class="secondary" href="/?projectId=' + encodeURIComponent(project.id) + '&standalone=1&new=1" title="Off-curriculum session that still uses project memory">+ Standalone in this project</a>'
+                  + additionalSessionBlock(project)
                 : '<a class="primary" href="' + primaryHref + '">' + primaryLabel + '</a>'
-                  + (inProgress
-                    ? '<a class="secondary" href="/?projectId=' + encodeURIComponent(project.id) + '&new=1">Start a fresh session</a>'
-                    : '')
-                  + '<a class="secondary" href="/?projectId=' + encodeURIComponent(project.id) + '&standalone=1&new=1" title="Off-curriculum session that still uses project memory">+ Standalone in this project</a>')
-        +       '<button class="secondary" id="open-edit">Edit project</button>'
+                  + additionalSessionBlock(project))
         +     '</div>'
         +   '</div>'
         + '</section>'
