@@ -355,7 +355,18 @@ async function handleDesignChat(req, res, deps) {
   try {
     const stream = await deps.callModel(systemPrompt, modelMessages, {
       tools: [tool],
-      max_tokens: 8192,
+      // AUDIT (2026-07-18): STOPGAP. The propose_curriculum tool input carries the
+      // ENTIRE decomposed_source_material inline (the full verse-by-verse source
+      // text + every unit), so on a large source the tool JSON alone can approach/
+      // exceed 8192 output tokens. When it does, the stream truncates at
+      // stop_reason=max_tokens mid-tool-JSON → no content_block_stop → toolInputParsed
+      // stays null → classifyDesignTurn silently degrades to 'elicit' → the plan is
+      // built in-model, narrated as prose ("let me lock the design…"), but never
+      // emitted as a proposal the UI can approve. Repro: Scott session
+      // c884ff18-b525-4eb8-9a20-79c45e59ecb8 (Isaiah 33–35). Raised to 32000 (opus-4-6
+      // ceiling) as a stopgap. REAL FIX = split source decomposition out of
+      // propose_curriculum so the tool payload is small — see the todo/plan.
+      max_tokens: 32000,
     });
     const result = await streamWithToolDetection(stream, res, expectedToolName);
 
