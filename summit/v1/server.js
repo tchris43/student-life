@@ -1418,6 +1418,29 @@ async function buildWhySummitSeedBlock(userId) {
   }
 }
 
+// Post-score REVIEW guardrail (2026-07-17). Appended to A3's system prompt when
+// a message arrives on an already-scored ('closed') session — the learner is
+// asking a follow-up about the closing problem or their score. This is a
+// mechanical guardrail, NOT pedagogy: it stops A3 from re-posing a closing
+// problem or trying to end/score a session that is already scored (the scoring
+// action is also code-gated on phase === 'loop', so this is belt-and-suspenders
+// on top of that). The closing problem A3 posed and the learner's answer are
+// already in the transcript, so no extra context is injected here.
+// NOTE (Scott's lane): A3's prompt has no dedicated post-score review beat yet.
+// This ships on the existing prompt + this guardrail per Taylor 2026-07-17;
+// Scott can author a real review beat (how A3 should coach after the score)
+// later. See DEBUGGING.md § Three-Agent Synthesis.
+function buildA3ReviewBlock() {
+  return `\n\n--- POST-SCORE REVIEW MODE ---\n`
+    + `This session is already COMPLETE and has been scored. The learner is now `
+    + `asking a follow-up question about the closing problem they were given, their `
+    + `answer, or their score. The closing problem and their answer are earlier in `
+    + `this transcript. Answer their question in your normal teaching voice.\n`
+    + `Do NOT pose a new closing problem, do NOT try to end or re-score the session, `
+    + `and do NOT call any tool to close it — it is already closed.\n`
+    + `--- END OF POST-SCORE REVIEW MODE ---`;
+}
+
 // Builds the PROJECT CONTEXT block for A1 returning mode. Shape:
 //   { project_id, session_index, master_gameplan, prior_session_summaries[], gaps_from_previous[] }
 // Returns empty string when no project context applies (session 1, standalone,
@@ -2152,23 +2175,19 @@ app.post('/api/chat', async (req, res) => {
   // PHASE: closed → tell user the session is done (Slice D bonus, frontend lock = Slice E)
   // ============================================================
   //
-  // Set after a successful score (incomplete or transfer-problem path). Any
-  // further /api/chat call returns a session_closed signal. Slice E will lock
-  // the input on the frontend so this branch becomes hard to reach via UI;
-  // today it's the server-side guard if frontend isn't locked yet.
-  if (phase === 'closed') {
-    res.setHeader('Content-Type', 'text/event-stream');
-    res.setHeader('Cache-Control', 'no-cache');
-    res.setHeader('Connection', 'keep-alive');
-    res.flushHeaders();
-    res.write(`data: ${JSON.stringify({
-      type: 'session_closed',
-      message: 'This session is complete. Start a new session to keep going — the next one will build on what you learned here.',
-    })}\n\n`);
-    res.write(`data: ${JSON.stringify({ type: 'done' })}\n\n`);
-    res.end();
-    return;
-  }
+  // POST-SCORE REVIEW (2026-07-17, Taylor): a scored session stays in phase
+  // 'closed'. This USED to short-circuit with a `session_closed` dead-end signal.
+  // Now it FALLS THROUGH to the Agent 3 path below so the learner can keep the
+  // composer open and ask follow-up questions about the closing problem or their
+  // score (buildA3ReviewBlock appends the guardrail; gameplan injected below).
+  // Safe because:
+  //   - end_loop's scoring/close ACTION is gated on phase === 'loop' (~line 2555),
+  //     so A3 physically cannot re-score or re-close a 'closed' session even if it
+  //     emits the tool; and
+  //   - the full transcript already carries the closing problem + the learner's
+  //     answer, so A3 has the context to discuss it.
+  // (No early return here anymore — the old session_closed SSE signal is retired;
+  // the frontend's enterScoreReviewUI keeps the composer live instead of locking.)
 
   // ---- Choose the right A1 prompt for intake phase ----
   // Standalone OR first session of a project → 'agent1' (full intake)
@@ -2222,9 +2241,15 @@ app.post('/api/chat', async (req, res) => {
     }
   }
 
-  // For LOOP phase, inject the gameplan into A3's system prompt.
-  if (phase === 'loop') {
+  // For LOOP phase, inject the gameplan into A3's system prompt. Post-score
+  // REVIEW ('closed') reuses the same A3 prompt + gameplan so A3 keeps the
+  // session's principle context, plus a mechanical guardrail (buildA3ReviewBlock)
+  // that stops it from re-closing/re-scoring an already-scored session.
+  if (phase === 'loop' || phase === 'closed') {
     systemPrompt = threeAgent.buildA3SystemPrompt(systemPrompt, sessionGameplan);
+    if (phase === 'closed') {
+      systemPrompt += buildA3ReviewBlock();
+    }
   }
 
   // ---- Append uploaded file content to system prompt ----

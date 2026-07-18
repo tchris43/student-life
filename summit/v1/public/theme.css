@@ -255,40 +255,121 @@ body.chat-page {
   background: #fbfbf8;
   color: #2a2a2a;
   max-width: 95%;
-  padding: 32px 36px 28px;
+  padding: 34px 38px 30px;
+  border: 1px solid #ece7d9;
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(40, 36, 25, 0.04), 0 10px 28px rgba(40, 36, 25, 0.05);
 }
 
-.score-trajectory {
+/* Eyebrow + principle name: ties the number to WHAT it measures so it no
+   longer reads as a floating figure. Principle = the project topic (stashed
+   by showProjectIndicator); absent on standalone sessions → both hidden. */
+.score-eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #a08f6a;
+  margin-bottom: 5px;
+}
+.score-principle {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 23px;
+  font-weight: 400;
+  line-height: 1.25;
+  color: #2a2a2a;
+  margin-bottom: 20px;
+}
+
+/* Number row: big serif number + magnitude delta (↑ 17, not just an arrow)
+   + a subtle "climb" track. The track is name-independent progress imagery
+   per the 2026-06-30 gameplan note. */
+.score-number-row {
   display: flex;
-  align-items: baseline;
-  gap: 16px;
-  margin-bottom: 28px;
-  padding-bottom: 20px;
-  border-bottom: 1px solid #e8e3d5;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
 }
 .score-current {
   /* Editorial: serif weight + size carries the moment. Georgia is system-safe;
      falls back through to serif if missing. */
   font-family: Georgia, 'Times New Roman', serif;
-  font-size: 64px;
+  font-size: 66px;
   font-weight: 400;
   color: #2a2a2a;
   line-height: 1;
   letter-spacing: -0.02em;
 }
-.score-arrow {
-  font-size: 20px;
-  font-weight: 400;
+.score-delta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 17px;
+  font-weight: 600;
   color: #9a9a92;
 }
-.score-arrow.up { color: #5a7a5a; }
-.score-arrow.down { color: #8a5050; }
-.score-arrow.flat { color: #9a9a92; }
+.score-delta.up { color: #5a7a5a; }
+.score-delta.down { color: #8a5050; }
+.score-delta.flat { color: #9a9a92; }
+.score-track {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.score-track .dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #e6e0ce;
+}
+.score-track .dot.filled { background: #b7a06a; }
 .score-baseline {
-  font-size: 14px;
+  font-size: 13.5px;
   color: #7a7a72;
   font-style: italic;
+  margin-top: 10px;
 }
+
+/* Divider between the number block and the gaps content (replaces the old
+   trajectory bottom-border now that the header is multi-line). */
+.score-divider {
+  height: 1px;
+  background: #e8e3d5;
+  border: 0;
+  margin: 24px 0;
+}
+
+/* Footer: post-score continuation. The composer stays open (A3 review), and
+   this offers the explicit next-session jump. */
+.score-footer {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid #e8e3d5;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.score-footer-hint {
+  font-size: 13.5px;
+  color: #7a7a72;
+  line-height: 1.5;
+}
+.score-next-btn {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 22px;
+  background: #2a2a2a;
+  color: #fbfbf8;
+  border: none;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.score-next-btn:hover { background: #444; }
 
 .score-section {
   margin-bottom: 24px;
@@ -366,22 +447,35 @@ body.chat-page {
    Required per CLAUDE.md "mobile rendering is required failure mode" check. */
 @media (max-width: 600px) {
   .message.score-card {
-    padding: 24px 20px 22px;
+    padding: 26px 22px 24px;
     max-width: 100%;
+    border-radius: 14px;
+  }
+  .score-principle {
+    font-size: 20px;
+    margin-bottom: 16px;
+  }
+  .score-number-row {
+    gap: 14px;
   }
   .score-current {
-    font-size: 48px;
+    font-size: 52px;
   }
-  .score-trajectory {
-    gap: 12px;
-    margin-bottom: 22px;
-    padding-bottom: 16px;
+  .score-delta {
+    font-size: 16px;
   }
-  .score-arrow {
-    font-size: 18px;
+  .score-track {
+    /* On a narrow row the track wraps below the number; keep it left-aligned
+       there instead of pinned right so it doesn't crowd the delta. */
+    margin-left: 0;
+    flex-basis: 100%;
   }
   .score-baseline {
     font-size: 13px;
+  }
+  .score-next-btn {
+    align-self: stretch;
+    justify-content: center;
   }
   .score-section {
     margin-bottom: 20px;

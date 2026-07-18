@@ -257,6 +257,15 @@
         const res = await window.authedFetch('/api/projects/' + encodeURIComponent(projectId));
         if (!res.ok) return null;
         const { project } = await res.json();
+        // Stash the project name + id so renderScoreCard can label the score
+        // with the principle it measures ("Your grasp of <project>") and point
+        // the "Start next session" button at the right project. Both the
+        // ?projectId= deep-link (line ~309) and loadSession resume (line ~819)
+        // funnel through here, so all three score-render paths see these.
+        if (project) {
+          window.__scoreProjectId = projectId;
+          window.__scoreProjectName = project.name || null;
+        }
         const indicator = document.getElementById('project-indicator');
         const link = document.getElementById('project-indicator-link');
         if (indicator && link && project) {
@@ -551,6 +560,7 @@
     let planProposedOnce = false;
     let currentSessionId = null; // Tracks which saved session is loaded (null = new unsaved)
     let sessionEnded = false; // Tracks if the current session was ended via Finished button
+    let reviewMode = false; // Post-score: session is scored but composer stays open for A3 follow-ups
 
     // PROBE FLOW (cohort=probe_1) state. The client doesn't know it's a Probe
     // session up front — intake looks identical to Full Summit until A1 fires
@@ -798,6 +808,7 @@
       sessionId = id;
       try { sessionStorage.setItem('summitSessionId', id); } catch (_) { /* private mode */ }
       sessionEnded = false;
+      reviewMode = false; // reset; loadSession's closed branch re-enters review if scored
 
       rebuildChatUI();
 
@@ -878,8 +889,11 @@
             console.error('[loadSession] renderScoreCard failed:', err);
           }
         }
-        if (typeof lockSessionEndedUI === 'function') {
-          lockSessionEndedUI('Session ended. Start a new session from the header.');
+        // Resumed a scored session → re-enter review so the learner can keep
+        // asking Agent 3 (server routes closed-phase messages to A3). The
+        // transcript is already loaded, so A3 has the closing problem + answer.
+        if (typeof enterScoreReviewUI === 'function') {
+          enterScoreReviewUI();
         }
         return;
       }
@@ -936,6 +950,7 @@
       conversationHistory = [];
       currentSessionId = null;
       sessionEnded = false;
+      reviewMode = false;
       isStreaming = false;
 
       // Generate new session ID for file uploads
@@ -1581,7 +1596,9 @@
                 // mirrors the Finished-button path). Inert until the flag's on.
                 pollEncodingStatus(sessionId);
                 maybeShowWhySummitOffer();
-                lockSessionEndedUI('Session ended. Start a new session from the header.');
+                // Post-score review: keep the composer open for A3 follow-ups
+                // (was lockSessionEndedUI — the score is no longer terminal).
+                enterScoreReviewUI();
                 closeHandledThisStream = true;
               } else if (data.type === 'session_closed') {
                 // Slice E: user tried to chat on a closed session. Server short-
@@ -1732,18 +1749,17 @@
 
       // Re-enable input and show Finished button after first exchange.
       // PROBE FLOW guards: don't re-enable a session that locked itself this
-      // stream (sessionEnded — probe report / taste close / score / session
-      // closed), and never surface the Full-Summit "Finished" button in a
-      // Probe session (probeMode uses the Probe finish control instead).
-      // AUDIT (Day 2 dependency): the 'score' path is terminal TODAY, so the
-      // !sessionEnded guard correctly keeps it locked. When score_review_chat
-      // lands (A4 chat-after-score), the score stops being terminal — the
-      // composer must stay open. Revisit BOTH this guard and the
-      // lockSessionEndedUI() call in the 'score' SSE handler when wiring it.
+      // stream (sessionEnded — probe report / taste close / session closed),
+      // and never surface the Full-Summit "Finished" button in a Probe session
+      // (probeMode uses the Probe finish control instead).
+      // POST-SCORE REVIEW (2026-07-17): the 'score' path is NO LONGER terminal —
+      // enterScoreReviewUI keeps the composer open (sessionEnded stays false) so
+      // A3 follow-ups can stream. But the session is already scored, so the
+      // "Finished" button must NOT reappear here — hence the !reviewMode guard.
       isStreaming = false;
       if (!sessionEnded) {
         document.getElementById('sendBtn').disabled = false;
-        if (!probeMode && conversationHistory.length >= 2) {
+        if (!probeMode && !reviewMode && conversationHistory.length >= 2) {
           document.getElementById('finishBtn').classList.remove('hidden');
         }
         input.focus();
@@ -2003,8 +2019,10 @@
         appendMessage('summary', 'Could not generate session score. Please try again.');
       }
 
-      // Disable further interaction — session is over
-      lockSessionEndedUI('Session ended. Start a new session from the header.');
+      // Post-score review: keep the composer open for A3 follow-ups. (There's
+      // no stream 'done' handler on this path, so enterScoreReviewUI re-enables
+      // the input directly.) Demo/probe delegate to the lock inside the helper.
+      enterScoreReviewUI();
       isStreaming = false;
     }
 
@@ -2026,6 +2044,34 @@
       sessionEnded = true;
       saveCurrentSession();
       maybeShowDemoSignupCTA();
+    }
+
+    // Post-score REVIEW mode (2026-07-17): unlike lockSessionEndedUI, the
+    // composer STAYS OPEN so the learner can ask Agent 3 follow-up questions
+    // about the closing problem or their score. The server routes closed-phase
+    // messages to A3 (see the closed→A3 branch + buildA3ReviewBlock). The score
+    // card's own "Start next session →" button is the forward path.
+    //   - sessionEnded stays FALSE so the stream 'done' handler re-enables send.
+    //   - reviewMode gates the Finished button off (already scored — no re-finish).
+    //   - Demo (guest) + Probe sessions do NOT get free continued chat — they
+    //     delegate to the lock, preserving the demo signup CTA / probe flow.
+    function enterScoreReviewUI() {
+      if (window.__demoMode || probeMode) {
+        lockSessionEndedUI('Session ended. Start a new session from the header.');
+        return;
+      }
+      reviewMode = true;
+      sessionEnded = false;
+      const userInput = document.getElementById('userInput');
+      if (userInput) {
+        userInput.placeholder = 'Ask Agent 3 about the problem or your score…';
+        userInput.disabled = false;
+      }
+      const finishBtn = document.getElementById('finishBtn');
+      if (finishBtn) finishBtn.classList.add('hidden'); // already scored — no re-finish
+      const sendBtn = document.getElementById('sendBtn');
+      if (sendBtn) sendBtn.disabled = false;
+      saveCurrentSession();
     }
 
     // Demo Mode close: the guest just finished the single demo session. Invite
@@ -2101,22 +2147,33 @@
     //   Reasoning is defensibility-content (research-grounded, prof-audience
     //   per Scott's prompt) — useful for demos but not the primary learner
     //   message. Toggle likely retires post-demo per Taylor 2026-05-23.
+    // Redesign 2026-07-17 (Taylor): the number no longer floats — an eyebrow +
+    // principle name (the project topic, stashed by showProjectIndicator) ties
+    // it to WHAT it measures. Delta shows magnitude (↑ 17), a subtle track shows
+    // the "climb," and a footer offers "Start next session →" while the composer
+    // stays open for Agent 3 follow-ups (see enterScoreReviewUI + the server
+    // closed→A3 branch). Gaps stay PRIMARY with the anti-homework framing;
+    // reasoning stays collapsed (prof-facing defensibility content).
+    // opts: { persisted?, principle?, projectId? } — principle/projectId fall
+    // back to the globals so all three call sites (SSE, endSession, loadSession
+    // resume) render the full card without threading extra args.
     function renderScoreCard(scoreData, opts) {
       if (!scoreData || typeof scoreData.score !== 'number') {
         appendMessage('summary', 'Score returned in an unexpected shape.');
         return;
       }
       const { score, starting_point, reasoning, gaps } = scoreData;
-      // Slice E (Lightning Watch Finding 2 frontend half): when the server
-      // returns persisted=false, the score was generated successfully but the
-      // DB write silently failed. Surface a small "save failed" notice so the
-      // user knows to screenshot. Server-side stderr has the actual reason.
       const persisted = !opts || opts.persisted !== false;
+      const principle = (opts && opts.principle) || window.__scoreProjectName || null;
+      const projectId = (opts && opts.projectId) || window.__scoreProjectId || null;
+      const hasBaseline = typeof starting_point === 'number';
 
       const messagesDiv = document.getElementById('messages');
       const card = document.createElement('div');
       card.className = 'message score-card';
 
+      // Slice E (Lightning Watch Finding 2): persisted=false → score generated
+      // but the DB write silently failed. Surface a "screenshot it" notice.
       if (!persisted) {
         const warn = document.createElement('div');
         warn.className = 'score-persist-warning';
@@ -2125,21 +2182,80 @@
         card.appendChild(warn);
       }
 
-      // Trajectory header: score + subtle arrow + italic baseline
-      const trajectory = document.createElement('div');
-      trajectory.className = 'score-trajectory';
-      const arrow = score > starting_point ? '↑' : score < starting_point ? '↓' : '→';
-      const trajectoryClass = score > starting_point ? 'up' : score < starting_point ? 'down' : 'flat';
-      trajectory.innerHTML =
-        '<span class="score-current">' + score + '</span>' +
-        '<span class="score-arrow ' + trajectoryClass + '">' + arrow + '</span>' +
-        '<span class="score-baseline">starting from ' + starting_point + '</span>';
-      card.appendChild(trajectory);
+      // Eyebrow + principle name — only when we know the topic (project session).
+      // Standalone sessions have no project.name → skip, the number still reads.
+      if (principle) {
+        const eyebrow = document.createElement('div');
+        eyebrow.className = 'score-eyebrow';
+        eyebrow.textContent = 'Your grasp of';
+        card.appendChild(eyebrow);
+        const principleEl = document.createElement('div');
+        principleEl.className = 'score-principle';
+        principleEl.textContent = principle;
+        card.appendChild(principleEl);
+      }
 
-      // Reasoning — collapsed by default behind a <details> toggle, placed
-      // right under the trajectory so it's discoverable for demos
-      // ("why this score?") without competing visually with the gaps content.
-      // Defensibility content; likely retires post-demo per Taylor 2026-05-23.
+      // Number row: big serif number + magnitude delta + climb track.
+      const numberRow = document.createElement('div');
+      numberRow.className = 'score-number-row';
+      const currentEl = document.createElement('span');
+      currentEl.className = 'score-current';
+      currentEl.textContent = score;
+      numberRow.appendChild(currentEl);
+
+      if (hasBaseline) {
+        const delta = score - starting_point;
+        const deltaEl = document.createElement('span');
+        const deltaClass = delta > 0 ? 'up' : delta < 0 ? 'down' : 'flat';
+        deltaEl.className = 'score-delta ' + deltaClass;
+        deltaEl.textContent = delta > 0 ? '↑ ' + delta
+          : delta < 0 ? '↓ ' + Math.abs(delta)
+          : '→ no change';
+        numberRow.appendChild(deltaEl);
+      }
+
+      // Climb track: 10 dots, filled proportional to the score (0–100).
+      const track = document.createElement('span');
+      track.className = 'score-track';
+      const filled = Math.max(0, Math.min(10, Math.round(score / 10)));
+      for (let i = 0; i < 10; i++) {
+        const dot = document.createElement('span');
+        dot.className = i < filled ? 'dot filled' : 'dot';
+        track.appendChild(dot);
+      }
+      numberRow.appendChild(track);
+      card.appendChild(numberRow);
+
+      if (hasBaseline) {
+        const baseline = document.createElement('div');
+        baseline.className = 'score-baseline';
+        baseline.textContent = 'starting from ' + starting_point;
+        card.appendChild(baseline);
+      }
+
+      const divider = document.createElement('hr');
+      divider.className = 'score-divider';
+      card.appendChild(divider);
+
+      // SEAM (deferred 2026-07-17): a "How you did on the final problem" section
+      // belongs HERE, above the gaps. Deferred — no isolated A4 field yet
+      // (reasoning is holistic/prof-facing; application_problem is cleared post-
+      // score). Slot it in above gapsSection when the data source is decided.
+
+      // Gaps — PRIMARY user-facing content. Anti-homework framing preserved.
+      const gapsSection = document.createElement('div');
+      gapsSection.className = 'score-section';
+      const gapsHeader = document.createElement('h3');
+      gapsHeader.textContent = 'Where this gets richer in your next Summit session';
+      gapsSection.appendChild(gapsHeader);
+      const gapsBody = document.createElement('div');
+      gapsBody.className = 'score-body';
+      renderToBubble(gapsBody, gaps);
+      gapsSection.appendChild(gapsBody);
+      card.appendChild(gapsSection);
+
+      // Reasoning — collapsed behind a toggle. Defensibility content (prof-
+      // audience per Scott's prompt); kept discoverable for demos.
       const reasoningDetails = document.createElement('details');
       reasoningDetails.className = 'score-collapsible';
       const reasoningSummary = document.createElement('summary');
@@ -2151,19 +2267,29 @@
       reasoningDetails.appendChild(reasoningBody);
       card.appendChild(reasoningDetails);
 
-      // Gaps section — PRIMARY user-facing content. Anti-homework framing.
-      // Placed last so it's the final thing the learner reads — the
-      // "what's next" invitation lands as the closing thought.
-      const gapsSection = document.createElement('div');
-      gapsSection.className = 'score-section';
-      const gapsHeader = document.createElement('h3');
-      gapsHeader.textContent = 'Where this gets richer in your next Summit session';
-      gapsSection.appendChild(gapsHeader);
-      const gapsBody = document.createElement('div');
-      gapsBody.className = 'score-body';
-      renderToBubble(gapsBody, gaps);
-      gapsSection.appendChild(gapsBody);
-      card.appendChild(gapsSection);
+      // Footer — post-score continuation. Composer stays open (A3 review);
+      // this is the explicit next-session jump.
+      const footer = document.createElement('div');
+      footer.className = 'score-footer';
+      const hint = document.createElement('div');
+      hint.className = 'score-footer-hint';
+      hint.textContent = 'Have a question about the problem or your score? Ask Agent 3 in the box below. When you’re ready:';
+      footer.appendChild(hint);
+      const nextBtn = document.createElement('button');
+      nextBtn.className = 'score-next-btn';
+      nextBtn.type = 'button';
+      nextBtn.textContent = 'Start next session →';
+      nextBtn.onclick = function () {
+        if (projectId) {
+          // A NEW session in the same project (?new=1 mints a fresh id + fires
+          // the returning-session kickoff). Matches the project deep-link path.
+          window.location.href = '/?projectId=' + encodeURIComponent(projectId) + '&new=1';
+        } else if (typeof startNewSession === 'function') {
+          startNewSession();
+        }
+      };
+      footer.appendChild(nextBtn);
+      card.appendChild(footer);
 
       messagesDiv.appendChild(card);
       scrollToBottom();
