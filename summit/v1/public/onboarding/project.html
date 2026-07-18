@@ -133,12 +133,13 @@
       gap: 10px;
       margin-top: 16px;
       flex-wrap: wrap;
+      align-items: flex-end;
     }
-    /* Additional-session affordance wraps to its own line under the primary
-       action (flex-basis:100% forces the wrap in the flex row), with a lead-in
-       prompt above the button. */
+    /* Additional-session affordance sits beside the primary action (same flex
+       row). align-items:flex-end lines the two buttons up along their bottom
+       edge, letting the lead-in prompt float above the secondary button. On a
+       narrow viewport the row wraps and the block drops to its own line. */
     .project-hero .actions .additional-session {
-      flex-basis: 100%;
       margin-top: 6px;
     }
     .project-hero .actions .additional-session .additional-prompt {
@@ -764,56 +765,236 @@
     }
 
     // Curriculum Designer edit-after-start (AC11). The "Edit curriculum" button
-    // swaps the arc card for a JSON editor; Save PUTs to /curriculum, which
-    // validates (rejects a broken arc, F3) and recomputes the complete-state.
-    // PHASE-1 SHORTCUT: raw-JSON editor. A friendlier structured editor is later
-    // UI work; "edit the curriculum text" (AC11) is satisfied literally for now.
+    // swaps the arc card for a STRUCTURED editor: per-session cards where the
+    // learner renames the focus, reorders sessions (↑/↓), and toggles which
+    // decomposition units each session teaches. Save merges the rebuilt arc back
+    // into the full master gameplan (decomposition / source / scope untouched)
+    // and PUTs to /curriculum, which re-validates server-side.
+    //
+    // The raw-JSON editor is kept as an "Advanced" fallback — it is the only UI
+    // path to edit `decomposition` / `decomposed_source_material` — and is used
+    // automatically for legacy-shaped masters the arc editor can't map.
     function wireCurriculumEdit(project) {
       const btn = document.getElementById('edit-curriculum');
       if (!btn) return;
       btn.addEventListener('click', () => {
         const card = btn.closest('.gameplan-card');
         if (!card) return;
-        card.innerHTML = ''
-          + '<p style="margin:0 0 8px;font-size:0.85em;color:#666;">Edit the curriculum (JSON). It is validated on save — a break in dependency order or an untaught unit is rejected.</p>'
-          + '<textarea id="curriculum-editor" style="width:100%;box-sizing:border-box;min-height:280px;font-family:monospace;font-size:0.82em;padding:10px;border:1px solid #cfcfd6;border-radius:8px;"></textarea>'
-          + '<p id="curriculum-edit-error" style="color:#c0392b;font-size:0.85em;margin:8px 0 0;display:none;"></p>'
-          + '<div style="display:flex;gap:8px;margin-top:10px;">'
-          +   '<button type="button" class="primary" id="curriculum-save" style="padding:7px 16px;">Save curriculum</button>'
-          +   '<button type="button" class="secondary" id="curriculum-cancel" style="padding:7px 16px;">Cancel</button>'
-          + '</div>';
-        // Fill the textarea via .value (never innerHTML) — no HTML parsing, XSS-safe.
-        document.getElementById('curriculum-editor').value = JSON.stringify(project.masterGameplan, null, 2);
-        const errEl = document.getElementById('curriculum-edit-error');
-        document.getElementById('curriculum-cancel').addEventListener('click', loadProject);
-        document.getElementById('curriculum-save').addEventListener('click', async () => {
-          errEl.style.display = 'none';
-          let parsed;
-          try { parsed = JSON.parse(document.getElementById('curriculum-editor').value); }
-          catch (e) { errEl.textContent = 'Not valid JSON: ' + e.message; errEl.style.display = 'block'; return; }
-          const saveBtn = document.getElementById('curriculum-save');
-          saveBtn.disabled = true; saveBtn.textContent = 'Saving…';
-          try {
-            const res = await authedFetch('/api/projects/' + encodeURIComponent(project.id) + '/curriculum', {
-              method: 'PUT',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ gameplan: parsed }),
+        const master = project.masterGameplan || {};
+        const decomposition = Array.isArray(master.decomposition) ? master.decomposition : [];
+        const curriculum = Array.isArray(master.curriculum) ? master.curriculum : [];
+        // Arc editor needs real units to offer as chips AND a units[] on every
+        // session to toggle. Legacy A2 masters (focus_principles, no decomposition)
+        // fall through to the raw-JSON editor instead.
+        const arcEditable = decomposition.length > 0 && curriculum.length > 0
+          && curriculum.every(s => s && Array.isArray(s.units));
+        if (arcEditable) renderArcEditor(card, project, master, decomposition, curriculum);
+        else renderJsonEditor(card, project, master, 'This project’s plan predates the structured editor — edit the raw JSON below.');
+      });
+    }
+
+    // Structured session-arc editor. Self-contained: workingArc + the decomposition
+    // maps + render/warnings all live in this closure. Full re-render on any
+    // structural change (reorder / add / remove / unit toggle); focus-text typing
+    // updates state + warnings only, so the cursor is never lost mid-type.
+    function renderArcEditor(card, project, master, decomposition, curriculum) {
+      // Deep clone so edits are discardable via Cancel; preserves unknown per-
+      // session fields (rationale, etc.) — save spreads them back untouched.
+      const workingArc = JSON.parse(JSON.stringify(curriculum));
+      workingArc.forEach(s => { if (!Array.isArray(s.units)) s.units = []; });
+
+      const unitLabel = new Map();
+      const dependsMap = new Map();
+      const allUnitIds = [];
+      decomposition.forEach(u => {
+        if (!u || typeof u.unit_id !== 'string') return;
+        unitLabel.set(u.unit_id, u.label || u.unit_id);
+        dependsMap.set(u.unit_id, Array.isArray(u.depends_on) ? u.depends_on : []);
+        allUnitIds.push(u.unit_id);
+      });
+      const label = id => unitLabel.get(id) || id;
+
+      // Mirror of checkDependencyCompleteness (arc-reachable subset only):
+      // dependency_sequenced_after, orphan_unit, and empty-session (units minItems:1).
+      // Display order IS the order — session_index is recomputed from it on save,
+      // so client warning order == server validation order.
+      function computeWarnings() {
+        const warns = [];
+        const taught = new Set();
+        workingArc.forEach(s => s.units.forEach(u => taught.add(u)));
+        const cumulative = new Set();
+        workingArc.forEach((s, i) => {
+          if (s.units.length === 0) warns.push('Session ' + (i + 1) + ' has no units selected.');
+          const same = new Set(s.units);
+          s.units.forEach(u => {
+            (dependsMap.get(u) || []).forEach(dep => {
+              if (!cumulative.has(dep) && !same.has(dep)) {
+                warns.push('Session ' + (i + 1) + ' teaches “' + label(u) + '” before its prerequisite “' + label(dep) + '”.');
+              }
             });
-            if (res.ok) { loadProject(); return; }
-            const j = await res.json().catch(() => ({}));
-            if (j.error === 'curriculum_invalid') {
-              const first = Array.isArray(j.errors) && j.errors[0];
-              errEl.textContent = 'Rejected: ' + (first ? (first.code + (first.unit_id ? ' (' + first.unit_id + ')' : '')) : 'invalid curriculum');
-            } else {
-              errEl.textContent = 'Save failed (' + (j.error || res.status) + ')';
-            }
-            errEl.style.display = 'block';
-          } catch (e) {
-            errEl.textContent = 'Save failed: ' + e.message;
-            errEl.style.display = 'block';
-          }
-          saveBtn.disabled = false; saveBtn.textContent = 'Save curriculum';
+          });
+          s.units.forEach(u => cumulative.add(u));
         });
+        allUnitIds.forEach(u => {
+          if (!taught.has(u)) warns.push('“' + label(u) + '” isn’t taught in any session.');
+        });
+        return warns;
+      }
+
+      function refreshWarnings() {
+        const warns = computeWarnings();
+        const box = card.querySelector('#arc-warnings');
+        const saveBtn = card.querySelector('#arc-save');
+        if (!box) return;
+        if (warns.length) {
+          box.style.display = 'block';
+          box.innerHTML = warns.map(w => '<div style="margin:2px 0;">⚠ ' + escapeHtml(w) + '</div>').join('');
+          if (saveBtn) saveBtn.disabled = true;
+        } else {
+          box.style.display = 'none';
+          box.innerHTML = '';
+          if (saveBtn) saveBtn.disabled = false;
+        }
+      }
+
+      function sessionCardHtml(s, i) {
+        const chips = decomposition.map(u => {
+          const on = s.units.indexOf(u.unit_id) !== -1;
+          return '<label style="display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:14px;font-size:0.82em;cursor:pointer;border:1px solid ' + (on ? '#3552cc' : '#cfcfd6') + ';background:' + (on ? '#eef' : '#fff') + ';color:' + (on ? '#3552cc' : '#555') + ';">'
+            + '<input type="checkbox" class="arc-unit" data-si="' + i + '" data-uid="' + escapeHtml(u.unit_id) + '"' + (on ? ' checked' : '') + ' style="margin:0;">'
+            + escapeHtml(u.label || u.unit_id) + '</label>';
+        }).join('');
+        return '<div style="border:1px solid #e5e5ec;border-radius:10px;padding:10px;margin:0 0 8px;">'
+          + '<div style="display:flex;align-items:center;gap:6px;">'
+          +   '<span style="width:22px;height:22px;border-radius:50%;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;font-size:0.8em;background:#eef;color:#3552cc;">' + (i + 1) + '</span>'
+          +   '<input type="text" class="arc-focus" data-si="' + i + '" placeholder="Session focus (optional)" value="' + escapeHtml(s.focus || '') + '" style="flex:1;min-width:0;padding:6px 8px;font-size:0.9em;border:1px solid #cfcfd6;border-radius:6px;">'
+          +   '<button type="button" class="arc-up" data-si="' + i + '"' + (i === 0 ? ' disabled' : '') + ' style="padding:3px 8px;" title="Move up">↑</button>'
+          +   '<button type="button" class="arc-down" data-si="' + i + '"' + (i === workingArc.length - 1 ? ' disabled' : '') + ' style="padding:3px 8px;" title="Move down">↓</button>'
+          +   '<button type="button" class="arc-remove" data-si="' + i + '"' + (workingArc.length === 1 ? ' disabled' : '') + ' style="padding:3px 8px;" title="Remove session">✕</button>'
+          + '</div>'
+          + '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">' + chips + '</div>'
+          + '</div>';
+      }
+
+      function render() {
+        card.innerHTML = ''
+          + '<p style="margin:0 0 10px;font-size:0.85em;color:#666;">Rename each session’s focus, reorder with ↑/↓, and tick the units it teaches. Changes are checked automatically before you can save.</p>'
+          + '<div id="arc-sessions">' + workingArc.map(sessionCardHtml).join('') + '</div>'
+          + '<button type="button" id="arc-add" class="secondary" style="padding:6px 14px;font-size:0.85em;">+ Add session</button>'
+          + '<div id="arc-warnings" style="display:none;margin:10px 0 0;padding:9px 11px;background:#fff6f4;border:1px solid #f3c6bd;border-radius:8px;color:#c0392b;font-size:0.85em;"></div>'
+          + '<div style="display:flex;gap:8px;margin-top:12px;">'
+          +   '<button type="button" class="primary" id="arc-save" style="padding:7px 16px;">Save curriculum</button>'
+          +   '<button type="button" class="secondary" id="arc-cancel" style="padding:7px 16px;">Cancel</button>'
+          + '</div>'
+          + '<p style="margin:10px 0 0;"><button type="button" id="arc-advanced" style="background:none;border:none;padding:0;color:#3552cc;font-size:0.82em;cursor:pointer;text-decoration:underline;">Advanced: edit JSON</button></p>';
+
+        card.querySelectorAll('.arc-focus').forEach(el => el.addEventListener('input', e => {
+          workingArc[+e.target.dataset.si].focus = e.target.value;
+          refreshWarnings();
+        }));
+        card.querySelectorAll('.arc-unit').forEach(el => el.addEventListener('change', e => {
+          const s = workingArc[+e.target.dataset.si];
+          const uid = e.target.dataset.uid;
+          const at = s.units.indexOf(uid);
+          if (e.target.checked && at === -1) s.units.push(uid);
+          else if (!e.target.checked && at !== -1) s.units.splice(at, 1);
+          render(); // re-render so chip styling + warnings reflect the toggle
+        }));
+        card.querySelectorAll('.arc-up').forEach(el => el.addEventListener('click', e => {
+          const i = +e.target.dataset.si;
+          if (i > 0) { [workingArc[i - 1], workingArc[i]] = [workingArc[i], workingArc[i - 1]]; render(); }
+        }));
+        card.querySelectorAll('.arc-down').forEach(el => el.addEventListener('click', e => {
+          const i = +e.target.dataset.si;
+          if (i < workingArc.length - 1) { [workingArc[i + 1], workingArc[i]] = [workingArc[i], workingArc[i + 1]]; render(); }
+        }));
+        card.querySelectorAll('.arc-remove').forEach(el => el.addEventListener('click', e => {
+          if (workingArc.length <= 1) return;
+          workingArc.splice(+e.target.dataset.si, 1);
+          render();
+        }));
+        card.querySelector('#arc-add').addEventListener('click', () => {
+          workingArc.push({ session_index: workingArc.length + 1, units: [], focus: '' });
+          render();
+        });
+        card.querySelector('#arc-cancel').addEventListener('click', loadProject);
+        card.querySelector('#arc-advanced').addEventListener('click', () => renderJsonEditor(card, project, master));
+        card.querySelector('#arc-save').addEventListener('click', save);
+        refreshWarnings();
+      }
+
+      async function save() {
+        const saveBtn = card.querySelector('#arc-save');
+        const box = card.querySelector('#arc-warnings');
+        saveBtn.disabled = true; saveBtn.textContent = 'Saving…';
+        // session_index recomputed from display order — reordering "just works".
+        const arc = workingArc.map((s, i) => Object.assign({}, s, { session_index: i + 1 }));
+        const gameplan = Object.assign({}, master, { curriculum: arc });
+        try {
+          const res = await authedFetch('/api/projects/' + encodeURIComponent(project.id) + '/curriculum', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ gameplan }),
+          });
+          if (res.ok) { loadProject(); return; }
+          // Fallback safety net — client warnings should have caught this, but the
+          // server is the source of truth. Surface its verdict rather than swallow.
+          const j = await res.json().catch(() => ({}));
+          const first = j.error === 'curriculum_invalid' && Array.isArray(j.errors) && j.errors[0];
+          box.style.display = 'block';
+          box.innerHTML = '<div>⚠ ' + escapeHtml('Rejected: ' + (first ? (first.code + (first.unit_id ? ' (' + first.unit_id + ')' : '')) : (j.error || res.status))) + '</div>';
+        } catch (e) {
+          box.style.display = 'block';
+          box.innerHTML = '<div>⚠ ' + escapeHtml('Save failed: ' + e.message) + '</div>';
+        }
+        saveBtn.disabled = false; saveBtn.textContent = 'Save curriculum';
+      }
+
+      render();
+    }
+
+    // Raw-JSON editor — the original AC11 editor, now the "Advanced" fallback.
+    // Edits the WHOLE master gameplan (the only UI path to decomposition / source).
+    function renderJsonEditor(card, project, master, intro) {
+      card.innerHTML = ''
+        + '<p style="margin:0 0 8px;font-size:0.85em;color:#666;">' + escapeHtml(intro || 'Edit the full gameplan (JSON). It is validated on save — a break in dependency order or an untaught unit is rejected.') + '</p>'
+        + '<textarea id="curriculum-editor" style="width:100%;box-sizing:border-box;min-height:280px;font-family:monospace;font-size:0.82em;padding:10px;border:1px solid #cfcfd6;border-radius:8px;"></textarea>'
+        + '<p id="curriculum-edit-error" style="color:#c0392b;font-size:0.85em;margin:8px 0 0;display:none;"></p>'
+        + '<div style="display:flex;gap:8px;margin-top:10px;">'
+        +   '<button type="button" class="primary" id="curriculum-save" style="padding:7px 16px;">Save curriculum</button>'
+        +   '<button type="button" class="secondary" id="curriculum-cancel" style="padding:7px 16px;">Cancel</button>'
+        + '</div>';
+      // Fill the textarea via .value (never innerHTML) — no HTML parsing, XSS-safe.
+      document.getElementById('curriculum-editor').value = JSON.stringify(master, null, 2);
+      const errEl = document.getElementById('curriculum-edit-error');
+      document.getElementById('curriculum-cancel').addEventListener('click', loadProject);
+      document.getElementById('curriculum-save').addEventListener('click', async () => {
+        errEl.style.display = 'none';
+        let parsed;
+        try { parsed = JSON.parse(document.getElementById('curriculum-editor').value); }
+        catch (e) { errEl.textContent = 'Not valid JSON: ' + e.message; errEl.style.display = 'block'; return; }
+        const saveBtn = document.getElementById('curriculum-save');
+        saveBtn.disabled = true; saveBtn.textContent = 'Saving…';
+        try {
+          const res = await authedFetch('/api/projects/' + encodeURIComponent(project.id) + '/curriculum', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ gameplan: parsed }),
+          });
+          if (res.ok) { loadProject(); return; }
+          const j = await res.json().catch(() => ({}));
+          if (j.error === 'curriculum_invalid') {
+            const first = Array.isArray(j.errors) && j.errors[0];
+            errEl.textContent = 'Rejected: ' + (first ? (first.code + (first.unit_id ? ' (' + first.unit_id + ')' : '')) : 'invalid curriculum');
+          } else {
+            errEl.textContent = 'Save failed (' + (j.error || res.status) + ')';
+          }
+          errEl.style.display = 'block';
+        } catch (e) {
+          errEl.textContent = 'Save failed: ' + e.message;
+          errEl.style.display = 'block';
+        }
+        saveBtn.disabled = false; saveBtn.textContent = 'Save curriculum';
       });
     }
 
