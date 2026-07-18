@@ -242,6 +242,7 @@ function ctxDb({ nodes = [], sharp = {}, traces = {} } = {}) {
     async getFluencySpeedItemsByNodeIds() { return []; },
     async getSharpSentences({ nodeId }) { return sharp[nodeId] || []; },
     async getFluencyTracesByNodeIds(ids) { seen.traceIds = ids; return traces; },
+    async mintFluencyDrillSession({ sessionId, userId }) { seen.minted = { sessionId, userId }; },
   };
 }
 
@@ -443,6 +444,25 @@ test('handleFluencyDrill: entitled happy path (non-empty scope) → streams to d
   assert.ok(types.includes('token'));
   assert.equal(types[types.length - 1], 'done');
   assert.equal(res.ended, true);
+});
+
+// CE (todo #134): drop the mintFluencyDrillSession call → the drill's client-minted
+// sessionId has no sessions row → the transcript INSERT fails the user_id NOT NULL
+// FK and is silently dropped. Mint must run (with the caller's id) before persist.
+test('handleFluencyDrill: happy path mints the drill session row with the owner id', async () => {
+  process.env[FLAG] = '1';
+  const dbm = ctxDb({ nodes: [{ id: 'n1', nodeKey: 'k1', type: 'leaf', isThin: false, isPartial: false }] });
+  await handleFluencyDrill({ body: { messages: [{ role: 'user', content: 'hi' }], sessionId: 's', scope: { projectId: 'p' } }, user_id: 'u' }, fakeRes(), baseDeps(dbm));
+  assert.deepEqual(dbm.seen.minted, { sessionId: 's', userId: 'u' });
+});
+
+// CE: minting before the empty-scope guard → a refused (0-node) drill leaves an
+// orphan session row. The mint must sit AFTER the 409, so empty scopes mint nothing.
+test('handleFluencyDrill: empty scope does NOT mint a drill session', async () => {
+  process.env[FLAG] = '1';
+  const dbm = ctxDb({ nodes: [] });
+  await handleFluencyDrill({ body: { messages: [{ role: 'user', content: 'hi' }], sessionId: 's', scope: { projectId: 'p' } }, user_id: 'u' }, fakeRes(), baseDeps(dbm));
+  assert.equal(dbm.seen.minted, undefined);
 });
 
 // CE (IDOR): without the ownership gate a signed-in user could drill another user's scope.

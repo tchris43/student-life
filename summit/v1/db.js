@@ -1335,6 +1335,12 @@ async function listMySessions(userId, { standaloneOnly = false } = {}) {
   // project, not in the global recent list. Filter is opt-in so other callers
   // keep full visibility.
   if (standaloneOnly) q = q.is('project_id', null);
+  // Fluency drill sessions live in `sessions` (so their transcript rows satisfy
+  // the messages FK — todo #134) but they are consolidation reps, not learning
+  // sessions, so they must never surface in the learner's history. Hidden DB-side
+  // here so every consumer (dashboard recent list, project page) is covered at
+  // once — same intent as excluding design_* sessions (todo #133), one seam.
+  q = q.neq('phase', 'fluency_drill');
   const { data: sessions, error: sessError } = await q
     .order('last_activity', { ascending: false, nullsFirst: false });
 
@@ -3603,6 +3609,39 @@ async function mintProbeV2Session({ sessionId, userId, materialId, disclosedMode
   if (error) throw new Error(`mintProbeV2Session failed: ${error.message}`);
 }
 
+// Mint a FLUENCY DRILL session row (mirror mintProbeV2Session). A drill mints its
+// own session_id client-side (public/fluency/drill.html) and — unlike main-chat
+// and probe sessions — has NO pre-created stub. Without this, the first persist
+// falls through to _writeExchange's fallback INSERT which omits user_id; because
+// sessions.user_id is NOT NULL (FK -> auth.users) that INSERT throws and the
+// fire-and-forget transcript write is silently dropped (todo #134, 2026-07-17).
+// Minting the row up front (user_id set, phase='fluency_drill') satisfies the FK
+// so _writeExchange takes its UPDATE branch and both transcript rows persist.
+// phase='fluency_drill' also lets listMySessions hide drills from the learner's
+// session history (a drill is a consolidation rep, not a learning session).
+// Requires migration 049 (sessions_phase_check must permit 'fluency_drill').
+// Idempotent (upsert + ignoreDuplicates) so a retry with the same id is a no-op.
+async function mintFluencyDrillSession({ sessionId, userId }) {
+  const client = getClient();
+  if (!client) throw new Error('mintFluencyDrillSession requires Supabase to be configured');
+  if (!sessionId || !userId) throw new Error('mintFluencyDrillSession: sessionId and userId are required');
+  const now = new Date().toISOString();
+  const { error } = await client.from('sessions').upsert(
+    {
+      session_id: sessionId,
+      user_id: userId,
+      is_bypass_session: false,
+      created_at: now,
+      last_activity: now,
+      message_count: 0,
+      consent: false,
+      phase: 'fluency_drill',
+    },
+    { onConflict: 'session_id', ignoreDuplicates: true },
+  );
+  if (error) throw new Error(`mintFluencyDrillSession failed: ${error.message}`);
+}
+
 // Convert an EXISTING (post-intake) session into a probe-v2 session — the
 // first-session-probe fork calls this after A1's end_intake INSTEAD of running A2
 // (Mechanism A). Unlike mintProbeV2Session (which inserts a fresh probe session),
@@ -4024,6 +4063,7 @@ module.exports = {
   getPublishedProbeMaterialByCourse,
   getProbeResult,
   mintProbeV2Session,
+  mintFluencyDrillSession,
   convertSessionToProbeV2,
   setProjectStage,
   setProbeIncomplete,

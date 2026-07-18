@@ -481,6 +481,19 @@ async function handleFluencyDrill(req, res, deps) {
     return res.status(409).json({ error: 'empty_scope' });
   }
 
+  // -- mint the drill's own session row BEFORE persist (todo #134). The drill
+  // sessionId is client-minted and has no pre-created stub; without this row the
+  // transcript INSERT fails the sessions FK (user_id NOT NULL) and is silently
+  // dropped by the fire-and-forget persist. Awaited so the FK is satisfied before
+  // runDrill/persistDrillExchange run; wrapped so a mint failure logs but never
+  // bricks the drill (persistence is best-effort, the drill itself is not). Only
+  // reached once the scope is non-empty, so empty-scope 409s create no orphan row.
+  try {
+    await deps.db.mintFluencyDrillSession({ sessionId, userId: req.user_id });
+  } catch (err) {
+    console.error(`[fluency-drill] session mint failed session=${sessionId}: ${err.message}`);
+  }
+
   // -- stream the drill; any mid-loop throw becomes an SSE error + clean end --
   openSse(res);
   try {
