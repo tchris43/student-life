@@ -398,6 +398,11 @@
        as globals. Loading it in <head> without defer guarantees it's parsed
        before any inline script runs. -->
   <script src="/auto-continue.js"></script>
+  <!-- session-draft.js — best-effort "don't lose my last answer" recovery.
+       Exposes window.SummitDraft {stashDraft, clearDraft, restoreDraft}. Loaded
+       before the inline script so sendMessage()/loadSession() can call it. A
+       missing/broken file degrades to today's behavior (every op is guarded). -->
+  <script src="/session-draft.js"></script>
   <!-- marked v14.1.4 — markdown renderer for assistant/summary chat bubbles.
        Bundled locally (not CDN) so we control updates and have no runtime
        internet dependency. To upgrade: download from
@@ -907,6 +912,15 @@
       input.placeholder = 'Type your message...';
       document.getElementById('sendBtn').disabled = false;
       document.getElementById('finishBtn').disabled = false;
+      // Recover an answer lost to a mid-turn refresh/close: if this session has a
+      // stashed pending answer that never made it into the transcript, prefill
+      // the composer so the learner doesn't retype it. Reached only on the
+      // active-chat resume path (closed/probe-locked sessions returned above), so
+      // we never drop text into a locked composer. See public/session-draft.js.
+      if (window.SummitDraft) {
+        const pending = SummitDraft.restoreDraft(id, conversationHistory);
+        if (pending) input.value = pending;
+      }
       input.focus();
     }
 
@@ -1112,6 +1126,11 @@
       if (!syntheticUserMessage) {
         appendMessage('user', text);
         input.value = '';
+        // Stash the pending answer so a mid-turn refresh/close doesn't lose it
+        // (the turn only persists server-side at END-of-turn). Real user input
+        // only — synthetic kickoffs ('Begin.', '[begin design]') aren't answers.
+        // Cleared on the 'done' event below. See public/session-draft.js.
+        if (window.SummitDraft) SummitDraft.stashDraft(sessionId, text);
       }
 
       // Disable input while streaming
@@ -1482,6 +1501,10 @@
               } else if (data.type === 'done') {
                 // Stream complete — switch from textContent (used during streaming
                 // for performance) to rendered markdown.
+                // Turn completed → the answer is safely persisted server-side, so
+                // drop its recovery stash. (Only 'done' clears it — an 'error'
+                // leaves the stash so the learner can retry without retyping.)
+                if (window.SummitDraft) SummitDraft.clearDraft(sessionId);
                 if (cursorSpan.parentNode) cursorSpan.remove();
                 if (synthesizingLoader) {
                   synthesizingLoader.remove();
