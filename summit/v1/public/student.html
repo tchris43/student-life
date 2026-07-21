@@ -356,7 +356,7 @@
 
   <header class="dashboard-header">
     <div class="dh-left">
-      <button class="sidebar-toggle" id="sidebar-toggle" aria-label="Toggle sessions">&#9776;</button>
+      <button class="sidebar-toggle" id="sidebar-toggle" aria-label="Toggle sidebar">&#9776;</button>
       <div class="brand">
         <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Summit logo">
           <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.6"/>
@@ -374,6 +374,7 @@
         <button class="hamburger" id="menu-toggle" aria-label="Menu" aria-haspopup="true" aria-expanded="false">&#9776;</button>
         <div class="menu-dropdown hidden" id="menu-dropdown">
           <button class="menu-item" id="nav-courses">Courses</button>
+          <button class="menu-item" id="nav-probes">Probes</button>
           <a class="menu-item" href="/settings.html">Settings</a>
         </div>
       </div>
@@ -383,10 +384,10 @@
   <div class="dashboard-body">
 
     <aside class="sidebar" id="sidebar">
-      <div class="sidebar-head">Recent projects</div>
-      <div id="sidebar-projects-list" class="sidebar-list"></div>
-      <div class="sidebar-head sidebar-head-secondary">Recent sessions</div>
-      <div id="sessions-list" class="sidebar-list"></div>
+      <div class="sidebar-head">Recent courses</div>
+      <div id="sidebar-courses-list" class="sidebar-list"></div>
+      <div class="sidebar-head sidebar-head-secondary">Recent probes</div>
+      <div id="sidebar-probes-list" class="sidebar-list"></div>
     </aside>
 
   <main class="dashboard-container">
@@ -437,6 +438,19 @@
         </div>
       </div>
       <div id="courses-container"></div>
+    </section>
+
+    <!-- ===== MY PROBES ===== -->
+    <section class="view hidden" id="view-probes">
+      <button class="back-link" data-back>&larr; Home</button>
+      <h1 class="view-title">Your probes</h1>
+      <div class="section-header">
+        <p style="margin:0;color:#666;">Diagnostics you've taken to map what you know.</p>
+        <div class="courses-actions">
+          <button class="secondary" id="open-join-probe-view">Join a probe</button>
+        </div>
+      </div>
+      <div id="probes-container"></div>
     </section>
 
   </main>
@@ -595,35 +609,6 @@
     </div>
   </div>
 
-  <!-- ---- Rename session modal ---- -->
-  <div class="modal-backdrop" id="rename-session-modal" hidden>
-    <div class="modal-content">
-      <h2>Rename chat</h2>
-      <form id="rename-session-form">
-        <label>Name
-          <input type="text" name="title" required maxlength="200" placeholder="Name this chat">
-        </label>
-        <div class="modal-actions">
-          <button type="button" class="secondary" id="cancel-rename-session">Cancel</button>
-          <button type="submit" class="primary">Save</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- ---- Delete session confirm modal ---- -->
-  <div class="modal-backdrop" id="delete-session-modal" hidden>
-    <div class="modal-content">
-      <h2>Delete this chat?</h2>
-      <p style="color:#555; margin:0 0 8px 0;" id="delete-session-label"></p>
-      <p style="color:#888; font-size:0.9em; margin:0 0 16px 0;">This permanently deletes the conversation and its score. This can't be undone.</p>
-      <div class="modal-actions">
-        <button type="button" class="secondary" id="cancel-delete-session">Cancel</button>
-        <button type="button" class="primary" id="confirm-delete-session" style="background:#c0392b;">Delete</button>
-      </div>
-    </div>
-  </div>
-
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
     // AUDIT: Same anon key as index.html / other onboarding pages. Server-side
@@ -665,6 +650,13 @@
       return map[phase] || 'In progress';
     }
 
+    // Probe sessions carry a probe_v2_* phase; map it to a student-readable status.
+    function isProbeSession(s) { return s && typeof s.phase === 'string' && s.phase.indexOf('probe_v2') === 0; }
+    function probeStatusLabel(phase) {
+      const map = { probe_v2_report: 'Completed', probe_v2_active: 'In progress', probe_v2_scoring: 'Scoring…', probe_v2_incomplete: 'Incomplete' };
+      return map[phase] || 'Probe';
+    }
+
     function computeFillPercent(project) {
       if (!project.hasMasterGameplan) return 0;
       const ceiling = 5;
@@ -673,19 +665,21 @@
 
     // ---- View switching (client-side "pages") ----
     function showView(name) {
-      const valid = ['home', 'projects', 'courses'];
+      const valid = ['home', 'projects', 'courses', 'probes'];
       if (!valid.includes(name)) name = 'home';
       document.querySelectorAll('.view').forEach(v => v.classList.add('hidden'));
       document.getElementById('view-' + name).classList.remove('hidden');
-      // Recent-sessions sidebar shows only on the home/launchpad view.
+      // Sidebar (recent courses / probes) shows only on the home/launchpad view.
       document.body.classList.toggle('hide-sidebar', name !== 'home');
       if (name === 'projects') loadProjects();
       if (name === 'courses') loadCourses();
+      if (name === 'probes') loadProbes();
       const newHash = name === 'home' ? ' ' : '#' + name;
       try { history.replaceState(null, '', name === 'home' ? location.pathname + location.search : '#' + name); } catch (e) { /* ignore */ }
       window.scrollTo(0, 0);
     }
     document.getElementById('nav-courses').addEventListener('click', () => showView('courses'));
+    document.getElementById('nav-probes').addEventListener('click', () => showView('probes'));
     document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', () => showView('home')));
 
     // Sidebar toggle (mobile off-canvas).
@@ -802,67 +796,60 @@
       }
     }
 
-    // ---- Recent projects (sidebar) ----
-    async function loadSidebarProjects() {
-      const list = document.getElementById('sidebar-projects-list');
+    // ---- Recent courses (sidebar) ----
+    async function loadSidebarCourses() {
+      const list = document.getElementById('sidebar-courses-list');
       try {
-        const res = await authedFetch('/api/projects');
-        if (!res.ok) { list.innerHTML = '<div class="sidebar-empty">Couldn\'t load projects.</div>'; return; }
-        const { projects } = await res.json();
-        if (!projects || projects.length === 0) {
-          list.innerHTML = '<div class="sidebar-empty">No projects yet.</div>';
-          return;
-        }
-        // Anchor items navigate natively to the project page — no click handler
-        // needed, and no collision with the session-row delegated click (which
-        // keys off data-session-id, absent here).
-        list.innerHTML = projects.slice(0, 5).map(p => {
-          const meta = (p.sessionCount === 0 ? 'No sessions yet' : p.sessionCount + ' session' + (p.sessionCount === 1 ? '' : 's'))
-            + (p.lastActivity ? ' · ' + formatDate(p.lastActivity) : '');
+        const res = await authedFetch('/api/courses');
+        if (!res.ok) { list.innerHTML = '<div class="sidebar-empty">Couldn\'t load courses.</div>'; return; }
+        const data = await res.json();
+        const courses = data && Array.isArray(data.courses) ? data.courses : [];
+        if (courses.length === 0) { list.innerHTML = '<div class="sidebar-empty">No courses yet.</div>'; return; }
+        list.innerHTML = courses.slice(0, 5).map(c => {
+          const href = c.role === 'manager'
+            ? '/onboarding/course.html?id=' + encodeURIComponent(c.id)
+            : '/onboarding/course-student.html?id=' + encodeURIComponent(c.id);
           return '' +
-            '<a class="sidebar-item" href="/onboarding/project.html?id=' + encodeURIComponent(p.id) + '">' +
+            '<a class="sidebar-item" href="' + href + '">' +
               '<div class="si-main">' +
-                '<span class="si-name">' + escapeHtml(p.name) + '</span>' +
-                '<span class="si-meta">' + meta + '</span>' +
+                '<span class="si-name">' + escapeHtml(c.title) + '</span>' +
+                '<span class="si-meta">' + (c.role === 'manager' ? 'Manage' : 'Enrolled') + '</span>' +
               '</div>' +
             '</a>';
         }).join('');
       } catch (err) {
-        console.error('[dashboard] loadSidebarProjects failed:', err);
-        list.innerHTML = '<div class="sidebar-empty">Couldn\'t load projects.</div>';
+        console.error('[student] loadSidebarCourses failed:', err);
+        list.innerHTML = '<div class="sidebar-empty">Couldn\'t load courses.</div>';
       }
     }
 
-    // ---- Recent standalone sessions (home) ----
-    async function loadSessions() {
-      const list = document.getElementById('sessions-list');
+    // ---- Recent probes (sidebar) ----
+    // Probes are just sessions with a probe_v2_* phase, so /api/my-sessions
+    // already returns them — filter client-side. Each row links to probe.html,
+    // which shows the report for a finished probe or resumes an active one.
+    async function loadSidebarProbes() {
+      const list = document.getElementById('sidebar-probes-list');
       try {
-        const res = await authedFetch('/api/my-sessions?standalone=1');
-        if (!res.ok) { list.innerHTML = '<div class="sidebar-empty">Couldn\'t load sessions.</div>'; return; }
+        const res = await authedFetch('/api/my-sessions');
+        if (!res.ok) { list.innerHTML = '<div class="sidebar-empty">Couldn\'t load probes.</div>'; return; }
         const data = await res.json();
         const sessions = data && Array.isArray(data.sessions) ? data.sessions : [];
-        if (!sessions || sessions.length === 0) {
-          list.innerHTML = '<div class="sidebar-empty">No sessions yet.</div>';
-          return;
-        }
-        // ✅ COLD-READ VERIFIED 2026-05-28 (render: escaping + fallback)
-        list.innerHTML = sessions.slice(0, 25).map(s => {
-          const displayName = s.title || s.preview || 'Untitled session';
+        const probes = sessions.filter(isProbeSession);
+        if (probes.length === 0) { list.innerHTML = '<div class="sidebar-empty">No probes yet.</div>'; return; }
+        list.innerHTML = probes.slice(0, 10).map(s => {
+          const name = s.title || s.preview || 'Probe';
+          const meta = probeStatusLabel(s.phase) + ' · ' + formatDate(s.lastActivity || s.createdAt);
           return '' +
-            '<div class="sidebar-item" data-session-id="' + escapeHtml(s.sessionId) + '">' +
+            '<a class="sidebar-item" href="/probe.html?sessionId=' + encodeURIComponent(s.sessionId) + '">' +
               '<div class="si-main">' +
-                '<span class="si-name">' + escapeHtml(displayName) + '</span>' +
-                '<span class="si-meta">' + formatDate(s.lastActivity || s.createdAt) + '</span>' +
+                '<span class="si-name">' + escapeHtml(name) + '</span>' +
+                '<span class="si-meta">' + escapeHtml(meta) + '</span>' +
               '</div>' +
-              '<span class="si-actions">' +
-                '<button class="si-action" title="Rename" data-rename="' + escapeHtml(s.sessionId) + '" data-current-title="' + escapeHtml(s.title || '') + '">&#9998;</button>' +
-                '<button class="si-action danger" title="Delete" data-delete="' + escapeHtml(s.sessionId) + '" data-label="' + escapeHtml(displayName) + '">&times;</button>' +
-              '</span>' +
-            '</div>';
+            '</a>';
         }).join('');
       } catch (err) {
-        console.error('[dashboard] loadSessions failed:', err);
-        list.innerHTML = '<div class="sidebar-empty">Couldn\'t load sessions.</div>';
+        console.error('[student] loadSidebarProbes failed:', err);
+        list.innerHTML = '<div class="sidebar-empty">Couldn\'t load probes.</div>';
       }
     }
 
@@ -897,6 +884,36 @@
       } catch (err) {
         console.error('[dashboard] loadCourses failed:', err);
         container.innerHTML = '<div class="courses-empty">Couldn\'t load courses. Try refreshing.</div>';
+      }
+    }
+
+    // ---- Probes (full view) ----
+    async function loadProbes() {
+      const container = document.getElementById('probes-container');
+      try {
+        const res = await authedFetch('/api/my-sessions');
+        if (!res.ok) { container.innerHTML = '<div class="courses-empty">Couldn\'t load probes. Try refreshing.</div>'; return; }
+        const data = await res.json();
+        const sessions = data && Array.isArray(data.sessions) ? data.sessions : [];
+        const probes = sessions.filter(isProbeSession);
+        if (probes.length === 0) {
+          container.innerHTML = '<div class="courses-empty">No probes yet. Join one with the link or ID your instructor shared.</div>';
+          return;
+        }
+        container.innerHTML = probes.map(s => {
+          const name = s.title || s.preview || 'Probe';
+          const meta = probeStatusLabel(s.phase) + ' · ' + formatDate(s.lastActivity || s.createdAt);
+          return '' +
+            '<a class="course-card" href="/probe.html?sessionId=' + encodeURIComponent(s.sessionId) + '">' +
+              '<div class="info">' +
+                '<p class="name">' + escapeHtml(name) + '</p>' +
+                '<p class="desc">' + escapeHtml(meta) + '</p>' +
+              '</div>' +
+            '</a>';
+        }).join('');
+      } catch (err) {
+        console.error('[student] loadProbes failed:', err);
+        container.innerHTML = '<div class="courses-empty">Couldn\'t load probes. Try refreshing.</div>';
       }
     }
 
@@ -1200,62 +1217,10 @@
         window.location.href = '/probe.html?materialId=' + encodeURIComponent(id);
       });
     })();
+    // "Join a probe" action on the Probes view opens the same modal.
+    document.getElementById('open-join-probe-view').addEventListener('click', () => { if (window.__openJoinProbe) window.__openJoinProbe(); });
 
     // Sign out now lives in Settings (the header links there instead).
-
-    // ✅ COLD-READ VERIFIED 2026-05-28 (event delegation + owner-scoped fetch wiring)
-    // ---- Session rename / delete (owner-checked via /api/my-sessions/:id) ----
-    let pendingDeleteSessionId = null;
-    const renameSessionModal = document.getElementById('rename-session-modal');
-    const renameSessionForm = document.getElementById('rename-session-form');
-    const deleteSessionModal = document.getElementById('delete-session-modal');
-
-    document.getElementById('sessions-list').addEventListener('click', (e) => {
-      const renameBtn = e.target.closest('[data-rename]');
-      if (renameBtn) {
-        renameSessionForm.title.value = renameBtn.getAttribute('data-current-title') || '';
-        renameSessionForm.dataset.sessionId = renameBtn.getAttribute('data-rename');
-        renameSessionModal.hidden = false;
-        renameSessionForm.title.focus();
-        return;
-      }
-      const deleteBtn = e.target.closest('[data-delete]');
-      if (deleteBtn) {
-        pendingDeleteSessionId = deleteBtn.getAttribute('data-delete');
-        document.getElementById('delete-session-label').textContent = deleteBtn.getAttribute('data-label') || '';
-        deleteSessionModal.hidden = false;
-        return;
-      }
-      const card = e.target.closest('.sidebar-item');
-      if (card && card.dataset.sessionId) {
-        window.location.href = '/?sessionId=' + encodeURIComponent(card.dataset.sessionId);
-      }
-    });
-
-    renameSessionForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const sessionId = renameSessionForm.dataset.sessionId;
-      const title = renameSessionForm.title.value.trim();
-      if (!sessionId || !title) return;
-      const res = await authedFetch('/api/my-sessions/' + encodeURIComponent(sessionId), {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title }),
-      });
-      if (res.ok) { renameSessionModal.hidden = true; await loadSessions(); await loadContinue(); }
-      else { alert('Rename failed.'); }
-    });
-    document.getElementById('cancel-rename-session').addEventListener('click', () => { renameSessionModal.hidden = true; });
-    renameSessionModal.addEventListener('click', (e) => { if (e.target === renameSessionModal) renameSessionModal.hidden = true; });
-
-    document.getElementById('confirm-delete-session').addEventListener('click', async () => {
-      if (!pendingDeleteSessionId) return;
-      const res = await authedFetch('/api/my-sessions/' + encodeURIComponent(pendingDeleteSessionId), { method: 'DELETE' });
-      if (res.ok) { deleteSessionModal.hidden = true; pendingDeleteSessionId = null; await loadSessions(); await loadContinue(); }
-      else { alert('Delete failed.'); }
-    });
-    document.getElementById('cancel-delete-session').addEventListener('click', () => { deleteSessionModal.hidden = true; pendingDeleteSessionId = null; });
-    deleteSessionModal.addEventListener('click', (e) => { if (e.target === deleteSessionModal) { deleteSessionModal.hidden = true; pendingDeleteSessionId = null; } });
 
     // ---- Boot ----
     (async () => {
@@ -1272,8 +1237,8 @@
       // lazily when their view is opened. Consent is guaranteed by signup; the
       // chat page still enforces it at session start, so no gate redirect here.
       loadContinue();
-      loadSidebarProjects();
-      loadSessions();
+      loadSidebarCourses();
+      loadSidebarProbes();
 
       // Open the view named in the hash (so a refresh/back keeps the "page").
       const initial = (location.hash || '').replace('#', '');
