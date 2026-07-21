@@ -117,6 +117,54 @@ function classifyDesignTurn({ toolDetected, toolInputParsed }, validateMasterFn)
 }
 
 // -----------------------------------------------------------------------------
+// buildFormIntakeSummary — deterministic six-field summary from form answers.
+//
+// The form-intake mode (todo #162) is an ALTERNATIVE input surface to the same
+// instrument: instead of the conversational Master-Intake eliciting the five
+// products across 5–8 turns, the learner fills them in a form up front. This
+// assembles the identical six-field structured summary (agent_master_intake.md
+// §HANDOFF — the a–f labels below are copied verbatim from lines 111-121) so the
+// Master-Architect runs UNCHANGED: it reads this text as the intake's final
+// assistant turn exactly as it reads the conversational summary.
+//
+// PURE + deterministic — no model call. The form is "one and done", so a thin
+// answer rides forward as given (or "didn't surface") and the header tells the
+// Architect no conversational follow-up ran, so it should FLAG thin inputs in
+// its proposal rather than assume they were pressure-tested (Scott Q2, v1
+// approach). Pairs with the learner-facing "as detailed as your answers" note.
+//
+// ⚠ TEMPLATE-DRIFT COUPLING (co-owned with Scott, spec §Scott review #4): if
+// Scott retunes the intake's summary shape, THIS template must move with it or
+// the Architect reads a summary in a shape it wasn't tuned for. Pinned by
+// tests/unit/form-intake-summary.test.js (labels + defaults + gaps).
+// -----------------------------------------------------------------------------
+function buildFormIntakeSummary({ goal, sourceEdges, mastery, timeline, designWeight } = {}) {
+  const clean = (v) => (typeof v === 'string' ? v.trim() : '');
+  const g = clean(goal);
+  const s = clean(sourceEdges);
+  const m = clean(mastery);
+  const t = clean(timeline);
+  const d = clean(designWeight);
+
+  // f. What didn't surface — the optional fields left blank. Goal is required
+  // upstream (the endpoint 400s a blank goal), so it never appears here.
+  const gaps = [];
+  if (!m) gaps.push('standard of mastery');
+  if (!s) gaps.push('source edges beyond the uploaded material');
+  if (!t) gaps.push('timeline / cadence');
+
+  return [
+    'Design intake summary (submitted via the design form — no conversational follow-up ran; flag any thin input in your proposal):',
+    `a. Goal — ${g}`,
+    `b. Source material — ${s || 'As uploaded at project creation; no additional edges noted.'}`,
+    `c. Standard-of-mastery inputs — ${m || "Didn't surface."}`,
+    `d. Timeline and cadence — ${t || 'No timeline pressure.'}`,
+    `e. Design-weight preference — ${d || 'default — light (propose-and-confirm)'}`,
+    `f. What didn't surface — ${gaps.length ? `${gaps.join('; ')}.` : 'Nothing flagged.'}`,
+  ].join('\n\n');
+}
+
+// -----------------------------------------------------------------------------
 // persistDesignExchange — fire-and-forget transcript write for one design turn.
 // Mirrors persistProbeExchange (probe-chat.js). Consent sourced per-account.
 // -----------------------------------------------------------------------------
@@ -450,5 +498,6 @@ module.exports = {
   INTAKE_COMPLETE_TOOL_NAME,
   PROPOSE_CURRICULUM_TOOL_NAME,
   classifyDesignTurn, // exported for unit tests
+  buildFormIntakeSummary, // form-intake mode (todo #162) — pure, unit-tested
   handleDesignChat,
 };

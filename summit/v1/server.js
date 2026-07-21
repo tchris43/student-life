@@ -5291,6 +5291,89 @@ app.post('/api/projects/:id/curriculum/approve', requireProjectOwnership, async 
   }
 });
 
+// POST /api/projects/:id/design/form-intake — Curriculum Designer form-intake
+// mode (todo #162). The ALTERNATIVE to the conversational Master-Intake: the
+// learner fills the five products in a form; we synthesize the identical
+// six-field summary DETERMINISTICALLY (no model call), mint a design session
+// already at the ARCHITECT phase with that summary as the intake's final
+// assistant turn, and return { sessionId, summary }. The client seeds the
+// summary bubble and fires the Architect opener via /api/chat exactly like the
+// conversational intake_complete handoff — so the Architect stage runs UNCHANGED.
+// Body: { goal (required), sourceEdges?, mastery?, timeline?, designWeight? }.
+app.post('/api/projects/:id/design/form-intake', requireProjectOwnership, async (req, res) => {
+  // Gate to the designer era — mirrors the /api/chat design routing. Flag off →
+  // this mode doesn't exist (the conversational A1→A2 path owns intake).
+  if (!CURRICULUM_DESIGNER_ENABLED) {
+    return res.status(404).json({ error: 'not_found' });
+  }
+  if (!db.isEnabled()) {
+    return res.status(503).json({ error: 'db_unavailable' });
+  }
+  const body = req.body || {};
+  const goal = typeof body.goal === 'string' ? body.goal.trim() : '';
+  if (!goal) {
+    return res.status(400).json({ error: 'goal_required' }); // F1
+  }
+  // Bound each field so a form submission can't blow up the transcript / prompt.
+  const FIELD_MAX = 4000;
+  const fields = {
+    goal: body.goal,
+    sourceEdges: body.sourceEdges,
+    mastery: body.mastery,
+    timeline: body.timeline,
+    designWeight: body.designWeight,
+  };
+  for (const [k, v] of Object.entries(fields)) {
+    if (v != null && (typeof v !== 'string' || v.length > FIELD_MAX)) {
+      return res.status(400).json({ error: `invalid_field_${k}` });
+    }
+  }
+
+  const summary = curriculumDesigner.buildFormIntakeSummary(fields);
+  const sessionId = require('crypto').randomUUID(); // bare UUID = same shape as a conversational design session id
+  const testerName = (typeof body.testerName === 'string') ? body.testerName : null;
+
+  // Consent per-account (mirror handleDesignChat's read).
+  let consentResearch = false;
+  try {
+    const prof = await db.getProfile(req.user_id);
+    consentResearch = !!(prof && prof.consentResearch);
+  } catch (e) { /* default false */ }
+
+  try {
+    // 1) Mint the design-session row (mirrors handleDesignChat first-turn mint).
+    await db.insertSessionStub({
+      sessionId,
+      userId: req.user_id,
+      isBypassSession: false,
+      projectId: req.params.id,
+    });
+    // 2) Persist the form's turn: the answers as the "user" side, the synthesized
+    //    six-field summary as the "assistant" side, tagged master_intake — so
+    //    resume replays it and the record shows what the learner entered.
+    //    Fire-and-forget (mirrors persistDesignExchange); the awaited phase flip
+    //    below is what the Architect routing depends on.
+    db.recordChatExchange({
+      sessionId,
+      testerName,
+      consent: consentResearch,
+      userContent: '[Design intake submitted via form]',
+      assistantContent: summary,
+      systemPromptChars: summary.length,
+      agent: 'master_intake',
+    });
+    // 3) Flip to the ARCHITECT phase — the same one-way door intake_complete sets.
+    //    From here /api/chat routes every turn to the Architect branch (phase-based,
+    //    curriculumDesigner.DESIGN_PHASES membership at the /api/chat dispatch).
+    await db.updateSessionPhase({ sessionId, phase: curriculumDesigner.DESIGN_ARCHITECT_PHASE });
+  } catch (err) { // F4 — never strand the learner; surfaced, retryable
+    console.error(`[form-intake] failed project=${req.params.id}:`, err.message);
+    return res.status(500).json({ error: 'form_intake_failed' });
+  }
+
+  return res.json({ sessionId, summary });
+});
+
 // PUT /api/projects/:id/curriculum — Curriculum Designer edit-after-start
 // (AC11-13/F3). The sanctioned master-edit path (PATCH refuses master_gameplan).
 // Validates the edited curriculum; rejects a break of dependency-completeness

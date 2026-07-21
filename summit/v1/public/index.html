@@ -305,12 +305,105 @@
     function showDesignIntakeIntro(onContinue) {
       const overlay = document.getElementById('designIntakeIntro');
       if (!overlay) { onContinue(); return; }
+      // Stash the conversational kickoff so "Back" from the form can re-open the
+      // chooser without threading it through again.
+      window.__designOnContinue = onContinue;
       overlay.hidden = false;
-      const btn = document.getElementById('designIntakeContinue');
-      btn.addEventListener('click', () => {
+      const converseBtn = document.getElementById('designIntakeConverse');
+      const formBtn = document.getElementById('designIntakeForm');
+      // "Design with Summit" → today's conversational Master-Intake kickoff.
+      // Fail-open: if the button markup is ever missing, run the conversation so
+      // intake is never blocked.
+      if (!converseBtn) { overlay.hidden = true; onContinue(); return; }
+      converseBtn.addEventListener('click', () => {
         overlay.hidden = true;
         onContinue();
       }, { once: true });
+      // "Fill out a form" → the form-intake mode (todo #162).
+      if (formBtn) {
+        formBtn.addEventListener('click', () => {
+          overlay.hidden = true;
+          showDesignForm();
+        }, { once: true });
+      }
+    }
+
+    // Reveal the design form and wire Back + submit. Back returns to the chooser.
+    function showDesignForm() {
+      const overlay = document.getElementById('designFormOverlay');
+      const intro = document.getElementById('designIntakeIntro');
+      if (!overlay) { if (intro) intro.hidden = false; return; } // fail-open to chooser
+      overlay.hidden = false;
+      const back = document.getElementById('designFormBack');
+      const form = document.getElementById('designForm');
+      if (back) {
+        back.addEventListener('click', () => {
+          overlay.hidden = true;
+          // Re-show the chooser; showDesignIntakeIntro re-wires both buttons.
+          if (intro) showDesignIntakeIntro(window.__designOnContinue || (() => {}));
+        }, { once: true });
+      }
+      if (form && !form.__wired) {
+        form.__wired = true; // submit can be retried on error — wire once
+        form.addEventListener('submit', submitDesignForm);
+      }
+    }
+
+    // submitDesignForm — POST the form answers, adopt the minted design session
+    // (already at the Architect phase), render the synthesized summary, and fire
+    // the Architect opener. Mirrors the conversational intake_complete →
+    // architectKickoff handoff (index.html ~1958).
+    async function submitDesignForm(e) {
+      if (e) e.preventDefault();
+      const projectId = window.__projectIdFromUrl;
+      const errEl = document.getElementById('designFormError');
+      const submitBtn = document.getElementById('designFormSubmit');
+      const val = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
+      const showErr = (msg) => { if (errEl) { errEl.textContent = msg; errEl.hidden = false; } };
+
+      const goal = val('dfGoal');
+      if (!goal) { showErr('Please share what you want to master.'); return; } // F1
+      if (!projectId) { showErr('Missing project — please reopen this from your dashboard.'); return; }
+
+      if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Building…'; } // F5: block double-submit
+      if (errEl) errEl.hidden = true;
+      try {
+        const res = await authedFetch(`/api/projects/${encodeURIComponent(projectId)}/design/form-intake`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            goal,
+            mastery: val('dfMastery'),
+            sourceEdges: val('dfSource'),
+            timeline: val('dfTimeline'),
+            designWeight: val('dfDesignWeight'),
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'form_intake_failed');
+
+        // Adopt the minted design session (server already flipped it to the
+        // Architect phase, so /api/chat routes the next turn to the Architect).
+        sessionId = data.sessionId;
+        try { sessionStorage.setItem('summitSessionId', sessionId); } catch (_) { /* private mode */ }
+
+        const overlay = document.getElementById('designFormOverlay');
+        if (overlay) overlay.hidden = true;
+        const welcome = document.getElementById('welcome');
+        if (welcome) welcome.remove();
+
+        // Seed history with the six-field summary as the intake's assistant turn
+        // and render it (so the learner sees the plan input registered), then fire
+        // the same hidden primer the conversational handoff uses.
+        conversationHistory.push({ role: 'assistant', content: data.summary });
+        appendMessage('assistant', data.summary);
+        inArchitectPhase = true;
+        await sendMessage({ syntheticUserMessage: '[begin design]' });
+      } catch (err) { // F4 — surfaced + retryable
+        console.error('[design-form] submit failed:', err);
+        if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Build my plan'; }
+        showErr('Something went wrong building your plan. Please try again.');
+      }
     }
 
     if (window.__projectIdFromUrl && !window.__sessionIdFromUrl) {
@@ -452,10 +545,53 @@
         <line x1="14" y1="4" x2="14" y2="1" stroke="#ffffff" stroke-width="0.8"/>
         <polygon points="14,1 19,2.5 14,4" fill="#e85d4a"/>
       </svg>
-      <h2>You're about to begin the design session</h2>
-      <p>Summit will ask you a few quick questions to understand your preferences for how the course is built &mdash; your goals, what you already know, and how you like to learn.</p>
-      <p class="intake-intro-time">Takes about 3&ndash;5 minutes.</p>
-      <button class="intake-intro-btn" id="designIntakeContinue">Continue</button>
+      <h2>Let's design your course</h2>
+      <p>You can talk it through with Summit &mdash; a few quick questions, and it adapts as you go &mdash; or fill everything out on a form. Either way you'll shape the plan before anything is locked.</p>
+      <div class="intake-intro-actions">
+        <button class="intake-intro-btn" id="designIntakeConverse">
+          Design with Summit
+          <span class="intake-intro-pill">Recommended</span>
+        </button>
+        <button class="intake-intro-btn intake-intro-btn-secondary" id="designIntakeForm">Fill out a form</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- DESIGN FORM — the form-intake MODE (todo #162). Shown when the learner
+       picks "Fill out a form" on the intro above. Collects all five design
+       products up front; on submit it synthesizes the six-field summary
+       server-side and hands to the Architect (see submitDesignForm). -->
+  <div class="intake-intro-overlay" id="designFormOverlay" hidden>
+    <div class="intake-intro-card intake-form-card">
+      <h2>Design your course</h2>
+      <p class="design-form-note">Your gameplan will only be as detailed as your answers &mdash; the more you give here, the better Summit can shape the plan.</p>
+      <form id="designForm" novalidate>
+        <label class="design-form-field">
+          <span>What do you want to master? <span class="design-form-req">*</span></span>
+          <textarea id="dfGoal" rows="2" placeholder="The skill, topic, or body of material you're after"></textarea>
+        </label>
+        <label class="design-form-field">
+          <span>What does mastering this look like? When you'd call yourself done &mdash; what's true then that isn't now?</span>
+          <textarea id="dfMastery" rows="2" placeholder="How you'll know you've got it"></textarea>
+        </label>
+        <label class="design-form-field">
+          <span>You've already uploaded your material. Anything you're aiming for that lives outside it?</span>
+          <textarea id="dfSource" rows="2" placeholder="Optional — leave blank if it's all in what you uploaded"></textarea>
+        </label>
+        <label class="design-form-field">
+          <span>What rhythm can you give this, and is anything driving the calendar (a deadline, a term)?</span>
+          <textarea id="dfTimeline" rows="2" placeholder="Optional — e.g. a few times a week, exam in 3 weeks"></textarea>
+        </label>
+        <label class="design-form-field">
+          <span>How hands-on do you want to be in shaping the plan?</span>
+          <textarea id="dfDesignWeight" rows="1" placeholder="Optional — e.g. propose it for me, or I want to lay out the sessions"></textarea>
+        </label>
+        <p class="design-form-error" id="designFormError" hidden></p>
+        <div class="intake-intro-actions">
+          <button type="button" class="intake-intro-btn intake-intro-btn-secondary" id="designFormBack">Back</button>
+          <button type="submit" class="intake-intro-btn" id="designFormSubmit">Build my plan</button>
+        </div>
+      </form>
     </div>
   </div>
 
