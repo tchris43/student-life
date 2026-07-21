@@ -1381,9 +1381,9 @@
                   loopMarkerFoundThisTurn = true;
                 }
                 // Remove cursor, update text, re-add cursor. Display is tag-stripped
-                // (Why Summit A23; loop ⟦n/N⟧ marker); fullResponse stays raw for the server.
+                // (Why Summit A23; Master-Intake tag; loop ⟦n/N⟧ marker); fullResponse stays raw for the server.
                 if (cursorSpan.parentNode) cursorSpan.remove();
-                assistantBubble.textContent = stripLoopMarker(stripWhySummitTags(fullResponse));
+                assistantBubble.textContent = stripLoopMarker(stripIntakeTag(stripWhySummitTags(fullResponse)));
                 assistantBubble.appendChild(cursorSpan);
                 scrollToBottom();
               } else if (data.type === 'ping') {
@@ -2714,6 +2714,18 @@
       return text.replace(/\[\s*Agent\s*\d+\s*[—–-]\s*Why Summit\s*[—–-][^\]]*\]\s*/gi, '');
     }
 
+    // Master-Intake render-strip: agent_master_intake tags EVERY turn with
+    // [Master — Intake — <date> — <phase>]. The tag drives the intake progress
+    // bar (updateIntakeProgress parses it off the RAW fullResponse) and version-
+    // stamps the transcript, so we keep it in fullResponse but strip it from the
+    // DISPLAY only — same split as stripWhySummitTags. Matches "Intake" only, so
+    // architect tags ([Master — Architect — …]) are untouched. Loose on dash type
+    // (em/en/hyphen) and whitespace; case-insensitive; global.
+    function stripIntakeTag(text) {
+      if (typeof text !== 'string') return text;
+      return text.replace(/\[\s*Master\s*[—–-]\s*Intake\b[^\]]*\]\s*/gi, '');
+    }
+
     // ---- Design-intake progress bar --------------------------------------
     // Driven entirely by the Master-Intake phase tag ([Master — Intake — <date>
     // — <phase>]) that opens each intake turn. Self-gating: only design-intake
@@ -2890,7 +2902,7 @@
         bubble.textContent = '';
         return;
       }
-      content = stripLoopMarker(stripWhySummitTags(content));
+      content = stripLoopMarker(stripIntakeTag(stripWhySummitTags(content)));
       if (typeof window.marked === 'undefined') {
         bubble.textContent = content;
         return;
