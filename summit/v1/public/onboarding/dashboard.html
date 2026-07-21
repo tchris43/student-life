@@ -308,6 +308,20 @@
     .modal-content .upload-progress { font-size: 0.85em; color: #555; margin-top: 8px; }
     .modal-content .upload-error { font-size: 0.85em; color: #c0392b; margin-top: 8px; }
 
+    /* ---- Create-project wizard (one step per slide) ---- */
+    .wizard-slide[hidden] { display: none; }
+    .wizard-slide { min-height: 150px; }
+    .wizard-slide .slide-lead { color: #444; font-size: 0.92em; line-height: 1.5; margin: 0 0 18px 0; }
+    .wizard-dots { display: flex; gap: 7px; justify-content: center; margin: 0 0 20px 0; }
+    .wizard-dots .dot {
+      width: 8px; height: 8px; border-radius: 50%; background: #d6d6e0; transition: background 0.15s, width 0.15s;
+    }
+    .wizard-dots .dot.active { background: #e85d4a; width: 20px; border-radius: 999px; }
+    .wizard-dots .dot.done { background: #b9a9d6; }
+    .wizard-field-error { font-size: 0.85em; color: #c0392b; margin: -8px 0 12px 0; }
+    .wizard-file-note { font-size: 0.85em; color: #2f7a45; font-weight: 500; margin-top: 8px; }
+    .modal-actions .spacer { flex: 1 1 auto; }
+
     /* ---- Begin funnel ---- */
     .begin-choices { display: flex; flex-direction: row; gap: 12px; margin-top: 8px; }
     .begin-choice {
@@ -451,37 +465,70 @@
     </div>
   </div>
 
-  <!-- ---- New project modal ---- -->
+  <!-- ---- New project modal (one step per slide) ----
+       Slide order: info → upload → name/desc → quiz. The quiz slide only exists
+       when source files were chosen (a probe is decomposed FROM the material, so
+       no files = nothing to quiz on). The step sequence + dots are recomputed on
+       every nav from the live file input, so removing files on Back drops the
+       quiz slide. Submit flow (create → upload → probe) is unchanged. -->
   <div class="modal-backdrop" id="new-project-modal" hidden>
     <div class="modal-content">
-      <h2>Create a Project</h2>
-      <p class="modal-note" style="display:flex; gap:10px; align-items:flex-start; background:#eef4fb; border:1px solid #cfe0f2; border-left:4px solid #4a80c0; border-radius:8px; padding:12px 14px; margin:0 0 16px 0; color:#33506e; font-size:0.9em; line-height:1.45;">
-        <span aria-hidden="true" style="font-size:1.1em; line-height:1;">💡</span>
-        <span>Just upload your material here — you'll design the course together with Summit in the next step. This isn't your only chance to shape it.</span>
-      </p>
-      <p class="modal-sub">Name your project, describe what it covers, and optionally upload source material. Source files are parsed at upload time — raw files are discarded after parsing.</p>
+      <div class="wizard-dots" id="wizard-dots"></div>
       <form id="new-project-form">
-        <label>Name
-          <input type="text" name="name" required maxlength="200" placeholder="e.g. Leadership">
-        </label>
-        <label>Anything you want Summit to know up front? <span style="color:#888; font-weight:400;">(optional)</span>
-          <textarea name="scope_description" maxlength="4000" rows="4" placeholder="Briefly describe the topic and scope. Skip this if you uploaded source files that already describe it."></textarea>
-        </label>
-        <label>Source files <span style="color:#888; font-weight:400;">(optional, multiple)</span>
-          <input type="file" name="files" id="project-files" multiple accept=".pdf,.docx,.pptx,.txt,.md">
-          <div class="file-hint">PDF, DOCX, PPTX, TXT, or MD. Total parsed text is capped — large files get truncated.</div>
-        </label>
-        <label style="display:flex; gap:10px; align-items:flex-start; font-weight:400; background:#fdf0ed; border:1px solid #f0b8ac; border-left:4px solid #e85d4a; border-radius:8px; padding:12px 14px; cursor:pointer;">
-          <input type="checkbox" name="probe_optin" id="project-probe-optin" checked style="margin-top:2px; width:18px; height:18px; flex:0 0 auto; cursor:pointer; accent-color:#e85d4a;">
-          <span>
-            <strong style="display:block; color:#c0392b; margin-bottom:3px;">Start with a diagnostic quiz <span style="color:#e85d4a; font-weight:600;">— recommended</span></strong>
-            Answer a few questions first so Summit can map what you already know about this material — sessions start sharper when it knows where you stand.
-            <span style="color:#888; display:block; margin-top:4px; font-size:0.9em;">Requires source files · takes about a minute to prepare.</span>
-          </span>
-        </label>
+
+        <!-- Slide 1: framing -->
+        <section class="wizard-slide" data-step="info">
+          <h2>Create a Project</h2>
+          <p class="modal-note" style="display:flex; gap:10px; align-items:flex-start; background:#eef4fb; border:1px solid #cfe0f2; border-left:4px solid #4a80c0; border-radius:8px; padding:12px 14px; margin:0 0 16px 0; color:#33506e; font-size:0.9em; line-height:1.45;">
+            <span aria-hidden="true" style="font-size:1.1em; line-height:1;">💡</span>
+            <span>Just upload your material here — you'll design the course together with Summit in the next step. This isn't your only chance to shape it.</span>
+          </p>
+          <p class="slide-lead">A project lets you tackle a topic across multiple sessions. We'll set it up in a few quick steps — then you and Summit shape the curriculum together.</p>
+        </section>
+
+        <!-- Slide 2: source files -->
+        <section class="wizard-slide" data-step="upload" hidden>
+          <h2>Add your material</h2>
+          <p class="slide-lead">Optional. Upload what you want to learn from and Summit parses it into a curriculum. Files are parsed at upload — the raw files are discarded after. No material? Just skip ahead.</p>
+          <label>Source files <span style="color:#888; font-weight:400;">(optional, multiple)</span>
+            <input type="file" name="files" id="project-files" multiple accept=".pdf,.docx,.pptx,.txt,.md">
+            <div class="file-hint">PDF, DOCX, PPTX, TXT, or MD. Total parsed text is capped — large files get truncated.</div>
+          </label>
+          <div class="wizard-file-note" id="file-chosen-note" hidden></div>
+        </section>
+
+        <!-- Slide 3: name + description -->
+        <section class="wizard-slide" data-step="name" hidden>
+          <h2>Name your project</h2>
+          <p class="slide-lead">Give it a name, and tell Summit anything useful up front.</p>
+          <label>Name
+            <input type="text" name="name" required maxlength="200" placeholder="e.g. Leadership">
+          </label>
+          <div class="wizard-field-error" id="name-error" hidden>Give your project a name to continue.</div>
+          <label>Anything you want Summit to know up front? <span style="color:#888; font-weight:400;">(optional)</span>
+            <textarea name="scope_description" maxlength="4000" rows="4" placeholder="Briefly describe the topic and scope. Skip this if you uploaded source files that already describe it."></textarea>
+          </label>
+        </section>
+
+        <!-- Slide 4: diagnostic quiz (only reachable when files were chosen) -->
+        <section class="wizard-slide" data-step="quiz" hidden>
+          <h2>Start with a diagnostic quiz?</h2>
+          <p class="slide-lead">A quick diagnostic maps what you already know from your material, so the project targets your gaps instead of re-teaching what you've got.</p>
+          <label style="display:flex; gap:10px; align-items:flex-start; font-weight:400; background:#fdf0ed; border:1px solid #f0b8ac; border-left:4px solid #e85d4a; border-radius:8px; padding:12px 14px; cursor:pointer;">
+            <input type="checkbox" name="probe_optin" id="project-probe-optin" checked style="margin-top:2px; width:18px; height:18px; flex:0 0 auto; cursor:pointer; accent-color:#e85d4a;">
+            <span>
+              <strong style="display:block; color:#c0392b; margin-bottom:3px;">Start with a diagnostic quiz <span style="color:#e85d4a; font-weight:600;">— recommended</span></strong>
+              Answer a few questions first so Summit can map what you already know — sessions start sharper when it knows where you stand.
+              <span style="color:#888; display:block; margin-top:4px; font-size:0.9em;">Takes about a minute to prepare.</span>
+            </span>
+          </label>
+        </section>
+
         <div class="modal-actions">
+          <button type="button" class="secondary" id="wizard-back" hidden>Back</button>
+          <span class="spacer"></span>
           <button type="button" class="secondary" id="cancel-new-project">Cancel</button>
-          <button type="submit" class="primary" id="submit-new-project">Create project</button>
+          <button type="button" class="primary" id="wizard-next">Next</button>
         </div>
         <div class="upload-progress" id="upload-progress" style="display:none;"></div>
         <div class="upload-error" id="upload-error" style="display:none;"></div>
@@ -854,23 +901,95 @@
       }
     }
 
-    // ---- New project modal ----
+    // ---- New project modal (multi-slide wizard) ----
     const modal = document.getElementById('new-project-modal');
     const modalForm = document.getElementById('new-project-form');
     const progressEl = document.getElementById('upload-progress');
     const errorEl = document.getElementById('upload-error');
-    const submitBtn = document.getElementById('submit-new-project');
+    const submitBtn = document.getElementById('wizard-next');       // primary btn = Next / Create project
+    const backBtn = document.getElementById('wizard-back');
+    const dotsEl = document.getElementById('wizard-dots');
+    const fileInput = document.getElementById('project-files');
+    const fileNote = document.getElementById('file-chosen-note');
+    const nameError = document.getElementById('name-error');
 
-    document.getElementById('open-new-project').addEventListener('click', () => {
+    // The quiz slide only exists when files were chosen — recomputed live so
+    // Back-then-remove-files drops it. Order matches the slide markup.
+    function activeSteps() {
+      const base = ['info', 'upload', 'name'];
+      return (fileInput.files && fileInput.files.length > 0) ? base.concat('quiz') : base;
+    }
+    let stepIdx = 0;
+
+    function renderWizard() {
+      const steps = activeSteps();
+      if (stepIdx > steps.length - 1) stepIdx = steps.length - 1;   // clamp if quiz vanished
+      const current = steps[stepIdx];
+      const isLast = stepIdx === steps.length - 1;
+
+      modalForm.querySelectorAll('.wizard-slide').forEach((s) => { s.hidden = s.dataset.step !== current; });
+      backBtn.hidden = stepIdx === 0;
+      submitBtn.textContent = isLast ? 'Create project' : 'Next';
+
+      // Progress dots — one per active step.
+      dotsEl.innerHTML = steps.map((_, i) => {
+        const cls = i === stepIdx ? 'dot active' : (i < stepIdx ? 'dot done' : 'dot');
+        return '<span class="' + cls + '"></span>';
+      }).join('');
+
+      // Focus the first meaningful field on the slide.
+      const focusTarget = current === 'name' ? modalForm.name : (current === 'upload' ? fileInput : null);
+      if (focusTarget) setTimeout(() => focusTarget.focus(), 0);
+    }
+
+    function openWizard() {
       modalForm.reset();
+      stepIdx = 0;
       progressEl.style.display = 'none';
       errorEl.style.display = 'none';
+      nameError.hidden = true;
+      fileNote.hidden = true;
       submitBtn.disabled = false;
       modal.hidden = false;
-      document.querySelector('input[name=name]').focus();
+      renderWizard();
+    }
+    function closeWizard() { modal.hidden = true; }
+
+    document.getElementById('open-new-project').addEventListener('click', openWizard);
+    document.getElementById('cancel-new-project').addEventListener('click', closeWizard);
+    modal.addEventListener('click', (e) => { if (e.target === modal) closeWizard(); });
+    // No submit button anymore — the wizard drives everything via buttons. Guard
+    // against an Enter keypress implicitly submitting (and reloading the page).
+    modalForm.addEventListener('submit', (e) => e.preventDefault());
+
+    // Reflect the chosen files on the upload slide + refresh dots (step count
+    // changes when files appear/disappear).
+    fileInput.addEventListener('change', () => {
+      const n = fileInput.files ? fileInput.files.length : 0;
+      fileNote.hidden = n === 0;
+      fileNote.textContent = n === 0 ? '' : (n === 1 ? '1 file ready to upload.' : n + ' files ready to upload.');
+      renderWizard();
     });
-    document.getElementById('cancel-new-project').addEventListener('click', () => { modal.hidden = true; });
-    modal.addEventListener('click', (e) => { if (e.target === modal) modal.hidden = true; });
+
+    backBtn.addEventListener('click', () => {
+      if (stepIdx > 0) { stepIdx -= 1; renderWizard(); }
+    });
+
+    // Next advances, or submits on the last slide. Name is validated before
+    // leaving the name slide (it's required and there's no native submit now).
+    submitBtn.addEventListener('click', () => {
+      const steps = activeSteps();
+      const current = steps[stepIdx];
+      if (current === 'name' && !modalForm.name.value.trim()) {
+        nameError.hidden = false;
+        modalForm.name.focus();
+        return;
+      }
+      nameError.hidden = true;
+      if (stepIdx === steps.length - 1) { submitProject(); return; }
+      stepIdx += 1;
+      renderWizard();
+    });
 
     // Poll a probe material until it publishes (learner probes auto-publish) or
     // fails. Returns true if published, false on failure/timeout.
@@ -910,23 +1029,17 @@
       return () => clearInterval(id);
     }
 
-    modalForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
+    async function submitProject() {
       errorEl.style.display = 'none';
       progressEl.style.display = 'block';
       submitBtn.disabled = true;
+      backBtn.disabled = true;
       const name = modalForm.name.value.trim();
       const scopeDescription = modalForm.scope_description.value.trim();
-      const files = Array.from(document.getElementById('project-files').files || []);
-      const probeOptIn = document.getElementById('project-probe-optin').checked;
-      // A probe is decomposed from the project's own material — it needs source files.
-      if (probeOptIn && files.length === 0) {
-        progressEl.style.display = 'none';
-        errorEl.style.display = 'block';
-        errorEl.textContent = 'Add source files to enable the diagnostic quiz, or uncheck it.';
-        submitBtn.disabled = false;
-        return;
-      }
+      const files = Array.from(fileInput.files || []);
+      // The quiz slide only renders when files were chosen, so probe opt-in is
+      // only meaningful with files — a probe is decomposed FROM the material.
+      const probeOptIn = files.length > 0 && document.getElementById('project-probe-optin').checked;
       try {
         progressEl.textContent = 'Creating project...';
         const createRes = await authedFetch('/api/projects', {
@@ -980,8 +1093,9 @@
         errorEl.style.display = 'block';
         errorEl.textContent = err.message || 'Something went wrong. Try again.';
         submitBtn.disabled = false;
+        backBtn.disabled = false;
       }
-    });
+    }
 
     // ---- New course modal ----
     const courseModal = document.getElementById('new-course-modal');
