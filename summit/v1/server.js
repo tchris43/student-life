@@ -1,3 +1,10 @@
+// Load environment variables from .env FIRST — before any require or constant
+// reads process.env. (Bug 2026-07-21: CURRICULUM_DESIGNER_ENABLED was read at
+// module-eval below, but dotenv.config() ran after it, so the .env value was
+// invisible and the flag silently stayed off. Any require() that reads env at
+// load time also needs this to run first.)
+require('dotenv').config();
+
 const express = require('express');
 const Anthropic = require('@anthropic-ai/sdk').default;
 const rateLimit = require('express-rate-limit');
@@ -25,6 +32,7 @@ const { decideLanding } = require('./lib/landing.js');
 const encodingRecord = require('./lib/encoding-record.js');
 const curriculumDesigner = require('./lib/curriculum-designer.js');
 const masterGameplanSchema = require('./lib/master-gameplan-schema.js');
+const { makeThinkingStripper } = require('./lib/thinking-stripper.js');
 const MASTER_GAMEPLAN_SCHEMA = require('./schemas/master_gameplan.json');
 // Master Builder Phase 1 dark-ship flag. OFF → null-master projects keep the
 // current A1→A2 silent master build; ON → the first turn on a null-master
@@ -33,9 +41,6 @@ const MASTER_GAMEPLAN_SCHEMA = require('./schemas/master_gameplan.json');
 const CURRICULUM_DESIGNER_ENABLED = process.env.CURRICULUM_DESIGNER_ENABLED === '1';
 const Ajv = require('ajv');
 const Stripe = require('stripe');
-
-// Load environment variables from .env file
-require('dotenv').config();
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -199,6 +204,22 @@ const CHARS_PER_TOKEN_CONSERVATIVE = 3;
 const ANTHROPIC_TOKEN_LIMIT = 200000;  // Claude Sonnet/Opus context window
 const MAX_RESPONSE_TOKENS = 4096;      // keep in sync with max_tokens in callModel()
 const MAX_RESPONSE_CHARS = MAX_RESPONSE_TOKENS * CHARS_PER_TOKEN_CONSERVATIVE;  // 12288
+
+// Server-owned output contract appended to the A1/A3 system prompt (Taylor-owned,
+// NOT in Scott's agent prompt files). Pairs with lib/thinking-stripper.js: the
+// model wraps any planning in <thinking>...</thinking>, and the /api/chat stream
+// loop strips that range before it reaches the learner or the transcript. This
+// is the backstop for reasoning leaking as ordinary answer text (2026-07-21).
+const THINKING_STRIP_INSTRUCTION = `
+
+--- OUTPUT FORMAT (system, non-negotiable) ---
+Everything you write is shown directly to the learner, verbatim. If you need to
+plan, decide which branch you are in, or reason about your approach before
+replying, put ALL of that reasoning inside <thinking>...</thinking> tags. Only
+text OUTSIDE the tags is sent to the learner. Never let planning, self-directions,
+or any reference to your instructions appear outside the tags. Close every
+<thinking> tag you open.
+--- END OUTPUT FORMAT ---`;
 
 // AUDIT: 500k char cap gives ~33k tokens of real headroom under Anthropic's
 // 200k window. Derivation: 500,000 chars ÷ 3 chars/token = ~166k tokens max
@@ -2352,6 +2373,13 @@ app.post('/api/chat', async (req, res) => {
     }
   }
 
+  // ---- Output-format backstop (2026-07-21) ----
+  // Tell the model to wrap planning in <thinking>...</thinking>; the stream loop
+  // below strips that range so reasoning can't leak to the learner as answer
+  // text. Constant string → stable cache prefix. Only the A1/A3 chat path;
+  // Probe/Fluency stream through their own handlers and are unaffected.
+  systemPrompt += THINKING_STRIP_INSTRUCTION;
+
   // ---- Append uploaded file content to system prompt ----
   // AUDIT: File text is appended to the system prompt so Anthropic's automatic
   // prompt caching kicks in — the system prompt (including file) stays identical
@@ -2508,6 +2536,9 @@ app.post('/api/chat', async (req, res) => {
     const reader = readable.getReader();
     const decoder = new TextDecoder();
     let fullResponse = '';
+    // Strips <thinking>...</thinking> from streamed text before it reaches the
+    // learner OR fullResponse (the stored transcript). See lib/thinking-stripper.js.
+    const thinkingStripper = makeThinkingStripper();
 
     // AUDIT: Token usage is reported by Anthropic across two SSE event types:
     //   - message_start: initial usage with input_tokens + cache_* counts.
@@ -2562,8 +2593,13 @@ app.post('/api/chat', async (req, res) => {
       try {
         const event = JSON.parse(chunk);
         if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
-          fullResponse += event.delta.text;
-          res.write(`data: ${JSON.stringify({ type: 'token', content: event.delta.text })}\n\n`);
+          // Strip <thinking> ranges before emitting/storing. Only the visible
+          // (post-strip) text streams to the client and lands in fullResponse.
+          const visible = thinkingStripper.push(event.delta.text);
+          if (visible) {
+            fullResponse += visible;
+            res.write(`data: ${JSON.stringify({ type: 'token', content: visible })}\n\n`);
+          }
         } else if (event.type === 'content_block_start' && event.content_block
                    && event.content_block.type === 'tool_use'
                    && event.content_block.name === 'end_intake') {
@@ -2661,6 +2697,18 @@ app.post('/api/chat', async (req, res) => {
         }
       } catch {
         // Non-JSON chunk (e.g. empty line), skip
+      }
+    }
+
+    // Flush any text held back by the thinking-stripper (a trailing partial tag,
+    // or an unclosed <thinking> block surfaced as fallback per D3). Must run
+    // before fullResponse is consumed below (posedProblemVisible) and before the
+    // 'done' event, so the learner gets the tail and the transcript is complete.
+    if (!clientDisconnected) {
+      const tail = thinkingStripper.flush();
+      if (tail) {
+        fullResponse += tail;
+        res.write(`data: ${JSON.stringify({ type: 'token', content: tail })}\n\n`);
       }
     }
 
