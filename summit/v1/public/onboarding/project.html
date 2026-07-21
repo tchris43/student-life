@@ -276,6 +276,28 @@
     }
     .session-row .phase.closed { color: #2563eb; font-weight: 600; }
 
+    /* ---- Two-column session split: gameplan vs additional ---- */
+    .sessions-columns {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+    .sessions-column h3 {
+      font-size: 0.9em;
+      font-weight: 600;
+      color: #555;
+      margin: 0 0 10px 0;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    /* Mobile: stack the two columns so neither is squeezed on a narrow viewport. */
+    @media (max-width: 600px) {
+      .sessions-columns {
+        grid-template-columns: 1fr;
+        gap: 8px;
+      }
+    }
+
     /* ---- Source files list ---- */
     .source-row {
       display: flex;
@@ -1028,12 +1050,19 @@
           .map(label => label.split('—')[0].trim());
         return labels.length > 0 ? labels.join(' · ') : null;
       }
-      return sessions.map((s, idx) => {
-        const sessionIndex = sessions.length - idx;  // newest first → highest index
-        const labels = principleLabels(sessionIndex);
-        const title = labels
-          ? 'Session ' + sessionIndex + ': ' + labels
-          : 'Session ' + sessionIndex;
+
+      // Split the sessions into the two columns. "Additional" = standalone-in-
+      // project (bypassProjectCurriculum) — off-curriculum, so it carries no
+      // curriculum index or principle labels. Everything else is a gameplan
+      // (curriculum) session. Numbering the gameplan column off its OWN count
+      // (not the mixed total) fixes the prior off-by-one: an additional session
+      // used to silently bump the curriculum index and mismap principle labels.
+      const gameplanSessions = sessions.filter(s => !s.bypassProjectCurriculum);
+      const additionalSessions = sessions.filter(s => s.bypassProjectCurriculum);
+
+      // Shared row renderer. `title` is precomputed by the caller so each column
+      // controls its own labeling (curriculum index vs. plain "Additional session").
+      function sessionRow(s, title) {
         // Show duration only for closed sessions (in-progress duration
         // is misleading — learner may have walked away).
         const duration = s.phase === 'closed' ? formatDuration(s.createdAt, s.lastActivity) : '';
@@ -1047,7 +1076,36 @@
           +   '</div>'
           +   '<div class="phase ' + (s.phase === 'closed' ? 'closed' : '') + '">' + (s.phase || '') + '</div>'
           + '</div>';
-      }).join('');
+      }
+
+      // sessions are newest-first (created_at DESC), so the highest index is the
+      // newest. Index each column off its own length.
+      const gameplanRows = gameplanSessions.length === 0
+        ? '<p class="empty-list">No sessions yet.</p>'
+        : gameplanSessions.map((s, idx) => {
+            const sessionIndex = gameplanSessions.length - idx;
+            const labels = principleLabels(sessionIndex);
+            const title = labels
+              ? 'Session ' + sessionIndex + ': ' + labels
+              : 'Session ' + sessionIndex;
+            return sessionRow(s, title);
+          }).join('');
+
+      const additionalRows = additionalSessions.length === 0
+        ? '<p class="empty-list">No additional sessions yet.</p>'
+        : additionalSessions.map(s => sessionRow(s, 'Additional session')).join('');
+
+      return ''
+        + '<div class="sessions-columns">'
+        +   '<div class="sessions-column">'
+        +     '<h3>Gameplan sessions</h3>'
+        +     gameplanRows
+        +   '</div>'
+        +   '<div class="sessions-column">'
+        +     '<h3>Additional sessions</h3>'
+        +     additionalRows
+        +   '</div>'
+        + '</div>';
     }
 
     function renderSourceList(project) {

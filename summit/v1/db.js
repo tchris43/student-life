@@ -1673,7 +1673,7 @@ async function getProject(userId, projectId) {
 
   const { data: sessions, error: sessError } = await client
     .from('sessions')
-    .select('session_id, created_at, last_activity, message_count, phase')
+    .select('session_id, created_at, last_activity, message_count, phase, bypass_project_curriculum')
     .eq('project_id', projectId)
     .order('created_at', { ascending: false });
 
@@ -1705,6 +1705,9 @@ async function getProject(userId, projectId) {
       lastActivity: s.last_activity,
       messageCount: s.message_count,
       phase: s.phase,
+      // Marks an "additional" (standalone-in-project) session — off-curriculum
+      // but shares project memory. Drives the two-column split on project.html.
+      bypassProjectCurriculum: !!s.bypass_project_curriculum,
     })),
   };
 }
