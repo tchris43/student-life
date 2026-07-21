@@ -50,12 +50,32 @@ test('class map LIVE with ZERO completers hides where-to-review + shows empty st
 });
 
 // ── professor hub: material list + actions ────────────────────────────
+// The instructor page is now the launchpad shell (auth-guarded; materials live
+// in the Probes view). Seed a Supabase session so boot doesn't redirect to
+// /intro.html, and land on #probes so loadMaterials() runs.
 test('professor hub lists materials with status-appropriate actions', async ({ page }) => {
+  const PROJECT_REF = 'fqrbvnmkwabruuxeeyge';
+  const mockSession = {
+    access_token:
+      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9' +
+      '.eyJzdWIiOiJtb2NrLXVzZXItcHJvYmUtdWkiLCJpc3MiOiJzdW1taXQtdGVzdCIsImV4cCI6OTk5OTk5OTk5OX0' +
+      '.probe-ui-spec-fake-signature-not-verified-anywhere',
+    refresh_token: 'mock-refresh-token',
+    expires_at: Math.floor(Date.now() / 1000) + 3600,
+    expires_in: 3600,
+    token_type: 'bearer',
+    user: { id: 'mock-instructor-id', email: 'prof@summit-test.local' },
+  };
+  await page.addInitScript(
+    ([key, session]) => { localStorage.setItem(key, JSON.stringify(session)); },
+    [`sb-${PROJECT_REF}-auth-token`, mockSession],
+  );
+  await page.route('**/api/courses', (r) => r.fulfill({ json: { courses: [] } }));
   await page.route('**/api/probe/v2/materials', (r) => r.fulfill({ json: { materials: [
     { materialId: 'm-pub', title: 'Published Unit', status: 'published', reportMode: 'named_gaps' },
     { materialId: 'm-ready', title: 'Ready Unit', status: 'ready', reportMode: 'named_gaps' },
   ] } }));
-  await page.goto('/professor.html');
+  await page.goto('/professor.html#probes');
   const list = page.locator('#materials');
   await expect(list).toContainText('Published Unit');
   await expect(list).toContainText('Ready Unit');
