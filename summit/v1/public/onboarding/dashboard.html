@@ -86,7 +86,10 @@
     }
     .menu-dropdown .menu-item:hover { background: rgba(232, 93, 74, 0.18); color: #ffffff; }
 
-    .dashboard-container { max-width: 960px; margin: 0 auto; padding: 40px 24px; flex: 1; overflow-y: auto; }
+    /* Container is full-width so its scrollbar sits at the viewport's far right;
+       the 960px centering moves onto the view sections inside it. */
+    .dashboard-container { padding: 40px 24px; flex: 1; overflow-y: auto; }
+    .dashboard-container > .view { max-width: 960px; margin: 0 auto; }
     .view.hidden { display: none; }
 
     /* ---- Sidebar (recent sessions, ChatGPT/Claude-style) ---- */
