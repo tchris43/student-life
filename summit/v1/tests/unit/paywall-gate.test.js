@@ -15,6 +15,13 @@ const assert = require('node:assert/strict');
 
 process.env.SUMMIT_TEST_AUTH = '1';
 process.env.TEST_MOCK_ANTHROPIC = '1';
+// Pin the Curriculum Designer OFF for this suite. It is LIVE-ON in prod
+// (CURRICULUM_DESIGNER_ENABLED=1 since 2026-07-14), and a first turn on a
+// null-master project routes to the design session BEFORE the paywall/probe
+// gates these tests exercise. The gate is read at server.js module-load, so this
+// must be set before require() (and dotenv does not override an already-set var).
+// These tests isolate the paywall gate; the designer has its own coverage.
+process.env.CURRICULUM_DESIGNER_ENABLED = '0';
 
 const db = require('../../db.js');
 const { app } = require('../../server.js');

@@ -26,6 +26,13 @@ const assert = require('node:assert/strict');
 
 process.env.SUMMIT_TEST_AUTH = '1';
 process.env.TEST_MOCK_ANTHROPIC = '1';
+// Pin the Curriculum Designer OFF for this suite. It is LIVE-ON in prod
+// (CURRICULUM_DESIGNER_ENABLED=1 since 2026-07-14), and with it on a first turn
+// on a null-master project routes to the DESIGN session, not the A1 intake these
+// tests assert. The gate is read at server.js module-load, so this must be set
+// before require() (dotenv does not override an already-set var). These tests
+// isolate A1 intake/returning routing; the designer has its own coverage.
+process.env.CURRICULUM_DESIGNER_ENABLED = '0';
 
 const db = require('../../db.js');
 const { app, selectAgent1Prompt } = require('../../server.js');
