@@ -36,10 +36,12 @@
     }
     .hint { font-size: 0.82em; color: #999; margin-top: 4px; }
 
-    /* Role choice — two selectable tiles */
-    .role-choice { display: flex; gap: 10px; margin-bottom: 16px; }
+    /* Role choice — Student/Instructor pair on top, Learner full-width below */
+    .role-choice { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+    .role-row { display: flex; gap: 10px; }
+    .role-row .role-tile { flex: 1; }
     .role-tile {
-      flex: 1; border: 1.5px solid #ddd; border-radius: 8px; padding: 14px 12px;
+      border: 1.5px solid #ddd; border-radius: 8px; padding: 14px 12px;
       text-align: center; cursor: pointer; transition: all 0.15s; user-select: none;
     }
     .role-tile:hover { border-color: #bcbce0; }
@@ -105,13 +107,19 @@
 
       <label style="margin-bottom:8px;">I'm a&hellip;</label>
       <div class="role-choice" id="role-choice">
-        <div class="role-tile selected" data-role="student">
+        <div class="role-row">
+          <div class="role-tile" data-role="student">
+            <div class="role-name">Student</div>
+            <div class="role-sub">In a course</div>
+          </div>
+          <div class="role-tile" data-role="instructor">
+            <div class="role-name">Instructor</div>
+            <div class="role-sub">Teaching a class</div>
+          </div>
+        </div>
+        <div class="role-tile selected" data-role="learner">
           <div class="role-name">Learner</div>
           <div class="role-sub">Here to learn</div>
-        </div>
-        <div class="role-tile" data-role="instructor">
-          <div class="role-name">Instructor</div>
-          <div class="role-sub">Teaching a class</div>
         </div>
       </div>
 
@@ -179,7 +187,9 @@
     }
 
     // ---- Role choice ----
-    let selectedRole = 'student';
+    // Default = learner (the current, fully-built flow). Student/Instructor are
+    // being built out; see routeToDashboard for where each lands.
+    let selectedRole = 'learner';
     document.getElementById('role-choice').addEventListener('click', (e) => {
       const tile = e.target.closest('.role-tile');
       if (!tile) return;
@@ -207,11 +217,15 @@
     let accountCreated = false;
 
     function routeToDashboard() {
-      // Role is client-side for now; decides which dashboard you land on.
+      // Role is client-side for now; decides which experience you land on.
+      //   instructor → /professor.html   (existing)
+      //   student    → /student.html     (in progress)
+      //   learner    → /onboarding/dashboard.html  (the current basic flow)
       try { localStorage.setItem('summit_role', selectedRole); } catch (e) { /* ignore */ }
-      window.location.href = selectedRole === 'instructor'
-        ? '/professor.html'
-        : '/onboarding/dashboard.html';
+      let dest = '/onboarding/dashboard.html';
+      if (selectedRole === 'instructor') dest = '/professor.html';
+      else if (selectedRole === 'student') dest = '/student.html';
+      window.location.href = dest;
     }
 
     async function writeConsent() {
