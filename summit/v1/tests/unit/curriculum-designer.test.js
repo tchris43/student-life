@@ -347,6 +347,38 @@ test('handleDesignChat[intake]: intake_complete → flip to design_architect + s
   assert.ok(res.sse.some((e) => e.type === 'intake_complete'), 'signals handoff so the client auto-fires');
 });
 
+// PROBE-FIRST (2026-07-21): the Architect must see the probe's diagnostic findings
+// (project memory) so the arc is designed informed by the gaps. The Intake must
+// NOT — that keeps its context byte-identical to before probe-first.
+// COUNTER-EXAMPLE: injecting into both, or neither, defeats "informed by gaps"
+// while leaving intake untouched.
+test('handleDesignChat[architect]: probe findings injected into the Architect context', async () => {
+  const { deps } = designerDeps({
+    session: { phase: DESIGN_ARCHITECT_PHASE, userId: 'owner', projectId: 'proj1', gameplan: null },
+    stream: textTurn('Designing your arc...'),
+  });
+  deps.db.listProjectMemories = async () => ([{ memory_text: 'Probe diagnostic findings:\nElasticity is shaky.' }]);
+  let capturedSys = '';
+  const inner = deps.callModel;
+  deps.callModel = async (sys, messages, opts) => { capturedSys = sys; return inner(sys, messages, opts); };
+  await handleDesignChat(designReq([{ role: 'user', content: 'go' }]), makeRes(), deps);
+  assert.ok(capturedSys.includes('learner_diagnostic'), 'architect context carries the diagnostic field');
+  assert.ok(capturedSys.includes('Elasticity is shaky'), 'architect context carries the probe findings text');
+});
+
+test('handleDesignChat[intake]: probe findings NOT injected (intake context unchanged)', async () => {
+  const { deps } = designerDeps({
+    session: { phase: 'design', userId: 'owner', projectId: 'proj1', gameplan: null },
+    stream: textTurn('What are you hoping to learn?'),
+  });
+  deps.db.listProjectMemories = async () => ([{ memory_text: 'Probe diagnostic findings:\nElasticity is shaky.' }]);
+  let capturedSys = '';
+  const inner = deps.callModel;
+  deps.callModel = async (sys, messages, opts) => { capturedSys = sys; return inner(sys, messages, opts); };
+  await handleDesignChat(designReq(), makeRes(), deps);
+  assert.ok(!capturedSys.includes('learner_diagnostic'), 'intake context must not include the diagnostic field');
+});
+
 // COUNTER-EXAMPLE: signalling before/regardless of the flip write → intake_complete
 // would appear even when the flip failed, stranding the learner between agents.
 test('handleDesignChat[intake]: phase-flip failure → error signal, NOT intake_complete (F-S3)', async () => {

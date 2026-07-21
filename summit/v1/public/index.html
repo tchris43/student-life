@@ -1269,10 +1269,13 @@
       // mirrors the synthesis→A3 Option A' auto-continue, so there's no dead
       // beat between A1's closing line and the triage agent's first response.
       let probeTriageKickoff = false;
-      // FIRST-SESSION PROBE (v2): set when the end_intake fork emits 'probe_start'
-      // instead of running A2. After the stream closes we redirect to the probe UI
-      // (probe.html) for the SAME session, now in phase=probe_v2_active.
+      // FIRST-SESSION PROBE (v2): set when the server emits 'probe_start' instead of
+      // running A2 — either the end_intake fork (same session, now probe_v2_active)
+      // or PROBE-FIRST routing on turn 1 (a freshly-minted/resumed probe session,
+      // whose id arrives as data.sessionId). After the stream closes we redirect to
+      // the probe UI (probe.html) for whichever session id applies.
       let firstSessionProbeRedirect = false;
+      let firstSessionProbeRedirectId = null;
       // MASTER BUILDER two-call split: set when the Master-Intake fires
       // 'intake_complete' (server flipped phase → design_architect). After the
       // stream closes, auto-fire the Architect's first turn via Option A' (a
@@ -1470,6 +1473,9 @@
                 // closes (below), so the server finishes persisting the intake turn.
                 if (cursorSpan.parentNode) cursorSpan.remove();
                 firstSessionProbeRedirect = true;
+                // PROBE-FIRST: redirect to the probe session the server minted/resumed
+                // (data.sessionId), not the current intake session. Absent → same session.
+                if (data.sessionId) firstSessionProbeRedirectId = data.sessionId;
                 // The server skips A2 for a probe, so no 'synthesizing' loader exists.
                 // Create a clear transition message (with the same dot animation) so the
                 // hand-off to the diagnostic reads as intentional, not an abrupt cut.
@@ -1938,7 +1944,7 @@
         // Brief beat so the "Starting your diagnostic" transition registers instead
         // of an instant cut to the new page.
         await new Promise((r) => setTimeout(r, 900));
-        window.location.href = 'probe.html?sessionId=' + encodeURIComponent(sessionId);
+        window.location.href = 'probe.html?sessionId=' + encodeURIComponent(firstSessionProbeRedirectId || sessionId);
         return;
       }
       if (probeTriageKickoff) {

@@ -3587,29 +3587,62 @@ async function getPublishedProbeMaterialByCourse(courseId) {
 // Mint a probe-v2 session: ONE idempotent upsert creating a probe_v2_active
 // session linked to a material (so scoring can resolve the payload + /api/chat
 // routes turns to the Prober). Mirrors insertSessionStub's idempotency.
-async function mintProbeV2Session({ sessionId, userId, materialId, disclosedMode }) {
+async function mintProbeV2Session({ sessionId, userId, materialId, disclosedMode, projectId = null }) {
   const client = getClient();
   if (!client) throw new Error('mintProbeV2Session requires Supabase to be configured');
   if (!sessionId || !userId) throw new Error('mintProbeV2Session: sessionId and userId are required');
   const now = new Date().toISOString();
+  const row = {
+    session_id: sessionId,
+    user_id: userId,
+    is_bypass_session: false,
+    created_at: now,
+    last_activity: now,
+    message_count: 0,
+    consent: false,
+    phase: 'probe_v2_active',
+    material_id: materialId,
+    // PRIVACY INVARIANT: lock the disclosure level at probe start. Written once,
+    // never updated → a later report_mode change can't retroactively expose gaps.
+    disclosed_mode: disclosedMode || 'none',
+  };
+  // PROBE-FIRST (2026-07-21): a project's first-session diagnostic minted straight
+  // to probe_v2_active carries its project_id so onScored's first-session bridge
+  // finds the project, writes the findings memory, and flips stage → 'normal'.
+  // Standalone probes (/api/probe/v2/start) pass no projectId → column stays null.
+  if (projectId) row.project_id = projectId;
   const { error } = await client.from('sessions').upsert(
-    {
-      session_id: sessionId,
-      user_id: userId,
-      is_bypass_session: false,
-      created_at: now,
-      last_activity: now,
-      message_count: 0,
-      consent: false,
-      phase: 'probe_v2_active',
-      material_id: materialId,
-      // PRIVACY INVARIANT: lock the disclosure level at probe start. Written once,
-      // never updated → a later report_mode change can't retroactively expose gaps.
-      disclosed_mode: disclosedMode || 'none',
-    },
+    row,
     { onConflict: 'session_id', ignoreDuplicates: true },
   );
   if (error) throw new Error(`mintProbeV2Session failed: ${error.message}`);
+}
+
+// getActiveProbeSessionForProject — the PROBE-FIRST resume guard (2026-07-21). A
+// learner who starts a first-session probe then leaves and reopens the project
+// arrives on a fresh /api/chat first turn (new session id); without this, the
+// probe-first router would mint a DUPLICATE probe and orphan the in-progress one.
+// Returns the most-recent IN-FLIGHT probe session (active or mid-scoring) for this
+// user+project so the router resumes it instead of re-minting. Terminal probes
+// (report/incomplete) are excluded — those mean the diagnostic is done and stage
+// has already flipped, so a reopen correctly proceeds to the designer.
+async function getActiveProbeSessionForProject(userId, projectId) {
+  const client = getClient();
+  if (!client || !userId || !projectId) return null;
+  const { data, error } = await client
+    .from('sessions')
+    .select('session_id, phase')
+    .eq('user_id', userId)          // LOAD-BEARING: ownership filter
+    .eq('project_id', projectId)
+    .in('phase', ['probe_v2_active', 'probe_v2_scoring'])
+    .order('created_at', { ascending: false })
+    .limit(1);
+  if (error) {
+    console.error(`[db] getActiveProbeSessionForProject failed user=${userId} project=${projectId}:`, error.message);
+    return null;
+  }
+  const row = Array.isArray(data) ? data[0] : data;
+  return row ? { sessionId: row.session_id, phase: row.phase } : null;
 }
 
 // Mint a FLUENCY DRILL session row (mirror mintProbeV2Session). A drill mints its
@@ -4066,6 +4099,7 @@ module.exports = {
   getPublishedProbeMaterialByCourse,
   getProbeResult,
   mintProbeV2Session,
+  getActiveProbeSessionForProject,
   mintFluencyDrillSession,
   convertSessionToProbeV2,
   setProjectStage,

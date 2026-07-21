@@ -7,6 +7,8 @@
 
 'use strict';
 
+const { isProbeStatusGating } = require('./probe-on-project.js');
+
 const PROBE_MEMORY_PREFIX = 'Probe diagnostic findings:\n';
 // recordMemory enforces a 4000-char hard cap; stay safely under it (prefix + body).
 const PROBE_MEMORY_MAX = 3990;
@@ -55,10 +57,67 @@ function buildApplicationResponse(typedText, fileTexts) {
     : fileBlock;
 }
 
+// resolveFirstSessionProbeRoute — PURE. The PROBE-FIRST decision (2026-07-21).
+// On the FIRST turn of a pre-curriculum project (master IS NULL), decide whether
+// the learner runs the diagnostic PROBE, is BLOCKED (probe still preparing), or
+// falls through to the Curriculum Designer / normal flow. The probe runs BEFORE
+// the designer so the arc is authored already informed by the learner's gaps.
+//
+//   stage       — projects.stage ('first_session' | 'normal'). onScored flips it
+//                 to 'normal' at probe-end, so 'normal' ⇒ the probe already ran.
+//   ownProbe    — the project's OWN probe: { materialId, reportMode, status } | null
+//                 (from probeOptIn + probeMaterialId → getProbeMaterialStatusById).
+//   courseProbe — legacy course-wide PUBLISHED material { materialId, reportMode }
+//                 | null (getPublishedProbeMaterialByCourse — pre-040 projects).
+//
+// Returns one of:
+//   { kind: 'preparing' }                          — own probe is decomposing/ready
+//        → caller 409s (must not design underneath an unpublished probe).
+//   { kind: 'probe', materialId, disclosedMode }   — a PUBLISHED probe resolves AND
+//        stage === 'first_session' → mint/resume the probe.
+//   { kind: 'none' }                               — no probe, a failed probe, or the
+//        probe already ran (stage 'normal') → caller falls through to designer/normal.
+function resolveFirstSessionProbeRoute({ stage, ownProbe, courseProbe } = {}) {
+  // Own probe still being prepared → block regardless of stage: a probe-opted
+  // project isn't usable (and must not be designed) until its probe publishes.
+  if (ownProbe && isProbeStatusGating(ownProbe.status)) return { kind: 'preparing' };
+
+  // Resolve the PUBLISHED material: the project's own published probe wins; else
+  // fall back to a legacy course-wide published material. A 'failed' own probe is
+  // neither gating nor published → it drops to the course fallback (or none).
+  let material = null;
+  if (ownProbe && ownProbe.status === 'published') {
+    material = { materialId: ownProbe.materialId, disclosedMode: ownProbe.reportMode || 'none' };
+  } else if (courseProbe) {
+    material = { materialId: courseProbe.materialId, disclosedMode: courseProbe.reportMode || 'none' };
+  }
+
+  if (material && stage === 'first_session') {
+    return { kind: 'probe', materialId: material.materialId, disclosedMode: material.disclosedMode };
+  }
+  return { kind: 'none' };
+}
+
+// extractProbeFindings — PURE. Pull the probe's diagnostic memory out of a
+// project's learner memories so the Curriculum Designer's Architect can design
+// the arc informed by the gaps (Taylor 2026-07-21). Matches on the memory prefix
+// buildProbeMemoryText writes. Returns the joined findings text, or null when the
+// project has no probe memory (thin probe / no probe run). FIREWALL-safe: reads
+// only learner-facing memories the caller already scoped to this project+user.
+function extractProbeFindings(memories) {
+  if (!Array.isArray(memories)) return null;
+  const found = memories
+    .map((m) => (m && typeof m.memory_text === 'string' ? m.memory_text : ''))
+    .filter((t) => t.includes(PROBE_MEMORY_PREFIX.trim()));
+  return found.length ? found.join('\n\n') : null;
+}
+
 module.exports = {
   shouldRouteToProbe,
   buildProbeMemoryText,
   buildApplicationResponse,
+  resolveFirstSessionProbeRoute,
+  extractProbeFindings,
   PROBE_MEMORY_PREFIX,
   PROBE_MEMORY_MAX,
 };

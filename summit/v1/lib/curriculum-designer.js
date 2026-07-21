@@ -30,6 +30,7 @@
 
 const path = require('path');
 const fs = require('fs');
+const firstSessionProbe = require('./first-session-probe.js');
 
 // Phases carried by a design-session row. Any of these routes to
 // handleDesignChat (server.js dispatch, DESIGN_PHASES membership), regardless of
@@ -203,6 +204,7 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName) {
 async function buildDesignContextBlock(deps, { userId, projectId, priorDraft, includeSource }) {
   let scope = null;
   let sourceText = null;
+  let probeFindings = null;
   try {
     const project = await deps.db.getProject(userId, projectId);
     scope = project ? project.scopeDescription : null;
@@ -211,6 +213,14 @@ async function buildDesignContextBlock(deps, { userId, projectId, priorDraft, in
     try {
       sourceText = await deps.db.getProjectSourceText(projectId);
     } catch (e) { /* AC2: source-less design — sourceText stays null */ }
+    // PROBE-FIRST (2026-07-21): when a diagnostic probe ran BEFORE this design step
+    // (probe-first routing), its findings live as a project-scoped learner memory.
+    // Feed them to the Architect so the arc is designed informed by the learner's
+    // gaps. Architect-only — the Intake path (includeSource=false) is untouched.
+    try {
+      const mems = await deps.db.listProjectMemories({ userId, projectId, scope: 'project', limit: 20 });
+      probeFindings = firstSessionProbe.extractProbeFindings(mems);
+    } catch (e) { /* no findings → design proceeds without them (no probe ran) */ }
   }
 
   const context = {
@@ -219,6 +229,8 @@ async function buildDesignContextBlock(deps, { userId, projectId, priorDraft, in
     source_material: includeSource ? sourceText : null, // Intake gets scope, not raw source
     prior_draft: includeSource ? (priorDraft || null) : null, // draft only matters to the Architect
   };
+  // Architect-only field — keeps the Intake context JSON byte-identical to before.
+  if (includeSource) context.learner_diagnostic = probeFindings;
   // Persistent labeling for the Architect (caveat #1): the history it receives IS
   // the raw intake transcript, ending in the six-field structured summary (its
   // PRIMARY contract). Matches Scott's architect prompt "YOUR INPUT" section.
@@ -226,6 +238,12 @@ async function buildDesignContextBlock(deps, { userId, projectId, priorDraft, in
     ? '\n\nThe conversation history above is the Master-Intake session: the raw '
       + 'transcript, ending in the six-field structured summary (your PRIMARY '
       + 'contract). Your own design turns follow after it.'
+      + (probeFindings
+        ? ' The `learner_diagnostic` block holds findings from a diagnostic probe the '
+          + 'learner completed BEFORE this design step — treat it as evidence of what '
+          + 'they already know vs. where the gaps are, and shape the arc (depth, '
+          + 'starting point, emphasis) around it.'
+        : '')
     : '';
   return `\n\n--- DESIGN CONTEXT ---\n${JSON.stringify(context, null, 2)}\n--- END OF DESIGN CONTEXT ---${labeling}`;
 }

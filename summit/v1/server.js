@@ -1839,17 +1839,98 @@ app.post('/api/chat', async (req, res) => {
         return curriculumDesigner.handleDesignChat(req, res, buildDesignerDeps(req));
       }
       if (isFirstTurn) {
-        // Curriculum Designer (Master Builder Phase 1, dark behind the flag): a
-        // first turn starting a project whose curriculum has NOT been designed
-        // yet (null master) routes to the design session instead of A1→A2. The
-        // handler mints the phase='design' row. Flag OFF → skipped entirely and
-        // the project falls through to the current build path untouched.
-        // bypassCurriculum (standalone-in-project) is never a design start.
+        // ---- PROBE-FIRST + Curriculum Designer (first turn of a project) ----
+        // For a project whose curriculum has NOT been designed yet (null master),
+        // decide in order (Taylor 2026-07-21): (1) run the diagnostic PROBE if the
+        // project opted into one that's published & not-yet-taken; (2) BLOCK if
+        // that probe is still being prepared; (3) hand to the Curriculum Designer
+        // to author the arc. The probe runs BEFORE the designer so the arc is
+        // designed already informed by the learner's gaps.
+        //
+        // Gated behind CURRICULUM_DESIGNER_ENABLED (the designer era): with the flag
+        // OFF this whole block is skipped and project probes still run via the legacy
+        // end_intake fork (agent1 intake → fork at end_intake), so the flag-off path
+        // is unchanged. bypassCurriculum (standalone-in-project) skips all of this.
         if (CURRICULUM_DESIGNER_ENABLED && req.body && req.body.projectId && !req.body.bypassCurriculum) {
-          const designMaster = await db.getProjectMasterGameplan(req.body.projectId);
-          if (!designMaster) {
-            const ownedForDesign = await db.getProject(req.user_id, req.body.projectId);
-            if (!ownedForDesign) return res.status(404).json({ error: 'project_not_found' });
+          const startMaster = await db.getProjectMasterGameplan(req.body.projectId);
+          if (!startMaster) {
+            const startProj = await db.getProject(req.user_id, req.body.projectId);
+            if (!startProj) return res.status(404).json({ error: 'project_not_found' });
+
+            // Resolve the project's probe: its OWN published probe wins; else a
+            // legacy course-wide published material (pre-040 projects).
+            let ownProbe = null;
+            if (startProj.probeOptIn && startProj.probeMaterialId) {
+              const st = await db.getProbeMaterialStatusById(startProj.probeMaterialId);
+              if (st) ownProbe = { materialId: startProj.probeMaterialId, reportMode: st.reportMode, status: st.status };
+            }
+            let courseProbe = null;
+            if ((!ownProbe || ownProbe.status !== 'published') && startProj.courseId) {
+              courseProbe = await db.getPublishedProbeMaterialByCourse(startProj.courseId);
+            }
+            const probeRoute = firstSessionProbe.resolveFirstSessionProbeRoute({
+              stage: startProj.stage, ownProbe, courseProbe,
+            });
+
+            // (2) Probe still decomposing/awaiting-publish → BLOCK the start. The
+            // whole-project gate on the session-start path (below) is unreachable
+            // once probe/designer return early, so enforce it here.
+            if (probeRoute.kind === 'preparing') {
+              return res.status(409).json({ error: 'probe_preparing', status: ownProbe && ownProbe.status });
+            }
+
+            // (1) Probe-first: mint (or resume) the diagnostic and redirect the
+            // client to the probe UI. FREE — the probe precedes teaching and
+            // consumes no credit, mirroring the Curriculum Designer. onScored (the
+            // first-session bridge) later writes the findings memory + flips stage
+            // to 'normal', so the next open falls through to the designer.
+            if (probeRoute.kind === 'probe') {
+              let probeSid = null;
+              try {
+                const existing = await db.getActiveProbeSessionForProject(req.user_id, req.body.projectId);
+                if (existing && existing.sessionId) probeSid = existing.sessionId; // resume-guard (F1)
+                if (!probeSid) {
+                  probeSid = 'probe-v2-' + require('crypto').randomUUID();
+                  await db.mintProbeV2Session({
+                    sessionId: probeSid,
+                    userId: req.user_id,
+                    materialId: probeRoute.materialId,
+                    disclosedMode: probeRoute.disclosedMode,
+                    projectId: req.body.projectId,
+                  });
+                }
+              } catch (err) {
+                // Safe-degrade: mint/resume failed → fall through to the designer so
+                // the learner still gets a working session (the probe is skipped for
+                // this project rather than dead-ending). Rare; logged for diagnosis.
+                console.error(`[probe-first] mint/resume failed project=${req.body.projectId}:`, err.message);
+                probeSid = null;
+              }
+              if (probeSid) {
+                res.setHeader('Content-Type', 'text/event-stream');
+                res.setHeader('Cache-Control', 'no-cache');
+                res.setHeader('Connection', 'keep-alive');
+                res.flushHeaders();
+                const probeStart = { type: 'probe_start', sessionId: probeSid };
+                // Surface the disclosure notice when the prof set a non-'none' mode
+                // (learner is told before probing) — mirrors /api/probe/v2/start.
+                if (probeRoute.disclosedMode && probeRoute.disclosedMode !== 'none') {
+                  probeStart.disclosure = {
+                    mode: probeRoute.disclosedMode,
+                    notice: probeV2.DISCLOSURE_NOTICES[probeRoute.disclosedMode],
+                  };
+                }
+                res.write(`data: ${JSON.stringify(probeStart)}\n\n`);
+                res.write(`data: ${JSON.stringify({ type: 'done' })}\n\n`);
+                res.end();
+                return;
+              }
+              // else: degraded (probeSid null) → fall through to designer/normal ↓
+            }
+
+            // (3) No pending probe (none opted in, a failed probe, or it already
+            // ran and stage flipped to 'normal') → hand to the Curriculum Designer
+            // to author the arc (informed by the probe findings when one ran).
             return curriculumDesigner.handleDesignChat(req, res, buildDesignerDeps(req));
           }
         }

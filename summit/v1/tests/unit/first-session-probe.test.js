@@ -103,3 +103,95 @@ test('buildApplicationResponse: multiple files both included', () => {
   assert.ok(out.includes('a.csv') && out.includes('aaa'));
   assert.ok(out.includes('b.csv') && out.includes('bbb'));
 });
+
+// ── resolveFirstSessionProbeRoute ─────────────────────────────────────
+// PROBE-FIRST routing (2026-07-21): a first-turn open of a pre-curriculum
+// (master IS NULL) project decides probe vs. designer vs. block. The probe runs
+// BEFORE the Curriculum Designer so the arc is designed informed by the gaps.
+//   own published + first_session → probe   |  after probe (stage normal) → none
+//   own still decomposing/ready → preparing (409, don't design underneath it)
+//   own failed → not gating, not published → falls back to course / none
+const route = (a) => fsp.resolveFirstSessionProbeRoute(a);
+
+test('resolve: own published probe + first_session → probe (carries material + disclosedMode)', () => {
+  const r = route({ stage: 'first_session', ownProbe: { materialId: 'm1', reportMode: 'named_gaps', status: 'published' }, courseProbe: null });
+  assert.equal(r.kind, 'probe');
+  assert.equal(r.materialId, 'm1');
+  assert.equal(r.disclosedMode, 'named_gaps');
+});
+
+test('resolve: own published probe but stage=normal → none (already probed; designer runs next)', () => {
+  // Counter-example: returning 'probe' here would re-probe on every reopen after
+  // the diagnostic already ran (onScored flips stage → normal) — an infinite probe loop.
+  const r = route({ stage: 'normal', ownProbe: { materialId: 'm1', reportMode: 'none', status: 'published' }, courseProbe: null });
+  assert.equal(r.kind, 'none');
+});
+
+test('resolve: own probe still decomposing → preparing (block, do not design underneath)', () => {
+  const r = route({ stage: 'first_session', ownProbe: { materialId: 'm1', reportMode: 'none', status: 'decomposing' }, courseProbe: null });
+  assert.equal(r.kind, 'preparing');
+});
+
+test('resolve: own probe ready (awaiting publish) → preparing', () => {
+  const r = route({ stage: 'first_session', ownProbe: { materialId: 'm1', reportMode: 'none', status: 'ready' }, courseProbe: null });
+  assert.equal(r.kind, 'preparing');
+});
+
+test('resolve: own probe failed + first_session → none (failed does not gate, not published)', () => {
+  const r = route({ stage: 'first_session', ownProbe: { materialId: 'm1', reportMode: 'none', status: 'failed' }, courseProbe: null });
+  assert.equal(r.kind, 'none');
+});
+
+test('resolve: no own probe, legacy course-wide published → probe (fallback)', () => {
+  const r = route({ stage: 'first_session', ownProbe: null, courseProbe: { materialId: 'course-m', reportMode: 'completion' } });
+  assert.equal(r.kind, 'probe');
+  assert.equal(r.materialId, 'course-m');
+  assert.equal(r.disclosedMode, 'completion');
+});
+
+test('resolve: own failed but course-wide published exists → probe via course fallback', () => {
+  const r = route({ stage: 'first_session', ownProbe: { materialId: 'm1', reportMode: 'none', status: 'failed' }, courseProbe: { materialId: 'course-m', reportMode: 'none' } });
+  assert.equal(r.kind, 'probe');
+  assert.equal(r.materialId, 'course-m');
+});
+
+test('resolve: no probe anywhere → none (falls through to designer/normal)', () => {
+  const r = route({ stage: 'first_session', ownProbe: null, courseProbe: null });
+  assert.equal(r.kind, 'none');
+});
+
+test('resolve: missing disclosedMode/reportMode defaults to none', () => {
+  const r = route({ stage: 'first_session', ownProbe: { materialId: 'm1', status: 'published' }, courseProbe: null });
+  assert.equal(r.kind, 'probe');
+  assert.equal(r.disclosedMode, 'none');
+});
+
+// ── extractProbeFindings ──────────────────────────────────────────────
+// The Architect (Curriculum Designer) reads the probe's diagnostic memory so the
+// arc is designed informed by the gaps (Taylor 2026-07-21). Pulls ONLY the probe
+// findings memory out of the project's memories; intake elicitation is untouched.
+test('extractProbeFindings: pulls the probe-findings memory text', () => {
+  const out = fsp.extractProbeFindings([
+    { memory_text: 'Some other note about the learner.' },
+    { memory_text: 'Probe diagnostic findings:\nElasticity is shaky; supply is solid.' },
+  ]);
+  assert.ok(out.includes('Elasticity is shaky'));
+});
+
+test('extractProbeFindings: no probe memory → null', () => {
+  assert.equal(fsp.extractProbeFindings([{ memory_text: 'unrelated' }]), null);
+});
+
+test('extractProbeFindings: null / empty / non-array → null', () => {
+  assert.equal(fsp.extractProbeFindings(null), null);
+  assert.equal(fsp.extractProbeFindings([]), null);
+  assert.equal(fsp.extractProbeFindings('nope'), null);
+});
+
+test('extractProbeFindings: multiple probe memories joined', () => {
+  const out = fsp.extractProbeFindings([
+    { memory_text: 'Probe diagnostic findings:\nfirst.' },
+    { memory_text: 'Probe diagnostic findings:\nsecond.' },
+  ]);
+  assert.ok(out.includes('first.') && out.includes('second.'));
+});

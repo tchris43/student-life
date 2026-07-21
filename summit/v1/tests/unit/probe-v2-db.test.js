@@ -65,6 +65,7 @@ function buildFakeClient({ rpcReturn = { data: null, error: null }, updateReturn
           const ctx = { table, fields, where: {} };
           const builder = {
             eq(col, val) { ctx.where[col] = val; return builder; },
+            in(col, arr) { ctx.where[col] = { in: arr }; return builder; },
             order(col, opts) { ctx.order = { col, opts }; return builder; },
             limit(n) { ctx.limit = n; return builder; },
             async maybeSingle() {
@@ -87,6 +88,62 @@ function buildFakeClient({ rpcReturn = { data: null, error: null }, updateReturn
 }
 
 test.afterEach(() => { db.__setMockClient(null); });
+
+// ── mintProbeV2Session: projectId (PROBE-FIRST, 2026-07-21) ────────────
+// The first-session probe minted straight to probe_v2_active must carry project_id
+// so onScored's first-session bridge finds the project (writes memory + flips stage).
+// Counter-example: dropping the projectId write → onScored sees a projectId-less
+// session, treats it as standalone, and the arc never learns the gaps + stage never flips.
+test('mintProbeV2Session: projectId written to the session row when provided', async () => {
+  const { client, calls } = buildFakeClient();
+  db.__setMockClient(client);
+  await db.mintProbeV2Session({ sessionId: 's1', userId: 'u1', materialId: 'm1', disclosedMode: 'named_gaps', projectId: 'proj-1' });
+  const up = calls.upserts.find((c) => c.table === 'sessions');
+  assert.ok(up, 'sessions upsert must fire');
+  assert.equal(up.row.project_id, 'proj-1');
+  assert.equal(up.row.phase, 'probe_v2_active');
+  assert.equal(up.row.material_id, 'm1');
+  assert.equal(up.row.disclosed_mode, 'named_gaps');
+});
+
+test('mintProbeV2Session: no projectId → project_id absent (standalone probe unchanged)', async () => {
+  const { client, calls } = buildFakeClient();
+  db.__setMockClient(client);
+  await db.mintProbeV2Session({ sessionId: 's1', userId: 'u1', materialId: 'm1', disclosedMode: 'none' });
+  const up = calls.upserts.find((c) => c.table === 'sessions');
+  assert.ok(up, 'sessions upsert must fire');
+  assert.ok(!('project_id' in up.row), 'project_id must be omitted for standalone probes');
+});
+
+// ── getActiveProbeSessionForProject (PROBE-FIRST resume guard) ──────────
+// Returns the most-recent in-flight probe session for a user+project so a reopen
+// resumes it instead of minting a duplicate. Counter-example: querying without the
+// phase filter → a terminal (report/incomplete) probe would be resumed forever and
+// the learner could never advance to the designer.
+test('getActiveProbeSessionForProject: returns the in-flight probe session', async () => {
+  const { client, calls } = buildFakeClient({ selectListReturn: { data: [{ session_id: 'probe-v2-x', phase: 'probe_v2_active' }], error: null } });
+  db.__setMockClient(client);
+  const out = await db.getActiveProbeSessionForProject('u1', 'proj-1');
+  assert.deepEqual(out, { sessionId: 'probe-v2-x', phase: 'probe_v2_active' });
+  const sel = calls.selects.find((c) => c.table === 'sessions');
+  assert.equal(sel.where.user_id, 'u1');
+  assert.equal(sel.where.project_id, 'proj-1');
+  assert.deepEqual(sel.where.phase, { in: ['probe_v2_active', 'probe_v2_scoring'] });
+});
+
+test('getActiveProbeSessionForProject: no in-flight probe → null', async () => {
+  const { client } = buildFakeClient({ selectListReturn: { data: [], error: null } });
+  db.__setMockClient(client);
+  assert.equal(await db.getActiveProbeSessionForProject('u1', 'proj-1'), null);
+});
+
+test('getActiveProbeSessionForProject: missing args → null (no query)', async () => {
+  const { client, calls } = buildFakeClient();
+  db.__setMockClient(client);
+  assert.equal(await db.getActiveProbeSessionForProject(null, 'proj-1'), null);
+  assert.equal(await db.getActiveProbeSessionForProject('u1', null), null);
+  assert.equal(calls.selects.length, 0);
+});
 
 // ── beginScoring ──────────────────────────────────────────────────────
 // Counter-example: a typo in a param name (p_session vs p_session_id) → the
