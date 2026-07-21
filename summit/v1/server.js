@@ -2265,6 +2265,26 @@ app.post('/api/chat', async (req, res) => {
   // (No early return here anymore — the old session_closed SSE signal is retired;
   // the frontend's enterScoreReviewUI keeps the composer live instead of locking.)
 
+  // ---- GUARD (todo #142): a non-intake turn requires Agent 2's handoff artifact.
+  // A3 (the teaching loop) can only run once A2 has produced the session gameplan;
+  // 'loop'/'closed' always carry it (synthesizeAndStore writes gameplan + phase
+  // atomically). A session parked in a terminal/non-teaching phase — e.g.
+  // 'design_closed', the curriculum-design setup session — has NO gameplan and is
+  // not in the probe/design dispatch sets above, so before this guard it fell
+  // through to the A3 branch below. A3 then woke with no brief and leaked an
+  // internal "Waiting on the brief from Agent 2…" message to the learner (real
+  // repro 2026-07-17, session c1227c98). Refuse cleanly so the client starts a
+  // fresh session instead. (Also a defensive backstop: any future non-intake
+  // phase with a null gameplan can never reach A3 without a brief.)
+  // Pinned by tests/unit/design-closed-guard.test.js.
+  if (phase !== 'intake' && !sessionGameplan) {
+    return res.status(409).json({
+      error: 'This session has already ended. Start a new session to continue.',
+      code: 'session_not_resumable',
+      phase,
+    });
+  }
+
   // ---- Choose the right A1 prompt for intake phase ----
   // Standalone OR first session of a project → 'agent1' (full intake)
   // Session 2+ in a project → 'agent1_returning' (shorter, knows the learner)

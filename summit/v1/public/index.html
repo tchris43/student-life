@@ -327,9 +327,32 @@
         // in the sessionId init) is the only genuine new-session start.
         let storedId = null;
         try { storedId = sessionStorage.getItem('summitSessionId'); } catch (e) { /* ignore */ }
-        if (!window.__startNewSession && storedId && typeof loadSession === 'function') {
-          loadSession(storedId).catch((err) => console.error('[resume] project session reload failed:', err));
-          return;
+        if (!window.__startNewSession && storedId) {
+          // Todo #142 (root cause): the stored id may be a FINISHED curriculum-
+          // design session (phase 'design_closed'), left in sessionStorage after
+          // the design step. Resuming it — or firing 'Begin.' into it below —
+          // routes the learner's first TEACHING message to a terminal, gameplan-
+          // less session. The server refuses that 409 (and it used to leak an
+          // internal Agent 3 "waiting on the brief from Agent 2" message). So
+          // check the stored session's phase first: a genuine in-progress session
+          // resumes as before; a finished design session is dropped so the
+          // kickoff below mints a FRESH teaching session instead.
+          let storedPhase = null;
+          try {
+            const r = await window.authedFetch(`/api/my-sessions/${encodeURIComponent(storedId)}`);
+            if (r.ok) { const d = await r.json(); storedPhase = d.meta && d.meta.phase; }
+          } catch (_) { /* network fail → fall through to resume; server guard still protects */ }
+
+          if (storedPhase === 'design_closed') {
+            // Stale design id → mint a fresh id so the returning-project kickoff
+            // starts a new teaching session (agent1_returning) instead of dead-
+            // ending on the finished design session.
+            sessionId = crypto.randomUUID();
+            try { sessionStorage.setItem('summitSessionId', sessionId); } catch (_) { /* private mode */ }
+          } else if (typeof loadSession === 'function') {
+            loadSession(storedId).catch((err) => console.error('[resume] project session reload failed:', err));
+            return;
+          }
         }
 
         if (typeof sendMessage !== 'function') return;
