@@ -374,9 +374,6 @@
         <button class="hamburger" id="menu-toggle" aria-label="Menu" aria-haspopup="true" aria-expanded="false">&#9776;</button>
         <div class="menu-dropdown hidden" id="menu-dropdown">
           <button class="menu-item" id="nav-projects">My projects</button>
-          <button class="menu-item" id="nav-courses">My courses</button>
-          <button class="menu-item" id="nav-probe">Join a probe</button>
-          <a class="menu-item" href="/fluency.html">Fluency Mode</a>
           <a class="menu-item" href="/settings.html">Settings</a>
         </div>
       </div>
@@ -689,7 +686,6 @@
       window.scrollTo(0, 0);
     }
     document.getElementById('nav-projects').addEventListener('click', () => showView('projects'));
-    document.getElementById('nav-courses').addEventListener('click', () => showView('courses'));
     document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', () => showView('home')));
 
     // Sidebar toggle (mobile off-canvas).
@@ -733,7 +729,7 @@
         } else if (choice === 'course') {
           showView('courses');
         } else if (choice === 'probe') {
-          document.getElementById('nav-probe').click();
+          if (window.__openJoinProbe) window.__openJoinProbe();
         } else if (choice === 'fluency') {
           window.location.href = '/fluency.html';
         }
@@ -1191,7 +1187,8 @@
     (function () {
       const m = document.getElementById('join-probe-modal');
       const err = document.getElementById('join-probe-error');
-      document.getElementById('nav-probe').addEventListener('click', () => { err.style.display = 'none'; m.hidden = false; });
+      // nav-probe menu item was removed; the Begin funnel's "probe" choice opens this via __openJoinProbe.
+      window.__openJoinProbe = () => { err.style.display = 'none'; m.hidden = false; };
       document.getElementById('cancel-join-probe').addEventListener('click', () => { m.hidden = true; });
       m.addEventListener('click', (e) => { if (e.target === m) m.hidden = true; });
       document.getElementById('join-probe-form').addEventListener('submit', (e) => {
