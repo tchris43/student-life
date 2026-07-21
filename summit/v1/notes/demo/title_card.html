@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Summit — title card</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:1920px;height:1080px;overflow:hidden}
+  body{
+    display:flex;align-items:center;justify-content:center;
+    background:
+      radial-gradient(1200px 700px at 50% 34%, rgba(120,120,190,0.20), rgba(120,120,190,0) 60%),
+      linear-gradient(165deg, #1a1a3e 0%, #14142f 46%, #0d0d20 100%);
+    font-family:"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;
+    color:#fff;
+  }
+  .stack{display:flex;flex-direction:column;align-items:center;text-align:center;transform:translateY(-14px)}
+
+  /* Mountain emblem */
+  .emblem{width:236px;height:236px;margin-bottom:44px;filter:drop-shadow(0 24px 48px rgba(0,0,0,.35))}
+
+  /* Wordmark */
+  .wordmark{
+    font-size:96px;font-weight:700;letter-spacing:22px;
+    /* letter-spacing pushes the block right; nudge left so it stays optically centered */
+    margin-left:22px;color:#f4f4fb;line-height:1;
+  }
+  .accent-rule{
+    width:96px;height:4px;border-radius:2px;background:#e85d4a;
+    margin:34px 0 30px;
+  }
+  .tagline{
+    font-size:34px;font-weight:400;letter-spacing:2px;color:#c3c3de;
+  }
+  .tagline .em{color:#fff;font-weight:600}
+</style>
+</head>
+<body>
+  <div class="stack">
+    <svg class="emblem" viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg" aria-label="Summit logo">
+      <!-- back range (soft) -->
+      <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.55"/>
+      <!-- front peak -->
+      <polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
+      <!-- snowcap -->
+      <polygon points="14,4 17,10 11,10" fill="#ffffff"/>
+      <!-- summit flag -->
+      <line x1="14" y1="4" x2="14" y2="1" stroke="#ffffff" stroke-width="0.8"/>
+      <polygon points="14,1 19,2.5 14,4" fill="#e85d4a"/>
+    </svg>
+
+    <div class="wordmark">SUMMIT</div>
+    <div class="accent-rule"></div>
+    <div class="tagline">Climb to <span class="em">mastery.</span></div>
+  </div>
+</body>
+</html>

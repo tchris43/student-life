@@ -121,13 +121,14 @@
            Taylor granting it by hand). -->
       <div class="field">
         <label for="access-code">Access code <span style="color:#999;font-weight:400;">(optional)</span></label>
-        <input type="text" id="access-code" placeholder="e.g. TRY-SUMMIT" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase;">
+        <input type="text" id="access-code" placeholder="" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase;">
         <div class="hint">Have a beta access code? Enter it to unlock full access.</div>
       </div>
 
-      <!-- Consent: confirmed line if carried from the landing, else a required checkbox -->
+      <!-- Consent: confirmed line if carried from the landing, else a required
+           checkbox. BOTH start hidden; the JS shows exactly one (never both). -->
       <div class="consent-confirmed hidden" id="consent-confirmed">&check; You agreed to the beta terms.</div>
-      <label class="consent-row" id="consent-checkbox-row">
+      <label class="consent-row hidden" id="consent-checkbox-row">
         <input type="checkbox" id="consent-checkbox">
         <span>Summit is in private beta. I agree that my sessions may be reviewed to help improve it.</span>
       </label>
@@ -173,7 +174,8 @@
     try { consentFromLanding = sessionStorage.getItem('summit_demo_consent') === 'true'; } catch (e) { /* ignore */ }
     if (consentFromLanding) {
       document.getElementById('consent-confirmed').classList.remove('hidden');
-      document.getElementById('consent-checkbox-row').classList.add('hidden');
+    } else {
+      document.getElementById('consent-checkbox-row').classList.remove('hidden');
     }
 
     // ---- Role choice ----

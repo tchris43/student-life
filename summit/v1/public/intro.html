@@ -164,7 +164,10 @@
         <a class="auth-btn" href="/onboarding/signin.html">Log in</a>
         <a class="auth-btn disabled" id="signup-link" href="/onboarding/signup.html">Sign up</a>
       </div>
+      <!-- Demo temporarily hidden to focus on Log in / Sign up. To restore:
+           un-comment this button (the JS below is already null-guarded).
       <button class="cta" id="try-demo" disabled>Try a demo</button>
+      -->
     </div>
 
   </main>
@@ -183,7 +186,7 @@
     // Gating Sign up too keeps the "already agreed on the landing" premise real,
     // so the signup page can safely skip its own consent checkbox.
     consentCheckbox.addEventListener('change', () => {
-      demoBtn.disabled = !consentCheckbox.checked;
+      if (demoBtn) demoBtn.disabled = !consentCheckbox.checked;
       signupLink.classList.toggle('disabled', !consentCheckbox.checked);
     });
 
@@ -193,7 +196,7 @@
       try { sessionStorage.setItem('summit_demo_consent', 'true'); } catch (err) { /* ignore */ }
     });
 
-    demoBtn.addEventListener('click', async () => {
+    if (demoBtn) demoBtn.addEventListener('click', async () => {
       if (!consentCheckbox.checked) return;
       try { sessionStorage.setItem('summit_demo_consent', 'true'); } catch (e) { /* ignore */ }
       demoBtn.disabled = true;

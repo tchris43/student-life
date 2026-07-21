@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Summit — Decomposing</title>
+  <!-- Standalone recreation of professor.html's decompose animation, for OBS
+       screen-recording the "Summit is thinking" beat WITHOUT triggering a real
+       upload. Same rotating phrases (DECOMP_MSGS) + sweep bar as the real page. -->
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    body{
+      font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+      background:#f5f5f7; color:#2a2a2a; min-height:100vh;
+      display:flex; flex-direction:column;
+    }
+    /* app header (matches theme) */
+    .header{
+      background:linear-gradient(135deg,#1a1a3e 0%,#2a2a52 100%);
+      padding:15px 24px; display:flex; align-items:center; gap:10px;
+    }
+    .header svg{width:26px;height:26px}
+    .header h1{color:#fff;font-size:1em;font-weight:600;letter-spacing:.05em;margin:0}
+    .header .sub{color:#a0a0c0;font-size:.85em;margin-left:6px}
+
+    .wrap{flex:1;display:flex;align-items:center;justify-content:center;padding:32px}
+    .card{
+      background:#fbfbf8; border-radius:16px; box-shadow:0 2px 24px rgba(26,26,62,.10);
+      padding:44px 48px 40px; width:100%; max-width:640px; text-align:left;
+    }
+    .file{
+      display:flex; align-items:center; gap:12px; margin-bottom:26px;
+      padding-bottom:22px; border-bottom:1px solid #ececea;
+    }
+    .file .doc{
+      width:40px;height:40px;border-radius:9px;background:#eceaf3;color:#4a4a86;
+      display:flex;align-items:center;justify-content:center;font-size:19px;flex-shrink:0;
+    }
+    .file .fname{font-size:15px;font-weight:600;color:#2a2a2a}
+    .file .fmeta{font-size:12.5px;color:#9a9a92;margin-top:2px}
+
+    .dz-msg{font-size:19px;font-weight:600;letter-spacing:.2px;color:#1a1a3e;min-height:26px;transition:opacity .4s ease}
+    .dz-msg.fading{opacity:0}
+    .dz-bar{position:relative;height:5px;border-radius:999px;background:#eceaf3;overflow:hidden;margin:20px 0 16px}
+    .dz-bar::before{
+      content:'';position:absolute;top:0;left:-45%;height:100%;width:45%;border-radius:999px;
+      background:linear-gradient(90deg,rgba(138,138,176,0),#8a8ab0 55%,#e85d4a 90%,rgba(232,93,74,0));
+      animation:dzsweep 1.25s cubic-bezier(.4,0,.2,1) infinite;
+    }
+    @keyframes dzsweep{0%{left:-45%}100%{left:100%}}
+    .dz-note{font-size:13px;line-height:1.5;color:#9a9a92;margin-top:4px;max-width:64ch}
+  </style>
+</head>
+<body>
+  <header class="header">
+    <svg viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg" aria-label="Summit logo">
+      <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.6"/>
+      <polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
+      <polygon points="14,4 17,10 11,10" fill="#ffffff"/>
+      <line x1="14" y1="4" x2="14" y2="1" stroke="#ffffff" stroke-width="0.8"/>
+      <polygon points="14,1 19,2.5 14,4" fill="#e85d4a"/>
+    </svg>
+    <h1>SUMMIT</h1><span class="sub">Materials</span>
+  </header>
+
+  <div class="wrap">
+    <div class="card">
+      <div class="file">
+        <div class="doc">&#128196;</div>
+        <div>
+          <div class="fname">Recursion — Lecture 7.pdf</div>
+          <div class="fmeta">uploaded · 412 KB</div>
+        </div>
+      </div>
+      <div class="dz-msg" id="dzMsg">Building your understanding check</div>
+      <div class="dz-bar" aria-hidden="true"></div>
+      <div class="dz-note">This can take a few minutes for a large file. You can leave this page open — it&rsquo;ll appear below when it&rsquo;s ready.</div>
+    </div>
+  </div>
+
+  <script>
+    // Same phrases as professor.html DECOMP_MSGS.
+    const MSGS = [
+      'Reading the material…', 'Identifying the key concepts…', 'Mapping how concepts build on each other…',
+      'Picking out the terms to recall…', 'Writing the problems…', 'Building answer keys and rubrics…',
+      'Setting the exam-relevant depth…', 'Refining the plan…',
+    ];
+    const el = document.getElementById('dzMsg');
+    let i = 0;
+    // First swap after a beat so the opening "Building your understanding check" reads.
+    setTimeout(() => {
+      setInterval(() => {
+        el.classList.add('fading');
+        setTimeout(() => { el.textContent = MSGS[i % MSGS.length]; i++; el.classList.remove('fading'); }, 400);
+      }, 1600);
+    }, 1400);
+  </script>
+</body>
+</html>

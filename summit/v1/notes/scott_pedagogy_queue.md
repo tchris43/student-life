@@ -77,6 +77,19 @@ During the **2026-06-17 prod first-session-probe walkthrough**, the Prober asked
 **2026-06-17 prod walkthrough** — Taylor: "this probe is going to take way too long." The Prober (June-8 dev draft) lacks tight stopping criteria, so the diagnostic drags. A diagnostic that feels endless won't get used. Directly the handoff's open question: *"how many exchanges is a 'complete' diagnostic?"* (system treats ≤5 as too-thin-to-score, but there's no clear upper bound / convergence rule).
 - **Status: ⏳ Scott-pending** (prober convergence — when to call the diagnostic done; tighten in `agent_prober.md`).
 
+### 10. How much struggle / how strict — two linked findings on the Socratic dial
+**Umbrella:** where's the line between productive struggle and friction that just costs us the learner? Two 2026-07-17 findings that point at the same dial. **Sent to Scott as todo #149** (the teach-boundary half).
+
+**(a) A1 taught a full unit inside "intake" — bug or formalize?** LED-display sales-training session (curriculum-designed, session_index 1, returning/first-session branch). A1's session-1 orientation was clean, but it then taught the entire foundation (pixel pitch, refresh rate, brightness — with definitions, numeric thresholds, and two corrections) across ~14 turns. Violates `agent1_returning.md` lines 41 / 90 / 127 ("you do not teach", "2–5 turns"). Likely cause: over-reading movement 3's "bring today's principle alive" as "teach the principle."
+- **Downstream:** (i) redundancy — A3 will re-teach the same foundation from the gameplan; (ii) runs *against* the impatient learner, who twice tried to skip ahead and got *more* teaching.
+- **The fork for Scott:** (1) **bug** — tighten the principle-alive move so it stops at the read; or (2) **formalize** — if immediate-climb is good UX, move the foundation teach into A1 by design and dedupe A3. Taylor-owned product call rides on which Scott picks.
+
+**(b) Socratic strictness vs. impatient-user annoyance — is a relaxation lever worth it?** Taylor's tension (this same day): the never-give-the-answer stance may annoy impatient learners and cost retention. Framing to carry in — this is *already* partly reconciled (Rule 1 softened 2026-05-13 to allow scaffolding + worked examples + sub-fact answers, never the learning-target answer); the research *licenses* relief (desirable difficulty only helps while struggle is **productive**). Claude's rec: **not** a global "less Socratic" toggle (guts the anti-gaming IP), but **adaptive scaffolding depth** — escalating hint concreteness + frustration detection that shortens the loop. **Check first:** is the annoyance about the *method* or bad Socratic *execution* (circular questions, re-asking answered points)? The latter is a prompt-quality fix, no dial needed.
+
+- **Why linked:** (a) is the dial set too *strict/long* (teach + hold the learner past what they wanted); (b) is whether/how to add a *release valve*. Same underlying question: how much struggle, and who controls the depth. Sibling to items 2 + 3 above (A3 pressure-calibration / depth calibration) — the whole cluster is one pedagogy conversation about calibration and learner control.
+- **Regression harness for whatever lands:** the frustrated-learner test (Rev 9, `onboarding_agent_prompt_brief_2026-04-20.md`).
+- **Status: ⏳ Scott-pending** (teach-boundary is pedagogy; strictness lever is pedagogy) **+ Taylor-owned product question** on (a)'s formalize path. Full detail: `feedback_registry.md` § Agent 1 + § Rule 1 (both 2026-07-17). Todo #149 sent.
+
 ---
 
 ## Positive signals (keep doing)

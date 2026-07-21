@@ -265,6 +265,13 @@
         { "type": "integer" }
       ]
     },
+    "session_length_target_minutes": {
+      "description": "Target length of ONE learner sitting, in minutes — a TARGET, not a cap (no runtime enforcement, no cutoff, no wrap). Captured at intake (an explicit question, distinct from the timeline/cadence ask); the Architect (course mode) / A2 (standalone) size each session's content to aim NEAR it. Null = no target given → size by dependency-completeness only (fail-soft). Additive optional field (2026-07-17, todo #150); NOT in `required`, so absence never fails synthesis. anyOf null/integer for Anthropic strict-mode tool compat, matching session_index.",
+      "anyOf": [
+        { "type": "null" },
+        { "type": "integer" }
+      ]
+    },
     "prior_session_summaries": {
       "description": "Per-session gameplans (project session 2+): Agent 2's curated summaries of prior sessions in this project, drawn from learner_memories rows. Empty array on session 1 and on standalone-mode gameplans. Agent 3 reads these as already-established learner context — does not re-elicit.",
       "type": "array",

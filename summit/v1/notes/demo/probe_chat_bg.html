@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Summit — Probe (chat background)</title>
+  <!-- Empty Summit probe-session frame, 1920x1080, for the bubble overlay to
+       animate onto (V1 background; transparent turn_XX PNGs on V2 above).
+       Gray ground (#f3f3f6) matches the ground the bubbles were rendered on, so
+       the transparent PNGs composite seamlessly. -->
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    html,body{width:1920px;height:1080px;overflow:hidden}
+    body{
+      font-family:"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;
+      background:#f3f3f6; color:#1b1b2b;
+      display:flex; flex-direction:column;
+    }
+    /* header */
+    .top{
+      height:70px; flex-shrink:0;
+      background:linear-gradient(135deg,#1a1a3e 0%,#2a2a52 100%);
+      display:flex; align-items:center; justify-content:space-between;
+      padding:0 34px;
+    }
+    .top .brand{display:flex; align-items:center; gap:11px}
+    .top .brand svg{width:26px;height:26px}
+    .top .brand h1{color:#fff;font-size:17px;font-weight:600;letter-spacing:.06em;margin:0}
+    .top .brand .tag{color:#a7a7c8;font-size:14px;margin-left:4px;font-weight:500}
+    .top .progress{color:#c3c3de;font-size:13px;font-weight:600;letter-spacing:.02em}
+
+    /* chat ground — intentionally EMPTY; bubbles animate in on the track above */
+    .ground{flex:1; min-height:0}
+
+    /* composer */
+    .composer{
+      flex-shrink:0; background:#fff; border-top:1px solid #e6e6ea;
+      padding:18px 0 22px; display:flex; justify-content:center;
+    }
+    .composer-inner{
+      width:100%; max-width:940px; padding:0 24px;
+      display:flex; align-items:center; gap:12px;
+    }
+    .field{
+      flex:1; height:52px; border:1px solid #dcdce4; border-radius:26px;
+      background:#fafafb; display:flex; align-items:center; padding:0 22px;
+      color:#9a9aa6; font-size:16px;
+    }
+    .send{
+      width:52px;height:52px;border-radius:50%;background:#e85d4a;flex-shrink:0;
+      display:flex;align-items:center;justify-content:center;
+    }
+    .send svg{width:22px;height:22px}
+  </style>
+</head>
+<body>
+  <div class="top">
+    <div class="brand">
+      <svg viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg" aria-label="Summit logo">
+        <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.6"/>
+        <polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
+        <polygon points="14,4 17,10 11,10" fill="#ffffff"/>
+        <line x1="14" y1="4" x2="14" y2="1" stroke="#ffffff" stroke-width="0.8"/>
+        <polygon points="14,1 19,2.5 14,4" fill="#e85d4a"/>
+      </svg>
+      <h1>SUMMIT</h1><span class="tag">· Probe · Recursion</span>
+    </div>
+    <div class="progress">Diagnostic in progress</div>
+  </div>
+
+  <div class="ground"><!-- bubbles animate in here (overlay track) --></div>
+
+  <div class="composer">
+    <div class="composer-inner">
+      <div class="field">Type your answer…</div>
+      <div class="send">
+        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 12h15M13 6l6 6-6 6" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

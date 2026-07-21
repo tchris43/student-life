@@ -27,6 +27,13 @@
         "stakes": { "type": "string" }
       }
     },
+    "session_length_target_minutes": {
+      "description": "Target length of ONE learner sitting, in minutes — a TARGET, not a cap (no runtime enforcement). Captured at intake (an explicit question, distinct from the timeline/cadence ask); the Master-Architect folds it into the depth budget so each curriculum session's `units` aim NEAR it. Null/absent = no target → size by dependency-completeness only (fail-soft). Additive optional (2026-07-17, todo #150); NOT in `required`. Functionally optional here regardless (this object is additionalProperties:true) — declared for contract clarity, like mastery_archetype. anyOf null/integer mirrors the per-session gameplan field.",
+      "anyOf": [
+        { "type": "null" },
+        { "type": "integer" }
+      ]
+    },
     "standard_of_mastery": {
       "type": "object",
       "additionalProperties": true,

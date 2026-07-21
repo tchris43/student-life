@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Summit — Your Results</title>
+  <!-- Student's own scored result (the ~2s bridge between the probe click and the
+       class map). Same visual language as class-gap-map.html so the individual→class
+       cut is a match. Single student (Maya); "The unwind" is her gap — the exact
+       concept she hit the wall on in the probe, and the class's weakest on the map. -->
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;background:#f5f5f7;color:#2a2a2a;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column}
+    .header{background:linear-gradient(135deg,#1a1a3e 0%,#2a2a52 100%);padding:15px 24px;display:flex;align-items:center;gap:10px}
+    .header svg{width:26px;height:26px}
+    .header h1{color:#fff;font-size:1em;font-weight:600;letter-spacing:.05em;margin:0}
+    .main{width:100%;max-width:720px;margin:28px auto 48px;padding:0 20px}
+    .ribbon{font-size:12px;letter-spacing:.5px;text-transform:uppercase;color:#8a8a92;text-align:center;margin-bottom:14px}
+    .card{background:#fbfbf8;border-radius:14px;padding:32px 36px 30px;box-shadow:0 2px 18px rgba(26,26,62,.08)}
+    .eyebrow{font-size:12.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#4a4a86;margin-bottom:8px}
+    .card h1{font-size:23px;font-weight:700;margin:0 0 4px}
+    .sub{font-size:14px;color:#7a7a72;margin-bottom:22px}
+
+    .score-head{display:flex;align-items:center;gap:22px;background:#fff;border:1px solid #ececea;border-radius:12px;padding:20px 24px;margin-bottom:26px}
+    .score-num{font-size:52px;font-weight:800;line-height:1;color:#1a1a3e;font-variant-numeric:tabular-nums}
+    .score-den{font-size:18px;color:#9a9a92;font-weight:600}
+    .score-verdict{font-size:14.5px;line-height:1.5;color:#4a4a44}
+    .score-verdict strong{color:#2a2a2a}
+
+    .section-label{font-size:12px;letter-spacing:.6px;text-transform:uppercase;color:#9a9a92;margin:0 0 12px}
+    .concept-row{margin-bottom:18px}
+    .concept-row.focus{border:1px solid #eecbc3;background:#fdf7f5;border-radius:10px;padding:13px 15px;margin:0 -15px 18px}
+    .concept-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:7px;padding-right:2px}
+    .concept-name{font-size:15px;font-weight:600}
+    .concept-right{display:flex;align-items:center;gap:10px;flex-shrink:0}
+    .band-pill{font-size:11.5px;font-weight:700;letter-spacing:.2px;padding:2px 9px;border-radius:999px;white-space:nowrap}
+    .concept-pct{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;min-width:24px;text-align:right}
+    .bar-track{position:relative;background:#ececec;border-radius:999px;height:10px;overflow:hidden}
+    .bar-fill{height:100%;border-radius:999px}
+    .ready-line{position:absolute;top:-3px;bottom:-3px;left:70%;width:2px;background:rgba(26,26,62,.22);border-radius:2px}
+    .bar-fill.high{background:#4a9e6f} .bar-fill.mid{background:#d9a441} .bar-fill.low{background:#cf5b4e}
+    .band-pill.high{background:#e3f1ea;color:#2f7a52} .concept-pct.high{color:#3c8a5f}
+    .band-pill.mid{background:#f7efe0;color:#a5761f} .concept-pct.mid{color:#b9892f}
+    .band-pill.low{background:#f7e4e0;color:#b8412f} .concept-pct.low{color:#c14b3e}
+
+    .focus-note{margin-top:24px;padding:15px 18px;background:#f1f1ec;border-left:3px solid #1a1a3e;border-radius:6px;font-size:14.5px;line-height:1.55;color:#3a3a36}
+    .focus-note strong{color:#1a1a3e}
+  </style>
+</head>
+<body>
+  <header class="header">
+    <svg viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg" aria-label="Summit logo">
+      <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.6"/>
+      <polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
+      <polygon points="14,4 17,10 11,10" fill="#ffffff"/>
+      <line x1="14" y1="4" x2="14" y2="1" stroke="#ffffff" stroke-width="0.8"/>
+      <polygon points="14,1 19,2.5 14,4" fill="#e85d4a"/>
+    </svg>
+    <h1>SUMMIT</h1>
+  </header>
+
+  <main class="main">
+    <div class="ribbon">Your diagnostic · Recursion</div>
+    <div class="card">
+      <div class="eyebrow">Your results</div>
+      <h1>Here's where your understanding stands</h1>
+      <p class="sub">Not a grade — a map of what you can reconstruct on your own, and where to focus next.</p>
+
+      <div class="score-head">
+        <div><span class="score-num">64</span><span class="score-den"> / 100</span></div>
+        <div class="score-verdict">Strong on <strong>what recursion is</strong> and the <strong>base case</strong>. Your edge showed up at <strong>the call stack</strong> and <strong>the unwind</strong> — exactly where the probe pushed you.</div>
+      </div>
+
+      <p class="section-label">Concept by concept</p>
+
+      <div class="concept-row">
+        <div class="concept-head"><span class="concept-name">What recursion is — a function that calls itself</span>
+          <span class="concept-right"><span class="band-pill high">Solid</span><span class="concept-pct high">90</span></span></div>
+        <div class="bar-track"><div class="bar-fill high" style="width:90%"></div><div class="ready-line"></div></div>
+      </div>
+
+      <div class="concept-row">
+        <div class="concept-head"><span class="concept-name">The base case — the stopping condition</span>
+          <span class="concept-right"><span class="band-pill high">Solid</span><span class="concept-pct high">78</span></span></div>
+        <div class="bar-track"><div class="bar-fill high" style="width:78%"></div><div class="ready-line"></div></div>
+      </div>
+
+      <div class="concept-row">
+        <div class="concept-head"><span class="concept-name">The recursive case — moving toward the base case</span>
+          <span class="concept-right"><span class="band-pill high">Solid</span><span class="concept-pct high">70</span></span></div>
+        <div class="bar-track"><div class="bar-fill high" style="width:70%"></div><div class="ready-line"></div></div>
+      </div>
+
+      <div class="concept-row">
+        <div class="concept-head"><span class="concept-name">Recursion vs. iteration — when recursion fits</span>
+          <span class="concept-right"><span class="band-pill mid">Partial</span><span class="concept-pct mid">66</span></span></div>
+        <div class="bar-track"><div class="bar-fill mid" style="width:66%"></div><div class="ready-line"></div></div>
+      </div>
+
+      <div class="concept-row focus">
+        <div class="concept-head"><span class="concept-name">The call stack — suspended calls waiting to finish</span>
+          <span class="concept-right"><span class="band-pill mid">Partial</span><span class="concept-pct mid">52</span></span></div>
+        <div class="bar-track"><div class="bar-fill mid" style="width:52%"></div><div class="ready-line"></div></div>
+      </div>
+
+      <div class="concept-row focus">
+        <div class="concept-head"><span class="concept-name">The unwind — returning values back up the stack</span>
+          <span class="concept-right"><span class="band-pill low">Not yet</span><span class="concept-pct low">44</span></span></div>
+        <div class="bar-track"><div class="bar-fill low" style="width:44%"></div><div class="ready-line"></div></div>
+      </div>
+
+      <div class="focus-note"><strong>Where to focus:</strong> the unwind — how values return back up the stack. You got there with a nudge; next session Summit starts you right at that edge.</div>
+    </div>
+  </main>
+</body>
+</html>

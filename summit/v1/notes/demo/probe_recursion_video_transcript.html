@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Probe — Recursion (video transcript)</title>
+<style>
+  :root{
+    --ink:#1b1b2b; --ink-soft:#54545f; --muted:#8b8b95;
+    --line:#e6e6ea; --line-soft:#eeeef1;
+    --ground:#f3f3f6; --card:#ffffff;
+    --accent:#33336e; --accent-soft:#ecebf4;
+    --good:#2e7d52; --good-bg:#e9f3ed; --good-line:#cfe6da;
+    --warn:#b06f18; --warn-bg:#f7efe0; --warn-line:#ecdcc0;
+    --bad:#c0402c;  --bad-bg:#f7e8e4;  --bad-line:#eecfc7;
+    --neutral:#7c7c86; --neutral-bg:#eeeef1;
+    --radius:14px;
+    --shadow:0 1px 2px rgba(27,27,43,.04), 0 8px 30px rgba(27,27,43,.06);
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0; background:var(--ground); color:var(--ink);
+    font-family:"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;
+    font-size:16.5px; line-height:1.62;
+    -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+  }
+  code{
+    font-family:"Cascadia Code","SF Mono",Consolas,"Liberation Mono",Menlo,monospace;
+    font-size:.86em; background:#f0f0f3; border:1px solid var(--line);
+    border-radius:5px; padding:.08em .38em; color:#2b2b45;
+  }
+  pre{
+    margin:10px 0 0; padding:13px 15px; border-radius:9px; overflow-x:auto;
+    background:#15152a; color:#e8e8f4; border:1px solid #2a2a44;
+    font-family:"Cascadia Code","SF Mono",Consolas,"Liberation Mono",Menlo,monospace;
+    font-size:13.5px; line-height:1.55;
+  }
+  pre code{background:none; border:0; padding:0; color:inherit; font-size:inherit}
+  em{font-style:italic; color:var(--ink)}
+
+  .page{max-width:820px; margin:0 auto; padding:56px 24px 80px}
+
+  /* ── Masthead ── */
+  .eyebrow{
+    font-size:12.5px; font-weight:700; letter-spacing:.14em; text-transform:uppercase;
+    color:var(--accent); margin:0 0 10px;
+  }
+  h1{
+    font-size:34px; line-height:1.1; font-weight:750; letter-spacing:-.015em;
+    margin:0; text-wrap:balance;
+  }
+  .subject-note{color:var(--ink-soft); font-size:15px; margin:10px 0 0; max-width:60ch}
+  .provenance{
+    margin:16px 0 0; display:flex; flex-wrap:wrap; gap:8px 10px; align-items:center;
+    font-size:12.5px; color:var(--muted);
+  }
+  .provenance span{
+    background:var(--card); border:1px solid var(--line); border-radius:999px;
+    padding:4px 11px; font-weight:600; letter-spacing:.01em;
+  }
+
+  /* ── Section headings ── */
+  .section{margin-top:40px}
+  h2{
+    font-size:13px; font-weight:700; letter-spacing:.12em; text-transform:uppercase;
+    color:var(--ink-soft); margin:0 0 16px; display:flex; align-items:center; gap:10px;
+  }
+  h2::after{content:""; flex:1; height:1px; background:var(--line)}
+
+  /* ── Transcript ── */
+  .thread{display:flex; flex-direction:column; gap:16px}
+  .turn{display:flex; flex-direction:column; gap:6px; max-width:88%}
+  .turn.student{align-self:flex-end; align-items:flex-end}
+  .role{
+    font-size:11px; font-weight:700; letter-spacing:.11em; text-transform:uppercase;
+  }
+  .turn.summit .role{color:var(--accent)}
+  .turn.student .role{color:var(--muted)}
+  .bubble{
+    border-radius:13px; padding:14px 17px; box-shadow:var(--shadow);
+    font-size:15.5px; line-height:1.58;
+  }
+  .turn.summit .bubble{background:var(--card); border:1px solid var(--line); border-top-left-radius:4px}
+  .turn.student .bubble{background:var(--accent-soft); border:1px solid #dcdce4; border-top-right-radius:4px; color:#26263f}
+  .bubble p{margin:0}
+  .bubble p + p{margin-top:10px}
+  .phase-tag{
+    display:inline-block; font-size:10.5px; font-weight:700; letter-spacing:.08em;
+    text-transform:uppercase; color:var(--muted); background:#f0f0f3;
+    border:1px solid var(--line); border-radius:6px; padding:2px 7px; margin-bottom:9px;
+  }
+  .rule{height:1px; background:var(--line); border:0; margin:12px 0}
+
+  footer{margin-top:44px; padding-top:22px; border-top:1px solid var(--line); text-align:center}
+  footer p{color:var(--muted); font-size:13.5px; margin:0}
+
+  @media (max-width:640px){
+    .page{padding:36px 18px 60px}
+    h1{font-size:27px}
+    .turn{max-width:100%}
+  }
+</style>
+</head>
+<body>
+<main class="page">
+
+  <p class="eyebrow">Summit · Probe</p>
+  <h1>Recursion</h1>
+  <p class="subject-note">A short adaptive diagnostic that finds the exact edge of a student's understanding — pushing past the first right answer to the reasoning underneath it.</p>
+  <div class="provenance">
+    <span>Intro CS · recursion</span>
+    <span>Adaptive · one sitting</span>
+    <span>Auto-scored</span>
+  </div>
+
+  <section class="section">
+    <div class="thread">
+
+      <!-- 1 · Seed problem -->
+      <div class="turn summit">
+        <span class="role">Summit</span>
+        <div class="bubble">
+          <span class="phase-tag">Seed problem</span>
+          <p>This is a diagnostic — you'll likely hit a wall somewhere, and that's the point. It's not a grade.</p>
+          <p>Here's the problem:</p>
+          <hr class="rule">
+          <p>Write a recursive function called <code>sumDigits(n)</code> that takes a non-negative integer <code>n</code> and returns the sum of its digits. For example, <code>sumDigits(253)</code> should return <code>10</code> (because 2 + 5 + 3 = 10), and <code>sumDigits(7)</code> should return <code>7</code>. You may use <code>n % 10</code> to get the last digit and <code>n // 10</code> to remove the last digit.</p>
+          <p>Clearly identify your base case and recursive case, and trace through <code>sumDigits(253)</code> step by step.</p>
+        </div>
+      </div>
+
+      <!-- 2 · Confident answer -->
+      <div class="turn student">
+        <span class="role">Student</span>
+        <div class="bubble">
+          <pre><code>def sumDigits(n):
+    if n < 10:
+        return n
+    return n % 10 + sumDigits(n // 10)</code></pre>
+          <p>base case is when it's a single digit, then you just keep adding the last digit</p>
+        </div>
+      </div>
+
+      <!-- 3 · Probe: trace -->
+      <div class="turn summit">
+        <span class="role">Summit</span>
+        <div class="bubble"><p>Walk me through the trace for <code>sumDigits(253)</code> step by step — what happens at each call, and what comes back?</p></div>
+      </div>
+
+      <!-- 4 · Student trace (collapses the return into "it all adds up") -->
+      <div class="turn student">
+        <span class="role">Student</span>
+        <div class="bubble"><p>ok so it takes 253 and grabs the 3, then calls itself on 25. then that grabs the 5 and calls itself on 2. 2 is just a single digit so it returns 2. then it all adds up, 2 + 5 + 3 = 10 so you get 10</p></div>
+      </div>
+
+      <!-- 5 · Probe: return order -->
+      <div class="turn summit">
+        <span class="role">Summit</span>
+        <div class="bubble"><p>When <code>sumDigits(2)</code> returns 2, what happens next — specifically, where does that 2 go, and in what order do the additions actually happen?</p></div>
+      </div>
+
+      <!-- 6 · First crack -->
+      <div class="turn student">
+        <span class="role">Student</span>
+        <div class="bubble">
+          <p>umm so the 2 gets returned... and then it adds the 5 to it? so 2 + 5 = 7, then that goes back and adds the 3, so 7 + 3 = 10</p>
+          <p>though honestly I'm not 100% sure on the order, I just know it comes out to 10</p>
+        </div>
+      </div>
+
+      <!-- 7 · Probe: the wall -->
+      <div class="turn summit">
+        <span class="role">Summit</span>
+        <div class="bubble"><p>What's holding the 5 and the 3 while <code>sumDigits(2)</code> is running — where do they live?</p></div>
+      </div>
+
+      <!-- 8 · THE WALL -->
+      <div class="turn student">
+        <span class="role">Student</span>
+        <div class="bubble"><p>honestly? I don't really know. I figured they just get saved somewhere until the 2 comes back... like in a variable maybe? I never really thought about where they actually go</p></div>
+      </div>
+
+      <!-- 9 · Guiding nudge (not the answer) -->
+      <div class="turn summit">
+        <span class="role">Summit</span>
+        <div class="bubble"><p>What do you know about what happens in memory each time a function calls itself?</p></div>
+      </div>
+
+      <!-- 10 · Reaching for it -->
+      <div class="turn student">
+        <span class="role">Student</span>
+        <div class="bubble">
+          <p>oh yeah we talked about the call stack... each call gets stacked on top right?</p>
+          <p>so wait — <code>sumDigits(25)</code> isn't done, it's just sitting there paused waiting for <code>sumDigits(2)</code> to give it the 2 back? and the 5 is kind of parked with it until then?</p>
+          <p>huh, ok that actually makes more sense now</p>
+        </div>
+      </div>
+
+      <!-- 11 · Probe: which resolves first -->
+      <div class="turn summit">
+        <span class="role">Summit</span>
+        <div class="bubble"><p>When all three frames are stacked up — <code>sumDigits(253)</code>, <code>sumDigits(25)</code>, <code>sumDigits(2)</code> — which one resolves first, and why?</p></div>
+      </div>
+
+      <!-- 12 · THE CLICK -->
+      <div class="turn student">
+        <span class="role">Student</span>
+        <div class="bubble">
+          <p><code>sumDigits(2)</code> resolves first — it's the last one called so it's on top, and it's the base case so it's the only one that can actually finish without waiting on anything</p>
+          <p>then it hands the 2 down to <code>sumDigits(25)</code>, which finally does 5 + 2, then that hands 7 to <code>sumDigits(253)</code> which does 3 + 7</p>
+          <p>ohh so it's not "2 + 5 + 3" all at once, it unwinds backwards from the top of the stack. the last call is the first to finish. ok that actually clicked</p>
+        </div>
+      </div>
+
+      <!-- 13 · Probe: transfer -->
+      <div class="turn summit">
+        <span class="role">Summit</span>
+        <div class="bubble"><p>Now suppose someone writes the recursive case as <code>return (n % 10) + sumDigits(n)</code> — using <code>n</code> instead of <code>n // 10</code>. What happens when this version is called, and why?</p></div>
+      </div>
+
+      <!-- 14 · Transfer answer -->
+      <div class="turn student">
+        <span class="role">Student</span>
+        <div class="bubble">
+          <p>oh — if you pass <code>n</code> again instead of <code>n // 10</code>, it never gets smaller. so it never reaches the base case, it just keeps calling <code>sumDigits(253)</code> forever, stacking frames until it runs out of memory. stack overflow</p>
+          <p>that's actually the same stack thing — the frames pile up but nothing ever resolves because nothing shrinks toward the base case</p>
+        </div>
+      </div>
+
+      <!-- 15 · Close -->
+      <div class="turn summit">
+        <span class="role">Summit</span>
+        <div class="bubble">
+          <span class="phase-tag">Close</span>
+          <p>That's everything I need — I'm putting your results together now.</p>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <footer>
+    <p>Summit · adaptive diagnostic probe · recursion</p>
+  </footer>
+
+</main>
+</body>
+</html>

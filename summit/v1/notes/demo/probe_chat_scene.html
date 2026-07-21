@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Summit — Probe scene</title>
+  <!-- Full probe session (chrome + thread), bottom-anchored. ?upto=N shows only
+       the first N turns, so rendering N=1..15 produces "build-on" frames: cut
+       between them and the chat reads as progressing live. No overlays needed. -->
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    html,body{width:1920px;height:1080px;overflow:hidden}
+    body{font-family:"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;background:#f3f3f6;color:#1b1b2b;display:flex;flex-direction:column}
+    code{font-family:"Cascadia Code","SF Mono",Consolas,Menlo,monospace;font-size:.86em;background:#f0f0f3;border:1px solid #e6e6ea;border-radius:5px;padding:.08em .4em;color:#2b2b45}
+    pre{margin:10px 0 0;padding:14px 16px;border-radius:9px;overflow:hidden;background:#15152a;color:#e8e8f4;border:1px solid #2a2a44;font-family:"Cascadia Code","SF Mono",Consolas,Menlo,monospace;font-size:15px;line-height:1.55}
+    pre code{background:none;border:0;padding:0;color:inherit;font-size:inherit}
+
+    .top{height:70px;flex-shrink:0;background:linear-gradient(135deg,#1a1a3e 0%,#2a2a52 100%);display:flex;align-items:center;justify-content:space-between;padding:0 34px}
+    .top .brand{display:flex;align-items:center;gap:11px}
+    .top .brand svg{width:26px;height:26px}
+    .top .brand h1{color:#fff;font-size:17px;font-weight:600;letter-spacing:.06em;margin:0}
+    .top .brand .tag{color:#a7a7c8;font-size:14px;margin-left:4px;font-weight:500}
+    .top .progress{color:#c3c3de;font-size:13px;font-weight:600}
+
+    /* bottom-anchored thread: newest messages sit just above the composer, older ones clip off the top (like a real scrolled chat) */
+    .ground{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden}
+    .thread{width:100%;max-width:980px;margin:0 auto;padding:26px 24px 8px;display:flex;flex-direction:column;gap:18px}
+    .turn{display:flex;flex-direction:column;gap:6px;max-width:78%}
+    .turn.student{align-self:flex-end;align-items:flex-end}
+    .role{font-size:11.5px;font-weight:700;letter-spacing:.11em;text-transform:uppercase}
+    .turn.summit .role{color:#33336e}
+    .turn.student .role{color:#8b8b95}
+    .bubble{border-radius:14px;padding:15px 19px;box-shadow:0 1px 2px rgba(27,27,43,.04),0 8px 30px rgba(27,27,43,.06);font-size:17px;line-height:1.58}
+    .turn.summit .bubble{background:#fff;border:1px solid #e6e6ea;border-top-left-radius:4px}
+    .turn.student .bubble{background:#ecebf4;border:1px solid #dcdce4;border-top-right-radius:4px;color:#26263f}
+    .bubble p{margin:0}
+    .bubble p + p{margin-top:10px}
+    .phase-tag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8b8b95;background:#f0f0f3;border:1px solid #e6e6ea;border-radius:6px;padding:2px 8px;margin-bottom:9px}
+    .rule{height:1px;background:#e6e6ea;border:0;margin:12px 0}
+
+    .composer{flex-shrink:0;background:#fff;border-top:1px solid #e6e6ea;padding:18px 0 22px;display:flex;justify-content:center}
+    .composer-inner{width:100%;max-width:980px;padding:0 24px;display:flex;align-items:center;gap:12px}
+    .field{flex:1;height:52px;border:1px solid #dcdce4;border-radius:26px;background:#fafafb;display:flex;align-items:center;padding:0 22px;color:#9a9aa6;font-size:16px}
+    .send{width:52px;height:52px;border-radius:50%;background:#e85d4a;flex-shrink:0;display:flex;align-items:center;justify-content:center}
+    .send svg{width:22px;height:22px}
+  </style>
+</head>
+<body>
+  <div class="top">
+    <div class="brand">
+      <svg viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg" aria-label="Summit logo">
+        <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.6"/><polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
+        <polygon points="14,4 17,10 11,10" fill="#ffffff"/><line x1="14" y1="4" x2="14" y2="1" stroke="#ffffff" stroke-width="0.8"/><polygon points="14,1 19,2.5 14,4" fill="#e85d4a"/>
+      </svg>
+      <h1>SUMMIT</h1><span class="tag">· Probe · Recursion</span>
+    </div>
+    <div class="progress">Diagnostic in progress</div>
+  </div>
+
+  <div class="ground">
+    <div class="thread" id="thread">
+      <div class="turn summit"><span class="role">Summit</span><div class="bubble"><span class="phase-tag">Seed problem</span><p>This is a diagnostic — you'll likely hit a wall somewhere, and that's the point. It's not a grade.</p><p>Here's the problem:</p><hr class="rule"><p>Write a recursive function <code>sumDigits(n)</code> that returns the sum of the digits of a non-negative integer <code>n</code>. E.g. <code>sumDigits(253)</code> → <code>10</code>. You may use <code>n % 10</code> and <code>n // 10</code>.</p><p>Identify your base case and recursive case.</p></div></div>
+      <div class="turn student"><span class="role">Student</span><div class="bubble"><pre><code>def sumDigits(n):
+    if n < 10:
+        return n
+    return n % 10 + sumDigits(n // 10)</code></pre><p>base case is when it's a single digit, then you just keep adding the last digit</p></div></div>
+      <div class="turn summit"><span class="role">Summit</span><div class="bubble"><p>Walk me through the trace for <code>sumDigits(253)</code> — what happens at each call, and what comes back?</p></div></div>
+      <div class="turn student"><span class="role">Student</span><div class="bubble"><p>ok so it takes 253 and grabs the 3, then calls itself on 25. then that grabs the 5 and calls itself on 2. 2 is a single digit so it returns 2. then it all adds up, 2 + 5 + 3 = 10</p></div></div>
+      <div class="turn summit"><span class="role">Summit</span><div class="bubble"><p>When <code>sumDigits(2)</code> returns 2, where does that 2 go, and in what order do the additions actually happen?</p></div></div>
+      <div class="turn student"><span class="role">Student</span><div class="bubble"><p>umm so the 2 gets returned... and then it adds the 5, so 2 + 5 = 7, then that adds the 3, so 7 + 3 = 10</p><p>though honestly I'm not 100% sure on the order, I just know it comes out to 10</p></div></div>
+      <div class="turn summit"><span class="role">Summit</span><div class="bubble"><p>What's holding the 5 and the 3 while <code>sumDigits(2)</code> is running — where do they live?</p></div></div>
+      <div class="turn student"><span class="role">Student</span><div class="bubble"><p>honestly? I don't really know. I figured they just get saved somewhere until the 2 comes back... like in a variable maybe? I never really thought about where they actually go</p></div></div>
+      <div class="turn summit"><span class="role">Summit</span><div class="bubble"><p>What do you know about what happens in memory each time a function calls itself?</p></div></div>
+      <div class="turn student"><span class="role">Student</span><div class="bubble"><p>oh yeah we talked about the call stack... each call gets stacked on top right?</p><p>so wait — <code>sumDigits(25)</code> isn't done, it's just paused waiting for <code>sumDigits(2)</code> to give it the 2 back? and the 5 is parked with it until then?</p><p>huh, ok that actually makes more sense now</p></div></div>
+      <div class="turn summit"><span class="role">Summit</span><div class="bubble"><p>When all three frames are stacked — <code>sumDigits(253)</code>, <code>sumDigits(25)</code>, <code>sumDigits(2)</code> — which resolves first, and why?</p></div></div>
+      <div class="turn student"><span class="role">Student</span><div class="bubble"><p><code>sumDigits(2)</code> resolves first — it's on top and it's the base case, so it's the only one that can finish without waiting on anything</p><p>then it hands the 2 down to <code>sumDigits(25)</code>, which does 5 + 2, then that hands 7 to <code>sumDigits(253)</code> which does 3 + 7</p><p>ohh so it's not "2 + 5 + 3" all at once — it unwinds backwards from the top of the stack. the last call is the first to finish. ok that actually clicked</p></div></div>
+      <div class="turn summit"><span class="role">Summit</span><div class="bubble"><p>Now suppose someone writes the recursive case as <code>sumDigits(n)</code> instead of <code>sumDigits(n // 10)</code>. What happens, and why?</p></div></div>
+      <div class="turn student"><span class="role">Student</span><div class="bubble"><p>oh — if you pass <code>n</code> again it never gets smaller, so it never reaches the base case. it just keeps stacking frames until it runs out of memory. stack overflow</p><p>same stack thing — the frames pile up but nothing resolves because nothing shrinks toward the base case</p></div></div>
+    </div>
+  </div>
+
+  <div class="composer">
+    <div class="composer-inner">
+      <div class="field">Type your answer…</div>
+      <div class="send"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 12h15M13 6l6 6-6 6" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+    </div>
+  </div>
+
+  <script>
+    // ?upto=N — keep only the first N turns (build-on frames).
+    var n = parseInt(new URLSearchParams(location.search).get('upto') || '99', 10);
+    var turns = document.querySelectorAll('#thread .turn');
+    turns.forEach(function (t, i) { if (i >= n) t.remove(); });
+  </script>
+</body>
+</html>

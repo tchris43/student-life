@@ -23,6 +23,15 @@ Taylor wants less to read, without losing load-bearing info. Default to the shor
 - When unsure a detail is wanted, give the short version + "want detail on X?" instead of front-loading everything.
 - **Never** drop genuine load-bearing flags (security / financial / privacy / intent-vs-design) or the actual decisions. Terse ≠ omitting what matters.
 
+### Explain diagnoses and fixes in plain language FIRST (Origin: Taylor 2026-07-17)
+
+Before any technical detail, lead with a plain-language summary a non-engineer could follow:
+- **Bottom line in sentence one:** is it *fixed*, *half-fixed*, or *broken*? Never make Taylor infer this from the diagnosis.
+- **Plain-English cause:** what's going wrong in everyday terms — an analogy or a simple "X can't do Y because Z" — *before* any `file:line`, constraint, schema, or DB detail.
+- **What it means for the task:** what's left, in one line.
+
+Then the technical detail underneath, for when Taylor wants it. This is terse-by-default still — the plain summary **replaces** the dense lead, it isn't added on top. The tell it was skipped: Taylor reads the diagnosis and can't tell whether the thing is broken or done. **Origin: Taylor 2026-07-17** — the todo-134 fluency-persistence diagnosis led with FK/NOT-NULL/constraint detail, so Taylor couldn't tell whether the bug was fixed or still open.
+
 ---
 
 ## Messaging Scott — third-person relay, not Taylor's voice (Origin: Taylor 2026-06-24)

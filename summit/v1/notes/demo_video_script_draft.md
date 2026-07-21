@@ -1,14 +1,36 @@
-# Reynolds Demo Video — Script (VERY ROUGH DRAFT)
+# Reynolds Demo Video — Script (OFFICIAL)
 
-**⚠️ VERY ROUGH DRAFT — Taylor's skeleton, un-refined. Not shot-ready.**
+**✅ OFFICIAL — the CURRENT locked script is below (2026-07-13). Earlier drafts preserved as history.**
 Feeds shared todo #85. Positioning locked in [professor_aims_positioning.md](professor_aims_positioning.md).
-Date: 2026-07-03 (v0) · revised 2026-07-06.
+Date: 2026-07-03 (v0) · revised 2026-07-06 · **locked 2026-07-13**.
 
 ---
 
-## Revised draft — CURRENT (2026-07-06, ~80s)
+## ✅ OFFICIAL — CURRENT (2026-07-13)
 
-*Taylor's working draft (saved verbatim, mid-iteration — HOLD, do not edit until Taylor says). Typos intact. Sent-to-Scott version is in #114; Taylor is brainstorming what to show in the recorded session (topic TBD — Big-O vs recursion). The v0 skeleton + pressure-test flags are preserved below as history.*
+*The locked script for capture. Merges the "confidence → reality" story open with the professor workflow + dashboard payoff. Maps to the Version A+C storyboard + shot list in [demo_video_strategy.md](demo_video_strategy.md). Saved verbatim — Taylor's authored script.*
+
+**⏳ Scott-pending (2026-07-13):** three wording changes await Scott's approval — (1) "you had no way to see it coming" → "there was no way to see it coming" (de-blames the prof); (2) "The age of hollow understanding…" → "With Summit, your students build a solid foundation — not hollow understanding" (less wordy); (3) title-card tagline "The climb is the point" → "Climb to mastery" (avoids the triangle-point pun). Changes applied below pending Scott's OK.
+
+> Every day, a student walks out of your lecture feeling like they get it. They nodded along — and when they got stuck, ChatGPT handed them the answer, so the confidence held. Then the midterm comes, and it doesn't. They could recognize the material, but they couldn't reconstruct it — and there was no way to see it coming.
+>
+> Experiences like these are what led us to design Summit. Summit is an AI diagnostic tool that closes the gap from confidence to reality. <Show probe>
+>
+> Summit begins by asking an exam-style question, but doesn't stop there. It probes deeper with questions that reveal the underlying reasoning and understanding behind those answers.
+>
+> For you, it's three steps: upload any material, Summit breaks it into the key concepts and standards for you to edit, and you publish — students join with a link.
+>
+> As your students work through it, you get a map of exactly where your class is solid — and where they're not. So instead of guessing, you know exactly where to spend class time, and how to get them ready for the exam.
+>
+> With Summit, your students build a solid foundation — not hollow understanding.
+>
+> Want Summit in your class? Scan the code or tap the link, drop your email, and meet the founders. We're actively building — tell us what you'd change.
+
+---
+
+## Superseded draft (2026-07-06, ~80s)
+
+*Previous working draft — SUPERSEDED by the 2026-07-13 official above. Kept as history. Typos intact. Sent-to-Scott version is in #114. The v0 skeleton + pressure-test flags are preserved below as further history.*
 
 > Many professors are asking the same thing: how do I let students use AI without letting them cheat - or stop thinking? Summit is an AI learning system created by BYU students designed to help students build long-term understanding.
 >
