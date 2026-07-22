@@ -172,6 +172,19 @@
     .pw-msg.ok { color: #2e7d32; }
     .pw-msg.err { color: #b91c1c; }
 
+    /* ---- Modes (direct access to every Summit surface) ---- */
+    .modes-section { margin-bottom: 32px; }
+    .mode-links { display: grid; gap: 10px; }
+    .mode-link {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 14px 16px; border: 1px solid #e5e5ea; border-radius: 10px;
+      background: white; text-decoration: none; color: #1a1a3e; font-weight: 600;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .mode-link:hover { border-color: #cfcfd8; background: #fafaff; }
+    .mode-link .mode-sub { display: block; font-weight: 400; font-size: 0.85em; color: #777; margin-top: 2px; }
+    .mode-link .arrow { color: #b0b0bc; flex-shrink: 0; }
+
     @media (max-width: 600px) {
       .container { padding: 28px 18px 48px; }
       .page-title { font-size: 1.35em; }
@@ -197,6 +210,29 @@
   <main class="container">
     <h1 class="page-title">Settings</h1>
     <p class="page-sub">Manage your preferences. Changes save automatically.</p>
+
+    <!-- ---- Modes (direct access to every Summit surface) ---- -->
+    <section class="modes-section" aria-label="Modes">
+      <p class="section-title">Modes</p>
+      <p class="block-blurb">Jump straight into any part of Summit.</p>
+      <div class="mode-links">
+        <a class="mode-link" href="/onboarding/dashboard.html">
+          <span>Dashboard<span class="mode-sub">Your Summit home</span></span><span class="arrow">&rarr;</span>
+        </a>
+        <a class="mode-link" href="/student.html#courses">
+          <span>Courses<span class="mode-sub">Browse and continue courses</span></span><span class="arrow">&rarr;</span>
+        </a>
+        <a class="mode-link" href="/student.html#probes">
+          <span>Probes<span class="mode-sub">Gap-finding probe sessions</span></span><span class="arrow">&rarr;</span>
+        </a>
+        <a class="mode-link" href="/onboarding/dashboard.html#projects">
+          <span>My projects<span class="mode-sub">Multi-session projects</span></span><span class="arrow">&rarr;</span>
+        </a>
+        <a class="mode-link" href="/fluency.html">
+          <span>Fluency mode<span class="mode-sub">Speed-round fluency drills</span></span><span class="arrow">&rarr;</span>
+        </a>
+      </div>
+    </section>
 
     <!-- ---- Consent toggles (same localStorage keys as the intro flow) ---- -->
     <section class="consent" aria-label="Privacy preferences">
