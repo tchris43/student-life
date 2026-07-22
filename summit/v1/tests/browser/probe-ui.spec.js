@@ -109,15 +109,15 @@ test('probe page: begin → streamed Prober message, no disclosure banner', asyn
   await page.route('**/api/probe/v2/start', (r) => r.fulfill({ json: { ok: true, sessionId: 's1', disclosure: { mode: 'named_gaps', notice: 'Your instructor will see which ideas you found hardest.' } } }));
   await page.route('**/api/chat', (r) => r.fulfill({ status: 200, contentType: 'text/event-stream', body: 'data: {"type":"token","content":"Let\'s begin. Walk me through a negative externality."}\n\ndata: {"type":"done"}\n\n' }));
   await page.goto('/probe.html?materialId=m1');
-  await page.getByRole('button', { name: 'Begin' }).click();
+  await page.locator('#modeGapfinderBtn').click();   // pick a mode (Gap-Finder) → begin()
   await expect(page.locator('#chatDisclosure')).toHaveCount(0);   // banner removed 2026-07-08
   await expect(page.locator('#messages')).toContainText('Walk me through a negative externality');
 });
 
 test('probe page with no materialId shows an error + disabled Begin', async ({ page }) => {
   await page.goto('/probe.html');
-  await expect(page.locator('#startState')).toContainText('No probe specified');
-  await expect(page.getByRole('button', { name: 'Begin' })).toBeDisabled();
+  await expect(page.locator('#startState')).toContainText('No session specified');
+  await expect(page.locator('#modeGapfinderBtn')).toBeDisabled();
 });
 
 // ── learner probe: a Scorer-trigger failure after end_probe surfaces on the RESULT screen ─
@@ -132,7 +132,7 @@ test('probe trigger failure after end_probe → error on result screen with a re
   let finishCalled = false;
   // Stub the external Supabase CDN so probe.html's top-level createClient() + authedFetch
   // init succeeds offline (page.route fulfills before the network — no external egress).
-  await page.route('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2', (r) => r.fulfill({
+  await page.route('**/@supabase/supabase-js@*', (r) => r.fulfill({
     contentType: 'application/javascript',
     body: 'window.supabase = { createClient: () => ({ auth: { getSession: async () => ({ data: { session: null } }) } }) };',
   }));
@@ -152,7 +152,7 @@ test('probe trigger failure after end_probe → error on result screen with a re
   }));
 
   await page.goto('/probe.html?materialId=m1');
-  await page.locator('#beginBtn').click();   // id, not text — the label ("Join a session") drifts
+  await page.locator('#modeGapfinderBtn').click();   // pick a mode (Gap-Finder) → begin()
 
   // Error routed to the RESULT screen, not the hidden chat bubble.
   await expect(page.locator('#resultState')).toContainText('Try again');

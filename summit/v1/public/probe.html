@@ -168,7 +168,15 @@
         <h1>A quick session</h1>
         <p>This is a short session that finds where your understanding is solid and where it’s thin — it won’t teach you or hand you answers. Answer as best you can; there’s no grade.</p>
         <div id="startState" class="state-msg"></div>
-        <button class="btn" id="beginBtn" style="margin-top:8px">Join a session</button>
+        <p style="margin:14px 0 8px; font-weight:600;">How do you want to work?</p>
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <button class="btn" id="modeGapfinderBtn">Quick scope
+            <span style="display:block; font-weight:400; font-size:12px; opacity:.85; margin-top:2px;">A fast read on where you’re solid and where you’re thin.</span>
+          </button>
+          <button class="btn" id="modePretestBtn">Full practice test
+            <span style="display:block; font-weight:400; font-size:12px; opacity:.85; margin-top:2px;">Closer to the real thing — show your work. Takes longer.</span>
+          </button>
+        </div>
       </div>
     </div>
 
@@ -239,6 +247,11 @@
     let sessionId = null;
     const messages = [];   // the client-side conversation, sent to /api/chat each turn
     let busy = false;
+    // Learner-chosen probe MODE (set by the start-screen buttons). Sent to
+    // /api/probe/v2/start and on every /api/chat turn so the server picks the
+    // matching Prober variant (resolveProberPrompt); falls back to the base Prober
+    // while a variant is still a placeholder, or on resume where mode is unknown.
+    let probeMode = null;
 
     // Single-screen switcher: showing one screen hides every OTHER screen, so an
     // async boot (a resumed ?sessionId awaiting /result) can never leave two
@@ -309,7 +322,7 @@
       let outcome = 'continue';
       const res = await window.authedFetch('/api/chat', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId, messages }),
+        body: JSON.stringify({ sessionId, messages, probeMode }),
       });
       if (!res.ok && res.status !== 200) { bot.textContent = '(Something went wrong. Please try again.)'; return 'error'; }
       const reader = res.body.getReader();
@@ -652,18 +665,26 @@
       setTimeout(() => pollResult(tries + 1), tries < 12 ? 2500 : 5000);
     }
 
+    // Disable both start-screen mode buttons during a start attempt (replaces the
+    // old single #beginBtn toggle so an in-flight start can't be double-fired).
+    function setModeButtonsDisabled(v) {
+      ['modeGapfinderBtn', 'modePretestBtn'].forEach((id) => { const b = $(id); if (b) b.disabled = v; });
+    }
+    // A start-screen button picks the mode, then runs the same start flow.
+    function beginWithMode(mode) { probeMode = mode; begin(); }
+
     async function begin() {
-      $('beginBtn').disabled = true;
+      setModeButtonsDisabled(true);
       $('startState').textContent = 'Starting…';
       try {
         const res = await window.authedFetch('/api/probe/v2/start', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ materialId }),
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ materialId, mode: probeMode }),
         });
-        if (res.status === 401) { $('startState').textContent = 'Please sign in to begin.'; $('startState').className = 'state-msg err'; $('beginBtn').disabled = false; return; }
+        if (res.status === 401) { $('startState').textContent = 'Please sign in to begin.'; $('startState').className = 'state-msg err'; setModeButtonsDisabled(false); return; }
         const j = await res.json().catch(() => ({}));
         if (res.status !== 200 || !j.sessionId) {
           $('startState').textContent = j.error === 'probe_not_ready' ? 'This isn’t available yet.' : 'Could not start. Please try again.';
-          $('startState').className = 'state-msg err'; $('beginBtn').disabled = false; return;
+          $('startState').className = 'state-msg err'; setModeButtonsDisabled(false); return;
         }
         sessionId = j.sessionId;
         hide($('startScreen')); show($('chatScreen')); $('input').focus();
@@ -673,7 +694,7 @@
         await streamTurn();
         busy = false; $('sendBtn').disabled = false; $('input').focus();
       } catch (e) {
-        $('startState').textContent = 'Could not reach the server.'; $('startState').className = 'state-msg err'; $('beginBtn').disabled = false;
+        $('startState').textContent = 'Could not reach the server.'; $('startState').className = 'state-msg err'; setModeButtonsDisabled(false);
       }
     }
 
@@ -754,8 +775,9 @@
       enterResumedSession();
     } else {
       show($('startScreen'));   // fresh session → reveal the join card (hidden by default)
-      if (!materialId) { $('startState').textContent = 'No session specified.'; $('startState').className = 'state-msg err'; $('beginBtn').disabled = true; }
-      $('beginBtn').addEventListener('click', begin);
+      if (!materialId) { $('startState').textContent = 'No session specified.'; $('startState').className = 'state-msg err'; setModeButtonsDisabled(true); }
+      $('modeGapfinderBtn').addEventListener('click', () => beginWithMode('gapfinder'));
+      $('modePretestBtn').addEventListener('click', () => beginWithMode('pretest'));
     }
     // Rich composer: contenteditable block editor with a + code-block button.
     // Augments #input with a textarea-compatible facade (.value/.focus) so the
