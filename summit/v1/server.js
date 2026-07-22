@@ -340,6 +340,10 @@ const VALID_AGENTS = new Set([
   'agent1_returning',      // session 2+ of a project (lighter intake)
   'agent_probe_triage',    // Probe Mode triage (scope/breadth, replaces mislabeled agent3_probe_upward_build)
   'agent3_single_gap',     // Simplified A3 for taste-first (upward-build-on-target-gap)
+  // Added 2026-07-22 — two probe MODES the learner picks before the probe (Taylor).
+  // Both are Prober variants; Scott authors the real pedagogy (placeholders for now).
+  'agent_gapfinder',       // Gap-Finder: quick scope, rough estimates OK, explain-the-process
+  'agent_pretest',         // Pre-Test: full practice-test, show-your-work, test/licensure prep
   // Added 2026-06-15 — Probe v2 pipeline prompts (Scott's pedagogy: handoff doc)
   'agent_decomposer',      // Probe v2 Agent 2 — material → diagnostic ground truth
   'agent_prober',          // Probe v2 Agent 3 — the diagnostic conversation
