@@ -132,7 +132,7 @@
   </script>
   <!-- Supabase JS client (v2). Loaded in <head> so `window.supabaseClient`
        and `window.authedFetch` are defined before any inline body script runs. -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.1"></script>
   <script>
     // AUDIT: Hardcoded URL + anon key, same as paywall.html. Anon key is
     // public-by-design (it's in every Supabase JS-client bundle). Production
@@ -201,6 +201,17 @@
       window.__standaloneInProject = false;
       window.__startNewSession = false;
       window.__startProbe = false;
+    }
+
+    // Pre-paint: suppress the #welcome empty-state ("SUMMIT / Climb to mastery.")
+    // on any path that immediately auto-fires a kickoff or a probe — otherwise it
+    // flashes for a beat before the intake overlay / first bubble replaces it.
+    // Standalone-in-project sessions WAIT for the learner, so keep the welcome
+    // there. Runs in <head> so the rule is live before #welcome parses (no flash).
+    if ((window.__projectIdFromUrl && window.__startNewSession && !window.__standaloneInProject) || window.__startProbe) {
+      const __hideWelcome = document.createElement('style');
+      __hideWelcome.textContent = '#welcome{display:none!important;}';
+      document.head.appendChild(__hideWelcome);
     }
 
     window.authedFetch = async function authedFetch(url, options) {
@@ -302,24 +313,81 @@
     // Reveal the design-session expectation-setting interstitial, then run the
     // kickoff on Continue. Fail-open: if the overlay markup is ever removed,
     // just start the session so this never blocks intake.
-    function showDesignIntakeIntro(onContinue) {
+    // Swap the chooser card to a full-screen "Preparing your diagnostic…" cover and
+    // KEEP it up. On a probe-bound project the kickoff below routes through /api/chat
+    // to a probe and redirects to probe.html; the cover hides the intervening chat
+    // churn (welcome / first bubble / "Starting your diagnostic" loader) so the whole
+    // bounce reads as one clean beat instead of several flashing screens.
+    function enterProbeCover() {
+      const overlay = document.getElementById('designIntakeIntro');
+      if (!overlay) return;
+      window.__probeCoverActive = true;
+      const card = overlay.querySelector('.intake-intro-card');
+      if (card) {
+        card.innerHTML = '<h2>Preparing your diagnostic&hellip;</h2>'
+          + '<div class="synthesizing-loader" style="justify-content:center;">'
+          + '<span>Setting things up</span>'
+          + '<span class="dot"></span><span class="dot"></span><span class="dot"></span></div>';
+      }
+      overlay.hidden = false;
+    }
+    // Reveal the chat underneath the cover. Only fires on the RARE non-probe outcome
+    // (probe failed/none → server streamed the designer instead of probe_start) or an
+    // error — the happy path navigates to probe.html with the cover still up. Idempotent.
+    function hideProbeCover() {
+      if (!window.__probeCoverActive) return;
+      window.__probeCoverActive = false;
+      const overlay = document.getElementById('designIntakeIntro');
+      if (overlay) overlay.hidden = true;
+    }
+
+    // probeBound: this project runs a diagnostic PROBE before the design (creator
+    // opted in + still first_session). When true, the chooser sets diagnostic-first
+    // expectations and BOTH buttons run the probe first — "the diagnostic gates both
+    // design modes" (Taylor 2026-07-22). The learner picks conversational-vs-form
+    // AFTER the probe, when the chooser reappears (stage=normal, no probe).
+    function showDesignIntakeIntro(onContinue, probeBound) {
       const overlay = document.getElementById('designIntakeIntro');
       if (!overlay) { onContinue(); return; }
-      // Stash the conversational kickoff so "Back" from the form can re-open the
-      // chooser without threading it through again.
+      // Stash so "Back" from the form (and this fn's own re-entry) can rebuild.
       window.__designOnContinue = onContinue;
+      if (probeBound === undefined) probeBound = !!window.__designProbeBound;
+      window.__designProbeBound = probeBound;
       overlay.hidden = false;
+
+      // Copy: diagnostic-first when a probe will run, else the design-chooser copy.
+      const titleEl = document.getElementById('designIntakeTitle');
+      const bodyEl = document.getElementById('designIntakeBody');
+      const timeEl = document.getElementById('designIntakeTime');
+      if (probeBound) {
+        if (titleEl) titleEl.textContent = "You're about to start a short diagnostic";
+        if (bodyEl) bodyEl.textContent = 'First, Summit will run a quick diagnostic to find where your understanding is solid and where it’s thin so Summit knows what to focus on. Then you’ll set up how your course gets built.';
+        if (timeEl) timeEl.hidden = false;
+      } else if (timeEl) {
+        timeEl.hidden = true;   // (title/body keep their static chooser copy)
+      }
+
       const converseBtn = document.getElementById('designIntakeConverse');
       const formBtn = document.getElementById('designIntakeForm');
-      // "Design with Summit" → today's conversational Master-Intake kickoff.
       // Fail-open: if the button markup is ever missing, run the conversation so
       // intake is never blocked.
       if (!converseBtn) { overlay.hidden = true; onContinue(); return; }
+
+      if (probeBound) {
+        // Both buttons → probe first (behind the cover). Design mode is re-chosen
+        // post-probe. onContinue fires the 'Begin.' kickoff → server routes to probe.
+        const runProbe = () => { enterProbeCover(); onContinue(); };
+        converseBtn.addEventListener('click', runProbe, { once: true });
+        if (formBtn) formBtn.addEventListener('click', runProbe, { once: true });
+        return;
+      }
+
+      // Non-probe: today's behavior. "Design with Summit" → conversational kickoff;
+      // "Fill out a form" → the form-intake mode (todo #162).
       converseBtn.addEventListener('click', () => {
         overlay.hidden = true;
         onContinue();
       }, { once: true });
-      // "Fill out a form" → the form-intake mode (todo #162).
       if (formBtn) {
         formBtn.addEventListener('click', () => {
           overlay.hidden = true;
@@ -459,9 +527,17 @@
           // Returning session (master exists) → greet immediately (WelcomeBack).
           fireKickoff();
         } else {
-          // New project → design session. Set expectations first; Continue
-          // drops the learner into the intake.
-          showDesignIntakeIntro(fireKickoff);
+          // New project → design session. Set expectations first; the button
+          // drops the learner into the intake. A probe-bound project (creator
+          // opted in + still first_session) runs its diagnostic PROBE first —
+          // server-side probe routing decides for real; this only sets the
+          // client's copy + gates BOTH design buttons behind the diagnostic.
+          // Probe runs only when opted in, still first_session, AND the material
+          // is actually PUBLISHED (a failed/preparing probe → server streams the
+          // designer, so don't set diagnostic copy or gate the buttons). Mirrors
+          // resolveFirstSessionProbeRoute's published-material condition server-side.
+          const probeBound = !!(project && project.probeOptIn && project.stage === 'first_session' && project.probeStatus === 'published');
+          showDesignIntakeIntro(fireKickoff, probeBound);
         }
       });
     }
@@ -545,8 +621,9 @@
         <line x1="14" y1="4" x2="14" y2="1" stroke="#ffffff" stroke-width="0.8"/>
         <polygon points="14,1 19,2.5 14,4" fill="#e85d4a"/>
       </svg>
-      <h2>Let's design your course</h2>
-      <p>You can talk it through with Summit &mdash; a few quick questions, and it adapts as you go &mdash; or fill everything out on a form. Either way you'll shape the plan before anything is locked.</p>
+      <h2 id="designIntakeTitle">Let's design your course</h2>
+      <p id="designIntakeBody">You can talk it through with Summit &mdash; a few quick questions, and it adapts as you go &mdash; or fill everything out on a form. Either way you'll shape the plan before anything is locked.</p>
+      <p class="intake-intro-time" id="designIntakeTime" hidden>Takes about 5 minutes.</p>
       <div class="intake-intro-actions">
         <button class="intake-intro-btn" id="designIntakeConverse">
           Design with Summit
@@ -1958,6 +2035,9 @@
             assistantBubble.appendChild(cursorSpan);
             continue;
           }
+          // Terminal error (past the silent retry): if a probe cover is up, drop
+          // it so the learner sees the error message, not a stuck "Preparing" screen.
+          hideProbeCover();
           if (cursorSpan.parentNode) cursorSpan.remove();
           // AUDIT: Raw JS errors (network, parse) have cryptic messages.
           // Classify them here so the user sees something actionable instead
@@ -2083,6 +2163,10 @@
         window.location.href = 'probe.html?sessionId=' + encodeURIComponent(firstSessionProbeRedirectId || sessionId);
         return;
       }
+      // Reached here without a probe redirect → any "Preparing your diagnostic"
+      // cover was speculative (probe failed/none → the designer streamed instead).
+      // Reveal the chat underneath it. No-op when no cover is active.
+      hideProbeCover();
       if (probeTriageKickoff) {
         await sendMessage({ syntheticUserMessage: 'Begin.' });
       }

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Summit — Session</title>
   <link rel="stylesheet" href="/theme.css">
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.1"></script>
   <script src="/lib/marked.min.js"></script>
   <script src="/lib/code-composer.js"></script>
   <script>
@@ -153,8 +153,17 @@
   </header>
 
   <main class="probe-main">
-    <!-- start -->
-    <div class="screen" id="startScreen">
+    <!-- boot loading — the ONLY screen visible by default. A resumed ?sessionId
+         first awaits /result to decide report-vs-live-chat; this neutral state
+         covers that round-trip so #startScreen never flashes on the way in. The
+         non-resume (materialId) path swaps to #startScreen synchronously below. -->
+    <div class="screen" id="bootLoading">
+      <div class="card">
+        <p class="state-msg" style="padding:8px 0">Loading your session…</p>
+      </div>
+    </div>
+    <!-- start (hidden by default — revealed only for a fresh materialId session) -->
+    <div class="screen" id="startScreen" style="display:none">
       <div class="card">
         <h1>A quick session</h1>
         <p>This is a short session that finds where your understanding is solid and where it’s thin — it won’t teach you or hand you answers. Answer as best you can; there’s no grade.</p>
@@ -231,7 +240,14 @@
     const messages = [];   // the client-side conversation, sent to /api/chat each turn
     let busy = false;
 
-    function show(el) { el.style.display = (el === $('chatScreen')) ? 'flex' : ''; }
+    // Single-screen switcher: showing one screen hides every OTHER screen, so an
+    // async boot (a resumed ?sessionId awaiting /result) can never leave two
+    // screens painted at once. Fixes the #startScreen flash on probe entry.
+    const SCREEN_IDS = ['bootLoading', 'startScreen', 'chatScreen', 'resultScreen'];
+    function show(el) {
+      SCREEN_IDS.forEach((id) => { const s = $(id); if (s && s !== el) s.style.display = 'none'; });
+      el.style.display = (el === $('chatScreen')) ? 'flex' : '';
+    }
     function hide(el) { el.style.display = 'none'; }
 
     // Keep the latest message in view. Scrolls BOTH the #messages container (if it's
@@ -737,6 +753,7 @@
       // one re-views its report (#2). enterResumedSession decides via /result.
       enterResumedSession();
     } else {
+      show($('startScreen'));   // fresh session → reveal the join card (hidden by default)
       if (!materialId) { $('startState').textContent = 'No session specified.'; $('startState').className = 'state-msg err'; $('beginBtn').disabled = true; }
       $('beginBtn').addEventListener('click', begin);
     }
