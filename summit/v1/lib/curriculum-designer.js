@@ -253,10 +253,33 @@ async function buildDesignContextBlock(deps, { userId, projectId, priorDraft, in
   let scope = null;
   let sourceText = null;
   let probeFindings = null;
+  let sourceFiles = null;
   try {
     const project = await deps.db.getProject(userId, projectId);
     scope = project ? project.scopeDescription : null;
   } catch (e) { /* scope stays null */ }
+
+  // Source-file PRESENCE metadata (filenames only, NO raw text) — both stages need
+  // it. The Intake must KNOW material was attached so it never falsely tells the
+  // learner "the upload didn't come through"; it still doesn't get the raw dump
+  // (that's the Architect's, per the transport ruling below). Bug 2026-07-22:
+  // master_intake had source_material=null AND no presence signal, so it fabricated
+  // "I'm not seeing anything attached" even though the file was on the project and
+  // the Architect designed against it.
+  // AUDIT: listProjectSourceFiles returns null on DB error (F1) → treated as "none",
+  // so the Intake safe-degrades to ELICITING ("what did you bring?") rather than
+  // baking a false denial into the turn. A transient read miss never asserts absence.
+  // AUDIT: filenames are learner-controlled and land in the system prompt — a
+  // prompt-injection surface, but a self-only one (learner's own session) and
+  // strictly smaller than the raw source text the Architect already ingests.
+  try {
+    sourceFiles = await deps.db.listProjectSourceFiles(projectId);
+  } catch (e) { /* presence unknown → treated as none (safe-degrade) */ }
+  const sourceFilenames = Array.isArray(sourceFiles)
+    ? sourceFiles.map((f) => f && f.filename).filter(Boolean)
+    : [];
+  const sourceMaterialPresent = sourceFilenames.length > 0;
+
   if (includeSource) {
     try {
       sourceText = await deps.db.getProjectSourceText(projectId);
@@ -274,11 +297,24 @@ async function buildDesignContextBlock(deps, { userId, projectId, priorDraft, in
   const context = {
     project_id: projectId,
     scope_description: scope,
+    source_material_present: sourceMaterialPresent, // presence signal for BOTH stages
+    source_filenames: sourceFilenames,              // filenames only — never raw content here
     source_material: includeSource ? sourceText : null, // Intake gets scope, not raw source
     prior_draft: includeSource ? (priorDraft || null) : null, // draft only matters to the Architect
   };
-  // Architect-only field — keeps the Intake context JSON byte-identical to before.
+  // Architect-only field.
   if (includeSource) context.learner_diagnostic = probeFindings;
+
+  // Intake labeling — tell the model to acknowledge attached material truthfully.
+  // Only meaningful when source is present; empty otherwise so a source-less intake
+  // reads exactly as before.
+  const intakeSourceNote = sourceMaterialPresent
+    ? '\n\nThe learner attached source material at project creation '
+      + `(source_material_present=true; files: ${sourceFilenames.join(', ')}). `
+      + 'You do NOT receive the raw content here — the Architect designs against it. '
+      + 'Treat the material as already in hand: acknowledge it and move on. NEVER tell '
+      + 'the learner their upload did not come through or that you see nothing attached.'
+    : '';
   // Persistent labeling for the Architect (caveat #1): the history it receives IS
   // the raw intake transcript, ending in the six-field structured summary (its
   // PRIMARY contract). Matches Scott's architect prompt "YOUR INPUT" section.
@@ -292,7 +328,7 @@ async function buildDesignContextBlock(deps, { userId, projectId, priorDraft, in
           + 'they already know vs. where the gaps are, and shape the arc (depth, '
           + 'starting point, emphasis) around it.'
         : '')
-    : '';
+    : intakeSourceNote;
   return `\n\n--- DESIGN CONTEXT ---\n${JSON.stringify(context, null, 2)}\n--- END OF DESIGN CONTEXT ---${labeling}`;
 }
 
@@ -498,6 +534,7 @@ module.exports = {
   INTAKE_COMPLETE_TOOL_NAME,
   PROPOSE_CURRICULUM_TOOL_NAME,
   classifyDesignTurn, // exported for unit tests
+  buildDesignContextBlock, // exported for unit tests (source-presence signal, 2026-07-22)
   buildFormIntakeSummary, // form-intake mode (todo #162) — pure, unit-tested
   handleDesignChat,
 };
