@@ -245,7 +245,16 @@
         await new Promise((r) => setTimeout(r, 400));
         session = (await client.auth.getSession()).data.session;
       }
-      if (!session) { window.location.replace('/onboarding/signin.html?reason=session_lost'); return; }
+      if (!session) {
+        // Self-heal: a session that won't materialize after the retry is either
+        // absent or a corrupted/stale stored token. Purge local auth state so the
+        // bad token can't get sticky (the Safari login-loop, 2026-07-22), THEN
+        // send to login — next attempt starts clean instead of needing a manual
+        // clear of site data. scope:'local' = clear storage only, no server call.
+        try { await client.auth.signOut({ scope: 'local' }); } catch (e) { /* best-effort purge */ }
+        window.location.replace('/onboarding/signin.html?reason=session_lost');
+        return;
+      }
       if (!scope) { appendMessage('system', 'No project or session selected. Go back and pick a scope.'); return; }
       initWalkBar();
       appendMessage('system', 'Starting your Fluency session…');
