@@ -9,12 +9,17 @@
 // to the learner. The guard: a non-'intake' turn with no gameplan is refused 409
 // instead of routing to A3.
 //
-// Counter-example (this test fails if the guard is removed): without the
-// `if (phase !== 'intake' && !sessionGameplan) 409` guard, a 'design_closed' turn
-// reaches the A3 branch → 200 SSE stream carrying the leaked internal message, so
-// the `assert.equal(res.status, 409)` below fails.
+// Counter-example (this test fails if the guard is wrong or removed): a
+// 'design_closed' session carries a DESIGN gameplan (verified in prod: all
+// design_closed rows have gameplan IS NOT NULL), so the original
+// `!sessionGameplan` guard could NOT fire on it — it fell through to the A3
+// branch → 200 SSE stream carrying the leaked internal message. The guard now
+// keys on PHASE: only {loop, closed} may resume to A3; anything else non-intake
+// (incl. design_closed WITH a gameplan) is refused. So the design_closed case
+// below fails against the old gameplan-null guard and passes against the new one.
 //
-// Origin: Taylor 2026-07-21 (todo #142).
+// Origin: Taylor 2026-07-21 (todo #142); hardened 2026-07-22 after finding the
+// gameplan-null guard was a no-op for design_closed (which always has a gameplan).
 
 'use strict';
 
@@ -74,12 +79,14 @@ function postResumedTurn({ userId }) {
   });
 }
 
-// NEGATIVE CONTROL — the bug assertion. A 'design_closed' session (no gameplan)
-// must be refused, NOT routed to A3.
-test('resumed design_closed session is refused 409 instead of leaking an A3 message', async () => {
+// NEGATIVE CONTROL — the bug assertion. A 'design_closed' session must be
+// refused, NOT routed to A3 — EVEN THOUGH it carries a (design) gameplan. This
+// is the todo #142 root cause the original `!sessionGameplan` guard missed: it
+// only refused null-gameplan sessions, but design_closed always has one.
+test('resumed design_closed session (WITH a gameplan) is refused 409 instead of leaking an A3 message', async () => {
   installResumedSession({
     sessionId: 's', userId: 'learner-1', phase: 'design_closed',
-    gameplan: null, isBypassSession: true, projectId: 'p1',
+    gameplan: { master_gameplan: 'design arc' }, isBypassSession: true, projectId: 'p1',
     bypassProjectCurriculum: false, consent: false,
   });
   const res = await postResumedTurn({ userId: 'learner-1' });
@@ -100,6 +107,22 @@ test('resumed loop session WITH a gameplan is NOT refused (guard does not over-f
   });
   const res = await postResumedTurn({ userId: 'learner-2' });
   assert.notEqual(res.status, 409, 'a valid loop session was wrongly refused by the guard');
+  res.body?.cancel?.();
+  restoreDb();
+});
+
+// POSITIVE CONTROL — the allowlist must admit 'closed'. A scored session stays in
+// phase 'closed' and falls through to A3 for the post-score review path (2026-07-17,
+// Taylor). The phase allowlist is {loop, closed}, so a closed session with a
+// gameplan must NOT be refused — else post-score follow-up questions break.
+test('resumed closed session WITH a gameplan is NOT refused (post-score review survives the allowlist)', async () => {
+  installResumedSession({
+    sessionId: 'c', userId: 'learner-3', phase: 'closed',
+    gameplan: { ceiling: 'x' }, isBypassSession: true, projectId: null,
+    bypassProjectCurriculum: false, consent: false,
+  });
+  const res = await postResumedTurn({ userId: 'learner-3' });
+  assert.notEqual(res.status, 409, 'a closed session (post-score review) was wrongly refused by the guard');
   res.body?.cancel?.();
   restoreDb();
 });

@@ -2371,19 +2371,26 @@ app.post('/api/chat', async (req, res) => {
   // (No early return here anymore — the old session_closed SSE signal is retired;
   // the frontend's enterScoreReviewUI keeps the composer live instead of locking.)
 
-  // ---- GUARD (todo #142): a non-intake turn requires Agent 2's handoff artifact.
-  // A3 (the teaching loop) can only run once A2 has produced the session gameplan;
-  // 'loop'/'closed' always carry it (synthesizeAndStore writes gameplan + phase
-  // atomically). A session parked in a terminal/non-teaching phase — e.g.
-  // 'design_closed', the curriculum-design setup session — has NO gameplan and is
-  // not in the probe/design dispatch sets above, so before this guard it fell
-  // through to the A3 branch below. A3 then woke with no brief and leaked an
-  // internal "Waiting on the brief from Agent 2…" message to the learner (real
-  // repro 2026-07-17, session c1227c98). Refuse cleanly so the client starts a
-  // fresh session instead. (Also a defensive backstop: any future non-intake
-  // phase with a null gameplan can never reach A3 without a brief.)
+  // ---- GUARD (todo #142): only a session carrying A2's handoff may reach A3.
+  // A3 (the teaching loop) can run only once A2 has produced the session gameplan.
+  // The ONLY non-intake phases that legitimately reach this line are 'loop' and
+  // the post-score 'closed' review (both always carry a gameplan — synthesizeAndStore
+  // writes gameplan + phase atomically). Every other phase not dispatched above —
+  // a terminal/non-teaching phase like 'design_closed' (the curriculum-design setup
+  // session), or any future/unknown phase — has no TEACHING brief and must be
+  // refused, not routed to A3. A3 otherwise wakes with no brief and leaks an internal
+  // "Waiting on the brief from Agent 2…" message to the learner (real repro 2026-07-17,
+  // session c1227c98).
+  //
+  // ⚠ Why an allowlist on PHASE, not `!sessionGameplan` (the original ec2df65 guard):
+  // a 'design_closed' session DOES carry a gameplan (the DESIGN arc — verified in prod,
+  // all design_closed rows have gameplan IS NOT NULL), so the null-gameplan check could
+  // never fire on it. The phase allowlist catches it because of WHAT the phase is, not
+  // whether a gameplan happens to be present. The `|| !sessionGameplan` clause is kept
+  // as defense-in-depth for a corrupt loop/closed row with a missing brief.
   // Pinned by tests/unit/design-closed-guard.test.js.
-  if (phase !== 'intake' && !sessionGameplan) {
+  const A3_RESUMABLE_PHASES = new Set(['loop', 'closed']);
+  if (phase !== 'intake' && (!A3_RESUMABLE_PHASES.has(phase) || !sessionGameplan)) {
     return res.status(409).json({
       error: 'This session has already ended. Start a new session to continue.',
       code: 'session_not_resumable',
