@@ -48,7 +48,7 @@
     <button class="begin-btn" id="send">Send</button>
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.1"></script>
   <script src="/lib/marked.min.js"></script>
   <script>
     const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
@@ -235,8 +235,17 @@
     });
 
     (async function boot() {
-      const { data: { session } } = await client.auth.getSession();
-      if (!session) { window.location.href = '/intro.html'; return; }
+      // Auth guard: don't eject on a single getSession() miss. A freshly-set
+      // session can lag storage hydration, and some browsers (in-app webviews,
+      // private/incognito, blocked storage) drop it entirely. Retry once, then
+      // send to the LOGIN page (not the consent gate) with a flag so signin can
+      // explain the drop instead of silently looping the user. (2026-07-22)
+      let session = (await client.auth.getSession()).data.session;
+      if (!session) {
+        await new Promise((r) => setTimeout(r, 400));
+        session = (await client.auth.getSession()).data.session;
+      }
+      if (!session) { window.location.replace('/onboarding/signin.html?reason=session_lost'); return; }
       if (!scope) { appendMessage('system', 'No project or session selected. Go back and pick a scope.'); return; }
       initWalkBar();
       appendMessage('system', 'Starting your Fluency session…');

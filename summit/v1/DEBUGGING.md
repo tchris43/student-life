@@ -4,6 +4,14 @@ Read this FIRST when something breaks. Maps symptoms to likely causes.
 
 ---
 
+## Auth / Login Loop
+- If a user logs in successfully but is bounced right back to the login screen (infinite loop): their browser isn't persisting the Supabase session across navigation — the landing page's boot guard sees `getSession() === null` and redirects out. Server auth is FINE (check `auth.users.last_sign_in_at` — it bumps every attempt; auth logs show `POST /token → 200`). Cause is client-side storage: **in-app browser** (link tapped inside email/Slack/iMessage), **private/incognito**, or **blocked cookies/storage** (Brave shields, Safari strict tracking). Fix for the user: open in a normal full browser tab. Confirmed once by logging into the same account from a healthy browser → works.
+- The loop was made HARD by the professor-launchpad redesign (`5f65147`) which added `if (!session) → redirect` where the old page had none. Guard softened 2026-07-22: [professor.html](public/professor.html), [dashboard.html](public/onboarding/dashboard.html), [student.html](public/student.html), fluency pages now retry `getSession()` once, then redirect to `/onboarding/signin.html?reason=session_lost` (not `/intro.html`), and signin shows a "your session didn't save" notice.
+- `500: error finding refresh token: context canceled` in auth logs during such a loop is a SYMPTOM, not the cause — the page redirected away mid-refresh, cancelling the in-flight `POST /token`. Not a Supabase outage (other users' sessions persist; check `select count(*) from auth.sessions`).
+- All pages pin `@supabase/supabase-js@2.105.1` (was unpinned `@2`). If auth behavior changes "overnight with no deploy," first suspect was the floating CDN tag serving a new v2 build — now pinned, so re-check the pin if someone reverts it.
+
+---
+
 ## API Provider Configuration
 
 Summit v1 is built with the **Anthropic SDK (direct API)**. If the team switches to a different provider, the following must change:

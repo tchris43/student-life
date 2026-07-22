@@ -448,7 +448,7 @@
     </div>
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.1"></script>
   <script>
     'use strict';
     // AUDIT: Same anon key as the other onboarding pages. Service-role key never
@@ -983,8 +983,17 @@
 
     // ---- Boot ----
     (async () => {
-      const { data: { session } } = await client.auth.getSession();
-      if (!session) { window.location.href = '/intro.html'; return; }
+      // Auth guard: don't eject on a single getSession() miss. A freshly-set
+      // session can lag storage hydration, and some browsers (in-app webviews,
+      // private/incognito, blocked storage) drop it entirely. Retry once, then
+      // send to the LOGIN page (not the consent gate) with a flag so signin can
+      // explain the drop instead of silently looping the user. (2026-07-22)
+      let session = (await client.auth.getSession()).data.session;
+      if (!session) {
+        await new Promise((r) => setTimeout(r, 400));
+        session = (await client.auth.getSession()).data.session;
+      }
+      if (!session) { window.location.replace('/onboarding/signin.html?reason=session_lost'); return; }
       const email = session.user.email;
       const name = email.split('@')[0];
       $('greeting').textContent = 'Welcome back, ' + name;

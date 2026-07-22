@@ -41,6 +41,8 @@
     .error { color: #b91c1c; font-size: 0.9em; margin-top: 10px; min-height: 1.2em; }
     .check-email { text-align: center; padding: 16px 0; }
     .check-email .checkmark { font-size: 2.5em; margin-bottom: 8px; }
+    .notice { background: #fff7ed; border: 1px solid #fed7aa; color: #7c2d12;
+      border-radius: 8px; padding: 12px 14px; margin-bottom: 18px; font-size: 0.92em; line-height: 1.45; }
     .hidden { display: none; }
     .alt-link { text-align: center; margin-top: 18px; font-size: 0.92em; color: #888; }
     .alt-link a { color: #3d3570; font-weight: 600; text-decoration: none; }
@@ -66,6 +68,11 @@
       <h1>Welcome back</h1>
       <p class="subtitle" id="subtitle">Log in to keep climbing.</p>
     </div>
+
+    <!-- Shown when a page ejected the user because their session didn't persist
+         (?reason=session_lost) — the usual cause is a private window or an in-app
+         browser, so name that instead of silently looping them back to login. -->
+    <div class="notice hidden" id="session-notice"></div>
 
     <!-- Password login (default) -->
     <div class="card" id="step-login">
@@ -95,7 +102,7 @@
 
   </main>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.1"></script>
   <script>
     const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
     const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
@@ -115,6 +122,16 @@
     };
 
     let magicMode = false;
+
+    // If a landing page bounced the user here for a lost/unpersisted session,
+    // explain the likely cause rather than looping them silently.
+    try {
+      if (new URLSearchParams(location.search).get('reason') === 'session_lost') {
+        const notice = document.getElementById('session-notice');
+        notice.textContent = 'Your last session didn’t save, so you were sent back here. This usually happens in a private/incognito window or an in-app browser (a link opened inside email, Slack, or a text). Open Summit in a normal browser tab, then log in again.';
+        notice.classList.remove('hidden');
+      }
+    } catch (e) { /* ignore */ }
 
     function routeAfterAuth() {
       // Login lands on the role's dashboard (the launchpad). Role is
