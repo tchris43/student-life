@@ -735,6 +735,24 @@ async function callModel(systemPrompt, messages, options = {}) {
     requestBody.temperature = options.temperature;
   }
 
+  // AUDIT: Native extended thinking (2026-07-22). When options.thinking is set
+  // (the A1/A3 chat path passes { type: 'adaptive' }), the model gets a real
+  // reasoning channel that streams as `thinking` content blocks — structurally
+  // separate from the visible `text` blocks. The /api/chat stream loop forwards
+  // ONLY text_delta, so thinking never reaches the learner or the transcript.
+  // This replaces the honor-system <thinking>-tag backstop as the primary defense
+  // against reasoning leaking as ordinary answer text (the tag stripper stays as
+  // belt-and-suspenders). Adaptive thinking requires a 4.6+ model (Opus 4.6 /
+  // Sonnet 4.6 and later) — sending it to an older model 400s. The codebase's
+  // model default and AGENT_CONFIG are all 4.6-family, so this holds unless
+  // process.env.MODEL is overridden to a pre-4.6 model.
+  // AUDIT: temperature is NOT set on the A1/A3 chat path (callOptions carries
+  // only tools + thinking + max_tokens), so there is no thinking↔temperature
+  // sampling conflict to reconcile here.
+  if (options.thinking !== undefined) {
+    requestBody.thinking = options.thinking;
+  }
+
   // AUDIT: tools + tool_choice support added 2026-05-12 for Agent 1's
   // end_intake signal (intake phase). A1 attaches the end_intake tool but
   // does NOT set tool_choice — A1 decides when to call it. Forcing tool_use
@@ -2613,11 +2631,18 @@ app.post('/api/chat', async (req, res) => {
     // No tool_choice — the agent decides when to call. Optional tools change
     // the cached prefix; first request after this ships rewrites the loop-phase
     // cache (one-time, not a correctness issue).
-    let callOptions = {};
+    // 3-agent: native extended thinking (2026-07-22). Adaptive thinking gives
+    // A1/A3 a real reasoning channel (streams as `thinking` blocks the loop below
+    // ignores — only text_delta is forwarded), so planning can no longer leak as
+    // visible answer text. max_tokens is bumped from the 4096 default because
+    // thinking tokens count against the cap; the extra headroom keeps thinking +
+    // a full reply + a trailing end_intake/end_loop tool call from tripping the
+    // "A1 hit max_tokens mid-tool-call → synthesis skipped" path (see DEBUGGING).
+    let callOptions = { thinking: { type: 'adaptive' }, max_tokens: 8192 };
     if (phase === 'intake') {
-      callOptions = { tools: [getEndIntakeTool()] };
+      callOptions.tools = [getEndIntakeTool()];
     } else if (phase === 'loop') {
-      callOptions = { tools: [getEndLoopTool()] };
+      callOptions.tools = [getEndLoopTool()];
     }
     const stream = await callModel(systemPrompt, processedMessages, callOptions);
 
