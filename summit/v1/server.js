@@ -6297,6 +6297,26 @@ function buildProbeScoringDeps() {
   };
 }
 
+// resolveProberPrompt — pick the Prober system prompt for a learner-chosen probe
+// MODE. Two modes select a Prober VARIANT: 'gapfinder' (quick scope) and 'pretest'
+// (full practice test). Until Scott authors the real pedagogy, each variant file is
+// a placeholder carrying an 'ENGINEERING SCAFFOLD' sentinel; while that sentinel is
+// present we fall back to the base Prober (Taylor 2026-07-22: "use the current probe
+// prompt for now"). Unknown / absent mode → base Prober too.
+// AUDIT: `mode` is UNTRUSTED client input (req.body.probeMode). The whitelist here
+// means only the two literals can select a variant, so the worst case is loading one
+// of two known repo files — no path traversal / prompt-injection surface. The `load`
+// param is injectable so the branch logic is unit-testable without real files.
+function resolveProberPrompt(mode, load = loadActivePrompt) {
+  if (mode === 'gapfinder' || mode === 'pretest') {
+    try {
+      const text = load('agent_' + mode);
+      if (text && !text.includes('ENGINEERING SCAFFOLD')) return text; // real → use the variant
+    } catch (_) { /* file missing/unreadable → fall back to base Prober */ }
+  }
+  return load('agent_prober');
+}
+
 // Assembles handleProbeV2Chat's deps (per-request — the persist closure needs
 // req.user_id for the consent read). Streaming + persistence reuse probe-chat.js;
 // scoring reuses runScoringTrigger via buildProbeScoringDeps.
@@ -6308,7 +6328,10 @@ function buildProberDeps(req) {
       const r = await db.getProbePayload(materialId);
       return r && r.payload;
     },
-    loadProberPrompt: () => loadActivePrompt('agent_prober'),
+    // Learner-chosen probe MODE (gapfinder / pretest) selects a Prober variant;
+    // sent per /api/chat turn in req.body.probeMode. Falls back to the base Prober
+    // (placeholder variants + unknown/absent mode). See resolveProberPrompt.
+    loadProberPrompt: () => resolveProberPrompt(req.body && req.body.probeMode),
     callModel,
     streamTokens: probeChat.streamWithToolDetection,
     persist: async ({ sessionId, messages, fullResponse, systemPromptChars }) => {
@@ -7249,6 +7272,7 @@ module.exports = {
   callModel,
   startSseHeartbeat, // exported for unit tests (SSE keepalive during long synthesis)
   selectAgent1Prompt, // exported for unit tests (returning-session prompt selection)
+  resolveProberPrompt, // exported for unit tests (two-mode probe → Prober prompt selection)
   isProjectPastLastRung, // exported for unit tests (Master Builder Phase 0 past-last-rung gate)
   posedProblemVisible, // exported for unit tests (#126 transfer_problem close guard boundary)
   browserOptedIntoDrafts, // exported for unit tests (per-browser dev-draft cookie gate)
