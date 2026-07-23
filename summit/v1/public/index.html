@@ -463,6 +463,14 @@
         // Seed history with the six-field summary as the intake's assistant turn
         // and render it (so the learner sees the plan input registered), then fire
         // the same hidden primer the conversational handoff uses.
+        // BUG FIX 2026-07-23: seed the user-side placeholder BEFORE the assistant
+        // summary so the messages array is user-first. Without it, the form flow
+        // sent [assistant, user('[begin design]')] as history[0]=assistant, which
+        // /api/chat rejects ("First message must be from user") AND Anthropic
+        // rejects (messages must start with role user). This mirrors byte-for-byte
+        // what the server persisted (server.js form-intake: user placeholder +
+        // assistant summary), so the live submit now matches a resume rebuild.
+        conversationHistory.push({ role: 'user', content: '[Design intake submitted via form]' });
         conversationHistory.push({ role: 'assistant', content: data.summary });
         appendMessage('assistant', data.summary);
         inArchitectPhase = true;
