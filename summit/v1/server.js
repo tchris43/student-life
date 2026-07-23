@@ -1686,6 +1686,26 @@ function posedProblemVisible(visibleText, applicationProblem) {
   return visibleLen >= problemLen;
 }
 
+// GUARD (#176): is this a loop-phase (A3) turn that produced ZERO visible text?
+// An empty A3 turn is the abrupt-close bug: A3 occasionally returns 0 chars of
+// learner-facing text (native adaptive thinking consumed the turn, a tool-only
+// end_loop, or a max_tokens/filter stop leaving no text_delta — see DEBUGGING).
+// Persisting it silently SCORES the session at 0 (a tool-only end_loop reaches
+// the incomplete_session close) or shows the learner a blank turn. Both live
+// failures on 2026-07-22 (0d5160d7 first-turn → 0-score, 7d2f0126 close-moment →
+// application problem never posed) share this signature. Callers treat a true
+// result as recoverable: skip close/score, skip persist, keep phase='loop', tell
+// the learner to resend.
+//
+// Loop-phase ONLY. Intake (A1) empties are LEGITIMATE — the handoff rides the
+// end_intake tool arg and the visible final turn is intentionally blank; guarding
+// them would break every A1 handoff. Pure + exported so the boundary is
+// unit-tested without booting the SSE handler.
+function isEmptyA3Turn(phase, visibleText) {
+  if (phase !== 'loop') return false;
+  return String(visibleText == null ? '' : visibleText).trim().length === 0;
+}
+
 // Deps bundle for the Curriculum Designer handler (Master Builder Phase 1).
 // The tool input_schema is the locked master_gameplan contract; validateMaster
 // is the shape + dependency-completeness gate.
@@ -2829,12 +2849,33 @@ app.post('/api/chat', async (req, res) => {
       }
     }
 
+    // GUARD (#176): did this A3 (loop-phase) turn come back with zero visible
+    // text? If so it must NEVER close/score/persist — see isEmptyA3Turn + the
+    // recoverable-error branch at the 'done' event below. Computed here, after the
+    // stripper flush (so the final visible length is known) and before the close
+    // handler that would otherwise let a tool-only empty turn score the session.
+    const a3EmptyTurn = isEmptyA3Turn(phase, fullResponse);
+    if (a3EmptyTurn) {
+      // INSTRUMENT (#176 item 3): capture WHY A3 returned empty for forensics.
+      console.warn(
+        `[a3-empty] empty A3 turn session=${sessionId} ` +
+        `stop_reason=${streamStopReason} output_tokens=${usageOutput} ` +
+        `endLoopDetected=${endLoopDetected} — recoverable, staying in loop (no close/score/persist)`,
+      );
+    }
+
     // 3-agent: END_LOOP HANDLER — A3's structured close signal.
     //
     // Gate mirrors the end_intake synthesis gate (phase + detected + valid input
     // + stop_reason=tool_use + connected client + valid session_id). Soft-fail
     // on any branch we can't handle cleanly — phase stays 'loop' so A3 retries
     // next turn. Origin: Taylor 2026-05-26.
+    //
+    // GUARD (#176): `!a3EmptyTurn` is the blocker fix — a 0-visible-text turn
+    // (e.g. a tool-only end_loop(incomplete_session)) can no longer reach the
+    // close/score branches at all. This subsumes, for the empty case, the
+    // per-branch posedProblemVisible guard below (which still handles the
+    // non-empty "posed in tool but not in text" case).
     //
     // Branches:
     //   - close_type=incomplete_session         → fire scoreSession, set phase=closed (Slice C)
@@ -2843,6 +2884,7 @@ app.post('/api/chat', async (req, res) => {
     //   - malformed input / parse failure       → log + stay in loop (handled above at content_block_stop)
     if (
       phase === 'loop'
+      && !a3EmptyTurn
       && endLoopDetected
       && endLoopInput !== null
       && streamStopReason === 'tool_use'
@@ -3419,6 +3461,21 @@ app.post('/api/chat', async (req, res) => {
     // with reality. Don't remove these fields without updating index.html
     // and the tests in tests/unit/should-auto-continue.test.js.
     if (!clientDisconnected) {
+      if (a3EmptyTurn) {
+        // GUARD (#176): recoverable empty A3 turn — end the stream with a
+        // retryable error instead of 'done'. Phase was left at 'loop' (the close
+        // gate above was skipped), and the empty turn is NOT persisted (the
+        // session-logging block below is gated on !a3EmptyTurn), so the learner
+        // can resend their last message and A3 gets a fresh turn. Token usage is
+        // still recorded — the cost was incurred. `retryable` lets the frontend
+        // offer a resend affordance instead of treating it as a fatal error.
+        res.write(`data: ${JSON.stringify({
+          type: 'error',
+          retryable: true,
+          message: 'That response came back blank — please resend your last message.',
+        })}\n\n`);
+        res.end();
+      } else {
       res.write(`data: ${JSON.stringify({
         type: 'done',
         fullResponse: fullResponse,
@@ -3426,6 +3483,7 @@ app.post('/api/chat', async (req, res) => {
         server_side_context_chars: systemPrompt.length,
       })}\n\n`);
       res.end();
+      }
 
       // AUDIT: Session logging — writes for EVERY session (consent flag now
       // tagged on the row, not used as a write gate). Users always get their
@@ -3438,7 +3496,11 @@ app.post('/api/chat', async (req, res) => {
       // swallowed (logged to stderr) so a disk problem can never break the chat.
       // Order matters: response is already res.end()'d above, so even a sync
       // write that throws can't affect the client.
-      if (isValidSessionId(sessionId)) {
+      // GUARD (#176): `!a3EmptyTurn` — never persist a 0-visible-text A3 turn.
+      // Persisting it is what let the empty turn score the session at 0 and show
+      // the learner a blank message; skipping the write keeps the transcript
+      // clean and the phase resumable (still 'loop').
+      if (!a3EmptyTurn && isValidSessionId(sessionId)) {
         try {
           const userMsg = messages[messages.length - 1];
           const userContent = userMsg && userMsg.role === 'user'
@@ -7307,6 +7369,7 @@ module.exports = {
   resolveProberPrompt, // exported for unit tests (two-mode probe → Prober prompt selection)
   isProjectPastLastRung, // exported for unit tests (Master Builder Phase 0 past-last-rung gate)
   posedProblemVisible, // exported for unit tests (#126 transfer_problem close guard boundary)
+  isEmptyA3Turn, // exported for unit tests (#176 empty-A3-turn abrupt-close guard boundary)
   browserOptedIntoDrafts, // exported for unit tests (per-browser dev-draft cookie gate)
   buildWhySummitSeedBlock, // exported for unit tests (Why Summit probe seed block)
   buildCrossProjectStyleBlock, // exported for unit tests (bug #91 cross-project style carry)
