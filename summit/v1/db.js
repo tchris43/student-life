@@ -2088,6 +2088,85 @@ async function listCrossProjectStyleMemories({ userId, excludeProjectId = null, 
     }));
 }
 
+// ----- durable learner-style nodes (migration 051, bug #91 / #163) -----
+
+// Returns the user's ACTIVE durable style nodes (soft-deleted excluded),
+// oldest-first (append order). This is the promoted, user-global "how this
+// learner learns" table that replaces the interim per-session-note carry once
+// A4 (#178) starts emitting style ops. Ownership: the user_id filter is
+// LOAD-BEARING (no cross-user leak).
+async function listActiveStyleNodes({ userId }) {
+  const client = getClient();
+  if (!client || !userId) return null;
+
+  const { data, error } = await client
+    .from('learner_style_nodes')
+    .select('node_key, style_text, created_at')
+    .eq('user_id', userId)          // LOAD-BEARING: ownership filter
+    .eq('is_active', true)          // soft-deleted nodes are never retrieved
+    .order('created_at', { ascending: true });
+
+  if (error) {
+    console.error(`[db] listActiveStyleNodes failed user=${userId}:`, error.message);
+    return null;
+  }
+  return (data || [])
+    .filter((n) => n.style_text && n.style_text.trim())
+    .map((n) => ({ nodeKey: n.node_key, styleText: n.style_text }));
+}
+
+// Applies A4's learner_style ops to the user's durable style table.
+// - add / update  → UPSERT on (user_id, node_key)  [mirrors fluency_nodes]
+// - delete        → soft-delete: is_active=false    [no hard removal]
+// Non-fatal per op: a bad op is logged and skipped so one malformed op can't
+// sink the whole batch (or the score write that calls this). node_key is
+// A4-assigned; who mints it was the #178 contract question — we lock A4-assigned
+// here. STYLE_TEXT_CAP mirrors the schema's advisory maxLength.
+const STYLE_TEXT_CAP = 500;
+async function applyStyleNodeOps({ userId, sessionId, consent, ops }) {
+  const client = getClient();
+  if (!client || !userId || !Array.isArray(ops) || ops.length === 0) return;
+
+  for (const op of ops) {
+    if (!op || !op.node_key || !op.node_key.trim()) continue;   // guard malformed
+    const nodeKey = op.node_key.trim();
+    try {
+      if (op.op === 'delete') {
+        const { error } = await client
+          .from('learner_style_nodes')
+          .update({ is_active: false, updated_at: new Date().toISOString() })
+          .eq('user_id', userId)          // LOAD-BEARING: ownership
+          .eq('node_key', nodeKey);
+        if (error) throw error;
+      } else if (op.op === 'add' || op.op === 'update') {
+        const styleText = (op.style_text || '').trim();
+        if (!styleText) continue;                                // no text → skip
+        const { error } = await client
+          .from('learner_style_nodes')
+          .upsert(
+            {
+              user_id: userId,
+              node_key: nodeKey,
+              style_text: styleText.slice(0, STYLE_TEXT_CAP),
+              is_active: true,           // an add/update re-activates a prior delete
+              source_session_id: sessionId,
+              consent: !!consent,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'user_id,node_key' },
+          );
+        if (error) throw error;
+      }
+      // unknown op verbs are silently ignored (schema enum already gates A4)
+    } catch (err) {
+      console.error(
+        `[db] applyStyleNodeOps op failed user=${userId} node=${nodeKey} op=${op.op}:`,
+        err.message,
+      );
+    }
+  }
+}
+
 // Writes a memory row. projectId NULL = learner-global memory (written by
 // the server from A1's handoff on first-ever session close). projectId
 // set = project-scoped memory (written by A4 as memory_summary).
@@ -4185,6 +4264,8 @@ module.exports = {
   setProjectMasterGameplan,
   listProjectMemories,
   listCrossProjectStyleMemories,
+  listActiveStyleNodes,
+  applyStyleNodeOps,
   recordMemory,
   upsertFluencyNode,
   writeCanonicalFluencyNodes,

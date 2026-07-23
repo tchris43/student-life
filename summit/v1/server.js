@@ -1416,6 +1416,17 @@ async function buildCrossProjectStyleBlock(sessionMeta) {
   const userId = sessionMeta?.userId;
   if (!userId || !db.isEnabled()) return '';
   try {
+    // Preferred path (#163): the durable, promoted style-node table. Once A4
+    // (#178) emits style ops and nodes accumulate, this carries just the clean
+    // durable traits — no per-session noise.
+    const nodes = await db.listActiveStyleNodes({ userId });
+    if (nodes && nodes.length > 0) {
+      const payload = nodes.map((n) => `- ${n.styleText}`).join('\n');
+      return `\n\n--- LEARNER STYLE (durable preferences this learner has shown across Summit sessions) ---\n${payload}\n--- END OF LEARNER STYLE ---`;
+    }
+    // Transition fallback: until the node table fills, keep the interim carry
+    // (the 2 most-recent OTHER-project per-session notes) so style-carry never
+    // goes dark mid-cutover. Retire this branch once #178 lands + nodes flow.
     const memories = await db.listCrossProjectStyleMemories({
       userId,
       excludeProjectId: sessionMeta?.projectId || null,
@@ -4089,6 +4100,27 @@ const SCORING_TOOL_SCHEMA = {
     // Standalone sessions omit it. 4000-char hard cap enforced here AND in
     // db.recordMemory (defense in depth). Day 4 of projects/memory feature.
     memory_summary: { type: 'string', maxLength: 4000 },
+    // Optional — durable cross-project learner-style ops (bug #91 / #163).
+    // A4 emits an op-list to mutate the learner's style-node table; the server
+    // is given the learner's CURRENT active nodes in-context so update/delete
+    // can target the right node_key. add/update UPSERT on (user_id,node_key);
+    // delete flips is_active=false. DORMANT until Scott's A4 prompt (#178)
+    // actually emits these — an omitted field is a no-op. node_key is
+    // A4-assigned (mirrors fluency_nodes). AUDIT: nested additionalProperties
+    // false blocks stray keys; style_text optional so delete ops validate.
+    learner_style_ops: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['op', 'node_key'],
+        properties: {
+          op:         { type: 'string', enum: ['add', 'update', 'delete'] },
+          node_key:   { type: 'string', pattern: '\\S' },
+          style_text: { type: 'string', maxLength: 500 },
+        },
+      },
+    },
   },
 };
 const _scoringAjv = new Ajv({ allErrors: true, strict: false });
@@ -4246,11 +4278,32 @@ async function scoreSession({
     });
   }
 
+  // Current durable style nodes, injected so A4 can emit update/delete ops that
+  // target the right node_key (and avoid duplicate adds). Empty until #178
+  // lands — A4's prompt reads this block only once Scott wires the ops field.
+  // FIREWALL: user-global, ownership-filtered in db.listActiveStyleNodes.
+  let styleNodesBlock = '';
+  if (session.meta?.userId && db.isEnabled()) {
+    try {
+      const styleNodes = await db.listActiveStyleNodes({ userId: session.meta.userId });
+      if (styleNodes && styleNodes.length > 0) {
+        const rows = styleNodes.map((n) => `${n.nodeKey}: ${n.styleText}`).join('\n');
+        styleNodesBlock =
+          '\n\n---LEARNER STYLE NODES (this learner\'s current durable style; use node_key to update/delete)---\n' +
+          rows +
+          '\n---LEARNER STYLE NODES END---';
+      }
+    } catch (err) {
+      console.error(`[score] style-node inject failed session=${sessionId}:`, err.message);
+    }
+  }
+
   const userMessage =
     '---SESSION TRANSCRIPT START---\n' +
     transcriptText +
     '\n---SESSION TRANSCRIPT END---\n\n' +
     applicationBlock +
+    styleNodesBlock +
     '\n\n' +
     'Score this session per your system prompt. Use the record_score tool.';
 
@@ -4374,6 +4427,32 @@ async function scoreSession({
     } catch (err) {
       console.error(
         `[score] project memory write failed session=${sessionId}:`,
+        err.message,
+      );
+    }
+  }
+
+  // ---- (1b) Durable learner-style ops (bug #91 / #163) ----
+  // Promote A4's style ops into the user-global style-node table. Fires on any
+  // close (project OR standalone) with a user. Non-fatal: applyStyleNodeOps
+  // swallows per-op errors, and the outer try/catch keeps a style failure from
+  // breaking the score response. DORMANT until A4 (#178) emits the ops field.
+  if (
+    persisted
+    && session.meta.userId
+    && Array.isArray(scoreInput.learner_style_ops)
+    && scoreInput.learner_style_ops.length > 0
+  ) {
+    try {
+      await db.applyStyleNodeOps({
+        userId: session.meta.userId,
+        sessionId,
+        consent: !!session.meta.consent,
+        ops: scoreInput.learner_style_ops,
+      });
+    } catch (err) {
+      console.error(
+        `[score] learner-style ops write failed session=${sessionId}:`,
         err.message,
       );
     }
