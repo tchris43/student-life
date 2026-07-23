@@ -618,6 +618,43 @@ function recordTokenUsage(row) {
   return true;
 }
 
+// #176: empty-turn diagnostics. One row per empty A3 turn (migration 052),
+// written fire-and-forget from the /api/chat a3EmptyTurn block. Mirrors the
+// _writeTokenUsage / recordTokenUsage split above. Telemetry only — never gates
+// or blocks the learner flow.
+async function _writeEmptyTurnDiag(row) {
+  const client = getClient();
+  const { error } = await client.from('empty_turn_diagnostics').insert({
+    session_id: row.sessionId,
+    agent: row.agent,
+    stop_reason: row.stopReason,
+    output_tokens: row.outputTokens,
+    input_tokens: row.inputTokens,
+    model: row.model,
+    thinking_block_seen: row.thinkingBlockSeen,
+    text_delta_count: row.textDeltaCount,
+    latency_ms: row.latencyMs,
+    end_loop_detected: row.endLoopDetected,
+    metadata: row.metadata ?? null,
+  });
+  if (error) throw new Error(`insert empty_turn_diagnostics: ${error.message}`);
+}
+
+// Fire-and-forget. Caller does NOT await. Returns true if Supabase is configured
+// (write spawned), false if not. A missing table (migration 052 not yet run)
+// surfaces as a logged insert error, not a throw — safe to deploy before the
+// migration lands (diagnostics simply don't record until the table exists).
+function recordEmptyTurnDiag(row) {
+  if (!isEnabled()) return false;
+  _writeEmptyTurnDiag(row).catch((err) => {
+    console.error(
+      `[db] recordEmptyTurnDiag failed session=${row.sessionId}:`,
+      err.message,
+    );
+  });
+  return true;
+}
+
 // Returns ALL token_usage rows (snake_case from Postgres). Returns null on error.
 // AUDIT: Single full fetch — fine for 5-10 testers. Same scaling watch as
 // streamAllForCsv.
@@ -4212,6 +4249,7 @@ module.exports = {
   deleteSession,
   streamAllForCsv,
   recordTokenUsage,
+  recordEmptyTurnDiag, // #176 empty-turn forensic writer (migration 052)
   listTokenUsage,
   healthCheck,
   // Phase 2B paywall

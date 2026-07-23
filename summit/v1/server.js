@@ -2675,6 +2675,10 @@ app.post('/api/chat', async (req, res) => {
     } else if (phase === 'loop') {
       callOptions.tools = [getEndLoopTool()];
     }
+    // #176: turn start for empty-turn latency diagnostics (short = immediate
+    // refusal/error; long = thinking-token exhaustion). Cheap; recorded only on
+    // an empty turn.
+    const turnStartMs = Date.now();
     const stream = await callModel(systemPrompt, processedMessages, callOptions);
 
     // AUDIT: Node 24 has a bug where for-await on the Anthropic SDK's Stream
@@ -2726,6 +2730,16 @@ app.post('/api/chat', async (req, res) => {
     let endLoopInputJsonAcc = '';
     let endLoopInput = null;
 
+    // #176: empty-turn forensic counters. Distinguish the ways a turn can end up
+    // with 0 visible text: native thinking consumed it (thinkingBlockSeen +
+    // thinkingDeltaChars > 0), the model produced no text channel at all
+    // (textDeltaCount === 0), or the thinking-stripper swallowed everything
+    // (textDeltaCount > 0 but fullResponse empty → honor-system <thinking>).
+    // Only read when a turn comes back empty; otherwise inert.
+    let thinkingBlockSeen = false;
+    let thinkingDeltaChars = 0;
+    let textDeltaCount = 0;
+
     // Now safe to listen for disconnect since the stream is already open
     req.on('close', () => {
       clientDisconnected = true;
@@ -2743,10 +2757,25 @@ app.post('/api/chat', async (req, res) => {
         if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
           // Strip <thinking> ranges before emitting/storing. Only the visible
           // (post-strip) text streams to the client and lands in fullResponse.
+          textDeltaCount++;  // #176: count text deltas (0 = no text channel at all)
           const visible = thinkingStripper.push(event.delta.text);
           if (visible) {
             fullResponse += visible;
             res.write(`data: ${JSON.stringify({ type: 'token', content: visible })}\n\n`);
+          }
+        } else if (event.type === 'content_block_start' && event.content_block
+                   && event.content_block.type === 'thinking') {
+          // #176: native adaptive-thinking block streamed. The loop deliberately
+          // does NOT forward thinking to the learner or fullResponse (that's the
+          // whole point of native thinking) — we only NOTE that it happened, so an
+          // empty turn can be attributed to "thinking consumed the turn."
+          thinkingBlockSeen = true;
+        } else if (event.type === 'content_block_delta'
+                   && event.delta && event.delta.type === 'thinking_delta') {
+          // #176: measure thinking volume (paired with output_tokens, tells us the
+          // turn burned its budget reasoning). delta.thinking is the token text.
+          if (typeof event.delta.thinking === 'string') {
+            thinkingDeltaChars += event.delta.thinking.length;
           }
         } else if (event.type === 'content_block_start' && event.content_block
                    && event.content_block.type === 'tool_use'
@@ -2867,12 +2896,32 @@ app.post('/api/chat', async (req, res) => {
     // handler that would otherwise let a tool-only empty turn score the session.
     const a3EmptyTurn = isEmptyA3Turn(phase, fullResponse);
     if (a3EmptyTurn) {
-      // INSTRUMENT (#176 item 3): capture WHY A3 returned empty for forensics.
+      // INSTRUMENT (#176 item 3): capture WHY A3 returned empty for forensics —
+      // stderr for live tailing + a durable empty_turn_diagnostics row (migration
+      // 052) so a rare empty can still be diagnosed weeks later, after Render's
+      // logs roll off. Fire-and-forget: a diag-write failure never affects the
+      // learner (who already got the retryable error below).
+      const emptyTurnLatencyMs = Date.now() - turnStartMs;
       console.warn(
         `[a3-empty] empty A3 turn session=${sessionId} ` +
         `stop_reason=${streamStopReason} output_tokens=${usageOutput} ` +
+        `thinking_block=${thinkingBlockSeen} thinking_chars=${thinkingDeltaChars} ` +
+        `text_deltas=${textDeltaCount} latency_ms=${emptyTurnLatencyMs} ` +
         `endLoopDetected=${endLoopDetected} — recoverable, staying in loop (no close/score/persist)`,
       );
+      db.recordEmptyTurnDiag({
+        sessionId: isValidSessionId(sessionId) ? sessionId : null,
+        agent: 'agent3',
+        stopReason: streamStopReason,
+        outputTokens: usageOutput,
+        inputTokens: usageInput,
+        model: usageModel,
+        thinkingBlockSeen,
+        textDeltaCount,
+        latencyMs: emptyTurnLatencyMs,
+        endLoopDetected,
+        metadata: { thinkingDeltaChars, phase },
+      });
     }
 
     // 3-agent: END_LOOP HANDLER — A3's structured close signal.
