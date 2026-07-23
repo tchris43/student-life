@@ -43,6 +43,9 @@ When sending a shared-todo, file note, or any message to Scott (via the `shared-
 
 ## Development Process
 
+### Never create branches unless Taylor explicitly asks (Origin: Taylor 2026-07-23)
+Do NOT run `git checkout -b`, `git branch <name>`, `git switch -c`, or otherwise create a new branch on your own. Commit to whatever branch Taylor is already on — **including `main`** — or to the branch he names. You MAY *suggest* a branch when one seems warranted, but never create it until Taylor says so; Taylor does not want stray branches. **This overrides the default "if on the default branch, branch first" habit** — on this repo, commit straight to `main` unless Taylor says otherwise.
+
 ### Taylor Makes the Decisions
 - **Explain before writing.** Before writing any major component, explain what it does, why it's structured that way, and what decisions need to be made. Do NOT write code until Taylor understands the approach and gives the green light.
 - **Pseudocode-first for load-bearing or non-trivial code.** Prose explanations of intent are not enough for load-bearing work — write pseudocode (control flow with explicit branches, ordered steps, named decisions in code-shaped form) BEFORE any implementation. Pseudocode tracks the flow Taylor will read, forces structural alignment, and surfaces design ambiguity faster than prose. **Applies to:** any new code that's load-bearing (pedagogy logic, scoring, prompt-handling, state machines, anything Drive-tier OR load-bearing Watch), AND any non-trivial Watch work spanning multiple files or affecting load-bearing state. **Skip for:** pure plumbing (Review tier — CSS, wiring, boilerplate), trivial one-line fixes, mechanical changes. **Origin:** Taylor 2026-05-12 — the pseudocode-review pass on the phase-aware /api/chat handler caught real design bugs (Option A/B confusion, missing phase read, duplicated prep, redundant phase-update line) that the prose "explain before writing" pass would have missed.
