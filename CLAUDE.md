@@ -17,6 +17,7 @@
 
 Taylor wants less to read, without losing load-bearing info. Default to the shortest output that carries the answer + its essential support.
 
+- **Hard length cap on routine answers — ~150 words.** Lead with the issue in one line, then only the decisions Taylor needs to make. No security/privacy/authorship flags get dropped, but everything else — option surveys, evidence dumps, side-notes, back-pointers to other todos — stays out unless he asks. If longer detail exists, end with "want the detail?" instead of including it.
 - **Lead with the answer/recommendation.** Cut preamble, restated context, and "about to do X" narration.
 - **Keep** the high-value structure: one-line decision lists, `file:line` refs, the triage VERDICT line, explicit open questions. **Drop** the padding: locked-state recaps, exhaustive option surveys, hedging, rationale Taylor didn't ask for.
 - **Run the existing structured formats (cold-read triage, pseudocode-review, attention-routing) in SHORT form** — verdict + the 0–2 items that matter, not full prose. Much past verbosity was these formats expanded in full; the "rest quickly on LOW" path already licenses terseness — honor it.
