@@ -73,8 +73,31 @@ test('classifyDesignTurn: invalid proposal → proposal_invalid with errors, no 
   assert.ok(Array.isArray(r.errors) && r.errors.length > 0);
 });
 
-test('classifyDesignTurn: tool detected but parse failed (null input) → elicit', () => {
+// LOUD-TRUNCATION GUARD (todo #158). A cut-off / unparseable proposal turn must
+// NEVER degrade to 'elicit' (the silent bug: the Architect narrates "locking the
+// plan…" but nothing is ever emitted). It surfaces as 'proposal_error'.
+test('classifyDesignTurn: tool detected but parse failed (null input) → proposal_error/unparsed (was: silent elicit)', () => {
   const r = classifyDesignTurn({ toolDetected: true, toolInputParsed: null }, vmOk);
+  assert.equal(r.kind, 'proposal_error');
+  assert.equal(r.reason, 'unparsed');
+});
+
+test('classifyDesignTurn: stop_reason=max_tokens → proposal_error/truncated even if the tool block never completed', () => {
+  // Truncated BEFORE the tool_use block finished: toolDetected may be false and
+  // input null, yet the turn was cut off — must be loud, not elicit.
+  const r = classifyDesignTurn({ toolDetected: false, toolInputParsed: null, stopReason: 'max_tokens' }, vmOk);
+  assert.equal(r.kind, 'proposal_error');
+  assert.equal(r.reason, 'truncated');
+});
+
+test('classifyDesignTurn: max_tokens takes priority even when a proposal did parse (partial/unsafe → error)', () => {
+  const r = classifyDesignTurn({ toolDetected: true, toolInputParsed: validMaster(), stopReason: 'max_tokens' }, vmOk);
+  assert.equal(r.kind, 'proposal_error');
+  assert.equal(r.reason, 'truncated');
+});
+
+test('classifyDesignTurn: genuine elicit (end_turn, no tool) still → elicit (positive control)', () => {
+  const r = classifyDesignTurn({ toolDetected: false, toolInputParsed: null, stopReason: 'end_turn' }, vmOk);
   assert.equal(r.kind, 'elicit');
 });
 

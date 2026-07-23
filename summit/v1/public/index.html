@@ -1811,6 +1811,24 @@
                 note.textContent = 'That plan had an issue (a topic was left out or sequenced out of order). Ask me to adjust it.';
                 (assistantBubble.parentNode || document.body).appendChild(note);
                 scrollToBottom();
+              } else if (data.type === 'proposal_error') {
+                // LOUD-truncation guard (todo #158): the Architect's proposal was
+                // cut off at the model's output limit (reason 'truncated') or came
+                // back unparseable ('unparsed'). WITHOUT this branch the turn used
+                // to fall through silently and the Architect looked like it was
+                // "still locking the plan" forever. Copy signals a size limit, NOT
+                // a transient glitch — a big source will keep hitting it until the
+                // decompose-out-of-propose split ships.
+                if (cursorSpan.parentNode) cursorSpan.remove();
+                if (planLoader) { planLoader.remove(); planLoader = null; }
+                inArchitectPhase = true;
+                const note = document.createElement('div');
+                note.style.cssText = 'max-width:100%;margin:8px 0;padding:10px 12px;border:1px solid #ffb3b3;border-radius:8px;background:#fff1f0;color:#a8071a;font-size:0.92em;';
+                note.textContent = data.reason === 'truncated'
+                  ? 'This source looks too large to plan in one pass, so the plan got cut off before it finished. This is a known limit we’re actively improving. For now, try narrowing the scope (fewer chapters / a smaller passage) and ask me to plan again.'
+                  : 'Something went wrong building that plan and it came back incomplete. Ask me to try again.';
+                (assistantBubble.parentNode || document.body).appendChild(note);
+                scrollToBottom();
               } else if (data.type === 'done') {
                 // Stream complete — switch from textContent (used during streaming
                 // for performance) to rendered markdown.

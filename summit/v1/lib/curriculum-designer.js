@@ -98,11 +98,32 @@ function loadPrompt(filename) {
 //   - 'elicit'           : no tool call — the designer is still gathering
 //                          (goal / mastery / #sessions / depth) or asking for
 //                          more detail (F4). Nothing to persist.
+//   - 'proposal_error'   : the turn was CUT OFF or the tool JSON was unparseable
+//                          (reason 'truncated' | 'unparsed'). LOUD-truncation
+//                          guard (todo #158): a proposal that hit the output cap
+//                          truncates mid-JSON → no content_block_stop → parse
+//                          never runs. WITHOUT this guard that turn fell through
+//                          to 'elicit' and the Architect looked like it was "still
+//                          chatting" forever (the plan was built in-model, narrated
+//                          as prose, never emitted as an approvable proposal).
+//                          Repro: Scott session c884ff18 (Isaiah 33–35, big source).
 //
 // Pure + exported so the branch logic is unit-tested without streaming.
 // -----------------------------------------------------------------------------
-function classifyDesignTurn({ toolDetected, toolInputParsed }, validateMasterFn) {
-  if (!toolDetected || toolInputParsed == null) {
+function classifyDesignTurn({ toolDetected, toolInputParsed, stopReason }, validateMasterFn) {
+  // Guard FIRST — a max_tokens cut-off can land BEFORE the tool_use block even
+  // completes, so toolDetected may be false and input null while the turn was
+  // still truncated. Checking stop_reason first catches that case; a genuine
+  // elicit ends on 'end_turn'/'stop_sequence', never 'max_tokens'.
+  if (stopReason === 'max_tokens') {
+    return { kind: 'proposal_error', reason: 'truncated' };
+  }
+  // Tool block completed but its JSON did not parse (malformed model output, not a
+  // truncation). Also loud — never silently swallow a broken proposal as chat.
+  if (toolDetected && toolInputParsed == null) {
+    return { kind: 'proposal_error', reason: 'unparsed' };
+  }
+  if (!toolDetected) {
     return { kind: 'elicit' };
   }
   const result = validateMasterFn(toolInputParsed);
@@ -492,6 +513,19 @@ async function handleDesignChat(req, res, deps) {
         // Do NOT persist — a broken curriculum must never become the draft that
         // approve promotes. Surface so the conversation refines it (F1/F3).
         writeSse(res, { type: 'proposal_invalid', errors: decision.errors });
+      } else if (decision.kind === 'proposal_error') {
+        // LOUD-truncation guard (todo #158): the proposal turn was cut off at the
+        // output cap (reason 'truncated') or emitted unparseable tool JSON
+        // ('unparsed'). Do NOT persist. Surface loudly so the learner sees a real
+        // failure + retry path instead of the Architect appearing to chat forever.
+        // AUDIT: 'truncated' on a large source will RE-truncate on retry until the
+        //        decompose-out-of-propose split lands (todo #158 part 2) — the
+        //        client copy says so rather than implying a transient blip.
+        console.error(
+          `[curriculum-designer] proposal ${decision.reason} session=${sessionId} `
+          + `stop_reason=${result.stopReason} toolDetected=${result.toolDetected}`,
+        );
+        writeSse(res, { type: 'proposal_error', reason: decision.reason });
       }
       // 'elicit' (F-S3/F4) → architect still clarifying; nothing to persist.
     } else {
