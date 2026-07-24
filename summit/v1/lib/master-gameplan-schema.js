@@ -194,8 +194,48 @@ function validateMaster(candidate) {
   };
 }
 
+// =====================================================================
+// validateMasterForPromotion(candidate) → { valid, stage, errors, warnings }
+// =====================================================================
+// Approve-time gate (todo #158). After the decompose-out-of-propose split, the
+// interactive proposal (propose_curriculum) NO LONGER carries
+// decomposed_source_material — it's stored separately and reassembled into the
+// master at approve. So `decomposed_source_material` is now OPTIONAL in the schema
+// (validateMaster accepts a proposal without it). This stricter check runs ONLY at
+// promotion, AFTER reassembly, and additionally requires the prose to be present +
+// non-empty — because A3 breaks (asks the learner to paste material mid-session) if
+// the promoted master has an empty decomposed_source_material.
+//
+// F2 (spec): a merged master missing the prose (decompose never completed) fails
+// here with stage 'promotion' → the approve endpoint 409s rather than promoting a
+// broken master. Runs the full validateMaster first (shape + dependency), so a base
+// failure short-circuits with its own stage.
+// ORDERING (deliberate): the prose check runs BEFORE validateMaster, not after.
+// Two reasons, both about reachability:
+//   1. Approve reassembles `{...draft, decomposed_source_material: prose}` where a
+//      missing prose is `null`. Ajv types the property `string`, so a null would be
+//      rejected as stage:'shape' and the caller would never see 'promotion' — the
+//      exact signal the client keys "still finalizing" off would be unreachable on
+//      the only path that produces it.
+//   2. It makes this gate independent of whether the base schema currently lists
+//      decomposed_source_material in `required` (it does today; the decompose split
+//      relaxes it). The promotion contract holds either way.
+function validateMasterForPromotion(candidate) {
+  const prose = candidate && candidate.decomposed_source_material;
+  if (typeof prose !== 'string' || prose.trim().length === 0) {
+    return {
+      valid: false,
+      stage: 'promotion',
+      errors: [{ code: 'missing_decomposed_source' }],
+      warnings: [],
+    };
+  }
+  return validateMaster(candidate);
+}
+
 module.exports = {
   validateMasterShape,
   checkDependencyCompleteness,
   validateMaster,
+  validateMasterForPromotion,
 };

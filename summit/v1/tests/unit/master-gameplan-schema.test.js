@@ -13,6 +13,7 @@ const {
   validateMasterShape,
   checkDependencyCompleteness,
   validateMaster,
+  validateMasterForPromotion,
 } = require('../../lib/master-gameplan-schema.js');
 
 // A well-formed, dependency-complete master: p2 depends on p1 (same session 1),
@@ -57,6 +58,11 @@ test('validateMasterShape: empty decomposed_source_material is rejected', () => 
   assert.equal(validateMasterShape(m).valid, false);
 });
 
+// todo #158 build order: the schema stays `required` until the decompose turn +
+// approve/PUT swap to validateMasterForPromotion land ATOMICALLY (relaxing it alone
+// lets the Architect omit the prose while approve still promotes on validateMaster).
+// So for the foundation batch, missing prose is STILL rejected at shape. The promotion
+// gate below is the parallel enforcement that the atomic batch will lean on.
 test('validateMasterShape: missing decomposed_source_material is rejected', () => {
   const m = goodMaster();
   delete m.decomposed_source_material;
@@ -238,13 +244,71 @@ test('validateMaster: good master → valid, stage ok', () => {
   assert.equal(r.stage, 'ok');
 });
 
-// Shape failure short-circuits before the invariant check.
+// Shape failure short-circuits before the invariant check. (Uses `scope`, which
+// is still required — decomposed_source_material became optional at proposal, #158.)
 test('validateMaster: shape failure short-circuits with stage=shape', () => {
   const m = goodMaster();
-  delete m.decomposed_source_material;
+  delete m.scope;
   const r = validateMaster(m);
   assert.equal(r.valid, false);
   assert.equal(r.stage, 'shape');
+});
+
+// ---- Promotion gate (todo #158) ---------------------------------------
+// validateMasterForPromotion runs at approve, AFTER the stored decompose prose is
+// reassembled into the master. It requires the prose non-empty (A3 breaks without it).
+
+test('validateMasterForPromotion: reassembled master WITH prose passes', () => {
+  assert.equal(validateMasterForPromotion(goodMaster()).valid, true);
+});
+
+// F2: decompose never completed → prose missing at approve → 409 promotion, NOT a
+// promoted-but-broken master. Counter-example: fails if the promotion check stopped
+// requiring the prose (a proposal would promote with no teaching text).
+test('validateMasterForPromotion: master MISSING prose → invalid, stage=promotion (F2)', () => {
+  const m = goodMaster();
+  delete m.decomposed_source_material;
+  const r = validateMasterForPromotion(m);
+  assert.equal(r.valid, false);
+  assert.equal(r.stage, 'promotion');
+  assert.equal(r.errors[0].code, 'missing_decomposed_source');
+});
+
+test('validateMasterForPromotion: whitespace-only prose → invalid, stage=promotion', () => {
+  const m = goodMaster();
+  m.decomposed_source_material = '   ';
+  const r = validateMasterForPromotion(m);
+  assert.equal(r.valid, false);
+  assert.equal(r.stage, 'promotion');
+});
+
+// F2 (the shape approve actually produces): approve reassembles
+// `{...draft, decomposed_source_material: prose}` where a missing prose is `null`.
+// The prose check runs BEFORE validateMaster precisely so `null` returns
+// stage:'promotion' (the "still finalizing" signal) instead of Ajv rejecting it as
+// stage:'shape' (a null on a `type:string` prop) and hiding the real reason.
+// Counter-example: fails if the prose check is moved back after validateMaster.
+test('validateMasterForPromotion: null prose (approve merge with no stored prose) → stage=promotion, not shape', () => {
+  const m = goodMaster();
+  m.decomposed_source_material = null;
+  const r = validateMasterForPromotion(m);
+  assert.equal(r.valid, false);
+  assert.equal(r.stage, 'promotion');
+  assert.equal(r.errors[0].code, 'missing_decomposed_source');
+});
+
+// A dependency failure surfaces with stage=dependency: the prose check passes (this
+// master HAS prose), then validateMaster runs and catches the mis-sequence — the
+// promotion gate doesn't mask a broken arc behind the prose check.
+test('validateMasterForPromotion: dependency-broken master (with prose) → stage=dependency', () => {
+  const m = goodMaster();
+  m.curriculum = [
+    { session_index: 1, units: ['p4'] },
+    { session_index: 2, units: ['p1', 'p2', 'p3'] },
+  ];
+  const r = validateMasterForPromotion(m);
+  assert.equal(r.valid, false);
+  assert.equal(r.stage, 'dependency');
 });
 
 // Well-shaped but dependency-broken → stage=dependency.

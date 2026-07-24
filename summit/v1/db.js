@@ -1911,6 +1911,55 @@ async function getProjectMasterGameplan(projectId) {
   return data ? data.master_gameplan : null;
 }
 
+// ----- decomposed source (todo #158) -----
+// The Master-Architect's teaching prose (decomposed_source_material), split OUT of
+// the propose_curriculum tool call so a large source can't truncate the proposal.
+// Written in the architect's own decompose turn; reassembled into master_gameplan at
+// approve. Read fail-soft (mirrors getProjectMasterGameplan): null on DB-down/absent,
+// so a transient miss degrades to "not decomposed yet" (re-decompose) rather than
+// asserting the prose is gone.
+async function getProjectDecomposedSource(projectId) {
+  const client = getClient();
+  if (!client || !projectId) return null;
+  const { data, error } = await client
+    .from('projects')
+    .select('master_decomposed_source')
+    .eq('id', projectId)
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] getProjectDecomposedSource failed project=${projectId}:`, error.message);
+    return null;
+  }
+  return data ? data.master_decomposed_source : null;
+}
+
+// Write path — throws on failure so the architect's decompose turn doesn't silently
+// store nothing and then look "decomposed" on the next turn. text is the model's prose.
+async function setProjectDecomposedSource(projectId, text) {
+  const client = getClient();
+  if (!client) throw new Error('setProjectDecomposedSource requires Supabase to be configured');
+  if (!projectId || typeof text !== 'string' || !text) {
+    throw new Error('setProjectDecomposedSource: projectId and non-empty text required');
+  }
+  const { data, error } = await client
+    .from('projects')
+    .update({ master_decomposed_source: text })
+    .eq('id', projectId)
+    .select('id')
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] setProjectDecomposedSource failed project=${projectId}:`, error.message);
+    throw new Error(`setProjectDecomposedSource failed: ${error.message}`);
+  }
+  // Zero rows matched (bad/deleted projectId) is ALSO a failure — without this the
+  // decompose turn would store nothing, return "ok", and the next turn would read
+  // null and silently re-decompose forever. Throw so the turn surfaces it.
+  if (!data) {
+    throw new Error(`setProjectDecomposedSource: project ${projectId} not found (0 rows updated)`);
+  }
+  return { updated: true };
+}
+
 async function setProjectMasterGameplan({ projectId, gameplan }) {
   const client = getClient();
   if (!client) throw new Error('setProjectMasterGameplan requires Supabase to be configured');
@@ -4300,6 +4349,8 @@ module.exports = {
   getProjectSourceText,
   getProjectMasterGameplan,
   setProjectMasterGameplan,
+  getProjectDecomposedSource,
+  setProjectDecomposedSource,
   listProjectMemories,
   listCrossProjectStyleMemories,
   listActiveStyleNodes,

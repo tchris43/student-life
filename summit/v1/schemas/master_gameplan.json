@@ -111,7 +111,7 @@
     "decomposed_source_material": {
       "type": "string",
       "minLength": 1,
-      "description": "REQUIRED + non-empty. The facts/terms/examples Agent 3 teaches from; agent2.md:165 — A3 breaks (asks the learner to paste material mid-session) if this is empty."
+      "description": "REQUIRED + non-empty. The facts/terms/examples Agent 3 teaches from; agent2.md:165 — A3 breaks (asks the learner to paste material mid-session) if this is empty. ⚠ THIS FILE IS THE LIVE `propose_curriculum` input_schema (server.js:36 → PROPOSE_CURRICULUM_TOOL_SCHEMA at server.js:1728) — editing `required` changes what the Architect may emit, in production. Todo #158 relaxes this to optional-at-proposal (the prose moves to its own decompose turn, stored on projects.master_decomposed_source, reassembled at approve) — but ONLY atomically with the decompose turn AND the approve/PUT swap to validateMasterForPromotion. Relaxing it alone lets the Architect omit the prose while approve (server.js:5483, still validateMaster) promotes a master with no teaching text. A2's standalone gameplan.json is a separate schema and unaffected."
     },
     "completion": {
       "type": "object",
