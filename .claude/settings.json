@@ -16,6 +16,10 @@
           {
             "type": "command",
             "command": "node .claude/hooks/auth-boundary.js"
+          },
+          {
+            "type": "command",
+            "command": "node .claude/hooks/intent-check.js"
           }
         ]
       }
