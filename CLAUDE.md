@@ -101,6 +101,16 @@ Three light layers, each surfacing intent at its level so Taylor **rules** inste
 
 **Multi-tab cadence:** plumbing/Review tabs → cycle freely (switching ~free). Drive/Watch tabs → context-switching costs most; the decision-list is what makes many-tabs safe (rule on 4 lines, not cold-read a diff). Two tabs handing genuine Drive-IP intent decisions at once → serialize.
 
+**Bug fixes — NO spec, use the fix-flow.** A fix never gets a full spec. Scale by the silent-vs-loud filter:
+- **Loud / trivial** (typo, crash, obvious one-liner) → just fix it; you'll know immediately if it's wrong. No contract, no agent.
+- **Silent-expensive** (scoring / auth / state / consent / prompt) →
+  1. Claude pulls the existing spec if one exists and runs the **debug-chain**: code-diverged-from-spec = implementation bug (fix the code); spec-was-wrong = design bug (fix the **SPEC** first, then the code, then feed it back).
+  2. If no spec exists (most shipped code), Claude reconstructs a **1–3 line intent contract for just that behavior** — "currently does X (wrong), should do Y (right)" + the failure case that revealed the bug — and Taylor confirms the intended behavior. This is NOT a spec file.
+  3. Propose the fix against that contract.
+  4. **Run intent-check on the fix diff — a fix is NOT exempt; it needs the agent MORE.** Fixes are surgical, made under pressure, and the fix itself can carry a fresh silent bug (exactly what the F2 finding was — a validator written to fix the missing-prose case that didn't fire on the real path).
+
+  Never fix a symptom with no intent statement — that's where a patch to X silently breaks adjacent behavior nobody restated.
+
 ### Spec → Plan → Code (the three-layer build process for load-bearing features)
 
 For any load-bearing / Drive-tier feature (anything with a real state/data flow, pedagogy logic, financial path, or pitch-surface IP), build in three separated layers, in order. **Do NOT collapse them** — the separation is the point. Each layer is reviewed and locked before the next begins.
