@@ -74,13 +74,19 @@ test('variant file missing/unreadable → base Prober (no throw)', () => {
   assert.equal(server.resolveProberPrompt('gapfinder', load), 'BASE PROBER PROMPT');
 });
 
-test('real repo wiring: both placeholders exist and resolve to base Prober today', () => {
+test('real repo wiring: Scott has authored both mode prompts → each resolves to its own variant', () => {
   // No injected loader → exercises the real loadActivePrompt against the committed
-  // placeholder files (69278d4). Confirms the live default until Scott authors them.
-  assert.ok(server.resolveProberPrompt('gapfinder').length > 0);
-  assert.ok(server.resolveProberPrompt('pretest').length > 0);
-  // Both must currently equal the base Prober (sentinel still present in the files).
+  // prompt files. Scott authored the Gap-Finder + Pre-Test prompts (441f104 + the
+  // pretest update, 2026-07-24): the ENGINEERING SCAFFOLD sentinel is gone from both,
+  // so each mode now resolves to its OWN prompt, no longer the base Prober. (This is
+  // the flip tests 3-4 above anticipated with injected loaders — now true in the repo.)
+  // Counter-example: fails if a mode regressed to the base Prober or an empty prompt.
   const base = server.resolveProberPrompt('nomode');
-  assert.equal(server.resolveProberPrompt('gapfinder'), base);
-  assert.equal(server.resolveProberPrompt('pretest'), base);
+  const gap = server.resolveProberPrompt('gapfinder');
+  const pre = server.resolveProberPrompt('pretest');
+  assert.ok(gap.length > 0 && pre.length > 0, 'both mode prompts are non-empty');
+  assert.notEqual(gap, base, 'gapfinder is authored → its own variant, not base');
+  assert.notEqual(pre, base, 'pretest is authored → its own variant, not base');
+  assert.ok(/GAP-FINDER/.test(gap), 'gapfinder resolves to the Gap-Finder prompt');
+  assert.ok(/PRE-TEST/.test(pre), 'pretest resolves to the Pre-Test prompt');
 });
