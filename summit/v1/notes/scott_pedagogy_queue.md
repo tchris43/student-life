@@ -16,8 +16,32 @@
 
 ## Open items
 
+### 0. 🔴 A3 makes the learner GENERATE VOCABULARY — cold outside learner quit the session (2026-07-24)
+**This is now the top item — it displaces #1.** First outside-observer session (natalierenae924, non-technical college-age learner, financial-literacy project) watched live by Taylor. Full detail: `session_feedback_2026-07-24_natalie.md`; transcript in-repo at `notes/transcripts/session_2026-07-24_natalierenae924.md`.
+
+**What happened.** A3 asked the learner to produce the *word* for a concept she had already explained correctly — **7 separate times**, each with escalating hints rather than supplying the label. She answered **"I don't know" 5×**; every time A3 re-asked with a new hint. At 03:03 she typed **"Can you stop teaching me vocabulary?"** — A3 said *"Fair — I hear you"* and then **argued why vocabulary matters**, taught one more term, and asked for two more labels. It also told her outright: *"But I'm looking for a specific tool."* She quit mid-question: **"Can we end the session?"** The unit the Architect had scoped as *"quick — you already know a lot of this"* ran **32 minutes on 4 terms**. Turn ratio across 44 exchanges: A3 ~198 chars, learner **~22 chars**.
+
+**Taylor's proposed rules (need Scott's ruling):**
+1. **Generate concepts, never vocabulary.** Labels are arbitrary — there's no reasoning path to the word "surplus." Extracting them isn't desirable difficulty, it's a guessing game the learner can only lose.
+2. **Teach vocabulary FIRST**, then run generation with the labels in hand. *"Summit should start with vocabulary."*
+3. **Pre-check which terms the learner already knows**, so known ones are skipped and unknown ones are just taught.
+4. **"I don't know" is an exit, not a retry trigger.** Supply the term and move on.
+5. **Accept the first reasonable answer**; don't push for the exact one unless the learner claimed to know it.
+6. **An explicit stop signal changes behavior *before* any defense of the method.**
+7. **Question quality:** stop asking obvious-answer questions, stop asking the learner to name their own categories, don't ask for mental math mid-concept. Taylor's named reference for the prompt: *Preach My Gospel* — "Asking Questions" / **ineffective questions**.
+
+**The uncomfortable part: this was already decided and never shipped.** Registry § Rule 1, **2026-05-13 — vocabulary-name carveout**, sourced from Scott's own Chrome-extension session: *"lexical labels = recognition territory, can be given. Conceptual claims about WHY = generation territory, never given."* Item was logged ⏳ Scott-pending and never landed in `agent3.md`. This session is that gap costing a real learner.
+
+**It also answers the open pre-check in item 10(b).** The question was *method vs. execution*. She never objected to thinking — she objected to guessing labels, being re-asked after "I don't know," and being told a specific answer was being hunted. **It's execution** → prompt-quality fix, no strictness dial, no cost to the anti-gaming posture.
+
+**Recurrence, not novelty.** Every failure here is an existing ⏳ row: items **2** and **3** below, plus registry 2026-05-14 (doubles down when redirected) and 2026-05-14 (escalates on terse responses). Two prior signals came from Taylor and Scott and were discountable as unrepresentative users. **This is the third, from a cold outside learner who abandoned the session.**
+
+**Positive to preserve:** the **final application task** landed — apply today's terms to your own real budget, name a real risk and the tool you'd reach for. Taylor: *"She really likes the final application tool. Maybe we need to make more questions like this."* Candidate template for mid-session beats, not just the close.
+
+- **Status: ⏳ Scott-pending — top of the next agenda.** Rule 2 (teach-vocab-first) is the one that reorders the loop; the rest are calibration.
+
 ### 1. A3 anchors on the learner's first stated reason and never broadens
-**The highest-value one.** When the learner gives a reason for something, A3 sticks with that frame and drills into it without surveying *other* candidate reasons/principles first — so the learner can't tell whether they explored the full space or just went deep on their own first guess.
+**Previously the highest-value one; see #0.** When the learner gives a reason for something, A3 sticks with that frame and drills into it without surveying *other* candidate reasons/principles first — so the learner can't tell whether they explored the full space or just went deep on their own first guess.
 - **Evidence (Taylor standalone sessions 2026-05-28):** pickleball-shot session stayed on "getting burned"; sleep session stayed on "interrupting the sleep cycle." Neither widened to alternative causes.
 - **Taylor's read:** a *potential pedagogy error* — premature narrowing vs. breadth-before-depth. Is "go deep on the learner's hypothesis" the intended behavior, or should A2/A3 first map the space of reasons and *then* converge?
 - **Status: ⏳ Scott-pending.** No clean UX mitigation — this is core loop pedagogy.
