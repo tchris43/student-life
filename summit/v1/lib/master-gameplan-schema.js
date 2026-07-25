@@ -96,8 +96,16 @@ function checkDependencyCompleteness(master) {
   const curriculum = Array.isArray(master && master.curriculum) ? master.curriculum : [];
 
   // Build the unit set + depends map from decomposition.
+  // ELECTED SKIP (2026-07-24, elected_skip_ruling_2026-07-24.md): a unit marked
+  // 'verified'/'skipped' is one the diagnostic proved the learner already owns —
+  // its foundation is built ELSEWHERE (in the learner). Such a unit (a) may be
+  // taught in no session (orphan-exempt) and (b) counts as already-satisfied for
+  // its dependents. The mark lives on the decomposition unit (Taylor 2026-07-25).
+  // The exemption fires ONLY on the explicit mark — a unit with no status is a
+  // normal to-be-taught unit and stays orphan-checked (skip-by-neglect banned).
   const unitIds = new Set();
   const dependsMap = new Map();
+  const skippedUnits = new Set();
   for (const u of decomposition) {
     if (!u || typeof u.unit_id !== 'string') continue;
     if (unitIds.has(u.unit_id)) {
@@ -105,6 +113,7 @@ function checkDependencyCompleteness(master) {
     }
     unitIds.add(u.unit_id);
     dependsMap.set(u.unit_id, Array.isArray(u.depends_on) ? u.depends_on : []);
+    if (u.status === 'verified' || u.status === 'skipped') skippedUnits.add(u.unit_id);
   }
 
   // depends_on must reference existing units.
@@ -143,7 +152,9 @@ function checkDependencyCompleteness(master) {
   const sorted = [...curriculum].sort(
     (a, b) => (a && a.session_index) - (b && b.session_index)
   );
-  const cumulative = new Set(); // units taught in earlier sessions
+  // Seed the satisfied-set with elected-skip units: a skipped/verified unit is
+  // never sequenced in a session, but its dependents must read it as satisfied.
+  const cumulative = new Set(skippedUnits); // + units taught in earlier sessions
   for (const session of sorted) {
     const units = Array.isArray(session && session.units) ? session.units : [];
     const sameSession = new Set(units);
@@ -179,7 +190,7 @@ function checkDependencyCompleteness(master) {
   // (Taylor 2026-07-03) — a "complete" project must not leave a decomposed
   // principle untaught (Scott's dependency-complete rule).
   for (const unitId of unitIds) {
-    if (!taughtAnywhere.has(unitId)) {
+    if (!taughtAnywhere.has(unitId) && !skippedUnits.has(unitId)) {
       errors.push({ code: 'orphan_unit', unit_id: unitId });
     }
   }

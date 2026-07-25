@@ -56,6 +56,12 @@
         "properties": {
           "unit_id": { "type": "string", "minLength": 1 },
           "label": { "type": "string", "minLength": 1 },
+          "status": {
+            "type": "string",
+            "enum": ["verified", "skipped"],
+            "description": "Elected-skip mark (2026-07-24, notes/specs/elected_skip_ruling_2026-07-24.md). A unit the diagnostic proved the learner already owns: its foundation is built ELSEWHERE (in the learner), so it may be taught in NO curriculum session and still counts as satisfied for its dependents. 'verified'/'skipped' behave identically to checkDependencyCompleteness (orphan-exempt + dependency-satisfying). OPTIONAL + additive: a unit with no status is a normal to-be-taught unit and MUST be taught (skip-by-neglect stays banned — the exemption never fires on absence). ⚠ THIS FILE IS THE LIVE propose_curriculum input_schema — adding this optional enum lets the Architect emit the mark, but only Scott's queued prompt splice actually does so; additive-safe meanwhile.",
+            "$comment": "Scott's full semantic set is completed/verified/skipped; 'completed' is a session-runtime/progress state (marked-off UI), NOT a proposal-time decomposition mark, so only the two proposal-time marks are enumerated here."
+          },
           "depends_on": {
             "type": "array",
             "items": { "type": "string" }

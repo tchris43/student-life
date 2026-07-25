@@ -168,6 +168,90 @@ test('out-of-order session_index array still validated by real order', () => {
   assert.equal(r.valid, true, 'p4 depends on p3; real order (1 then 2) satisfies it despite array order');
 });
 
+// ---- Elected skip (2026-07-24, elected_skip_ruling_2026-07-24.md) ------
+// A learner may elect to skip a unit the diagnostic proved they already own.
+// Such a unit carries status 'verified'/'skipped', is taught in NO session, and
+// its foundation is treated as already-built: exempt from the orphan check, and
+// counting as satisfied for any dependent. Scott's ruling; the mark lives on the
+// decomposition unit (Taylor 2026-07-25).
+
+// A skipped unit taught in zero sessions is NOT an orphan.
+// CE: fails if the orphan check didn't exempt skip-marked units (reverts to the
+// pre-ruling "every unit must be taught" and rejects the learner's election).
+test('elected skip: a skipped unit taught nowhere is NOT an orphan', () => {
+  const m = goodMaster();
+  // p4 depends on p3; mark p3 skipped and drop it from the curriculum entirely.
+  m.decomposition[2].status = 'skipped'; // p3
+  m.curriculum = [
+    { session_index: 1, units: ['p1', 'p2'] },
+    { session_index: 2, units: ['p4'] }, // p4 depends on skipped p3
+  ];
+  const r = checkDependencyCompleteness(m);
+  assert.equal(r.valid, true, 'skipped p3 need not be taught, and satisfies p4');
+  assert.deepEqual(r.errors, []);
+});
+
+// A dependent of a skipped unit reads the dependency as satisfied even though
+// the skipped unit is sequenced in no session.
+// CE: fails if skip-marked units weren't seeded into `cumulative` before the walk
+// → p4 would raise dependency_sequenced_after for the never-taught p3.
+test('elected skip: a skipped dependency counts as satisfied for dependents', () => {
+  const m = goodMaster();
+  m.decomposition[2].status = 'skipped'; // p3
+  m.curriculum = [
+    { session_index: 1, units: ['p1', 'p2'] },
+    { session_index: 2, units: ['p4'] },
+  ];
+  const r = checkDependencyCompleteness(m);
+  assert.ok(
+    !r.errors.some((e) => e.code === 'dependency_sequenced_after'),
+    'skipped p3 satisfies p4 without being taught'
+  );
+});
+
+// 'verified' behaves identically to 'skipped' (both = foundation built elsewhere).
+// CE: fails if only the literal 'skipped' were exempted and 'verified' still orphaned.
+test('elected skip: verified mark is orphan-exempt like skipped', () => {
+  const m = goodMaster();
+  m.decomposition[2].status = 'verified'; // p3
+  m.curriculum = [
+    { session_index: 1, units: ['p1', 'p2'] },
+    { session_index: 2, units: ['p4'] },
+  ];
+  const r = checkDependencyCompleteness(m);
+  assert.equal(r.valid, true);
+});
+
+// NEGATIVE control: an UNmarked unit taught nowhere is STILL an orphan — the skip
+// exemption must not fire on absence of a status.
+// CE: fails if the exemption over-triggered (treated missing status as skip),
+// which would silently let the Architect drop any unit by omission (skip-by-neglect,
+// which the ruling still absolutely bans).
+test('elected skip: an UNmarked unit taught nowhere is still an orphan', () => {
+  const m = goodMaster();
+  m.decomposition.push({ unit_id: 'p5', label: 'Never taught, unmarked', depends_on: [] });
+  const r = checkDependencyCompleteness(m);
+  assert.equal(r.valid, false);
+  assert.ok(r.errors.some((e) => e.code === 'orphan_unit' && e.unit_id === 'p5'));
+});
+
+// Schema layer: a decomposition unit may carry status 'verified'/'skipped'.
+// CE: fails if the schema rejected the additive optional field.
+test('elected skip: status verified/skipped passes the shape layer', () => {
+  const m = goodMaster();
+  m.decomposition[2].status = 'skipped';
+  assert.equal(validateMasterShape(m).valid, true);
+});
+
+// Schema layer: an out-of-set status value is rejected by the enum.
+// CE: fails if status were left unconstrained (any string), letting a typo'd or
+// invented mark ride into production as if it were a valid election.
+test('elected skip: an out-of-set status value is rejected at shape', () => {
+  const m = goodMaster();
+  m.decomposition[2].status = 'maybe';
+  assert.equal(validateMasterShape(m).valid, false);
+});
+
 // ---- Leaf-key integrity (Fluency word bank, 2026-07-17) ----------------
 
 // A master carrying canonical_branch + leaves must still validate — the fields
