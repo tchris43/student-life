@@ -763,8 +763,8 @@ async function callModel(systemPrompt, messages, options = {}) {
   // model default and AGENT_CONFIG are all 4.6-family, so this holds unless
   // process.env.MODEL is overridden to a pre-4.6 model.
   // AUDIT: temperature is NOT set on the A1/A3 chat path (callOptions carries
-  // only tools + thinking + max_tokens), so there is no thinking↔temperature
-  // sampling conflict to reconcile here.
+  // tools + thinking + output_config + max_tokens, no temperature), so there is
+  // no thinking↔temperature sampling conflict to reconcile here.
   if (options.thinking !== undefined) {
     requestBody.thinking = options.thinking;
   }
@@ -778,6 +778,15 @@ async function callModel(systemPrompt, messages, options = {}) {
   }
   if (options.tool_choice !== undefined) {
     requestBody.tool_choice = options.tool_choice;
+  }
+  // AUDIT: output_config carries the effort knob (2026-07-25). The A1/A3 chat
+  // path passes { effort: 'low' } to cap adaptive-thinking depth so the first
+  // visible token streams sooner (default effort is 'high' → long dead-cursor
+  // pause while the model reasons). Effort lives INSIDE output_config, not
+  // top-level. Supported on Opus/Sonnet 4.6+; a pre-4.6 MODEL override would 400
+  // (same 4.6-family assumption as thinking above).
+  if (options.output_config !== undefined) {
+    requestBody.output_config = options.output_config;
   }
 
   return anthropicClient.messages.create(requestBody);
@@ -2693,7 +2702,11 @@ app.post('/api/chat', async (req, res) => {
     // thinking tokens count against the cap; the extra headroom keeps thinking +
     // a full reply + a trailing end_intake/end_loop tool call from tripping the
     // "A1 hit max_tokens mid-tool-call → synthesis skipped" path (see DEBUGGING).
-    let callOptions = { thinking: { type: 'adaptive' }, max_tokens: 8192 };
+    // effort: 'low' caps adaptive-thinking depth (2026-07-25) — default 'high'
+    // made A1/A3 sit on a blank cursor while the model reasoned before any
+    // visible token. Adaptive still decides per turn (soft cap, not off), so the
+    // thinking channel that keeps reasoning from leaking as answer text stays.
+    let callOptions = { thinking: { type: 'adaptive' }, output_config: { effort: 'low' }, max_tokens: 8192 };
     if (phase === 'intake') {
       callOptions.tools = [getEndIntakeTool()];
     } else if (phase === 'loop') {
