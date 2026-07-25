@@ -108,6 +108,11 @@ Three light layers, each surfacing intent at its level so Taylor **rules** inste
   2. If no spec exists (most shipped code), Claude reconstructs a **1–3 line intent contract for just that behavior** — "currently does X (wrong), should do Y (right)" + the failure case that revealed the bug — and Taylor confirms the intended behavior. This is NOT a spec file.
   3. Propose the fix against that contract.
   4. **Run intent-check on the fix diff — a fix is NOT exempt; it needs the agent MORE.** Fixes are surgical, made under pressure, and the fix itself can carry a fresh silent bug (exactly what the F2 finding was — a validator written to fix the missing-prose case that didn't fire on the real path).
+  5. **Blast-radius pass — outward check, only on shared-surface fixes.** Runs AFTER intent-check, and ONLY when the fix touches a surface with more than one consumer — a function, DB column, endpoint, session-state field, or shared constant read elsewhere. (A fix contained to one call path skips this; nothing else can break.) Intent-check looks *inward* (does the diff do what Taylor meant); this looks *outward* (does the changed surface still hold up everywhere it's used) — different search, so it's a separate step, not folded into the intent-check agent. It reuses the same read-only, surface-it-Taylor-rules posture and decision-list output.
+     - Grep every consumer of the changed surface — all call sites of the function, all readers of the column/field, all callers of the endpoint.
+     - For each, state in plain language the assumption it makes about the OLD behavior, then check the fix's NEW behavior against it. Never auto-touch — surface it, Taylor rules.
+     - Output the same decision-list format: consumer `file:line` + one sentence on what breaks if the assumption no longer holds.
+     - **The honest floor:** the green test suite / deploy gate is the backstop, but it only covers adjacent behaviors that HAVE tests. Blast-radius catches untested consumers by reading — it does NOT catch a consumer nobody grepped because the coupling is implicit (runtime string key, dynamic dispatch, cross-service). When the surface has that shape, say so explicitly.
 
   Never fix a symptom with no intent statement — that's where a patch to X silently breaks adjacent behavior nobody restated.
 
