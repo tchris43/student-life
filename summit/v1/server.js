@@ -33,6 +33,7 @@ const encodingRecord = require('./lib/encoding-record.js');
 const curriculumDesigner = require('./lib/curriculum-designer.js');
 const masterGameplanSchema = require('./lib/master-gameplan-schema.js');
 const { makeThinkingStripper } = require('./lib/thinking-stripper.js');
+const closeDetector = require('./lib/close-detector.js');
 const MASTER_GAMEPLAN_SCHEMA = require('./schemas/master_gameplan.json');
 // Master Builder Phase 1 dark-ship flag. OFF → null-master projects keep the
 // current A1→A2 silent master build; ON → the first turn on a null-master
@@ -1060,6 +1061,30 @@ async function callModelWithTool(systemPrompt, messages, tool, options = {}) {
         stop_reason: 'tool_use',
         stop_sequence: null,
         usage: { input_tokens: 100, output_tokens: 100 },
+      };
+    }
+    // Tool-aware mock: the close-detector (todo #121 W6) gets a benign "not a
+    // close" verdict so the deploy-gate chat path never mis-arms awaiting_close
+    // under TEST_MOCK_ANTHROPIC. (Without this it would fall through to the
+    // gameplan mock below, whose shape detectClose already rejects — but an
+    // explicit no-op is clearer and keeps mock usage tokens sane.)
+    if (tool.name === 'report_close_detection') {
+      return {
+        id: 'mock_msg_id',
+        type: 'message',
+        role: 'assistant',
+        model: process.env.MODEL || 'claude-opus-4-6',
+        content: [
+          {
+            type: 'tool_use',
+            id: 'mock_tool_use_id',
+            name: tool.name,
+            input: { is_closing_transfer_problem: false, application_problem: '', confidence: 'low' },
+          },
+        ],
+        stop_reason: 'tool_use',
+        stop_sequence: null,
+        usage: { input_tokens: 10, output_tokens: 5 },
       };
     }
     return {
@@ -2947,6 +2972,17 @@ app.post('/api/chat', async (req, res) => {
         `endLoopDetected=${endLoopDetected} — recoverable, staying in loop (no close/score/persist)`,
       );
       db.recordEmptyTurnDiag({
+        // AUDIT: this `isValidSessionId(...) ? : null` is the ONLY thing honoring
+        // migration 052's "malformed/blank id → NULL not dropped" guarantee — the
+        // FK (session_id REFERENCES sessions ON DELETE SET NULL) would otherwise
+        // 23503-reject a bad id, and recordEmptyTurnDiag swallows the error to
+        // stderr, so the diag row silently vanishes. Any FUTURE direct writer to
+        // empty_turn_diagnostics that skips this conversion loses the guarantee.
+        // Separately: a VALID-format id that isn't a committed sessions row (demo
+        // / flat-file / persist-drift paths) still FK-fails here and is lost —
+        // exactly the anomalous case the durable table exists to capture (golden
+        // intent-check case 1). Same latent FK-drop lives in migration 019's
+        // experiment_events, but that isn't a rare-failure-capture table.
         sessionId: isValidSessionId(sessionId) ? sessionId : null,
         agent: 'agent3',
         stopReason: streamStopReason,
@@ -3631,6 +3667,87 @@ app.post('/api/chat', async (req, res) => {
         } catch (err) {
           console.error('Session log write failed:', err.message);
         }
+      }
+
+      // Close-detector safety-net (todo #121 W6). Fire-and-forget AFTER 'done'
+      // (res already ended above) so the classifier NEVER adds latency to a
+      // tutoring turn. Runs ONLY when A3 did NOT fire end_loop this turn
+      // (!endLoopDetected — the exact 02eb10e7 "posed a transfer problem but the
+      // tool never fired" signature) and the turn had visible text. If the
+      // classifier judges this turn to be the session-ending unaided transfer
+      // problem (behind the 3 gates in shouldArmClose), it arms the SAME
+      // awaiting_close_response state a real end_loop(transfer_problem) would
+      // have — so the learner's next message routes to A4 via the existing
+      // awaiting_close handler. No new scoring path.
+      //
+      // AUDIT (known, accepted race): the arm is written in the gap between this
+      // 'done' and the learner's next message. If the learner answers within the
+      // classifier's latency (~1-2s), the next /api/chat still reads phase='loop'
+      // and treats the answer as a normal A3 turn — reproducing the current
+      // unscored-until-manual-close behavior for that one session (recoverable:
+      // the Finished button still scores). Chosen over awaiting the classifier
+      // before 'done', which would tax EVERY loop turn with ~1-2s of latency.
+      // AUDIT: `!endLoopDetected` excludes every VALID end_loop path
+      // (transfer_problem arms its own awaiting_close; incomplete_session already
+      // scored) so the net can never double-arm or race a real close. A MALFORMED
+      // / unparseable end_loop resets endLoopDetected to false, so the net DOES
+      // run on that turn — desirable: it can recover a malformed transfer-problem
+      // close the tool dropped, and a malformed incomplete_session close has no
+      // transfer problem for the classifier to find (→ no arm).
+      // AUDIT (golden intent-check case 7, secondary): on a malformed-end_loop
+      // turn the net's classifier fires fire-and-forget and is still async in
+      // flight; if A3 re-fires a VALID end_loop(transfer_problem) on its NEXT turn
+      // and arms awaiting_close first, this earlier classifier can resolve later
+      // and setSessionCloseState-overwrite pending_close with its own
+      // source:'close_detector' payload. Same phase either way (no phase clobber),
+      // so low-stakes, but the two arms race on pending_close contents. Revisit if
+      // the backtest shows malformed-end_loop turns arming non-trivially.
+      // DARK by default — ships behind CLOSE_DETECTOR_ENABLED so a commit/deploy
+      // does NOT make the net live. Flip to '1' only AFTER the backtest
+      // (tests/backtest_close_detector.js) shows a ≈0 false-positive arm rate on
+      // real transcripts. Flag off = current behavior, byte-for-byte (this whole
+      // block is skipped, so no classifier calls and no arming).
+      if (process.env.CLOSE_DETECTOR_ENABLED === '1'
+          && phase === 'loop' && !a3EmptyTurn && !endLoopDetected
+          && isValidSessionId(sessionId) && db.isEnabled()) {
+        const priorUserMsg = messages[messages.length - 1];
+        const priorLearnerText = priorUserMsg && priorUserMsg.role === 'user'
+          && typeof priorUserMsg.content === 'string' ? priorUserMsg.content : '';
+        closeDetector.detectClose({
+          callModelWithTool,
+          turnText: fullResponse,
+          priorLearnerText,
+        }).then((verdict) => {
+          const armed = closeDetector.shouldArmClose(verdict, fullResponse);
+          // Log EVERY decision (arm or not) so production false-positives are
+          // auditable and feed back into the backtest eval set. stderr only.
+          if (verdict.ran) {
+            console.log(
+              `[close-detector] session=${sessionId} isClose=${verdict.isClose} ` +
+              `confidence=${verdict.confidence} armed=${armed}`,
+            );
+          }
+          if (!armed) return null;
+          return db.setSessionCloseState({
+            sessionId,
+            phase: 'awaiting_close_response',
+            pendingClose: {
+              application_problem: verdict.applicationProblem,
+              tier: null,
+              brief_summary: null,
+              // Provenance: distinguishes a net-armed close from an end_loop one
+              // in the DB (harmless extra key; the awaiting_close handler ignores it).
+              source: 'close_detector',
+            },
+          }).then(() => {
+            console.log(`[close-detector] ARMED awaiting_close session=${sessionId}`);
+          });
+        }).catch((err) => {
+          // Fire-and-forget: response already ended, so this never reaches the
+          // learner. A classifier/DB failure just leaves the session in 'loop'
+          // (the pre-existing behavior) — the safe degradation.
+          console.error(`[close-detector] session=${sessionId} failed: ${err && err.message}`);
+        });
       }
 
       // AUDIT: Token-usage capture runs regardless of consent. Token cost is

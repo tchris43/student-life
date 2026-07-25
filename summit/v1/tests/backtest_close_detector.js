@@ -1,0 +1,191 @@
+'use strict';
+
+// =====================================================================
+// backtest_close_detector.js — MANUAL / LIVE-API tier (todo #121 W6)
+// =====================================================================
+// NOT a deploy-gate test. Hits the real Anthropic API + reads the live
+// Supabase transcript, so it is guarded behind RUN_CLOSE_BACKTEST=1 and lives
+// in tests/ root (not tests/unit/) so `node --test` never discovers it.
+//
+// WHAT IT MEASURES (rebuilt 2026-07-25 to fix the base-rate confound):
+// the first version sampled RANDOM tutor turns, but ~4% of random turns ARE
+// real closings, so "3.55% armed" mixed real closings in with false alarms and
+// couldn't measure precision. This version LABELS turns by their POSITION in the
+// session — no manual labeling, no model in the loop for the label:
+//
+//   NEGATIVES (definite mid-session): any Agent-3 turn that has a LATER Agent-3
+//   turn in the same session. It cannot be the closing turn — the session kept
+//   going. These are the clean "must NOT arm" set. FALSE-ALARM RATE = armed
+//   negatives / total negatives → the ship gate, target ≈ 0.
+//
+//   POSITIVES (closing candidates): the LAST Agent-3 turn of a session that got
+//   SCORED (has a scores row). Most transfer-problem closes; a few are legit
+//   non-transfer finishes (designed-progress / summarize) that SHOULD NOT arm —
+//   so catch-rate < 100% is expected and each is printed to read. CATCH RATE =
+//   armed positives / total positives.
+//
+// Every armed negative is a real false alarm to READ + feed back as a classifier
+// counter-example. Ship (flip CLOSE_DETECTOR_ENABLED=1) only when the false-alarm
+// rate is ≈ 0 AND catch-rate on genuine transfer closes is acceptable.
+//
+// Run:
+//   RUN_CLOSE_BACKTEST=1 SUPABASE_URL=... SUPABASE_SERVICE_KEY=... \
+//   ANTHROPIC_API_KEY=... [NEG=200] [SESSION_PULL=1200] [CONCURRENCY=5] \
+//   node tests/backtest_close_detector.js
+
+const { detectClose, shouldArmClose } = require('../lib/close-detector.js');
+
+if (process.env.RUN_CLOSE_BACKTEST !== '1') {
+  console.log('[backtest] skipped — set RUN_CLOSE_BACKTEST=1 to run (live API + DB).');
+  process.exit(0);
+}
+
+const SUPABASE_URL = process.env.SUPABASE_URL;
+const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
+if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
+  console.error('[backtest] SUPABASE_URL + SUPABASE_SERVICE_KEY required.');
+  process.exit(1);
+}
+if (!process.env.ANTHROPIC_API_KEY) {
+  console.error('[backtest] ANTHROPIC_API_KEY required.');
+  process.exit(1);
+}
+
+const { createClient } = require('@supabase/supabase-js');
+const Anthropic = require('@anthropic-ai/sdk');
+
+const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY, { auth: { persistSession: false } });
+const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+
+const NEG = Number(process.env.NEG || 200);           // negatives to classify
+const SESSION_PULL = Number(process.env.SESSION_PULL || 1200); // raw turns to pull for grouping
+const CONCURRENCY = Number(process.env.CONCURRENCY || 5);
+
+// callModelWithTool-shaped adapter — matches server.js's contract exactly so
+// detectClose runs the same way it does in production.
+async function callModelWithTool(system, messages, tool, options = {}) {
+  return anthropic.messages.create({
+    model: options.model || 'claude-haiku-4-5',
+    max_tokens: options.max_tokens ?? 400,
+    temperature: options.temperature ?? 0,
+    system: [{ type: 'text', text: system }],
+    messages,
+    tools: [tool],
+    tool_choice: { type: 'tool', name: tool.name },
+  });
+}
+
+async function pool(items, limit, fn) {
+  const out = new Array(items.length);
+  let i = 0;
+  async function worker() {
+    while (i < items.length) {
+      const idx = i++;
+      out[idx] = await fn(items[idx], idx);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
+async function classify(turnText) {
+  const verdict = await detectClose({ callModelWithTool, turnText });
+  return { verdict, armed: shouldArmClose(verdict, turnText) };
+}
+
+function short(s, n) { return s.length > n ? s.slice(0, n) + '…' : s; }
+
+async function main() {
+  // 1) Pull recent Agent-3 turns and GROUP by session (position labels the turns).
+  const { data: rows, error } = await supabase
+    .from('messages')
+    .select('session_id, content, timestamp')
+    .eq('agent', 'agent3')
+    .eq('role', 'assistant')
+    .order('timestamp', { ascending: false })
+    .limit(SESSION_PULL);
+  if (error) throw new Error(`messages query failed: ${error.message}`);
+
+  const bySession = new Map();
+  for (const r of rows || []) {
+    if (typeof r.content !== 'string' || !r.content.trim()) continue;
+    if (!bySession.has(r.session_id)) bySession.set(r.session_id, []);
+    bySession.get(r.session_id).push(r);
+  }
+  // Sort each session's turns oldest→newest so the LAST element is the final turn.
+  for (const turns of bySession.values()) {
+    turns.sort((a, b) => String(a.timestamp).localeCompare(String(b.timestamp)));
+  }
+
+  // 2) Which sessions were SCORED (→ their last turn is a closing candidate).
+  const { data: scoreRows, error: sErr } = await supabase
+    .from('scores')
+    .select('session_id');
+  if (sErr) throw new Error(`scores query failed: ${sErr.message}`);
+  const scoredSessions = new Set((scoreRows || []).map((s) => s.session_id));
+
+  // 3) Build labeled sets from position.
+  const negatives = []; // every non-last turn = definitely mid-session
+  const positives = []; // last turn of a scored session = closing candidate
+  for (const [sid, turns] of bySession.entries()) {
+    if (turns.length >= 2) {
+      for (let k = 0; k < turns.length - 1; k++) {
+        negatives.push({ session_id: sid, content: turns[k].content });
+      }
+    }
+    if (scoredSessions.has(sid)) {
+      positives.push({ session_id: sid, content: turns[turns.length - 1].content });
+    }
+  }
+  const negSample = negatives.slice(0, NEG);
+
+  console.log(`[backtest] sessions=${bySession.size}  negatives(mid-session)=${negatives.length} (classifying ${negSample.length})  positives(scored last-turn)=${positives.length}`);
+
+  // 4) PRECISION — false alarms on definite mid-session turns (the ship gate).
+  const negResults = await pool(negSample, CONCURRENCY, async (t) => {
+    try {
+      const r = await classify(t.content);
+      return { ...r, ...t };
+    } catch (e) { return { error: e.message, ...t }; }
+  });
+  const negRan = negResults.filter((r) => r.verdict && r.verdict.ran);
+  const falseAlarms = negResults.filter((r) => r.armed);
+
+  console.log('\n===== PRECISION (false alarms on definite mid-session turns) =====');
+  console.log(`classified: ${negRan.length}   errors: ${negResults.filter((r) => r.error).length}`);
+  console.log(`FALSE ALARMS (armed a mid-session turn): ${falseAlarms.length}`);
+  console.log(`false-alarm rate: ${(falseAlarms.length / Math.max(1, negRan.length) * 100).toFixed(2)}%  (SHIP GATE: ≈ 0%)`);
+  for (const f of falseAlarms) {
+    console.log(`\n[FALSE ALARM · session ${f.session_id}] conf=${f.verdict.confidence}`);
+    console.log(`  problem: ${JSON.stringify(short(f.verdict.applicationProblem || '', 200))}`);
+    console.log(`  turn: ${short(f.content, 380)}`);
+  }
+
+  // 5) RECALL — do we catch genuine closings? (positives are noisy: some legit
+  //    non-transfer finishes SHOULD NOT arm — printed so you can tell which.)
+  const posResults = await pool(positives, CONCURRENCY, async (t) => {
+    try {
+      const r = await classify(t.content);
+      return { ...r, ...t };
+    } catch (e) { return { error: e.message, ...t }; }
+  });
+  const posArmed = posResults.filter((r) => r.armed);
+  const posSaidCloseNotArmed = posResults.filter((r) => r.verdict && r.verdict.isClose && !r.armed);
+
+  console.log('\n===== RECALL (last turn of scored sessions — closing candidates) =====');
+  console.log(`positives: ${posResults.length}   armed (caught): ${posArmed.length}   said-close-but-gated-out: ${posSaidCloseNotArmed.length}`);
+  console.log('(catch-rate < 100% is expected — some last turns are legit non-transfer finishes that SHOULD NOT arm.)');
+  console.log('\n--- positives that did NOT arm (real miss, or correctly-not-a-transfer-close?) ---');
+  for (const p of posResults.filter((r) => !r.armed)) {
+    const v = p.verdict || {};
+    console.log(`\n[session ${p.session_id}] isClose=${v.isClose} conf=${v.confidence} ${p.error ? '(err ' + p.error + ')' : ''}`);
+    console.log(`  turn: ${short(p.content, 300)}`);
+  }
+
+  console.log('\n[backtest] done. Ship only when the false-alarm rate is ≈0 on read.');
+}
+
+main().catch((err) => {
+  console.error('[backtest] fatal:', err.message);
+  process.exit(1);
+});
