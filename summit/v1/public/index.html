@@ -1502,6 +1502,10 @@
       // stream closes, auto-fire the Architect's first turn via Option A' (a
       // hidden synthetic-user primer), mirroring the probe triage kickoff.
       let architectKickoff = false;
+      // Decompose-split (#158): set when the Architect's decompose turn fires
+      // 'source_decomposed' (teaching prose stored). After the stream closes, auto-fire
+      // the propose turn (same Option A' synthetic-primer mechanism as architectKickoff).
+      let proposeKickoff = false;
       // The intake's summary bubble, captured when intake_complete fires so the
       // 'done' handler can collapse it into the "Your intake summary" expander
       // (the resume path collapses via rebuildChatUI instead — see there).
@@ -1732,6 +1736,28 @@
                   synthesizingLoader = document.createElement('div');
                   synthesizingLoader.className = 'synthesizing-loader';
                   assistantBubble.parentNode.appendChild(synthesizingLoader);
+                  synthesizingLoader.innerHTML =
+                    '<span>Designing your curriculum</span>'
+                    + '<span class="dot"></span><span class="dot"></span><span class="dot"></span>';
+                  scrollToBottom();
+                }
+              } else if (data.type === 'source_decomposed') {
+                // Decompose-split (#158): the Architect's decompose turn stored the
+                // teaching prose. That turn has no visible text (forced tool), so drop
+                // its empty bubble and auto-fire the propose turn (which now omits the
+                // prose). Keep a "Designing your curriculum" beat up so the decompose→
+                // propose hand-off reads as one continuous piece of work.
+                inArchitectPhase = true;
+                proposeKickoff = true;
+                if (cursorSpan.parentNode) cursorSpan.remove();
+                const decParent = assistantBubble && assistantBubble.parentNode;
+                if (assistantBubble && !String(assistantBubble.textContent || '').trim()) {
+                  assistantBubble.remove(); // empty decompose bubble — don't leave it blank
+                }
+                if (!synthesizingLoader && decParent) {
+                  synthesizingLoader = document.createElement('div');
+                  synthesizingLoader.className = 'synthesizing-loader';
+                  decParent.appendChild(synthesizingLoader);
                   synthesizingLoader.innerHTML =
                     '<span>Designing your curriculum</span>'
                     + '<span class="dot"></span><span class="dot"></span><span class="dot"></span>';
@@ -2203,6 +2229,13 @@
       // Done AFTER the stream closed so the intake-turn persist + phase flip landed.
       if (architectKickoff) {
         await sendMessage({ syntheticUserMessage: '[begin design]' });
+      }
+      // Decompose-split (#158): the decompose turn stored the prose → auto-fire the
+      // propose turn. storedProse is now set server-side, so this architect turn takes
+      // the propose path (no decompose). Mutually exclusive with architectKickoff (that
+      // fires the decompose turn; this fires the propose turn after it).
+      if (proposeKickoff) {
+        await sendMessage({ syntheticUserMessage: '[continue design]' });
       }
     }
 

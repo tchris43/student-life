@@ -53,6 +53,26 @@ const DESIGN_PHASES = new Set([DESIGN_PHASE, DESIGN_ARCHITECT_PHASE]);
 // (= schemas/master_gameplan.json) is passed via deps so there's one source of truth.
 const INTAKE_COMPLETE_TOOL_NAME = 'intake_complete';
 const PROPOSE_CURRICULUM_TOOL_NAME = 'propose_curriculum';
+// Decompose-split (todo #158, dark behind deps.decomposeSplitEnabled). The Architect
+// stage runs this FIRST when there's source and none is stored yet: a forced-tool turn
+// that emits ONLY the teaching prose, stored to projects.master_decomposed_source. The
+// subsequent propose_curriculum turn then omits the prose (no-prose schema), so a big
+// source can't truncate the proposal. Flag off → this tool is never built.
+const DECOMPOSE_SOURCE_TOOL_NAME = 'decompose_source';
+const DECOMPOSE_SOURCE_TOOL = {
+  name: DECOMPOSE_SOURCE_TOOL_NAME,
+  description:
+    'Emit the decomposed teaching material for this source: the facts, terms, worked '
+    + 'examples, and analogies a tutor teaches from, organized passage-by-passage / '
+    + 'section-by-section. This is the ONLY output of this turn — do NOT propose the '
+    + 'curriculum here; that comes next.',
+  input_schema: {
+    type: 'object',
+    properties: { decomposed_source_material: { type: 'string' } },
+    required: ['decomposed_source_material'],
+    additionalProperties: false,
+  },
+};
 
 // Bare signal tool — empty schema on purpose (transport = transcript, not args).
 const INTAKE_COMPLETE_TOOL = {
@@ -431,29 +451,67 @@ async function handleDesignChat(req, res, deps) {
   const phase = session.phase || DESIGN_PHASE;
   const isArchitect = (phase === DESIGN_ARCHITECT_PHASE);
 
-  // Prompt + tool by stage. draftArchitect/draftIntake = admin dev-draft when the
-  // caller's browser is opted into DEV mode (cookie-gated, resolved in server.js);
-  // else undefined → published prompts/agent_master_{architect,intake}.md.
-  const basePrompt = isArchitect
-    ? (deps.draftArchitect || loadPrompt('agent_master_architect.md'))
-    : (deps.draftIntake || loadPrompt('agent_master_intake.md'));
+  // Decompose-split sub-mode (todo #158, dark behind deps.decomposeSplitEnabled).
+  // When on, the FIRST architect turn with source-but-no-stored-prose is a DECOMPOSE
+  // turn; once the prose is stored, every later architect turn PROPOSES. Flag off →
+  // decomposeMode is always false and the handler takes the exact current path.
+  // AUDIT: both reads fail-soft. A getProjectDecomposedSource error → null → treated
+  //        as not-yet-decomposed (re-decompose is safe — it just overwrites). A
+  //        listProjectSourceFiles error → treated as no-source → SKIP decompose and
+  //        fall through to propose (never blocks the learner on a transient read).
+  let decomposeMode = false;
+  if (isArchitect && deps.decomposeSplitEnabled) {
+    let storedProse = null;
+    try { storedProse = await deps.db.getProjectDecomposedSource(projectId); }
+    catch (e) { /* null → not-yet-decomposed */ }
+    let sourcePresent = false;
+    try {
+      const files = await deps.db.listProjectSourceFiles(projectId);
+      sourcePresent = Array.isArray(files) && files.some((f) => f && f.filename);
+    } catch (e) { /* unknown → treat as absent → skip decompose (AC4 safe-degrade) */ }
+    decomposeMode = (storedProse == null) && sourcePresent;
+  }
+
+  // Prompt by stage. draft* = admin dev-draft when the caller's browser is in DEV mode
+  // (cookie-gated, resolved in server.js); else undefined → published prompts/*.md.
+  let basePrompt;
+  if (decomposeMode) {
+    basePrompt = deps.draftDecomposer || loadPrompt('agent_master_decomposer.md');
+  } else if (isArchitect) {
+    basePrompt = deps.draftArchitect || loadPrompt('agent_master_architect.md');
+  } else {
+    basePrompt = deps.draftIntake || loadPrompt('agent_master_intake.md');
+  }
   const contextBlock = await buildDesignContextBlock(deps, {
     userId: req.user_id,
     projectId,
     priorDraft: session.gameplan || null,
-    includeSource: isArchitect,
+    includeSource: isArchitect, // decompose + propose both need the raw source; intake does not
   });
   const systemPrompt = basePrompt + contextBlock;
 
-  const tool = isArchitect
-    ? {
-        name: PROPOSE_CURRICULUM_TOOL_NAME,
-        description:
-          'Propose the project curriculum (the master gameplan) when you have gathered enough — goal, standard of mastery, number of sessions, and depth — and can lay out a dependency-ordered session arc. Emit the full master_gameplan: scope, standard_of_mastery, decomposition (every unit with depends_on), curriculum (ordered sessions naming their units), decomposed_source_material, completion. Every curriculum unit must exist in decomposition; never sequence a unit before its dependencies; do not leave any decomposed unit untaught.',
-        input_schema: deps.PROPOSE_CURRICULUM_TOOL_SCHEMA,
-      }
-    : INTAKE_COMPLETE_TOOL;
-  const expectedToolName = isArchitect ? PROPOSE_CURRICULUM_TOOL_NAME : INTAKE_COMPLETE_TOOL_NAME;
+  // Tool by sub-mode. Propose uses the no-prose schema when the split is on (the prose
+  // came from the decompose turn) — so a big source can't truncate the proposal.
+  let tool;
+  let expectedToolName;
+  if (decomposeMode) {
+    tool = DECOMPOSE_SOURCE_TOOL;
+    expectedToolName = DECOMPOSE_SOURCE_TOOL_NAME;
+  } else if (isArchitect) {
+    tool = {
+      name: PROPOSE_CURRICULUM_TOOL_NAME,
+      description: deps.decomposeSplitEnabled
+        ? 'Propose the project curriculum (the master gameplan) when you have gathered enough — goal, standard of mastery, number of sessions, and depth — and can lay out a dependency-ordered session arc. Emit scope, standard_of_mastery, decomposition (every unit with depends_on), curriculum (ordered sessions naming their units), completion. Do NOT emit decomposed_source_material — the teaching material was already decomposed in the previous step. Every curriculum unit must exist in decomposition; never sequence a unit before its dependencies; do not leave any decomposed unit untaught.'
+        : 'Propose the project curriculum (the master gameplan) when you have gathered enough — goal, standard of mastery, number of sessions, and depth — and can lay out a dependency-ordered session arc. Emit the full master_gameplan: scope, standard_of_mastery, decomposition (every unit with depends_on), curriculum (ordered sessions naming their units), decomposed_source_material, completion. Every curriculum unit must exist in decomposition; never sequence a unit before its dependencies; do not leave any decomposed unit untaught.',
+      input_schema: deps.decomposeSplitEnabled
+        ? deps.PROPOSE_CURRICULUM_TOOL_SCHEMA_NO_PROSE
+        : deps.PROPOSE_CURRICULUM_TOOL_SCHEMA,
+    };
+    expectedToolName = PROPOSE_CURRICULUM_TOOL_NAME;
+  } else {
+    tool = INTAKE_COMPLETE_TOOL;
+    expectedToolName = INTAKE_COMPLETE_TOOL_NAME;
+  }
 
   // F-S2 safety net: the architect's OPENING turn can arrive with the messages
   // array ending on the intake summary (assistant) — the API needs a trailing
@@ -478,24 +536,61 @@ async function handleDesignChat(req, res, deps) {
   try {
     const stream = await deps.callModel(systemPrompt, modelMessages, {
       tools: [tool],
-      // AUDIT (2026-07-18): STOPGAP. The propose_curriculum tool input carries the
-      // ENTIRE decomposed_source_material inline (the full verse-by-verse source
-      // text + every unit), so on a large source the tool JSON alone can approach/
-      // exceed 8192 output tokens. When it does, the stream truncates at
-      // stop_reason=max_tokens mid-tool-JSON → no content_block_stop → toolInputParsed
-      // stays null → classifyDesignTurn silently degrades to 'elicit' → the plan is
-      // built in-model, narrated as prose ("let me lock the design…"), but never
-      // emitted as a proposal the UI can approve. Repro: Scott session
-      // c884ff18-b525-4eb8-9a20-79c45e59ecb8 (Isaiah 33–35). Raised to 32000 (opus-4-6
-      // ceiling) as a stopgap. REAL FIX = split source decomposition out of
-      // propose_curriculum so the tool payload is small — see the todo/plan.
+      // Force the decompose tool so the turn returns ONLY the prose (no chit-chat) —
+      // mirrors the Scorer / probe-report forced-tool calls. Propose/intake stay
+      // unforced (the model decides when it's ready to call the tool).
+      ...(decomposeMode ? { tool_choice: { type: 'tool', name: DECOMPOSE_SOURCE_TOOL_NAME } } : {}),
+      // AUDIT (2026-07-18): the loud-truncation guard (classifyDesignTurn reads
+      // stop_reason) covers BOTH the decompose turn and the propose turn. With the
+      // decompose split ON, propose_curriculum no longer carries the prose, so the
+      // proposal payload is small and won't truncate; the decompose turn IS large but
+      // it's the only thing in its own turn (32000 headroom) and a truncation there
+      // surfaces loudly as proposal_error instead of a silent 'elicit'. Whole-book
+      // chunking (if even 32000 is too small) is the deferred next lever (plan §chunking).
       max_tokens: 32000,
     });
     const result = await streamWithToolDetection(stream, res, expectedToolName);
 
-    if (isArchitect) {
-      // ── ARCHITECT: propose_curriculum → validate → persist/surface (unchanged) ──
-      const decision = classifyDesignTurn(result, deps.validateMaster);
+    if (decomposeMode) {
+      // ── DECOMPOSE turn: store the prose, signal the client to fire the propose turn ──
+      // Reuse the loud guard for truncation/unparsed; the tool schema guarantees the
+      // field's presence, so the validator is a no-op.
+      const decision = classifyDesignTurn(result, () => ({ valid: true }));
+      if (decision.kind === 'proposal_error') {
+        console.error(
+          `[curriculum-designer] decompose ${decision.reason} session=${sessionId} `
+          + `stop_reason=${result.stopReason}`,
+        );
+        writeSse(res, { type: 'proposal_error', reason: decision.reason });
+      } else if (decision.kind === 'proposal_ready') {
+        const prose = decision.draft && decision.draft.decomposed_source_material;
+        if (typeof prose === 'string' && prose.trim().length > 0) {
+          try {
+            await deps.db.setProjectDecomposedSource(projectId, prose);
+            // Client auto-fires the propose turn (AC1). storedProse is now set, so that
+            // next architect turn takes the propose path.
+            writeSse(res, { type: 'source_decomposed' });
+          } catch (err) {
+            console.error(`[curriculum-designer] setProjectDecomposedSource failed session=${sessionId}:`, err.message);
+            writeSse(res, { type: 'proposal_error', reason: 'store_failed' });
+          }
+        } else {
+          // Tool fired but prose was empty — loud, never silently "decomposed".
+          writeSse(res, { type: 'proposal_error', reason: 'empty_decompose' });
+        }
+      }
+      // 'elicit' cannot happen under forced tool_choice; if it somehow does, nothing is
+      // stored and the next architect turn simply re-decomposes.
+    } else if (isArchitect) {
+      // ── ARCHITECT: propose_curriculum → validate → persist/surface ──
+      // Flag-on: validate with the no-prose proposal validator (the prose lives on the
+      // project from the decompose turn, not in this draft). Flag-off: the full
+      // validateMaster (prose emitted inline, still required). validateMasterProposal
+      // falls back to validateMaster if a caller didn't pass it (defensive).
+      const proposeValidator = deps.decomposeSplitEnabled
+        ? (deps.validateMasterProposal || deps.validateMaster)
+        : deps.validateMaster;
+      const decision = classifyDesignTurn(result, proposeValidator);
       if (decision.kind === 'proposal_ready') {
         // Persist the valid draft on the design session row. MUST pass phase to
         // avoid clobbering it (updateSession writes gameplan+phase together).
@@ -544,15 +639,22 @@ async function handleDesignChat(req, res, deps) {
       // else → intake still eliciting; the streamed text WAS the intake talking.
     }
 
-    persistDesignExchange(deps, {
-      sessionId,
-      messages, // original (NOT modelMessages) — the synthetic primer is never persisted
-      fullResponse: result.fullResponse,
-      systemPromptChars: systemPrompt.length,
-      consent: consentResearch,
-      testerName,
-      agent: isArchitect ? 'master_architect' : 'master_intake',
-    });
+    // Persist the conversational turn. SKIP the decompose turn: it's a background
+    // forced-tool transformation with no learner-visible text (fullResponse is empty)
+    // and its trigger is a synthetic primer, not learner input — persisting it would
+    // write an empty exchange (and would need a new messages_agent_check label, which
+    // has caused persist-drift before). The prose is durably stored on the project.
+    if (!decomposeMode) {
+      persistDesignExchange(deps, {
+        sessionId,
+        messages, // original (NOT modelMessages) — the synthetic primer is never persisted
+        fullResponse: result.fullResponse,
+        systemPromptChars: systemPrompt.length,
+        consent: consentResearch,
+        testerName,
+        agent: isArchitect ? 'master_architect' : 'master_intake',
+      });
+    }
   } catch (err) {
     console.error(`[curriculum-designer] handler failed session=${sessionId}:`, err.message);
     try { writeSse(res, { type: 'error', error: 'handler_failed' }); } catch (e) { /* closed */ }

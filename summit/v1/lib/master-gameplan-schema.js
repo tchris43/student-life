@@ -34,6 +34,19 @@ const _schemaPath = path.join(__dirname, '..', 'schemas', 'master_gameplan.json'
 const _masterSchema = JSON.parse(fs.readFileSync(_schemaPath, 'utf8'));
 const _validateMasterShapeFn = _ajv.compile(_masterSchema);
 
+// Proposal-time shape (todo #158, DECOMPOSE_SPLIT_ENABLED): the SAME schema minus the
+// decomposed_source_material requirement. With the decompose split, the Architect emits
+// the teaching prose in its OWN decompose turn, so the propose_curriculum draft
+// legitimately arrives WITHOUT prose. This relaxed shape validates ONLY that flag-on
+// proposal draft. The full validateMaster (prose REQUIRED) is unchanged and still guards
+// the flag-off path (prose emitted inline) AND the approve reassembly. The base schema
+// FILE is untouched — this clone drops the one key at load-time, so flag-off behavior is
+// byte-identical.
+const _proposalSchema = JSON.parse(JSON.stringify(_masterSchema));
+_proposalSchema.required = (_proposalSchema.required || [])
+  .filter((k) => k !== 'decomposed_source_material');
+const _validateProposalShapeFn = _ajv.compile(_proposalSchema);
+
 // =====================================================================
 // validateMasterShape(candidate) → { valid, errors? }
 // =====================================================================
@@ -220,6 +233,29 @@ function validateMaster(candidate) {
 //   2. It makes this gate independent of whether the base schema currently lists
 //      decomposed_source_material in `required` (it does today; the decompose split
 //      relaxes it). The promotion contract holds either way.
+// =====================================================================
+// validateMasterProposal(candidate) → { valid, stage, errors, warnings }
+// =====================================================================
+// Flag-on propose-turn gate (todo #158, DECOMPOSE_SPLIT_ENABLED). Identical to
+// validateMaster EXCEPT it does not require decomposed_source_material — the prose
+// is written in the decompose turn and reassembled at approve, so the interactive
+// proposal draft legitimately has none. Dependency-completeness is still enforced.
+// NOT a promotion gate: a proposal validated here still passes validateMasterForPromotion
+// at approve (after reassembly), which re-requires the prose.
+function validateMasterProposal(candidate) {
+  const valid = _validateProposalShapeFn(candidate);
+  if (!valid) {
+    return { valid: false, stage: 'shape', errors: _validateProposalShapeFn.errors, warnings: [] };
+  }
+  const dep = checkDependencyCompleteness(candidate);
+  return {
+    valid: dep.valid,
+    stage: dep.valid ? 'ok' : 'dependency',
+    errors: dep.errors,
+    warnings: dep.warnings,
+  };
+}
+
 function validateMasterForPromotion(candidate) {
   const prose = candidate && candidate.decomposed_source_material;
   if (typeof prose !== 'string' || prose.trim().length === 0) {
@@ -237,5 +273,6 @@ module.exports = {
   validateMasterShape,
   checkDependencyCompleteness,
   validateMaster,
+  validateMasterProposal,
   validateMasterForPromotion,
 };

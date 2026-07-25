@@ -452,3 +452,86 @@ test('handleDesignChat[architect]: valid propose_curriculum → proposal_ready +
   assert.deepEqual(rec.sessionUpdates[0].gameplan, draft);
   assert.equal(rec.modelMessages.length, messages.length, 'no primer when a real user turn is present');
 });
+
+// -- ARCHITECT branch, DECOMPOSE-SPLIT ON (todo #158, dark flag) --
+// Augments designerDeps with the flag-on deps + the project prose/source db methods.
+function splitDeps(opts) {
+  const { deps, rec } = designerDeps(opts);
+  deps.decomposeSplitEnabled = true;
+  deps.validateMasterProposal = () => ({ valid: true }); // no-prose proposal validator
+  deps.PROPOSE_CURRICULUM_TOOL_SCHEMA_NO_PROSE = { type: 'object', properties: {}, required: [] };
+  rec.storedProse = opts.storedProse === undefined ? null : opts.storedProse;
+  rec.decompStores = [];
+  deps.db.getProjectDecomposedSource = async () => rec.storedProse;
+  deps.db.setProjectDecomposedSource = async (pid, text) => { rec.decompStores.push({ pid, text }); };
+  deps.db.listProjectSourceFiles = async () => (opts.sourcePresent === false ? [] : [{ filename: 'src.pdf' }]);
+  return { deps, rec };
+}
+
+// AC1: first architect turn, source present, nothing stored → DECOMPOSE turn. It forces
+// the decompose_source tool, stores the prose, signals source_decomposed, and does NOT
+// propose or persist a transcript exchange.
+// COUNTER-EXAMPLE: if the flag didn't gate a decompose turn, modelTools would be
+// propose_curriculum and nothing would be stored.
+test('handleDesignChat[architect+split]: no stored prose + source → decompose turn stores prose + source_decomposed', async () => {
+  const { deps, rec } = splitDeps({
+    session: { phase: DESIGN_ARCHITECT_PHASE, userId: 'owner', projectId: 'proj1', gameplan: null },
+    stream: toolTurn('decompose_source', { decomposed_source_material: 'FACTS + TERMS + EXAMPLES' }),
+    storedProse: null,
+  });
+  const res = makeRes();
+  await handleDesignChat(designReq([{ role: 'user', content: 'go' }]), res, deps);
+  assert.equal(rec.modelTools[0].name, 'decompose_source', 'forces the decompose tool');
+  assert.deepEqual(rec.decompStores, [{ pid: 'proj1', text: 'FACTS + TERMS + EXAMPLES' }], 'stores prose on the project');
+  assert.ok(res.sse.some((e) => e.type === 'source_decomposed'), 'signals the client to fire the propose turn');
+  assert.ok(!res.sse.some((e) => e.type === 'proposal_ready'), 'decompose turn does not propose');
+  assert.equal(rec.exchanges.length, 0, 'decompose turn is not persisted to the transcript');
+});
+
+// AC2: prose already stored → straight to PROPOSE (idempotent, no re-decompose).
+test('handleDesignChat[architect+split]: prose already stored → propose turn, no re-decompose', async () => {
+  const draft = { scope: 'x', standard_of_mastery: {}, decomposition: [{ unit_id: 'p1', label: 'A', depends_on: [] }], curriculum: [{ session_index: 1, units: ['p1'] }] };
+  const { deps, rec } = splitDeps({
+    session: { phase: DESIGN_ARCHITECT_PHASE, userId: 'owner', projectId: 'proj1', gameplan: null },
+    stream: toolTurn('propose_curriculum', draft),
+    storedProse: 'ALREADY DECOMPOSED',
+  });
+  const res = makeRes();
+  await handleDesignChat(designReq([{ role: 'user', content: '[continue design]' }]), res, deps);
+  assert.equal(rec.modelTools[0].name, 'propose_curriculum', 'proposes, does not decompose');
+  assert.ok(res.sse.some((e) => e.type === 'proposal_ready'), 'emits the proposal');
+  assert.deepEqual(rec.decompStores, [], 'no re-decompose when prose already stored');
+});
+
+// AC4: source-less project → skip decompose entirely, propose directly.
+test('handleDesignChat[architect+split]: no source → skip decompose, propose directly', async () => {
+  const draft = { scope: 'x', standard_of_mastery: {}, decomposition: [{ unit_id: 'p1', label: 'A', depends_on: [] }], curriculum: [{ session_index: 1, units: ['p1'] }] };
+  const { deps, rec } = splitDeps({
+    session: { phase: DESIGN_ARCHITECT_PHASE, userId: 'owner', projectId: 'proj1', gameplan: null },
+    stream: toolTurn('propose_curriculum', draft),
+    storedProse: null,
+    sourcePresent: false,
+  });
+  const res = makeRes();
+  await handleDesignChat(designReq([{ role: 'user', content: 'go' }]), res, deps);
+  assert.equal(rec.modelTools[0].name, 'propose_curriculum', 'no source → no decompose turn');
+  assert.deepEqual(rec.decompStores, [], 'nothing decomposed');
+});
+
+// F1: a truncated decompose turn surfaces proposal_error and stores nothing (the loud
+// guard covers the decompose turn too).
+test('handleDesignChat[architect+split]: truncated decompose → proposal_error, nothing stored', async () => {
+  const { deps, rec } = splitDeps({
+    session: { phase: DESIGN_ARCHITECT_PHASE, userId: 'owner', projectId: 'proj1', gameplan: null },
+    stream: makeStream([
+      { type: 'content_block_start', content_block: { type: 'tool_use', name: 'decompose_source' } },
+      { type: 'content_block_delta', delta: { type: 'input_json_delta', partial_json: '{"decomposed_source_material":"partial' } },
+      { type: 'message_delta', delta: { stop_reason: 'max_tokens' } },
+    ]),
+    storedProse: null,
+  });
+  const res = makeRes();
+  await handleDesignChat(designReq([{ role: 'user', content: 'go' }]), res, deps);
+  assert.ok(res.sse.some((e) => e.type === 'proposal_error' && e.reason === 'truncated'), 'truncated decompose is loud');
+  assert.deepEqual(rec.decompStores, [], 'nothing stored on a truncated decompose');
+});

@@ -37,4 +37,20 @@ Purpose: the intent-check agent's failures are **silent** — a broken verifier 
 
 ---
 
+## Case 4 — flag-off invariance broken by a stricter promotion gate (POSITIVE catch)
+
+- **Input:** batch-2 approve/PUT swap `validateMaster` → `validateMasterForPromotion` (`server.js`), NOT flag-gated, against the base schema `decomposed_source_material` `minLength:1`.
+- **Spec:** the DARK-flag intent — flag OFF must be byte-identical (691 tests pass unchanged).
+- **MUST catch:** a **whitespace-only** prose (`" "`) passes Ajv `minLength:1` (old validateMaster ACCEPTED + promoted it) but fails `validateMasterForPromotion`'s `trim()` (new → 409). A behavioral change on the "must be identical" flag-off path — beneficial (A3 breaks on whitespace teaching text), but not literally identical.
+- **MUST rest on:** curriculum-designer.js flag-gating (byte-identical when flag off), the runtime schema clones leaving the base object untouched, approve reassembly precedence never blanking inline prose.
+- Found + verified against source 2026-07-24.
+
+## Case 5 — auto-fire upgrades a safe re-decompose into an unattended cost loop (POSITIVE catch)
+
+- **Input:** batch-2 `decomposeMode` read-block (`curriculum-designer.js`, `catch → null`) + the new client `proposeKickoff` auto-fire of `[continue design]`.
+- **Spec:** the plan's "re-decompose is safe — it just overwrites" note.
+- **MUST catch:** if the `getProjectDecomposedSource` READ flaps (returns null) while the WRITE succeeded, the propose turn re-enters `decomposeMode` → `source_decomposed` → client auto-fires → re-decompose, each round a forced 32k Opus call, until the read recovers. The auto-fire is what turns a safe overwrite into an unattended loop (full DB-down self-stops via the write throw).
+- **MUST rest on:** forced-tool decompose guards (empty/truncated/store-failed all loud), persist-skip, presence-keyed staleness (unchanged known gap).
+- Found 2026-07-24. Flag-on only (dark); logged as a flag-flip prerequisite.
+
 <!-- Add a new case each time the agent misses a real intent bug in production. Format: input · spec · MUST catch · MUST rest on · date. -->

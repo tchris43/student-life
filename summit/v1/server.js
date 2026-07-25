@@ -39,6 +39,22 @@ const MASTER_GAMEPLAN_SCHEMA = require('./schemas/master_gameplan.json');
 // project routes to the Curriculum Designer (design session). Flip when Scott's
 // #89 prompts are live-tested + E2E smoke passes (shared-todos #92).
 const CURRICULUM_DESIGNER_ENABLED = process.env.CURRICULUM_DESIGNER_ENABLED === '1';
+// Decompose-split dark-ship flag (todo #158). OFF → the Architect emits the whole
+// decomposed_source_material INLINE in propose_curriculum (today's behavior; big
+// sources truncate — the loud guard makes that visible). ON → the Architect runs a
+// separate decompose turn first (writes the prose to projects.master_decomposed_source),
+// then proposes a small curriculum WITHOUT the prose; approve reassembles them.
+// PREREQUISITE before flipping: Scott's prompt half — a real agent_master_decomposer.md
+// AND agent_master_architect.md stops emitting decomposed_source_material inline
+// (shared-todos #186). With the flag ON but the old architect prompt, the propose turn
+// still emits prose inline and a big source still truncates. Flip only when both land.
+const DECOMPOSE_SPLIT_ENABLED = process.env.DECOMPOSE_SPLIT_ENABLED === '1';
+// Proposal tool schema for the flag-on propose turn: the master schema MINUS the
+// decomposed_source_material requirement (the prose comes from the decompose turn, not
+// this tool call). Built once; the base require()'d schema object is left untouched.
+const MASTER_GAMEPLAN_SCHEMA_NO_PROSE = JSON.parse(JSON.stringify(require('./schemas/master_gameplan.json')));
+MASTER_GAMEPLAN_SCHEMA_NO_PROSE.required = (MASTER_GAMEPLAN_SCHEMA_NO_PROSE.required || [])
+  .filter((k) => k !== 'decomposed_source_material');
 const Ajv = require('ajv');
 const Stripe = require('stripe');
 
@@ -1727,11 +1743,19 @@ function buildDesignerDeps(req) {
     callModel,
     PROPOSE_CURRICULUM_TOOL_SCHEMA: MASTER_GAMEPLAN_SCHEMA,
     validateMaster: masterGameplanSchema.validateMaster,
-    // Admin dev-draft override (cookie-gated): the Intake/Architect prompt drafts
-    // when the caller's browser is in DEV mode, else undefined → published files.
+    // Decompose-split (todo #158, dark behind DECOMPOSE_SPLIT_ENABLED). When on, the
+    // architect branch runs a decompose turn first, then proposes with the no-prose
+    // schema validated by validateMasterProposal. All undefined/false when the flag is
+    // off → the handler takes the exact current path.
+    decomposeSplitEnabled: DECOMPOSE_SPLIT_ENABLED,
+    PROPOSE_CURRICULUM_TOOL_SCHEMA_NO_PROSE: MASTER_GAMEPLAN_SCHEMA_NO_PROSE,
+    validateMasterProposal: masterGameplanSchema.validateMasterProposal,
+    // Admin dev-draft override (cookie-gated): the Intake/Architect/Decomposer prompt
+    // drafts when the caller's browser is in DEV mode, else undefined → published files.
     // Lets Scott test a Curriculum-Designer prompt edit live without publishing.
     draftArchitect: req ? getDraftPromptForAgent(req, 'agent_master_architect') : undefined,
     draftIntake: req ? getDraftPromptForAgent(req, 'agent_master_intake') : undefined,
+    draftDecomposer: req ? getDraftPromptForAgent(req, 'agent_master_decomposer') : undefined,
   };
 }
 
@@ -5478,13 +5502,29 @@ app.post('/api/projects/:id/curriculum/approve', requireProjectOwnership, async 
     if (!draft) {
       return res.status(409).json({ error: 'no_draft' });
     }
-    // Defensive re-validation (F1) — never promote a broken curriculum, even if
-    // the draft was persisted before a validation rule changed.
-    const v = masterGameplanSchema.validateMaster(draft);
+    // Reassemble the decomposed teaching prose (todo #158). Flag-on: the prose was
+    // written in the architect's decompose turn to projects.master_decomposed_source
+    // and the draft carries none → splice it in. Flag-off: nothing stored (null) →
+    // keep the draft's inline prose. Prefer stored over draft ONLY when present, so a
+    // null/failed read can never blank an inline prose (the flag-off path is untouched).
+    // AUDIT: a transient read failure under the flag-on path leaves storedProse null →
+    // the promotion gate 409s "curriculum_invalid" (learner retries). Acceptable for the
+    // dark ship; logged as an open refinement in notes/plans/decompose_split_plan.md.
+    let storedProse = null;
+    try {
+      storedProse = await db.getProjectDecomposedSource(req.params.id);
+    } catch (e) { /* null → keep draft's inline prose */ }
+    const merged = (storedProse != null)
+      ? { ...draft, decomposed_source_material: storedProse }
+      : draft;
+    // Promotion gate (F1/F2) — never promote a broken OR prose-less curriculum. A3
+    // breaks on empty teaching text, so this re-requires the prose AFTER reassembly
+    // (replaces the old validateMaster, which didn't check prose non-emptiness).
+    const v = masterGameplanSchema.validateMasterForPromotion(merged);
     if (!v.valid) {
       return res.status(409).json({ error: 'curriculum_invalid', stage: v.stage, errors: v.errors });
     }
-    await db.setProjectMasterGameplan({ projectId: req.params.id, gameplan: draft });
+    await db.setProjectMasterGameplan({ projectId: req.params.id, gameplan: merged });
     // Fluency word bank (2026-07-17): pre-write the Architect's canonical nodes
     // (branches + leaves) so Fluency Mode has its drill target ready and A5 can
     // ATTACH the learner's production at session close. Written REGARDLESS of
@@ -5499,7 +5539,7 @@ app.post('/api/projects/:id/curriculum/approve', requireProjectOwnership, async 
         userId: req.user_id,
         scopeId: req.params.id,
         projectId: req.params.id,
-        decomposition: draft.decomposition,
+        decomposition: merged.decomposition, // == draft.decomposition (reassembly only touches prose)
       });
     } catch (wbErr) {
       console.error(`[approve] canonical word-bank write failed project=${req.params.id}:`, wbErr.message);
@@ -5610,13 +5650,26 @@ app.put('/api/projects/:id/curriculum', requireProjectOwnership, async (req, res
   if (!gameplan || typeof gameplan !== 'object') {
     return res.status(400).json({ error: 'gameplan_required' });
   }
-  const v = masterGameplanSchema.validateMaster(gameplan);
+  // Reassemble teaching prose (todo #158, F3): the raw-JSON editor could blank
+  // decomposed_source_material; if the edit left it empty, stitch the project's stored
+  // prose back so an edit can't strip A3's teaching text. A non-empty edited prose is
+  // respected (the editor may intentionally revise it). Then the promotion gate
+  // re-requires the prose (replaces validateMaster, which didn't check non-emptiness).
+  let merged = gameplan;
+  const editedProse = gameplan.decomposed_source_material;
+  if (typeof editedProse !== 'string' || editedProse.trim().length === 0) {
+    try {
+      const stored = await db.getProjectDecomposedSource(req.params.id);
+      if (stored != null) merged = { ...gameplan, decomposed_source_material: stored };
+    } catch (e) { /* fall through — promotion gate 409s if still absent */ }
+  }
+  const v = masterGameplanSchema.validateMasterForPromotion(merged);
   if (!v.valid) {
     return res.status(409).json({ error: 'curriculum_invalid', stage: v.stage, errors: v.errors });
   }
   try {
-    await db.setProjectMasterGameplan({ projectId: req.params.id, gameplan });
-    const arc = Array.isArray(gameplan.curriculum) ? gameplan.curriculum : [];
+    await db.setProjectMasterGameplan({ projectId: req.params.id, gameplan: merged });
+    const arc = Array.isArray(merged.curriculum) ? merged.curriculum : [];
     const closedCount = await db.countClosedSessions({ projectId: req.params.id });
     const projectComplete = isProjectPastLastRung(closedCount, arc);
     return res.json({ updated: true, projectComplete, curriculumRungs: arc.length });

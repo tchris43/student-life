@@ -13,6 +13,7 @@ const {
   validateMasterShape,
   checkDependencyCompleteness,
   validateMaster,
+  validateMasterProposal,
   validateMasterForPromotion,
 } = require('../../lib/master-gameplan-schema.js');
 
@@ -309,6 +310,48 @@ test('validateMasterForPromotion: dependency-broken master (with prose) → stag
   const r = validateMasterForPromotion(m);
   assert.equal(r.valid, false);
   assert.equal(r.stage, 'dependency');
+});
+
+// ---- Proposal gate (todo #158, DECOMPOSE_SPLIT_ENABLED) ---------------
+// validateMasterProposal validates a flag-on propose_curriculum draft, which
+// legitimately has NO decomposed_source_material (it comes from the decompose turn).
+// Same as validateMaster minus that one requirement; dependency-completeness still runs.
+
+test('validateMasterProposal: draft WITHOUT prose → valid (prose not required at proposal)', () => {
+  const m = goodMaster();
+  delete m.decomposed_source_material;
+  const r = validateMasterProposal(m);
+  assert.equal(r.valid, true);
+  assert.equal(r.stage, 'ok');
+});
+
+test('validateMasterProposal: draft WITH prose → still valid', () => {
+  assert.equal(validateMasterProposal(goodMaster()).valid, true);
+});
+
+// The one requirement is relaxed, NOT the dependency invariant — a mis-sequenced
+// proposal is still rejected. Counter-example: fails if validateMasterProposal skipped
+// checkDependencyCompleteness.
+test('validateMasterProposal: mis-sequenced draft (no prose) → stage=dependency', () => {
+  const m = goodMaster();
+  delete m.decomposed_source_material;
+  m.curriculum = [
+    { session_index: 1, units: ['p4'] },
+    { session_index: 2, units: ['p1', 'p2', 'p3'] },
+  ];
+  const r = validateMasterProposal(m);
+  assert.equal(r.valid, false);
+  assert.equal(r.stage, 'dependency');
+});
+
+// A still-required field (curriculum) missing → shape failure, even at proposal.
+test('validateMasterProposal: missing curriculum → stage=shape', () => {
+  const m = goodMaster();
+  delete m.decomposed_source_material;
+  delete m.curriculum;
+  const r = validateMasterProposal(m);
+  assert.equal(r.valid, false);
+  assert.equal(r.stage, 'shape');
 });
 
 // Well-shaped but dependency-broken → stage=dependency.

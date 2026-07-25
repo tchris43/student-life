@@ -165,11 +165,22 @@ template for consistency). Apply + verify live before pushing.
    prose while approve (still `validateMaster`) promotes a prose-less master → A3
    breaks. Caught by intent-check 2026-07-23. Pause for cold-read.
 2. **Atomic flow-change batch** (must land together): (a) the architect decompose turn
-   + client SSE arm (curriculum-designer.js); (b) drop `decomposed_source_material`
-   from `required` in the schema; (c) approve + PUT swap `validateMaster` →
-   `validateMasterForPromotion` and reassemble stored prose. None of (a)/(b)/(c) is
-   safe without the other two. Pause.
+   + client SSE arm (curriculum-designer.js); (b) the propose turn validates against a
+   **runtime no-prose CLONE** of the schema (`validateMasterProposal` / the
+   `_NO_PROSE` tool schema) — the schema FILE is left prose-`required` untouched, so
+   flag-off is unchanged (safer than editing the file, per intent-check 2026-07-23);
+   (c) approve + PUT swap `validateMaster` → `validateMasterForPromotion` and reassemble
+   stored prose. All three ship DARK behind `DECOMPOSE_SPLIT_ENABLED`; (c) is not
+   flag-gated but is a no-op on a flag-off draft (which carries valid inline prose). Pause.
+   **BUILT 2026-07-24 (uncommitted pending Taylor's ruling on the intent-check).**
 3. Decompose prompt extraction + Scott shared-todo.
+
+## Flag-off invariance — the one accepted exception (Taylor ruled 2026-07-24)
+Flag-off is byte-identical EXCEPT: approve/PUT now use `validateMasterForPromotion`
+(not flag-gated), which rejects a **blank-only** `decomposed_source_material` (`" "`)
+via `trim()`, whereas the old `validateMaster` accepted it (Ajv `minLength:1` passes a
+single space). Taylor accepted this as a correctness win — blank teaching text breaks A3
+the same as empty. No test regressed. (intent-check Case 4, 2026-07-24.)
 
 ## Corrections from intent-check (2026-07-23) — fed back into the design
 - **Schema relax is a LIVE-flow change, not foundation** — moved to the atomic batch
@@ -186,6 +197,16 @@ template for consistency). Apply + verify live before pushing.
   - getProjectDecomposedSource fail-soft null read is safe at the architect turn
     (re-decompose) but at approve a transient DB blip → false "still finalizing" 409.
     Acceptable? or approve should distinguish read-error from genuinely-absent.
+  - **RE-DECOMPOSE COST LOOP (intent-check 2026-07-24, flag-on only, dark).** The client
+    auto-fires `[continue design]` after a decompose. If the `getProjectDecomposedSource`
+    READ flaps (returns null) while the WRITE succeeded — read-replica lag / partial
+    outage — the propose turn re-enters `decomposeMode` → `source_decomposed` → auto-fire
+    → re-decompose, each round a forced 32k Opus call, until the read recovers (a fully
+    down DB self-stops: the write throws → `store_failed`). Same read-error-vs-absent
+    ambiguity as the approve blip above. **Fix direction (before flag flip):** make the
+    propose turn distinguish a read ERROR from genuinely-absent (don't re-decompose on
+    error), or cap consecutive re-decomposes. Logged as a flag-flip prerequisite on
+    shared-todo #187.
 
 ## Debug chain
 Bug at design time → does PLAN still match SPEC (the ACs above)? A divergence there is a
