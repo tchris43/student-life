@@ -126,9 +126,15 @@
     // If a landing page bounced the user here for a lost/unpersisted session,
     // explain the likely cause rather than looping them silently.
     try {
-      if (new URLSearchParams(location.search).get('reason') === 'session_lost') {
+      const reason = new URLSearchParams(location.search).get('reason');
+      const noticeMsgs = {
+        session_lost: 'Your last session didn’t save, so you were sent back here. This usually happens in a private/incognito window or an in-app browser (a link opened inside email, Slack, or a text). Open Summit in a normal browser tab, then log in again.',
+        link_expired: 'That magic link had expired or was already used — links only work once, and some email apps open them for you before you do. Request a fresh one below.',
+        no_link: 'Please log in to continue.',
+      };
+      if (reason && noticeMsgs[reason]) {
         const notice = document.getElementById('session-notice');
-        notice.textContent = 'Your last session didn’t save, so you were sent back here. This usually happens in a private/incognito window or an in-app browser (a link opened inside email, Slack, or a text). Open Summit in a normal browser tab, then log in again.';
+        notice.textContent = noticeMsgs[reason];
         notice.classList.remove('hidden');
       }
     } catch (e) { /* ignore */ }
@@ -166,6 +172,9 @@
 
       if (magicMode) {
         els.loginBtn.textContent = 'Sending...';
+        // Clear any stale local session first, so when the link lands it can't
+        // be shadowed by a previous account's session (contract B / clobber fix).
+        try { await client.auth.signOut({ scope: 'local' }); } catch (e) { /* ignore */ }
         const { error } = await client.auth.signInWithOtp({
           email,
           options: { emailRedirectTo: window.location.origin + '/onboarding/account-success.html' },
@@ -184,6 +193,8 @@
       const password = els.password.value;
       if (!password) { els.error.textContent = 'Enter your password.'; els.loginBtn.disabled = false; return; }
       els.loginBtn.textContent = 'Logging in...';
+      // Clear any stale local session before establishing the new one (contract B).
+      try { await client.auth.signOut({ scope: 'local' }); } catch (e) { /* ignore */ }
       const { error } = await client.auth.signInWithPassword({ email, password });
       if (error) {
         els.error.textContent = error.message === 'Invalid login credentials'

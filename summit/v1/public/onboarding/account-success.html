@@ -78,31 +78,69 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.1"></script>
   <script>
-    // CLAUDE INLINE NOTE:
-    // Magic-link landing page. Two entry points:
-    //   1. signin.html (Demo 1 flow) — user starts a fresh Summit session
-    //   2. paywall.html (legacy "see your score" flow) — pre-Demo-1 design
-    // In BOTH cases, post-auth lands at /chat. Supabase JS auto-detects the
-    // URL hash (#access_token=...) on this page load and creates the session
-    // in localStorage BEFORE /chat's sync auth-check redirect runs.
-    // If session detection fails, fall back to signin.html so user can retry.
+    // CLAUDE INLINE NOTE (2026-07-25 fix — contracts A+B):
+    // Magic-link callback ONLY. It is reached solely from signin.html's
+    // emailRedirectTo; signup routes straight to the dashboard, so nothing else
+    // lands here. The ONLY valid session on this page is the one arriving in the
+    // URL hash right now.
+    //
+    // Two bugs this guards against (both diagnosed from the 2026-07-25 auth log):
+    //   A) Masking — the old code called getSession() and showed whatever was in
+    //      localStorage, so an expired/already-used link (or a stray visit) would
+    //      display a PRE-EXISTING session as "signed in as <someone else>".
+    //   B) Clobber — supabase-js auto-refreshes any stored session on init. With a
+    //      different account already in the shared storage key, that refresh
+    //      overwrote the freshly-minted magic-link session. We purge the stored
+    //      session BEFORE createClient so there is nothing to refresh on top.
     const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
     const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
+
+    // Capture the hash SYNCHRONOUSLY, before createClient's async init strips it.
+    // This is how we know THIS page load actually carried a credential.
+    const authHash = window.location.hash || '';
+    const authQuery = window.location.search || '';
+    const hasToken = /[#&]access_token=/.test(authHash);
+    // Errors normally arrive in the hash (implicit flow), but a misconfigured
+    // redirect or a server-side error can put them in the query string instead —
+    // check both so those surface as "link expired", not a bare "please log in".
+    const hasError = /[#&]error(_code|_description)?=/.test(authHash)
+                  || /[?&]error(_code|_description)?=/.test(authQuery);
+
+    // Purge any pre-existing stored session before the client initializes, but
+    // ONLY when a real callback is arriving (a fresh token, or an auth error).
+    // A bare refresh / Back-nav with no credential must NOT purge — that would
+    // destroy the user's own just-created session and bounce them to login. This
+    // gate defeats the clobber race (bug B) on the token-bearing paths while
+    // sparing the legit re-visit.
+    if (hasToken || hasError) {
+      try {
+        const ref = new URL(SUPABASE_URL).hostname.split('.')[0];
+        localStorage.removeItem('sb-' + ref + '-auth-token');
+      } catch (e) { /* ignore */ }
+    }
+
     const client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
     const status = document.getElementById('auth-status');
     const continueBtn = document.getElementById('continue-btn');
 
+    function toSignin(reason) {
+      window.location.href = '/onboarding/signin.html?reason=' + reason;
+    }
+
     (async () => {
+      // Expired / already-used single-use link → say so; never show a stale user.
+      if (hasError) { toSignin('link_expired'); return; }
+      // No credential in the URL at all → not a real magic-link arrival.
+      if (!hasToken) { toSignin('no_link'); return; }
+
+      // A fresh token arrived. getSession() awaits URL detection, so the session
+      // it returns is the one from the hash (the stale one was already purged).
       const { data: { session } } = await client.auth.getSession();
-      if (session) {
-        status.textContent = 'Signed in as ' + session.user.email;
-      } else {
-        status.textContent = 'Auth state not detected. Try signing in again.';
-        continueBtn.textContent = 'Back to sign in';
-        continueBtn.onclick = () => window.location.href = '/onboarding/signin.html';
-        return;
-      }
+      if (!session) { toSignin('session_lost'); return; }
+
+      status.textContent = 'Signed in as ' + session.user.email;
+
       // Post-signin landing is decided server-side by GET /api/me/landing
       // (lib/landing.js decideLanding): consent → welcome → dashboard/chat.
       // Falls back to the dashboard if the call fails.
