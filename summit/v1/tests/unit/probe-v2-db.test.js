@@ -94,6 +94,47 @@ test.afterEach(() => { db.__setMockClient(null); });
 // so onScored's first-session bridge finds the project (writes memory + flips stage).
 // Counter-example: dropping the projectId write → onScored sees a projectId-less
 // session, treats it as standalone, and the arc never learns the gaps + stage never flips.
+// ── #185: probe_config write (createProbeMaterial) + read (getProbeConfig) ──
+test('createProbeMaterial writes probe_config into the insert row when provided', async () => {
+  const { client, calls } = buildFakeClient({ insertReturn: { data: { material_id: 'm-1' }, error: null } });
+  db.__setMockClient(client);
+  const cfg = { gapfinder_target_areas: 6, assessment_format: '90-min FRQ' };
+  const id = await db.createProbeMaterial({ ownerUserId: 'u1', title: 't', probeConfig: cfg });
+  assert.equal(id, 'm-1');
+  const ins = calls.inserts.find((c) => c.table === 'probe_materials');
+  assert.ok(ins, 'probe_materials insert must fire');
+  assert.deepEqual(ins.row.probe_config, cfg);
+});
+
+test('createProbeMaterial: no probeConfig → probe_config null (unconfigured material unchanged)', async () => {
+  const { client, calls } = buildFakeClient({ insertReturn: { data: { material_id: 'm-2' }, error: null } });
+  db.__setMockClient(client);
+  await db.createProbeMaterial({ ownerUserId: 'u1' });
+  const ins = calls.inserts.find((c) => c.table === 'probe_materials');
+  assert.equal(ins.row.probe_config, null);
+});
+
+test('getProbeConfig returns the stored config; fail-soft null on absent/error', async () => {
+  // present
+  const cfg = { gapfinder_answer_mode: 'process' };
+  const c1 = buildFakeClient({ selectSingleReturn: { data: { probe_config: cfg }, error: null } });
+  db.__setMockClient(c1.client);
+  assert.deepEqual(await db.getProbeConfig('m1'), cfg);
+
+  // absent row → null
+  const c2 = buildFakeClient({ selectSingleReturn: { data: null, error: null } });
+  db.__setMockClient(c2.client);
+  assert.equal(await db.getProbeConfig('m1'), null);
+
+  // DB error → fail-soft null (never throws — degrades to "no config")
+  const c3 = buildFakeClient({ selectSingleReturn: { data: null, error: { message: 'boom' } } });
+  db.__setMockClient(c3.client);
+  assert.equal(await db.getProbeConfig('m1'), null);
+
+  // no materialId → null without touching the client
+  assert.equal(await db.getProbeConfig(null), null);
+});
+
 test('mintProbeV2Session: projectId written to the session row when provided', async () => {
   const { client, calls } = buildFakeClient();
   db.__setMockClient(client);
@@ -274,13 +315,14 @@ test('countProbeExchanges throws on error', async () => {
 // Reads the cached Decomposer payload (incl. the SERVER-ONLY answer key) +
 // publish status by material_id. Counter-example: selecting by the wrong key,
 // or dropping status → the entry gate can't tell published from draft.
-test('getProbePayload returns { payload, status } for a material', async () => {
+test('getProbePayload returns { payload, status, reportMode, config } for a material', async () => {
   const { client, calls } = buildFakeClient({
-    selectSingleReturn: { data: { probe_payload: { seeds: [1] }, payload_status: 'published', report_mode: 'named_gaps' }, error: null },
+    // #185: probe_config now rides on the same read (config: null when unset).
+    selectSingleReturn: { data: { probe_payload: { seeds: [1] }, payload_status: 'published', report_mode: 'named_gaps', probe_config: { gapfinder_target_areas: 5 } }, error: null },
   });
   db.__setMockClient(client);
   const r = await db.getProbePayload('m1');
-  assert.deepEqual(r, { payload: { seeds: [1] }, status: 'published', reportMode: 'named_gaps' });
+  assert.deepEqual(r, { payload: { seeds: [1] }, status: 'published', reportMode: 'named_gaps', config: { gapfinder_target_areas: 5 } });
   const sel = calls.selects[0];
   assert.equal(sel.table, 'probe_materials');
   assert.equal(sel.where.material_id, 'm1');

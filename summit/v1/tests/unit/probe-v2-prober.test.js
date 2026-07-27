@@ -18,7 +18,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { handleProbeV2Chat, buildProberMessages, END_PROBE_TOOL, PROBE_V2_PHASES } = require('../../lib/probe-v2.js');
+const { handleProbeV2Chat, buildProberMessages, sealProberPayload, _shouldKeepBridgeValue, END_PROBE_TOOL, PROBE_V2_PHASES } = require('../../lib/probe-v2.js');
 
 // Fake res that captures SSE writes (parses `data: {...}\n\n`) + status/json.
 function makeRes() {
@@ -112,6 +112,107 @@ test('buildProberMessages SEALS the answer key — seed + extension answers neve
   assert.ok(text.includes('perfectly inelastic'), 'extension condition missing from Prober payload');
   assert.ok(text.includes('Tax incidence'), 'principle hierarchy missing from Prober payload');
   assert.ok(text.includes('Compute incidence'), 'depth_target missing from Prober payload');
+});
+
+// ── #185 W22a — prof-set probe config injection (ships dark) ───────────
+// When a material carries probe_config, buildProberMessages surfaces it as a
+// labeled block BEFORE the payload, inside the SAME cached prefix (config is
+// per-material, stable across turns). Absent → the message is exactly as today.
+test('buildProberMessages injects a PROBE CONFIG block before the payload when config is present', () => {
+  const cfg = { gapfinder_target_areas: 6, gapfinder_answer_mode: 'process' };
+  const out = buildProberMessages({ seeds: [{ answer: 'A' }] }, [{ role: 'user', content: 'ans' }], cfg);
+  const blocks = out[0].content;
+  assert.equal(blocks.length, 2, 'config block + payload block');
+  assert.match(blocks[0].text, /PROBE CONFIG/);
+  assert.match(blocks[0].text, /gapfinder_answer_mode/);
+  assert.equal(blocks[0].cache_control, undefined, 'config block is not the cache breakpoint');
+  // The payload block stays last and keeps the cache breakpoint.
+  assert.deepEqual(blocks[1].cache_control, { type: 'ephemeral' });
+});
+
+// Counter-example: if _formatProbeConfig emitted a block for empty/absent config,
+// the no-config prefix would change and every existing (unconfigured) material's
+// cache would bust + the message shape would differ from today.
+test('buildProberMessages is byte-identical to today when config is absent/empty/non-object', () => {
+  const payload = { seeds: [{ answer: 'A' }] };
+  const baseline = buildProberMessages(payload, [{ role: 'user', content: 'ans' }]);
+  for (const empty of [undefined, null, {}, [], 'nope', 42]) {
+    const out = buildProberMessages(payload, [{ role: 'user', content: 'ans' }], empty);
+    assert.equal(out[0].content.length, 1, `single block for config=${JSON.stringify(empty)}`);
+    assert.deepEqual(out, baseline, `prefix must match no-config baseline for config=${JSON.stringify(empty)}`);
+  }
+});
+
+test('handleProbeV2Chat fetches + injects probe_config (and works without the dep)', async () => {
+  // With getProbeConfig → the config reaches buildProberMessages (visible in the
+  // model messages the fake callModel captures).
+  const { deps, calls } = makeDeps({ getProbeConfig: async () => ({ gapfinder_priority: 'focus on hypothesis testing' }) });
+  const res = makeRes();
+  await handleProbeV2Chat(makeReq(), res, deps);
+  const firstMsgBlocks = calls.callModel[0].messages[0].content;
+  assert.match(firstMsgBlocks[0].text, /focus on hypothesis testing/);
+
+  // Without the dep (older deps object) → no throw, no config block (today's behavior).
+  const { deps: bare, calls: c2 } = makeDeps(); // makeDeps has no getProbeConfig
+  const res2 = makeRes();
+  await handleProbeV2Chat(makeReq(), res2, bare);
+  assert.equal(c2.callModel[0].messages[0].content.length, 1, 'no config block without the dep');
+});
+
+// ── #185 W22b — bridge_value is sealed except for a process-focused Gap-Finder ──
+// The bridge premise reaches the model ONLY for the Gap-Finder mode not set to exact
+// answers. Pre-Test, base Prober, and Gap-Finder='production' are answer-focused and
+// must never hold a value they aren't allowed to hand over.
+test('_shouldKeepBridgeValue: only process-focused Gap-Finder keeps the premise', () => {
+  assert.equal(_shouldKeepBridgeValue('gapfinder', null), true, 'Gap-Finder, no config → process default → keep');
+  assert.equal(_shouldKeepBridgeValue('gapfinder', { gapfinder_answer_mode: 'process' }), true);
+  assert.equal(_shouldKeepBridgeValue('gapfinder', { gapfinder_answer_mode: 'production' }), false, 'exact-answer Gap-Finder → strip');
+  assert.equal(_shouldKeepBridgeValue('pretest', null), false, 'Pre-Test → strip');
+  assert.equal(_shouldKeepBridgeValue(undefined, null), false, 'base Prober → strip');
+});
+
+test('sealProberPayload strips bridge_value by default, keeps it only when asked', () => {
+  const payload = {
+    principle_hierarchy: [
+      { id: 'p1', label: 'Contribution margin', depends_on: [], kind: 'conceptual', bridge_value: '$15 per unit' },
+      { id: 'p2', label: 'Reinvestment', depends_on: ['p1'], kind: 'conceptual' },
+    ],
+    seeds: [{ problem: 'q', answer: 'SECRET', rubric: 'r', extensions: [] }],
+    depth_target: 'd',
+  };
+  const stripped = sealProberPayload(payload); // default keepBridgeValue=false
+  assert.equal('bridge_value' in stripped.principle_hierarchy[0], false, 'stripped by default');
+  assert.equal(stripped.principle_hierarchy[0].label, 'Contribution margin', 'the rest of the principle survives');
+
+  const kept = sealProberPayload(payload, true);
+  assert.equal(kept.principle_hierarchy[0].bridge_value, '$15 per unit', 'kept when process-focused');
+
+  // The answer seal on seeds is unaffected either way.
+  assert.equal(stripped.seeds[0].answer, undefined);
+  assert.equal(kept.seeds[0].answer, undefined);
+  // Original payload never mutated (Scorer still reads full ground truth).
+  assert.equal(payload.principle_hierarchy[0].bridge_value, '$15 per unit');
+});
+
+test('handleProbeV2Chat: Pre-Test strips the bridge premise; process Gap-Finder keeps it', async () => {
+  const withBridge = {
+    principle_hierarchy: [{ id: 'p1', label: 'x', depends_on: [], kind: 'conceptual', bridge_value: '$15 per unit' }],
+    seeds: [{ answer: 'A' }],
+    depth_target: 'd',
+  };
+  // Pre-Test → stripped
+  const pt = makeDeps({ getPayload: async () => withBridge });
+  const req1 = { user_id: 'u1', body: { sessionId: 'probe-v2-session-001', messages: [{ role: 'user', content: 'a' }], probeMode: 'pretest' } };
+  await handleProbeV2Chat(req1, makeRes(), pt.deps);
+  const ptPayloadBlock = pt.calls.callModel[0].messages[0].content.slice(-1)[0].text;
+  assert.doesNotMatch(ptPayloadBlock, /\$15 per unit/, 'Pre-Test must not receive the bridge premise');
+
+  // Gap-Finder (process default) → kept
+  const gf = makeDeps({ getPayload: async () => withBridge });
+  const req2 = { user_id: 'u1', body: { sessionId: 'probe-v2-session-001', messages: [{ role: 'user', content: 'a' }], probeMode: 'gapfinder' } };
+  await handleProbeV2Chat(req2, makeRes(), gf.deps);
+  const gfPayloadBlock = gf.calls.callModel[0].messages[0].content.slice(-1)[0].text;
+  assert.match(gfPayloadBlock, /\$15 per unit/, 'process Gap-Finder receives the bridge premise');
 });
 
 // ── gates ─────────────────────────────────────────────────────────────

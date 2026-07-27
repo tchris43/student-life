@@ -6780,6 +6780,17 @@ function resolveProberPrompt(mode, load = loadActivePrompt) {
 // req.user_id for the consent read). Streaming + persistence reuse probe-chat.js;
 // scoring reuses runScoringTrigger via buildProbeScoringDeps.
 function buildProberDeps(req) {
+  // #185 item 4 (per-mode analytics): label the persisted exchange by the learner-
+  // chosen mode so transcripts are distinguishable ('gapfinder' / 'pretest'), else
+  // the base 'prober'. ⚠ These labels REQUIRE migration 056 (widened
+  // messages_agent_check) applied to the live DB — writing an un-allowed agent value
+  // VIOLATES the CHECK and the row is lost (the messages_agent_check drift class,
+  // 033/047). Whitelist-mapped (never raw client input) so only the two known values
+  // can reach the column.
+  const probeMode = req.body && req.body.probeMode;
+  const agentLabel = probeMode === 'gapfinder' ? 'gapfinder'
+    : probeMode === 'pretest' ? 'pretest'
+    : 'prober';
   return {
     isValidSessionId,
     getSessionMeta: db.getSessionMeta,
@@ -6787,6 +6798,9 @@ function buildProberDeps(req) {
       const r = await db.getProbePayload(materialId);
       return r && r.payload;
     },
+    // #185: the material's prof-set probe-mode config, injected into the mode's
+    // context (dark). Fail-soft null on DB miss.
+    getProbeConfig: (materialId) => db.getProbeConfig(materialId),
     // Learner-chosen probe MODE (gapfinder / pretest) selects a Prober variant;
     // sent per /api/chat turn in req.body.probeMode. Falls back to the base Prober
     // (placeholder variants + unknown/absent mode). See resolveProberPrompt.
@@ -6801,7 +6815,7 @@ function buildProberDeps(req) {
       } catch (_) { /* default non-consenting */ }
       probeChat.persistProbeExchange({ db }, {
         sessionId, messages, fullResponse, systemPromptChars,
-        agent: 'prober', consent, testerName: null,
+        agent: agentLabel, consent, testerName: null,
       });
     },
     runScoringTrigger: probeV2.runScoringTrigger,
@@ -7005,11 +7019,14 @@ app.get('/api/why-summit/status', async (req, res) => {
 // buildDecomposerDeps — binds the Decomposer prompt (hot-reloaded) + the
 // decompose_material validator onto callModelWithTool for runDecomposer.
 // Mirrors the Scorer wiring in buildProbeScoringDeps.
-function buildDecomposerDeps() {
+function buildDecomposerDeps(assessmentFormat) {
   return {
     callModelWithTool,
     systemPrompt: loadActivePrompt('agent_decomposer'),
     validatePayload: validateDecomposePayloadFn,
+    // #185 W21: optional exam format/register (Pre-Test) → runDecomposer folds it
+    // into the source-material message so seeds mirror the assessment. null = today.
+    assessmentFormat: assessmentFormat || null,
   };
 }
 
@@ -7037,7 +7054,7 @@ async function runDecomposeJob(materialId, ownerUserId, sourceMaterial, opts = {
   // professor to review, so 'ready' would strand the probe unpublished. Course
   // templates leave this false and stop at 'ready' for the prof to review+publish.
   const autoPublish = !!opts.autoPublish;
-  const deps = buildDecomposerDeps();
+  const deps = buildDecomposerDeps(opts.assessmentFormat);
   let payload = null;
   let lastErr = null;
   const startedAt = Date.now();
@@ -7092,7 +7109,17 @@ async function runDecomposeJob(materialId, ownerUserId, sourceMaterial, opts = {
 app.post('/api/probe/v2/configure', handleUpload, async (req, res) => {
   try {
     if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
-    const { title, courseId, reportMode } = req.body || {};
+    const { title, courseId, reportMode, probeConfig } = req.body || {};
+    // #185: probeConfig is an OPTIONAL prof-set config bag (target size, priority,
+    // answer mode, assessment_format). Reject a non-object so a malformed value can't
+    // land in the column; null/absent = no config (every mode behaves as today).
+    let cfg = null;
+    if (probeConfig !== undefined && probeConfig !== null) {
+      if (typeof probeConfig !== 'object' || Array.isArray(probeConfig)) {
+        return res.status(400).json({ error: 'invalid_probe_config' });
+      }
+      cfg = probeConfig;
+    }
     // Source = an uploaded file (extract its text) OR a pasted string.
     let sourceMaterial = req.body && req.body.sourceMaterial;
     if (req.file) {
@@ -7110,11 +7137,12 @@ app.post('/api/probe/v2/configure', handleUpload, async (req, res) => {
     if (reportMode !== undefined && reportMode !== null && !(reportMode in probeV2.REPORT_MODE_ORDER)) {
       return res.status(400).json({ error: 'invalid_report_mode' });
     }
-    const materialId = await db.createProbeMaterial({ ownerUserId: req.user_id, title, courseId, reportMode });
+    const materialId = await db.createProbeMaterial({ ownerUserId: req.user_id, title, courseId, reportMode, probeConfig: cfg });
     // Fire-and-forget — NOT awaited. The .catch is mandatory (an unawaited
     // rejection is an unhandledRejection); runDecomposeJob already marks 'failed'
     // on expected paths, so this only traps a truly unexpected throw.
-    runDecomposeJob(materialId, req.user_id, sourceMaterial).catch((err) => {
+    // #185 W21: pass the exam format (if the prof set one) so Pre-Test seeds mirror it.
+    runDecomposeJob(materialId, req.user_id, sourceMaterial, { assessmentFormat: cfg && cfg.assessment_format }).catch((err) => {
       console.error(`[probe-v2/configure] job crashed material=${materialId}:`, err && err.message);
     });
     return res.status(202).json({ ok: true, materialId, status: 'decomposing' });
