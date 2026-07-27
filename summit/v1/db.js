@@ -166,6 +166,10 @@ const PERSIST_AGENT_LABELS = [
   'agent1_why_summit', 'agent2_why_summit', 'agent3_why_summit',
   'master_intake', 'master_architect',
   'fluency_drill',
+  // #185 per-mode probe analytics — the persist path now labels probe exchanges by
+  // mode. Widened by migration 056 (same batch). Without 056 applied, the drift
+  // check below shouts on these before any row is silently dropped.
+  'gapfinder', 'pretest',
 ];
 
 // checkAgentLabelDrift — boot-time schema↔code tripwire.
@@ -3774,11 +3778,30 @@ async function getProbePayload(materialId) {
   if (!client) throw new Error('getProbePayload requires Supabase to be configured');
   const { data, error } = await client
     .from('probe_materials')
-    .select('probe_payload, payload_status, report_mode')
+    .select('probe_payload, payload_status, report_mode, probe_config')
     .eq('material_id', materialId)
     .maybeSingle();
   if (error) throw new Error(`getProbePayload failed: ${error.message}`);
-  return data ? { payload: data.probe_payload, status: data.payload_status, reportMode: data.report_mode } : null;
+  return data ? { payload: data.probe_payload, status: data.payload_status, reportMode: data.report_mode, config: data.probe_config || null } : null;
+}
+
+// #185: read a material's prof-set probe-mode config (probe_materials.probe_config).
+// Fail-soft — null on DB-down / absent / no-config — so an injection site degrades
+// to "no config → the mode behaves exactly as today" instead of throwing. Mirrors
+// getProjectDecomposedSource's fail-soft read posture.
+async function getProbeConfig(materialId) {
+  const client = getClient();
+  if (!client || !materialId) return null;
+  const { data, error } = await client
+    .from('probe_materials')
+    .select('probe_config')
+    .eq('material_id', materialId)
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] getProbeConfig failed material=${materialId}:`, error.message);
+    return null;
+  }
+  return data ? (data.probe_config || null) : null;
 }
 
 // Resolve the published probe material for a course — the first-session probe
@@ -4002,13 +4025,15 @@ async function markProbeResultsDelayed(sessionId) {
 // Create a new probe material in 'decomposing' status, owned by the prof.
 // material_id is DB-generated (gen_random_uuid default) and returned so the
 // caller can store the payload + publish against it.
-async function createProbeMaterial({ ownerUserId, title, courseId, reportMode, projectId }) {
+async function createProbeMaterial({ ownerUserId, title, courseId, reportMode, projectId, probeConfig }) {
   const client = getClient();
   if (!client) throw new Error('createProbeMaterial requires Supabase to be configured');
   if (!ownerUserId) throw new Error('createProbeMaterial: ownerUserId is required');
   const { data, error } = await client
     .from('probe_materials')
-    .insert({ owner_user_id: ownerUserId, title: title || null, course_id: courseId || null, report_mode: reportMode || 'none', project_id: projectId || null })
+    // probe_config (#185): optional prof-set probe-mode config bag. null when unset
+    // → every mode behaves as today (additive, backward-compatible).
+    .insert({ owner_user_id: ownerUserId, title: title || null, course_id: courseId || null, report_mode: reportMode || 'none', project_id: projectId || null, probe_config: probeConfig || null })
     .select('material_id')
     .single();
   if (error) throw new Error(`createProbeMaterial failed: ${error.message}`);
@@ -4319,6 +4344,7 @@ module.exports = {
   persistProbeReports,
   countProbeExchanges,
   getProbePayload,
+  getProbeConfig,
   getPublishedProbeMaterialByCourse,
   getProbeResult,
   mintProbeV2Session,
