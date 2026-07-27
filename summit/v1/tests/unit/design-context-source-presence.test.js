@@ -17,8 +17,9 @@ const { buildDesignContextBlock } = require('../../lib/curriculum-designer.js');
 
 // Minimal db mock. Only the methods buildDesignContextBlock calls are stubbed;
 // each test overrides listProjectSourceFiles to drive the presence branch.
-function mockDeps({ files = null, sourceText = null, throwOnList = false } = {}) {
-  return {
+// `now` (optional) pins the injected date via the deps.now test seam.
+function mockDeps({ files = null, sourceText = null, throwOnList = false, now = null } = {}) {
+  const deps = {
     db: {
       getProject: async () => ({ scopeDescription: 'Personal finance fundamentals' }),
       getProjectSourceText: async () => sourceText,
@@ -29,6 +30,8 @@ function mockDeps({ files = null, sourceText = null, throwOnList = false } = {})
       },
     },
   };
+  if (now) deps.now = () => now;
+  return deps;
 }
 
 // Parse the JSON payload back out of the --- DESIGN CONTEXT --- block.
@@ -115,4 +118,37 @@ test('F1 intake + DB error on list: safe-degrades to presence=false, no throw', 
   assert.equal(ctx.source_material_present, false);
   assert.deepEqual(ctx.source_filenames, []);
   assert.doesNotMatch(block, /NEVER tell/);
+});
+
+// ---------------------------------------------------------------------------
+// W25(a) — today's date is injected as `todays_date` (ISO YYYY-MM-DD) for the
+// Architect's deadline fit-check math. ARCHITECT-ONLY: the Intake is answer-blind
+// and forbidden from date math, so it must NOT receive the field.
+// Counter-example (architect): removing todays_date, or emitting the "Month DD"
+// tag-date shape instead of ISO, fails the equality.
+// Counter-example (intake): injecting on both stages (the reverted design) fails
+// the absence assertion below.
+// ---------------------------------------------------------------------------
+test('W25a: todays_date injected as ISO YYYY-MM-DD on the architect stage', async () => {
+  const deps = mockDeps({
+    files: [{ filename: 'budget.pdf' }],
+    sourceText: 'Ch1',
+    now: new Date('2026-07-25T18:30:00Z'),
+  });
+  const block = await buildDesignContextBlock(deps, {
+    userId: 'u1', projectId: 'p1', priorDraft: null, includeSource: true,
+  });
+  const ctx = parseContext(block);
+
+  assert.equal(ctx.todays_date, '2026-07-25');
+});
+
+test('W25a: todays_date NOT injected on the answer-blind intake stage', async () => {
+  const deps = mockDeps({ files: [], now: new Date('2026-07-25T18:30:00Z') });
+  const block = await buildDesignContextBlock(deps, {
+    userId: 'u1', projectId: 'p1', priorDraft: null, includeSource: false,
+  });
+  const ctx = parseContext(block);
+
+  assert.equal('todays_date' in ctx, false, 'Intake is forbidden date math — must not receive today');
 });

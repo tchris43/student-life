@@ -346,6 +346,23 @@ async function buildDesignContextBlock(deps, { userId, projectId, priorDraft, in
   // Architect-only field.
   if (includeSource) context.learner_diagnostic = probeFindings;
 
+  // W25(a) / Scott 2026-07-24: inject the ACTUAL current date so the Architect can
+  // do deadline fit-check math ("can we cover this by X?"). ARCHITECT-ONLY: the
+  // Intake is answer-blind and explicitly forbidden from date math (agent_master_intake.md
+  // "You do not compute the arc, propose an end date, or run any math — the architect does")
+  // so the Intake never receives it. ISO YYYY-MM-DD, deliberately a DIFFERENT shape from
+  // the "Month DD" identifier-tag date Scott flagged as a decoy the model may grab as "today".
+  // deps.now is an optional test seam; prod uses the wall clock.
+  // AUDIT: toISOString() is UTC, so within a few hours of midnight the injected date can
+  // differ from the learner's local calendar day. Immaterial for a weeks/months-out fit-check
+  // target; revisit only if a same-day cutoff is ever keyed off this field (it is not — this
+  // ships as design context, not a gate). NOTE: inert until Scott's Architect prompt lists
+  // `todays_date` in YOUR INPUT and references it as the calendar anchor (shared-todo relay).
+  if (includeSource) {
+    const nowDate = (deps && typeof deps.now === 'function') ? deps.now() : new Date();
+    context.todays_date = nowDate.toISOString().slice(0, 10);
+  }
+
   // Intake labeling — tell the model to acknowledge attached material truthfully.
   // Only meaningful when source is present; empty otherwise so a source-less intake
   // reads exactly as before.
