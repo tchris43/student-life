@@ -2236,6 +2236,15 @@ async function applyStyleNodeOps({ userId, sessionId, consent, ops }) {
               style_text: styleText.slice(0, STYLE_TEXT_CAP),
               is_active: true,           // an add/update re-activates a prior delete
               source_session_id: sessionId,
+              // AUDIT: consent is OVERWRITTEN with the current session's consent
+              // on every op, so a node's consent flips to whichever session last
+              // touched it (intent-check #163, 2026-07-25). Harmless TODAY —
+              // nothing reads learner_style_nodes filtered on consent (no research
+              // view exists over this table, unlike learner_memories'). Taylor
+              // ruled: log + defer. BEFORE anyone builds a consent-gated style
+              // read/export, fix this to preserve the FORMATION-time consent (e.g.
+              // set consent only on insert, or track it per-op), else the reader
+              // includes/excludes a trait by accident of the last session's flag.
               consent: !!consent,
               updated_at: new Date().toISOString(),
             },

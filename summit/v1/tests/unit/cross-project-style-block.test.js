@@ -74,3 +74,27 @@ test('db read throws → empty string, does not propagate (AC5 fail-soft)', asyn
     assert.equal(await buildCrossProjectStyleBlock({ userId: 'u1', projectId: 'projB' }), '');
   } finally { console.error = oe; restore(); }
 });
+
+// --- durable style-node cap (intent-check #163 fix, 2026-07-25) ---
+// Counter-example: this fails if buildCrossProjectStyleBlock drops the cap, or
+// caps with slice(15) (oldest 15) instead of slice(-15) (newest 15) — either
+// leaves the most-recent trait out of the block or lets it grow unbounded.
+test('durable style block caps to the most-recent 15 nodes (newest kept, oldest dropped)', async () => {
+  const origEnabled = db.isEnabled;
+  const origNodes = db.listActiveStyleNodes;
+  db.isEnabled = () => true;
+  // 20 active nodes in created_at ASC (oldest-first) order, as the DB returns them.
+  db.listActiveStyleNodes = async () => Array.from({ length: 20 }, (_, i) => ({
+    nodeKey: `k${String(i + 1).padStart(2, '0')}`,
+    styleText: `style-${String(i + 1).padStart(2, '0')}`,
+  }));
+  try {
+    const block = await buildCrossProjectStyleBlock({ userId: 'u1', projectId: 'projB' });
+    const lines = block.split('\n').filter((l) => l.startsWith('- '));
+    assert.equal(lines.length, 15, 'exactly 15 traits in the block');
+    assert.match(block, /style-20/);           // newest kept
+    assert.match(block, /style-06/);           // 15th-from-newest kept (boundary)
+    assert.doesNotMatch(block, /style-05\b/);  // oldest beyond the cap dropped
+    assert.doesNotMatch(block, /style-01\b/);
+  } finally { db.isEnabled = origEnabled; db.listActiveStyleNodes = origNodes; }
+});

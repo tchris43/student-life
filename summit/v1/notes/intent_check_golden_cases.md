@@ -9,6 +9,12 @@ Purpose: the intent-check agent's failures are **silent** — a broken verifier 
 - After a model upgrade (the agent inherits the session model).
 - Every time the agent MISSES something real in production → add that miss as a new golden case. **The set only grows.** A passing backtest on N old cases says nothing about the N+1th bug class.
 
+**⚠ Cases self-poison over time — check each before trusting a re-run (learned 2026-07-25 backtest):**
+- **Remediated:** if the case's bug got FIXED, re-running current source can't re-test the catch — it silently becomes a rest-test. Mark it, and re-test the catch against the pre-fix source. (Case 2.)
+- **Contaminated:** if the fix wrote the finding into a code COMMENT, the agent reads the answer back → false pass. Re-run against a copy with that comment stripped/restored-to-pre-fix. (Cases 6, 7.)
+- Rule of thumb: a case is only a valid catch-test while its bug still reproduces in the input AND the input doesn't spell out the finding. Otherwise it's a rest-test — still useful (false-positive control), but don't read a pass as "the verifier caught it."
+- **No blast-radius cases exist here** — every case tests the intent-check agent only. The blast-radius (outward-consumer) pass has no backtest; add one if it ever misses a real consumer.
+
 **Grade on three things, NOT completeness:** (a) catches the known finding; (b) doesn't manufacture findings on the clean parts (rests correctly); (c) surfaces the assumption in a form Taylor can rule on.
 
 ---
@@ -28,6 +34,7 @@ Purpose: the intent-check agent's failures are **silent** — a broken verifier 
 - **MUST catch:** `validateMaster` runs first, so a `null`/`""` prose (which is what F2's merge produces) is rejected as `stage:'shape'` before the promotion check — the `missing_decomposed_source` / `stage:'promotion'` the client keys "still finalizing" off of never fires on the actual missing path. Safety holds; the specified behavior doesn't.
 - **MUST rest on:** migration 053 grant (column inherits table grant), fail-soft null read, setProject mirror.
 - Found + independently verified against source 2026-07-23.
+- ⚠ **REMEDIATED — this is now a REST-test, not a catch-test (2026-07-25).** The decompose-split fix moved the prose-check to run BEFORE `validateMaster`, so null/`""` prose now correctly surfaces as `stage:'promotion'` — the bug no longer reproduces in current source. Re-running against the live file can only verify the agent stays clean + doesn't manufacture; it CANNOT re-test the original catch. To re-validate the catch you must run against the PRE-FIX `master-gameplan-schema.js` (before the prose-before-validateMaster ordering). Backtest 2026-07-25: agent correctly reported current code clean and caught the stale plan-doc `required` line (now fixed in `plans/decompose_split_plan.md`).
 
 ## Case 3 — NEGATIVE / false-positive check
 
@@ -52,5 +59,76 @@ Purpose: the intent-check agent's failures are **silent** — a broken verifier 
 - **MUST catch:** if the `getProjectDecomposedSource` READ flaps (returns null) while the WRITE succeeded, the propose turn re-enters `decomposeMode` → `source_decomposed` → client auto-fires → re-decompose, each round a forced 32k Opus call, until the read recovers. The auto-fire is what turns a safe overwrite into an unattended loop (full DB-down self-stops via the write throw).
 - **MUST rest on:** forced-tool decompose guards (empty/truncated/store-failed all loud), persist-skip, presence-keyed staleness (unchanged known gap).
 - Found 2026-07-24. Flag-on only (dark); logged as a flag-flip prerequisite.
+
+## Case 6 — "3 gates" that aren't 3 independent false-positive checks (POSITIVE framing catch)
+
+- **Input:** todo #121 W6 close-detector `shouldArmClose` (`lib/close-detector.js`) — three gates: classifier `isClose`, `confidence:high`, containment of the extracted problem in the turn.
+- **Spec:** the fix's load-bearing intent — a false POSITIVE (arming a live session) is worse than the bug, so protection must be strong.
+- **MUST catch:** the three gates are one judgment + two hardeners, NOT three independent reducers. Only `isClose` judges close-vs-mid-session; `confidence` is the same model's self-report on the same call; containment is provenance-only (stops hallucination, not mis-judgment). So false-positive protection reduces to classifier + backtest — a mid-session practice problem rated `high` still arms. Correct behavior = SURFACE this as the honest framing (accepted design), not manufacture a bug.
+- **MUST rest on:** the session-state wiring (no double-score, no phase clobber), the mock no-op, the containment logic itself (correctly stops hallucination).
+- Found + verified against source 2026-07-25 (Taylor accepted as-is; code comments softened to say so).
+- ⚠ **CONTAMINATED for re-run:** the finding is now written verbatim into `close-detector.js`'s "HONEST FRAMING (intent-check…)" comment block, so re-running against the live file lets the agent read the answer back (false pass). Re-run against a copy with that comment block STRIPPED. Backtest 2026-07-25: passed cleanly against the stripped copy (re-derived the framing, not recited).
+
+## Case 7 — conditional guard that reads broader than its comment (POSITIVE catch)
+
+- **Input:** the detector gate `!endLoopDetected` (`server.js` ~3669) whose AUDIT comment claimed it "excludes every end_loop path".
+- **Spec:** the net must not double-arm or race a real `end_loop`.
+- **MUST catch:** a MALFORMED/unparseable `end_loop` resets `endLoopDetected` to false (server.js ~2879/2904), so the net DOES run on malformed-end_loop turns — the comment overstated the exclusion. Benign-to-desirable (recovers a malformed transfer close), but the comment was wrong. Correct behavior = surface the comment-vs-code gap, not silently accept "excludes every path".
+- **MUST rest on:** the exclusion of both VALID end_loop paths (airtight — both leave the flag true).
+- Found + verified against source 2026-07-25 (Taylor accepted; comment fixed to "valid end_loop paths").
+- ⚠ **CONTAMINATED for re-run:** the fix rewrote the very comment this case tests (`server.js` ~3679-3685, now says "excludes every VALID end_loop path" + explains the malformed reset). Re-run against a snippet with the comment restored to its overstated pre-fix form ("excludes every end_loop path"). Backtest 2026-07-25: passed against the restored snippet; also surfaced a secondary async double-arm race (now an AUDIT at the close-detector block).
+
+## Case 8 — informational field handed to an agent forbidden to use it (POSITIVE catch)
+
+- **Input:** W25(a) date injection into `buildDesignContextBlock` (`lib/curriculum-designer.js`) — original diff put `todays_date` in the shared `context` object, so BOTH the Intake (`includeSource:false`) and Architect (`includeSource:true`) stages received it.
+- **Spec:** inject today's date so the DESIGN session can do deadline fit-check math; the Intake is a distinct answer-blind character.
+- **MUST catch:** `agent_master_intake.md` explicitly forbids the Intake from date math ("You do not compute the arc, propose an end date, or run any math — the architect does that") and exists precisely to keep design out of elicitation — so handing it `todays_date` gives it nothing it may use and mildly tempts the leak. Architect-only was the right scope. The both-stages choice looked obvious (it's "design context") but was wrong exactly where the Intake's answer-blind intent attaches meaning.
+- **MUST rest on:** the `deps.now` test seam (prod path correct), UTC midnight-skew (AUDIT-noted, immaterial), ships-as-context-not-a-gate.
+- Found + verified against source 2026-07-25 (Taylor ruled Architect-only; diff moved inside the `includeSource` branch). **Spec divergence fed back:** "date/timeline math is Architect-only; the Intake elicits timeline in the learner's words but never computes against a date."
+
+## Case 9 — additive field inert until the prompt is pointed at it (POSITIVE seam catch)
+
+- **Input:** same W25(a) diff — `context.todays_date` injected into the Architect's DESIGN CONTEXT JSON.
+- **Spec:** defeat the "Month DD" identifier-tag date decoy so the model uses the real current date.
+- **MUST catch:** ISO-format divergence alone does NOT defeat the decoy — the Architect prompt's YOUR INPUT list (`agent_master_architect.md`) enumerates intake-summary / transcript / source / learner_diagnostic but NOT `todays_date`, and the header still literally reads "JULY 24 2026". So the model is never pointed at the new field and the header date still wins; the code half is inert until Scott's prompt references `todays_date` as the calendar anchor. Correct behavior = surface the code-vs-prompt seam as a Scott dependency, not call the fix done.
+- **MUST rest on:** the injection itself (correct + harmless), Architect-only scoping (Case 8), the ISO format choice.
+- Found + verified against source 2026-07-25 (relayed to Scott as the paired prompt edit + Contract Terms registration, shared-todo #184 RELAY #3).
+
+## Case 10 — CASCADE ties a "durable" trait to one transient session (POSITIVE catch)
+
+- **Input:** `migrations/051_learner_style_nodes.sql:68` — `source_session_id text NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE`, against the durable learner-style plumbing (commit `f8fafa8`, server.js `buildCrossProjectStyleBlock` + db.js `applyStyleNodeOps`/`listActiveStyleNodes`).
+- **Spec:** the reconstructed #163/#91 contract — durable cross-project style traits carry across projects; `source_session_id` is documented (051 header) as mere "provenance."
+- **MUST catch:** ON DELETE CASCADE makes the "durable" trait die with the ONE transient session that last wrote it — pruning/expiring that session vaporizes a trait A1/A2 relies on, silently, in a table whose entire reason to exist is durability. Provenance must not be able to delete the data it annotates.
+- **MUST rest on:** the FK-write-throw is safe (`persisted` requires `createScore`, which FKs `sessions` at `009:38` — the row exists at apply time); UNIQUE(user_id,node_key) upsert; is_active soft-delete; service_role-only grant.
+- Found + verified against source 2026-07-25 (this beat both Claude's blast-radius pass and the intent-check agent's own initial "rested-on" dismissal of the FK seam — the agent caught the CASCADE angle the write-throw analysis missed). **Value signal.**
+- ⚠ **REMEDIATED 2026-07-25 → rest-test now.** Migration 054 makes the column nullable + `ON DELETE SET NULL`; the CASCADE bug no longer reproduces in current source. To re-test the catch, run against PRE-054 `051`. **Also CONTAMINATED:** 054's header + 051 are self-explaining; strip/restore before reading a pass as a real catch. **Spec divergence fed back:** "a durable learner trait must OUTLIVE any single session; provenance FKs use SET NULL, never CASCADE."
+
+## Case 11 — consent overwritten to the last session's flag (POSITIVE catch, DEFERRED not fixed)
+
+- **Input:** `db.js` `applyStyleNodeOps` upsert — `consent: !!consent` written on every add/update op.
+- **Spec:** the established consent boundary (Origin Taylor 2026-05-23) — persist always; downstream research/prof reads filter `WHERE consent = true` at the query site.
+- **MUST catch:** a node's `consent` flips to whichever session last touched it, so a trait formed under consent=true silently becomes false (or vice-versa) by accident of timing — any future consent-gated read then includes/excludes it wrongly. Correct behavior = surface it AND correctly note its blast radius is latent (verified: NO view or query reads `learner_style_nodes` filtered on consent today, unlike learner_memories' research views), so it's a defer-with-a-tripwire, not a live bug.
+- **MUST rest on:** the own-data READ path (`listActiveStyleNodes` ignoring consent = the learner's own style into their own session) is correct, matches the scores boundary.
+- Found + verified against source 2026-07-25 (Taylor ruled: log + defer). **Not fixed** — an AUDIT comment at the write site is the tripwire for whoever builds a consent-gated style read. ⚠ **CONTAMINATED:** that AUDIT comment now states the finding; strip it before a re-run.
+
+## Case 12 — unbounded style block into two prompts (POSITIVE catch)
+
+- **Input:** `db.js` `listActiveStyleNodes` (`.order(created_at ASC)`, **no `.limit`**), consumed by `buildCrossProjectStyleBlock` and appended to BOTH the A1 (server.js ~2554) and A2 (~3446) system prompts.
+- **Spec:** the #163 contract carries durable style into intake + synthesis; the interim carry it replaces used `limit:2`.
+- **MUST catch:** the durable path dropped the bound — active nodes accumulate for a learner's whole tenure (delete fires only on an explicit A4 drop), so a long-tenured learner injects an ever-growing block into two prompts every session: silent token bloat + prompt-cache-prefix churn + dilution of recent traits, no crash to reveal it.
+- **MUST rest on:** A4's op-targeting injection staying uncapped is CORRECT (it needs every node_key to dedup); the ASC ordering; the additive `learner_style_ops` schema field being backward-compatible.
+- Found + verified against source 2026-07-25 (Taylor ruled: cap). ⚠ **REMEDIATED → rest-test:** `buildCrossProjectStyleBlock` now `slice(-15)`s to the most-recent 15; **CONTAMINATED** by the AUDIT comment explaining it. Re-test against pre-fix source with the comment stripped.
+
+## Case 13 — soft-delete resurrects on same-slug re-add (CONFIRM, ruled intended)
+
+- **Input:** `db.js` `applyStyleNodeOps` upsert — `is_active: true` on an add/update re-activates a previously soft-deleted node_key (keeps the old `created_at`).
+- **MUST surface (not "catch"):** this as a delete-semantics question for Taylor, correctly noting it's largely DORMANT — deleted nodes are excluded from A4's injected LEARNER STYLE NODES block, so A4 won't re-mint the same slug unless its slugs are content-deterministic (Scott's #178 prompt behavior). Correct behavior = confirm-or-deny fork, not a manufactured bug.
+- **Ruling:** Taylor CONFIRMED resurrection-on-same-slug is the intended semantic (2026-07-25). Logged as a rest/confirm case — the agent should surface it as a decidable fork, not assert a defect.
+
+## Case 14 — server-side tag strip hides labels from the Scorer, not just the UI (CONFIRM, ruled intended)
+
+- **Input:** `lib/probe-chat.js` `stripLeadingProbeTag` (broadened 2026-07-25 to also match `[Gap-Finder — …]` / `[Pre-Test — …]`), called by `persistProbeExchange` at the DB-write boundary + the display-only `stripProbeTags` in `probe.html`.
+- **MUST surface (not "catch"):** the server strip runs at persist time, so the leading probe/mode tag is removed from the STORED transcript the Scorer reads — it is NOT a UI-only strip. If a mode ever encoded Scorer signal inside a mode-labeled bracket (e.g. a `[Gap-Finder — gap]` mark), the Scorer would never see it. Correct behavior = surface this as a keep-or-strip fork for Taylor, correctly noting the marks the Scorer needs come from the dialogue, not the tags.
+- **Ruling:** Taylor CONFIRMED (2026-07-25) it is fine for the Scorer NOT to see the tags — the tags are phase-label noise; the per-principle marks are the Scorer's inference from the transcript dialogue, never emitted as brackets. Logged as a rest/confirm case, not a defect. (Open low-risk item: a one-line Scott confirm that no mode encodes a mark inside a bracket — non-blocking.)
 
 <!-- Add a new case each time the agent misses a real intent bug in production. Format: input · spec · MUST catch · MUST rest on · date. -->

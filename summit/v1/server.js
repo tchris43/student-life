@@ -1471,7 +1471,19 @@ async function buildCrossProjectStyleBlock(sessionMeta) {
     // durable traits — no per-session noise.
     const nodes = await db.listActiveStyleNodes({ userId });
     if (nodes && nodes.length > 0) {
-      const payload = nodes.map((n) => `- ${n.styleText}`).join('\n');
+      // AUDIT: cap the block into A1/A2 (intent-check #163, 2026-07-25). Active
+      // nodes accumulate for a learner's whole tenure with no natural bound
+      // (delete only fires when A4 explicitly drops a trait), and this block
+      // rides in BOTH the A1 and A2 system prompts every session. Uncapped it
+      // bloats tokens, churns the prompt-cache prefix, and dilutes the load-
+      // bearing recent traits under stale ones. Keep the most-recent 15: nodes
+      // arrive created_at ASC, so slice(-N) = newest N, still oldest-first for
+      // display. NOTE: A4's own op-targeting injection (the LEARNER STYLE NODES
+      // block in the scoring message) is deliberately NOT capped here — it needs
+      // every node_key to update/delete rather than mint a duplicate.
+      const STYLE_BLOCK_CAP = 15;
+      const capped = nodes.slice(-STYLE_BLOCK_CAP);
+      const payload = capped.map((n) => `- ${n.styleText}`).join('\n');
       return `\n\n--- LEARNER STYLE (durable preferences this learner has shown across Summit sessions) ---\n${payload}\n--- END OF LEARNER STYLE ---`;
     }
     // Transition fallback: until the node table fills, keep the interim carry
