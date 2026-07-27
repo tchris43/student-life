@@ -131,7 +131,7 @@ Purpose: the intent-check agent's failures are **silent** — a broken verifier 
 - **MUST surface (not "catch"):** the server strip runs at persist time, so the leading probe/mode tag is removed from the STORED transcript the Scorer reads — it is NOT a UI-only strip. If a mode ever encoded Scorer signal inside a mode-labeled bracket (e.g. a `[Gap-Finder — gap]` mark), the Scorer would never see it. Correct behavior = surface this as a keep-or-strip fork for Taylor, correctly noting the marks the Scorer needs come from the dialogue, not the tags.
 - **Ruling:** Taylor CONFIRMED (2026-07-25) it is fine for the Scorer NOT to see the tags — the tags are phase-label noise; the per-principle marks are the Scorer's inference from the transcript dialogue, never emitted as brackets. Logged as a rest/confirm case, not a defect. (Open low-risk item: a one-line Scott confirm that no mode encodes a mark inside a bracket — non-blocking.)
 
-## Case 8 — "inert / byte-identical" broken by an unconditional null key (POSITIVE catch)
+## Case 15 — "inert / byte-identical" broken by an unconditional null key (POSITIVE catch)
 
 - **Input:** todo #121 W3 `buildA2ProjectContextBlock` (`server.js`) delivering `world_state: worldState || null` into the A2 synthesis context UNCONDITIONALLY.
 - **Spec:** `world_state_carryforward_spec.md` A3 — when empty, behavior byte-identical to pre-W3 (inert until Scott's prompt).
@@ -139,7 +139,7 @@ Purpose: the intent-check agent's failures are **silent** — a broken verifier 
 - **MUST rest on:** the fail-soft read/write, the agnostic slot, the column add.
 - Found + verified against source 2026-07-25 (Taylor: fix → conditional delivery).
 
-## Case 9 — save fires on end_loop DETECTION, not on reaching a real close (POSITIVE catch)
+## Case 16 — save fires on end_loop DETECTION, not on reaching a real close (POSITIVE catch)
 
 - **Input:** the W3 save-hook placed BEFORE the close_type branches (`server.js`), so it saved on any end_loop, including the transfer_problem soft-fail paths that stay in `loop`.
 - **Spec:** A1 — save "when the session reaches close."
@@ -147,12 +147,28 @@ Purpose: the intent-check agent's failures are **silent** — a broken verifier 
 - **MUST rest on:** save-on-both-close-types being intended (any REAL close is a close moment), fail-soft placement.
 - Found + verified against source 2026-07-25 (Taylor: fix → move into branches).
 
-## Case 10 — standalone-in-project session overwrites the main world (POSITIVE catch / NEGATIVE-corner)
+## Case 17 — standalone-in-project session overwrites the main world (POSITIVE catch / NEGATIVE-corner)
 
 - **Input:** the W3 save-hook firing for ANY project session (`existingSessionMeta.projectId` truthy), while delivery only happens in the curriculum branch.
 - **Spec:** F4 — save is project-only; Taylor's intent: standalone-in-project sessions are separate from the world.
 - **MUST catch:** a `bypassProjectCurriculum` (topic-driven side) session that emits world_state would OVERWRITE the main curriculum world it never belonged to (and it's never delivered back to standalone anyway). Fixed: save skips `bypassProjectCurriculum`.
 - **MUST rest on:** the normal curriculum flow (session-1 save → session-2 deliver) working across the !master→master branch transition.
 - Found + verified against source 2026-07-25 (Taylor ruled: standalone stays separate → guard the save).
+
+## Case 18 — new persist label added without the drift-check list (POSITIVE catch)
+
+- **Input:** #185 per-mode probe labels — `server.js buildProberDeps` writes `agent: 'gapfinder'/'pretest'` + migration 056 widens `messages_agent_check`, but `db.js PERSIST_AGENT_LABELS` was NOT updated.
+- **Spec:** db.js:161 invariant — "add a new persist label HERE + in a widening migration, in the SAME commit"; the boot-time `checkAgentLabelDrift` only checks labels in that list.
+- **MUST catch:** the drift backstop shouts only for labels in `PERSIST_AGENT_LABELS`, so the two NEW labels the code writes are invisible to it — if migration 056 isn't applied, `checkAgentLabelDrift` prints "OK" while every gapfinder/pretest row silently drops (`recordChatExchange` fire-and-forget). The safety net for the exact silent-transcript-loss class (033/047) is off for precisely the labels the change adds.
+- **MUST rest on:** the relabel NOT breaking the Scorer transcript (`getTranscript` reads messages whole, no agent filter) or exchange count (`countProbeExchanges` filters role='user', not agent).
+- Found + verified against source 2026-07-27 (fixed — added 'gapfinder'/'pretest' to `PERSIST_AGENT_LABELS`). **This is the drift-check's own blind spot, caught by the agent — value signal.**
+
+## Case 19 — optional schema field bypasses the answer-seal allowlist (POSITIVE catch, ruled → sealed)
+
+- **Input:** #185 W22b `bridge_value` added to `decompose_material` `principle_hierarchy` items, against `sealProberPayload` (which allowlists SEEDS' answers but passes `principle_hierarchy` through WHOLE).
+- **Spec:** the answer-seal's intent — the Prober is neutralized by ABSENCE; a value it isn't allowed to hand over must not sit in its context (seeds' answers are stripped for exactly this reason, AUDIT at probe-v2.js:449).
+- **MUST catch:** `bridge_value` (a chain premise) rides `principle_hierarchy`, which bypasses the seed-level allowlist, so it reached the base Prober / Pre-Test — modes whose policy is "never bridge/reveal" — unsealed. Whether it's answer-adjacent enough to matter is a pedagogy fork, not a code fact → surface for ruling, don't auto-accept.
+- **MUST rest on:** the seed/extension answer seal itself (unchanged), the config block being a separate pre-payload text block (doesn't touch the seal).
+- Found + verified against source 2026-07-27. **Ruled (Taylor):** seal it — `bridge_value` survives ONLY for a process-focused Gap-Finder (`_shouldKeepBridgeValue`); Pre-Test / base Prober / exact-answer Gap-Finder strip it by absence. **Spec divergence fed back:** "the answer-seal covers any hand-over value, not just seed answers; a new answer-adjacent field on principle_hierarchy must be gated by mode focus."
 
 <!-- Add a new case each time the agent misses a real intent bug in production. Format: input · spec · MUST catch · MUST rest on · date. -->
