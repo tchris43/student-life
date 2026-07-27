@@ -129,14 +129,28 @@ function openSse(res) {
 // is noise the Scorer should not grade against (probe-v2.js builds the transcript
 // straight from these rows). Strip it forward-only, at the DB-write boundary, so
 // what's persisted + what the Scorer reads is the learner-facing text alone.
+// NOTE (Taylor-accepted 2026-07-25): this is NOT a UI-only strip — because it runs
+// at persist time, the Scorer intentionally does NOT see these tags. Accepted: the
+// tags are phase-label noise; the per-principle marks the Scorer needs are its own
+// inference from the transcript dialogue, never emitted as brackets. See golden Case 14.
 // Anchored to start so a bracket later in the message is untouched. Mirrors
 // stripProbeTags in probe.html (display side). Forward-only: existing rows keep
 // their tags. AUDIT: fidelity loss — the stored transcript no longer reflects the
 // raw model output's leading label. Acceptable (tag is noise); flagged here so a
 // future debugger knows the DB is stripped, not the model's literal emission.
+//
+// 2026-07-25 (probe-mode go-live, todo #185 G2/O-GAP-3): also match the two new
+// probe MODES' phase labels. The live Gap-Finder / Pre-Test prompts don't ask for
+// a leading tag, but the base Prober self-tags emergently anyway (the very reason
+// this strip exists), so Gap-Finder (its own prompt) may spontaneously emit
+// [Gap-Finder — <phase>] and Pre-Test [Pre-Test — <phase>] the same way. Neither
+// starts with "Probe", so the original pattern would let them leak to the learner
+// AND pollute the Scorer transcript. Separators optional so "[Gap Finder …]" /
+// "[GapFinder …]" / "[Pre Test …]" are caught too. Safe to broaden: a probe
+// learner turn never legitimately opens with one of these bracketed mode labels.
 function stripLeadingProbeTag(text) {
   if (typeof text !== 'string') return text;
-  return text.replace(/^\s*\[\s*Probe\b[^\]]*\]\s*/i, '');
+  return text.replace(/^\s*\[\s*(?:Probe|Gap[- ]?Finder|Pre[- ]?Test)\b[^\]]*\]\s*/i, '');
 }
 
 function persistProbeExchange(deps, { sessionId, messages, fullResponse, systemPromptChars, agent, consent, testerName }) {
@@ -572,5 +586,6 @@ module.exports = {
   // Exported for unit testing
   streamWithToolDetection,
   persistProbeExchange,
+  stripLeadingProbeTag,
   loadPrompt,
 };

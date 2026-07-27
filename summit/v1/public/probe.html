@@ -280,6 +280,9 @@
     // Scorer keep whatever was emitted. Mirrors stripWhySummitTags in index.html.
     // AUDIT: display-only — the real fix is agent_prober.md telling the model to emit no
     // leading tag, so the Scorer stops grading against a stray [Probe …] label too.
+    // 2026-07-25 (probe-mode go-live): also catch the two new modes' labels
+    // [Gap-Finder — <phase>] / [Pre-Test — <phase>] (separators optional). Mirrors
+    // the server-side stripLeadingProbeTag broadening — see lib/probe-chat.js.
     function stripProbeTags(text) {
       if (typeof text !== 'string') return text;
       // 1) completed tags anywhere: [Probe SEED — Probe] etc.
@@ -290,8 +293,8 @@
       //    in real prose is left alone. The model emits the tag first, so during
       //    the gap there is no real content after it to eat.
       return text
-        .replace(/\[\s*Probe\b[^\]]*\]\s*/gi, '')
-        .replace(/^\s*\[\s*Probe\b[^\]]*$/i, '');
+        .replace(/\[\s*(?:Probe|Gap[- ]?Finder|Pre[- ]?Test)\b[^\]]*\]\s*/gi, '')
+        .replace(/^\s*\[\s*(?:Probe|Gap[- ]?Finder|Pre[- ]?Test)\b[^\]]*$/i, '');
     }
 
     function addMsg(role, text) {
