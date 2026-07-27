@@ -908,6 +908,10 @@ function getEndLoopTool() {
           type: 'string',
           description: 'One short paragraph naming what was built in this session. Used as scoring context.',
         },
+        world_state: {
+          type: 'string',
+          description: 'Optional (todo #121 W3): the CURRENT state of the session\'s world — a free-form note the NEXT session opens from (where the artifact / live case / analogy-correspondence-map now stands after this session). Persisted per project and delivered to the next synthesis, overwriting the prior note. Omit if there is no world to carry.',
+        },
       },
     },
   };
@@ -1700,7 +1704,7 @@ async function buildA2ProjectContextBlock(sessionMeta) {
     // master.curriculum into today's per-session gameplan.
     // AUDIT: master already fetched above (gates the branch); these three are
     // independent — parallelized 2026-07-17 (were sequential awaits).
-    const [memories, gaps, closedCount] = await Promise.all([
+    const [memories, gaps, closedCount, worldState] = await Promise.all([
       db.listProjectMemories({
         userId: sessionMeta.userId,
         projectId,
@@ -1709,6 +1713,7 @@ async function buildA2ProjectContextBlock(sessionMeta) {
       }),
       db.getMostRecentScoreGaps(projectId),
       db.countClosedSessions({ projectId }),
+      db.getProjectWorldState(projectId),
     ]);
     const context = {
       project_id: projectId,
@@ -1717,6 +1722,10 @@ async function buildA2ProjectContextBlock(sessionMeta) {
       prior_session_summaries: (memories || []).map((m) => m.memoryText),
       gaps_from_previous: gaps || [],
     };
+    // W3: deliver the world's CURRENT state ONLY when one exists, so A2 opens the
+    // episode where the world stood. Omitted entirely when empty → the context is
+    // byte-identical to pre-W3 (spec A3 / inert until Scott's A3 prompt emits it).
+    if (worldState) context.world_state = worldState;
     return `\n\n--- PROJECT CONTEXT ---\n${JSON.stringify(context, null, 2)}\n--- END OF PROJECT CONTEXT ---`;
   } catch (err) {
     console.error(
@@ -3039,6 +3048,35 @@ app.post('/api/chat', async (req, res) => {
       const closeType = endLoopInput.close_type;
       const applicationProblem = endLoopInput.application_problem || null;
 
+      // W3 (todo #121): capture the world's CURRENT state if A3 emitted one on the
+      // close signal, so the next session opens where the world stood. Defined here,
+      // CALLED only from the two REAL-close branches below — never on a soft-failed
+      // end_loop that stays in loop (spec A1 "reaches close"). Fail-soft +
+      // fire-and-forget (spec F2): setProjectWorldState never throws and a miss keeps
+      // the prior note — a save problem must NEVER block the close or the score.
+      // Curriculum project sessions only: skip standalone-in-project so a topic-driven
+      // side session can't OVERWRITE the main world (F4 + Taylor 2026-07-25). INERT
+      // until Scott's A3 prompt emits world_state.
+      const worldStateNote = typeof endLoopInput.world_state === 'string'
+        ? endLoopInput.world_state.trim()
+        : '';
+      const saveWorldStateOnClose = () => {
+        const pid = existingSessionMeta && existingSessionMeta.projectId;
+        if (!worldStateNote || !pid || !db.isEnabled()
+            || existingSessionMeta.bypassProjectCurriculum) {
+          return;
+        }
+        db.setProjectWorldState(pid, worldStateNote)
+          .then((r) => {
+            if (r && r.updated) {
+              console.log(`[world-state] saved project=${pid} session=${sessionId}`);
+            }
+          })
+          .catch((err) => {
+            console.error(`[world-state] save error session=${sessionId}: ${err && err.message}`);
+          });
+      };
+
       if (closeType === 'transfer_problem' && !applicationProblem) {
         // Backend-enforced conditional required: application_problem MUST be
         // present when close_type=transfer_problem. Soft-fail per design.
@@ -3061,6 +3099,8 @@ app.post('/api/chat', async (req, res) => {
           `problemLen=${String(applicationProblem).trim().length} — staying in loop`,
         );
       } else if (closeType === 'transfer_problem') {
+        // W3: a real transfer-problem close was reached → capture the world state.
+        saveWorldStateOnClose();
         // Slice D: A3 posed a transfer problem and called end_loop. The next
         // user message will be the unaided application response. Persist the
         // close state + transition phase to awaiting_close_response so the
@@ -3119,6 +3159,8 @@ app.post('/api/chat', async (req, res) => {
           res.write(`data: ${JSON.stringify({ type: 'awaiting_close_response' })}\n\n`);
         }
       } else if (closeType === 'incomplete_session') {
+        // W3: a real incomplete-session close was reached → capture the world state.
+        saveWorldStateOnClose();
         // Slice C: incomplete close — fire A4 with no application context,
         // transition session to phase=closed. Per A4 prompt: "application
         // response often absent — normal case, not an error."

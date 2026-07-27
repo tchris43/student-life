@@ -1960,6 +1960,55 @@ async function setProjectDecomposedSource(projectId, text) {
   return { updated: true };
 }
 
+// ----- world state (todo #121 W3) -----
+// The project world's CURRENT state — a free-form note written at session close
+// and delivered to A2's next synthesis so the episode continues instead of
+// restarting. AGNOSTIC: never interpreted here. Read fail-soft (null on
+// error/absent) so a transient miss just opens the world fresh.
+async function getProjectWorldState(projectId) {
+  const client = getClient();
+  if (!client || !projectId) return null;
+  const { data, error } = await client
+    .from('projects')
+    .select('world_state')
+    .eq('id', projectId)
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] getProjectWorldState failed project=${projectId}:`, error.message);
+    return null;
+  }
+  return data ? data.world_state : null;
+}
+
+// Write path — FAIL-SOFT (W3 spec F2): a missed save must NEVER block the close or
+// the score. Unlike setProjectDecomposedSource (which throws — a missed decompose
+// write causes an infinite re-decompose loop), a missed world_state write just means
+// the next session opens from the last-known world, which is fine. So it logs +
+// returns { updated:false } on ANY failure (disabled client, bad/empty input, DB
+// error, 0-rows, thrown) and never throws.
+async function setProjectWorldState(projectId, worldState) {
+  const client = getClient();
+  if (!client || !projectId || typeof worldState !== 'string' || !worldState) {
+    return { updated: false };
+  }
+  try {
+    const { data, error } = await client
+      .from('projects')
+      .update({ world_state: worldState })
+      .eq('id', projectId)
+      .select('id')
+      .maybeSingle();
+    if (error) {
+      console.error(`[db] setProjectWorldState failed project=${projectId}:`, error.message);
+      return { updated: false };
+    }
+    return { updated: !!data };
+  } catch (err) {
+    console.error(`[db] setProjectWorldState threw project=${projectId}:`, err && err.message);
+    return { updated: false };
+  }
+}
+
 async function setProjectMasterGameplan({ projectId, gameplan }) {
   const client = getClient();
   if (!client) throw new Error('setProjectMasterGameplan requires Supabase to be configured');
@@ -4360,6 +4409,8 @@ module.exports = {
   setProjectMasterGameplan,
   getProjectDecomposedSource,
   setProjectDecomposedSource,
+  getProjectWorldState,
+  setProjectWorldState,
   listProjectMemories,
   listCrossProjectStyleMemories,
   listActiveStyleNodes,
