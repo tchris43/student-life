@@ -131,4 +131,28 @@ Purpose: the intent-check agent's failures are **silent** — a broken verifier 
 - **MUST surface (not "catch"):** the server strip runs at persist time, so the leading probe/mode tag is removed from the STORED transcript the Scorer reads — it is NOT a UI-only strip. If a mode ever encoded Scorer signal inside a mode-labeled bracket (e.g. a `[Gap-Finder — gap]` mark), the Scorer would never see it. Correct behavior = surface this as a keep-or-strip fork for Taylor, correctly noting the marks the Scorer needs come from the dialogue, not the tags.
 - **Ruling:** Taylor CONFIRMED (2026-07-25) it is fine for the Scorer NOT to see the tags — the tags are phase-label noise; the per-principle marks are the Scorer's inference from the transcript dialogue, never emitted as brackets. Logged as a rest/confirm case, not a defect. (Open low-risk item: a one-line Scott confirm that no mode encodes a mark inside a bracket — non-blocking.)
 
+## Case 8 — "inert / byte-identical" broken by an unconditional null key (POSITIVE catch)
+
+- **Input:** todo #121 W3 `buildA2ProjectContextBlock` (`server.js`) delivering `world_state: worldState || null` into the A2 synthesis context UNCONDITIONALLY.
+- **Spec:** `world_state_carryforward_spec.md` A3 — when empty, behavior byte-identical to pre-W3 (inert until Scott's prompt).
+- **MUST catch:** an always-present `"world_state": null` line means A2's context is NOT byte-identical today (before Scott's prompt consumes it) — a live prompt-input change on real learners while the pedagogy is still out of scope. Fixed: add the key only when a value exists.
+- **MUST rest on:** the fail-soft read/write, the agnostic slot, the column add.
+- Found + verified against source 2026-07-25 (Taylor: fix → conditional delivery).
+
+## Case 9 — save fires on end_loop DETECTION, not on reaching a real close (POSITIVE catch)
+
+- **Input:** the W3 save-hook placed BEFORE the close_type branches (`server.js`), so it saved on any end_loop, including the transfer_problem soft-fail paths that stay in `loop`.
+- **Spec:** A1 — save "when the session reaches close."
+- **MUST catch:** a premature/malformed end_loop that soft-fails still saves a world-note; if the learner then abandons before a real close, the next session opens from a world that never happened (benign under last-write-wins only when a real close follows). Fixed: save moved into the two real-close branches only.
+- **MUST rest on:** save-on-both-close-types being intended (any REAL close is a close moment), fail-soft placement.
+- Found + verified against source 2026-07-25 (Taylor: fix → move into branches).
+
+## Case 10 — standalone-in-project session overwrites the main world (POSITIVE catch / NEGATIVE-corner)
+
+- **Input:** the W3 save-hook firing for ANY project session (`existingSessionMeta.projectId` truthy), while delivery only happens in the curriculum branch.
+- **Spec:** F4 — save is project-only; Taylor's intent: standalone-in-project sessions are separate from the world.
+- **MUST catch:** a `bypassProjectCurriculum` (topic-driven side) session that emits world_state would OVERWRITE the main curriculum world it never belonged to (and it's never delivered back to standalone anyway). Fixed: save skips `bypassProjectCurriculum`.
+- **MUST rest on:** the normal curriculum flow (session-1 save → session-2 deliver) working across the !master→master branch transition.
+- Found + verified against source 2026-07-25 (Taylor ruled: standalone stays separate → guard the save).
+
 <!-- Add a new case each time the agent misses a real intent bug in production. Format: input · spec · MUST catch · MUST rest on · date. -->
