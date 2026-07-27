@@ -1114,9 +1114,21 @@
             return sessionRow(s, title);
           }).join('');
 
-      const additionalRows = additionalSessions.length === 0
-        ? '<p class="empty-list">No additional sessions yet.</p>'
-        : additionalSessions.map(s => sessionRow(s, 'Additional session')).join('');
+      // Common case: no additional (standalone-in-project) sessions. Render a
+      // single column exactly as the page did before the split — no empty
+      // "Additional sessions" header cluttering a normal project. (sessions.length
+      // is already guarded > 0 above, and additional=0 ⇒ gameplan>0, so gameplanRows
+      // is non-empty here.)
+      if (additionalSessions.length === 0) {
+        return gameplanRows;
+      }
+
+      // Number the additional sessions like the gameplan column (oldest = 1) so
+      // a project with 2+ of them shows distinguishable rows instead of a stack
+      // of identical "Additional session" titles. Same newest-first indexing.
+      const additionalRows = additionalSessions
+        .map((s, idx) => sessionRow(s, 'Additional session ' + (additionalSessions.length - idx)))
+        .join('');
 
       return ''
         + '<div class="sessions-columns">'
