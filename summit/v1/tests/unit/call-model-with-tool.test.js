@@ -50,9 +50,10 @@ test('callModelWithTool: mock mode returns tool_use block with all required Game
     'tool_use.input is an object'
   );
 
-  // All 13 required Gameplan fields present (v2.2.0 — the projects/memory
-  // optional fields and the new principle `type` are NOT in `required`, so
-  // the required list is unchanged from v2.0.0).
+  // All 12 required Gameplan fields present (v2.2.0 — the projects/memory
+  // optional fields and the new principle `type` are NOT in `required`; huge_vein
+  // was REMOVED from `required` in todo #121 W4, 2026-07-27 — retired from the
+  // handoff, so a plan omitting it must still validate).
   const required = [
     'schema_version',
     'mode',
@@ -61,7 +62,6 @@ test('callModelWithTool: mock mode returns tool_use block with all required Game
     'motivation',
     'background_landscape',
     'observed_relationship_to_material',
-    'huge_vein',
     'what_didnt_surface',
     'analogical_domain',
     'posture',

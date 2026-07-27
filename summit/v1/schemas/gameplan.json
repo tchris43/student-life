@@ -12,7 +12,6 @@
     "motivation",
     "background_landscape",
     "observed_relationship_to_material",
-    "huge_vein",
     "what_didnt_surface",
     "analogical_domain",
     "posture",
@@ -90,7 +89,7 @@
     },
     "huge_vein": {
       "type": ["string", "null"],
-      "description": "Agent 1 Handoff field (e): anything that surfaced that should organize the first lesson. Null when nothing surfaced."
+      "description": "OPTIONAL — RETIRED from A1's handoff (todo #121 W4, 2026-07-27). Scott's intake redesign absorbs it into the hypothesis + state/constraints fields, and A2 no longer emits it. Removed from `required` so a plan that omits it validates; the property is KEPT (not deleted) so existing stored gameplans that still carry it remain valid. Formerly: 'Agent 1 Handoff field (e): anything that surfaced that should organize the first lesson.'"
     },
     "what_didnt_surface": {
       "type": "string",
