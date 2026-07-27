@@ -101,6 +101,26 @@ async function synthesizeAndStore({ intakeMessages, sessionId, callTool, db }) {
   const start = Date.now();
   let gameplan = null;
 
+  // #193: durable telemetry for each FAILED attempt (migration 057). The retry
+  // itself is by-design (single DB write of the final valid gameplan; cost only)
+  // — what was invisible is WHY ~10% of first attempts fail Ajv. Fire-and-forget
+  // + guarded, so it can NEVER gate/blow up synthesis, and test mocks that stub
+  // only updateSession keep working unchanged.
+  const reportFailedAttempt = (attemptNumber, failureType, ajvErrors, response) => {
+    try {
+      if (db && typeof db.recordSynthesisRetry === 'function') {
+        db.recordSynthesisRetry({
+          sessionId,
+          attemptNumber,
+          failureType,                       // 'no_tool_use' | 'ajv_invalid'
+          ajvErrors: ajvErrors ?? null,      // Ajv error array (keyword + instancePath)
+          outputTokens: response?.usage?.output_tokens ?? null, // near-cap ⇒ truncation-shaped
+          model: response?.model ?? null,
+        });
+      }
+    } catch { /* telemetry must never break synthesis */ }
+  };
+
   for (let attempt = 0; attempt < 2; attempt++) {
     // AUDIT: callTool is injected by caller (production = wrapper around
     // callModelWithTool; tests = mock). callTool's response is shaped like
@@ -117,6 +137,7 @@ async function synthesizeAndStore({ intakeMessages, sessionId, callTool, db }) {
         `[synthesizeAndStore] attempt ${attempt + 1}: A2 returned no produce_gameplan tool_use block. ` +
         `Content types: ${(response?.content || []).map((b) => b?.type).join(', ') || '(empty)'}`,
       );
+      reportFailedAttempt(attempt + 1, 'no_tool_use', null, response);
       continue;
     }
     const validation = validateGameplan(toolUse.input);
@@ -130,6 +151,7 @@ async function synthesizeAndStore({ intakeMessages, sessionId, callTool, db }) {
         '\nGameplan A2 produced:\n' +
         JSON.stringify(toolUse.input, null, 2),
     );
+    reportFailedAttempt(attempt + 1, 'ajv_invalid', validation.errors, response);
   }
 
   if (!gameplan) {

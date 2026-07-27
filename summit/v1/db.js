@@ -659,6 +659,39 @@ function recordEmptyTurnDiag(row) {
   return true;
 }
 
+// #193: synthesis-retry diagnostics. One row per FAILED A2 synthesis attempt
+// (migration 057), written fire-and-forget from synthesizeAndStore's retry loop.
+// Mirrors the recordEmptyTurnDiag split above. Telemetry only — NEVER gates or
+// blocks synthesis. Captures the Ajv error path/keyword so the ~10% retry cause
+// is diagnosable (which schema rule A2 trips) instead of a static guess.
+async function _writeSynthesisRetryDiag(row) {
+  const client = getClient();
+  const { error } = await client.from('synthesis_retry_diagnostics').insert({
+    session_id: row.sessionId ?? null,
+    attempt_number: row.attemptNumber,
+    failure_type: row.failureType,
+    ajv_errors: row.ajvErrors ?? null,
+    output_tokens: row.outputTokens ?? null,
+    model: row.model ?? null,
+  });
+  if (error) throw new Error(`insert synthesis_retry_diagnostics: ${error.message}`);
+}
+
+// Fire-and-forget. Caller does NOT await. Returns true if Supabase is configured
+// (write spawned), false if not. A missing table (migration 057 not yet run)
+// surfaces as a logged insert error, not a throw — safe to deploy before the
+// migration lands (diagnostics simply don't record until the table exists).
+function recordSynthesisRetry(row) {
+  if (!isEnabled()) return false;
+  _writeSynthesisRetryDiag(row).catch((err) => {
+    console.error(
+      `[db] recordSynthesisRetry failed session=${row.sessionId}:`,
+      err.message,
+    );
+  });
+  return true;
+}
+
 // Returns ALL token_usage rows (snake_case from Postgres). Returns null on error.
 // AUDIT: Single full fetch — fine for 5-10 testers. Same scaling watch as
 // streamAllForCsv.
@@ -4383,6 +4416,7 @@ module.exports = {
   streamAllForCsv,
   recordTokenUsage,
   recordEmptyTurnDiag, // #176 empty-turn forensic writer (migration 052)
+  recordSynthesisRetry, // #193 synthesis-retry forensic writer (migration 057)
   listTokenUsage,
   healthCheck,
   // Phase 2B paywall

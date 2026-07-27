@@ -297,3 +297,98 @@ test('synthesizeAndStore: invalid first, valid retry → updateSession called on
   assert.strictEqual(db.getCalls().length, 1, 'updateSession called once after retry succeeded');
   assert.deepStrictEqual(db.getCalls()[0].gameplan, VALID_GAMEPLAN);
 });
+
+// ---- #193 synthesis-retry telemetry (migration 057) ----
+// Helper: db mock that ALSO records recordSynthesisRetry calls.
+function makeDbMockWithTelemetry() {
+  const base = makeDbMock();
+  const retryCalls = [];
+  return {
+    ...base,
+    recordSynthesisRetry: (row) => { retryCalls.push(row); return true; },
+    getRetryCalls: () => retryCalls,
+  };
+}
+
+// Counter-example: fails if the retry loop stops reporting failed attempts
+// (telemetry dropped), reports the wrong failure_type, or loses the Ajv errors.
+test('#193: failed first attempt → one telemetry row (ajv_invalid, attempt 1, errors attached); success attempt not reported', async () => {
+  const { callTool } = makeCallToolMock([INVALID_GAMEPLAN, VALID_GAMEPLAN]);
+  const db = makeDbMockWithTelemetry();
+
+  const result = await synthesizeAndStore({
+    intakeMessages: [{ role: 'user', content: 'hi' }],
+    sessionId: 'test-session-id',
+    callTool,
+    db,
+  });
+
+  assert.strictEqual(result.success, true);
+  const retries = db.getRetryCalls();
+  assert.strictEqual(retries.length, 1, 'exactly one failed attempt reported (success not reported)');
+  assert.strictEqual(retries[0].sessionId, 'test-session-id');
+  assert.strictEqual(retries[0].attemptNumber, 1);
+  assert.strictEqual(retries[0].failureType, 'ajv_invalid');
+  assert.ok(Array.isArray(retries[0].ajvErrors) && retries[0].ajvErrors.length > 0,
+    'Ajv error array attached (the whole point — which schema rule failed)');
+});
+
+// Counter-example: fails if a no-tool_use response is reported as ajv_invalid,
+// or if both failed attempts collapse to one row.
+test('#193: no tool_use on both attempts → two telemetry rows typed no_tool_use', async () => {
+  const noToolUse = { content: [{ type: 'text', text: 'no tool call' }] };
+  let calls = 0;
+  const callTool = async () => { calls++; return noToolUse; };
+  const db = makeDbMockWithTelemetry();
+
+  const result = await synthesizeAndStore({
+    intakeMessages: [{ role: 'user', content: 'hi' }],
+    sessionId: 'test-session-id',
+    callTool,
+    db,
+  });
+
+  assert.strictEqual(result.success, false);
+  const retries = db.getRetryCalls();
+  assert.strictEqual(retries.length, 2, 'both failed attempts reported');
+  assert.deepStrictEqual(retries.map((r) => r.attemptNumber), [1, 2]);
+  assert.ok(retries.every((r) => r.failureType === 'no_tool_use'));
+  assert.ok(retries.every((r) => r.ajvErrors === null), 'no Ajv errors for a no_tool_use failure');
+});
+
+// Counter-example: fails if the telemetry call is made un-guarded — a db mock
+// WITHOUT recordSynthesisRetry (all pre-#193 mocks + any caller passing a
+// partial db) must keep working byte-identically.
+test('#193: db without recordSynthesisRetry → synthesis works unchanged (guard holds)', async () => {
+  const { callTool } = makeCallToolMock([INVALID_GAMEPLAN, VALID_GAMEPLAN]);
+  const db = makeDbMock(); // no recordSynthesisRetry
+
+  const result = await synthesizeAndStore({
+    intakeMessages: [{ role: 'user', content: 'hi' }],
+    sessionId: 'test-session-id',
+    callTool,
+    db,
+  });
+
+  assert.strictEqual(result.success, true, 'retry path unaffected by missing telemetry fn');
+  assert.strictEqual(db.getCalls().length, 1);
+});
+
+// Counter-example: fails if a THROWING telemetry writer can sink synthesis —
+// telemetry must never gate the learner flow.
+test('#193: throwing recordSynthesisRetry cannot break synthesis', async () => {
+  const { callTool } = makeCallToolMock([INVALID_GAMEPLAN, VALID_GAMEPLAN]);
+  const db = {
+    ...makeDbMock(),
+    recordSynthesisRetry: () => { throw new Error('telemetry boom'); },
+  };
+
+  const result = await synthesizeAndStore({
+    intakeMessages: [{ role: 'user', content: 'hi' }],
+    sessionId: 'test-session-id',
+    callTool,
+    db,
+  });
+
+  assert.strictEqual(result.success, true, 'synthesis survived a throwing telemetry writer');
+});
