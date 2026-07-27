@@ -99,13 +99,33 @@ const A5_TOOL = {
   },
 };
 
-// A5's system prompt lives at prompts/agent5.md (Scott owns it). Read on every
-// call — hot-reload pattern matching probe-chat's loadPrompt / server's
-// loadPromptFile, so Scott iterates without a server restart. It is a STUB
-// until Scott replaces it; the A5 call is feature-flagged off in production
-// (FLUENCY_ENCODING_ENABLED, gated at the server call sites) until then.
+// A5's system prompt (Scott owns it). Two published variants, selected by the
+// SAME flag that gates whether A5 fires at all (FLUENCY_ENCODING_ENABLED):
+//   flag ON  → agent5_v2.md — Scott's create→attach rework (#171 / #141 item 3):
+//              attach the learner's production to a pre-authored canonical node,
+//              or omit; never mint. It requires the canonical-nodes input that
+//              only exists once encoding is live, so it is correctly bound to the
+//              same flag that turns encoding on.
+//   flag OFF → agent5.md    — the prior serving copy, UNCHANGED. Retained so an
+//              un-flip is an instant rollback to v1 (Scott #171: retire the old
+//              copy AT the flip, not before). Note A5 does not even FIRE when the
+//              flag is off (both call sites are gated), so this branch is the
+//              rollback/safety copy more than a live path.
+// Read on every call — hot-reload pattern matching probe-chat's loadPrompt /
+// server's loadPromptFile, so Scott iterates without a server restart.
+// NOTE: an admin dev-draft (a5Prompt, cookie-gated at the call site) still
+// OVERRIDES this entirely — Scott's draft slot wins, so he can dry-run either
+// variant on his own close before the flip.
+// AUDIT: NO silent fallback if the selected file is missing — readFileSync
+// throws, callA5 retries then marks the record 'failed' (loud, visible via the
+// encoding-status endpoint). A fallback-to-v1 here would silently serve the OLD
+// prompt while you believe v2 is live — exactly the go-live failure #171 exists
+// to prevent.
 function loadA5Prompt() {
-  return fs.readFileSync(path.join(__dirname, '..', 'prompts', 'agent5.md'), 'utf8');
+  const file = process.env.FLUENCY_ENCODING_ENABLED === '1'
+    ? 'agent5_v2.md'
+    : 'agent5.md';
+  return fs.readFileSync(path.join(__dirname, '..', 'prompts', file), 'utf8');
 }
 
 // Builds the single user message handed to A5: transcript + plan + existing nodes.

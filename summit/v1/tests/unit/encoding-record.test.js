@@ -8,8 +8,10 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
 
-const { runEncodingRecord, buildA5Messages } = require('../../lib/encoding-record.js');
+const { runEncodingRecord, buildA5Messages, loadA5Prompt } = require('../../lib/encoding-record.js');
 
 const SID = 'sess_test_0001';
 
@@ -234,4 +236,27 @@ test('no userId → no-op (cannot scope ownership)', async () => {
   await runEncodingRecord(SID, { db, callModelWithTool: a5Returning(TWO_NODES) });
   assert.deepEqual(db._status, []);
   assert.equal(db._nodes.size, 0);
+});
+
+// #171: the SAME flag that gates whether A5 fires also selects WHICH published
+// prompt it serves — flag ON → agent5_v2.md (Scott's attach-or-omit rework),
+// flag OFF/absent → agent5.md (the v1 serving copy, kept for instant rollback).
+// Counter-example: fails if the flag branch is dropped (always v1), inverted, or
+// the wrong filename is read.
+test('#171 loadA5Prompt: flag ON → agent5_v2.md, OFF/absent → agent5.md', () => {
+  const v1 = fs.readFileSync(path.join(__dirname, '../../prompts/agent5.md'), 'utf8');
+  const v2 = fs.readFileSync(path.join(__dirname, '../../prompts/agent5_v2.md'), 'utf8');
+  assert.notEqual(v1, v2, 'guard: the two prompt files must differ or this test proves nothing');
+  const prev = process.env.FLUENCY_ENCODING_ENABLED;
+  try {
+    process.env.FLUENCY_ENCODING_ENABLED = '1';
+    assert.equal(loadA5Prompt(), v2, 'flag ON → v2 attach-or-omit prompt');
+    process.env.FLUENCY_ENCODING_ENABLED = '0';
+    assert.equal(loadA5Prompt(), v1, 'flag OFF → v1 serving copy (rollback path)');
+    delete process.env.FLUENCY_ENCODING_ENABLED;
+    assert.equal(loadA5Prompt(), v1, 'flag ABSENT → v1 (default; byte-identical to pre-#171)');
+  } finally {
+    if (prev === undefined) delete process.env.FLUENCY_ENCODING_ENABLED;
+    else process.env.FLUENCY_ENCODING_ENABLED = prev;
+  }
 });
