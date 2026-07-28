@@ -328,7 +328,7 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName) {
 // note telling it the transcript shape. includeSource=false (Intake): scope only —
 // the Intake elicits from the learner and only confirms "what you brought", so it
 // doesn't need the full raw source dump (per the transport ruling).
-async function buildDesignContextBlock(deps, { userId, projectId, priorDraft, includeSource }) {
+async function buildDesignContextBlock(deps, { userId, projectId, priorDraft, includeSource, includeStoredDecomposition }) {
   let scope = null;
   let sourceText = null;
   let probeFindings = null;
@@ -399,6 +399,21 @@ async function buildDesignContextBlock(deps, { userId, projectId, priorDraft, in
   if (includeSource) {
     const nowDate = (deps && typeof deps.now === 'function') ? deps.now() : new Date();
     context.todays_date = nowDate.toISOString().slice(0, 10);
+  }
+
+  // OPTION A (#195 item 5): the flag-on PROPOSE turn sequences the Decomposer's
+  // decomposition (it no longer emits its own), so inject the stored decomposition as the
+  // unit list to sequence. FAIL-SOFT: a transient read miss injects nothing and the
+  // Architect proposes without the list — approve then re-reads the decomposition
+  // authoritatively AND validates curriculum units ⊆ decomposition, so a bad/blind
+  // sequence surfaces as a loud approve 409, never a silent bad promote. Only fired for
+  // the propose turn (the decompose turn CREATES the decomposition). NOTE: inert until
+  // Scott's Architect prompt lists `decomposition` in YOUR INPUT and sequences from it.
+  if (includeStoredDecomposition) {
+    try {
+      const storedDecomp = await deps.db.getProjectDecomposition(projectId);
+      if (Array.isArray(storedDecomp) && storedDecomp.length > 0) context.decomposition = storedDecomp;
+    } catch (e) { /* fail-soft — approve is the backstop for a bad/missing sequence */ }
   }
 
   // Intake labeling — tell the model to acknowledge attached material truthfully.
@@ -522,7 +537,8 @@ async function handleDesignChat(req, res, deps) {
   let redecomposeCapped = false;
   if (isArchitect && deps.decomposeSplitEnabled) {
     let storedProse = null;
-    let proseReadErrored = false;
+    let storedDecomp = null;
+    let readErrored = false;
     try {
       storedProse = await deps.db.getProjectDecomposedSource(projectId);
     } catch (e) {
@@ -534,15 +550,33 @@ async function handleDesignChat(req, res, deps) {
       // until the read recovers). Fall through to propose instead (if the prose is in
       // fact stored, propose is correct; if it genuinely isn't, approve 409s later —
       // loud + cheap, never a silent forced-call loop).
-      proseReadErrored = true;
+      readErrored = true;
       console.error(`[curriculum-designer] decompose-gate prose read error session=${sessionId}:`, e.message);
+    }
+    // #195 item 5: ALSO check the structured decomposition. Prose + decomposition are
+    // written ATOMICALLY (setProjectDecomposeOutput), so for any Option-A-era row
+    // prose-present ⟹ decomposition-present. But a LEGACY #158 row (prose stored,
+    // master_decomposition NULL) — or any future partial state — would otherwise skip
+    // decompose forever → propose emits no decomposition → approve 409s permanently.
+    // Re-decompose when EITHER is missing. A read error here is the #187 cost-loop
+    // guard again: treat like the prose read error (do NOT re-decompose).
+    if (!readErrored) {
+      try {
+        storedDecomp = await deps.db.getProjectDecomposition(projectId);
+      } catch (e) {
+        readErrored = true;
+        console.error(`[curriculum-designer] decompose-gate decomposition read error session=${sessionId}:`, e.message);
+      }
     }
     let sourcePresent = false;
     try {
       const files = await deps.db.listProjectSourceFiles(projectId);
       sourcePresent = Array.isArray(files) && files.some((f) => f && f.filename);
     } catch (e) { /* unknown → treat as absent → skip decompose (AC4 safe-degrade) */ }
-    decomposeMode = !proseReadErrored && (storedProse == null) && sourcePresent;
+    // "Decomposed" now means BOTH artifacts are present. Missing EITHER (genuine absence,
+    // not a read error) + source present → decompose.
+    const decomposedComplete = (storedProse != null) && Array.isArray(storedDecomp) && storedDecomp.length > 0;
+    decomposeMode = !readErrored && !decomposedComplete && sourcePresent;
 
     if (decomposeMode) {
       // Backstop cap: bound forced-32k decompose calls even if some UNFORESEEN cause
@@ -551,9 +585,9 @@ async function handleDesignChat(req, res, deps) {
         decomposeMode = false;
         redecomposeCapped = true;
       }
-    } else if (storedProse != null) {
-      // Loop broken — the prose is stored and we're proposing. Clear the counter so a
-      // future legitimate re-decompose (e.g. after a source re-upload) starts fresh.
+    } else if (decomposedComplete) {
+      // Loop broken — both artifacts are stored and we're proposing. Clear the counter so
+      // a future legitimate re-decompose (e.g. after a source re-upload) starts fresh.
       resetRedecompose(redecomposeKey);
     }
   }
@@ -589,6 +623,9 @@ async function handleDesignChat(req, res, deps) {
     projectId,
     priorDraft: session.gameplan || null,
     includeSource: isArchitect, // decompose + propose both need the raw source; intake does not
+    // OPTION A (#195 item 5): only the flag-on PROPOSE turn (architect, NOT the decompose
+    // turn that creates it) gets the stored decomposition injected to sequence from.
+    includeStoredDecomposition: isArchitect && !decomposeMode && !!deps.decomposeSplitEnabled,
   });
   const systemPrompt = basePrompt + contextBlock;
 
@@ -597,16 +634,26 @@ async function handleDesignChat(req, res, deps) {
   let tool;
   let expectedToolName;
   if (decomposeMode) {
-    tool = DECOMPOSE_SOURCE_TOOL;
+    // OPTION A (#195 item 5): the Decomposer emits BOTH the teaching prose AND the
+    // structured decomposition (unit graph + fluency canonical_branch/leaves). The
+    // schema comes from deps (one source of truth = the master schema's decomposition
+    // property); fall back to the prose-only module const if a caller didn't pass it.
+    tool = {
+      name: DECOMPOSE_SOURCE_TOOL_NAME,
+      description: deps.DECOMPOSE_SOURCE_TOOL_SCHEMA
+        ? 'Decompose this source: emit BOTH the teaching material (decomposed_source_material — the facts, terms, worked examples, analogies a tutor teaches from) AND the structured decomposition (every unit with unit_id, label, depends_on, plus its fluency canonical_branch and leaves). Do NOT sequence the curriculum or propose the session arc — that comes on the Architect turn next. This decomposition is the single source of truth the Architect will sequence.'
+        : DECOMPOSE_SOURCE_TOOL.description,
+      input_schema: deps.DECOMPOSE_SOURCE_TOOL_SCHEMA || DECOMPOSE_SOURCE_TOOL.input_schema,
+    };
     expectedToolName = DECOMPOSE_SOURCE_TOOL_NAME;
   } else if (isArchitect) {
     tool = {
       name: PROPOSE_CURRICULUM_TOOL_NAME,
       description: deps.decomposeSplitEnabled
-        ? 'Propose the project curriculum (the master gameplan) when you have gathered enough — goal, standard of mastery, number of sessions, and depth — and can lay out a dependency-ordered session arc. Emit scope, standard_of_mastery, decomposition (every unit with depends_on), curriculum (ordered sessions naming their units), completion. Do NOT emit decomposed_source_material — the teaching material was already decomposed in the previous step. Every curriculum unit must exist in decomposition; never sequence a unit before its dependencies; do not leave any decomposed unit untaught.'
+        ? 'Propose the project curriculum (the master gameplan) when you have gathered enough — goal, standard of mastery, number of sessions, and depth — and can lay out a dependency-ordered session arc. Emit scope, standard_of_mastery, curriculum (ordered sessions naming their units), completion. Do NOT emit decomposed_source_material OR decomposition — the teaching material AND the unit graph were already produced by the Decomposer in the previous step; you SEQUENCE those units (they are in your context) into the curriculum. Every curriculum unit must exist in the decomposition; never sequence a unit before its dependencies; do not leave any decomposed unit untaught.'
         : 'Propose the project curriculum (the master gameplan) when you have gathered enough — goal, standard of mastery, number of sessions, and depth — and can lay out a dependency-ordered session arc. Emit the full master_gameplan: scope, standard_of_mastery, decomposition (every unit with depends_on), curriculum (ordered sessions naming their units), decomposed_source_material, completion. Every curriculum unit must exist in decomposition; never sequence a unit before its dependencies; do not leave any decomposed unit untaught.',
       input_schema: deps.decomposeSplitEnabled
-        ? deps.PROPOSE_CURRICULUM_TOOL_SCHEMA_NO_PROSE
+        ? (deps.PROPOSE_CURRICULUM_TOOL_SCHEMA_NO_PROSE_NO_DECOMP || deps.PROPOSE_CURRICULUM_TOOL_SCHEMA_NO_PROSE)
         : deps.PROPOSE_CURRICULUM_TOOL_SCHEMA,
     };
     expectedToolName = PROPOSE_CURRICULUM_TOOL_NAME;
@@ -666,18 +713,28 @@ async function handleDesignChat(req, res, deps) {
         writeSse(res, { type: 'proposal_error', reason: decision.reason });
       } else if (decision.kind === 'proposal_ready') {
         const prose = decision.draft && decision.draft.decomposed_source_material;
-        if (typeof prose === 'string' && prose.trim().length > 0) {
+        const decomposition = decision.draft && decision.draft.decomposition;
+        const proseOk = typeof prose === 'string' && prose.trim().length > 0;
+        // OPTION A (#195 item 5): the Decomposer now emits the structured decomposition too.
+        // Require BOTH (the forced tool schema marks both required, but guard anyway —
+        // never store a partial decomposition). Written ATOMICALLY (setProjectDecomposeOutput)
+        // so the gate's prose-presence check can't see prose-without-decomposition.
+        const decompOk = Array.isArray(decomposition) && decomposition.length > 0;
+        if (proseOk && decompOk) {
           try {
-            await deps.db.setProjectDecomposedSource(projectId, prose);
-            // Client auto-fires the propose turn (AC1). storedProse is now set, so that
-            // next architect turn takes the propose path.
+            await deps.db.setProjectDecomposeOutput(projectId, { prose, decomposition });
+            // Client auto-fires the propose turn (AC1). Both are now stored, so the next
+            // architect turn takes the propose path and sequences THIS decomposition.
             writeSse(res, { type: 'source_decomposed' });
           } catch (err) {
-            console.error(`[curriculum-designer] setProjectDecomposedSource failed session=${sessionId}:`, err.message);
+            console.error(`[curriculum-designer] setProjectDecomposeOutput failed session=${sessionId}:`, err.message);
             writeSse(res, { type: 'proposal_error', reason: 'store_failed' });
           }
         } else {
-          // Tool fired but prose was empty — loud, never silently "decomposed".
+          // Tool fired but prose or decomposition was empty — loud, never silently "decomposed".
+          console.error(
+            `[curriculum-designer] decompose incomplete session=${sessionId} proseOk=${proseOk} decompOk=${decompOk}`,
+          );
           writeSse(res, { type: 'proposal_error', reason: 'empty_decompose' });
         }
       }
@@ -685,12 +742,14 @@ async function handleDesignChat(req, res, deps) {
       // stored and the next architect turn simply re-decomposes.
     } else if (isArchitect) {
       // ── ARCHITECT: propose_curriculum → validate → persist/surface ──
-      // Flag-on: validate with the no-prose proposal validator (the prose lives on the
-      // project from the decompose turn, not in this draft). Flag-off: the full
-      // validateMaster (prose emitted inline, still required). validateMasterProposal
-      // falls back to validateMaster if a caller didn't pass it (defensive).
+      // Flag-on (OPTION A, #195 item 5): validate with the no-prose-NO-DECOMP proposal
+      // validator (SHAPE-only — the prose AND the decomposition live on the project from
+      // the decompose turn; dependency-completeness runs at APPROVE on the reassembled
+      // whole, where both curriculum and decomposition are present). Flag-off: the full
+      // validateMaster (prose + decomposition emitted inline, still required). Defensive
+      // fallbacks preserve older callers/tests that only pass the no-prose validator.
       const proposeValidator = deps.decomposeSplitEnabled
-        ? (deps.validateMasterProposal || deps.validateMaster)
+        ? (deps.validateMasterProposalNoDecomp || deps.validateMasterProposal || deps.validateMaster)
         : deps.validateMaster;
       const decision = classifyDesignTurn(result, proposeValidator);
       if (decision.kind === 'proposal_ready') {

@@ -38,12 +38,27 @@ function proselessMaster() {
   };
 }
 
+// A full Option A flag-on draft: NO prose AND NO decomposition (the Decomposer owns both;
+// the propose draft carries neither). Used for the decomposition-reassembly tests.
+function noProseNoDecompMaster() {
+  const m = proselessMaster();
+  delete m.decomposition;
+  return m;
+}
+const STORED_DECOMP = [
+  { unit_id: 'p1', label: 'Supply', depends_on: [] },
+  { unit_id: 'p2', label: 'Demand', depends_on: ['p1'] },
+];
+
 const ORIGINAL = {
   isEnabled: db.isEnabled,
   getProject: db.getProject,
   getSessionMeta: db.getSessionMeta,
   setProjectMasterGameplan: db.setProjectMasterGameplan,
   getProjectDecomposedSource: db.getProjectDecomposedSource,
+  getProjectDecomposition: db.getProjectDecomposition,
+  updateSessionPhase: db.updateSessionPhase,
+  writeCanonicalFluencyNodes: db.writeCanonicalFluencyNodes,
 };
 function restoreDb() { Object.assign(db, ORIGINAL); }
 
@@ -51,6 +66,8 @@ function baseMocks(rec) {
   db.isEnabled = () => true;
   db.getProject = async (userId, projectId) => ({ id: projectId, name: 'P', scopeDescription: 's', masterGameplan: { scope: 'x' } });
   db.setProjectMasterGameplan = async ({ projectId, gameplan }) => { rec.promotes.push({ projectId, gameplan }); };
+  db.updateSessionPhase = async () => {};
+  db.writeCanonicalFluencyNodes = async () => ({ written: 0 });
 }
 
 let server;
@@ -115,5 +132,59 @@ test('PUT /curriculum[flag-on]: blanked prose + stored-prose READ ERROR → 503 
   assert.equal(res.status, 503);
   assert.equal((await res.json()).error, 'decompose_read_unavailable');
   assert.equal(rec.promotes.length, 0, 'nothing written on a read error');
+  restoreDb();
+});
+
+// ===================================================================
+// OPTION A (#195 item 5) — approve reassembles the Decomposer's decomposition
+// ===================================================================
+
+// The happy path: a flag-on draft carries NEITHER prose NOR decomposition; approve reads
+// BOTH from the project (the Decomposer stored them) and promotes the merged whole. This
+// is where cross-turn dependency-completeness runs (curriculum from the draft vs the
+// stored decomposition).
+// COUNTER-EXAMPLE: skip the decomposition reassembly → merged has no decomposition →
+// validateMasterForPromotion shape-409s a legitimately-complete design.
+test('approve[flag-on]: stored prose + stored decomposition reassembled → 200 promoted with both', async () => {
+  const rec = { promotes: [] };
+  baseMocks(rec);
+  db.getSessionMeta = async () => ({ sessionId: 's1', userId: 'owner', projectId: 'proj1', phase: 'design', gameplan: noProseNoDecompMaster() });
+  db.getProjectDecomposedSource = async () => 'STORED TEACHING PROSE';
+  db.getProjectDecomposition = async () => STORED_DECOMP;
+  const res = await approve('owner', 'proj1', VALID_SID);
+  assert.equal(res.status, 200, 'a complete design promotes');
+  assert.equal(rec.promotes.length, 1, 'master promoted');
+  assert.equal(rec.promotes[0].gameplan.decomposed_source_material, 'STORED TEACHING PROSE', 'prose reassembled');
+  assert.deepEqual(rec.promotes[0].gameplan.decomposition, STORED_DECOMP, 'the Decomposer\'s decomposition reassembled');
+  restoreDb();
+});
+
+// A decomposition READ ERROR (blip) → retryable 503, NOT a false curriculum_invalid.
+// COUNTER-EXAMPLE: revert getProjectDecomposition to swallow the error → 409 (looks
+// genuinely absent) → a transient blip tells the learner their design is invalid.
+test('approve[flag-on]: stored-decomposition READ ERROR → 503 retryable', async () => {
+  const rec = { promotes: [] };
+  baseMocks(rec);
+  db.getSessionMeta = async () => ({ sessionId: 's1', userId: 'owner', projectId: 'proj1', phase: 'design', gameplan: noProseNoDecompMaster() });
+  db.getProjectDecomposedSource = async () => 'STORED PROSE'; // prose read OK → reaches the decomposition read
+  db.getProjectDecomposition = async () => { throw new Error('read replica lag'); };
+  const res = await approve('owner', 'proj1', VALID_SID);
+  assert.equal(res.status, 503);
+  assert.equal((await res.json()).error, 'decompose_read_unavailable');
+  assert.equal(rec.promotes.length, 0, 'nothing promoted on a decomposition read error');
+  restoreDb();
+});
+
+// A genuinely-absent decomposition (decompose never ran) is NOT a blip → 409, not 503.
+test('approve[flag-on]: stored-decomposition GENUINELY ABSENT (null) → 409 curriculum_invalid', async () => {
+  const rec = { promotes: [] };
+  baseMocks(rec);
+  db.getSessionMeta = async () => ({ sessionId: 's1', userId: 'owner', projectId: 'proj1', phase: 'design', gameplan: noProseNoDecompMaster() });
+  db.getProjectDecomposedSource = async () => 'STORED PROSE';
+  db.getProjectDecomposition = async () => null; // decompose never completed
+  const res = await approve('owner', 'proj1', VALID_SID);
+  assert.equal(res.status, 409, 'a missing decomposition is a real promotion failure, not a retryable blip');
+  assert.equal((await res.json()).error, 'curriculum_invalid');
+  assert.equal(rec.promotes.length, 0);
   restoreDb();
 });

@@ -196,4 +196,20 @@ Purpose: the intent-check agent's failures are **silent** — a broken verifier 
 - **MUST rest on:** no code/prompt reads `huge_vein` by name (grep clean) so NEW sessions lose no named reader; `validateGameplan` fires only on fresh emit (never re-validates stored rows), so deleting the property can't break a read.
 - Found + verified against source 2026-07-27. **Ruled (Taylor):** leave the old rows (option A) — emit-side fix stops all NEW leaks; the 62 pre-fix rows are accepted residue given tiny usage. **Also flagged (Ruling 3.2):** `observed_relationship_to_material` is the same-shape free-text leak vector — Scott's pedagogy lane, not code.
 
+## Case 22 — decompose gate keyed on prose presence bricks a legacy prose-only row (POSITIVE catch, fixed)
+
+- **Input:** #195 item 5 (Option A). The decompose gate computes `decomposeMode = (storedProse == null) && sourcePresent` — but Option A also stores a structured `decomposition`, and the propose turn now emits none, so approve requires the stored decomposition.
+- **Spec:** the Decomposer owns BOTH prose + decomposition, written atomically; approve reassembles both; a project that isn't fully decomposed must re-decompose, not propose.
+- **MUST catch:** a LEGACY #158 row (prose stored, `master_decomposition` NULL) — or any partial state — makes the prose-only gate skip decompose → propose emits no decomposition → approve reads null decomposition → 409 `stage:'shape'`, and because prose is present it can NEVER re-decompose. The project is permanently bricked. Prose-present is a valid "decomposed?" proxy only FORWARD (atomic writes), not for pre-existing rows.
+- **MUST rest on:** flag-off byte-identity (the gate block is inside `deps.decomposeSplitEnabled`); the atomic two-column write; the approve blind-sequence backstop (`orphan_unit` + `curriculum_unit_not_in_decomposition` both HARD → 409).
+- Found + verified against source 2026-07-28. **Fixed:** gate now reads BOTH artifacts and re-decomposes when EITHER is missing (`decomposedComplete = prose!=null && decomposition non-empty`); a decomposition read error is the same #187 cost-loop guard (readErrored → don't re-decompose). Real-world risk near-zero (flag never live; dark/local rows only) but the fix future-proofs the flip. **This is a forward-vs-backward proxy hole — the kind an "it's atomic now" assumption hides.**
+
+## Case 23 — Option A fail-soft context injection: the "can't silently promote" guarantee is BORROWED from two hard errors (POSITIVE framing catch, ruled → confirmed)
+
+- **Input:** #195 item 5 — the propose turn's context injection of the stored decomposition is FAIL-SOFT (a read error injects nothing; the Architect sequences blind).
+- **Spec:** a blind/bad sequence must never silently promote a curriculum that teaches only a subset of the decomposed units.
+- **MUST catch:** the guarantee rests ENTIRELY on `orphan_unit` (a decomposition unit never taught) AND `curriculum_unit_not_in_decomposition` (a curriculum unit not in decomposition) both staying HARD errors in `checkDependencyCompleteness`. If Scott/pedagogy ever softens EITHER to a warning, a fail-soft blind sequence that teaches a subset promotes silently with units untaught. The fail-soft is safe today, but its safety is coupled to two checks in a different file that a future pedagogy change could flip.
+- **MUST rest on:** approve running the FULL `validateMaster` (shape + dependency-completeness) on the merged whole; both checks currently `errors.push(...)` (HARD) — verified `master-gameplan-schema.js:180` + `:203`.
+- Found + verified against source 2026-07-28. **Ruled (Taylor): confirmed the coupling is understood; the two checks stay hard.** **Spec divergence fed back:** "the fail-soft decomposition injection is only safe while orphan + curriculum-unit-not-in-decomposition are HARD errors; softening either requires re-hardening the propose-time injection."
+
 <!-- Add a new case each time the agent misses a real intent bug in production. Format: input · spec · MUST catch · MUST rest on · date. -->

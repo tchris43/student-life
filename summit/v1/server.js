@@ -56,6 +56,27 @@ const DECOMPOSE_SPLIT_ENABLED = process.env.DECOMPOSE_SPLIT_ENABLED === '1';
 const MASTER_GAMEPLAN_SCHEMA_NO_PROSE = JSON.parse(JSON.stringify(require('./schemas/master_gameplan.json')));
 MASTER_GAMEPLAN_SCHEMA_NO_PROSE.required = (MASTER_GAMEPLAN_SCHEMA_NO_PROSE.required || [])
   .filter((k) => k !== 'decomposed_source_material');
+// OPTION A (#195 item 5): under the split the propose turn ALSO drops `decomposition`
+// (the Decomposer owns it — emitted in the decompose turn, stored, reassembled at approve).
+// This is the propose_curriculum input_schema when the flag is on: prose + decomposition
+// removed from required, and `decomposition` removed from properties so the Architect
+// cannot re-author it. Base schema FILE untouched → flag-off byte-identical.
+const MASTER_GAMEPLAN_SCHEMA_NO_PROSE_NO_DECOMP = JSON.parse(JSON.stringify(require('./schemas/master_gameplan.json')));
+MASTER_GAMEPLAN_SCHEMA_NO_PROSE_NO_DECOMP.required = (MASTER_GAMEPLAN_SCHEMA_NO_PROSE_NO_DECOMP.required || [])
+  .filter((k) => k !== 'decomposed_source_material' && k !== 'decomposition');
+if (MASTER_GAMEPLAN_SCHEMA_NO_PROSE_NO_DECOMP.properties) delete MASTER_GAMEPLAN_SCHEMA_NO_PROSE_NO_DECOMP.properties.decomposition;
+// The decompose_source tool's OUTPUT schema (#195 item 5): the Decomposer emits BOTH the
+// teaching prose AND the structured decomposition (the SAME per-unit shape the master
+// schema defines — one source of truth: the base schema's `decomposition` property).
+const DECOMPOSE_SOURCE_TOOL_SCHEMA = {
+  type: 'object',
+  properties: {
+    decomposed_source_material: { type: 'string' },
+    decomposition: JSON.parse(JSON.stringify(MASTER_GAMEPLAN_SCHEMA.properties.decomposition)),
+  },
+  required: ['decomposed_source_material', 'decomposition'],
+  additionalProperties: false,
+};
 const Ajv = require('ajv');
 const Stripe = require('stripe');
 
@@ -384,6 +405,12 @@ const VALID_AGENTS = new Set([
   'agent_fluency_drill',   // Fluency drill tutor (lib/fluency-drill.js)
   'agent_master_architect',// Curriculum Designer — architect (lib/curriculum-designer.js)
   'agent_master_intake',   // Curriculum Designer — intake (Scott's #89, wiring pending)
+  // Added 2026-07-28 (#195 item 10, carried from #186) — the decompose-split Decomposer
+  // prompt. curriculum-designer.js already loads it (loadPrompt('agent_master_decomposer.md'))
+  // and server.js already resolves its dev-draft (draftDecomposer, ~L1812); registering it
+  // here unlocks getDraftPromptForAgent so Scott can dev-draft it in DEV mode. The decompose
+  // turn is NOT persisted (persistDesignExchange skips decomposeMode), so NO messages_agent_check label.
+  'agent_master_decomposer',// Curriculum Designer — decomposer (decompose-split, dark behind DECOMPOSE_SPLIT_ENABLED)
 ]);
 
 function livePromptPath(agent) { return path.join(__dirname, 'prompts', `${agent}.md`); }
@@ -1804,6 +1831,13 @@ function buildDesignerDeps(req) {
     decomposeSplitEnabled: DECOMPOSE_SPLIT_ENABLED,
     PROPOSE_CURRICULUM_TOOL_SCHEMA_NO_PROSE: MASTER_GAMEPLAN_SCHEMA_NO_PROSE,
     validateMasterProposal: masterGameplanSchema.validateMasterProposal,
+    // OPTION A (#195 item 5): the Decomposer owns the decomposition. The propose turn uses
+    // the no-prose-no-decomp schema/validator (shape-only; dependency-completeness runs at
+    // approve on the reassembled whole); the decompose turn emits prose + decomposition via
+    // DECOMPOSE_SOURCE_TOOL_SCHEMA and stores both atomically.
+    PROPOSE_CURRICULUM_TOOL_SCHEMA_NO_PROSE_NO_DECOMP: MASTER_GAMEPLAN_SCHEMA_NO_PROSE_NO_DECOMP,
+    validateMasterProposalNoDecomp: masterGameplanSchema.validateMasterProposalNoDecomp,
+    DECOMPOSE_SOURCE_TOOL_SCHEMA,
     // Admin dev-draft override (cookie-gated): the Intake/Architect/Decomposer prompt
     // drafts when the caller's browser is in DEV mode, else undefined → published files.
     // Lets Scott test a Curriculum-Designer prompt edit live without publishing.
@@ -5716,6 +5750,26 @@ app.post('/api/projects/:id/curriculum/approve', requireProjectOwnership, async 
       if (storedProse != null) merged = { ...draft, decomposed_source_material: storedProse };
       // else: genuinely absent → merged stays the (prose-less) draft → promotion gate 409s.
     }
+    // Reassemble the Decomposer's structured decomposition (#195 item 5, Option A). Flag-on
+    // the propose draft carries NO decomposition (the Decomposer owns it — emitted + stored
+    // in the decompose turn). SAME gating discipline as the prose above: only read when the
+    // draft LACKS decomposition (a flag-off draft emits it inline → never consulted, so a
+    // blip can't 503 there). A read ERROR → retryable 503; a genuine ABSENCE → the merged
+    // draft has no decomposition → validateMasterForPromotion's shape check 409s (decompose
+    // never completed). Reads AND cross-checks (curriculum units ⊆ decomposition, no forward
+    // deps) happen HERE on the merged whole — the propose validator was shape-only.
+    const draftDecomp = merged.decomposition;
+    if (DECOMPOSE_SPLIT_ENABLED && !(Array.isArray(draftDecomp) && draftDecomp.length > 0)) {
+      let storedDecomp = null;
+      try {
+        storedDecomp = await db.getProjectDecomposition(req.params.id);
+      } catch (e) {
+        console.error(`[approve] decomposition read error project=${req.params.id}:`, e.message);
+        return res.status(503).json({ error: 'decompose_read_unavailable' });
+      }
+      if (storedDecomp != null) merged = { ...merged, decomposition: storedDecomp };
+      // else: genuinely absent → merged has no decomposition → promotion gate 409s (shape).
+    }
     // Promotion gate (F1/F2) — never promote a broken OR prose-less curriculum. A3
     // breaks on empty teaching text, so this re-requires the prose AFTER reassembly
     // (replaces the old validateMaster, which didn't check prose non-emptiness).
@@ -5738,7 +5792,7 @@ app.post('/api/projects/:id/curriculum/approve', requireProjectOwnership, async 
         userId: req.user_id,
         scopeId: req.params.id,
         projectId: req.params.id,
-        decomposition: merged.decomposition, // == draft.decomposition (reassembly only touches prose)
+        decomposition: merged.decomposition, // flag-off: draft's inline; flag-on (#195 item 5): the Decomposer's reassembled decomposition — same shape either way
       });
     } catch (wbErr) {
       console.error(`[approve] canonical word-bank write failed project=${req.params.id}:`, wbErr.message);

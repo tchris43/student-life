@@ -14,6 +14,7 @@ const {
   checkDependencyCompleteness,
   validateMaster,
   validateMasterProposal,
+  validateMasterProposalNoDecomp,
   validateMasterForPromotion,
 } = require('../../lib/master-gameplan-schema.js');
 
@@ -434,6 +435,49 @@ test('validateMasterProposal: missing curriculum → stage=shape', () => {
   delete m.decomposed_source_material;
   delete m.curriculum;
   const r = validateMasterProposal(m);
+  assert.equal(r.valid, false);
+  assert.equal(r.stage, 'shape');
+});
+
+// -------------------------------------------------------------------
+// validateMasterProposalNoDecomp — OPTION A (#195 item 5) propose gate.
+// The flag-on propose draft carries NEITHER prose NOR decomposition (the Decomposer
+// owns the decomposition). SHAPE-ONLY: dependency-completeness CANNOT run (no
+// decomposition to check curriculum against) — it moves to approve on the merged whole.
+// -------------------------------------------------------------------
+
+test('validateMasterProposalNoDecomp: draft without prose AND without decomposition → valid', () => {
+  const m = goodMaster();
+  delete m.decomposed_source_material;
+  delete m.decomposition;
+  const r = validateMasterProposalNoDecomp(m);
+  assert.equal(r.valid, true);
+  assert.equal(r.stage, 'ok');
+});
+
+// THE KEY DIFFERENCE from validateMasterProposal: with no decomposition present, a
+// mis-sequenced curriculum is NOT caught here — that check moved to approve. This test
+// documents that deliberate move (the counter-example is that it would be 'dependency'
+// under the old validator, which needs decomposition).
+test('validateMasterProposalNoDecomp: mis-sequenced curriculum but NO decomposition → still valid (dep-check deferred to approve)', () => {
+  const m = goodMaster();
+  delete m.decomposed_source_material;
+  delete m.decomposition;
+  m.curriculum = [
+    { session_index: 1, units: ['p4'] },
+    { session_index: 2, units: ['p1', 'p2', 'p3'] },
+  ];
+  const r = validateMasterProposalNoDecomp(m);
+  assert.equal(r.valid, true, 'no decomposition to sequence against → dependency-completeness runs at approve, not here');
+});
+
+// A still-required field (curriculum) missing → shape failure.
+test('validateMasterProposalNoDecomp: missing curriculum → stage=shape', () => {
+  const m = goodMaster();
+  delete m.decomposed_source_material;
+  delete m.decomposition;
+  delete m.curriculum;
+  const r = validateMasterProposalNoDecomp(m);
   assert.equal(r.valid, false);
   assert.equal(r.stage, 'shape');
 });

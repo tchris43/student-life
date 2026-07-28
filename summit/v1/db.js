@@ -2005,6 +2005,53 @@ async function setProjectDecomposedSource(projectId, text) {
   return { updated: true };
 }
 
+// getProjectDecomposition — the Decomposer's structured decomposition (#195 item 5).
+// SAME return contract as getProjectDecomposedSource (#187): null = genuinely absent
+// (or no DB); THROWS on a genuine query error, so approve can distinguish a transient
+// blip (retryable 503) from a decompose-never-ran absence (promotion 409). jsonb → object.
+async function getProjectDecomposition(projectId) {
+  const client = getClient();
+  if (!client || !projectId) return null;
+  const { data, error } = await client
+    .from('projects')
+    .select('master_decomposition')
+    .eq('id', projectId)
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] getProjectDecomposition read error project=${projectId}:`, error.message);
+    throw new Error(`getProjectDecomposition read failed: ${error.message}`);
+  }
+  return data ? data.master_decomposition : null;
+}
+
+// setProjectDecomposeOutput — the decompose turn's ATOMIC write (#195 item 5). Writes
+// the prose AND the structured decomposition in ONE UPDATE, so the decompose gate's
+// prose-presence check is a valid proxy for "decomposed" (both land or neither does — no
+// partial-write window where prose is stored but decomposition is missing, which would
+// let the gate skip decompose while approve reads a null decomposition). Throws on
+// error / 0-rows, same discipline as setProjectDecomposedSource.
+async function setProjectDecomposeOutput(projectId, { prose, decomposition }) {
+  const client = getClient();
+  if (!client) throw new Error('setProjectDecomposeOutput requires Supabase to be configured');
+  if (!projectId || typeof prose !== 'string' || !prose || !Array.isArray(decomposition) || decomposition.length === 0) {
+    throw new Error('setProjectDecomposeOutput: projectId, non-empty prose, and non-empty decomposition[] required');
+  }
+  const { data, error } = await client
+    .from('projects')
+    .update({ master_decomposed_source: prose, master_decomposition: decomposition })
+    .eq('id', projectId)
+    .select('id')
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] setProjectDecomposeOutput failed project=${projectId}:`, error.message);
+    throw new Error(`setProjectDecomposeOutput failed: ${error.message}`);
+  }
+  if (!data) {
+    throw new Error(`setProjectDecomposeOutput: project ${projectId} not found (0 rows updated)`);
+  }
+  return { updated: true };
+}
+
 // ----- world state (todo #121 W3) -----
 // The project world's CURRENT state — a free-form note written at session close
 // and delivered to A2's next synthesis so the episode continues instead of
@@ -4477,6 +4524,8 @@ module.exports = {
   setProjectMasterGameplan,
   getProjectDecomposedSource,
   setProjectDecomposedSource,
+  getProjectDecomposition,
+  setProjectDecomposeOutput,
   getProjectWorldState,
   setProjectWorldState,
   listProjectMemories,

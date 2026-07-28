@@ -47,6 +47,20 @@ _proposalSchema.required = (_proposalSchema.required || [])
   .filter((k) => k !== 'decomposed_source_material');
 const _validateProposalShapeFn = _ajv.compile(_proposalSchema);
 
+// Proposal-time shape under OPTION A (#195 item 5): the propose_curriculum draft carries
+// NEITHER the prose (decompose turn) NOR the decomposition (now the Decomposer's — emitted
+// in the decompose turn, stored, reassembled at approve). So drop BOTH from required and
+// remove `decomposition` from the emittable properties, so the Architect cannot re-author
+// it (prevents a second owner + keeps the propose payload small). Dependency-completeness
+// is NOT checked here (there is no decomposition to check against curriculum yet) — it runs
+// at approve on the merged whole (validateMasterForPromotion → validateMaster). Flag-off is
+// untouched (the base schema FILE is never mutated; this is a load-time clone).
+const _proposalNoDecompSchema = JSON.parse(JSON.stringify(_masterSchema));
+_proposalNoDecompSchema.required = (_proposalNoDecompSchema.required || [])
+  .filter((k) => k !== 'decomposed_source_material' && k !== 'decomposition');
+if (_proposalNoDecompSchema.properties) delete _proposalNoDecompSchema.properties.decomposition;
+const _validateProposalNoDecompShapeFn = _ajv.compile(_proposalNoDecompSchema);
+
 // =====================================================================
 // validateMasterShape(candidate) → { valid, errors? }
 // =====================================================================
@@ -267,6 +281,21 @@ function validateMasterProposal(candidate) {
   };
 }
 
+// validateMasterProposalNoDecomp(candidate) → { valid, stage, errors, warnings }
+// =====================================================================
+// Flag-on propose-turn gate under OPTION A (#195 item 5). SHAPE-ONLY: the draft carries
+// neither prose nor decomposition, so dependency-completeness (which cross-checks
+// curriculum against decomposition) CANNOT run here — it runs at approve on the reassembled
+// whole (validateMasterForPromotion). A proposal validated here still passes the full
+// promotion gate after the stored decomposition + prose are merged in.
+function validateMasterProposalNoDecomp(candidate) {
+  const valid = _validateProposalNoDecompShapeFn(candidate);
+  if (!valid) {
+    return { valid: false, stage: 'shape', errors: _validateProposalNoDecompShapeFn.errors, warnings: [] };
+  }
+  return { valid: true, stage: 'ok', errors: [], warnings: [] };
+}
+
 function validateMasterForPromotion(candidate) {
   const prose = candidate && candidate.decomposed_source_material;
   if (typeof prose !== 'string' || prose.trim().length === 0) {
@@ -285,5 +314,6 @@ module.exports = {
   checkDependencyCompleteness,
   validateMaster,
   validateMasterProposal,
+  validateMasterProposalNoDecomp,
   validateMasterForPromotion,
 };

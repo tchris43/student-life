@@ -465,12 +465,29 @@ test('handleDesignChat[architect]: valid propose_curriculum → proposal_ready +
 function splitDeps(opts) {
   const { deps, rec } = designerDeps(opts);
   deps.decomposeSplitEnabled = true;
-  deps.validateMasterProposal = () => ({ valid: true }); // no-prose proposal validator
+  deps.validateMasterProposal = () => ({ valid: true });          // legacy no-prose validator (fallback)
+  deps.validateMasterProposalNoDecomp = () => ({ valid: true });  // Option A (#195 item 5) propose validator
   deps.PROPOSE_CURRICULUM_TOOL_SCHEMA_NO_PROSE = { type: 'object', properties: {}, required: [] };
+  deps.PROPOSE_CURRICULUM_TOOL_SCHEMA_NO_PROSE_NO_DECOMP = { type: 'object', properties: {}, required: [] };
+  deps.DECOMPOSE_SOURCE_TOOL_SCHEMA = {
+    type: 'object',
+    properties: { decomposed_source_material: { type: 'string' }, decomposition: { type: 'array' } },
+    required: ['decomposed_source_material', 'decomposition'],
+    additionalProperties: false,
+  };
   rec.storedProse = opts.storedProse === undefined ? null : opts.storedProse;
+  // Prose + decomposition are written atomically (setProjectDecomposeOutput), so a test
+  // that stores prose implies a stored decomposition unless it explicitly overrides
+  // storedDecomp (e.g. the legacy prose-only-row case: storedProse set, storedDecomp:null).
+  rec.storedDecomp = opts.storedDecomp !== undefined
+    ? opts.storedDecomp
+    : (rec.storedProse != null ? [{ unit_id: 'p1', label: 'A', depends_on: [] }] : null);
   rec.decompStores = [];
   deps.db.getProjectDecomposedSource = async () => rec.storedProse;
+  deps.db.getProjectDecomposition = async () => rec.storedDecomp;
   deps.db.setProjectDecomposedSource = async (pid, text) => { rec.decompStores.push({ pid, text }); };
+  // Option A atomic combined write (prose + decomposition in one call).
+  deps.db.setProjectDecomposeOutput = async (pid, { prose, decomposition }) => { rec.decompStores.push({ pid, text: prose, decomposition }); };
   deps.db.listProjectSourceFiles = async () => (opts.sourcePresent === false ? [] : [{ filename: 'src.pdf' }]);
   return { deps, rec };
 }
@@ -480,19 +497,38 @@ function splitDeps(opts) {
 // propose or persist a transcript exchange.
 // COUNTER-EXAMPLE: if the flag didn't gate a decompose turn, modelTools would be
 // propose_curriculum and nothing would be stored.
-test('handleDesignChat[architect+split]: no stored prose + source → decompose turn stores prose + source_decomposed', async () => {
+test('handleDesignChat[architect+split]: no stored prose + source → decompose turn stores prose + decomposition + source_decomposed', async () => {
+  const DECOMP = [{ unit_id: 'p1', label: 'A', depends_on: [] }];
   const { deps, rec } = splitDeps({
     session: { phase: DESIGN_ARCHITECT_PHASE, userId: 'owner', projectId: 'proj1', gameplan: null },
-    stream: toolTurn('decompose_source', { decomposed_source_material: 'FACTS + TERMS + EXAMPLES' }),
+    // Option A (#195 item 5): the Decomposer emits BOTH prose AND the structured decomposition.
+    stream: toolTurn('decompose_source', { decomposed_source_material: 'FACTS + TERMS + EXAMPLES', decomposition: DECOMP }),
     storedProse: null,
   });
   const res = makeRes();
   await handleDesignChat(designReq([{ role: 'user', content: 'go' }]), res, deps);
   assert.equal(rec.modelTools[0].name, 'decompose_source', 'forces the decompose tool');
-  assert.deepEqual(rec.decompStores, [{ pid: 'proj1', text: 'FACTS + TERMS + EXAMPLES' }], 'stores prose on the project');
+  assert.deepEqual(rec.decompStores, [{ pid: 'proj1', text: 'FACTS + TERMS + EXAMPLES', decomposition: DECOMP }], 'stores prose + decomposition atomically');
   assert.ok(res.sse.some((e) => e.type === 'source_decomposed'), 'signals the client to fire the propose turn');
   assert.ok(!res.sse.some((e) => e.type === 'proposal_ready'), 'decompose turn does not propose');
   assert.equal(rec.exchanges.length, 0, 'decompose turn is not persisted to the transcript');
+});
+
+// Option A (#195 item 5) GUARD: the decompose turn emitted prose but NO decomposition →
+// loud 'empty_decompose', NOTHING stored (never a partial decomposition).
+// COUNTER-EXAMPLE: drop the decompOk guard → prose stores with a null decomposition →
+// approve later reads a null decomposition and 409s, or worse promotes a prose-only master.
+test('handleDesignChat[architect+split]: decompose emits prose but NO decomposition → empty_decompose, nothing stored', async () => {
+  const { deps, rec } = splitDeps({
+    session: { phase: DESIGN_ARCHITECT_PHASE, userId: 'owner', projectId: 'proj1', gameplan: null },
+    stream: toolTurn('decompose_source', { decomposed_source_material: 'PROSE ONLY' }),
+    storedProse: null,
+  });
+  const res = makeRes();
+  await handleDesignChat(designReq([{ role: 'user', content: 'go' }]), res, deps);
+  assert.ok(res.sse.some((e) => e.type === 'proposal_error' && e.reason === 'empty_decompose'), 'incomplete decompose is loud');
+  assert.deepEqual(rec.decompStores, [], 'nothing stored when the decomposition is missing');
+  assert.ok(!res.sse.some((e) => e.type === 'source_decomposed'), 'must NOT signal decomposed on a partial emit');
 });
 
 // AC2: prose already stored → straight to PROPOSE (idempotent, no re-decompose).
@@ -508,6 +544,24 @@ test('handleDesignChat[architect+split]: prose already stored → propose turn, 
   assert.equal(rec.modelTools[0].name, 'propose_curriculum', 'proposes, does not decompose');
   assert.ok(res.sse.some((e) => e.type === 'proposal_ready'), 'emits the proposal');
   assert.deepEqual(rec.decompStores, [], 'no re-decompose when prose already stored');
+});
+
+// #195 item 5 LEGACY-ROW FIX: a row with prose stored but NO decomposition (a pre-Option-A
+// #158 row, or any partial state) must RE-DECOMPOSE — not skip to propose and 409 forever.
+// COUNTER-EXAMPLE: gate on prose presence alone → decomposeMode false → propose with no
+// decomposition → approve 409s permanently, project bricked.
+test('handleDesignChat[architect+split]: prose stored but decomposition MISSING → re-decomposes (legacy-row fix)', async () => {
+  const { deps, rec } = splitDeps({
+    session: { phase: DESIGN_ARCHITECT_PHASE, userId: 'owner', projectId: 'proj-legacy', gameplan: null },
+    stream: toolTurn('decompose_source', { decomposed_source_material: 'PROSE', decomposition: [{ unit_id: 'p1', label: 'A', depends_on: [] }] }),
+    storedProse: 'LEGACY PROSE ONLY',
+    storedDecomp: null, // the legacy state: prose present, decomposition column NULL
+  });
+  const res = makeRes();
+  await handleDesignChat(designReq([{ role: 'user', content: '[continue design]' }]), res, deps);
+  assert.equal(rec.modelTools[0].name, 'decompose_source', 're-decomposes to backfill the missing decomposition');
+  assert.ok(res.sse.some((e) => e.type === 'source_decomposed'), 'signals decomposed after the backfill');
+  assert.equal(rec.decompStores.length, 1, 'stored the backfilled prose + decomposition');
 });
 
 // AC4: source-less project → skip decompose entirely, propose directly.
@@ -577,7 +631,7 @@ test('handleDesignChat[architect+split]: consecutive re-decomposes are capped (n
   const runOnce = async () => {
     const { deps, rec } = splitDeps({
       session: { phase: DESIGN_ARCHITECT_PHASE, userId: 'owner', projectId: CAP_PROJECT, gameplan: null },
-      stream: toolTurn('decompose_source', { decomposed_source_material: 'PROSE' }),
+      stream: toolTurn('decompose_source', { decomposed_source_material: 'PROSE', decomposition: [{ unit_id: 'p1', label: 'A', depends_on: [] }] }),
       storedProse: null, // never becomes non-null → the pathological stuck case
     });
     const res = makeRes();
