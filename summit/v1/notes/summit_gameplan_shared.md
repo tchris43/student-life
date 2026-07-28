@@ -9,7 +9,20 @@
 
 ## 🚧 Active work (agent coordination — check before editing shared files)
 
-- **🏁 FINISHED 2026-07-28 (Claude) — #195 item 3 A4 prior-score injection (UNCOMMITTED — Taylor to review).**
+- **🏁 FINISHED 2026-07-28 (Claude) — #195 item 7 routed-gap → Fluency-queue, BOTH channels (UNCOMMITTED — Taylor to review).**
+  - `AGENT-FLAG: item7-routed-gap`
+  - **Channel (a) Probe → learner_diagnostic — BUILT, gate green:** optional `gap_classes` [{principle_id, class∈concept|term|polish}] on `emit_reports` (lib/probe-v2.js), SEPARATE from the `principle_gaps` score map (Option A); enriched with the principle's human LABEL from the payload at score time (Architect never sees the probe id→label map — bare ids would be opaque); threaded IN-MEMORY to `onScored` → `buildProbeMemoryText(studentReport, gapClasses)` appends a "Word/wording gaps → drill, not syllabus" section, label-first `- label (class) [id]`, truncation-reserved so a long report can't cut it. Concept-classed/absent → byte-identical prose memory. NOT persisted (the memory IS the carrier). Tests: first-session-probe (+6), probe-v2-scorer shape updated. DORMANT until Scott's scorer prompt emits `gap_classes` + the Architect lane rule reads the section. DEBUGGING.md section added.
+  - **Channel (b) A4 → queue — BUILT, gate green (838), UNCOMMITTED:**
+    - **migration 059** `fluency_nodes.sharpen_due` (dedicated marker, Option A). ⚠ **NOT YET APPLIED** — MCP is read-only; Taylor must run it in the Supabase SQL editor BEFORE deploy, or the `sharpen_due` SELECTs in `listFluencyNodes`/`listFluencyScopesForUser` will 42703-error (the read change is NOT dormant).
+    - `db.js`: `sharpen_due` in both fluency reads/maps; new `markFluencyNodesSharpenDue` (by node_key `.in`, or term→`.ilike` label with LIKE-metachar escaping); clear-on-drill in `appendFluencyRep`; export.
+    - `lib/fluency-queue.js`: `buildQueue` promote-only bump (Done/Not-auto → At-risk) with `applySharpenDue` opt-out; `lib/fluency-speed-round.js` passes false (so the exact-bucket speed round is NOT ejected — intent-check catch).
+    - `server.js`: `fluency_gaps` optional field on `SCORING_TOOL_SCHEMA`; persisted-gated routing block in `scoreSession` (project sessions only). DORMANT until Scott's A4 prompt emits `fluency_gaps`.
+    - Tests: `fluency-queue` bump cases + `fluency-sharpen-due-db`. intent-check ran → 2 Fixed (speed-round eject, ilike escape) + 2 rested-on (clear-on-first-rep, projectId scope).
+  - **Channel (a) Probe → learner_diagnostic → Architect — CLAUDE EDITING NOW (2026-07-28).** New `gap_classes` field on `emit_reports` (probe-v2.js); classes ride into the `learner_diagnostic` probe memory (first-session-probe.js `buildProbeMemoryText`) as a tagged line the Architect reads. Surfaces: `lib/probe-v2.js`, `lib/first-session-probe.js`, `server.js` probe-memory write (~6946). Dormant until Scott's scorer + Architect prompts.
+  - **⚠ Serialize:** overlaps the A4/`scoreSession` region, the Fluency queue, the Probe scorer, and `learner_diagnostic`.
+  - Clear when both channels land / Taylor reviews.
+
+- **🏁 FINISHED + COMMITTED 2026-07-28 `0f8a2cc` (Claude) — #195 item 3 A4 prior-score injection.**
   - `AGENT-FLAG: item3-a4-prior-score`
   - **What landed (additive, no existing behavior changed):**
     - `db.js` new `getMostRecentScore({projectId, excludeSessionId})` (+ export) — mirrors `getMostRecentScoreGaps`' sessions→scores read; returns the numeric prior score or null; excludes the current session; 0 is a valid prior (not dropped).
@@ -21,7 +34,7 @@
   - **Honest floor:** wiring is proven; the *effect on real scores* is only observable via a before/after real-transcript eval — that belongs to Scott's anchor-behavior workstream. A4's prompt already expects this input (L15/L102), so shipping it as-is is defensible; flag it dark if you want the eval first.
   - Clear this block once Taylor reviews/commits.
 
-- **🏁 FINISHED 2026-07-27 (Claude) — #195 item 8 learner-facing course map + Fluency-term tick-off (UNCOMMITTED — Taylor to review).**
+- **🏁 FINISHED + COMMITTED 2026-07-28 `0f8a2cc` (Claude) — #195 item 8 learner-facing course map + Fluency-term tick-off.**
   - `AGENT-FLAG: item8-learner-course-map`
   - **What landed:**
     - NEW `public/course-map.html`, learner variant of `decomposition-view.html`. Full deck from the stored `masterGameplan`: curriculum arc as fill-as-you-go rungs (done / you-are-here / upcoming, full content visible not gated), branch units = Reasoning/Summit lane, `leaves[]` = Fluency lane, `canonical_branch.canonical_text` = kernel where present, elected-skip "Already mastered" group, orphan catch-all. XSS-safe (textContent). Inline recursion demo when no `?projectId` (demo shows NO ticks — Taylor's call, it's a pitch surface).

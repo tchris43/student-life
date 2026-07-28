@@ -41,7 +41,9 @@ const INPUT = { transcript: [{ role: 'user', content: 'my answer' }], payload: {
 test('runScorer returns { student_report, prof_report, principle_gaps } from the emit_reports tool_use', async () => {
   const { deps } = makeScorerDeps();
   const r = await runScorer(INPUT, deps);
-  assert.deepEqual(r, { student_report: 'you hit a wall at X', prof_report: 'gap: mechanism of X', principle_gaps: GAPS, lecture_score: 63 });
+  // gap_classes: null when the scorer prompt doesn't emit it (#195 item 7a — the
+  // dormant default; a prompt that emits it passes [{principle_id, class}] through).
+  assert.deepEqual(r, { student_report: 'you hit a wall at X', prof_report: 'gap: mechanism of X', principle_gaps: GAPS, gap_classes: null, lecture_score: 63 });
 });
 
 test('runScorer forces emit_reports on Sonnet and feeds BOTH payload + transcript', async () => {

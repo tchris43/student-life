@@ -12,6 +12,11 @@ const { isProbeStatusGating } = require('./probe-on-project.js');
 const PROBE_MEMORY_PREFIX = 'Probe diagnostic findings:\n';
 // recordMemory enforces a 4000-char hard cap; stay safely under it (prefix + body).
 const PROBE_MEMORY_MAX = 3990;
+// #195 item 7a: the machine-readable line the Architect's lane rule reads to route
+// word/wording gaps to the Fluency drill queue instead of a teaching session.
+const PROBE_FLUENCY_GAP_PREFIX =
+  '\n\nWord/wording gaps (concept held, only the term/phrasing is thin — route to '
+  + 'the Fluency drill queue, NOT a teaching session):\n';
 
 // shouldRouteToProbe — the end_intake fork gate (Mechanism A). PURE.
 // True iff this is the FIRST session of a project whose course has a PUBLISHED
@@ -27,11 +32,33 @@ function shouldRouteToProbe({ stage, courseId, material } = {}) {
 // there's nothing to write (thin/incomplete probe → empty/absent student report).
 // FIREWALL: only ever the student_report — never the prof_report. Truncated under
 // recordMemory's 4000-char cap.
-function buildProbeMemoryText(studentReport) {
+function buildProbeMemoryText(studentReport, gapClasses = null) {
   if (typeof studentReport !== 'string') return null;
   const trimmed = studentReport.trim();   // copy — emptiness check AND the stored value
   if (!trimmed) return null;
-  return (PROBE_MEMORY_PREFIX + trimmed).slice(0, PROBE_MEMORY_MAX);
+  const base = PROBE_MEMORY_PREFIX + trimmed;
+  // #195 item 7a: append the term/polish (word/wording) gaps as a machine-readable
+  // list so the Architect routes them to the Fluency queue. CONCEPT-classed gaps are
+  // omitted here — they stay in the teaching arc (today's behavior). Absent/empty
+  // gapClasses → prose-only memory, byte-identical to the prior behavior.
+  const fluencyGaps = (Array.isArray(gapClasses) ? gapClasses : []).filter(
+    (g) => g && (g.class === 'term' || g.class === 'polish')
+      && typeof g.principle_id === 'string' && g.principle_id.trim(),
+  );
+  if (fluencyGaps.length === 0) return base.slice(0, PROBE_MEMORY_MAX);
+  // Label first (the Architect never sees the probe's id→label map, so the NAME is
+  // what it can act on); the raw id rides in brackets for traceability. No label →
+  // fall back to the bare id (better a slug than a dropped gap).
+  const section = PROBE_FLUENCY_GAP_PREFIX
+    + fluencyGaps.map((g) => {
+      const id = g.principle_id.trim();
+      const label = typeof g.label === 'string' && g.label.trim() ? g.label.trim() : null;
+      return label ? `- ${label} (${g.class}) [${id}]` : `- ${id} (${g.class})`;
+    }).join('\n');
+  // Reserve room for the routing section so a long student report can't truncate the
+  // machine-readable signal away. Whole thing is still capped as a final backstop.
+  const room = Math.max(0, PROBE_MEMORY_MAX - section.length);
+  return (base.slice(0, room) + section).slice(0, PROBE_MEMORY_MAX);
 }
 
 // buildApplicationResponse — combine the learner's typed reply with any uploaded
@@ -120,4 +147,5 @@ module.exports = {
   extractProbeFindings,
   PROBE_MEMORY_PREFIX,
   PROBE_MEMORY_MAX,
+  PROBE_FLUENCY_GAP_PREFIX,
 };

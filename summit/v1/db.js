@@ -2653,7 +2653,7 @@ async function listFluencyNodes({ scopeId }) {
   if (!client || !scopeId) return null;
   const { data, error } = await client
     .from('fluency_nodes')
-    .select('id, node_key, parent_node_key, type, label, canonical_text, canonical_reasoning, material_type, is_canonical, is_thin, is_partial, created_at, updated_at')
+    .select('id, node_key, parent_node_key, type, label, canonical_text, canonical_reasoning, material_type, is_canonical, is_thin, is_partial, sharpen_due, created_at, updated_at')
     .eq('scope_id', scopeId)        // LOAD-BEARING: scope (project_id OR session_id)
     .order('created_at', { ascending: true });
   if (error) {
@@ -2672,6 +2672,7 @@ async function listFluencyNodes({ scopeId }) {
     isCanonical: n.is_canonical,
     isThin: n.is_thin,
     isPartial: n.is_partial,
+    sharpenDue: n.sharpen_due,     // #195 item 7: term/polish-gap "needs sharpening" marker (queue reads it)
     createdAt: n.created_at,
     updatedAt: n.updated_at,
   }));
@@ -2709,6 +2710,55 @@ async function listEncodedNodeKeys({ scopeId }) {
   return [...keys];
 }
 
+// #195 item 7 (channel b): mark project fluency nodes as "needs sharpening" — the
+// routing target of Agent 4's record_score.fluency_gaps (term/polish gaps: concept
+// held, only the word/wording missing). Sets sharpen_due=true so lib/fluency-queue.js
+// raises the node's due-ness. Each item targets a node by node_key (exact, in scope)
+// or, when the key isn't known, by label (case-insensitive EXACT match — ilike with
+// no wildcards, so it can't over-match). Unmatched items are skipped (the gap simply
+// doesn't route — safe degrade). Fail-soft: errors are logged, never thrown — the
+// caller fires this AFTER the score persisted, so a routing miss must never break
+// scoring. Ownership is enforced by the caller (scope resolved before calling).
+async function markFluencyNodesSharpenDue({ scopeId, items }) {
+  const client = getClient();
+  if (!client || !scopeId || !Array.isArray(items) || items.length === 0) return { marked: 0 };
+  const keys = [];
+  const labels = [];
+  for (const it of items) {
+    if (!it) continue;
+    if (typeof it.node_key === 'string' && it.node_key.trim()) keys.push(it.node_key.trim());
+    else if (typeof it.term === 'string' && it.term.trim()) labels.push(it.term.trim());
+  }
+  const nowIso = new Date().toISOString();
+  let marked = 0;
+  if (keys.length) {
+    const { data, error } = await client
+      .from('fluency_nodes')
+      .update({ sharpen_due: true, updated_at: nowIso })
+      .eq('scope_id', scopeId)          // LOAD-BEARING: only THIS scope's nodes
+      .in('node_key', keys)
+      .select('id');
+    if (error) console.error(`[db] markFluencyNodesSharpenDue by key failed scope=${scopeId}:`, error.message);
+    else marked += (data || []).length;
+  }
+  // Label matches run one at a time (ilike is per-value); the list is tiny + rare.
+  for (const label of labels) {
+    // Escape LIKE metacharacters so the term matches LITERALLY (case-insensitive
+    // exact) — a term containing % or _ (or \) must not become a wildcard that
+    // over-matches unrelated nodes. Backslash is PostgREST/SQL's LIKE escape char.
+    const literal = label.replace(/([\\%_])/g, '\\$1');
+    const { data, error } = await client
+      .from('fluency_nodes')
+      .update({ sharpen_due: true, updated_at: nowIso })
+      .eq('scope_id', scopeId)          // LOAD-BEARING: only THIS scope's nodes
+      .ilike('label', literal)          // escaped → case-insensitive EXACT match, no wildcards
+      .select('id');
+    if (error) console.error(`[db] markFluencyNodesSharpenDue by label failed scope=${scopeId}:`, error.message);
+    else marked += (data || []).length;
+  }
+  return { marked };
+}
+
 // Cross-project PLANNER read (the global "GO" queue). Returns ALL of a user's
 // fluency nodes grouped by scope into [{ scopeId, scopeType, nodes[] }]. The
 // user_id filter IS the ownership boundary here (unlike listFluencyNodes, which
@@ -2722,7 +2772,7 @@ async function listFluencyScopesForUser(userId) {
   if (!client || !userId) return null;
   const { data, error } = await client
     .from('fluency_nodes')
-    .select('id, node_key, parent_node_key, type, label, canonical_text, canonical_reasoning, material_type, is_canonical, is_thin, is_partial, created_at, updated_at, scope_id, project_id')
+    .select('id, node_key, parent_node_key, type, label, canonical_text, canonical_reasoning, material_type, is_canonical, is_thin, is_partial, sharpen_due, created_at, updated_at, scope_id, project_id')
     .eq('user_id', userId)          // LOAD-BEARING: the ownership boundary for this read
     .order('created_at', { ascending: true });
   if (error) {
@@ -2751,6 +2801,7 @@ async function listFluencyScopesForUser(userId) {
       isCanonical: n.is_canonical,
       isThin: n.is_thin,
       isPartial: n.is_partial,
+      sharpenDue: n.sharpen_due,     // #195 item 7: term/polish-gap "needs sharpening" marker (queue reads it)
       createdAt: n.created_at,
       updatedAt: n.updated_at,
     });
@@ -2841,6 +2892,17 @@ async function appendFluencyRep({ nodeId, drillSessionId = null, assistanceLevel
     console.error(`[db] appendFluencyRep failed node=${nodeId}:`, error.message);
     throw new Error(`appendFluencyRep failed: ${error.message}`);
   }
+  // #195 item 7: drilling a node sharpens it → clear the "needs sharpening" marker
+  // so the queue stops force-surfacing it; normal reps/decay strength math governs
+  // from here. Best-effort: a clear miss must never fail the rep write (the rep is
+  // the canonical record). Guarded on sharpen_due=true so the common unmarked path
+  // does no write.
+  const { error: clearErr } = await client
+    .from('fluency_nodes')
+    .update({ sharpen_due: false })
+    .eq('id', nodeId)
+    .eq('sharpen_due', true);
+  if (clearErr) console.error(`[db] sharpen_due clear failed node=${nodeId}:`, clearErr.message);
   return { repId: data.id, createdAt: data.created_at };
 }
 
@@ -4620,6 +4682,7 @@ module.exports = {
   appendFluencyTrace,
   listFluencyNodes,
   listEncodedNodeKeys,
+  markFluencyNodesSharpenDue,
   listFluencyScopesForUser,
   setEncodingStatus,
   getEncodingStatus,

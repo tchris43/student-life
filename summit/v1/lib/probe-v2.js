@@ -102,7 +102,26 @@ async function runScoringTrigger(deps, { sessionId, userId, endId }) {
   // no onScored, so the core is unchanged for them. Errors are isolated by the hook
   // itself, but guard here too so a hook bug can never turn a real score into a throw.
   if (deps.onScored) {
-    try { await deps.onScored(sessionId); }
+    // #195 item 7a: pass the gap classes in-memory (they aren't persisted — the
+    // learner_diagnostic memory the hook writes IS their durable carrier). null
+    // when Scott's scorer prompt doesn't emit them → the hook writes today's memory.
+    // Each class is enriched with the principle's human LABEL from the payload —
+    // the Architect never receives the probe's id→label map, so a bare id like
+    // "p3" would be opaque to it and the routing line would silently fail
+    // (Taylor 2026-07-28: label in the line, id kept for traceability).
+    let gapClasses = null;
+    if (Array.isArray(reports.gap_classes) && reports.gap_classes.length > 0) {
+      const labelById = new Map(
+        (Array.isArray(payload && payload.principle_hierarchy) ? payload.principle_hierarchy : [])
+          .filter((p) => p && typeof p.id === 'string')
+          .map((p) => [p.id, typeof p.label === 'string' ? p.label : null]),
+      );
+      gapClasses = reports.gap_classes.map((g) => ({
+        ...g,
+        label: (g && labelById.get(g.principle_id)) || null, // null → memory line falls back to the id
+      }));
+    }
+    try { await deps.onScored(sessionId, { gapClasses }); }
     catch (err) { console.error(`[runScoringTrigger] onScored hook failed session=${sessionId}:`, err.message); }
   }
   return { scored: true };
@@ -139,6 +158,26 @@ const EMIT_REPORTS_TOOL = {
           properties: {
             principle_id: { type: 'string', pattern: '\\S' },
             score: { type: 'integer', minimum: 0, maximum: 100 },
+          },
+        },
+      },
+      // Optional — #195 item 7 channel (a). Per-PROBED-principle gap CLASS (the
+      // divide taxonomy): 'concept' → teach in the arc (session depth); 'term' /
+      // 'polish' (word held-but-thin / wording rough) → route to the Fluency drill
+      // queue, NOT the syllabus. Kept SEPARATE from principle_gaps (the professor
+      // score map) so routing and reporting don't co-mingle (Taylor 2026-07-28,
+      // Option A). DORMANT until Scott's scorer prompt emits it; a concept-classed
+      // or omitted entry keeps today's arc behavior. Consumed once into the
+      // learner_diagnostic memory the Architect reads (no persistence of its own).
+      gap_classes: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['principle_id', 'class'],
+          properties: {
+            principle_id: { type: 'string', pattern: '\\S' },
+            class:        { type: 'string', enum: ['concept', 'term', 'polish'] },
           },
         },
       },
@@ -198,6 +237,7 @@ async function runScorer({ transcript, payload, probeMode }, scorerDeps) {
     student_report: block.input.student_report,
     prof_report: block.input.prof_report,
     principle_gaps: block.input.principle_gaps,        // content now [{principle_id, score}]
+    gap_classes: block.input.gap_classes ?? null,      // #195 item 7a: [{principle_id, class}] | null
     lecture_score: block.input.lecture_score ?? null, // OPTIONAL until shared-todo #51
   };
 }

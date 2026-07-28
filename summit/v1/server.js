@@ -4415,6 +4415,26 @@ const SCORING_TOOL_SCHEMA = {
         },
       },
     },
+    // Optional — #195 item 7. TERM / POLISH gaps (the learner holds the concept,
+    // only the word or wording is missing) to ROUTE to the Fluency drill queue
+    // instead of teaching depth. CONCEPT gaps stay in `gaps` (free text → next
+    // session's principle selection). Each item raises the target node's due-ness
+    // (sets fluency_nodes.sharpen_due). `node_key` targets a node directly; `term`
+    // matches by label when the key isn't known; `class` ∈ {term, polish}. DORMANT
+    // until Scott's A4 prompt emits it — an omitted/empty field is a no-op.
+    fluency_gaps: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['term', 'class'],
+        properties: {
+          node_key: { type: 'string' },
+          term:     { type: 'string', pattern: '\\S' },
+          class:    { type: 'string', enum: ['term', 'polish'] },
+        },
+      },
+    },
   },
 };
 const _scoringAjv = new Ajv({ allErrors: true, strict: false });
@@ -4780,6 +4800,33 @@ async function scoreSession({
     } catch (err) {
       console.error(
         `[score] learner-style ops write failed session=${sessionId}:`,
+        err.message,
+      );
+    }
+  }
+
+  // ---- (1c) Route term/polish gaps to the Fluency queue (#195 item 7, ch. b) ----
+  // A4's fluency_gaps items mark their target fluency nodes "needs sharpening"
+  // (sharpen_due=true), so the drill queue raises their due-ness — instead of the
+  // concept being re-taught as session depth. PROJECT sessions only: a project's
+  // fluency scope_id IS the projectId (migration 036); standalone sessions have no
+  // series worth queueing into. Non-fatal + DORMANT until Scott's A4 prompt emits
+  // the field — an omitted/empty list is a no-op. Concept gaps are untouched (they
+  // stay in `gaps`).
+  if (
+    persisted
+    && session.meta.projectId
+    && Array.isArray(scoreInput.fluency_gaps)
+    && scoreInput.fluency_gaps.length > 0
+  ) {
+    try {
+      await db.markFluencyNodesSharpenDue({
+        scopeId: session.meta.projectId,
+        items: scoreInput.fluency_gaps,
+      });
+    } catch (err) {
+      console.error(
+        `[score] fluency-gap routing failed session=${sessionId}:`,
         err.message,
       );
     }
@@ -6889,14 +6936,21 @@ function buildProbeScoringDeps() {
     // a project-scoped memory (so session 2's A2 starts the learner at level) and
     // flips the project out of first-session mode. Fully isolated — a failure here
     // never breaks the learner's score (guarded here AND in runScoringTrigger).
-    onScored: async (sessionId) => {
+    onScored: async (sessionId, extra) => {
       try {
         const meta = await db.getSessionMeta(sessionId);
         if (!meta || !meta.projectId) return;              // standalone probe → nothing to do
         const proj = await db.getProject(meta.userId, meta.projectId);
         if (!proj || proj.stage !== 'first_session') return; // idempotent / not first-session
         const result = await db.getProbeResult(sessionId);   // firewall-safe student read
-        const memoryText = firstSessionProbe.buildProbeMemoryText(result && result.studentReport);
+        // #195 item 7a: fold the probe's term/polish gap classes (passed in-memory
+        // from the scorer) into the diagnostic memory as a tagged line, so the
+        // Architect's lane rule can route word/wording gaps to the Fluency queue
+        // instead of the syllabus. null/absent → today's prose-only memory.
+        const memoryText = firstSessionProbe.buildProbeMemoryText(
+          result && result.studentReport,
+          extra && extra.gapClasses,
+        );
         if (memoryText) {
           // Tag the memory with the learner's research consent (governs downstream
           // research reads), same pattern as the probe-exchange persist path.

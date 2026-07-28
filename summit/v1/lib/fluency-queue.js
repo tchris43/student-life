@@ -41,12 +41,24 @@ function withinKey(s) {
 // Orders the drillable nodes by lean-B priority. PURE.
 // nodes: [{ id, ... }]; repsByNodeId / speedByNodeId: { [nodeId]: rows[] }.
 // Returns [{ node, retention, automaticity, bucket }] top-first. [] if no nodes.
-function buildQueue(nodes, repsByNodeId = {}, speedByNodeId = {}, now, config = DEFAULT_CONFIG) {
+// applySharpenDue (default true): raise a routed term/polish gap's due-ness. The
+// speed round passes FALSE — it selects the EXACT NOT_AUTOMATIC bucket, so bumping
+// a marked node to At-risk would EJECT it from the speed round (an automaticity
+// selection), the opposite of intended. The bump is a due-ness/ordering concern
+// (drill queue + planner), not an automaticity-selection one. (#195 item 7)
+function buildQueue(nodes, repsByNodeId = {}, speedByNodeId = {}, now, config = DEFAULT_CONFIG, applySharpenDue = true) {
   if (!Array.isArray(nodes) || nodes.length === 0) return [];
   const scored = nodes.map((node) => {
     const retention = computeRetention(repsByNodeId[node.id] || [], now, config);
     const automaticity = computeAutomaticity(speedByNodeId[node.id] || [], now, config);
-    return { node, retention, automaticity, bucket: classify(retention, automaticity, config) };
+    let bucket = classify(retention, automaticity, config);
+    // #195 item 7: a routed term/polish gap marks the node `sharpenDue` — raise its
+    // due-ness so it surfaces even if strength math would call it Done / Not-yet-
+    // automatic. PROMOTE-only (never demotes an already-higher Unknown/At-risk).
+    // Backward-compatible: a node without the field (a caller that doesn't select
+    // sharpen_due) is unaffected.
+    if (applySharpenDue && node.sharpenDue && bucket > BUCKET.AT_RISK) bucket = BUCKET.AT_RISK;
+    return { node, retention, automaticity, bucket };
   });
   // Sort by bucket; on a tie (same bucket), by the within-bucket score.
   // JS sort is stable, so equal items keep their original order.

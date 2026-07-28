@@ -60,6 +60,59 @@ test('buildProbeMemoryText: surrounding whitespace is trimmed from the stored te
   assert.equal(out, 'Probe diagnostic findings:\nreal content here');
 });
 
+// ── buildProbeMemoryText — gap classes (#195 item 7a) ─────────────────
+
+// term/polish gaps → a tagged routing section, label-first with the id in
+// brackets. CE: printing the bare id ("- p3 (term)") leaves the Architect
+// unable to map the gap to a concept → word-gaps silently fall back to the arc.
+test('buildProbeMemoryText: term/polish gaps append the routing section, label-first', () => {
+  const out = fsp.buildProbeMemoryText('Solid on supply.', [
+    { principle_id: 'p3', class: 'term', label: 'inverse operations' },
+    { principle_id: 'p5', class: 'polish', label: 'elasticity' },
+  ]);
+  assert.ok(out.includes(fsp.PROBE_FLUENCY_GAP_PREFIX.trim().slice(0, 20)));
+  assert.ok(out.includes('- inverse operations (term) [p3]'));
+  assert.ok(out.includes('- elasticity (polish) [p5]'));
+});
+
+// concept-classed gaps stay in the arc — they never enter the routing section,
+// and a concept-only list leaves the memory byte-identical to today's.
+// CE: including concept gaps would route teaching material to the drill queue.
+test('buildProbeMemoryText: concept gaps are omitted; concept-only → prose-only memory', () => {
+  const out = fsp.buildProbeMemoryText('Solid on supply.', [
+    { principle_id: 'p1', class: 'concept', label: 'supply' },
+  ]);
+  assert.equal(out, fsp.buildProbeMemoryText('Solid on supply.'));
+});
+
+// no label → fall back to the bare id (better a slug than a dropped gap).
+test('buildProbeMemoryText: missing label falls back to the id', () => {
+  const out = fsp.buildProbeMemoryText('r.', [{ principle_id: 'p9', class: 'term' }]);
+  assert.ok(out.includes('- p9 (term)'));
+  assert.ok(!out.includes('[p9]'), 'no bracket suffix when the id IS the line');
+});
+
+// absent/null/malformed gapClasses → dormant, byte-identical to the 1-arg call.
+// CE: a throw or altered text here would break every pre-7a probe memory.
+test('buildProbeMemoryText: null / absent / malformed gapClasses → identical to today', () => {
+  const base = fsp.buildProbeMemoryText('r.');
+  assert.equal(fsp.buildProbeMemoryText('r.', null), base);
+  assert.equal(fsp.buildProbeMemoryText('r.', []), base);
+  assert.equal(fsp.buildProbeMemoryText('r.', 'not-an-array'), base);
+  assert.equal(fsp.buildProbeMemoryText('r.', [{ class: 'term' }]), base); // no principle_id
+});
+
+// a long report can't truncate the routing section away — the section survives
+// whole, the prose absorbs the cut. CE: naive concat + cap drops the signal.
+test('buildProbeMemoryText: routing section survives a long report (reserved from the cap)', () => {
+  const huge = 'x'.repeat(5000);
+  const out = fsp.buildProbeMemoryText(huge, [
+    { principle_id: 'p3', class: 'term', label: 'inverse operations' },
+  ]);
+  assert.ok(out.length <= fsp.PROBE_MEMORY_MAX);
+  assert.ok(out.includes('- inverse operations (term) [p3]'), 'section must survive truncation');
+});
+
 test('buildProbeMemoryText: empty / whitespace / null / undefined → null (thin probe, no memory)', () => {
   assert.equal(fsp.buildProbeMemoryText(''), null);
   assert.equal(fsp.buildProbeMemoryText('   \n  '), null);

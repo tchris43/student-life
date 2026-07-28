@@ -35,7 +35,11 @@ const DEFAULT_SELECTION = {
 // Returns [{ nodeId, nodeKey, linkKey, cue, target, kind: 'conceptual' }].
 function buildSpeedRound(nodes, repsByNodeId = {}, speedByNodeId = {}, sharpByNodeId = {}, now, config = {}) {
   const cfg = { ...DEFAULT_SELECTION, ...config };
-  const queue = buildQueue(nodes, repsByNodeId, speedByNodeId, now);
+  // applySharpenDue=false: the speed round selects the EXACT NOT_AUTOMATIC bucket,
+  // so a term/polish-gap bump (→ At-risk) must NOT apply here or it would eject the
+  // marked node from the round (#195 item 7). The bump belongs to the drill queue +
+  // planner (ordering), not automaticity selection.
+  const queue = buildQueue(nodes, repsByNodeId, speedByNodeId, now, undefined, false);
   // AC7: well-retained but not-yet-automatic. UNKNOWN-automaticity (never speed-
   // tested) retained nodes fall in this bucket too — exactly the ones to measure.
   const candidates = queue

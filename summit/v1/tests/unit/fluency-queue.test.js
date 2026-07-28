@@ -89,3 +89,39 @@ test('buildQueue: all-unknown nodes → all bucket 0', () => {
   const q = buildQueue([{ id: 'X' }, { id: 'Y' }], {}, {}, NOW, TEST_CONFIG);
   assert.deepEqual(q.map((s) => s.bucket), [BUCKET.UNKNOWN, BUCKET.UNKNOWN]);
 });
+
+// ---------- sharpenDue bump (#195 item 7) ----------
+
+// A routed term/polish gap raises due-ness: a Done node with sharpenDue is
+// promoted to At-risk so it re-surfaces. CE: dropping the bump leaves it Done (last).
+test('buildQueue: sharpenDue promotes Done → At-risk', () => {
+  const q = buildQueue([{ id: 'D', sharpenDue: true }], REPS, SPEED, NOW, TEST_CONFIG);
+  assert.equal(q[0].bucket, BUCKET.AT_RISK, 'a marked Done node is bumped to At-risk');
+});
+
+// Promote-only: it must NOT demote an already-top Unknown node.
+// CE: an unconditional `= AT_RISK` would push Unknown (0) down to At-risk (1).
+test('buildQueue: sharpenDue never demotes Unknown', () => {
+  const q = buildQueue([{ id: 'A', sharpenDue: true }], REPS, SPEED, NOW, TEST_CONFIG);
+  assert.equal(q[0].bucket, BUCKET.UNKNOWN, 'Unknown stays top — sharpenDue only promotes');
+});
+
+// Not-automatic is also promoted to At-risk.
+test('buildQueue: sharpenDue promotes Not-automatic → At-risk', () => {
+  const q = buildQueue([{ id: 'C', sharpenDue: true }], REPS, SPEED, NOW, TEST_CONFIG);
+  assert.equal(q[0].bucket, BUCKET.AT_RISK);
+});
+
+// applySharpenDue=false (the speed round) → the bump is skipped entirely.
+// CE: if the speed round applied the bump, a marked Not-automatic node would be
+// ejected from the exact-NOT_AUTOMATIC selection.
+test('buildQueue: applySharpenDue=false leaves the bucket untouched', () => {
+  const q = buildQueue([{ id: 'C', sharpenDue: true }], REPS, SPEED, NOW, TEST_CONFIG, false);
+  assert.equal(q[0].bucket, BUCKET.NOT_AUTOMATIC, 'no bump when opted out (speed-round path)');
+});
+
+// A node without the field is unaffected (backward-compatible for existing callers).
+test('buildQueue: no sharpenDue field → unchanged bucketing', () => {
+  const q = buildQueue([{ id: 'D' }], REPS, SPEED, NOW, TEST_CONFIG);
+  assert.equal(q[0].bucket, BUCKET.DONE);
+});
