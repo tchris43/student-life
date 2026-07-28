@@ -197,16 +197,27 @@ the same as empty. No test regressed. (intent-check Case 4, 2026-07-24.)
   - getProjectDecomposedSource fail-soft null read is safe at the architect turn
     (re-decompose) but at approve a transient DB blip → false "still finalizing" 409.
     Acceptable? or approve should distinguish read-error from genuinely-absent.
-  - **RE-DECOMPOSE COST LOOP (intent-check 2026-07-24, flag-on only, dark).** The client
-    auto-fires `[continue design]` after a decompose. If the `getProjectDecomposedSource`
-    READ flaps (returns null) while the WRITE succeeded — read-replica lag / partial
-    outage — the propose turn re-enters `decomposeMode` → `source_decomposed` → auto-fire
-    → re-decompose, each round a forced 32k Opus call, until the read recovers (a fully
-    down DB self-stops: the write throws → `store_failed`). Same read-error-vs-absent
-    ambiguity as the approve blip above. **Fix direction (before flag flip):** make the
-    propose turn distinguish a read ERROR from genuinely-absent (don't re-decompose on
-    error), or cap consecutive re-decomposes. Logged as a flag-flip prerequisite on
-    shared-todo #187.
+  - ~~**RE-DECOMPOSE COST LOOP (intent-check 2026-07-24, flag-on only, dark).**~~ **FIXED
+    2026-07-27 (both mechanisms, Taylor ruled).** (1) `db.getProjectDecomposedSource` now
+    THROWS on a genuine query error and returns `null` ONLY for genuine absence; the
+    decompose gate does NOT re-decompose on a read error (falls through to propose).
+    (2) Backstop cap (`tickRedecompose`, keyed `projectId:sessionId`, 3 per 60s window,
+    resets when a propose turn confirms the prose is stored) → over-cap emits
+    `proposal_error reason:'redecompose_capped'` with NO model call. (3) The two other
+    readers — approve + PUT `/curriculum` — return a retryable `503 decompose_read_unavailable`
+    on a read ERROR (genuine absence still 409s = F2), **gated behind
+    `DECOMPOSE_SPLIT_ENABLED` so flag-off stays byte-identical incl. the read-error path**.
+    Intent-checked + blast-radius (3 consumers, all handled) + contract test on the read
+    helper. Tests: `curriculum-designer.test.js` (read-error→propose, cap),
+    `decomposed-source-read-contract.test.js`, `decompose-split-read-error-flag-{on,off}.test.js`.
+    Full tier 782/782. **Residue:** a *successful stale-null* read (paid read-replicas only)
+    isn't caught by the throw-distinction — the cap bounds cost instead (verified: a
+    non-null read exits decompose-mode via propose, so flapping can't loop-without-counting;
+    consistent stale-null accumulates → cap fires). Still DARK; unblocks #187's flip.
+
+  - **The approve-blip refinement (separate bullet above) is now ALSO resolved** by the
+    same flag-gated 503 — approve no longer 409s "still finalizing" on a transient read
+    blip when the flag is on.
 
 ## Debug chain
 Bug at design time → does PLAN still match SPEC (the ACs above)? A divergence there is a

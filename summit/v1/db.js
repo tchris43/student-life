@@ -1952,9 +1952,15 @@ async function getProjectMasterGameplan(projectId) {
 // The Master-Architect's teaching prose (decomposed_source_material), split OUT of
 // the propose_curriculum tool call so a large source can't truncate the proposal.
 // Written in the architect's own decompose turn; reassembled into master_gameplan at
-// approve. Read fail-soft (mirrors getProjectMasterGameplan): null on DB-down/absent,
-// so a transient miss degrades to "not decomposed yet" (re-decompose) rather than
-// asserting the prose is gone.
+// approve. Return contract (changed 2026-07-27, #187 re-decompose cost-loop fix):
+//   - null      → the prose is GENUINELY ABSENT (no row / column null) OR no DB is
+//                 configured (static, not a transient error).
+//   - THROWS    → a genuine query ERROR (read-replica lag / partial outage).
+// Callers MUST distinguish the two: the decompose gate must NOT re-decompose on a read
+// error (that was the forced-32k cost loop), and approve/PUT must return a retryable
+// 503 on a read error instead of a misleading 'curriculum_invalid' 409. All three call
+// sites already wrap this in try/catch. (Previously it collapsed error→null, so an
+// error was indistinguishable from absence.)
 async function getProjectDecomposedSource(projectId) {
   const client = getClient();
   if (!client || !projectId) return null;
@@ -1964,8 +1970,10 @@ async function getProjectDecomposedSource(projectId) {
     .eq('id', projectId)
     .maybeSingle();
   if (error) {
-    console.error(`[db] getProjectDecomposedSource failed project=${projectId}:`, error.message);
-    return null;
+    console.error(`[db] getProjectDecomposedSource read error project=${projectId}:`, error.message);
+    // THROW (was: return null). A read error must be distinguishable from genuine
+    // absence — collapsing them is exactly what let a read blip trigger re-decompose.
+    throw new Error(`getProjectDecomposedSource read failed: ${error.message}`);
   }
   return data ? data.master_decomposed_source : null;
 }

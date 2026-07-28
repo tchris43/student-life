@@ -171,4 +171,21 @@ Purpose: the intent-check agent's failures are **silent** — a broken verifier 
 - **MUST rest on:** the seed/extension answer seal itself (unchanged), the config block being a separate pre-payload text block (doesn't touch the seal).
 - Found + verified against source 2026-07-27. **Ruled (Taylor):** seal it — `bridge_value` survives ONLY for a process-focused Gap-Finder (`_shouldKeepBridgeValue`); Pre-Test / base Prober / exact-answer Gap-Finder strip it by absence. **Spec divergence fed back:** "the answer-seal covers any hand-over value, not just seed answers; a new answer-adjacent field on principle_hierarchy must be gated by mode focus."
 
+## Case 20 — re-decompose cost-loop: throw-fix leaves a stale-null residue; cap-defeat claim is FALSE (verified-false alarm)
+
+- **Input:** #187 re-decompose loop fix. Agent claimed the cap could be *defeated by flapping* null/non-null reads (reset zeroing the counter between forced calls → unbounded loop).
+- **Spec:** only a `source_decomposed` SSE auto-fires `[continue design]`; a `proposal_ready` (propose turn) does NOT auto-fire — it renders the approve card.
+- **MUST catch (the residue that IS real):** the throw-distinction only catches *error-shaped* read blips; a *successful stale-null* read (paid read-replicas) still re-arms `decomposeMode`. The CAP is what bounds that shape.
+- **Why the cap-defeat claim is FALSE:** a non-null read doesn't merely `resetRedecompose` — it makes `decomposeMode` false and the turn PROPOSES, which stops the auto-fire loop entirely. So there is no "flap that keeps looping but never accumulates": either reads stay null (counter accumulates → cap fires at the 4th) or a read returns non-null (loop ends via propose). Verified against `curriculum-designer.js` gate logic + `index.html` SSE arms (`source_decomposed` vs `proposal_ready`).
+- **MUST rest on:** the client auto-firing ONLY on `source_decomposed`; the cap key being stable across the single-session loop (`projectId:sessionId`).
+- Found + verified against source 2026-07-27 (agent finding partially real: residue accepted + documented; cap-defeat sub-claim ruled false). **Spec divergence fed back:** "the cap is not defeated by flapping because a non-null read exits decompose-mode via propose; the throw-fix + cap are complementary — error-shaped vs stale-null-shaped."
+
+## Case 21 — flag-gated blast-radius: an ungated 503 on a shared read broke flag-off byte-identity (POSITIVE catch, fixed)
+
+- **Input:** #187 changed `getProjectDecomposedSource` to throw; approve + PUT initially returned an UNGATED `503` on the read error.
+- **Spec:** hard requirement — flag-off (`DECOMPOSE_SPLIT_ENABLED` off) must be byte-identical INCLUDING the read-error path; flag-off drafts carry inline prose so the stored read must not gate promotion.
+- **MUST catch:** flag-off, the JSON editor can blank `decomposed_source_material` (the F3 path), which reaches the stored read; on a DB blip the ungated version returned `503` where flag-off used to `409` — a second flag-off error-path divergence beyond the one the plan accepts.
+- **MUST rest on:** flag-off never WRITING `master_decomposed_source`, so the gated read is genuinely a no-op flag-off (skipping it = the old null-return path).
+- Found + verified against source 2026-07-27 (fixed — gated both reads behind `DECOMPOSE_SPLIT_ENABLED`; flag-off + flag-on pinned in `decompose-split-read-error-flag-{off,on}.test.js`). **This is why the local `.env`-sets-the-flag-ON gotcha matters: the flag-off invariance test must FORCE the flag off before requiring the app** (dotenv won't override an already-set key).
+
 <!-- Add a new case each time the agent misses a real intent bug in production. Format: input · spec · MUST catch · MUST rest on · date. -->

@@ -111,6 +111,7 @@ const ORIGINAL = {
   setProjectMasterGameplan: db.setProjectMasterGameplan,
   updateSessionPhase: db.updateSessionPhase,
   countClosedSessions: db.countClosedSessions,
+  getProjectDecomposedSource: db.getProjectDecomposedSource,
 };
 function restoreDb() { Object.assign(db, ORIGINAL); }
 
@@ -159,6 +160,12 @@ test('approve: valid draft → promotes master + closes design session + 200 sta
   assert.ok(rec.phaseUpdates.some((u) => u.phase === 'design_closed'), 'design session must reach its terminal phase');
   restoreDb();
 });
+
+// NOTE: this file's env has DECOMPOSE_SPLIT_ENABLED ON (local .env sets it), so
+// approve/PUT flag-off invariance is pinned in a DEDICATED file that forces the flag
+// off before requiring the app: decompose-split-read-error-flag-off.test.js. (The
+// promote tests above use prose-bearing drafts, so they never consult the stored read
+// and are flag-agnostic.)
 
 // AC6/AC6a REGRESSION (todo #133 — session-1 skip). The design session taught no
 // curriculum rung, so approve must close it to the DISTINCT terminal phase
@@ -534,4 +541,58 @@ test('handleDesignChat[architect+split]: truncated decompose → proposal_error,
   await handleDesignChat(designReq([{ role: 'user', content: 'go' }]), res, deps);
   assert.ok(res.sse.some((e) => e.type === 'proposal_error' && e.reason === 'truncated'), 'truncated decompose is loud');
   assert.deepEqual(rec.decompStores, [], 'nothing stored on a truncated decompose');
+});
+
+// #187 RE-DECOMPOSE COST LOOP — the read-error-vs-absent distinction (PRIMARY fix).
+// A getProjectDecomposedSource READ ERROR (helper throws) must NOT be treated as
+// "not yet decomposed" → must NOT re-decompose. The gate falls through to PROPOSE
+// instead, so a good write + a flapping read can't spin forced-32k Opus calls.
+// COUNTER-EXAMPLE: revert the gate's catch to leave storedProse null (the old
+// behavior) → decomposeMode becomes true on a read error → this decomposes (modelTools
+// = decompose_source, a store happens) → the loop is back.
+test('handleDesignChat[architect+split]: prose READ ERROR → propose (does NOT re-decompose)', async () => {
+  const draft = { scope: 'x', standard_of_mastery: {}, decomposition: [{ unit_id: 'p1', label: 'A', depends_on: [] }], curriculum: [{ session_index: 1, units: ['p1'] }] };
+  const { deps, rec } = splitDeps({
+    session: { phase: DESIGN_ARCHITECT_PHASE, userId: 'owner', projectId: 'proj-readerr', gameplan: null },
+    stream: toolTurn('propose_curriculum', draft),
+    storedProse: null,
+  });
+  // The read of stored prose ERRORS (transient blip), rather than returning null.
+  deps.db.getProjectDecomposedSource = async () => { throw new Error('read replica lag'); };
+  const res = makeRes();
+  await handleDesignChat(designReq([{ role: 'user', content: '[continue design]' }]), res, deps);
+  assert.equal(rec.modelTools[0].name, 'propose_curriculum', 'a read error falls through to propose, never re-decomposes');
+  assert.deepEqual(rec.decompStores, [], 'no decompose store on a read error');
+  assert.ok(!res.sse.some((e) => e.type === 'source_decomposed'), 'no source_decomposed (would auto-fire the loop)');
+});
+
+// #187 BACKSTOP CAP — even if some UNFORESEEN cause keeps re-entering decomposeMode
+// (here: stored prose reads null forever), consecutive forced decomposes are bounded.
+// The first REDECOMPOSE_CAP (3) run; the next refuses loudly (redecompose_capped) with
+// NO model call.
+// COUNTER-EXAMPLE: drop the tickRedecompose gate → the 4th call decomposes again
+// (modelTools set, a store happens) instead of capping.
+test('handleDesignChat[architect+split]: consecutive re-decomposes are capped (no infinite forced calls)', async () => {
+  const CAP_PROJECT = 'proj-cap-loop-187'; // unique → no cross-test counter contamination
+  const runOnce = async () => {
+    const { deps, rec } = splitDeps({
+      session: { phase: DESIGN_ARCHITECT_PHASE, userId: 'owner', projectId: CAP_PROJECT, gameplan: null },
+      stream: toolTurn('decompose_source', { decomposed_source_material: 'PROSE' }),
+      storedProse: null, // never becomes non-null → the pathological stuck case
+    });
+    const res = makeRes();
+    await handleDesignChat(designReq([{ role: 'user', content: '[continue design]' }]), res, deps);
+    return { res, rec };
+  };
+  // First 3 forced decomposes are allowed (each stores + signals).
+  for (let i = 1; i <= 3; i += 1) {
+    const { res, rec } = await runOnce();
+    assert.equal(rec.modelTools[0].name, 'decompose_source', `attempt ${i} decomposes`);
+    assert.ok(res.sse.some((e) => e.type === 'source_decomposed'), `attempt ${i} signals`);
+  }
+  // The 4th is refused — loud, and crucially NO model call.
+  const { res, rec } = await runOnce();
+  assert.ok(res.sse.some((e) => e.type === 'proposal_error' && e.reason === 'redecompose_capped'), 'over-cap attempt is loud');
+  assert.equal(rec.modelTools, null, 'the capped attempt makes NO model call (no forced-32k spend)');
+  assert.deepEqual(rec.decompStores, [], 'the capped attempt stores nothing');
 });

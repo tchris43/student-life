@@ -74,6 +74,44 @@ const DECOMPOSE_SOURCE_TOOL = {
   },
 };
 
+// -----------------------------------------------------------------------------
+// Re-decompose cost-loop backstop (#187 flip prerequisite).
+// -----------------------------------------------------------------------------
+// The PRIMARY fix for the cost loop is the read-error-vs-absent distinction at the
+// decompose gate (a read error no longer re-decomposes). This cap is a
+// belt-and-suspenders bound on forced-32k Opus decompose calls, should any
+// UNFORESEEN cause keep re-entering decomposeMode: it counts consecutive forced
+// decomposes per project+session (see redecomposeKey) within a rolling window and
+// refuses (loud proposal_error, no model call) once the cap is exceeded. Keying on
+// project+session catches the single-session auto-fire loop while keeping two
+// concurrent sessions on one project from false-tripping each other. It RESETS the
+// moment a propose turn
+// confirms the prose is stored (the loop is broken), so a healthy decompose→propose
+// flow clears it after one decompose; a genuine re-upload minutes later is past the
+// window and allowed.
+// AUDIT: in-memory ⇒ per-process. On a multi-instance deploy each instance caps its
+//        own share; a loop bouncing across instances is bounded per-instance, not
+//        globally. Acceptable for a dark-shipped backstop sitting on top of the
+//        already-root-fixed read-error loop — promote to a persisted counter only if
+//        prod ever shows a genuine cross-instance loop.
+const _redecomposeGuard = new Map(); // projectId -> { count, firstAt }
+const REDECOMPOSE_CAP = 3;           // max consecutive forced decomposes per window
+const REDECOMPOSE_WINDOW_MS = 60000; // rolling window; re-upload after this is allowed
+function tickRedecompose(key) {
+  if (!key) return { capped: false };
+  const now = Date.now();
+  const g = _redecomposeGuard.get(key);
+  if (!g || now - g.firstAt > REDECOMPOSE_WINDOW_MS) {
+    _redecomposeGuard.set(key, { count: 1, firstAt: now });
+    return { capped: false };
+  }
+  g.count += 1;
+  return { capped: g.count > REDECOMPOSE_CAP };
+}
+function resetRedecompose(key) {
+  if (key) _redecomposeGuard.delete(key);
+}
+
 // Bare signal tool — empty schema on purpose (transport = transcript, not args).
 const INTAKE_COMPLETE_TOOL = {
   name: INTAKE_COMPLETE_TOOL_NAME,
@@ -472,21 +510,68 @@ async function handleDesignChat(req, res, deps) {
   // When on, the FIRST architect turn with source-but-no-stored-prose is a DECOMPOSE
   // turn; once the prose is stored, every later architect turn PROPOSES. Flag off →
   // decomposeMode is always false and the handler takes the exact current path.
-  // AUDIT: both reads fail-soft. A getProjectDecomposedSource error → null → treated
-  //        as not-yet-decomposed (re-decompose is safe — it just overwrites). A
-  //        listProjectSourceFiles error → treated as no-source → SKIP decompose and
-  //        fall through to propose (never blocks the learner on a transient read).
+  // AUDIT: getProjectDecomposedSource now THROWS on a genuine read error (returns null
+  //        ONLY for genuine absence). A read error → do NOT re-decompose (#187 cost
+  //        loop) → fall through to propose. listProjectSourceFiles still fail-soft:
+  //        error → treated as no-source → SKIP decompose (AC4 safe-degrade). Neither
+  //        read blocks the learner on a transient blip.
+  const redecomposeKey = `${projectId}:${sessionId}`; // project+session: catches the single-
+  //        session auto-fire loop while keeping two concurrent sessions on the same project
+  //        from sharing (and false-tripping) each other's cap counter.
   let decomposeMode = false;
+  let redecomposeCapped = false;
   if (isArchitect && deps.decomposeSplitEnabled) {
     let storedProse = null;
-    try { storedProse = await deps.db.getProjectDecomposedSource(projectId); }
-    catch (e) { /* null → not-yet-decomposed */ }
+    let proseReadErrored = false;
+    try {
+      storedProse = await deps.db.getProjectDecomposedSource(projectId);
+    } catch (e) {
+      // Read ERROR — NOT genuine absence. getProjectDecomposedSource now THROWS on a
+      // real query error and returns null ONLY when the prose is truly absent, so a
+      // read-replica-lag / partial-outage blip lands HERE. Do NOT re-decompose on a
+      // read error: that is the #187 cost loop (a good write + a flapping read →
+      // forced-32k re-decompose → source_decomposed → client auto-fires → repeat
+      // until the read recovers). Fall through to propose instead (if the prose is in
+      // fact stored, propose is correct; if it genuinely isn't, approve 409s later —
+      // loud + cheap, never a silent forced-call loop).
+      proseReadErrored = true;
+      console.error(`[curriculum-designer] decompose-gate prose read error session=${sessionId}:`, e.message);
+    }
     let sourcePresent = false;
     try {
       const files = await deps.db.listProjectSourceFiles(projectId);
       sourcePresent = Array.isArray(files) && files.some((f) => f && f.filename);
     } catch (e) { /* unknown → treat as absent → skip decompose (AC4 safe-degrade) */ }
-    decomposeMode = (storedProse == null) && sourcePresent;
+    decomposeMode = !proseReadErrored && (storedProse == null) && sourcePresent;
+
+    if (decomposeMode) {
+      // Backstop cap: bound forced-32k decompose calls even if some UNFORESEEN cause
+      // keeps re-entering decomposeMode. Over cap → refuse (loud, no model call).
+      if (tickRedecompose(redecomposeKey).capped) {
+        decomposeMode = false;
+        redecomposeCapped = true;
+      }
+    } else if (storedProse != null) {
+      // Loop broken — the prose is stored and we're proposing. Clear the counter so a
+      // future legitimate re-decompose (e.g. after a source re-upload) starts fresh.
+      resetRedecompose(redecomposeKey);
+    }
+  }
+
+  // Re-decompose cap hit: refuse the forced call and surface loudly. The client shows a
+  // retryable failure instead of the Architect silently burning Opus calls in a loop.
+  if (redecomposeCapped) {
+    openSse(res);
+    console.error(
+      `[curriculum-designer] re-decompose cap hit project=${projectId} session=${sessionId} `
+      + `— refusing forced decompose (backstop; primary read-error fix should prevent this)`,
+    );
+    try {
+      writeSse(res, { type: 'proposal_error', reason: 'redecompose_capped' });
+    } finally {
+      try { writeSse(res, { type: 'done' }); res.end(); } catch (e) { /* closed */ }
+    }
+    return;
   }
 
   // Prompt by stage. draft* = admin dev-draft when the caller's browser is in DEV mode

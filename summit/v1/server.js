@@ -5688,19 +5688,35 @@ app.post('/api/projects/:id/curriculum/approve', requireProjectOwnership, async 
     }
     // Reassemble the decomposed teaching prose (todo #158). Flag-on: the prose was
     // written in the architect's decompose turn to projects.master_decomposed_source
-    // and the draft carries none → splice it in. Flag-off: nothing stored (null) →
-    // keep the draft's inline prose. Prefer stored over draft ONLY when present, so a
-    // null/failed read can never blank an inline prose (the flag-off path is untouched).
-    // AUDIT: a transient read failure under the flag-on path leaves storedProse null →
-    // the promotion gate 409s "curriculum_invalid" (learner retries). Acceptable for the
-    // dark ship; logged as an open refinement in notes/plans/decompose_split_plan.md.
-    let storedProse = null;
-    try {
-      storedProse = await db.getProjectDecomposedSource(req.params.id);
-    } catch (e) { /* null → keep draft's inline prose */ }
-    const merged = (storedProse != null)
-      ? { ...draft, decomposed_source_material: storedProse }
-      : draft;
+    // and the draft carries none → splice it in. Flag-off: the draft already carries
+    // valid inline prose, so no stored read is needed.
+    //
+    // Read contract (#187 fix): getProjectDecomposedSource now THROWS on a genuine read
+    // error and returns null ONLY when the prose is truly absent. Only READ the stored
+    // prose when the DRAFT LACKS it — mirrors PUT /curriculum's blanked-prose gate. This
+    // is what keeps flag-off untouched on the ERROR path too: a flag-off draft already
+    // has inline prose, so a transient read blip is never consulted and can't 503. Only a
+    // prose-less draft (flag-on) needs the read; there, a read ERROR returns a retryable
+    // 503 instead of a misleading "curriculum_invalid" (which told the learner their
+    // finished design was broken), while a genuine ABSENCE falls through to the promotion
+    // gate's 409 (decompose never completed = F2).
+    let merged = draft;
+    const draftProse = draft.decomposed_source_material;
+    // Only the FLAG-ON path stores prose separately, so only it needs the stored read.
+    // Gating on the flag keeps flag-off byte-identical INCLUDING the read-error path: a
+    // flag-off draft carries inline prose and never consults this read, so a transient
+    // blip can't turn into a 503 there (#187 flag-off invariance).
+    if (DECOMPOSE_SPLIT_ENABLED && (typeof draftProse !== 'string' || draftProse.trim().length === 0)) {
+      let storedProse = null;
+      try {
+        storedProse = await db.getProjectDecomposedSource(req.params.id);
+      } catch (e) {
+        console.error(`[approve] decomposed-source read error project=${req.params.id}:`, e.message);
+        return res.status(503).json({ error: 'decompose_read_unavailable' });
+      }
+      if (storedProse != null) merged = { ...draft, decomposed_source_material: storedProse };
+      // else: genuinely absent → merged stays the (prose-less) draft → promotion gate 409s.
+    }
     // Promotion gate (F1/F2) — never promote a broken OR prose-less curriculum. A3
     // breaks on empty teaching text, so this re-requires the prose AFTER reassembly
     // (replaces the old validateMaster, which didn't check prose non-emptiness).
@@ -5841,11 +5857,20 @@ app.put('/api/projects/:id/curriculum', requireProjectOwnership, async (req, res
   // re-requires the prose (replaces validateMaster, which didn't check non-emptiness).
   let merged = gameplan;
   const editedProse = gameplan.decomposed_source_material;
-  if (typeof editedProse !== 'string' || editedProse.trim().length === 0) {
+  // Flag-gated like approve: only the flag-on path stores prose separately, so only it
+  // reads it back. Flag-off stays byte-identical incl. the read-error path (#187).
+  if (DECOMPOSE_SPLIT_ENABLED && (typeof editedProse !== 'string' || editedProse.trim().length === 0)) {
     try {
       const stored = await db.getProjectDecomposedSource(req.params.id);
       if (stored != null) merged = { ...gameplan, decomposed_source_material: stored };
-    } catch (e) { /* fall through — promotion gate 409s if still absent */ }
+    } catch (e) {
+      // Read ERROR (helper now throws on a real query error; null = genuinely absent).
+      // A transient blip must NOT surface as "curriculum_invalid" — return a retryable
+      // 503 so the edit re-tries. Flag-off unaffected: an edited draft normally carries
+      // inline prose, so this stored read only runs when the editor blanked it.
+      console.error(`[PUT /curriculum] decomposed-source read error project=${req.params.id}:`, e.message);
+      return res.status(503).json({ error: 'decompose_read_unavailable' });
+    }
   }
   const v = masterGameplanSchema.validateMasterForPromotion(merged);
   if (!v.valid) {
