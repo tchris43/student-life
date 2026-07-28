@@ -188,4 +188,12 @@ Purpose: the intent-check agent's failures are **silent** — a broken verifier 
 - **MUST rest on:** flag-off never WRITING `master_decomposed_source`, so the gated read is genuinely a no-op flag-off (skipping it = the old null-return path).
 - Found + verified against source 2026-07-27 (fixed — gated both reads behind `DECOMPOSE_SPLIT_ENABLED`; flag-off + flag-on pinned in `decompose-split-read-error-flag-{off,on}.test.js`). **This is why the local `.env`-sets-the-flag-ON gotcha matters: the flag-off invariance test must FORCE the flag off before requiring the app** (dotenv won't override an already-set key).
 
+## Case 22 — huge_vein retirement: emit-fix is clean, but old rows still leak on RESUME (POSITIVE catch, ruled out-of-scope)
+
+- **Input:** #195 item 1. Deleted `huge_vein` from `schemas/gameplan.json` + stripped it in `synthesizeAndStore` before `validateGameplan` (option B). Contract: "A2 can no longer emit it; existing stored gameplans stay valid on read."
+- **Spec:** the reveal-target (answer the learner should discover) must not reach the model. `huge_vein` was the field A2 kept filling with it (audit ce2c351f → live failures).
+- **MUST catch:** the fix is emit-side only. `buildA3SystemPrompt` (lib/three-agent.js:80) stringifies the WHOLE stored gameplan verbatim into A3's prompt — so a RESUMED pre-fix session (62 loop-phase rows, verified via prod `sessions` query) still hands `huge_vein` to A3. "Old rows stay valid on read" is true but must not read as "old rows stop leaking" — they don't.
+- **MUST rest on:** no code/prompt reads `huge_vein` by name (grep clean) so NEW sessions lose no named reader; `validateGameplan` fires only on fresh emit (never re-validates stored rows), so deleting the property can't break a read.
+- Found + verified against source 2026-07-27. **Ruled (Taylor):** leave the old rows (option A) — emit-side fix stops all NEW leaks; the 62 pre-fix rows are accepted residue given tiny usage. **Also flagged (Ruling 3.2):** `observed_relationship_to_material` is the same-shape free-text leak vector — Scott's pedagogy lane, not code.
+
 <!-- Add a new case each time the agent misses a real intent bug in production. Format: input · spec · MUST catch · MUST rest on · date. -->

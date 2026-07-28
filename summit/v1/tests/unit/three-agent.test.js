@@ -40,7 +40,6 @@ const VALID_GAMEPLAN = {
     verification_status: 'verified',
   },
   observed_relationship_to_material: 'Can describe what a function returns but pauses on lexical scope.',
-  huge_vein: 'Treats functions as black boxes — closures will land hardest by reframing scope as a captured environment.',
   what_didnt_surface: 'No prior exposure to higher-order functions.',
   analogical_domain: { domain: 'carpentry', depth_notes: 'Has framed houses.' },
   posture: 'no history — start at Tier 4',
@@ -296,6 +295,50 @@ test('synthesizeAndStore: invalid first, valid retry → updateSession called on
   assert.strictEqual(getCallCount(), 2, 'A2 called twice');
   assert.strictEqual(db.getCalls().length, 1, 'updateSession called once after retry succeeded');
   assert.deepStrictEqual(db.getCalls()[0].gameplan, VALID_GAMEPLAN);
+});
+
+// =====================================================================
+// huge_vein non-emittable — #195 item 1 contract (2026-07-27)
+// =====================================================================
+//
+// huge_vein is the RETIRED handoff field A2 kept filling with the answer/
+// reveal-target (audit ce2c351f → live session failures). Two-layer ban:
+// the schema no longer lists it (additionalProperties:false rejects it), and
+// synthesizeAndStore strips any residual emit BEFORE validating so a stray
+// field neither leaks into storage nor fails synthesis. These pin BOTH layers.
+
+// Counter-example: revert the gameplan.json deletion (re-add the huge_vein
+// property) and this flips to valid:true — the schema ban is gone.
+test('huge_vein: schema rejects a gameplan carrying it (additionalProperties:false)', () => {
+  const withVein = { ...VALID_GAMEPLAN, huge_vein: 'the answer is X' };
+  const result = validateGameplan(withVein);
+  assert.strictEqual(result.valid, false, 'gameplan with huge_vein must be invalid');
+});
+
+// Counter-example: remove the `delete toolUse.input.huge_vein` strip in
+// three-agent.js and this fails two ways — synthesis errors on attempt 1
+// (schema rejects the field) AND, were the schema lenient, the stored gameplan
+// would carry the reveal-target. The strip is what makes emit non-fatal + clean.
+test('huge_vein: synthesizeAndStore strips a residual emit → success, stored gameplan omits it', async () => {
+  const emittedWithVein = { ...VALID_GAMEPLAN, huge_vein: 'Treats functions as black boxes — reveal-target leaked here.' };
+  const { callTool, getCallCount } = makeCallToolMock([emittedWithVein]);
+  const db = makeDbMock();
+
+  const result = await synthesizeAndStore({
+    intakeMessages: [{ role: 'user', content: 'hi' }],
+    sessionId: 'test-session-id',
+    callTool,
+    db,
+  });
+
+  assert.strictEqual(result.success, true, 'synthesis succeeds on first try — the strip, not a retry, saves it');
+  assert.strictEqual(getCallCount(), 1, 'A2 called exactly once (no retry — huge_vein stripped before validation)');
+  const updates = db.getCalls();
+  assert.strictEqual(updates.length, 1, 'exactly one updateSession call');
+  assert.ok(
+    !Object.prototype.hasOwnProperty.call(updates[0].gameplan, 'huge_vein'),
+    'stored gameplan must NOT carry huge_vein — the reveal-target never reaches storage'
+  );
 });
 
 // ---- #193 synthesis-retry telemetry (migration 057) ----

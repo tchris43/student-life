@@ -35,7 +35,6 @@ function baseGameplan() {
       verification_status: 'verified',
     },
     observed_relationship_to_material: 'Knows revenue vs cost loosely; no margin concept.',
-    huge_vein: 'Runs everything through a store he imagines owning.',
     what_didnt_surface: 'No exposure to fixed vs variable costs.',
     analogical_domain: { domain: 'Jamba Juice', depth_notes: 'Follows the brand.' },
     posture: 'no history — start at Tier 4',

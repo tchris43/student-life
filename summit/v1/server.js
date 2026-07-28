@@ -1115,7 +1115,6 @@ async function callModelWithTool(systemPrompt, messages, tool, options = {}) {
               verification_status: 'verified',
             },
             observed_relationship_to_material: 'Understands functions as values and basic scope; has not connected lexical scoping to closures.',
-            huge_vein: null,
             what_didnt_surface: '',
             analogical_domain: { domain: 'carpentry', depth_notes: 'Has framed houses.' },
             posture: 'no history — start at Tier 4',

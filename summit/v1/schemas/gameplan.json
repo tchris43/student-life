@@ -87,10 +87,6 @@
       "type": "string",
       "description": "Agent 1 Handoff field (d): the learner's generative-opening production on the topic, captured as it was given. The shape of what the learner produced — fluency, vocabulary, presence/absence of causal reasoning — is the data."
     },
-    "huge_vein": {
-      "type": ["string", "null"],
-      "description": "OPTIONAL — RETIRED from A1's handoff (todo #121 W4, 2026-07-27). Scott's intake redesign absorbs it into the hypothesis + state/constraints fields, and A2 no longer emits it. Removed from `required` so a plan that omits it validates; the property is KEPT (not deleted) so existing stored gameplans that still carry it remain valid. Formerly: 'Agent 1 Handoff field (e): anything that surfaced that should organize the first lesson.'"
-    },
     "what_didnt_surface": {
       "type": "string",
       "description": "Agent 1 Handoff field (f): explicit gaps Agent 1 couldn't fill. May be empty string if nothing was notably absent."

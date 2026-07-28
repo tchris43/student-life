@@ -140,6 +140,14 @@ async function synthesizeAndStore({ intakeMessages, sessionId, callTool, db }) {
       reportFailedAttempt(attempt + 1, 'no_tool_use', null, response);
       continue;
     }
+    // #195 item 1 (2026-07-27): huge_vein is RETIRED and non-emittable. Strip any
+    // residual emit BEFORE validation so a stray field never (a) leaks the
+    // reveal-target/answer into the stored gameplan, nor (b) fails synthesis against
+    // the additionalProperties:false schema (which would strand a finished learner).
+    // The schema no longer lists the property; this delete is the belt to that
+    // suspenders — the model can still be told-not-to yet emit it, and it did in
+    // prod (audit ce2c351f). Nothing downstream reads huge_vein.
+    if (toolUse.input) delete toolUse.input.huge_vein;
     const validation = validateGameplan(toolUse.input);
     if (validation.valid) {
       gameplan = toolUse.input;
