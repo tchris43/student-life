@@ -613,7 +613,12 @@
         + '</section>'
 
         + '<section class="section">'
-        +   '<h2>Master gameplan</h2>'
+        +   '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;">'
+        +     '<h2 style="margin:0;">Master gameplan</h2>'
+        +     (project.masterGameplan
+              ? '<a href="/course-map.html?projectId=' + encodeURIComponent(project.id) + '" style="font-size:0.85em;color:#d4a745;text-decoration:none;">View course map ▸</a>'
+              : '')
+        +   '</div>'
         +   renderGameplanCard(project)
         + '</section>'
 

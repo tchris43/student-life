@@ -42,6 +42,7 @@ const ORIGINAL = {
   recordMemory: db.recordMemory,
   listProjectMemories: db.listProjectMemories,
   recordTokenUsage: db.recordTokenUsage,
+  listEncodedNodeKeys: db.listEncodedNodeKeys,
 };
 function restoreDb() {
   Object.assign(db, ORIGINAL);
@@ -146,6 +147,70 @@ test('A5: requireProjectOwnership — owned project → 200 with req.project', a
   const res = await getProjectReq({ headers: { 'X-Test-User-Id': 'u1' } });
   assert.equal(res.status, 200);
   assert.deepEqual((await res.json()).project, project);
+});
+
+// =================================================================
+// F1-F3 — GET /api/projects/:id/fluency-status (course-map term ticks)
+// =================================================================
+// The course map's "which terms has the learner built" read. Behind the same
+// requireProjectOwnership gate (A1-A5 pin the middleware generically); these
+// pin the ENDPOINT wiring: it returns the db's encodedNodeKeys, scopes the read
+// to the project id, and — load-bearing — a non-owner never reaches the Fluency
+// read (privacy boundary: one learner's encoded terms must not leak to another).
+
+async function getFluencyStatusReq({ headers = {}, id = 'p1' } = {}) {
+  return fetch(`${baseUrl}/api/projects/${id}/fluency-status`, {
+    method: 'GET',
+    headers: { 'Content-Type': 'application/json', ...headers },
+  });
+}
+
+// F1: owned project → 200 { encodedNodeKeys }, read scoped to the project id.
+// CE: passing the wrong scope (e.g. a session id) → wrong/empty tick set.
+test('F1: fluency-status — owned project → 200 encodedNodeKeys, scoped to project id', async (t) => {
+  let calledScope = null;
+  db.isEnabled = () => true;
+  db.getProject = async () => ({ id: 'p1', name: 'Recursion', sourceFiles: [], sessions: [] });
+  db.listEncodedNodeKeys = async ({ scopeId }) => { calledScope = scopeId; return ['leaf-a', 'leaf-b']; };
+  t.after(restoreDb);
+
+  const res = await getFluencyStatusReq({ headers: { 'X-Test-User-Id': 'u1' } });
+  assert.equal(res.status, 200);
+  assert.deepEqual((await res.json()).encodedNodeKeys, ['leaf-a', 'leaf-b']);
+  assert.equal(calledScope, 'p1', 'scope_id for a project = the project id');
+});
+
+// F2: non-owner (getProject null) → 404, and the Fluency read is NEVER reached.
+// HIGH-IMPACT privacy boundary. CE: wiring the handler without the ownership
+// middleware (or reading fluency data before the null-check) → a stranger's
+// encoded-term set leaks, and 404-not-403 no longer holds.
+test('F2: fluency-status — non-owner → 404, fluency read not reached (no leak)', async (t) => {
+  let reads = 0;
+  db.isEnabled = () => true;
+  db.getProject = async () => null; // not owned OR missing
+  db.listEncodedNodeKeys = async () => { reads += 1; return ['secret-leaf']; };
+  t.after(restoreDb);
+
+  const res = await getFluencyStatusReq({ headers: { 'X-Test-User-Id': 'u1' } });
+  assert.equal(res.status, 404, 'foreign/missing project → 404');
+  assert.notEqual(res.status, 403, 'must NOT be 403 — that leaks existence');
+  assert.equal((await res.json()).error, 'project_not_found');
+  assert.equal(reads, 0, 'a non-owner must never trigger the fluency read');
+});
+
+// F3: db read throws → 500 fluency_status_failed (handler guards the throw).
+// CE: an unhandled rejection → request hangs / generic 500 with no shape.
+test('F3: fluency-status — db read throws → 500 fluency_status_failed', async (t) => {
+  db.isEnabled = () => true;
+  db.getProject = async () => ({ id: 'p1', name: 'x', sourceFiles: [], sessions: [] });
+  db.listEncodedNodeKeys = async () => { throw new Error('pg down'); };
+  const origErr = console.error;
+  console.error = () => {};
+  t.after(() => { restoreDb(); console.error = origErr; });
+
+  const res = await getFluencyStatusReq({ headers: { 'X-Test-User-Id': 'u1' } });
+  assert.equal(res.status, 500);
+  assert.equal((await res.json()).error, 'fluency_status_failed');
 });
 
 // =================================================================

@@ -9,6 +9,28 @@
 
 ## 🚧 Active work (agent coordination — check before editing shared files)
 
+- **🏁 FINISHED 2026-07-28 (Claude) — #195 item 3 A4 prior-score injection (UNCOMMITTED — Taylor to review).**
+  - `AGENT-FLAG: item3-a4-prior-score`
+  - **What landed (additive, no existing behavior changed):**
+    - `db.js` new `getMostRecentScore({projectId, excludeSessionId})` (+ export) — mirrors `getMostRecentScoreGaps`' sessions→scores read; returns the numeric prior score or null; excludes the current session; 0 is a valid prior (not dropped).
+    - `server.js` `scoreSession` — new `priorScoreBlock` injected into A4's userMessage (mirrors the adjacent `styleNodesBlock` inject). Project sessions only; standalone/first-session/no-prior → empty block → A4's "estimated — thin evidence" fallback. Fail-soft.
+    - **Label is a NEUTRAL datum** ("this learner's most recent recorded score for this topic") — NOT an instruction on weighting. Scott scoped item 3 to "just the missing input — separate from the anchor-behavior workstream"; agent4.md L80/L102 own how it's anchored.
+    - `tests/unit/prior-score-db.test.js` (9 cases: 0-valid, exclude-current, null-degrade, non-numeric→null, fail-soft).
+  - **Part (b) ordering — verified, NO code change:** the normal transfer-problem close defers scoring to the answer turn (`end_loop` sets `awaiting_close_response`; next turn scores the learner's answer, server.js:2298/2333). Audited early-score matches the incomplete_session/Finished path firing before a late answer — separate edge, not an auto-path bug.
+  - **Passes:** intent-check ✓ (1 fork ruled → neutral label), blast-radius ✓ (getMostRecentScore 1 consumer; scoreSession 3 callers funnel through; only reader = A4 prompt), contract-test ✓ (prior-score-db). **Full gate green (816/816).**
+  - **Honest floor:** wiring is proven; the *effect on real scores* is only observable via a before/after real-transcript eval — that belongs to Scott's anchor-behavior workstream. A4's prompt already expects this input (L15/L102), so shipping it as-is is defensible; flag it dark if you want the eval first.
+  - Clear this block once Taylor reviews/commits.
+
+- **🏁 FINISHED 2026-07-27 (Claude) — #195 item 8 learner-facing course map + Fluency-term tick-off (UNCOMMITTED — Taylor to review).**
+  - `AGENT-FLAG: item8-learner-course-map`
+  - **What landed:**
+    - NEW `public/course-map.html`, learner variant of `decomposition-view.html`. Full deck from the stored `masterGameplan`: curriculum arc as fill-as-you-go rungs (done / you-are-here / upcoming, full content visible not gated), branch units = Reasoning/Summit lane, `leaves[]` = Fluency lane, `canonical_branch.canonical_text` = kernel where present, elected-skip "Already mastered" group, orphan catch-all. XSS-safe (textContent). Inline recursion demo when no `?projectId` (demo shows NO ticks — Taylor's call, it's a pitch surface).
+    - `public/onboarding/project.html`: "View course map ▸" link added to the Master-gameplan section header (only edit there).
+    - **Fluency-term tick-off (encoded = a term the learner has built):** additive backend — `db.js` new `listEncodedNodeKeys({scopeId})` (node_keys with ≥1 `fluency_node_traces` row) + export; `server.js` new `GET /api/projects/:id/fluency-status` (owner-checked via existing `requireProjectOwnership`, returns `{encodedNodeKeys}`) placed right after `GET /api/projects/:id`. Course map fetches it and ticks encoded leaves. Live-verified: 96 leaf nodes have traces across 5 scopes, so it fires on real data.
+  - **Surface touched:** `db.js` (one new fn + export line), `server.js` (one new GET route after L5606), `public/course-map.html`, `public/onboarding/project.html`, `tests/unit/projects-api.test.js` (F1–F3: endpoint wiring + owner-check privacy boundary). NO migration / NO schema change / no existing function modified (all additive). **Full deploy gate green (804/804).**
+  - **Still surfaced (NOT built):** "spans"/sharp verse-cue field (item 4–6 mint, absent today) — kernel rendered where present, spans not faked.
+  - Clear this block once Taylor reviews/commits.
+
 - **🏁 FINISHED 2026-07-07 (Claude) — recursion demo sample swap (UNCOMMITTED — Taylor to review).**
   - `AGENT-FLAG: recursion-sample-swap`
   - **What landed:** new `notes/demo/recursion_source_material.md` (6-concept recursion explainer, parallel to `bigO_source_material.md` which is KEPT as history); `public/decomposition-view.html` `SAMPLE_DECOMP` swapped to recursion; `public/class-gap-map.html` `MF` + `MOCK.title` + `NAMED_STUDENTS` swapped to recursion; `public/professor.html` new-material placeholder hint → "e.g. Recursion". The 6 concept labels now match byte-for-byte across the decomposition + gap-map pages (fixing the prior Big-O label mismatch). "The unwind" is the intentional weakest band (money concept). All inline JS `node --check` green. No commit — Taylor's to review/commit.

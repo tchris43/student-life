@@ -4588,11 +4588,44 @@ async function scoreSession({
     }
   }
 
+  // Stored prior score (#195 item 3): the learner's most recent score for THIS
+  // project, injected as a tagged input so A4 anchors starting_point to real
+  // history instead of fabricating one (agent4.md L15/L102 — "the stored prior
+  // score"). Project sessions only; a standalone session (no projectId) has no
+  // series, and a first project session has no prior — in both cases the block
+  // is empty and A4 falls back to its "estimated — thin evidence" path. Mirrors
+  // the styleNodesBlock inject above: fail-soft, a read error never blocks the
+  // score. Read BEFORE createScore writes this session's row, and excludes the
+  // current session, so it is genuinely the prior session's score.
+  let priorScoreBlock = '';
+  if (session.meta?.projectId && db.isEnabled()) {
+    try {
+      const prior = await db.getMostRecentScore({
+        projectId: session.meta.projectId,
+        excludeSessionId: sessionId,
+      });
+      if (typeof prior === 'number') {
+        // Neutral datum, NOT an instruction on how to weight it: Scott scoped
+        // #195 item 3 to "just the missing input — separate from the anchor-
+        // behavior workstream", and agent4.md (L80 "evidence-derived, never
+        // back-fit"; L102 the prior is ONE of several bases) owns how the score
+        // is anchored. Label states WHAT the number is; the prompt decides use.
+        priorScoreBlock =
+          '\n\n---STORED PRIOR SCORE (this learner\'s most recent recorded score for this topic)---\n' +
+          prior +
+          '\n---STORED PRIOR SCORE END---';
+      }
+    } catch (err) {
+      console.error(`[score] prior-score inject failed session=${sessionId}:`, err.message);
+    }
+  }
+
   const userMessage =
     '---SESSION TRANSCRIPT START---\n' +
     transcriptText +
     '\n---SESSION TRANSCRIPT END---\n\n' +
     applicationBlock +
+    priorScoreBlock +
     styleNodesBlock +
     '\n\n' +
     'Score this session per your system prompt. Use the record_score tool.';
@@ -5631,6 +5664,23 @@ app.get('/api/projects/:id', requireProjectOwnership, async (req, res) => {
     project.projectComplete = false;
   }
   res.json({ project });
+});
+
+// GET /api/projects/:id/fluency-status — the course map's "which terms has the
+// learner encoded" read. Separate from GET /api/projects/:id on purpose: it
+// touches the Fluency tables, and only the course map needs it, so the hot,
+// broadly-hit project read stays clean. Owner-checked by requireProjectOwnership.
+// A project scope's scope_id = the project id (migration 036). Fail-soft on the
+// read is inside db.listEncodedNodeKeys ([] on error); this handler only guards
+// against an unexpected throw.
+app.get('/api/projects/:id/fluency-status', requireProjectOwnership, async (req, res) => {
+  try {
+    const encodedNodeKeys = await db.listEncodedNodeKeys({ scopeId: req.params.id });
+    res.json({ encodedNodeKeys });
+  } catch (err) {
+    console.error(`[GET /api/projects/:id/fluency-status] failed project=${req.params.id}:`, err.message);
+    res.status(500).json({ error: 'fluency_status_failed' });
+  }
 });
 
 // PATCH /api/projects/:id — update name and/or scope_description.

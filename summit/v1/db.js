@@ -2216,6 +2216,56 @@ async function getMostRecentScoreGaps(projectId) {
   return [];
 }
 
+// Returns the learner's most recent stored SCORE (the numeric 0–100) for a
+// project, EXCLUDING the given session — i.e. the PRIOR session's score, the
+// anchor A4 places the new score against ("the stored prior score", agent4.md
+// L15/L102, #195 item 3). Mirrors getMostRecentScoreGaps' sessions→scores
+// two-query join (PostgREST does no classic joins). Returns null when there is
+// no prior score (first session in the project, nothing scored yet, or a
+// non-numeric row) so A4 degrades to its "estimated — thin evidence" path
+// rather than anchoring to a fabricated number (the 62/72 attractor this fixes).
+async function getMostRecentScore({ projectId, excludeSessionId = null }) {
+  const client = getClient();
+  if (!client || !projectId) return null;
+  const { data: sessions, error: sessError } = await client
+    .from('sessions')
+    .select('session_id')
+    .eq('project_id', projectId)
+    .order('last_activity', { ascending: false, nullsFirst: false })
+    .limit(20);
+  // AUDIT: 20-session window mirrors getMostRecentScoreGaps. A project with >20
+  // sessions where the only prior score is older than the 20 most-recently-active
+  // could miss it → A4 falls back to "thin evidence" (safe degrade, not a wrong
+  // anchor). Revisit if long project series become common.
+  if (sessError || !sessions || sessions.length === 0) {
+    if (sessError) {
+      console.error(`[db] getMostRecentScore sessions failed project=${projectId}:`, sessError.message);
+    }
+    return null;
+  }
+  // Exclude the current session so "prior" always means an EARLIER session — and
+  // so a re-score of the same session can't read its own previously-written row.
+  const sessionIds = sessions
+    .map((s) => s.session_id)
+    .filter((id) => id && id !== excludeSessionId);
+  if (sessionIds.length === 0) return null;
+  const { data: scoreRow, error: scoreError } = await client
+    .from('scores')
+    .select('score')
+    .in('session_id', sessionIds)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (scoreError) {
+    console.error(`[db] getMostRecentScore score failed project=${projectId}:`, scoreError.message);
+    return null;
+  }
+  // scores.score jsonb = { score, starting_point, reasoning, gaps }; the prior
+  // score is the numeric `.score`. Guard non-numeric/missing → null (no anchor).
+  const n = scoreRow && scoreRow.score && scoreRow.score.score;
+  return typeof n === 'number' && Number.isFinite(n) ? n : null;
+}
+
 // ----- learner memories -----
 
 // Returns the N most recent memories for a user. `scope` selects:
@@ -2625,6 +2675,38 @@ async function listFluencyNodes({ scopeId }) {
     createdAt: n.created_at,
     updatedAt: n.updated_at,
   }));
+}
+
+// Returns the node_keys in a scope the LEARNER has ENCODED — i.e. that have at
+// least one attached trace (a learner production A5 wrote at Close). This is the
+// "ticked off" signal for the course map: a canonical node ROW is pre-written at
+// approve-time (is_canonical), so row-existence proves nothing — a TRACE is what
+// proves the learner actually built the term. Works whether or not the encoding
+// feature is on (no traces ⇒ [] ⇒ nothing ticks). Fail-soft: [] on error so a
+// read hiccup shows an un-ticked map rather than breaking it. Ownership is
+// enforced by the caller (the server resolves scope ownership before calling).
+async function listEncodedNodeKeys({ scopeId }) {
+  const client = getClient();
+  if (!client || !scopeId) return [];
+  // Embed each node's traces (id only — we need existence, not content). The FK
+  // fluency_node_traces.node_id → fluency_nodes.id drives the join.
+  const { data, error } = await client
+    .from('fluency_nodes')
+    .select('node_key, fluency_node_traces(id)')
+    .eq('scope_id', scopeId);        // LOAD-BEARING: scope (project_id OR session_id)
+  if (error) {
+    console.error(`[db] listEncodedNodeKeys failed scope=${scopeId}:`, error.message);
+    return [];
+  }
+  // Encoded iff ≥1 trace. Dedup defensively (one row per node_key already, but a
+  // Set keeps the contract clean if that ever changes).
+  const keys = new Set();
+  for (const n of data || []) {
+    if (Array.isArray(n.fluency_node_traces) && n.fluency_node_traces.length > 0) {
+      keys.add(n.node_key);
+    }
+  }
+  return [...keys];
 }
 
 // Cross-project PLANNER read (the global "GO" queue). Returns ALL of a user's
@@ -4537,6 +4619,7 @@ module.exports = {
   writeCanonicalFluencyNodes,
   appendFluencyTrace,
   listFluencyNodes,
+  listEncodedNodeKeys,
   listFluencyScopesForUser,
   setEncodingStatus,
   getEncodingStatus,
@@ -4552,6 +4635,7 @@ module.exports = {
   // Day 3 helpers (project session stats)
   countClosedSessions,
   getMostRecentScoreGaps,
+  getMostRecentScore,
   // Courses feature (migration 016)
   createCourse,
   listCoursesForUser,

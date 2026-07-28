@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Summit — Your Course Map</title>
+  <link rel="stylesheet" href="/theme.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.1"></script>
+  <script>
+    const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
+    window.supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    window.authedFetch = async function authedFetch(url, options) {
+      const opts = options || {};
+      const headers = Object.assign({}, opts.headers || {});
+      try {
+        const { data } = await window.supabaseClient.auth.getSession();
+        const token = data && data.session && data.session.access_token;
+        if (token) headers['Authorization'] = 'Bearer ' + token;
+      } catch (e) { /* unauthed; server 401s */ }
+      return fetch(url, Object.assign({}, opts, { headers }));
+    };
+  </script>
+  <style>
+    /* ============================================================
+       Learner-facing course map — the LEARNER variant of
+       decomposition-view.html (#195 item 8). Mirrors that page's
+       load + XSS-safe (textContent) render, reorganized around the
+       curriculum ARC so it fills in as the learner climbs.
+
+       Full content is VISIBLE, not gated (Scott's ruling): upcoming
+       sessions show their branches / kernels / leaves in a muted
+       "not reached yet" state, never hidden behind progress.
+
+       LANES (the Summit↔Fluency divide, decided at decompose time):
+         - branch / unit  = Summit lane   = "Reasoning"  (blue tag)
+         - leaf           = Fluency lane   = "Fluency"    (amber tag)
+       The lane IS the branch/leaf distinction — no new routing field.
+
+       Data source: GET /api/projects/:id → project.masterGameplan
+       (full stored gameplan: decomposition[] + curriculum[]) plus
+       project.sessions for the closed-count progress signal. No new
+       endpoint or schema field is required for this view.
+       ============================================================ */
+    body { display: flex; flex-direction: column; background: #f5f5f7; }
+    .map-main { width: 100%; max-width: 860px; margin: 28px auto 56px; padding: 0 20px; box-sizing: border-box; }
+    .ribbon { font-size: 12px; letter-spacing: 0.5px; text-transform: uppercase; color: #8a8a92; text-align: center; margin-bottom: 14px; }
+
+    .card { background: #fbfbf8; color: #2a2a2a; border-radius: 14px; padding: 28px 32px 24px; box-shadow: 0 2px 18px rgba(26, 26, 62, 0.08); margin-bottom: 22px; overflow-wrap: break-word; }
+    .card h1 { font-size: 22px; font-weight: 700; margin-bottom: 4px; }
+    .card .intro { font-size: 14.5px; line-height: 1.55; color: #5a5a52; margin-bottom: 4px; }
+    .backlink { display: inline-block; margin-top: 8px; font-size: 13.5px; color: #3d6699; text-decoration: none; }
+    .backlink:hover { text-decoration: underline; }
+
+    /* progress line + bar */
+    .progress-wrap { margin-top: 14px; }
+    .progress-line { font-size: 13px; color: #6a6a62; margin-bottom: 6px; }
+    .progress-track { height: 8px; border-radius: 999px; background: #eceae2; overflow: hidden; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, #6b8f5e, #8ab07a); border-radius: 999px; transition: width 0.4s; }
+
+    /* legend */
+    .legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 16px; font-size: 12px; color: #7a7a72; }
+    .legend .item { display: inline-flex; align-items: center; gap: 6px; }
+    .lane-tag { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; padding: 2px 7px; border-radius: 999px; white-space: nowrap; }
+    .lane-reasoning { background: #e7eef7; color: #3d6699; }
+    .lane-fluency { background: #f1ece1; color: #97803f; }
+
+    /* session (arc rung) */
+    .session { margin-bottom: 18px; border-radius: 14px; overflow: hidden; box-shadow: 0 2px 18px rgba(26, 26, 62, 0.06); }
+    .session-head { display: flex; align-items: center; gap: 12px; padding: 16px 20px; background: #fbfbf8; }
+    .session-badge { width: 30px; height: 30px; border-radius: 50%; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; }
+    .session-title { flex: 1; min-width: 0; }
+    .session-title .t { font-size: 15.5px; font-weight: 600; color: #2a2a2a; overflow-wrap: break-word; }
+    .session-title .s { font-size: 11.5px; color: #9a9a92; margin-top: 2px; text-transform: uppercase; letter-spacing: 0.4px; }
+    .session-body { padding: 4px 20px 16px; background: #fdfdfb; }
+
+    /* state variants */
+    .st-done .session-badge { background: #d7ead0; color: #4e7a44; }
+    .st-current .session-head { background: #f4f1e6; box-shadow: inset 3px 0 0 #cf8f3e; }
+    .st-current .session-badge { background: #e6c98a; color: #7a5a1e; }
+    .st-upcoming .session-badge { background: #ececea; color: #9a9a92; }
+    .st-upcoming .session-title .t { color: #6a6a62; }
+    .youarehere { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #b9812f; margin-left: auto; flex: 0 0 auto; }
+
+    /* a branch (unit) within a session */
+    .branch { padding: 12px 0; border-top: 1px solid #f0f0ec; }
+    .branch:first-child { border-top: none; }
+    .branch-head { display: flex; align-items: baseline; gap: 10px; }
+    .branch-mark { flex: 0 0 auto; font-size: 13px; width: 16px; text-align: center; }
+    .branch-label { font-size: 15px; font-weight: 600; flex: 1; min-width: 0; overflow-wrap: break-word; }
+    .st-upcoming .branch-label { font-weight: 500; color: #6a6a62; }
+    .branch-dep { font-size: 12px; color: #9a9a92; margin: 4px 0 0 26px; overflow-wrap: break-word; }
+
+    /* kernel — the sharp statement to reason toward (canonical_branch.canonical_text) */
+    .kernel { margin: 8px 0 0 26px; font-size: 13px; line-height: 1.5; color: #4a4a44; background: #f4f4ee; border-left: 3px solid #8a8ab0; border-radius: 5px; padding: 7px 11px; overflow-wrap: break-word; }
+    .kernel .kl { font-size: 10px; letter-spacing: 0.5px; text-transform: uppercase; color: #9a9a92; display: block; margin-bottom: 2px; }
+
+    /* leaves — Fluency lane items under a branch */
+    .leaves { margin: 9px 0 0 26px; }
+    .leaves .ll { font-size: 10px; letter-spacing: 0.5px; text-transform: uppercase; color: #9a9a92; margin-bottom: 5px; }
+    .leaf-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .leaf-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: #6a5f3e; background: #f6f2e7; border: 1px solid #e8dfc7; border-radius: 999px; padding: 3px 10px; overflow-wrap: anywhere; }
+    .leaf-chip .dot { width: 5px; height: 5px; border-radius: 50%; background: #c8b06a; flex: 0 0 auto; }
+    .leaf-chip .tick { display: none; font-weight: 700; font-size: 12px; line-height: 1; flex: 0 0 auto; }
+    /* encoded = the learner has built this term (a trace exists). Filled-green
+       with a ✓, replacing the amber "to sharpen" dot. */
+    .leaf-chip.is-encoded { background: #eaf5e6; border-color: #cfe6c4; color: #4e7a44; }
+    .leaf-chip.is-encoded .dot { display: none; }
+    .leaf-chip.is-encoded .tick { display: inline; color: #4e7a44; }
+
+    /* "already mastered" (elected-skip) group */
+    .mastered .session-head { background: #f6f7f9; }
+    .mastered .session-badge { background: #eef2f7; color: #8a94a6; }
+    .mastered-note { font-weight: 400; color: #9a9a92; font-size: 12.5px; }
+    .mastered .branch-label { color: #8a94a6; font-weight: 500; }
+
+    .state-msg { font-size: 14.5px; line-height: 1.55; color: #6a6a62; padding: 10px 0; }
+    .state-msg.err { color: #c14b3e; }
+
+    @media (max-width: 600px) {
+      .card { padding: 22px 18px 20px; }
+      .session-body { padding: 4px 14px 14px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="header-left">
+      <svg class="header-logo" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Summit logo">
+        <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.6"/>
+        <polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
+      </svg>
+      <h1>SUMMIT</h1>
+      <span class="header-subtitle">Course map</span>
+    </div>
+  </header>
+
+  <main class="map-main">
+    <div class="ribbon" id="ribbon" style="display:none">Illustrative example · sample course map</div>
+
+    <div class="card">
+      <h1 id="mapTitle">Your course map</h1>
+      <p class="intro">Every concept in this project — the reasoning you'll build and the terms you'll sharpen — laid out in the order you'll climb them. It fills in as you go.</p>
+      <a class="backlink" id="backlink" href="#" style="display:none">◂ Back to project</a>
+      <div id="state"></div>
+      <div class="progress-wrap" id="progressWrap" style="display:none">
+        <div class="progress-line" id="progressLine"></div>
+        <div class="progress-track"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+        <div class="legend">
+          <span class="item"><span class="lane-tag lane-reasoning">Reasoning</span> concepts you reason through (Summit)</span>
+          <span class="item"><span class="lane-tag lane-fluency">Fluency</span> terms you sharpen to fast recall</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="map"></div>
+  </main>
+
+  <script>
+    'use strict';
+    const $ = (id) => document.getElementById(id);
+    function setState(msg, isErr) { const el = $('state'); el.textContent = msg || ''; el.className = 'state-msg' + (isErr ? ' err' : ''); }
+
+    // ============================================================
+    // SAMPLE course map (no ?projectId) — the pitch/demo artifact,
+    // master_gameplan-shaped. Recursion unit; the six branch labels
+    // match decomposition-view.html's SAMPLE_DECOMP + the class-gap-map
+    // demo so every demo surface names the SAME concepts. One session
+    // is marked complete to show the fill-as-you-go state. Original
+    // content — safe to screen-record.
+    // ============================================================
+    const SAMPLE_MAP = {
+      name: 'Recursion',
+      masterGameplan: {
+        decomposition: [
+          { unit_id: 'U1', label: 'What recursion is — a function that calls itself', depends_on: [] },
+          { unit_id: 'U2', label: 'The base case — the stopping condition', depends_on: ['U1'],
+            leaves: [ { leaf_key: 'base-case', label: 'base case' }, { leaf_key: 'stop-cond', label: 'stopping condition' } ] },
+          { unit_id: 'U3', label: 'The recursive case — moving toward the base case', depends_on: ['U1', 'U2'],
+            canonical_branch: { canonical_text: 'every recursive call must provably move toward the base case' } },
+          { unit_id: 'U4', label: 'The call stack — suspended calls waiting to finish', depends_on: ['U3'],
+            canonical_branch: { canonical_text: 'each call suspends and waits on the call directly below it' },
+            leaves: [ { leaf_key: 'stack-frame', label: 'stack frame' }, { leaf_key: 'suspended', label: 'suspended call' } ] },
+          { unit_id: 'U5', label: 'The unwind — returning values back up the stack', depends_on: ['U4'] },
+          { unit_id: 'U6', label: 'Recursion vs. iteration — when recursion fits', depends_on: ['U1'] },
+        ],
+        curriculum: [
+          { session_index: 1, focus: 'The idea + the base case', units: ['U1', 'U2'] },
+          { session_index: 2, focus: 'Making progress + the call stack', units: ['U3', 'U4'] },
+          { session_index: 3, focus: 'Unwinding + when to reach for it', units: ['U5', 'U6'] },
+        ],
+      },
+      // one session complete in the demo
+      _demoClosedCount: 1,
+    };
+
+    // ---- small helpers ----
+    function el(tag, cls, text) {
+      const n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (text != null) n.textContent = text; // textContent = XSS-safe for LLM-authored strings
+      return n;
+    }
+
+    // Build the lookup + progress state the render walks.
+    function buildModel(project) {
+      const master = project.masterGameplan || null;
+      const decomposition = master && Array.isArray(master.decomposition) ? master.decomposition : [];
+      const curriculum = master && Array.isArray(master.curriculum) ? master.curriculum : [];
+
+      // unit_id -> unit object
+      const unitById = new Map();
+      decomposition.forEach(u => { if (u && typeof u.unit_id === 'string') unitById.set(u.unit_id, u); });
+
+      // Progress signal: closed teaching sessions. Design sessions close to a
+      // design_* phase (not 'closed'), so a plain phase==='closed' count excludes
+      // them — same signal project.html uses. Demo overrides via _demoClosedCount.
+      const closedCount = typeof project._demoClosedCount === 'number'
+        ? project._demoClosedCount
+        : (project.sessions || []).filter(s => s && s.phase === 'closed').length;
+
+      return { master, decomposition, curriculum, unitById, closedCount };
+    }
+
+    // Render one branch (unit) row into a session body. `state` styles the
+    // branch; `encodedSet` marks which leaves the learner has already built.
+    function renderBranch(parent, unit, unitId, state, encodedSet) {
+      const branch = el('div', 'branch');
+      const head = el('div', 'branch-head');
+      // mark: ✓ done, ● current, ○ upcoming
+      const mark = el('span', 'branch-mark', state === 'done' ? '✓' : (state === 'current' ? '●' : '○'));
+      mark.style.color = state === 'done' ? '#4e7a44' : (state === 'current' ? '#cf8f3e' : '#c0c0c0');
+      const label = el('span', 'branch-label', (unit && unit.label) || unitId);
+      const lane = el('span', 'lane-tag lane-reasoning', 'Reasoning');
+      lane.style.flex = '0 0 auto';
+      head.appendChild(mark); head.appendChild(label); head.appendChild(lane);
+      branch.appendChild(head);
+
+      // dependency hint (mirrors decomposition-view's "builds on:")
+      if (unit && Array.isArray(unit.depends_on) && unit.depends_on.length) {
+        const names = unit.depends_on.map(id => {
+          const u = unitByIdGlobal.get(id);
+          return (u && u.label) || id;
+        });
+        branch.appendChild(el('div', 'branch-dep', 'builds on: ' + names.join(', ')));
+      }
+
+      // kernel — the sharp statement to reason toward (optional; only when the
+      // Architect emitted canonical_branch.canonical_text).
+      const kernelText = unit && unit.canonical_branch && unit.canonical_branch.canonical_text;
+      if (kernelText) {
+        const k = el('div', 'kernel');
+        k.appendChild(el('span', 'kl', 'The point to reach'));
+        k.appendChild(document.createTextNode(kernelText));
+        branch.appendChild(k);
+      }
+
+      // leaves — Fluency lane. Rendered as visible content (full-visibility
+      // ruling); no per-leaf tick yet — leaf-level progress lives in the
+      // Fluency encoding state, not on this payload (see dependency note).
+      const leaves = unit && Array.isArray(unit.leaves) ? unit.leaves : [];
+      if (leaves.length) {
+        const encoded = encodedSet || new Set();
+        const builtCount = leaves.filter(lf => lf && encoded.has(lf.leaf_key)).length;
+        const wrap = el('div', 'leaves');
+        const ll = el('div', 'll');
+        // Header reflects progress: "N of M built" once any are encoded.
+        ll.appendChild(document.createTextNode(builtCount > 0
+          ? ('Terms to sharpen · ' + builtCount + ' of ' + leaves.length + ' built ')
+          : 'Terms to sharpen '));
+        ll.appendChild(el('span', 'lane-tag lane-fluency', 'Fluency'));
+        wrap.appendChild(ll);
+        const chips = el('div', 'leaf-chips');
+        leaves.forEach(lf => {
+          const isEncoded = !!(lf && encoded.has(lf.leaf_key));
+          const chip = el('span', 'leaf-chip' + (isEncoded ? ' is-encoded' : ''));
+          chip.appendChild(el('span', 'tick', '✓'));   // shown only when .is-encoded
+          chip.appendChild(el('span', 'dot'));          // shown only when NOT encoded
+          chip.appendChild(document.createTextNode((lf && lf.label) || (lf && lf.leaf_key) || ''));
+          chips.appendChild(chip);
+        });
+        wrap.appendChild(chips);
+        branch.appendChild(wrap);
+      }
+
+      parent.appendChild(branch);
+    }
+
+    // module-scoped unit lookup so renderBranch can resolve dependency labels
+    let unitByIdGlobal = new Map();
+
+    function render(project, encodedSet) {
+      const encoded = encodedSet || new Set();
+      const model = buildModel(project);
+      unitByIdGlobal = model.unitById;
+      const { master, decomposition, curriculum, unitById, closedCount } = model;
+
+      $('mapTitle').textContent = project.name ? project.name + ' — course map' : 'Your course map';
+
+      if (!master) {
+        setState('Your course map is built on session 1 — start the project to see it fill in.', false);
+        return;
+      }
+      if (decomposition.length === 0 && curriculum.length === 0) {
+        setState('This project’s map hasn’t been built yet.', false);
+        return;
+      }
+      setState('', false);
+
+      // Progress bar (only meaningful when there's a curriculum arc to count against).
+      const total = curriculum.length;
+      if (total > 0) {
+        const done = Math.min(closedCount, total);
+        const pct = Math.round((done / total) * 100);
+        $('progressLine').textContent = done + ' of ' + total + ' sessions complete · ' + pct + '% climbed';
+        $('progressFill').style.width = pct + '%';
+        $('progressWrap').style.display = '';
+      }
+
+      const mapEl = $('map');
+      mapEl.textContent = '';
+
+      // Track which units we've placed so decomposition-only units (taught in no
+      // session) can be surfaced in a catch-all instead of silently dropped.
+      const placed = new Set();
+
+      if (curriculum.length > 0) {
+        // Ordered arc. A session's state: done (index <= closedCount),
+        // current (index === closedCount+1), else upcoming.
+        curriculum.forEach((entry, i) => {
+          const idx = typeof entry.session_index === 'number' ? entry.session_index : (i + 1);
+          const state = idx <= closedCount ? 'done' : (idx === closedCount + 1 ? 'current' : 'upcoming');
+          const sec = el('div', 'session st-' + state);
+
+          const head = el('div', 'session-head');
+          const badge = el('span', 'session-badge', state === 'done' ? '✓' : String(idx));
+          const title = el('div', 'session-title');
+          title.appendChild(el('div', 't', entry.focus || ('Session ' + idx)));
+          title.appendChild(el('div', 's', 'Session ' + idx));
+          head.appendChild(badge); head.appendChild(title);
+          if (state === 'current') head.appendChild(el('span', 'youarehere', 'You are here'));
+          sec.appendChild(head);
+
+          const body = el('div', 'session-body');
+          const units = Array.isArray(entry.units) ? entry.units : [];
+          if (units.length === 0) {
+            body.appendChild(el('div', 'branch-dep', 'No concepts listed for this session.'));
+          }
+          units.forEach(uid => {
+            renderBranch(body, unitById.get(uid), uid, state, encoded);
+            placed.add(uid);
+          });
+          sec.appendChild(body);
+          mapEl.appendChild(sec);
+        });
+      }
+
+      // "Already mastered" (elected-skip): units the diagnostic proved the learner
+      // owns (status verified/skipped). Taught in no session — surface marked-off
+      // ("marked-off, not missing" — Scott), mirroring project.html.
+      const mastered = decomposition.filter(u => u && (u.status === 'verified' || u.status === 'skipped'));
+      if (mastered.length > 0) {
+        const sec = el('div', 'session mastered');
+        const head = el('div', 'session-head');
+        head.appendChild(el('span', 'session-badge', '✓'));
+        const title = el('div', 'session-title');
+        title.appendChild(el('div', 't', 'Already mastered'));
+        const sub = el('div', 's');
+        sub.appendChild(document.createTextNode('Skipped from your diagnostic'));
+        title.appendChild(sub);
+        head.appendChild(title);
+        sec.appendChild(head);
+        const body = el('div', 'session-body');
+        mastered.forEach(u => { renderBranch(body, u, u.unit_id, 'done', encoded); placed.add(u.unit_id); });
+        sec.appendChild(body);
+        mapEl.appendChild(sec);
+      }
+
+      // Catch-all: decomposition units scheduled in no session AND not elected-skip.
+      // Shouldn't happen for a dependency-complete master, but surface rather than
+      // drop so the learner never silently loses a concept.
+      const orphans = decomposition.filter(u => u && u.unit_id && !placed.has(u.unit_id));
+      if (orphans.length > 0) {
+        const sec = el('div', 'session st-upcoming');
+        const head = el('div', 'session-head');
+        head.appendChild(el('span', 'session-badge', '•'));
+        const title = el('div', 'session-title');
+        title.appendChild(el('div', 't', 'Other concepts'));
+        title.appendChild(el('div', 's', 'Not yet scheduled into a session'));
+        head.appendChild(title);
+        sec.appendChild(head);
+        const body = el('div', 'session-body');
+        orphans.forEach(u => renderBranch(body, u, u.unit_id, 'upcoming', encoded));
+        sec.appendChild(body);
+        mapEl.appendChild(sec);
+      }
+    }
+
+    (async function boot() {
+      const params = new URLSearchParams(window.location.search);
+      const projectId = params.get('projectId') || params.get('id');
+
+      // Demo mode (no projectId): the inline sample, like decomposition-view.
+      if (!projectId) {
+        $('ribbon').style.display = '';
+        render(SAMPLE_MAP);
+        return;
+      }
+
+      $('backlink').style.display = '';
+      $('backlink').href = '/onboarding/project.html?id=' + encodeURIComponent(projectId);
+      setState('Loading…', false);
+      try {
+        const res = await window.authedFetch('/api/projects/' + encodeURIComponent(projectId));
+        // Absent / expired / corrupted session → server 401. No redirect guard
+        // here (a hard getSession→redirect is what trapped Safari on 2026-07-22),
+        // so a broken token degrades to this inline message + a CLICKABLE sign-in
+        // link (never an auto-bounce that could loop). The link is the app's auth
+        // entry, same target project.html uses when there's no session.
+        if (res.status === 401) {
+          setState('Please sign in to view your course map. ', true);
+          const a = document.createElement('a');
+          a.className = 'backlink'; a.href = '/onboarding/paywall.html'; a.textContent = 'Sign in ▸';
+          $('state').appendChild(a);
+          return;
+        }
+        if (res.status === 404) { setState('Project not found, or you don’t have access.', true); return; }
+        if (!res.ok) { setState('Could not load your course map (error ' + res.status + ').', true); return; }
+        const body = await res.json();
+        const project = body.project;
+        if (!project) { setState('Could not load your course map.', true); return; }
+        // Which terms the learner has already built (encoded). Best-effort +
+        // separate call: a failed/empty read just renders an un-ticked map,
+        // never blocks it. Sequential (after the owner-checked project load) so
+        // a 401/404 is handled above before we ask for the fluency data.
+        let encodedSet = new Set();
+        try {
+          const fr = await window.authedFetch('/api/projects/' + encodeURIComponent(projectId) + '/fluency-status');
+          if (fr.ok) { const fb = await fr.json(); encodedSet = new Set(fb.encodedNodeKeys || []); }
+        } catch (e) { /* leave empty → un-ticked */ }
+        render(project, encodedSet);
+      } catch (e) {
+        setState('Could not load your course map.', true);
+      }
+    })();
+  </script>
+</body>
+</html>
