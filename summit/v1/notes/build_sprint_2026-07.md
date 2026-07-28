@@ -50,11 +50,11 @@ Pulled from shared-todos 2026-07-21. Scott completed his side; these need Taylor
 | # | Item | Tier / est | Placed |
 |---|---|---|---|
 | **#142** | Session-transition race — A3 fires before A2 handoff, leaks internal state to learner | Watch, ~1–2 hr | Wk2 bug days (also **pilot Step 6** — learner-facing) |
-| **#126** | Close/Synthesis — closing message never renders, jumps to scoring | Watch, ~1 hr | Wk2 bug days (also pilot Step 6) |
+| ~~**#126**~~ | ~~Close/Synthesis — closing message never renders, jumps to scoring~~ | ✅ DONE 2026-07-21 (`f56caff`) | H3 persistence follow-up deferred separately |
 | **#159** | Publish the #155 drill-rep fix live (fixed locally, not deployed) | Review, ~30 min | Day 3 (Tue Jul 21) |
 | **#161** | Review Summit contract-terms reference term-by-term vs live backend | Review, ~1–1.5 hr | Day 8 (Tue Jul 28) |
 | **#163** | A4 emits a separate durable "learner style" field (#91/#148) | Drive/Watch, ~2–3 hr | **Week 3 (Taylor's pick)** |
-| #162 | Form-based intake, option B (#129 signed off) | Watch, ~2–3 hr | Deferred → post-Aug-5 tail |
+| ~~**#162**~~ | ~~Form-based intake, option B (#129 signed off)~~ | ✅ DONE 2026-07-22 (`9de57b6`+`0a4799d`+`c447529`) | Built+committed, 8/8 unit tests green, flag-on locally. Ship-gate (cold-read / mobile-QA / live-smoke) NOT run — ships latent behind `CURRICULUM_DESIGNER_ENABLED` (dark, flip-todo #92); run the gate before the flag flips. |
 | #158 | Split source-decomposition out of Architect `propose_curriculum` | Watch, ~2 hr | Deferred → post-Aug-5 tail |
 | #105/#121 | Fluency v2 wiring rework | — | Folds into Day-10 Fluency finish |
 

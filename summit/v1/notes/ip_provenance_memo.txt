@@ -1,0 +1,61 @@
+SUMMIT — IP PROVENANCE MEMO
+Internal / for legal review — not for external distribution
+Prepared 2026-07-21 · Founders: Taylor Christensen, Scott Harker
+
+PRODUCT
+Summit — an AI study system designed to build durable understanding.
+
+Current status: pre-revenue / early validation; enrolled in Rollins Launchpad;
+planning a fall pilot; entity not yet formed.
+
+
+HOW IT WAS FUNDED & BUILT
+- Both founders were paid as BYU Research Assistants (RA salary matched TA
+  rate) via a donor-backed experiential-learning fund, arranged through
+  Prof. Reynolds and the department.
+- No IP-assignment agreement was signed. The only stated expectation tied to
+  the fund was a thank-you note to the donor (see fund email, [date]). The
+  fund was framed as "a student experience above and beyond normal classes."
+- Prof. Reynolds verbally indicated BYU would likely take a ~5% license,
+  negotiable down. Non-binding; nothing in writing.
+
+
+RESOURCES USED
+- Fund-paid: Scott's Claude Code subscription.
+- Independently paid (not BYU): Taylor's Claude Code (paid by a third party);
+  all Summit API/token running costs (paid by the founders); Render + Supabase
+  accounts; both founders' personal computers.
+
+
+ORIGINATION & DEVELOPMENT
+- The founders originated the idea and pursued the Rollins Launchpad program
+  independently.
+- Prof. Reynolds served as mentor and supervisor / sounding board — he did not
+  build the product or develop the pedagogy.
+
+
+SEPARATE / LEGACY — NOT PART OF SUMMIT
+- Momentum — an earlier project that uses a BYU-fund-paid API key. Not part of
+  the current Summit product. Flagged for separate handling; possible future
+  use TBD. To be kept fully separate from Summit's IP and disclosure.
+
+
+FOUNDERS' GOAL
+Retain ownership of Summit's IP, with BYU receiving a small negotiated
+stake/royalty (~5% or less), confirmed in writing — structured so the founders
+own the IP rather than BYU owning and licensing it back.
+
+
+FORWARD-LOOKING INTENT (transition plan)
+- The founders intend to build Summit into a real business and would like to
+  continue RA support via the experiential-learning fund as bridge runway
+  during the transition — ideally until the company's income to the founders
+  matches or exceeds their RA pay.
+- Any Summit development that continues under RA funding should be
+  assigned/licensed to the company under the same terms as the IP to date, with
+  a defined handoff point after which new IP is created as company founders
+  (not RAs).
+- Early validation revenue (a small number of paying users) may occur during
+  the RA-supported phase as part of testing willingness-to-pay. The founders
+  will disclose such revenue transparently and seek clarity on the threshold at
+  which it affects RA eligibility.

@@ -86,6 +86,7 @@
 
 ## Scoring / Rubric
 
+- **2026-07-28 — 🔴 A learner answered the transfer problem and was NEVER SCORED: A3 fired `end_loop`, the close didn't take, and the safety net was switched off precisely there.** Scott flagged (shared-todo #198) that his and Tyler's Isaiah 33–35 session (`16f7144d`) had no `consenting_scores` row. Confirmed a real defect, not an in-progress session: A3 posed a full 948-char Tier-4 transfer problem at 16:12, Tyler answered it at 16:16, A3 replied conversationally — and `phase` never left `'loop'`, so Agent 4 never ran. **Not a one-off — same shape in `239c4345` (07-24) and `ce2c351f` (Scott's 07-27 audit session), i.e. 3 sessions in 5 days.** Root cause is NOT "A3 forgot the tool" (the bug the close-detector was built for): the close-detector net gated on `!endLoopDetected` — *"run only if A3 never emitted end_loop"* — but four paths emit the tool, fail to close, and leave the session in `'loop'` (missing `application_problem`; problem-not-visible per `posedProblemVisible`; unknown `close_type`; outer gate missed on `stop_reason !== 'tool_use'` / disconnect). In all four the session strands **and** the net stands down. Turning on `CLOSE_DETECTOR_ENABLED` (which was already on in Render) could never have caught this. **Fix:** gate on `closeArmedOrScored` — "did a close ACTUALLY take" — instead of "did A3 emit the tool"; extracted as pure `shouldRunCloseNet` + a 16-case contract test whose counter-example (restoring the old gate) is verified to fail 4 of them; `reason=end_loop_did_not_take|no_end_loop` added to the `[close-detector]` log so a recurring soft-fail path can be found at the source instead of being permanently masked by the net. **Backtest note:** the ship-gate backtest reported 1.50% false alarms, but all 3 were genuine stranded closes it correctly caught — mislabeled by the harness's positional rule, which breaks exactly when this bug fires. True rate **0.00%** (200 mid-session turns, tags stripped so the dev-prompt `Close — Tier 4` label can't leak into the classifier). Caveat now documented in the backtest header. **Status: 🛠 shipped — Taylor owns** (net gate + tests, deploy gate green 854); **⏳ Scott-pending** on the upstream half — A3 must fire `end_loop` reliably on its close turn, since the net is a backstop and the source defect is prompt-side (shared-todo #199). **Session `16f7144d` is still unscored** — `/api/session/score` needs the learner's own JWT, no admin path, so Tyler must click Finished. Source: Scott shared-todo #198; this session.
 - **2026-05-19 — Agent 4 confirmed as separate agent (NOT extension of audit endpoint).** Scott meeting decision. Inputs: session transcript + application-problem responses. Outputs: score + reasoning + gaps. Supersedes the 2026-05-13 architectural default. Split of work: Scott writes/iterates the prompt in the per-agent draft editor; Taylor builds wiring + agent4.md scaffold + DB schema. **Status: 🛠 ready-to-ship** (architecture locked; wiring + scaffolding gated on output schema). Source: `scott_meeting_2026-05-19.md` part 1.
 - **2026-05-19 — Curve: stable + intentionally harsh. 70+ = good handle; 90-92 = expert-of-the-field. Expert-only-gets-90 (decided for now).** Taylor floated less-strict, Scott pushed back, Taylor agreed. Profs informed of cut-offs; Summit does NOT curve to course grades. Reason for the stability: year-over-year comparisons across Summit versions only mean something if the curve doesn't drift. **Status: 🛠 ready-to-ship** (encodes directly into Scott's Agent 4 prompt). Source: `scott_meeting_2026-05-19.md` part 1 § "Curve."
 - **2026-05-19 — Application / transfer-domain problem with step-by-step reasoning as new pedagogy lever.** Beyond causal chain: have the learner solve a problem that uses the principle (Scott's examples: accounting transaction → debits/credits/balance sheet; Isaiah 10 → prideful missionary scenario). Full understanding = right answer + right step-by-step reasoning. ALSO solves the Agent 3 cut-off problem (application-problem completion = natural arc payoff). **Status: 🛠 ready-to-ship architecturally, ⏳ Scott-pending on mechanics** — who generates the problem (A3 mid-session? A4 separately? pre-baked per topic?), where it lands in flow, how response feeds the score. Tier 1 gap to resolve before Wed/Thu Agent 4 work. Source: `scott_meeting_2026-05-19.md` part 1.
@@ -144,6 +145,73 @@
 
 - **2026-05-22 — Phase state not preserved on session resume.** When Taylor loaded a previously-started session from the History panel during Agent 4 smoke testing, the frontend did not appear to know whether the session should be in intake or loop. Phase state lives correctly in the DB (`sessions.phase`) but the client-side `phase` variable in `index.html` may not be re-initialized from `session.meta.phase` when `loadSession()` runs. Effect: server `/api/chat` routing reads phase from session row and behaves correctly, but client-side UI hints may diverge (e.g. assumes intake even when session is in loop). **Status: 🛠 ready-to-ship — Taylor's wiring fix**. **NOT a blocker for Agent 4 scoring** — scoring endpoint doesn't depend on client phase state. Diagnose in a separate session by grepping `loadSession` + checking what state gets restored. Source: Taylor smoke test 2026-05-22.
 - **2026-05-22 — Gameplan possibly not applied on session resume.** Taylor observed: *"I wonder if the gameplan is lost because now I can just see the begin in the transcript."* For the session he was testing, the gameplan WAS built in the DB. The concern is whether `/api/chat` correctly retrieves `session.gameplan` and includes it in A3's system prompt when resuming an existing session. If gameplan retrieval is broken on resume, A3 runs blind (the same `[BUG] buildA3SystemPrompt called with null gameplan` warning that fires in mock tests). **Status: 🛠 ready-to-ship — Taylor's wiring fix**. **NOT a blocker for Agent 4 scoring** — Agent 4 scores the raw transcript and infers context from messages. Diagnose: pull the session row, confirm `gameplan` column is populated, then trace `/api/chat` phase=loop branch to verify gameplan injection. Source: Taylor smoke test 2026-05-22.
+
+## Probe Mode (Gap-Finder / Pre-Test — Prober, Scorer, report card)
+
+**2026-07-28 — Taylor's Pre-Test probe on the maze project** (recursive-backtracking maze **project
+spec**, i.e. assignment instructions). First real run after the 2026-07-27 mode-pick ship. Full
+long-form + transcript evidence: **`session_feedback_2026-07-28_taylor_maze_probe.md`**. Framing:
+this material is *the instructions for a project* → the use case is "confirm a student understands a
+complex assignment + knows where to get help before they start," NOT mastery grading. Strategic
+insight: **Summit's value is root-cause reasoning diagnosis; question-generation is commodity and
+should be configurable** — prompts should focus on getting to the root of what a learner doesn't
+understand.
+
+- **Prober A3 — 🔴 made the learner sound WRONG when they were RIGHT** (the (2,3) sequence: learner
+  correct from the first answer; Prober kept "correcting" → *"Why is it making it sound like I am
+  wrong?"*). Highest-severity item. **Status: ⏳ Scott-pending.**
+- **Prober — over-drills an established pattern** (≥3 Qs per maze dot after the pattern was clear;
+  should drop to 1–2). **Status: ⏳ Scott-pending.**
+- **Prober — asks trivially simple Qs when competence is already demonstrated** ("what is here?");
+  doesn't calibrate up. **Status: ⏳ Scott-pending.**
+- **Prober — redundant / literally repeated questions.** **Status: ⏳ Scott-pending.**
+- **Prober — synonym pedantry** (drilled "hole" vs "space" when the concept was clearly right).
+  **Status: ⏳ Scott-pending.**
+- **Prober — instruction/recall content shouldn't get hard conceptual drilling** (3×5 min-size,
+  exact error-message format = recall, not reasoning). **Status: ⏳ Scott-pending.**
+- **Prober — ✅ KEEP:** TA-style scaffolding (2×4→3×5 rounding walk-through), moves-on-not-over-drills,
+  the "keep it on you" refusal (nuance: for assignment-completion use, some info is worth surfacing),
+  and a real "ohhh I was wrong" desirable-difficulty payoff. **Status: 👁 keep / reference.**
+- **Scorer — 🔴 penalized the learner for SUMMIT's own failure** (P5 35/100: the Scorer's own text
+  says the probe never isolated a truly-unsolvable maze, yet scored it a gap). A principle the probe
+  didn't test must be "unprobed", not "gap". **Status: ⏳ Scott-pending + Taylor** (also a scoring-
+  logic question).
+- **Scorer — recall gaps over-scored** (P7 60, P5): "couldn't recall the exact error message" is a
+  recall gap, trivially re-referenced — should be low-stakes, distinct from conceptual gaps,
+  especially for instruction material. **Status: ⏳ Scott-pending.**
+- **Scoring — the 0–100 scale is confusing + discouraging** (35/60 read as failure; confuses profs
+  too). Leanings: maybe hide the raw score from learners; raise with Scott whether to move to a scale
+  matching current educational expectations. **Status: ⏳ Scott-pending (scale) + Taylor (hide score
+  in UI).**
+- **Report card — the zoomed-out card is overwhelming; full redesign wanted** (color-coded concepts
+  green/red-yellow; click → neutral one-line "where you're at" + one-line "what you didn't surface" +
+  Summit-closes vs close-on-your-own; unprobed concepts listed beneath; bottom Summit-vs-self bullet;
+  possibly no raw score). **Status: 🛠 ready-to-ship — Taylor owns** (report is scaffold/rendering, not
+  pedagogy; content/voice is Scott's lane where it touches wording).
+- **Creation — Gap-Finder scan-count default should be the Decomposer's recommendation**, not a
+  hardcoded number (follow-up to the 2026-07-27 `gapfinder_target_areas` stepper). **Status: 🛠
+  ready-to-ship — Taylor owns.**
+- **Post-probe design-intake screen is confusing; reframe as "finishing setup"** (`index.html:623-643`,
+  `#designIntakeIntro`). Taylor's direction: heading **"Let's finish setting up your course"** + copy
+  that it'll ask a few more questions to tailor the course; open question whether the *Fill out a
+  form* option stays or collapses. **Status: 🛠 ready-to-ship — Taylor owns (awaiting Taylor's go).**
+- **Map→scoring handoff has no loading feedback** (no animation on the route; "writing up your
+  results" hangs a long time during the Opus Scorer call). **Status: 🛠 ready-to-ship — Taylor owns.**
+- **🔴 Probe → design handoff: the Architect proposed a curriculum saying "no probe ran" — right
+  after a probe ran.** The gap-map IS wired to the Architect (`context.learner_diagnostic`,
+  `agent_master_architect.md:33/92` ← `curriculum-designer.js:366-385` ← project-scoped probe memory).
+  A3 later referenced the probe, so the memory existed — the Architect just lacked it at proposal
+  time. Markers match (`first-session-probe.js:12,111`), so most likely a **timing race** (Architect
+  proposes before the async Opus Scorer writes the memory). Fix: gate the design step on
+  scoring-complete, or re-propose once it lands. **Status: 🔴 verify-then-fix — Taylor.**
+- **🔴 Intake (master_intake) does NOT get the probe gaps — by design; Taylor wants it to.**
+  `curriculum-designer.js:369` scopes the diagnostic to the Architect only. Intake asks questions
+  blind to what the probe already found. **Status: 🛠 Taylor (inject into intake context) + ⏳ Scott
+  (how intake should USE it — skip already-answered questions).**
+- **Curriculum/course takes a long time to build** (Architect call + probe scoring block 30–200s;
+  compounds the missing loading feedback). **Status: 🛠 Taylor** (perf + loading UX).
+
+---
 
 ## Rendering / UI
 

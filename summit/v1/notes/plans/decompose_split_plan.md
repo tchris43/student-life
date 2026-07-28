@@ -56,8 +56,16 @@ the loud guard as backstop).
 ## The how (mechanisms + seams)
 
 ### schemas/master_gameplan.json
-Remove `decomposed_source_material` from `required` (stays defined, optional). The small
-proposal now validates without it. A2's standalone `gameplan.json` is UNCHANGED
+> ⚠ CORRECTED 2026-07-25 (golden intent-check case 2 reconciliation): this
+> section is STALE — do NOT remove `decomposed_source_material` from `required` in
+> the file. Batch 2 (below) reversed this: the base schema KEEPS the field
+> `required`, and a runtime CLONE (`_proposalSchema` / `validateMasterProposal`)
+> drops it for the small proposal instead. Editing the file back to optional would
+> silently let approve promote a prose-less master. Left here for history; batch 2
+> is authoritative.
+
+~~Remove `decomposed_source_material` from `required` (stays defined, optional). The small
+proposal now validates without it.~~ A2's standalone `gameplan.json` is UNCHANGED
 (conscious divergence — A2 is single-call, keeps prose inline).
 
 ### lib/master-gameplan-schema.js

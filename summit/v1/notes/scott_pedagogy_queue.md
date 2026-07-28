@@ -114,6 +114,44 @@ During the **2026-06-17 prod first-session-probe walkthrough**, the Prober asked
 - **Regression harness for whatever lands:** the frustrated-learner test (Rev 9, `onboarding_agent_prompt_brief_2026-04-20.md`).
 - **Status: ⏳ Scott-pending** (teach-boundary is pedagogy; strictness lever is pedagogy) **+ Taylor-owned product question** on (a)'s formalize path. Full detail: `feedback_registry.md` § Agent 1 + § Rule 1 (both 2026-07-17). Todo #149 sent.
 
+### 11. Probe on a *project spec* — Prober execution quality + Scorer fairness (2026-07-28)
+**First real two-mode probe run** (Taylor, Pre-Test on a recursive-backtracking maze **assignment
+spec**). Full detail + transcript: `session_feedback_2026-07-28_taylor_maze_probe.md`. **Use-case
+framing for Scott:** the material is *the instructions for a project* — so the goal is "confirm the
+student understands a complex assignment + knows where to get help before starting," not mastery
+grading. **Strategic:** Summit's value = root-cause reasoning diagnosis; question-generation is
+commodity/configurable — prompts should center on getting to the root of what's not understood.
+
+**Prober execution (mostly bad-Socratic-*execution*, sibling to item 10(b) + items 2/3):**
+- 🔴 **Made the learner sound WRONG when they were RIGHT** — the (2,3) sequence: learner correct from
+  turn 1, Prober kept "correcting" ("count the characters carefully…"). *"Why is it making it sound
+  like I am wrong?"* This is the highest-severity execution bug — it manufactures a false error and
+  erodes trust.
+- **Over-drills an established pattern** (≥3 Qs per maze dot after the mechanic was obvious → 1–2).
+- **Asks trivially simple Qs when competence is already demonstrated** ("what is here?") — doesn't
+  calibrate up off shown understanding.
+- **Redundant / verbatim-repeated questions.**
+- **Synonym pedantry** — drilled "hole" vs "space" when the concept was clearly right.
+- **Instruction/recall content shouldn't get hard conceptual drilling** — the 3×5 min-size and exact
+  error-message format are recall (re-referenceable in the doc), not reasoning gaps.
+- **✅ KEEP:** the TA-style scaffolding (2×4→3×5 walk-through), moving on rather than over-drilling,
+  and the "keep it on you" refusal — *nuance:* for the assignment-completion use case, some info is
+  worth surfacing (a pure refusal may be the wrong default here).
+
+**Scorer fairness:**
+- 🔴 **Penalized the learner for the PROBE's own miss** (P5, 35/100): the Scorer's own text admits the
+  probe never isolated a truly-unsolvable maze, yet scored a gap. An un-probed principle should be
+  "unprobed," not "gap."
+- **Recall gaps over-scored** (P7 60, P5): recall ≠ conceptual gap — should be low-stakes, especially
+  for instruction material.
+- **The 0–100 scale is confusing + discouraging** (35/60 read as failure to learner AND prof) —
+  Taylor wants to raise whether to move to a scale matching current educational expectations (and
+  possibly hide the raw score from learners).
+
+- **Status: ⏳ Scott-pending** (Prober execution quality + Scorer fairness rules + scale). Related
+  registry: `feedback_registry.md` § Probe Mode (2026-07-28). Overlaps item 8 (probe asks about
+  unseen specifics) + item 10(b) (bad Socratic execution).
+
 ---
 
 ## Positive signals (keep doing)

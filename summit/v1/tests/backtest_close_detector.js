@@ -18,6 +18,21 @@
 //   going. These are the clean "must NOT arm" set. FALSE-ALARM RATE = armed
 //   negatives / total negatives → the ship gate, target ≈ 0.
 //
+//   ⚠ LABEL CAVEAT (#198, 2026-07-28) — READ EVERY "FALSE ALARM" BEFORE TRUSTING
+//   THE RATE. The positional rule above is wrong in exactly one case: a session
+//   where the bug this detector exists for FIRED. When a real close strands in
+//   phase='loop' (end_loop missing or soft-failed), the learner keeps chatting,
+//   later A3 turns exist, and the genuine Close turn gets labeled "definite
+//   mid-session." The detector then correctly arms it — and this harness scores
+//   that as a false alarm. That is the detector CATCHING the bug, being graded
+//   wrong for it. It happened on the 2026-07-28 run: reported 1.50% (3/200), but
+//   all 3 "false alarms" were real stranded Tier-4 closes (sessions 16f7144d,
+//   239c4345, ce2c351f) — true rate 0.00%. So: for each armed negative, check the
+//   turn text; if it IS a genuine close (e.g. a "Close — Tier 4" turn the session
+//   sailed past), it is a stranded close, not a false alarm — exclude it from the
+//   rate and treat it as a caught bug. Only an armed negative that is genuinely
+//   mid-session teaching counts against the gate.
+//
 //   POSITIVES (closing candidates): the LAST Agent-3 turn of a session that got
 //   SCORED (has a scores row). Most transfer-problem closes; a few are legit
 //   non-transfer finishes (designed-progress / summarize) that SHOULD NOT arm —

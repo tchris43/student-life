@@ -1814,6 +1814,29 @@ function isEmptyA3Turn(phase, visibleText) {
   return String(visibleText == null ? '' : visibleText).trim().length === 0;
 }
 
+// GATE (#198): should the close-detector safety net run on this finished A3 turn?
+// The load-bearing term is `closeArmedOrScored` — "did a close ACTUALLY take" —
+// NOT "did A3 emit end_loop". Those diverge on every soft-fail path (missing
+// application_problem, problem-not-visible, unknown close_type, outer-gate miss),
+// where A3 fired the tool, the close did not take, the session stranded in 'loop',
+// and the old `!endLoopDetected` gate switched the net off precisely when it was
+// needed (session 16f7144d, 2026-07-28).
+//
+// Suppressed when a close DID take, so the net can never double-arm or race a real
+// close. Also loop-phase only, never on an empty turn (no text to classify), and
+// never without a valid session id + DB (the arm is a DB write).
+// Pure + exported so the gate is unit-tested without booting the SSE handler.
+function shouldRunCloseNet({
+  enabled, phase, a3EmptyTurn, closeArmedOrScored, validSessionId, dbEnabled,
+} = {}) {
+  return enabled === true
+    && phase === 'loop'
+    && a3EmptyTurn !== true
+    && closeArmedOrScored !== true
+    && validSessionId === true
+    && dbEnabled === true;
+}
+
 // Deps bundle for the Curriculum Designer handler (Master Builder Phase 1).
 // The tool input_schema is the locked master_gameplan contract; validateMaster
 // is the shape + dependency-completeness gate.
@@ -2849,6 +2872,20 @@ app.post('/api/chat', async (req, res) => {
     let endLoopDetected = false;
     let endLoopInputJsonAcc = '';
     let endLoopInput = null;
+    // Sticky twin of endLoopDetected for LOG PROVENANCE only: never reset, so the
+    // malformed-JSON path (which resets endLoopDetected to re-enter the no-close
+    // flow) still reports "A3 fired the tool" in the close-detector reason field.
+    // Nothing gates on this — provenance only.
+    let endLoopEverEmitted = false;
+
+    // Did this turn ACTUALLY reach a close — armed awaiting_close_response, or
+    // scored + closed? Distinct from `endLoopDetected`, which only says A3 emitted
+    // the tool. The two diverge on every soft-fail path (missing application_problem,
+    // problem-not-visible, unknown close_type, outer-gate miss such as
+    // stop_reason !== 'tool_use'): A3 fired end_loop, the close did NOT take, and the
+    // session stays in 'loop'. The close-detector net gates on THIS, not on
+    // endLoopDetected — see the net block for why (#198).
+    let closeArmedOrScored = false;
 
     // #176: empty-turn forensic counters. Distinguish the ways a turn can end up
     // with 0 visible text: native thinking consumed it (thinkingBlockSeen +
@@ -2943,6 +2980,7 @@ app.post('/api/chat', async (req, res) => {
           // Defense against an A3 response that somehow emits end_loop twice
           // (shouldn't happen with Anthropic's streaming, but cheap insurance).
           endLoopDetected = true;
+          endLoopEverEmitted = true;
           endLoopInputJsonAcc = '';
         } else if (event.type === 'content_block_delta'
                    && event.delta && event.delta.type === 'input_json_delta'
@@ -3189,6 +3227,9 @@ app.post('/api/chat', async (req, res) => {
           );
         }
         if (stateSaved) {
+          // The close TOOK — awaiting_close_response is armed in the DB. Suppresses
+          // the close-detector net below (it would only re-arm what's already armed).
+          closeArmedOrScored = true;
           // Tell the client we're waiting for the application response. Slice E
           // will use this hint to render a subtle UI cue (or not — pedagogy call
           // deferred to Scott). For now, frontend just sees the event and may
@@ -3260,6 +3301,11 @@ app.post('/api/chat', async (req, res) => {
             });
 
             if (result.success) {
+              // The close TOOK — session is scored. Suppresses the close-detector
+              // net below. Deliberately NOT set on the failure branch: A4 failing
+              // leaves phase='loop', and an incomplete_session close has no transfer
+              // problem for the net to find, so letting the net run there is inert.
+              closeArmedOrScored = true;
               // Transition phase to 'closed' so the next /api/chat call sees
               // session is done (Slice E will lock input on the frontend).
               if (db.isEnabled()) {
@@ -3778,13 +3824,27 @@ app.post('/api/chat', async (req, res) => {
       // unscored-until-manual-close behavior for that one session (recoverable:
       // the Finished button still scores). Chosen over awaiting the classifier
       // before 'done', which would tax EVERY loop turn with ~1-2s of latency.
-      // AUDIT: `!endLoopDetected` excludes every VALID end_loop path
-      // (transfer_problem arms its own awaiting_close; incomplete_session already
-      // scored) so the net can never double-arm or race a real close. A MALFORMED
-      // / unparseable end_loop resets endLoopDetected to false, so the net DOES
-      // run on that turn — desirable: it can recover a malformed transfer-problem
-      // close the tool dropped, and a malformed incomplete_session close has no
-      // transfer problem for the classifier to find (→ no arm).
+      // AUDIT (#198, 2026-07-28 — WIDENED GATE): this used to gate on
+      // `!endLoopDetected`, i.e. "run only if A3 never fired the tool." That was
+      // wrong, and it is the hole session 16f7144d fell through. `endLoopDetected`
+      // only means A3 EMITTED end_loop — it does not mean the close TOOK. Four paths
+      // set it true, leave phase='loop', and used to suppress the net entirely:
+      //   1. transfer_problem with no application_problem  (soft-fail above)
+      //   2. transfer_problem posed in tool but not visible (posedProblemVisible)
+      //   3. unknown close_type                             (defensive else)
+      //   4. the outer end_loop gate not entered at all — stop_reason !== 'tool_use'
+      //      or clientDisconnected — with endLoopDetected already true. (An
+      //      a3EmptyTurn also skips that gate, but the net correctly still stands
+      //      down there — no visible text to classify.)
+      // In every one, A3 fired the tool, the session stranded in 'loop', and the net
+      // — the exact safety net for a stranded close — stood down. Only a malformed
+      // JSON parse reset the flag, so only that one narrow case was covered.
+      //
+      // The gate is now `!closeArmedOrScored`: run unless a close ACTUALLY took
+      // (awaiting_close armed, or scored + closed). That is the honest condition —
+      // it still excludes every real close (so the net can never double-arm or race
+      // one), and it now covers all four soft-fail paths plus any future one, because
+      // it asks "is this session still open?" rather than enumerating failure modes.
       // AUDIT (golden intent-check case 7, secondary): on a malformed-end_loop
       // turn the net's classifier fires fire-and-forget and is still async in
       // flight; if A3 re-fires a VALID end_loop(transfer_problem) on its NEXT turn
@@ -3798,9 +3858,20 @@ app.post('/api/chat', async (req, res) => {
       // (tests/backtest_close_detector.js) shows a ≈0 false-positive arm rate on
       // real transcripts. Flag off = current behavior, byte-for-byte (this whole
       // block is skipped, so no classifier calls and no arming).
-      if (process.env.CLOSE_DETECTOR_ENABLED === '1'
-          && phase === 'loop' && !a3EmptyTurn && !endLoopDetected
-          && isValidSessionId(sessionId) && db.isEnabled()) {
+      if (shouldRunCloseNet({
+        enabled: process.env.CLOSE_DETECTOR_ENABLED === '1',
+        phase,
+        a3EmptyTurn,
+        closeArmedOrScored,
+        validSessionId: isValidSessionId(sessionId),
+        dbEnabled: db.isEnabled(),
+      })) {
+        // Provenance for the logs: did A3 forget the tool entirely (the original
+        // 02eb10e7 signature), or fire it and have the close fail to take (#198)?
+        // Same handling either way — this only makes the two distinguishable in
+        // production logs, so a recurring soft-fail path can be found and fixed at
+        // the source instead of being permanently masked by the net.
+        const netReason = endLoopEverEmitted ? 'end_loop_did_not_take' : 'no_end_loop';
         const priorUserMsg = messages[messages.length - 1];
         const priorLearnerText = priorUserMsg && priorUserMsg.role === 'user'
           && typeof priorUserMsg.content === 'string' ? priorUserMsg.content : '';
@@ -3814,8 +3885,8 @@ app.post('/api/chat', async (req, res) => {
           // auditable and feed back into the backtest eval set. stderr only.
           if (verdict.ran) {
             console.log(
-              `[close-detector] session=${sessionId} isClose=${verdict.isClose} ` +
-              `confidence=${verdict.confidence} armed=${armed}`,
+              `[close-detector] session=${sessionId} reason=${netReason} ` +
+              `isClose=${verdict.isClose} confidence=${verdict.confidence} armed=${armed}`,
             );
           }
           if (!armed) return null;
@@ -7987,6 +8058,7 @@ module.exports = {
   isProjectPastLastRung, // exported for unit tests (Master Builder Phase 0 past-last-rung gate)
   posedProblemVisible, // exported for unit tests (#126 transfer_problem close guard boundary)
   isEmptyA3Turn, // exported for unit tests (#176 empty-A3-turn abrupt-close guard boundary)
+  shouldRunCloseNet, // exported for unit tests (#198 close-detector net gate)
   browserOptedIntoDrafts, // exported for unit tests (per-browser dev-draft cookie gate)
   buildWhySummitSeedBlock, // exported for unit tests (Why Summit probe seed block)
   buildCrossProjectStyleBlock, // exported for unit tests (bug #91 cross-project style carry)
