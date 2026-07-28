@@ -292,6 +292,40 @@ test('leaves: leaf_key colliding with a unit_id → leaf_key_collides_with_unit 
   assert.ok(r.errors.some((e) => e.code === 'leaf_key_collides_with_unit' && e.leaf_key === 'p2'));
 });
 
+// ---- leaf INPUT mark (#195 item 6, 2026-07-28) -------------------------
+
+// The INPUT mark: a leaf the Decomposer flags as a non-derivable prerequisite
+// (hand it freely, never make the learner mine it). Additive boolean, optional.
+// CE: fails if `input` weren't registered on the leaf schema — then a true master
+// carrying it would be rejected (leaf items are additionalProperties:true, so it
+// would actually PASS as an unknown; this test pins that a boolean value is legal
+// under the DECLARED property, i.e. the type is enforced).
+test('leaf INPUT: a leaf with input:true is valid', () => {
+  const m = goodMaster();
+  m.decomposition[0].leaves = [
+    { leaf_key: 'p1.l1', label: 'ceteris paribus', input: true },
+    { leaf_key: 'p1.l2', label: 'quantity supplied' },
+  ];
+  const r = validateMaster(m);
+  assert.equal(r.valid, true, `expected valid, got ${JSON.stringify(r.errors)}`);
+});
+
+// Absent input = derived-as-usual (today's behavior). CE: fails if `input` were
+// ever added to the leaf `required` set.
+test('leaf INPUT: a leaf WITHOUT input is valid (optional, absent = derive)', () => {
+  const m = goodMaster();
+  m.decomposition[0].leaves = [{ leaf_key: 'p1.l1', label: 'ceteris paribus' }];
+  assert.equal(validateMaster(m).valid, true);
+});
+
+// Type guard — input is a boolean, not a string/enum. CE: fails if the
+// `type: boolean` constraint were dropped (e.g. left as a free additional prop).
+test('leaf INPUT: input as a non-boolean → invalid', () => {
+  const m = goodMaster();
+  m.decomposition[0].leaves = [{ leaf_key: 'p1.l1', label: 'ceteris paribus', input: 'yes' }];
+  assert.equal(validateMaster(m).valid, false);
+});
+
 // ---- canonical_branch material_type (shared-todo #144, 2026-07-17) -----
 
 // material_type is enum-validated when present. Both legal values pass.
