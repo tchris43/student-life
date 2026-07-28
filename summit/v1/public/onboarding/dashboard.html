@@ -523,6 +523,32 @@
               <span style="color:#888; display:block; margin-top:4px; font-size:0.9em;">Takes about a minute to prepare.</span>
             </span>
           </label>
+          <!-- Probe MODE pick (Taylor 2026-07-27, ruling C: no default — the creator
+               must choose). Stored server-side in probe_config.mode; authoritative. -->
+          <div id="probe-mode-block" style="margin-top:14px;">
+            <p style="margin:0 0 8px; font-weight:600;">How should the quiz run?</p>
+            <label style="display:flex; gap:10px; align-items:flex-start; font-weight:400; border:1px solid #ddd; border-radius:8px; padding:10px 12px; cursor:pointer; margin-bottom:8px;">
+              <input type="radio" name="probe_mode" value="gapfinder" style="margin-top:2px; width:16px; height:16px; flex:0 0 auto; cursor:pointer; accent-color:#e85d4a;">
+              <span>
+                <strong style="display:block; margin-bottom:2px;">Quick scope</strong>
+                A fast, wide scan across the whole material — maps where your understanding sits so sessions know where to focus.
+              </span>
+            </label>
+            <label style="display:flex; gap:10px; align-items:flex-start; font-weight:400; border:1px solid #ddd; border-radius:8px; padding:10px 12px; cursor:pointer;">
+              <input type="radio" name="probe_mode" value="pretest" style="margin-top:2px; width:16px; height:16px; flex:0 0 auto; cursor:pointer; accent-color:#e85d4a;">
+              <span>
+                <strong style="display:block; margin-bottom:2px;">Full practice test</strong>
+                Works through problems in depth, like the real thing — finds exactly where your understanding ends.
+              </span>
+            </label>
+            <div id="probe-gapfinder-config" hidden style="margin-top:10px; padding:10px 12px; background:#faf9f7; border:1px solid #e5e2dc; border-radius:8px;">
+              <label style="display:flex; gap:10px; align-items:center; font-weight:400;">
+                How many areas should it scan?
+                <input type="number" id="probe-gapfinder-areas" min="1" max="10" step="1" value="5" style="width:64px; padding:6px 8px;">
+              </label>
+            </div>
+            <div class="wizard-field-error" id="probe-mode-error" hidden>Pick a quiz style to continue.</div>
+          </div>
         </section>
 
         <div class="modal-actions">
@@ -950,6 +976,7 @@
       nameError.hidden = true;
       fileNote.hidden = true;
       submitBtn.disabled = false;
+      syncProbeModeUI();   // reset() unchecked the radios → hide stepper + error
       modal.hidden = false;
       renderWizard();
     }
@@ -961,6 +988,28 @@
     // No submit button anymore — the wizard drives everything via buttons. Guard
     // against an Enter keypress implicitly submitting (and reloading the page).
     modalForm.addEventListener('submit', (e) => e.preventDefault());
+
+    // Probe-mode UI (Taylor 2026-07-27): the mode block only matters while the
+    // opt-in box is checked; the Gap-Finder stepper only while gapfinder is the
+    // picked mode. No default mode (ruling C) — form.reset() leaves both radios
+    // unchecked and the quiz-step validation blocks Create until one is picked.
+    const probeOptinEl = document.getElementById('project-probe-optin');
+    const probeModeBlock = document.getElementById('probe-mode-block');
+    const probeModeError = document.getElementById('probe-mode-error');
+    const gapfinderConfig = document.getElementById('probe-gapfinder-config');
+    function checkedProbeMode() {
+      const el = modalForm.querySelector('input[name="probe_mode"]:checked');
+      return el ? el.value : null;
+    }
+    function syncProbeModeUI() {
+      probeModeBlock.hidden = !probeOptinEl.checked;
+      gapfinderConfig.hidden = checkedProbeMode() !== 'gapfinder';
+      if (!probeOptinEl.checked) probeModeError.hidden = true;
+    }
+    probeOptinEl.addEventListener('change', syncProbeModeUI);
+    modalForm.querySelectorAll('input[name="probe_mode"]').forEach((r) => {
+      r.addEventListener('change', () => { probeModeError.hidden = true; syncProbeModeUI(); });
+    });
 
     // Reflect the chosen files on the upload slide + refresh dots (step count
     // changes when files appear/disappear).
@@ -986,6 +1035,11 @@
         return;
       }
       nameError.hidden = true;
+      // Quiz step (last): opting in REQUIRES a mode pick (ruling C — no default).
+      if (current === 'quiz' && probeOptinEl.checked && !checkedProbeMode()) {
+        probeModeError.hidden = false;
+        return;
+      }
       if (stepIdx === steps.length - 1) { submitProject(); return; }
       stepIdx += 1;
       renderWizard();
@@ -1063,8 +1117,16 @@
           // redirecting early would land the user on a session they can't start.
           const stopAnim = startProbeBuildingAnimation(progressEl);
           try {
+            // Mode + Gap-Finder scan size ride to the server here and are stored
+            // in probe_config (server-authoritative from then on). The quiz-step
+            // validation guarantees a mode is picked when probeOptIn is true.
+            const probeBody = { mode: checkedProbeMode() };
+            if (probeBody.mode === 'gapfinder') {
+              const n = parseInt(document.getElementById('probe-gapfinder-areas').value, 10);
+              if (Number.isInteger(n) && n >= 1 && n <= 10) probeBody.gapfinderTargetAreas = n;
+            }
             const probeRes = await authedFetch('/api/projects/' + encodeURIComponent(projectId) + '/probe', {
-              method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+              method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(probeBody),
             });
             if (!probeRes.ok) { const err = await probeRes.json().catch(() => ({})); throw new Error("Couldn't start the probe: " + (err.error || 'unknown')); }
             const { materialId } = await probeRes.json();

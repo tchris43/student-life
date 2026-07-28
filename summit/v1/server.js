@@ -5987,6 +5987,28 @@ app.post('/api/projects/:id/probe', requireProjectOwnership, async (req, res) =>
     if (!sourceText || !sourceText.trim()) {
       return res.status(400).json({ error: 'no_source_material' });      // spec failure 9
     }
+    // Probe MODE (Taylor 2026-07-27): the creator picks Gap-Finder / Pre-Test at
+    // project creation (ruling C: the UI forces a pick — no default). Stored in
+    // probe_config.mode, which handleProbeV2Chat + the Scorer treat as
+    // authoritative. Validate-if-present: absent mode is allowed (older/cached
+    // clients → base Prober, today's behavior); a PRESENT-but-junk mode is a 400
+    // so a typo can't silently downgrade the probe to base.
+    const { mode, gapfinderTargetAreas } = req.body || {};
+    if (mode !== undefined && mode !== null && mode !== 'gapfinder' && mode !== 'pretest') {
+      return res.status(400).json({ error: 'invalid_probe_mode' });
+    }
+    let probeConfig = null;
+    if (mode) {
+      probeConfig = { mode };
+      // Gap-Finder scan size (#185 W22a key): optional stepper value. Integer
+      // 1–10 or rejected — never coerced, never stored out of range.
+      if (mode === 'gapfinder' && gapfinderTargetAreas !== undefined && gapfinderTargetAreas !== null) {
+        if (!Number.isInteger(gapfinderTargetAreas) || gapfinderTargetAreas < 1 || gapfinderTargetAreas > 10) {
+          return res.status(400).json({ error: 'invalid_gapfinder_target_areas' });
+        }
+        probeConfig.gapfinder_target_areas = gapfinderTargetAreas;
+      }
+    }
     // reportMode 'none' at mint: a learner project has no prof audience; a template's
     // prof sets it later via PUT …/report-mode before publishing.
     const materialId = await db.createProbeMaterial({
@@ -5995,6 +6017,7 @@ app.post('/api/projects/:id/probe', requireProjectOwnership, async (req, res) =>
       title: proj.name,
       reportMode: 'none',
       courseId: null,   // reached via project_id, NOT the legacy course_id fork — must stay null
+      probeConfig,
     });
     // AUDIT: not transactional + the probe_already_exists guard above is check-then-act
     // (TOCTOU). Two concurrent POSTs (double-click) can both pass, mint two materials,
@@ -6715,6 +6738,17 @@ function buildProbeScoringDeps() {
       systemPrompt: loadActivePrompt('agent_scorer'),
       validateReports: validateEmitReportsFn,
     }),
+    // Mode → Scorer (2026-07-27): the material's creator-chosen probe mode, so
+    // the Scorer's Gap-Finder "placement, not verdict" framing is told, not
+    // inferred. Standalone probe.html sessions have no config.mode → null →
+    // exactly today's behavior. runScoringTrigger treats this dep as FAIL-SOFT.
+    getProbeMode: async (sessionId) => {
+      const meta = await db.getSessionMeta(sessionId);
+      if (!meta || !meta.materialId) return null;
+      const cfg = await db.getProbeConfig(meta.materialId);
+      const m = cfg && cfg.mode;
+      return m === 'gapfinder' || m === 'pretest' ? m : null;
+    },
     setIncomplete: db.setProbeIncomplete,
     markResultsDelayed: db.markProbeResultsDelayed,
     persistReports: db.persistProbeReports,
@@ -6787,10 +6821,11 @@ function buildProberDeps(req) {
   // VIOLATES the CHECK and the row is lost (the messages_agent_check drift class,
   // 033/047). Whitelist-mapped (never raw client input) so only the two known values
   // can reach the column.
-  const probeMode = req.body && req.body.probeMode;
-  const agentLabel = probeMode === 'gapfinder' ? 'gapfinder'
-    : probeMode === 'pretest' ? 'pretest'
-    : 'prober';
+  // Effective-mode note (2026-07-27): handleProbeV2Chat now resolves the mode
+  // server-side (probe_config.mode wins over client input) and hands it back via
+  // persist({probeMode}) / loadProberPrompt(mode). The req.body fallbacks below
+  // only cover older callers that don't pass the resolved value.
+  const labelForMode = (m) => (m === 'gapfinder' ? 'gapfinder' : m === 'pretest' ? 'pretest' : 'prober');
   return {
     isValidSessionId,
     getSessionMeta: db.getSessionMeta,
@@ -6804,10 +6839,10 @@ function buildProberDeps(req) {
     // Learner-chosen probe MODE (gapfinder / pretest) selects a Prober variant;
     // sent per /api/chat turn in req.body.probeMode. Falls back to the base Prober
     // (placeholder variants + unknown/absent mode). See resolveProberPrompt.
-    loadProberPrompt: () => resolveProberPrompt(req.body && req.body.probeMode),
+    loadProberPrompt: (mode) => resolveProberPrompt(mode !== undefined ? mode : (req.body && req.body.probeMode)),
     callModel,
     streamTokens: probeChat.streamWithToolDetection,
-    persist: async ({ sessionId, messages, fullResponse, systemPromptChars }) => {
+    persist: async ({ sessionId, messages, fullResponse, systemPromptChars, probeMode }) => {
       let consent = false;
       try {
         const prof = await db.getProfile(req.user_id);
@@ -6815,7 +6850,10 @@ function buildProberDeps(req) {
       } catch (_) { /* default non-consenting */ }
       probeChat.persistProbeExchange({ db }, {
         sessionId, messages, fullResponse, systemPromptChars,
-        agent: agentLabel, consent, testerName: null,
+        // Label by the handler-resolved effective mode (config wins); fall back
+        // to the raw client value for older callers. Whitelist-mapped either way.
+        agent: labelForMode(probeMode !== undefined ? probeMode : (req.body && req.body.probeMode)),
+        consent, testerName: null,
       });
     },
     runScoringTrigger: probeV2.runScoringTrigger,
