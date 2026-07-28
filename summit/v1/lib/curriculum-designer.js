@@ -720,7 +720,26 @@ async function handleDesignChat(req, res, deps) {
         // never store a partial decomposition). Written ATOMICALLY (setProjectDecomposeOutput)
         // so the gate's prose-presence check can't see prose-without-decomposition.
         const decompOk = Array.isArray(decomposition) && decomposition.length > 0;
+        // #195 item 9: validate the Decomposer's decomposition INTERNAL integrity (bad
+        // depends_on, duplicate/colliding unit or leaf keys) BEFORE storing. A structurally
+        // broken decomposition would otherwise store, look "decomposed" to the gate, and
+        // dead-end at approve (409) with no route to redo it (the gate treats present-but-
+        // invalid as done). Invalid → do NOT store → proposal_error; the learner's retry
+        // then re-enters the gate, which sees NO stored decomposition and RE-DECOMPOSES —
+        // the route back to the Decomposer (item 9). Curriculum-SEQUENCING errors are NOT
+        // checked here (no curriculum yet) — those stay the Architect's job at approve.
+        // The #187 cap still bounds a Decomposer that keeps emitting garbage.
+        // Fail CLOSED if the validator is somehow unwired on a flag-on path: never store an
+        // UNvalidated decomposition (a silent {valid:true} fallback would re-open the exact
+        // silent-store→approve-409 dead-end this gate exists to close). proseOk/decompOk
+        // false → integrity stays valid so the empty_decompose branch (below) owns that case.
+        let integrity = { valid: true };
         if (proseOk && decompOk) {
+          integrity = deps.validateDecompositionIntegrity
+            ? deps.validateDecompositionIntegrity(decomposition)
+            : { valid: false, errors: [{ code: 'validator_unwired' }] };
+        }
+        if (proseOk && decompOk && integrity.valid) {
           try {
             await deps.db.setProjectDecomposeOutput(projectId, { prose, decomposition });
             // Client auto-fires the propose turn (AC1). Both are now stored, so the next
@@ -730,6 +749,14 @@ async function handleDesignChat(req, res, deps) {
             console.error(`[curriculum-designer] setProjectDecomposeOutput failed session=${sessionId}:`, err.message);
             writeSse(res, { type: 'proposal_error', reason: 'store_failed' });
           }
+        } else if (proseOk && decompOk && !integrity.valid) {
+          // Decomposer emitted a structurally-invalid decomposition → do NOT store → surface
+          // loudly. Nothing stored ⇒ the next architect turn re-decomposes (route back).
+          console.error(
+            `[curriculum-designer] decompose produced an invalid decomposition session=${sessionId}: `
+            + JSON.stringify(integrity.errors),
+          );
+          writeSse(res, { type: 'proposal_error', reason: 'decomposition_invalid' });
         } else {
           // Tool fired but prose or decomposition was empty — loud, never silently "decomposed".
           console.error(

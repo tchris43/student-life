@@ -296,6 +296,55 @@ function validateMasterProposalNoDecomp(candidate) {
   return { valid: true, stage: 'ok', errors: [], warnings: [] };
 }
 
+// validateDecompositionIntegrity(decomposition) → { valid, errors }
+// =====================================================================
+// #195 item 9 — the decompose-turn gate. Validates ONLY the decomposition-INTERNAL
+// invariants (the ones checkable WITHOUT a curriculum): duplicate unit_id, a depends_on
+// referencing a non-existent unit, and the fluency leaf-key integrity checks (a leaf_key
+// duplicated, or colliding with a unit_id → a (scope_id, node_key) UNIQUE collision when
+// writeCanonicalFluencyNodes runs). NOT the curriculum-dependent checks (orphan_unit,
+// dependency_sequenced_after, curriculum_unit_not_in_decomposition) — those are the
+// Architect's SEQUENCING responsibility, checked at approve on the merged whole, and a
+// re-decompose can't fix them. Implemented as a thin filter over checkDependencyCompleteness
+// with an empty curriculum (so it can never drift from the source-of-truth checks); the
+// empty curriculum makes every unit orphan_unit, which is filtered out along with the other
+// curriculum-dependent codes.
+const _DECOMP_INTERNAL_CODES = new Set([
+  'duplicate_unit_id',
+  'unknown_dependency',
+  'leaf_key_collides_with_unit',
+  'duplicate_leaf_key',
+]);
+// SHAPE check for the decomposition array, compiled from the SAME decomposition sub-schema
+// the master uses (single source of truth). The forced decompose tool_choice does NOT
+// server-validate its output (non-strict tool), so a SHAPE-invalid decomposition (a unit
+// missing label, depends_on not an array, a bad status enum, a leaf missing leaf_key) can
+// reach here. checkDependencyCompleteness `continue`s over malformed items (it assumes
+// well-formed arrays), so WITHOUT this the shape-invalid decomposition would pass integrity,
+// STORE, then fail validateMasterShape at approve (409) — and because it's stored the gate
+// re-PROPOSES forever, never re-decomposes. minItems is deliberately NOT enforced here
+// (emptiness is guarded upstream by the decompOk check in the decompose branch), so [] is
+// shape-valid and the presence check owns "non-empty".
+const _decompositionItemsSchema = {
+  type: 'array',
+  items: JSON.parse(JSON.stringify(_masterSchema.properties.decomposition.items)),
+};
+const _validateDecompositionShapeFn = _ajv.compile(_decompositionItemsSchema);
+function validateDecompositionIntegrity(decomposition) {
+  const arr = Array.isArray(decomposition) ? decomposition : [];
+  // Shape FIRST (semantic checks below assume well-formed items).
+  if (!_validateDecompositionShapeFn(arr)) {
+    return {
+      valid: false,
+      errors: (_validateDecompositionShapeFn.errors || []).map((e) => ({ code: 'decomposition_shape', detail: e })),
+    };
+  }
+  // Then the decomposition-INTERNAL semantic invariants (curriculum-dependent codes filtered).
+  const r = checkDependencyCompleteness({ decomposition: arr, curriculum: [] });
+  const errors = (r.errors || []).filter((e) => e && _DECOMP_INTERNAL_CODES.has(e.code));
+  return { valid: errors.length === 0, errors };
+}
+
 function validateMasterForPromotion(candidate) {
   const prose = candidate && candidate.decomposed_source_material;
   if (typeof prose !== 'string' || prose.trim().length === 0) {
@@ -315,5 +364,6 @@ module.exports = {
   validateMaster,
   validateMasterProposal,
   validateMasterProposalNoDecomp,
+  validateDecompositionIntegrity,
   validateMasterForPromotion,
 };

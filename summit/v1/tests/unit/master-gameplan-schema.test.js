@@ -15,6 +15,7 @@ const {
   validateMaster,
   validateMasterProposal,
   validateMasterProposalNoDecomp,
+  validateDecompositionIntegrity,
   validateMasterForPromotion,
 } = require('../../lib/master-gameplan-schema.js');
 
@@ -514,6 +515,70 @@ test('validateMasterProposalNoDecomp: missing curriculum → stage=shape', () =>
   const r = validateMasterProposalNoDecomp(m);
   assert.equal(r.valid, false);
   assert.equal(r.stage, 'shape');
+});
+
+// -------------------------------------------------------------------
+// validateDecompositionIntegrity — #195 item 9 decompose-turn gate.
+// Decomposition-INTERNAL invariants ONLY (checkable without a curriculum). Curriculum-
+// dependent errors (orphan, sequenced-after, unit-not-in-decomposition) must NOT fire here.
+// -------------------------------------------------------------------
+
+test('validateDecompositionIntegrity: a clean decomposition (no curriculum) → valid', () => {
+  const r = validateDecompositionIntegrity(goodMaster().decomposition);
+  assert.equal(r.valid, true);
+  assert.deepEqual(r.errors, []);
+});
+
+// THE KEY SCOPE TEST: every unit is an orphan with no curriculum, but that is a
+// curriculum-dependent error and must be FILTERED OUT — else the Decomposer could never
+// produce a storable decomposition.
+test('validateDecompositionIntegrity: does NOT flag orphans / curriculum-sequencing (no curriculum present)', () => {
+  const r = validateDecompositionIntegrity(goodMaster().decomposition);
+  assert.equal(r.valid, true, 'orphan_unit + sequencing checks are the Architect\'s job at approve, not the decompose gate');
+});
+
+test('validateDecompositionIntegrity: duplicate unit_id → invalid', () => {
+  const d = goodMaster().decomposition;
+  d.push({ unit_id: 'p1', label: 'dupe', depends_on: [] });
+  const r = validateDecompositionIntegrity(d);
+  assert.equal(r.valid, false);
+  assert.ok(r.errors.some((e) => e.code === 'duplicate_unit_id'));
+});
+
+test('validateDecompositionIntegrity: depends_on references a non-existent unit → invalid', () => {
+  const d = goodMaster().decomposition;
+  d[1].depends_on = ['ghost'];
+  const r = validateDecompositionIntegrity(d);
+  assert.equal(r.valid, false);
+  assert.ok(r.errors.some((e) => e.code === 'unknown_dependency' && e.missing === 'ghost'));
+});
+
+test('validateDecompositionIntegrity: leaf_key colliding with a unit_id → invalid', () => {
+  const d = goodMaster().decomposition;
+  d[0].leaves = [{ leaf_key: 'p2', label: 'collides with unit p2' }];
+  const r = validateDecompositionIntegrity(d);
+  assert.equal(r.valid, false);
+  assert.ok(r.errors.some((e) => e.code === 'leaf_key_collides_with_unit'));
+});
+
+test('validateDecompositionIntegrity: empty / non-array → valid (nothing internal to break; presence is guarded upstream)', () => {
+  assert.equal(validateDecompositionIntegrity([]).valid, true);
+  assert.equal(validateDecompositionIntegrity(null).valid, true);
+});
+
+// SHAPE gap (intent-check 2026-07-28): the forced decompose tool does NOT server-validate
+// its output, so a SHAPE-invalid decomposition can arrive. It must be REJECTED here, not
+// silently stored (checkDependencyCompleteness alone skips malformed items → would pass).
+test('validateDecompositionIntegrity: item missing required label → invalid (shape)', () => {
+  const r = validateDecompositionIntegrity([{ unit_id: 'p1', depends_on: [] }]); // no label
+  assert.equal(r.valid, false);
+  assert.ok(r.errors.some((e) => e.code === 'decomposition_shape'));
+});
+
+test('validateDecompositionIntegrity: depends_on not an array → invalid (shape)', () => {
+  const r = validateDecompositionIntegrity([{ unit_id: 'p1', label: 'A', depends_on: 'p0' }]);
+  assert.equal(r.valid, false);
+  assert.ok(r.errors.some((e) => e.code === 'decomposition_shape'));
 });
 
 // Well-shaped but dependency-broken → stage=dependency.

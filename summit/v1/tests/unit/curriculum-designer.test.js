@@ -22,6 +22,7 @@ const {
   INTAKE_COMPLETE_TOOL_NAME,
   PROPOSE_CURRICULUM_TOOL_NAME,
 } = require('../../lib/curriculum-designer.js');
+const { validateDecompositionIntegrity } = require('../../lib/master-gameplan-schema.js');
 
 // A structurally + dependency-valid master_gameplan.
 function validMaster() {
@@ -483,6 +484,9 @@ function splitDeps(opts) {
     ? opts.storedDecomp
     : (rec.storedProse != null ? [{ unit_id: 'p1', label: 'A', depends_on: [] }] : null);
   rec.decompStores = [];
+  // #195 item 9: real decomposition-integrity validator by default (so a bad decomposition
+  // is genuinely caught); overridable per-test.
+  deps.validateDecompositionIntegrity = opts.validateDecompositionIntegrity || validateDecompositionIntegrity;
   deps.db.getProjectDecomposedSource = async () => rec.storedProse;
   deps.db.getProjectDecomposition = async () => rec.storedDecomp;
   deps.db.setProjectDecomposedSource = async (pid, text) => { rec.decompStores.push({ pid, text }); };
@@ -529,6 +533,48 @@ test('handleDesignChat[architect+split]: decompose emits prose but NO decomposit
   assert.ok(res.sse.some((e) => e.type === 'proposal_error' && e.reason === 'empty_decompose'), 'incomplete decompose is loud');
   assert.deepEqual(rec.decompStores, [], 'nothing stored when the decomposition is missing');
   assert.ok(!res.sse.some((e) => e.type === 'source_decomposed'), 'must NOT signal decomposed on a partial emit');
+});
+
+// #195 item 9: the Decomposer emits a structurally-INVALID decomposition (a depends_on
+// referencing a non-existent unit) → do NOT store → proposal_error 'decomposition_invalid'.
+// Because nothing is stored, the learner's next retry re-enters the gate with NO stored
+// decomposition → re-decomposes: the route back to the Decomposer.
+// COUNTER-EXAMPLE: drop the integrity check → the bad decomposition stores, the gate reads
+// it as "done", and approve 409s forever with no way to redo it.
+test('handleDesignChat[architect+split]: decompose emits INVALID decomposition → decomposition_invalid, nothing stored (item 9 re-run)', async () => {
+  const badDecomp = [{ unit_id: 'p1', label: 'A', depends_on: ['ghost'] }]; // depends on a unit that doesn't exist
+  const { deps, rec } = splitDeps({
+    session: { phase: DESIGN_ARCHITECT_PHASE, userId: 'owner', projectId: 'proj-item9-invalid', gameplan: null },
+    stream: toolTurn('decompose_source', { decomposed_source_material: 'PROSE', decomposition: badDecomp }),
+    storedProse: null,
+  });
+  const res = makeRes();
+  await handleDesignChat(designReq([{ role: 'user', content: 'go' }]), res, deps);
+  assert.ok(res.sse.some((e) => e.type === 'proposal_error' && e.reason === 'decomposition_invalid'), 'an invalid decomposition is loud');
+  assert.deepEqual(rec.decompStores, [], 'nothing stored → the next retry re-decomposes (route back to the Decomposer)');
+  assert.ok(!res.sse.some((e) => e.type === 'source_decomposed'), 'must NOT signal decomposed on an invalid decomposition');
+});
+
+// #195 item 9 SCOPE: a decomposition that is INTERNALLY valid but would fail a
+// CURRICULUM-sequencing check (a unit with no curriculum yet = orphan) still STORES — the
+// decompose gate must NOT reject on curriculum-dependent errors (those are the Architect's
+// job at approve, and a re-decompose can't fix them).
+// COUNTER-EXAMPLE: if validateDecompositionIntegrity ran the full check, this stores nothing
+// (every unit is orphan with an empty curriculum) → the Decomposer could never succeed.
+test('handleDesignChat[architect+split]: internally-valid decomposition stores (curriculum-sequencing errors NOT checked here)', async () => {
+  const okDecomp = [
+    { unit_id: 'p1', label: 'A', depends_on: [] },
+    { unit_id: 'p2', label: 'B', depends_on: ['p1'] },
+  ];
+  const { deps, rec } = splitDeps({
+    session: { phase: DESIGN_ARCHITECT_PHASE, userId: 'owner', projectId: 'proj-item9-valid', gameplan: null },
+    stream: toolTurn('decompose_source', { decomposed_source_material: 'PROSE', decomposition: okDecomp }),
+    storedProse: null,
+  });
+  const res = makeRes();
+  await handleDesignChat(designReq([{ role: 'user', content: 'go' }]), res, deps);
+  assert.ok(res.sse.some((e) => e.type === 'source_decomposed'), 'a clean decomposition stores + signals');
+  assert.equal(rec.decompStores.length, 1, 'stored — no false rejection on the (absent) curriculum');
 });
 
 // AC2: prose already stored → straight to PROPOSE (idempotent, no re-decompose).

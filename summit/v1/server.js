@@ -1837,6 +1837,10 @@ function buildDesignerDeps(req) {
     // DECOMPOSE_SOURCE_TOOL_SCHEMA and stores both atomically.
     PROPOSE_CURRICULUM_TOOL_SCHEMA_NO_PROSE_NO_DECOMP: MASTER_GAMEPLAN_SCHEMA_NO_PROSE_NO_DECOMP,
     validateMasterProposalNoDecomp: masterGameplanSchema.validateMasterProposalNoDecomp,
+    // #195 item 9: decompose-turn integrity gate — validates the Decomposer's decomposition
+    // (internal invariants only) BEFORE storing, so an invalid one routes back to the
+    // Decomposer (re-decompose) instead of dead-ending at approve.
+    validateDecompositionIntegrity: masterGameplanSchema.validateDecompositionIntegrity,
     DECOMPOSE_SOURCE_TOOL_SCHEMA,
     // Admin dev-draft override (cookie-gated): the Intake/Architect/Decomposer prompt
     // drafts when the caller's browser is in DEV mode, else undefined → published files.
