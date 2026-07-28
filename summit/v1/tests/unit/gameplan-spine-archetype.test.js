@@ -136,6 +136,46 @@ test('mastery_archetype as an object → invalid', () => {
   assert.equal(validateGameplan(g).valid, false);
 });
 
+// ---- close_spec (#195 item 2) ---------------------------------------------
+
+// The core item-2 fix: A2 authors the close spec so A3 executes rather than
+// improvises. Counter-example: fails if close_spec weren't registered in
+// properties — top-level additionalProperties:false would reject it (same strip
+// bug that hit mastery_archetype).
+test('gameplan WITH close_spec {form, scope, rubric} → valid', () => {
+  const g = baseGameplan();
+  g.close_spec = {
+    form: 'run the framework on a foreign case',
+    scope: 'the full margin-vs-volume schema built this session',
+    rubric: ['name which line loses money', 'show the per-unit margin'],
+  };
+  assert.equal(validateGameplan(g).valid, true);
+});
+
+// Optional + additive — absent is valid (every pre-2026-07-28 gameplan).
+// Counter-example: fails if close_spec were added to top-level `required`.
+test('gameplan WITHOUT close_spec → valid (optional)', () => {
+  assert.equal(validateGameplan(baseGameplan()).valid, true);
+});
+
+// Loose inner shape FOR NOW (additionalProperties:true, no inner key required) —
+// matches spine/mastery_archetype rollout so live synthesis is never rejected.
+// Counter-example: fails if any inner key were made required, or additionalProperties
+// were flipped to false, before Scott's close-spec prompt is locked.
+test('close_spec with only rubric + an extra key → valid (inner keys optional/loose)', () => {
+  const g = baseGameplan();
+  g.close_spec = { rubric: ['use Isaiah 13 in your answer'], notes: 'relational domain' };
+  assert.equal(validateGameplan(g).valid, true);
+});
+
+// Type guards on the documented inner fields.
+// Counter-example: fails if rubric's `array` type or form's `string` type were dropped.
+test('close_spec.rubric as a string (not array) → invalid', () => {
+  const g = baseGameplan();
+  g.close_spec = { rubric: 'name the margin' };
+  assert.equal(validateGameplan(g).valid, false);
+});
+
 // ---- both together, on a project-shaped gameplan --------------------------
 
 // The realistic master shape: both fields present alongside each other.

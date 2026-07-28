@@ -182,6 +182,26 @@
         }
       }
     },
+    "close_spec": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "The session's transfer problem, designed by Agent 2 so Agent 3 EXECUTES the close rather than improvising it (todo #195 item 2, 2026-07-28; audit N2 = A3 was improvising the capstone because no field carried the spec). Authored at agent2.md 'The close spec' (L357-362); Agent 3 reads it from the brief at agent3.md THE CLOSE (L520 form, L527 scope, L533 rubric). Agent 3 constructs the actual problem on a NEW scenario at close time and poses it + the rubric in its visible turn, sealing via end_loop (the end_loop problem field is the scorer-only copy Agent 4 grades). This slot is the SPEC (form + scope + rubric), not the literal problem. SHAPE IS LOOSE FOR NOW (additionalProperties:true, no inner key required) — matches how spine/mastery_archetype shipped during rollout so live synthesis is never rejected; tighten to required form/scope/rubric once Scott's close-spec prompt is locked. OPTIONAL + additive (2026-07-28): NOT in `required`, so existing gameplans without it stay valid and absence never fails synthesis. Consumed only by Agent 3's whole-brief read — no validator inspects its inner shape.",
+      "properties": {
+        "form": {
+          "type": "string",
+          "description": "The archetype-specific transfer-problem FORM Agent 3 executes (it does not improvise the form). By archetype (agent2.md L358 / agent3.md L520-525): produce → construct the artifact on a new scenario; apply → run the framework on a foreign case; living analogy → the principle deployed on a real case with the lens nowhere in sight; master-the-artifact → a concrete teaching situation (concrete audience + starting state), never 'summarize the passage'."
+        },
+        "scope": {
+          "type": "string",
+          "description": "Exactly the ground this session is designed to build — the close covers that and no more (agent2.md L361 / agent3.md L527). Tier informs scope, never form. Agent 3 re-sizes at close time ONLY if the session deviated, and never poses over ground that was received rather than generated."
+        },
+        "rubric": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "2-4 operational bullet requirements naming what a complete answer must include — what Agent 4 grades against (agent2.md L362 / agent3.md L533). Each drawn from schema the session had the learner GENERATE (received content never anchors the close). Bullets POINT AT what must appear (a text, a term the session built, a component of the artifact) — never restate it and never teach; a bullet that teaches gets cut back to the pointer. For relational/performative transfer domains, the two-part ask (authentic-register response + mechanism stepped out) rides in these bullets."
+        }
+      }
+    },
     "source_material_refs": {
       "description": "References to source material backing the principle hierarchy. Null when no material was uploaded. Array of project_source_files.id values when material exists (one id per uploaded file). For projects, these IDs trace back to the rows in project_source_files for the project_id this gameplan belongs to. decomposed_source_material below holds the distilled content; source_material_refs is the provenance trail.",
       "anyOf": [
