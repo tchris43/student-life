@@ -35,6 +35,7 @@ const OPEN_SESSION = {
   closeArmedOrScored: false,
   validSessionId: true,
   dbEnabled: true,
+  clientDisconnected: false,
 };
 
 // =====================================================================
@@ -114,6 +115,14 @@ test('DB disabled → net does not run (nowhere to arm)', () => {
   assert.equal(shouldRunCloseNet({ ...OPEN_SESSION, dbEnabled: false }), false);
 });
 
+// #198 follow-up (2026-07-28): a disconnected client never received the turn's
+// visible text, so arming would route the learner's NEXT (unrelated) message into
+// scoring as if it answered a problem they never saw. Same harm class as #126's
+// posedProblemVisible guard — missed transport instead of missed content.
+test('client disconnected mid-stream → net does not run (learner never saw the turn)', () => {
+  assert.equal(shouldRunCloseNet({ ...OPEN_SESSION, clientDisconnected: true }), false);
+});
+
 // =====================================================================
 // FAIL-CLOSED on malformed input. The gate authorizes a session-ending state
 // change, so anything other than an explicit, correctly-typed green light must
@@ -135,7 +144,15 @@ test('truthy-but-not-true values do not satisfy the gate', () => {
   assert.equal(shouldRunCloseNet({ ...OPEN_SESSION, dbEnabled: 1 }), false);
 });
 
-test('a truthy non-true closeArmedOrScored still SUPPRESSES (fail safe direction)', () => {
+test('a truthy non-true clientDisconnected does NOT block (same quirk as closeArmedOrScored)', () => {
+  // `!== true` means only a literal true blocks — a truthy non-boolean (e.g. a
+  // stringly-typed 'yep' from a careless caller) does NOT, so the net WOULD run.
+  // Mirrors the closeArmedOrScored case below. Pinned deliberately: documents that
+  // callers must pass a real boolean, not "shouldn't this obviously suppress?".
+  assert.equal(shouldRunCloseNet({ ...OPEN_SESSION, clientDisconnected: 'yep' }), true);
+});
+
+test('a truthy non-true closeArmedOrScored does NOT suppress (fail safe direction is === true)', () => {
   // Suppression is the safe direction — a missed net reproduces today's bug
   // (recoverable), a spurious arm ends a live session (not). But `!== true` means
   // only a literal true suppresses, so a caller passing a truthy non-boolean would

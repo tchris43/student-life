@@ -1823,18 +1823,25 @@ function isEmptyA3Turn(phase, visibleText) {
 // needed (session 16f7144d, 2026-07-28).
 //
 // Suppressed when a close DID take, so the net can never double-arm or race a real
-// close. Also loop-phase only, never on an empty turn (no text to classify), and
-// never without a valid session id + DB (the arm is a DB write).
+// close. Also loop-phase only, never on an empty turn (no text to classify), never
+// without a valid session id + DB (the arm is a DB write), and never on a turn the
+// learner's client disconnected before receiving (#198 follow-up, 2026-07-28) — a
+// disconnected client never SAW the posed problem, so arming would route the
+// learner's next (unrelated) message into scoring as an answer to a problem they
+// never read. Same harm class #126's posedProblemVisible guards against, just via
+// the transport instead of the content.
 // Pure + exported so the gate is unit-tested without booting the SSE handler.
 function shouldRunCloseNet({
   enabled, phase, a3EmptyTurn, closeArmedOrScored, validSessionId, dbEnabled,
+  clientDisconnected,
 } = {}) {
   return enabled === true
     && phase === 'loop'
     && a3EmptyTurn !== true
     && closeArmedOrScored !== true
     && validSessionId === true
-    && dbEnabled === true;
+    && dbEnabled === true
+    && clientDisconnected !== true;
 }
 
 // Deps bundle for the Curriculum Designer handler (Master Builder Phase 1).
@@ -3833,9 +3840,10 @@ app.post('/api/chat', async (req, res) => {
       //   2. transfer_problem posed in tool but not visible (posedProblemVisible)
       //   3. unknown close_type                             (defensive else)
       //   4. the outer end_loop gate not entered at all — stop_reason !== 'tool_use'
-      //      or clientDisconnected — with endLoopDetected already true. (An
-      //      a3EmptyTurn also skips that gate, but the net correctly still stands
-      //      down there — no visible text to classify.)
+      //      — with endLoopDetected already true. (a3EmptyTurn also skips that gate,
+      //      but the net correctly still stands down there — no visible text to
+      //      classify. clientDisconnected also skips it, but is handled separately —
+      //      see the clientDisconnected term below, added same day.)
       // In every one, A3 fired the tool, the session stranded in 'loop', and the net
       // — the exact safety net for a stranded close — stood down. Only a malformed
       // JSON parse reset the flag, so only that one narrow case was covered.
@@ -3845,6 +3853,12 @@ app.post('/api/chat', async (req, res) => {
       // it still excludes every real close (so the net can never double-arm or race
       // one), and it now covers all four soft-fail paths plus any future one, because
       // it asks "is this session still open?" rather than enumerating failure modes.
+      //
+      // AUDIT (#198 follow-up, same day): also gated on `!clientDisconnected`. A
+      // disconnected client never received fullResponse — arming a close the learner
+      // never saw would route their next (unrelated) message into scoring as if it
+      // answered a problem they never read. Same #126 harm, different cause (missed
+      // transport vs. missed content).
       // AUDIT (golden intent-check case 7, secondary): on a malformed-end_loop
       // turn the net's classifier fires fire-and-forget and is still async in
       // flight; if A3 re-fires a VALID end_loop(transfer_problem) on its NEXT turn
@@ -3865,6 +3879,7 @@ app.post('/api/chat', async (req, res) => {
         closeArmedOrScored,
         validSessionId: isValidSessionId(sessionId),
         dbEnabled: db.isEnabled(),
+        clientDisconnected,
       })) {
         // Provenance for the logs: did A3 forget the tool entirely (the original
         // 02eb10e7 signature), or fire it and have the close fail to take (#198)?
