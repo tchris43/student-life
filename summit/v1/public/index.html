@@ -1632,9 +1632,10 @@
                   loopMarkerFoundThisTurn = true;
                 }
                 // Remove cursor, update text, re-add cursor. Display is tag-stripped
-                // (Why Summit A23; Master-Intake tag; loop ⟦n/N⟧ marker); fullResponse stays raw for the server.
+                // (Why Summit A23; Master-Intake tag; loop ⟦n/N⟧ marker; #195 item 12
+                // internal principle-ID leak); fullResponse stays raw for the server.
                 if (cursorSpan.parentNode) cursorSpan.remove();
-                assistantBubble.textContent = stripLoopMarker(stripIntakeTag(stripWhySummitTags(fullResponse)));
+                assistantBubble.textContent = stripInternalPrincipleId(stripLoopMarker(stripIntakeTag(stripWhySummitTags(fullResponse))));
                 assistantBubble.appendChild(cursorSpan);
                 scrollToBottom();
               } else if (data.type === 'ping') {
@@ -3185,6 +3186,20 @@
       return text.replace(/⟦\s*\d+\s*\/\s*\d+\s*⟧\s*/, '');
     }
 
+    // #195 item 12 — backstop strip for A3's internal principle-ID leak (the
+    // "New principle: 35_C" shape flagged in the divide-rework audit). agent3.md's
+    // no-internal-IDs rule (§ COMMUNICATION GUIDELINES) is the primary defense;
+    // this is belt-and-suspenders the way stripLoopMarker backstops the ⟦n/N⟧
+    // prompt rule. HONEST FLOOR: narrowly targets the labeled "New principle: X"
+    // phrasing actually observed — NOT a general <chapter>.<letter> / uN-code
+    // stripper, because a blanket pattern risks eating real content (e.g. a verse
+    // reference like "35:5" has the same rough shape as "35_C"). If a differently-
+    // worded leak surfaces, widen this pattern rather than trusting the prompt alone.
+    function stripInternalPrincipleId(text) {
+      if (typeof text !== 'string') return text;
+      return text.replace(/\bNew principle:\s*\S+\s*/gi, '');
+    }
+
     // Fold a rendered Master-Intake summary turn into a quiet "Your intake
     // summary" expander. Native <details> = accessible, keyboard/mobile-OK, no
     // toggle JS. Called from BOTH paths — live ('done' handler after
@@ -3210,7 +3225,7 @@
         bubble.textContent = '';
         return;
       }
-      content = stripLoopMarker(stripIntakeTag(stripWhySummitTags(content)));
+      content = stripInternalPrincipleId(stripLoopMarker(stripIntakeTag(stripWhySummitTags(content))));
       if (typeof window.marked === 'undefined') {
         bubble.textContent = content;
         return;
