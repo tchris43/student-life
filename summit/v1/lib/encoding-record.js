@@ -219,7 +219,9 @@ async function runEncodingRecord(sessionId, { db, callModelWithTool, a5Prompt })
     // trace version. Replaces the old non-atomic setEncodingStatus('pending').
     if (!(await db.claimEncodingJob(sessionId))) return;
 
-    const existingNodes = await db.listFluencyNodes({ scopeId });
+    // includeIgnored (migration 060): the attach read must see IGNORED nodes too —
+    // learner "Ignore" excludes a node from drilling, not from encoding capture.
+    const existingNodes = await db.listFluencyNodes({ scopeId, includeIgnored: true });
     const a5Messages = buildA5Messages(loaded.messages, meta.gameplan, existingNodes);
 
     let out;

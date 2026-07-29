@@ -25,6 +25,8 @@ const probeChat = require('./lib/probe-chat.js');
 const fluencyDrill = require('./lib/fluency-drill.js');
 const fluencySpeed = require('./lib/fluency-speed-runtime.js');
 const fluencyPlan = require('./lib/fluency-plan.js');
+const fluencyCards = require('./lib/fluency-cards.js');
+const { ownsScope: fluencyOwnsScope } = require('./lib/fluency-scope.js');
 const probeV2 = require('./lib/probe-v2.js');
 const firstSessionProbe = require('./lib/first-session-probe.js');
 const probeOnProject = require('./lib/probe-on-project.js');
@@ -7175,6 +7177,49 @@ app.post('/api/fluency/speed-round', async (req, res) => {
 });
 app.post('/api/fluency/speed-round/submit', async (req, res) => {
   return fluencySpeed.handleSpeedRoundSubmit(req, res, { db });
+});
+
+// Fluency Card Mode (plan: notes/plans/fluency_card_mode_plan.md). Queue-driven
+// flashcards — the deck is server-picked, one card = one node = one judge call.
+// The conversational drill above is a SEPARATE mode and stays untouched.
+app.post('/api/fluency/cards/deck', async (req, res) => {
+  return fluencyCards.handleCardDeck(req, res, { db });
+});
+app.post('/api/fluency/cards/submit', async (req, res) => {
+  return fluencyCards.handleCardSubmit(req, res, { db, callModelWithTool });
+});
+
+// POST /api/fluency/node/ignore — learner "Ignore" (Card Mode plan §1, migration
+// 060): permanently excludes one node from ALL Fluency selection (deck, drill,
+// speed round, GO plan — the db default filter does the excluding). Encoding
+// capture is NOT affected (A5 attach reads includeIgnored:true). Same gate
+// order as the drill: auth → scope shape → entitlement → ownership, all before
+// any write. Fail-soft: a miss returns {updated:false} (client shows retry).
+app.post('/api/fluency/node/ignore', async (req, res) => {
+  const { scope, node_key: nodeKey } = req.body || {};
+  if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+  const hasProject = !!(scope && scope.projectId);
+  const hasSession = !!(scope && scope.sessionId);
+  if (hasProject === hasSession || typeof nodeKey !== 'string' || !nodeKey.trim()) {
+    return res.status(400).json({ error: 'invalid_request' });
+  }
+  if (process.env.FLUENCY_ENCODING_ENABLED !== '1') {
+    return res.status(402).json({ error: 'not_entitled' });
+  }
+  if (!(await fluencyOwnsScope({ db }, req.user_id, scope))) {
+    return res.status(403).json({ error: 'forbidden' });
+  }
+  try {
+    const out = await db.setFluencyNodeIgnored({
+      scopeId: scope.projectId || scope.sessionId,
+      nodeKey: nodeKey.trim(),
+      ignored: true,
+    });
+    return res.json(out); // {updated:true|false} — false = bad key or transient miss
+  } catch (err) {
+    console.error(`[POST /api/fluency/node/ignore] failed node=${nodeKey}:`, err.message);
+    return res.status(500).json({ error: 'handler_failed' });
+  }
 });
 
 // GET /api/fluency/plan — the cross-project PRIORITY QUEUE ("GO" button). Read-

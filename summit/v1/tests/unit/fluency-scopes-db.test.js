@@ -13,14 +13,16 @@ const assert = require('node:assert/strict');
 const db = require('../../db.js');
 
 // Minimal mock: a .from().select().eq().order() chain that resolves to `rows`.
-// Captures the eq filter so we can assert it filters by user_id.
+// Captures EVERY eq filter (the read chains more than one — user_id plus the
+// migration-060 ignored=false filter) so a later added filter can't silently
+// overwrite the user_id capture and hide a lost ownership boundary.
 function makeClient(rows, error = null) {
-  const captured = { eq: null };
+  const captured = { eqs: [] };
   const client = {
     from() {
       const builder = {
         select() { return builder; },
-        eq(col, val) { captured.eq = { col, val }; return builder; },
+        eq(col, val) { captured.eqs.push({ col, val }); return builder; },
         order() { return Promise.resolve({ data: rows, error }); },
       };
       return builder;
@@ -45,8 +47,9 @@ test('groups by scope_id; typs project vs session; maps node shape; filters by u
 
   const scopes = await db.listFluencyScopesForUser('u1');
 
-  assert.equal(captured.eq.col, 'user_id', 'read must filter by user_id (the ownership boundary)');
-  assert.equal(captured.eq.val, 'u1');
+  const userFilter = captured.eqs.find((f) => f.col === 'user_id');
+  assert.ok(userFilter, 'read must filter by user_id (the ownership boundary)');
+  assert.equal(userFilter.val, 'u1');
 
   assert.equal(scopes.length, 2, 'two distinct scopes');
   const byId = Object.fromEntries(scopes.map((s) => [s.scopeId, s]));
@@ -76,7 +79,7 @@ test('no userId → null (guarded before any query)', async () => {
   const { client, captured } = makeClient(ROWS);
   db.__setMockClient(client);
   assert.equal(await db.listFluencyScopesForUser(null), null, 'missing userId → null');
-  assert.equal(captured.eq, null, 'no query issued when userId is missing');
+  assert.equal(captured.eqs.length, 0, 'no query issued when userId is missing');
 });
 
 test('db error → null (fail-soft, planner coerces to empty plan)', async () => {

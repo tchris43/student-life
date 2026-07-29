@@ -94,6 +94,11 @@
 
     /* ---- Sidebar (recent sessions, ChatGPT/Claude-style) ---- */
     .dh-left { display: flex; align-items: center; gap: 14px; }
+    .fluency-go { background: none; border: 1px solid #4a4a6a; color: #cfcfe5; border-radius: 8px;
+      padding: 5px 12px; font-size: 0.85em; cursor: pointer; }
+    .fluency-go:hover { border-color: #d4a745; color: #fff; }
+    .fluency-go:disabled { opacity: .6; cursor: default; }
+    .fluency-go-note { color: #9a9ab8; font-size: 0.78em; }
     .sidebar-toggle { display: none; background: none; border: none; color: #cfcfe5; font-size: 1.3em; cursor: pointer; padding: 0 4px; }
     .sidebar-toggle:hover { color: #fff; }
     .dashboard-body { display: flex; align-items: stretch; flex: 1; min-height: 0; overflow: hidden; }
@@ -367,6 +372,10 @@
         </svg>
         <h1>SUMMIT</h1>
       </div>
+      <!-- Card Mode plan §3: one-click "drill everything due today" (top-left,
+           Taylor's ruling). Walks the cross-project plan through cards.html. -->
+      <button class="fluency-go" id="fluency-go" title="Drill everything due today">🃏 Fluency</button>
+      <span class="fluency-go-note" id="fluency-go-note"></span>
     </div>
     <div class="header-actions">
       <span class="user-info" id="user-info"></span>
@@ -783,6 +792,34 @@
         card.style.display = '';
       } catch (e) { card.style.display = 'none'; }
     }
+
+    // ---- Fluency "GO" (Card Mode plan §3) ----
+    // Fetch the cross-project plan (scopes with nodes due today, most-urgent
+    // first), stash the walk (same fluencyWalk contract as fluency.html/drill),
+    // and jump into cards.html for the first scope. Cards offers "Next domain →"
+    // at the end of each deck until the walk is exhausted.
+    async function fluencyGo() {
+      const btn = document.getElementById('fluency-go');
+      const note = document.getElementById('fluency-go-note');
+      btn.disabled = true; note.textContent = '';
+      try {
+        const res = await authedFetch('/api/fluency/plan');
+        if (res.status === 402) { note.textContent = 'Not available yet.'; return; }
+        if (!res.ok) { note.textContent = 'Couldn\'t check — try again.'; return; }
+        const { plan } = await res.json();
+        if (!plan || !plan.length) { note.textContent = '🎉 Nothing due today.'; return; }
+        sessionStorage.setItem('fluencyWalk', JSON.stringify({
+          plan: plan.map((p) => Object.assign({}, p, {
+            label: p.scopeType === 'project' ? 'next project' : 'next session',
+          })),
+          index: 0,
+        }));
+        const first = plan[0];
+        const key = first.scopeType === 'project' ? 'projectId=' : 'sessionId=';
+        window.location.href = '/fluency/cards.html?' + key + encodeURIComponent(first.scopeId);
+      } catch (e) { note.textContent = 'Couldn\'t check — try again.'; } finally { btn.disabled = false; }
+    }
+    document.getElementById('fluency-go').addEventListener('click', fluencyGo);
 
     // ---- Projects ----
     async function loadProjects() {

@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fluency Cards — Summit</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpolygon points='50,15 85,80 15,80' fill='%232c3e50'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/theme.css" />
+  <style>
+    .wrap { max-width: 680px; margin: 0 auto; padding: 24px 16px 64px; }
+    header.bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
+    header.bar h1 { font-size: 1.25rem; margin: 0; }
+    .bar-links { display: flex; gap: 14px; align-items: center; font-size: .85rem; }
+    .bar-links a { color: var(--muted, #667); text-decoration: none; }
+    .bar-links a:hover { text-decoration: underline; }
+    #counter { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--accent, #2c3e50); }
+
+    .stage { position: relative; margin-top: 22px; min-height: 340px; }
+    .card {
+      border: 1px solid var(--border, #dcdfe4); border-radius: 16px; padding: 22px 22px 18px;
+      background: var(--card-bg, #fff); box-shadow: 0 2px 14px rgba(0,0,0,.05);
+      transition: transform .35s ease, opacity .35s ease, border-color .2s;
+    }
+    .card.exit-right { transform: translateX(120%) rotate(4deg); opacity: 0; }
+    .card.exit-left  { transform: translateX(-120%) rotate(-4deg); opacity: 0; }
+    .card.enter { transform: translateY(10px); opacity: 0; }
+    .card .kicker { font-size: .75rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted, #889); margin: 0 0 6px; }
+    .card .prompt { font-size: 1.25rem; font-weight: 650; margin: 0 0 14px; line-height: 1.35; }
+
+    .answer-box { width: 100%; box-sizing: border-box; min-height: 84px; resize: vertical;
+      border: 1px solid var(--border, #ccd); border-radius: 10px; padding: 10px 12px;
+      font: inherit; font-size: .98rem; }
+    .answer-box:focus { outline: 2px solid var(--accent, #2c3e50); border-color: transparent; }
+    .answer-box[readonly] { background: var(--muted-bg, #f4f5f7); color: var(--muted, #667); }
+
+    .card-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; gap: 10px; }
+    .submit-btn { border: 0; border-radius: 10px; padding: 9px 20px; font-weight: 650; cursor: pointer;
+      background: var(--accent, #2c3e50); color: #fff; }
+    .submit-btn:disabled { opacity: .5; cursor: default; }
+    .ignore-btn { border: 0; background: none; color: var(--muted, #99a); font-size: .8rem; cursor: pointer; padding: 6px; }
+    .ignore-btn:hover { color: #c0564a; text-decoration: underline; }
+    .hint { font-size: .75rem; color: var(--muted, #99a); }
+
+    .result { display: none; margin-top: 14px; border-radius: 12px; padding: 14px 16px; }
+    .result.pass { display: block; background: #e8f6ec; border: 1px solid #bfe4c9; color: #1d6b34; }
+    .result.fail { display: block; background: #fbeceb; border: 1px solid #f0c8c4; color: #96352b; }
+    .result .mark { font-size: 1.5rem; font-weight: 700; margin-right: 8px; }
+    .result .real { margin-top: 8px; color: #333; background: #fff; border-radius: 8px; padding: 10px 12px; font-size: .95rem; }
+    .result .advance { margin-top: 10px; font-size: .8rem; color: var(--muted, #778); }
+
+    .pushback { display: none; margin-top: 14px; border-left: 3px solid var(--accent, #2c3e50);
+      background: var(--muted-bg, #f4f5f7); border-radius: 0 10px 10px 0; padding: 10px 14px; }
+    .pushback .pb-label { font-size: .72rem; text-transform: uppercase; letter-spacing: .07em; color: var(--muted, #889); margin: 0 0 4px; }
+    .first-answer { display: none; margin-top: 12px; font-size: .9rem; color: var(--muted, #667); }
+    .first-answer .fa-label { font-size: .72rem; text-transform: uppercase; letter-spacing: .07em; margin: 0 0 3px; }
+    .first-answer .fa-text { white-space: pre-wrap; background: var(--muted-bg, #f4f5f7); border-radius: 8px; padding: 8px 10px; }
+
+    .done, .empty-state, .loading-state, .error-state { text-align: center; padding: 60px 10px; color: var(--muted, #667); }
+    .done h2 { color: var(--accent, #2c3e50); }
+    .done .begin-btn, .empty-state a.begin-btn { display: inline-block; margin-top: 14px; text-decoration: none; }
+    @media (max-width: 520px) { .card .prompt { font-size: 1.1rem; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="bar">
+      <h1>🃏 Fluency Cards <span id="scope-name" style="font-weight:400;color:var(--muted,#667)"></span></h1>
+      <div class="bar-links">
+        <span id="counter"></span>
+        <a id="conversation-link" href="#">Conversation mode</a>
+        <a href="/onboarding/dashboard.html">Dashboard</a>
+      </div>
+    </header>
+
+    <div class="stage">
+      <div class="loading-state" id="loading">Loading your cards…</div>
+      <div class="empty-state" id="empty" style="display:none">
+        Nothing to drill here yet — run a Summit session first, then come back.
+        <br /><a class="begin-btn" href="/onboarding/dashboard.html">← Dashboard</a>
+      </div>
+      <div class="error-state" id="error" style="display:none"></div>
+
+      <div class="card" id="card" style="display:none">
+        <p class="kicker" id="kicker">Produce it</p>
+        <p class="prompt" id="prompt"></p>
+
+        <div class="first-answer" id="first-answer">
+          <p class="fa-label">Your first answer</p>
+          <div class="fa-text" id="first-answer-text"></div>
+        </div>
+        <div class="pushback" id="pushback">
+          <p class="pb-label">One follow-up</p>
+          <div id="pushback-text"></div>
+        </div>
+
+        <textarea class="answer-box" id="answer" placeholder="Type it from memory — wording is yours, meaning is what counts. Enter to submit."></textarea>
+
+        <div class="result" id="result"></div>
+
+        <div class="card-actions">
+          <button class="ignore-btn" id="ignore" title="Not worth drilling — remove from Fluency Mode permanently">✕ Ignore this card</button>
+          <span class="hint" id="hint">Enter to submit · Shift+Enter for a new line</span>
+          <button class="submit-btn" id="submit">Check</button>
+        </div>
+      </div>
+
+      <div class="done" id="done" style="display:none">
+        <h2>🎉 Deck done</h2>
+        <p id="done-detail"></p>
+        <a class="begin-btn" id="next-scope" href="#" style="display:none">Next domain →</a>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.1"></script>
+  <script>
+    const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
+    const client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    async function authedFetch(url, options) {
+      const opts = options || {};
+      const headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
+      try {
+        const { data } = await client.auth.getSession();
+        const token = data && data.session && data.session.access_token;
+        if (token) headers['Authorization'] = 'Bearer ' + token;
+      } catch (e) { /* server handles unauth via 401 */ }
+      return fetch(url, Object.assign({}, opts, { headers }));
+    }
+
+    // ---- scope from URL (XOR projectId/sessionId, same contract as drill.html) ----
+    const params = new URLSearchParams(location.search);
+    const scope = params.get('projectId') ? { projectId: params.get('projectId') }
+      : params.get('sessionId') ? { sessionId: params.get('sessionId') } : null;
+
+    const els = {};
+    ['loading', 'empty', 'error', 'card', 'kicker', 'prompt', 'answer', 'submit', 'ignore', 'hint',
+      'result', 'pushback', 'pushback-text', 'first-answer', 'first-answer-text',
+      'done', 'done-detail', 'next-scope', 'counter', 'scope-name', 'conversation-link']
+      .forEach((id) => { els[id.replace(/-([a-z])/g, (m, c) => c.toUpperCase())] = document.getElementById(id); });
+
+    // ---- deck state ----
+    // queue: cards still to pass this session (wrong → back of queue, Taylor's
+    // ruling #4). passed: count of distinct cards passed. total: live denominator
+    // (Ignore decrements it). pending: pushback round state for the current card.
+    let queue = [];
+    let passed = 0;
+    let total = 0;
+    let busy = false;
+    let pending = null; // { firstAnswer, pushbackText } during a pushback round
+    let awaitingAdvance = false; // after a ✗: Enter advances instead of submitting
+
+    function renderCounter() { els.counter.textContent = total ? (passed + '/' + total) : ''; }
+
+    function currentCard() { return queue[0] || null; }
+
+    function showCard() {
+      pending = null; awaitingAdvance = false;
+      const card = currentCard();
+      if (!card) { return showDone(); }
+      els.card.style.display = 'block';
+      els.card.classList.add('enter');
+      requestAnimationFrame(() => requestAnimationFrame(() => els.card.classList.remove('enter')));
+      els.prompt.textContent = card.label;
+      els.kicker.textContent = card.type === 'trunk' ? 'Explain the framework' : 'Produce it';
+      els.answer.value = ''; els.answer.readOnly = false;
+      els.result.className = 'result'; els.result.innerHTML = '';
+      els.pushback.style.display = 'none';
+      els.firstAnswer.style.display = 'none';
+      els.submit.disabled = false; els.submit.textContent = 'Check';
+      els.ignore.style.display = '';
+      renderCounter();
+      els.answer.focus();
+    }
+
+    function animateOut(dir, then) {
+      els.card.classList.add(dir === 'right' ? 'exit-right' : 'exit-left');
+      setTimeout(() => { els.card.classList.remove('exit-right', 'exit-left'); then(); }, 360);
+    }
+
+    // ---- walk ("drill everything due") support — same stash fluency.html/drill use ----
+    function nextWalkScope() {
+      try {
+        const walk = JSON.parse(sessionStorage.getItem('fluencyWalk') || 'null');
+        if (!walk || !Array.isArray(walk.plan)) return null;
+        const here = walk.plan.findIndex((p) => p.scopeId === (scope.projectId || scope.sessionId));
+        const next = walk.plan[(here >= 0 ? here : walk.index) + 1];
+        if (!next) { sessionStorage.removeItem('fluencyWalk'); return null; }
+        walk.index = (here >= 0 ? here : walk.index) + 1;
+        sessionStorage.setItem('fluencyWalk', JSON.stringify(walk));
+        const key = next.scopeType === 'project' ? 'projectId=' : 'sessionId=';
+        return { href: '/fluency/cards.html?' + key + encodeURIComponent(next.scopeId), label: next.label };
+      } catch (e) { return null; }
+    }
+
+    function showDone() {
+      els.card.style.display = 'none';
+      els.done.style.display = 'block';
+      els.doneDetail.textContent = passed + ' of ' + total + ' produced from memory today.';
+      const next = nextWalkScope();
+      if (next) {
+        els.nextScope.style.display = 'inline-block';
+        els.nextScope.textContent = 'Next: ' + (next.label || 'next domain') + ' →';
+        els.nextScope.href = next.href;
+      }
+      renderCounter();
+    }
+
+    // ---- submit / verdict flow ----
+    async function submitAnswer() {
+      if (busy) return;
+      if (awaitingAdvance) { return advanceAfterFail(); }
+      const card = currentCard();
+      const answer = els.answer.value.trim();
+      if (!card || !answer) return;
+      busy = true; els.submit.disabled = true; els.submit.textContent = 'Checking…';
+      try {
+        const body = { scope, node_key: card.node_key, answer };
+        if (pending) { body.first_answer = pending.firstAnswer; body.pushback_text = pending.pushbackText; }
+        const res = await authedFetch('/api/fluency/cards/submit', { method: 'POST', body: JSON.stringify(body) });
+        if (!res.ok) {
+          els.result.className = 'result fail';
+          els.result.innerHTML = '<span class="mark">⚠</span> Couldn\'t check that — try again.';
+          return;
+        }
+        const out = await res.json();
+        if (out.verdict === 'pass') return onPass();
+        if (out.verdict === 'pushback') return onPushback(answer, out.pushback_text);
+        return onFail(out.real_answer);
+      } catch (e) {
+        els.result.className = 'result fail';
+        els.result.innerHTML = '<span class="mark">⚠</span> Network hiccup — try again.';
+      } finally {
+        busy = false; els.submit.disabled = false;
+        if (!awaitingAdvance) els.submit.textContent = pending ? 'Answer the follow-up' : 'Check';
+      }
+    }
+
+    function onPass() {
+      passed += 1;
+      els.result.className = 'result pass';
+      els.result.innerHTML = '<span class="mark">✓</span> Got it — done for today.';
+      renderCounter();
+      setTimeout(() => animateOut('right', () => { queue.shift(); showCard(); }), 550);
+    }
+
+    function onFail(realAnswer) {
+      awaitingAdvance = true;
+      els.answer.readOnly = true;
+      els.result.className = 'result fail';
+      els.result.innerHTML = '<span class="mark">✗</span> Not yet.'
+        + (realAnswer ? '<div class="real">' + escapeHtml(realAnswer) + '</div>' : '')
+        + '<div class="advance">Enter to continue — this card comes back later this session.</div>';
+      els.submit.textContent = 'Continue';
+      els.submit.disabled = false;
+      els.answer.focus();
+    }
+
+    function advanceAfterFail() {
+      // Clear SYNCHRONOUSLY: Enter bubbles textarea→document, so both handlers
+      // fire on one keypress — without this the deck advanced TWICE (the failed
+      // card requeued + the next card silently skipped). Intent-check finding.
+      if (!awaitingAdvance) return;
+      awaitingAdvance = false;
+      animateOut('left', () => {
+        const card = queue.shift();
+        queue.push(card); // back of the session queue (ruling #4)
+        showCard();
+      });
+    }
+
+    // Pushback (ruling #5): follow-up renders INLINE beneath the first answer;
+    // first answer stays visible above; the learner types again on a clean slate.
+    function onPushback(firstAnswer, pushbackText) {
+      pending = { firstAnswer, pushbackText };
+      els.firstAnswer.style.display = 'block';
+      els.firstAnswerText.textContent = firstAnswer;
+      els.pushback.style.display = 'block';
+      els.pushbackText.textContent = pushbackText;
+      els.answer.value = '';
+      els.submit.textContent = 'Answer the follow-up';
+      els.answer.focus();
+    }
+
+    // ---- Ignore: permanent removal, denominator shrinks (ruling #7) ----
+    async function ignoreCard() {
+      if (busy) return;
+      const card = currentCard();
+      if (!card) return;
+      busy = true; els.ignore.disabled = true;
+      try {
+        const res = await authedFetch('/api/fluency/node/ignore', {
+          method: 'POST', body: JSON.stringify({ scope, node_key: card.node_key }),
+        });
+        const out = res.ok ? await res.json() : { updated: false };
+        if (!out.updated) {
+          els.result.className = 'result fail';
+          els.result.innerHTML = '<span class="mark">⚠</span> Couldn\'t ignore it — try again.';
+          return;
+        }
+        total -= 1;
+        animateOut('left', () => { queue.shift(); showCard(); });
+      } catch (e) { /* leave the card in place */ } finally { busy = false; els.ignore.disabled = false; }
+    }
+
+    function escapeHtml(s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    els.submit.addEventListener('click', submitAnswer);
+    els.ignore.addEventListener('click', ignoreCard);
+    els.answer.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submitAnswer(); }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (awaitingAdvance && e.key === 'Enter') { e.preventDefault(); advanceAfterFail(); }
+    });
+
+    (async function boot() {
+      if (!scope) { els.loading.style.display = 'none'; els.error.style.display = 'block'; els.error.textContent = 'Missing scope — open a project or session first.'; return; }
+
+      // Auth guard — same self-heal contract as every fluency page: retry once
+      // (fresh sessions can lag storage hydration), then PURGE local auth state
+      // (a corrupted token must not get sticky — the Safari loop, 2026-07-22)
+      // and redirect to login with a reason flag, never a silent bounce.
+      let session = (await client.auth.getSession()).data.session;
+      if (!session) {
+        await new Promise((r) => setTimeout(r, 400));
+        session = (await client.auth.getSession()).data.session;
+      }
+      if (!session) {
+        try { await client.auth.signOut({ scope: 'local' }); } catch (e) { /* best-effort purge */ }
+        window.location.replace('/onboarding/signin.html?reason=session_lost');
+        return;
+      }
+
+      const qs = scope.projectId ? 'projectId=' + encodeURIComponent(scope.projectId)
+        : 'sessionId=' + encodeURIComponent(scope.sessionId);
+      els.conversationLink.href = '/fluency/drill.html?' + qs;
+
+      try {
+        const res = await authedFetch('/api/fluency/cards/deck', { method: 'POST', body: JSON.stringify({ scope }) });
+        els.loading.style.display = 'none';
+        if (res.status === 402) { els.error.style.display = 'block'; els.error.textContent = 'Fluency Mode isn\'t available yet.'; return; }
+        if (res.status === 403 || res.status === 404) { els.error.style.display = 'block'; els.error.textContent = 'That project or session isn\'t yours to drill.'; return; }
+        if (!res.ok) { els.error.style.display = 'block'; els.error.textContent = 'Couldn\'t load the deck — try again.'; return; }
+        const { cards } = await res.json();
+        if (!cards || !cards.length) {
+          // Deck can be empty for two reasons: nothing built yet, or everything
+          // is Done for today. Either way there is nothing to drill NOW.
+          els.empty.style.display = 'block';
+          els.empty.firstChild.textContent = 'Nothing due here right now — either it\'s all consolidated for today, or you haven\'t built anything in this scope yet. ';
+          // Keep the GO walk alive (intent-check finding 4, Taylor ruled): the
+          // cross-project plan can call a scope "due" whose nodes aren't built
+          // yet → empty deck. Without this link the walk silently dies here and
+          // the rest of the due scopes never surface today.
+          const next = nextWalkScope();
+          if (next) {
+            const a = document.createElement('a');
+            a.className = 'begin-btn';
+            a.style.marginLeft = '8px';
+            a.href = next.href;
+            a.textContent = 'Next domain →';
+            els.empty.appendChild(a);
+          }
+          return;
+        }
+        queue = cards; total = cards.length; passed = 0;
+        showCard();
+      } catch (e) {
+        els.loading.style.display = 'none';
+        els.error.style.display = 'block';
+        els.error.textContent = 'Couldn\'t load the deck — try again.';
+      }
+    })();
+  </script>
+</body>
+</html>

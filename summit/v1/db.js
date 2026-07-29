@@ -2648,14 +2648,20 @@ async function appendFluencyTrace({ nodeId, sourceSessionId, verbatimSnippet = n
 // + A5's existing-nodes input for match-or-create. scope_id = project_id
 // (project) or session_id (standalone). Ownership is enforced by the caller
 // (the server resolves scope ownership before calling).
-async function listFluencyNodes({ scopeId }) {
+// includeIgnored (migration 060, Card Mode): SELECTION reads take the default
+// (ignored excluded at the QUERY, so every selector — drill context, card deck,
+// speed round — gets the exclusion for free and can't forget the filter). The
+// ONE caller that must see ignored nodes is A5's encoding attach (ignore =
+// "don't drill me", NOT "stop recording what I build") — it passes true.
+async function listFluencyNodes({ scopeId, includeIgnored = false }) {
   const client = getClient();
   if (!client || !scopeId) return null;
-  const { data, error } = await client
+  let query = client
     .from('fluency_nodes')
-    .select('id, node_key, parent_node_key, type, label, canonical_text, canonical_reasoning, material_type, is_canonical, is_thin, is_partial, sharpen_due, created_at, updated_at')
-    .eq('scope_id', scopeId)        // LOAD-BEARING: scope (project_id OR session_id)
-    .order('created_at', { ascending: true });
+    .select('id, node_key, parent_node_key, type, label, canonical_text, canonical_reasoning, material_type, is_canonical, is_thin, is_partial, sharpen_due, ignored, created_at, updated_at')
+    .eq('scope_id', scopeId);       // LOAD-BEARING: scope (project_id OR session_id)
+  if (!includeIgnored) query = query.eq('ignored', false);
+  const { data, error } = await query.order('created_at', { ascending: true });
   if (error) {
     console.error(`[db] listFluencyNodes failed scope=${scopeId}:`, error.message);
     return null;
@@ -2672,6 +2678,7 @@ async function listFluencyNodes({ scopeId }) {
     isCanonical: n.is_canonical,
     isThin: n.is_thin,
     isPartial: n.is_partial,
+    ignored: n.ignored,            // migration 060: learner "Ignore" (excluded from selection by default)
     sharpenDue: n.sharpen_due,     // #195 item 7: term/polish-gap "needs sharpening" marker (queue reads it)
     createdAt: n.created_at,
     updatedAt: n.updated_at,
@@ -2759,6 +2766,33 @@ async function markFluencyNodesSharpenDue({ scopeId, items }) {
   return { marked };
 }
 
+// Learner "Ignore" (migration 060, Card Mode plan §1): flips ignored for exactly
+// ONE (scope_id, node_key) pair. Permanent from the learner's view (no un-ignore
+// UI in v1 — admin/DB flip only). Fail-soft {updated:false} on any miss/error:
+// an Ignore click must never brick the card session, and the caller shows a
+// retry note instead. Ownership is enforced by the caller (ownsScope at the
+// endpoint head) — this helper trusts scopeId like its sibling readers.
+async function setFluencyNodeIgnored({ scopeId, nodeKey, ignored = true }) {
+  const client = getClient();
+  if (!client || !scopeId || !nodeKey) return { updated: false };
+  try {
+    const { data, error } = await client
+      .from('fluency_nodes')
+      .update({ ignored: !!ignored, updated_at: new Date().toISOString() })
+      .eq('scope_id', scopeId)          // LOAD-BEARING: only THIS scope's node
+      .eq('node_key', nodeKey)          // LOAD-BEARING: one node, never the whole scope
+      .select('id');
+    if (error) {
+      console.error(`[db] setFluencyNodeIgnored failed scope=${scopeId} node=${nodeKey}:`, error.message);
+      return { updated: false };
+    }
+    return { updated: (data || []).length > 0 };
+  } catch (err) {
+    console.error(`[db] setFluencyNodeIgnored threw scope=${scopeId} node=${nodeKey}:`, err.message);
+    return { updated: false };
+  }
+}
+
 // Cross-project PLANNER read (the global "GO" queue). Returns ALL of a user's
 // fluency nodes grouped by scope into [{ scopeId, scopeType, nodes[] }]. The
 // user_id filter IS the ownership boundary here (unlike listFluencyNodes, which
@@ -2774,6 +2808,7 @@ async function listFluencyScopesForUser(userId) {
     .from('fluency_nodes')
     .select('id, node_key, parent_node_key, type, label, canonical_text, canonical_reasoning, material_type, is_canonical, is_thin, is_partial, sharpen_due, created_at, updated_at, scope_id, project_id')
     .eq('user_id', userId)          // LOAD-BEARING: the ownership boundary for this read
+    .eq('ignored', false)           // migration 060: the GO plan never resurfaces ignored nodes
     .order('created_at', { ascending: true });
   if (error) {
     console.error(`[db] listFluencyScopesForUser failed user=${userId}:`, error.message);
@@ -4683,6 +4718,7 @@ module.exports = {
   listFluencyNodes,
   listEncodedNodeKeys,
   markFluencyNodesSharpenDue,
+  setFluencyNodeIgnored,
   listFluencyScopesForUser,
   setEncodingStatus,
   getEncodingStatus,

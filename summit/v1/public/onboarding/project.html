@@ -608,6 +608,10 @@
                   + additionalSessionBlock(project)
                 : '<a class="primary" href="' + primaryHref + '">' + primaryLabel + '</a>'
                   + additionalSessionBlock(project))
+        // Fluency card drill for this project (Card Mode plan §3). Always
+        // offered — the cards page itself explains an empty/nothing-built deck.
+        +       '<a class="secondary" href="/fluency/cards.html?projectId=' + encodeURIComponent(project.id) + '" '
+        +         'style="text-decoration:none;">🃏 Fluency</a>'
         +     '</div>'
         +   '</div>'
         + '</section>'
