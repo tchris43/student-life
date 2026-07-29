@@ -208,8 +208,24 @@ understand.
 - **Report card — the zoomed-out card is overwhelming; full redesign wanted** (color-coded concepts
   green/red-yellow; click → neutral one-line "where you're at" + one-line "what you didn't surface" +
   Summit-closes vs close-on-your-own; unprobed concepts listed beneath; bottom Summit-vs-self bullet;
-  possibly no raw score). **Status: 🛠 ready-to-ship — Taylor owns** (report is scaffold/rendering, not
-  pedagogy; content/voice is Scott's lane where it touches wording).
+  possibly no raw score).
+  **Status: 🟡 HALF shipped 2026-07-29 — the structure landed, the four-slot content is blocked.**
+  Shipped (`probe.html` `renderGapView`): ONE color-coded list of every concept — Gap / Fragile /
+  Holding / Not probed, each collapsed to a single line, click to expand (native `<details>`,
+  keyboard-accessible, nothing pre-opened since "too overwhelming" was the complaint). Ordered gaps
+  weakest-first → holding → **unprobed beneath**, per Taylor. Every concept now gets the same
+  affordance, so what the learner HELD is as visible as what they missed — previously holding/unprobed
+  principles were detail-less chips and only the gaps rendered, as always-expanded prose. Title moved
+  from "Where your understanding thinned" to "Where your understanding stands" (neutral, not a
+  verdict). Raw score already hidden (see the scale row above). Verified structurally against a
+  fixture: 5 concepts, correct order, unprobed last, no per-principle digits in the markup.
+  **🔴 BLOCKED on new Scorer fields — ⏳ Scott (shared-todo #207):** three of the four click-through
+  slots have no data. The Scorer emits ONE prose blurb per principle + ONE **global** "Advice for
+  closing the gaps" paragraph (`agent_scorer.md:113`) — so "what you didn't surface" has no field at
+  all, and Summit-closes vs close-it-yourself exist only fused together, once, for the whole report.
+  The expansion shows the blurb we have; the global advice stays pinned at the bottom until it can be
+  split per-concept. Taylor also wants the neutral-tone requirement honored in the DATA, not patched
+  in the UI.
 - **Creation — Gap-Finder scan-count default should be the Decomposer's recommendation**, not a
   hardcoded number (follow-up to the 2026-07-27 `gapfinder_target_areas` stepper). **Status: 🛠
   ready-to-ship — Taylor owns.**
@@ -283,7 +299,26 @@ items (many resolve via **#195 lane-divide prompt flips — dormant engineering 
   complaint today). **⏳ Scott (anchor workstream) + Taylor (hide number in UI).**
 - **Session report redesign:** lead with transfer-problem analysis; blurbs → "strengthen your
   understanding of X"; hide reasoning + why-this-number; last session shows "project home" not
-  "next session". **🛠 Taylor.**
+  "next session".
+  **🟡 3 of 4 shipped 2026-07-29 (`index.html` `renderScoreCard`).** ✅ Reasoning block REMOVED — it
+  was prof-audience defensibility copy, and it was where A4 stated the number in prose, so this closes
+  the session-report half of the score leak (#206) in code. Hiding it also drops the
+  why-this-number explanation — same field, one change. *Cost, accepted:* the "here's why Summit scored
+  it that way" demo reveal is gone from the learner card; `reasoning` is still in the payload and
+  persisted, so it belongs on a prof/admin surface if a pitch needs it. ✅ Gaps header → "Strengthen
+  your understanding of X" (falls back to the bare phrase on a standalone session with no topic).
+  *Checked:* the anti-homework rule partly lived in the old words "in your next Summit session" — the
+  in-Summit invitation is still carried by the footer's next-session button and the CONTENT rule is in
+  Scott's A4 prompt, so the rule holds; if that button ever goes, the header must take the framing
+  back. ✅ Last-session CTA → "Go to project home →" plus a "that was the last session in this course"
+  line. Uses the EXISTING `project.projectComplete` field (server.js:5844-5853) — **re-read fresh at
+  score time on purpose**, because it is computed from closed-session count and a value stashed at page
+  load reads `false` on exactly the final session. Fire-and-forget + fail-open: the card paints
+  instantly with the normal button and swaps when the read lands.
+  **🔴 STILL BLOCKED — the headline item. ⏳ Scott (shared-todo #207):** "lead with the transfer-problem
+  analysis" has no A4 field. `reasoning` is holistic + prof-facing and `application_problem` is cleared
+  post-score. The code has carried a comment marking this exact gap since 2026-07-17
+  (`index.html`: *"a How you did on the final problem section belongs HERE… no isolated A4 field yet"*).
 - **Pacing:** 30-min ask not honored (8 principles); wants skip-principle / speed-up controls;
   repeated "put the whole function together again" asks cost too much time. **⏳ Scott (pacing
   pedagogy) + Taylor (controls; sibling: session-length memory — planned, unbuilt).**

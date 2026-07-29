@@ -2656,10 +2656,22 @@
       // score). Slot it in above gapsSection when the data source is decided.
 
       // Gaps — PRIMARY user-facing content. Anti-homework framing preserved.
+      // HEADER REWORDED 2026-07-29 (Taylor, registry G-scoring): was "Where this gets
+      // richer in your next Summit session" → "Strengthen your understanding of X".
+      // The old copy described the SESSION getting richer; Taylor wants it pointed at
+      // the learner's understanding, naming the thing.
+      // AUDIT: the anti-homework rule (project_summit_anti_homework_ux_rule — gaps must
+      // read as in-Summit next-session invitations, never external homework) lived
+      // partly in the words "in your next Summit session". Checked: the invitation is
+      // still carried structurally by the footer's next-session button, and the CONTENT
+      // rule is enforced in Scott's A4 prompt, not here. If the footer button is ever
+      // removed, this header has to take the in-Summit framing back.
       const gapsSection = document.createElement('div');
       gapsSection.className = 'score-section';
       const gapsHeader = document.createElement('h3');
-      gapsHeader.textContent = 'Where this gets richer in your next Summit session';
+      gapsHeader.textContent = principle
+        ? 'Strengthen your understanding of ' + principle
+        : 'Strengthen your understanding';
       gapsSection.appendChild(gapsHeader);
       const gapsBody = document.createElement('div');
       gapsBody.className = 'score-body';
@@ -2667,18 +2679,24 @@
       gapsSection.appendChild(gapsBody);
       card.appendChild(gapsSection);
 
-      // Reasoning — collapsed behind a toggle. Defensibility content (prof-
-      // audience per Scott's prompt); kept discoverable for demos.
-      const reasoningDetails = document.createElement('details');
-      reasoningDetails.className = 'score-collapsible';
-      const reasoningSummary = document.createElement('summary');
-      reasoningSummary.textContent = 'View reasoning';
-      reasoningDetails.appendChild(reasoningSummary);
-      const reasoningBody = document.createElement('div');
-      reasoningBody.className = 'score-body';
-      renderToBubble(reasoningBody, reasoning);
-      reasoningDetails.appendChild(reasoningBody);
-      card.appendChild(reasoningDetails);
+      // REASONING BLOCK REMOVED 2026-07-29 (Taylor, registry G-scoring: "hide the
+      // reasoning; drop the why-this-number explanation"). It was a "View reasoning"
+      // <details> rendering A4's `reasoning` field. Two reasons it goes:
+      //   1. It is written for a PROF audience (defensibility), not the learner — it
+      //      justifies a verdict to a third party, which is not what the learner needs.
+      //   2. It is where A4 states the numeric score in prose (agent4.md:103/:108), so
+      //      leaving it would have re-leaked the number the card now hides. This closes
+      //      the session-report half of shared-todo #206 in code; the probe half still
+      //      needs the prompt fix.
+      // AUDIT: this removes what the old comment called the demo affordance — the
+      // "here's why Summit scored it that way" reveal in a pitch. `reasoning` is still
+      // in the payload and still persisted, so a prof/demo view can render it; it is
+      // just no longer shown to the learner. If a pitch needs it back, it belongs on an
+      // admin/prof surface, not on the learner's card.
+      // AUDIT: `reasoning` is still destructured above and intentionally unused here.
+      // Do not "clean up" the destructure — a future prof-facing render wants it, and
+      // dropping it would hide that the field exists.
+      void reasoning;
 
       // Footer — post-score continuation. Composer stays open (A3 review);
       // this is the explicit next-session jump.
@@ -2703,6 +2721,39 @@
       };
       footer.appendChild(nextBtn);
       card.appendChild(footer);
+
+      // LAST-SESSION CTA (Taylor 2026-07-29, registry G-scoring: "showed 'next session'
+      // button on the final session — should be 'project home'"). Offering a next
+      // session on a finished arc is a dead end: /api/chat 409s on a past-last-rung
+      // project, so the button led nowhere.
+      //
+      // Why this is a FRESH fetch and not a stashed flag: `project.projectComplete` is
+      // computed server-side from closedCount vs. arc length (server.js:5844-5853), and
+      // showProjectIndicator runs at PAGE LOAD — before this very session closed. A
+      // value stashed then reads `false` exactly on the final session, which is the one
+      // case that matters. So re-read it now, after the close.
+      //
+      // Fire-and-forget on purpose: renderScoreCard is synchronous and the card must
+      // paint immediately. The button starts as "Start next session →" and is swapped
+      // when the read lands. FAIL-OPEN — any error leaves the next-session button, which
+      // is today's behavior (a wrong button beats a card that never renders).
+      // AUDIT: a slow read means the learner could click "next session" on a finished
+      // arc in the gap before the swap. They land on the 409 gate the project page
+      // already handles — the same place they'd have landed before this change.
+      if (projectId) {
+        window.authedFetch('/api/projects/' + encodeURIComponent(projectId))
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (data) {
+            if (!data || !data.project || !data.project.projectComplete) return;
+            nextBtn.textContent = 'Go to project home →';
+            nextBtn.onclick = function () {
+              window.location.href = '/onboarding/project.html?id=' + encodeURIComponent(projectId);
+            };
+            hint.textContent = 'That was the last session in this course. Have a question about the '
+              + 'problem or where you landed? Ask Agent 3 in the box below. When you’re ready:';
+          })
+          .catch(function () { /* fail-open — keep the next-session button */ });
+      }
 
       messagesDiv.appendChild(card);
       scrollToBottom();
