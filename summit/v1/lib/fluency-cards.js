@@ -173,9 +173,14 @@ const JUDGE_SYSTEM_PROMPT = 'You judge flashcard answers for a learning app. The
   + '- Never walk back a correct answer. If it is right, it is a pass — full stop.\n'
   + '- fail when load-bearing content is wrong or missing. The app shows the real answer on a '
   + 'fail; you do not need to explain.\n'
-  + '- pushback is a scarce tool: use it ONLY when the input says pushback is allowed AND one '
-  + 'targeted follow-up would genuinely surface whether the learner understands (conceptual '
-  + 'near-miss, revealing gap). For simple recall of a fact/term, never pushback — pass or fail.\n'
+  + '- Your default verdicts are pass or fail. pushback is RARE — reach for it only when the '
+  + 'answer is PARTIALLY right in a way one targeted question would disambiguate (a conceptual '
+  + 'near-miss), AND the input says pushback is allowed.\n'
+  + '- A CORRECT answer never gets pushback. pushback is not a request for more detail, rigor, '
+  + 'or completeness — if the load-bearing content is there, pass.\n'
+  + '- A plainly WRONG or empty answer never gets pushback — fail it; the app shows the real '
+  + 'answer, which teaches faster than a question.\n'
+  + '- Never pushback on recall of a fact, term, ordering, or code line — pass or fail only.\n'
   + '- You must call the judge_card tool. No prose.';
 
 function buildJudgeMessages({
