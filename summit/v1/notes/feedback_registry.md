@@ -181,8 +181,28 @@ understand.
   especially for instruction material. **Status: ⏳ Scott-pending.**
 - **Scoring — the 0–100 scale is confusing + discouraging** (35/60 read as failure; confuses profs
   too). Leanings: maybe hide the raw score from learners; raise with Scott whether to move to a scale
-  matching current educational expectations. **Status: ⏳ Scott-pending (scale) + Taylor (hide score
-  in UI).**
+  matching current educational expectations.
+  **Status: ✅ shipped 2026-07-29 (UI half) — the number is HIDDEN from the learner on both reports.**
+  Probe card: the 40px hero number, the 0–100 scale track + its 70/85 labels, the scale-explainer copy,
+  per-principle `NN/100`, and the number in the Holding chips are gone (`probe.html` `gvAnchor` /
+  `renderGapView`); the qualitative band (Forming/Holding/Expert) + its description survive and the
+  number still picks the band. Session report: the big number, the `↑ 17` delta, the 10-dot climb
+  track and "starting from NN" are gone (`index.html` `renderScoreCard`); the topic heading is now the
+  card's anchor. The score is still computed, returned, persisted, and shown on every prof/research
+  surface (`class-gap-map.html`, `shapeProfReport`, admin) — only the learner-facing rendering changed.
+  Also reworded two strings that said "your score." Same finding as G-scoring's "scored 42 — felt way
+  miscalibrated, maybe we really don't need a number."
+  **🔴 KNOWN LEAK, deliberately accepted — ⏳ Scott (shared-todo #206):** the model still names the
+  number in its own prose. `agent_scorer.md:113` makes the Scorer write an `Overall lecture score: NN`
+  heading into the learner-facing `student_report` (printed verbatim by the probe's parse-failure
+  fallback), and `agent4.md:103/:108` have A4 explain the score in `reasoning`, which renders under
+  "View reasoning." Taylor ruled: ship the UI now, close the prose in the prompt. Client-side
+  regex-stripping of model prose was rejected (mangles text).
+  **⚠️ Coupling to watch when #206 lands:** the probe's band is derived from a number *scraped out of
+  that very heading* (`parseStudentReport`, `/Overall lecture score:\s*(\d+)/i`) — the learner payload
+  never carries `lectureScore`. Remove the heading without adding that field and the band silently
+  disappears. Noted in DEBUGGING.md § Learner-facing score display.
+  **Still ⏳ Scott-pending:** whether the 0–100 scale itself should change.
 - **Report card — the zoomed-out card is overwhelming; full redesign wanted** (color-coded concepts
   green/red-yellow; click → neutral one-line "where you're at" + one-line "what you didn't surface" +
   Summit-closes vs close-on-your-own; unprobed concepts listed beneath; bottom Summit-vs-self bullet;

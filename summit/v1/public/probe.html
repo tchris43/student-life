@@ -112,11 +112,14 @@
     .gv-advice code { font-family:Consolas,Menlo,monospace; font-size:.85em; background:#f0f0f3; border:1px solid var(--gv-line); border-radius:5px; padding:.05em .35em; }
     .gv-allclear { background:var(--gv-good-bg); border:1px solid var(--gv-good-line); border-radius:11px; padding:14px 16px; color:#215d3d; font-size:14.5px; }
 
-    /* ── Anchored score (reframes the raw number against Scott's scale) ─────────
-       The Scorer's number is intentionally harsh (70 = ready to advance; experts
-       land high-80s/low-90s). It never renders naked — always with its band + a
-       scale marking 70 and 85 — so a "56" reads as "partway up a hard climb," not
-       a school-grade F. Copy surfaces the existing scale, no new pedagogy. */
+    /* ── Band banner (was: anchored score) ─────────────────────────────────────
+       ORIGINALLY: the Scorer's number never rendered naked — always with its band
+       and a scale marking 70 (ready to advance) and 85 (expert), so a "56" read as
+       "partway up a hard climb," not a school-grade F.
+       2026-07-29: the number itself is no longer shown to the learner at all (it
+       still drives the band). `.gv-anchor-num`, `.gv-scale*` and `.gv-gscore` below
+       are therefore UNUSED — kept, not deleted, because the report redesign is the
+       next item and will decide what the card leads with. */
     .gv-anchor { margin:16px 0 4px; padding:16px 18px 18px; background:#fff; border:1px solid var(--gv-line); border-radius:13px; box-shadow:0 1px 2px rgba(27,27,43,.04),0 6px 20px rgba(27,27,43,.05); }
     .gv-anchor-top { display:flex; align-items:center; gap:11px; }
     .gv-anchor-num { font-size:40px; font-weight:780; letter-spacing:-.03em; line-height:1; font-variant-numeric:tabular-nums; color:var(--gv-ink); }
@@ -469,39 +472,34 @@
     // The overall score placed on Scott's scale. Band cuts mirror the scale's
     // fixed anchors (agent_scorer.md:87-93): 70 = ready to advance, 85+ = expert
     // territory. This is presentation only — the number itself is untouched.
+    // SCORE HIDDEN FROM THE LEARNER (Taylor 2026-07-29): the band NAME is now all the
+    // learner sees of the overall number. The number still arrives and still picks the
+    // band — nothing upstream changed, and the prof/research surfaces are untouched.
     function gvBand(score) {
       if (score >= 85) return { tag: 'expert',  name: 'Expert',  desc: 'Expert territory — multiple perspectives and topic-wide depth.' };
       if (score >= 70) return { tag: 'holding', name: 'Holding', desc: 'This holds under pressure and transfers. Solid understanding.' };
       return { tag: 'forming', name: 'Forming', desc: 'The understanding is forming — real in places, with holes still to close.' };
     }
-    // The anchored-score banner: never renders the raw number without its band +
-    // the scale marking 70 (ready to advance) and 85 (expert), so it reads as a
-    // position on a deliberately-hard climb rather than a school-grade percentage.
+    // The band banner. WAS the anchored-SCORE banner (a 40px number, a 0–100 track
+    // with the marker's position, and copy naming 70 / 85 / "high-80s to low-90s").
+    // NUMBERS REMOVED for the learner (Taylor 2026-07-29): low numbers read as failure
+    // and discourage — Taylor's own probe returned 35 and 60 on principles he
+    // understood, and the number became the verdict he argued with instead of the gaps
+    // he came for. Registry § Probe Mode B3 + G-scoring. Qualitative band + its
+    // description survive; nothing else about the number reaches the learner here.
+    // AUDIT: the 0–100 scale explainer went with the track it explained. If a future
+    // redesign reintroduces any numeric display, the "deliberately harder than a school
+    // grade" framing has to come back with it — a naked number with no scale is exactly
+    // the school-grade read this removal exists to prevent.
     function gvAnchor(score) {
       if (score == null) return '';
       const b = gvBand(score);
-      const pos = Math.max(2, Math.min(98, score));   // keep the marker on the track at the extremes
       return `
         <div class="gv-anchor">
           <div class="gv-anchor-top">
-            <span class="gv-anchor-num">${score}</span>
             <span class="gv-anchor-band ${b.tag}">${b.name}</span>
           </div>
           <p class="gv-anchor-desc">${b.desc}</p>
-          <div class="gv-scale">
-            <div class="gv-scale-track">
-              <span class="gv-scale-tick" style="left:70%"></span>
-              <span class="gv-scale-tick" style="left:85%"></span>
-              <span class="gv-scale-marker" style="left:${pos}%"></span>
-            </div>
-            <div class="gv-scale-labels">
-              <span style="left:0; transform:none; text-align:left">0</span>
-              <span style="left:70%"><b>70</b><small>ready to advance</small></span>
-              <span style="left:85%"><b>85</b><small>expert</small></span>
-              <span style="left:100%; transform:translateX(-100%); text-align:right">100</span>
-            </div>
-          </div>
-          <p class="gv-anchor-note">This scale is deliberately harder than a school grade. 70 means ready to move on — and even experts in a field land in the high-80s to low-90s, so there's always room to grow.</p>
         </div>`;
     }
     // Parse the student-report markdown into { topic, overall, principles[], advice }.
@@ -542,12 +540,17 @@
           <div class="gv-gtop">
             <span class="gv-pill ${r.status}">${r.status === 'gap' ? 'Gap' : 'Fragile'}</span>
             <span class="gv-gname"><span class="gv-pid">${gvEsc(r.id)}</span>${gvEsc(r.name)}</span>
-            ${r.score != null ? `<span class="gv-gscore">${r.score}<small>/100</small></span>` : ''}
+            <!-- Per-principle "NN/100" removed 2026-07-29 (see gvAnchor). The Gap /
+                 Fragile pill already carries the same signal qualitatively, and the
+                 pill IS derived from the score, so nothing is lost but the digits. -->
           </div>
           <div class="gv-gexp">${gvMd(r.blurb)}</div>
         </div>`).join('');
 
-      const chip = (r, dim) => `<span class="gv-chip${dim ? ' dim' : ''}"><span class="gv-dot"></span>${gvEsc(r.id + ' ' + r.name)} <b>${dim ? 'not probed' : r.score}</b></span>`;
+      // The chip's <b> carried the per-principle number for HOLDING principles;
+      // dropped 2026-07-29 (see gvAnchor). "not probed" stays — it's a coverage fact,
+      // not a grade, and it's the one thing the strip can't say any other way.
+      const chip = (r, dim) => `<span class="gv-chip${dim ? ' dim' : ''}"><span class="gv-dot"></span>${gvEsc(r.id + ' ' + r.name)}${dim ? ' <b>not probed</b>' : ''}</span>`;
       const stripChips = holding.map(r => chip(r, false)).concat(notProbed.map(r => chip(r, true))).join('');
 
       const gapsSection = gaps.length
@@ -590,6 +593,13 @@
         } catch (e) { /* fall through to markdown */ }
       }
       if (!rendered) {
+        // AUDIT (2026-07-29): this fallback prints the Scorer's raw markdown, which
+        // still contains its "Overall lecture score: NN" heading — so on a parse
+        // failure the learner sees the number the gap view now hides. KNOWN AND
+        // ACCEPTED for now (Taylor ruled: ship the UI change, close the prose leak in
+        // the prompt). The real fix is agent_scorer.md:113 no longer emitting the
+        // number to the learner-facing student_report — shared-todo #206. Stripping it
+        // client-side was considered and rejected: regexing model prose mangles text.
         if (h1) h1.style.display = '';
         // Render the report as markdown (same as the main chat). Falls back to plain
         // text if marked didn't load. Self-content (the learner's own report).

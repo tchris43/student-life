@@ -2589,11 +2589,18 @@
         appendMessage('summary', 'Score returned in an unexpected shape.');
         return;
       }
-      const { score, starting_point, reasoning, gaps } = scoreData;
+      // NUMBER HIDDEN FROM THE LEARNER (Taylor 2026-07-29). `score` and
+      // `starting_point` are still received, still persisted, still read by the prof /
+      // research surfaces — they are simply no longer PAINTED here. Taylor's own
+      // session scored 42 on material he understood well: "I understood it way more
+      // than that. Maybe we really don't need a number." The number became the verdict
+      // he argued with instead of the gaps he came for. Registry § Probe Mode B3 +
+      // G-scoring. `score` is still destructured because the guard above uses it as
+      // the "scoring actually succeeded" signal.
+      const { reasoning, gaps } = scoreData;
       const persisted = !opts || opts.persisted !== false;
       const principle = (opts && opts.principle) || window.__scoreProjectName || null;
       const projectId = (opts && opts.projectId) || window.__scoreProjectId || null;
-      const hasBaseline = typeof starting_point === 'number';
 
       const messagesDiv = document.getElementById('messages');
       const card = document.createElement('div');
@@ -2605,12 +2612,15 @@
         const warn = document.createElement('div');
         warn.className = 'score-persist-warning';
         warn.style.cssText = 'background:#fff7ed;border:1px solid #fdba74;color:#9a3412;padding:8px 12px;border-radius:6px;margin-bottom:12px;font-size:0.875rem;';
-        warn.textContent = 'Your score was generated but not saved to your history. Please screenshot if you want to keep it.';
+        warn.textContent = 'Your results were generated but not saved to your history. Please screenshot if you want to keep them.';
         card.appendChild(warn);
       }
 
       // Eyebrow + principle name — only when we know the topic (project session).
-      // Standalone sessions have no project.name → skip, the number still reads.
+      // Standalone sessions have no project.name → skip. Since the number came out
+      // (2026-07-29) this heading IS the card's anchor, so on a standalone session the
+      // card now opens straight into the gaps. That's the intended read: the gaps are
+      // the product, the number was never supposed to be the headline.
       if (principle) {
         const eyebrow = document.createElement('div');
         eyebrow.className = 'score-eyebrow';
@@ -2622,43 +2632,19 @@
         card.appendChild(principleEl);
       }
 
-      // Number row: big serif number + magnitude delta + climb track.
-      const numberRow = document.createElement('div');
-      numberRow.className = 'score-number-row';
-      const currentEl = document.createElement('span');
-      currentEl.className = 'score-current';
-      currentEl.textContent = score;
-      numberRow.appendChild(currentEl);
-
-      if (hasBaseline) {
-        const delta = score - starting_point;
-        const deltaEl = document.createElement('span');
-        const deltaClass = delta > 0 ? 'up' : delta < 0 ? 'down' : 'flat';
-        deltaEl.className = 'score-delta ' + deltaClass;
-        deltaEl.textContent = delta > 0 ? '↑ ' + delta
-          : delta < 0 ? '↓ ' + Math.abs(delta)
-          : '→ no change';
-        numberRow.appendChild(deltaEl);
-      }
-
-      // Climb track: 10 dots, filled proportional to the score (0–100).
-      const track = document.createElement('span');
-      track.className = 'score-track';
-      const filled = Math.max(0, Math.min(10, Math.round(score / 10)));
-      for (let i = 0; i < 10; i++) {
-        const dot = document.createElement('span');
-        dot.className = i < filled ? 'dot filled' : 'dot';
-        track.appendChild(dot);
-      }
-      numberRow.appendChild(track);
-      card.appendChild(numberRow);
-
-      if (hasBaseline) {
-        const baseline = document.createElement('div');
-        baseline.className = 'score-baseline';
-        baseline.textContent = 'starting from ' + starting_point;
-        card.appendChild(baseline);
-      }
+      // REMOVED 2026-07-29 — the number row (big serif `score`, the `↑ 17` delta vs.
+      // starting_point, and the 10-dot climb track) plus the "starting from NN" line.
+      // All four were numeric renderings of the same score; see the header comment.
+      // AUDIT: the delta was the one thing here arguing the RIGHT frame ("trajectory
+      // matters more than the number" — agent4.md:108), and it goes with the rest
+      // because it can't be shown without both numbers. If the report redesign wants
+      // progress back, it needs a non-numeric form (moved up / held / slipped), not
+      // this row restored. The data is still in the payload to build it from.
+      // AUDIT: `.score-number-row` / `.score-current` / `.score-delta` / `.score-track`
+      // / `.score-baseline` in theme.css:287-334 (+ mobile :449-490) are now unused.
+      // Left in place deliberately — the report redesign is the next item and will
+      // decide what the card's visual anchor becomes; deleting the CSS now would just
+      // have to be rewritten.
 
       const divider = document.createElement('hr');
       divider.className = 'score-divider';
@@ -2700,7 +2686,7 @@
       footer.className = 'score-footer';
       const hint = document.createElement('div');
       hint.className = 'score-footer-hint';
-      hint.textContent = 'Have a question about the problem or your score? Ask Agent 3 in the box below. When you’re ready:';
+      hint.textContent = 'Have a question about the problem or where you landed? Ask Agent 3 in the box below. When you’re ready:';
       footer.appendChild(hint);
       const nextBtn = document.createElement('button');
       nextBtn.className = 'score-next-btn';
