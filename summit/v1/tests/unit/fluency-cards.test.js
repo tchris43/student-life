@@ -123,6 +123,65 @@ test('deck: empty scope → empty deck, not an error', async () => {
   assert.deepEqual(res.jsonBody, { cards: [], total: 0 });
 });
 
+// ---------- deck: ALL mode (the dashboard button — one combined deck) ----------
+
+// Two scopes: a project (n1 built+due) and a standalone session (s1 built,
+// never drilled → UNKNOWN bucket → sorts FIRST globally).
+function mockDbAll() {
+  const base = mockDb();
+  base.listFluencyScopesForUser = async (userId) => {
+    if (userId !== 'u') return [];
+    return [
+      {
+        scopeId: 'proj-1',
+        scopeType: 'project',
+        nodes: [{ id: 'n1', nodeKey: 'k1', label: 'Marking the cell', type: 'leaf', canonicalText: 'x', parentNodeKey: 'u1' }],
+      },
+      {
+        scopeId: 'sess-9',
+        scopeType: 'session',
+        nodes: [{ id: 's1', nodeKey: 'j1', label: 'Other domain thing', type: 'leaf', canonicalText: 'y', parentNodeKey: 'v1' }],
+      },
+    ];
+  };
+  base.getFluencyTracesByNodeIds = async (ids) => {
+    const out = {};
+    if (ids.includes('n1')) out.n1 = { verbatimSnippet: 'a', reasoningTrace: null };
+    if (ids.includes('s1')) out.s1 = { verbatimSnippet: 'b', reasoningTrace: null };
+    return out;
+  };
+  return base;
+}
+
+test('deck ALL: one combined deck, global priority order, each card carries ITS scope', async () => {
+  const res = fakeRes();
+  await handleCardDeck({ user_id: 'u', body: { all: true } }, res, { db: mockDbAll() });
+  // COUNTER-EXAMPLE: build per-scope decks and concat by scope and this fails —
+  // the never-drilled session node (UNKNOWN) must outrank the retained project node.
+  assert.deepEqual(res.jsonBody.cards.map((c) => c.node_key), ['j1', 'k1']);
+  assert.deepEqual(res.jsonBody.cards[0].scope, { sessionId: 'sess-9' });
+  assert.deepEqual(res.jsonBody.cards[1].scope, { projectId: 'proj-1' });
+});
+
+test('deck ALL: gates — 401 unauthenticated, 402 flag off; no scope needed', async () => {
+  let res = fakeRes();
+  await handleCardDeck({ user_id: null, body: { all: true } }, res, { db: mockDbAll() });
+  assert.equal(res.statusCode, 401);
+  process.env[FLAG] = '0';
+  res = fakeRes();
+  await handleCardDeck({ user_id: 'u', body: { all: true } }, res, { db: mockDbAll() });
+  assert.equal(res.statusCode, 402);
+  process.env[FLAG] = '1';
+});
+
+test('deck ALL: user with no scopes → empty deck, not an error', async () => {
+  const db = mockDbAll();
+  db.listFluencyScopesForUser = async () => [];
+  const res = fakeRes();
+  await handleCardDeck({ user_id: 'u', body: { all: true } }, res, { db });
+  assert.deepEqual(res.jsonBody, { cards: [], total: 0 });
+});
+
 // ---------- submit: verdicts + rep logging ----------
 
 test('submit: pass round 1 → verdict pass, rep (pass, none), no answer leaked', async () => {

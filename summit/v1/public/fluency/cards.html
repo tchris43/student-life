@@ -129,10 +129,14 @@
       return fetch(url, Object.assign({}, opts, { headers }));
     }
 
-    // ---- scope from URL (XOR projectId/sessionId, same contract as drill.html) ----
+    // ---- scope from URL (XOR projectId/sessionId, same contract as drill.html).
+    // ?all=1 = ONE combined deck across every scope (the dashboard button);
+    // each card then carries its own scope for submit/ignore. ----
     const params = new URLSearchParams(location.search);
+    const allMode = params.get('all') === '1';
     const scope = params.get('projectId') ? { projectId: params.get('projectId') }
       : params.get('sessionId') ? { sessionId: params.get('sessionId') } : null;
+    function scopeFor(card) { return (card && card.scope) || scope; }
 
     const els = {};
     ['loading', 'empty', 'error', 'card', 'kicker', 'prompt', 'answer', 'submit', 'ignore', 'hint',
@@ -181,6 +185,7 @@
 
     // ---- walk ("drill everything due") support — same stash fluency.html/drill use ----
     function nextWalkScope() {
+      if (!scope) return null; // all-mode deck spans every scope — no walk to advance
       try {
         const walk = JSON.parse(sessionStorage.getItem('fluencyWalk') || 'null');
         if (!walk || !Array.isArray(walk.plan)) return null;
@@ -216,7 +221,7 @@
       if (!card || !answer) return;
       busy = true; els.submit.disabled = true; els.submit.textContent = 'Checking…';
       try {
-        const body = { scope, node_key: card.node_key, answer };
+        const body = { scope: scopeFor(card), node_key: card.node_key, answer };
         if (pending) { body.first_answer = pending.firstAnswer; body.pushback_text = pending.pushbackText; }
         const res = await authedFetch('/api/fluency/cards/submit', { method: 'POST', body: JSON.stringify(body) });
         if (!res.ok) {
@@ -291,7 +296,7 @@
       busy = true; els.ignore.disabled = true;
       try {
         const res = await authedFetch('/api/fluency/node/ignore', {
-          method: 'POST', body: JSON.stringify({ scope, node_key: card.node_key }),
+          method: 'POST', body: JSON.stringify({ scope: scopeFor(card), node_key: card.node_key }),
         });
         const out = res.ok ? await res.json() : { updated: false };
         if (!out.updated) {
@@ -320,7 +325,7 @@
     });
 
     (async function boot() {
-      if (!scope) { els.loading.style.display = 'none'; els.error.style.display = 'block'; els.error.textContent = 'Missing scope — open a project or session first.'; return; }
+      if (!scope && !allMode) { els.loading.style.display = 'none'; els.error.style.display = 'block'; els.error.textContent = 'Missing scope — open a project or session first.'; return; }
 
       // Auth guard — same self-heal contract as every fluency page: retry once
       // (fresh sessions can lag storage hydration), then PURGE local auth state
@@ -337,12 +342,21 @@
         return;
       }
 
-      const qs = scope.projectId ? 'projectId=' + encodeURIComponent(scope.projectId)
-        : 'sessionId=' + encodeURIComponent(scope.sessionId);
-      els.conversationLink.href = '/fluency/drill.html?' + qs;
+      if (allMode) {
+        // No single scope → the conversation drill needs one; send its link to
+        // the scope picker instead. Header shows what this deck is.
+        els.conversationLink.href = '/fluency.html';
+        els.scopeName.textContent = '· everything due';
+      } else {
+        const qs = scope.projectId ? 'projectId=' + encodeURIComponent(scope.projectId)
+          : 'sessionId=' + encodeURIComponent(scope.sessionId);
+        els.conversationLink.href = '/fluency/drill.html?' + qs;
+      }
 
       try {
-        const res = await authedFetch('/api/fluency/cards/deck', { method: 'POST', body: JSON.stringify({ scope }) });
+        const res = await authedFetch('/api/fluency/cards/deck', {
+          method: 'POST', body: JSON.stringify(allMode ? { all: true } : { scope }),
+        });
         els.loading.style.display = 'none';
         if (res.status === 402) { els.error.style.display = 'block'; els.error.textContent = 'Fluency Mode isn\'t available yet.'; return; }
         if (res.status === 403 || res.status === 404) { els.error.style.display = 'block'; els.error.textContent = 'That project or session isn\'t yours to drill.'; return; }
@@ -352,7 +366,9 @@
           // Deck can be empty for two reasons: nothing built yet, or everything
           // is Done for today. Either way there is nothing to drill NOW.
           els.empty.style.display = 'block';
-          els.empty.firstChild.textContent = 'Nothing due here right now — either it\'s all consolidated for today, or you haven\'t built anything in this scope yet. ';
+          els.empty.firstChild.textContent = allMode
+            ? '🎉 Nothing due anywhere today — everything you\'ve built is consolidated for now. '
+            : 'Nothing due here right now — either it\'s all consolidated for today, or you haven\'t built anything in this scope yet. ';
           // Keep the GO walk alive (intent-check finding 4, Taylor ruled): the
           // cross-project plan can call a scope "due" whose nodes aren't built
           // yet → empty deck. Without this link the walk silently dies here and

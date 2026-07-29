@@ -793,33 +793,13 @@
       } catch (e) { card.style.display = 'none'; }
     }
 
-    // ---- Fluency "GO" (Card Mode plan §3) ----
-    // Fetch the cross-project plan (scopes with nodes due today, most-urgent
-    // first), stash the walk (same fluencyWalk contract as fluency.html/drill),
-    // and jump into cards.html for the first scope. Cards offers "Next domain →"
-    // at the end of each deck until the walk is exhausted.
-    async function fluencyGo() {
-      const btn = document.getElementById('fluency-go');
-      const note = document.getElementById('fluency-go-note');
-      btn.disabled = true; note.textContent = '';
-      try {
-        const res = await authedFetch('/api/fluency/plan');
-        if (res.status === 402) { note.textContent = 'Not available yet.'; return; }
-        if (!res.ok) { note.textContent = 'Couldn\'t check — try again.'; return; }
-        const { plan } = await res.json();
-        if (!plan || !plan.length) { note.textContent = '🎉 Nothing due today.'; return; }
-        sessionStorage.setItem('fluencyWalk', JSON.stringify({
-          plan: plan.map((p) => Object.assign({}, p, {
-            label: p.scopeType === 'project' ? 'next project' : 'next session',
-          })),
-          index: 0,
-        }));
-        const first = plan[0];
-        const key = first.scopeType === 'project' ? 'projectId=' : 'sessionId=';
-        window.location.href = '/fluency/cards.html?' + key + encodeURIComponent(first.scopeId);
-      } catch (e) { note.textContent = 'Couldn\'t check — try again.'; } finally { btn.disabled = false; }
-    }
-    document.getElementById('fluency-go').addEventListener('click', fluencyGo);
+    // ---- Fluency "GO" (Card Mode plan §3, revised 2026-07-29) ----
+    // Straight into the ONE combined deck of everything due across every scope
+    // (Taylor: "it should just be all scopes from dashboard" — not the old
+    // scope-by-scope walk, whose first hop could be empty and read as a bug).
+    document.getElementById('fluency-go').addEventListener('click', () => {
+      window.location.href = '/fluency/cards.html?all=1';
+    });
 
     // ---- Projects ----
     async function loadProjects() {

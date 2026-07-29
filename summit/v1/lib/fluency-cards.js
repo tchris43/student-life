@@ -79,21 +79,41 @@ function buildCardDeck(nodes, tracesByNodeId, repsByNodeId, speedByNodeId, now) 
       node_key: q.node.nodeKey,
       label: q.node.label || q.node.nodeKey,
       type: q.node.type || 'untyped',
+      // ALL-mode decks span scopes, so each card carries the scope its node
+      // lives in — submit/ignore are per-scope calls. Single-scope decks carry
+      // it too (uniform client handling); null only if the caller didn't tag.
+      scope: q.node.cardScope || null,
     }));
 }
 
-// POST /api/fluency/cards/deck — { scope } → { cards: [{node_key,label,type}], total }
+// POST /api/fluency/cards/deck
+//   { scope }      → deck for one project/session (ownsScope-gated)
+//   { all: true }  → ONE COMBINED deck of everything due across every scope the
+//                    user owns (Taylor 2026-07-29: the dashboard button should
+//                    just be all scopes, not a scope-by-scope walk). Ownership
+//                    boundary = the user_id filter inside listFluencyScopesForUser.
+// → { cards: [{node_key,label,type,scope}], total }
 async function handleCardDeck(req, res, deps) {
-  const { scope } = req.body || {};
+  const { scope, all } = req.body || {};
   if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
-  if (!validScope(scope)) return res.status(400).json({ error: 'invalid_request' });
+  const allMode = all === true;
+  if (!allMode && !validScope(scope)) return res.status(400).json({ error: 'invalid_request' });
   if (!entitled()) return res.status(402).json({ error: 'not_entitled' });
-  if (!(await ownsScope(deps, req.user_id, scope))) return res.status(403).json({ error: 'forbidden' });
+  if (!allMode && !(await ownsScope(deps, req.user_id, scope))) return res.status(403).json({ error: 'forbidden' });
   try {
-    const scopeId = scope.projectId || scope.sessionId;
-    // listFluencyNodes default filter excludes ignored nodes (migration 060) —
-    // an Ignore click shrinks the next deck with no extra logic here.
-    const nodes = (await deps.db.listFluencyNodes({ scopeId })) || [];
+    // Assemble the node set (ignored nodes excluded by the db defaults either way).
+    let nodes = [];
+    if (allMode) {
+      const scopes = (await deps.db.listFluencyScopesForUser(req.user_id)) || [];
+      for (const s of scopes) {
+        const cardScope = s.scopeType === 'project' ? { projectId: s.scopeId } : { sessionId: s.scopeId };
+        for (const n of s.nodes) nodes.push({ ...n, cardScope });
+      }
+    } else {
+      const scopeId = scope.projectId || scope.sessionId;
+      const raw = (await deps.db.listFluencyNodes({ scopeId })) || [];
+      nodes = raw.map((n) => ({ ...n, cardScope: scope }));
+    }
     if (!nodes.length) return res.json({ cards: [], total: 0 });
     const nodeIds = nodes.map((n) => n.id);
     const [repsFlat, speedFlat, tracesByNodeId] = await Promise.all([
@@ -101,6 +121,8 @@ async function handleCardDeck(req, res, deps) {
       deps.db.getFluencySpeedItemsByNodeIds(nodeIds),
       deps.db.getFluencyTracesByNodeIds(nodeIds),
     ]);
+    // ONE global queue across all nodes — bucket/priority math is scope-
+    // independent, so the most-due card surfaces first regardless of scope.
     const cards = buildCardDeck(
       nodes, tracesByNodeId, groupByNodeId(repsFlat), groupByNodeId(speedFlat), Date.now(),
     );
