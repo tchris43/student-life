@@ -447,7 +447,77 @@ test('handleDesignChat[architect]: successful read with no probe memory → diag
     'a clean read with no probe memory is a real absence, not an unavailable diagnostic');
 });
 
-test('handleDesignChat[intake]: probe findings NOT injected (intake context unchanged)', async () => {
+// INTAKE GETS PRESENCE ONLY (Taylor 2026-07-29, registry F2). The learner who just
+// finished a probe needs to hear the gaps weren't forgotten — but the Intake is an
+// ANSWER-BLIND listener by character (agent_master_intake.md:21,:37), so it gets a
+// boolean that a probe ran, never the findings. Taylor ruled presence-only over the
+// full map precisely to keep that character intact.
+// COUNTER-EXAMPLE: leak the gap text into the intake context and the second assertion
+// goes red; drop the flag and the first does.
+test('handleDesignChat[intake]: probe PRESENCE injected, findings text never is', async () => {
+  const { deps } = designerDeps({
+    session: { phase: 'design', userId: 'owner', projectId: 'proj1', gameplan: null },
+    stream: textTurn('What are you hoping to learn?'),
+  });
+  deps.db.listProjectMemories = async () => ([{ memoryText: 'Probe diagnostic findings:\nElasticity is shaky.' }]);
+  let capturedSys = '';
+  const inner = deps.callModel;
+  deps.callModel = async (sys, messages, opts) => { capturedSys = sys; return inner(sys, messages, opts); };
+  await handleDesignChat(designReq(), makeRes(), deps);
+  assert.match(capturedSys, /"diagnostic_present":\s*true/, 'intake must know a probe ran');
+  assert.equal(capturedSys.includes('Elasticity is shaky'), false,
+    'intake is answer-blind — it must NEVER receive the findings text');
+  assert.equal(capturedSys.includes('learner_diagnostic'), false,
+    'the full gap-map field stays Architect-only');
+});
+
+// PRESENT-ONLY-WHEN-TRUE. `diagnostic_present: false` would be a NEGATIVE CLAIM in the
+// prompt of every non-probe project (the majority path) with no Intake rule governing
+// it — an unprompted model can volunteer "no diagnostic was run," the same false denial
+// fixed on the Architect in e22615e. The flag is a licence to acknowledge, never a
+// claim of absence, so it is emitted ONLY when findings are in hand.
+// COUNTER-EXAMPLE: `context.diagnostic_present = !!probeFindings` → red.
+test('handleDesignChat[intake]: clean read, no probe memory → flag omitted (never a false claim)', async () => {
+  const { deps } = designerDeps({
+    session: { phase: 'design', userId: 'owner', projectId: 'proj1', gameplan: null },
+    stream: textTurn('What are you hoping to learn?'),
+  });
+  deps.db.listProjectMemories = async () => ([{ memoryText: 'unrelated session note' }]);
+  let capturedSys = '';
+  const inner = deps.callModel;
+  deps.callModel = async (sys, messages, opts) => { capturedSys = sys; return inner(sys, messages, opts); };
+  await handleDesignChat(designReq(), makeRes(), deps);
+  assert.equal(capturedSys.includes('diagnostic_present'), false,
+    'no probe memory → the flag is absent, not false');
+});
+
+// The false-denial rule again, on the intake side: a READ FAILURE must not report
+// `false`, or intake tells a learner who just finished a probe that none ran — the
+// exact failure just fixed on the Architect. Unknown → the field is OMITTED, so the
+// prompt has nothing to assert from.
+// COUNTER-EXAMPLE: set diagnostic_present = !!probeFindings unconditionally → red.
+test('handleDesignChat[intake]: diagnostic read failure → field omitted, never a false "no probe"', async () => {
+  const { deps } = designerDeps({
+    session: { phase: 'design', userId: 'owner', projectId: 'proj1', gameplan: null },
+    stream: textTurn('What are you hoping to learn?'),
+  });
+  deps.db.listProjectMemories = async () => null; // null === DB error
+  let capturedSys = '';
+  const inner = deps.callModel;
+  deps.callModel = async (sys, messages, opts) => { capturedSys = sys; return inner(sys, messages, opts); };
+  await handleDesignChat(designReq(), makeRes(), deps);
+  assert.equal(capturedSys.includes('diagnostic_present'), false,
+    'an unreadable diagnostic must omit the flag, not report false');
+  assert.equal(capturedSys.includes(firstSessionProbe.PROBE_DIAGNOSTIC_UNAVAILABLE), false,
+    'the unavailable marker is Architect-side only — intake never sees prose');
+});
+
+// STALE-TITLE FIX (2026-07-29): this used to read "probe findings NOT injected (intake
+// context unchanged)", which now contradicts shipped behavior — the intake DOES get a
+// presence flag. What it actually pins is narrower and still load-bearing: the full
+// gap-map FIELD stays Architect-only. Left mis-titled, a future agent could "restore"
+// the intake to no-injection at all.
+test('handleDesignChat[intake]: the learner_diagnostic field stays Architect-only', async () => {
   const { deps } = designerDeps({
     session: { phase: 'design', userId: 'owner', projectId: 'proj1', gameplan: null },
     stream: textTurn('What are you hoping to learn?'),

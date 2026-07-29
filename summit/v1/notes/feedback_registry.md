@@ -209,16 +209,42 @@ understand.
   Prod-verified on session `44489e32`: memory written 17:18:37, Architect answered 17:48:44, all
   user_ids match — 25 min margin, so timing/ownership/prefix all ruled out. Fix = one line (+ fix the
   fixtures to the real shape; blast-radius: audit other `listProjectMemories` consumers for the same
-  confusion). **Status: ✅ FIXED 2026-07-29 (uncommitted)** — `extractProbeFindings` reads `memoryText`
+  confusion). **Status: ✅ shipped 2026-07-29 (commit `e22615e`, main — not yet pushed)** —
+  `extractProbeFindings` reads `memoryText`
   (snake_case kept as back-compat fallback); fixtures corrected in `first-session-probe.test.js` +
   `curriculum-designer.test.js`; new seam contract test `projects-db.test.js` D13f runs the real
   `listProjectMemories` output straight into the real extractor. Blast-radius: every OTHER consumer
   (server.js:1474/1528/1627/1653/1694/1724/1748) already read `memoryText` — this was the only one.
-  Intent-check surfaced 3 residual items awaiting Taylor's ruling (DB-error → false "no probe ran"
-  denial; `includes` vs `startsWith` prefix match; limit:20 window on re-design).
-- **🔴 Intake (master_intake) does NOT get the probe gaps — by design; Taylor wants it to.**
+  Also shipped in the same commit (Taylor ruled 2026-07-29): a DB read error no longer presents as
+  "no probe ran" (retry once → mark UNAVAILABLE, never a false denial); the prefix match is anchored
+  to `startsWith` (a session note quoting the phrase was promotable to gap-map evidence — prod-checked,
+  5 probe memories, all anchored). A second intent-check pass caught a bug the fix itself introduced:
+  the probe-evidence labeling sentence was gated on a truthy `probeFindings`, so the UNAVAILABLE
+  marker would have told the Architect the learner completed a probe — false denial traded for false
+  assertion. Gated on real findings + test-pinned.
+  **Still open — ⏳ Scott (shared-todo #204):** `agent_master_architect.md:33` has no branch for
+  "the diagnostic could not be READ" — it types the field as present-or-absent, so the Architect is
+  left guessing on a degraded turn. One line of prompt wording, Scott's call.
+  **Logged, not fixed:** the read uses `limit: 20`, so after ~20 project memories the probe memory
+  scrolls out of the window on a re-design turn — same symptom, different cause. Not urgent.
+- **✅ shipped 2026-07-29 — Intake now learns THAT a probe ran (presence-only).** Taylor ruled
+  2026-07-29 that the real need is **acknowledgment, not question-skipping**: *"I needed it more to
+  just acknowledge to the user that the gaps would be used to create the course. So that I felt like
+  it wasn't forgotten."* Offered full-gap-map / presence-only / trimmed, he took **presence-only as
+  the safer shape** — it keeps the Intake's answer-blind character (`agent_master_intake.md:21,:37`)
+  intact, since the findings text would let it quote gaps back or start verifying.
+  Shipped: `context.diagnostic_present = true` on the intake path, emitted **only when findings are
+  in hand** — never `false`, absent in every other case (no probe / thin probe / unreadable read), so
+  it is a licence to acknowledge and never a claim that no probe ran. Also: the read is skipped when
+  Supabase is unconfigured (was logging a degrade line on every intake turn). Intent-check caught
+  both the `false`-as-negative-claim risk and the log noise before commit.
+  **SHIPS INERT — ⏳ Scott (shared-todo #205):** `agent_master_intake.md` has no probe reference, so
+  nothing changes until Scott's prompt half lands. Same ship-inert pattern as `todays_date` /
+  `decomposition`. **Still ⏳ Scott, deliberately NOT built:** whether intake should go further and
+  SKIP questions the probe already answered — that needs the findings content, a larger change.
+  **(superseded) Original row:**
   `curriculum-designer.js:369` scopes the diagnostic to the Architect only. Intake asks questions
-  blind to what the probe already found. **Status: 🛠 Taylor (inject into intake context) + ⏳ Scott
+  blind to what the probe already found. **Was: 🛠 Taylor (inject into intake context) + ⏳ Scott
   (how intake should USE it — skip already-answered questions).**
 - **Curriculum/course takes a long time to build** (Architect call + probe scoring block 30–200s;
   compounds the missing loading feedback). **Status: 🛠 Taylor** (perf + loading UX).

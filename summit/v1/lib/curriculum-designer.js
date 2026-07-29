@@ -363,10 +363,23 @@ async function buildDesignContextBlock(deps, { userId, projectId, priorDraft, in
     try {
       sourceText = await deps.db.getProjectSourceText(projectId);
     } catch (e) { /* AC2: source-less design — sourceText stays null */ }
-    // PROBE-FIRST (2026-07-21): when a diagnostic probe ran BEFORE this design step
-    // (probe-first routing), its findings live as a project-scoped learner memory.
-    // Feed them to the Architect so the arc is designed informed by the learner's
-    // gaps. Architect-only — the Intake path (includeSource=false) is untouched.
+  }
+
+  // PROBE-FIRST (2026-07-21): when a diagnostic probe ran BEFORE this design step
+  // (probe-first routing), its findings live as a project-scoped learner memory.
+  //
+  // BOTH stages read it now (Taylor 2026-07-29, registry F2) but in DIFFERENT shapes:
+  //   Architect (includeSource) → the full gap map, so the arc is designed around it.
+  //   Intake                    → PRESENCE ONLY (a boolean), so it can acknowledge to
+  //     the learner that their probe gaps will shape the course and they don't feel
+  //     the probe was forgotten. Taylor ruled presence-only over the full map to keep
+  //     the Intake's answer-blind character (agent_master_intake.md:21,:37) — it is a
+  //     listener, not a verifier, and must not be able to quote findings back.
+  // AUDIT: this adds ONE indexed read to every intake turn (the intake path already
+  // does getProject + listProjectSourceFiles). Parallelizing the three is the obvious
+  // follow-up if intake latency ever matters; not doing it here to keep the diff to
+  // the behavior change.
+  {
     // AUDIT (2026-07-29): listProjectMemories returns null on a DB ERROR (db.js:2305-2311),
     // which was byte-identical here to "this project has no probe memory" — so a transient
     // read miss made the Architect ASSERT to the learner "No diagnostic probe ran before
@@ -377,8 +390,18 @@ async function buildDesignContextBlock(deps, { userId, projectId, priorDraft, in
     // genuine absence and must stay one.
     // AUDIT: this can't tell "DB down AND no probe ever ran" from "DB down AND a probe ran";
     // both present as unavailable. Erring toward vague-but-honest over confidently-wrong.
+    // AUDIT: skip entirely when Supabase isn't configured. listProjectMemories returns
+    // null on a falsy client (db.js:2280), which is NOT a read failure — without this
+    // guard a DB-less environment does two pointless reads AND logs the degrade line on
+    // EVERY intake turn (5-8 per session), noise loud enough to bury a real outage.
+    // No DB configured ⇒ no probe memory can exist ⇒ genuine absence (probeFindings
+    // stays null), NOT an unreadable diagnostic. Skipping the read is what keeps the
+    // degrade log meaningful.
+    const dbConfigured = typeof deps.db.isEnabled !== 'function' || deps.db.isEnabled();
     try {
-      let mems = await deps.db.listProjectMemories({ userId, projectId, scope: 'project', limit: 20 });
+      let mems = dbConfigured
+        ? await deps.db.listProjectMemories({ userId, projectId, scope: 'project', limit: 20 })
+        : [];
       if (mems === null) {
         mems = await deps.db.listProjectMemories({ userId, projectId, scope: 'project', limit: 20 });
       }
@@ -407,8 +430,29 @@ async function buildDesignContextBlock(deps, { userId, projectId, priorDraft, in
     source_material: includeSource ? sourceText : null, // Intake gets scope, not raw source
     prior_draft: includeSource ? (priorDraft || null) : null, // draft only matters to the Architect
   };
-  // Architect-only field.
+  const diagnosticUnreadable = probeFindings === firstSessionProbe.PROBE_DIAGNOSTIC_UNAVAILABLE;
+  // Architect-only field — the full gap map (or the unavailable marker).
   if (includeSource) context.learner_diagnostic = probeFindings;
+  // Intake-only field — presence, never content. PRESENT-ONLY-WHEN-TRUE: the field is
+  // emitted ONLY when a probe's findings are actually in hand, and is absent in every
+  // other case (no probe ran, thin probe, unreadable read). It is a licence to
+  // acknowledge, never a claim of absence.
+  // AUDIT: a `diagnostic_present: false` would be a NEGATIVE CLAIM shipped in the prompt
+  // of every non-probe project — the majority path — with no Intake rule governing it,
+  // and an unprompted model can volunteer "no diagnostic was run." That is the exact
+  // false-denial class fixed on the Architect side in e22615e. Emitting only the true
+  // case also collapses the false-vs-missing ambiguity: there is nothing for the prompt
+  // to distinguish, so the guarantee doesn't depend on wording Scott hasn't written yet.
+  // AUDIT: this means "a probe MEMORY exists", not "a probe ran" — server.js:7040 writes
+  // the memory only when buildProbeMemoryText returns non-null (a thin probe writes
+  // none), and that write is inside a swallowing try/catch (:7026). A scored probe whose
+  // memory write failed reads as absent, and the Intake stays quiet. Quiet is the safe
+  // side of that error: it under-promises rather than promising a gap map that isn't there.
+  // NOTE: inert until Scott's Intake prompt lists `diagnostic_present` in YOUR INPUT
+  // and says what to DO with it (acknowledge the gaps will shape the course — it must
+  // not start verifying or asking probe-style questions off it). Same ship-inert
+  // pattern as `todays_date` and `decomposition` below (shared-todo relay).
+  if (!includeSource && !diagnosticUnreadable && probeFindings) context.diagnostic_present = true;
 
   // W25(a) / Scott 2026-07-24: inject the ACTUAL current date so the Architect can
   // do deadline fit-check math ("can we cover this by X?"). ARCHITECT-ONLY: the
