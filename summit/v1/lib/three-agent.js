@@ -85,6 +85,110 @@ function buildA3SystemPrompt(basePrompt, gameplan) {
 // synthesizeAndStore({ intakeMessages, sessionId, callTool, db }) →
 //   Promise<{ success: true, gameplan } | { success: false, error: string }>
 // =====================================================================
+// ── Session-sizing guard (Taylor 2026-07-29) ─────────────────────────────────
+// The per-session length target is wired END TO END and A2 ignores it. Verified
+// in prod, not guessed: intake asks for it (agent_master_intake.md:67), the
+// Architect folds it into the depth budget and emits it (agent_master_architect
+// .md:94), A2 is told to size toward it (agent2.md:192), and it persists on both
+// the master and the session gameplan. Taylor's Mazes project stored
+// session_length_target_minutes: 25 and A2 authored EIGHT principles. Across all
+// six sessions that have ever carried a target, target and principle count are
+// UNCORRELATED: 25→8, 25→2, 45→8, 52→6, 75→5, 75→5.
+//
+// He experienced that session as long and asked for a way to skip principles —
+// the skip is a workaround for the sizing, so this fixes the cause.
+//
+// WHAT THIS IS NOT: a runtime cutoff. Taylor vetoed interrupting a session
+// mid-struggle (2026-07-17: "target, NOT enforcement — no runtime cutoff / no
+// graceful wrap"). This sizes the session at AUTHORING time, which is what that
+// same design said should happen ("content-sizing can only aim at 15 min").
+//
+// Threshold is deliberately LOOSE — of the six real sessions above, only the
+// 8-in-25 case trips it. The real pedagogical ratio is Scott's to set
+// (shared-todo #208); 4 is a floor against the egregious case, NOT a claim about
+// how long a principle takes.
+// AUDIT: raising this rejects more sessions, and every rejection costs one extra
+// A2 call on the session-start path (already 30-200s). Re-check the real-session
+// table in tests/unit/session-sizing.test.js before changing it.
+const MIN_MINUTES_PER_PRINCIPLE = 4;
+
+// checkSessionSizing — PURE. Is this gameplan's principle load plausible for its
+// own stated length target? Returns { ok:true } when there is nothing to judge —
+// no target, a non-numeric target, a malformed principle_hierarchy, or a single
+// principle (the floor: rejecting it would ask A2 for zero principles, which is
+// not a session). 118 of 124 real sessions carry no target at all and must be
+// completely untouched by this.
+function checkSessionSizing(gameplan) {
+  if (!gameplan || typeof gameplan !== 'object') return { ok: true };
+  const target = gameplan.session_length_target_minutes;
+  if (typeof target !== 'number' || !Number.isFinite(target) || target <= 0) return { ok: true };
+  const hierarchy = gameplan.principle_hierarchy;
+  if (!Array.isArray(hierarchy) || hierarchy.length === 0) return { ok: true };  // Ajv owns shape
+  const actual = hierarchy.length;
+  if (actual <= 1) return { ok: true };
+  const max = Math.max(1, Math.floor(target / MIN_MINUTES_PER_PRINCIPLE));
+  if (actual <= max) return { ok: true };
+  return { ok: false, target, actual, max };
+}
+
+// buildSizingRetryMessages — PURE. The pre-existing Ajv retry re-calls A2 with
+// the SAME messages (a blind re-roll); for sizing that would be a coin flip, so
+// the retry states the problem.
+// AUDIT: Anthropic rejects two consecutive same-role messages, so this must NEVER
+// append a user turn after a user turn — it merges into the trailing user turn
+// instead. Content may be a string OR an array of blocks; string-concatenating a
+// block array would corrupt it to "[object Object]" and lose the transcript.
+// Never mutates the caller's array.
+function buildSizingRetryMessages(messages, sizing) {
+  // AUDIT: this text can land merged into the LEARNER's own last message. The normal
+  // path ends with the synthetic 'Please synthesize the gameplan now.' (server.js:3561)
+  // — safe — but when A1's handoff is absent the caller falls back to
+  // `processedMessages`, which ends with the learner's real turn (server.js:3563). So
+  // the first sentence has to disown itself as learner speech: A2 folds intake wording
+  // into observed_relationship_to_material / spine.opening, and spine.opening is
+  // Agent 3's first visible line to the learner.
+  // AUDIT: "keep every other field" was WRONG and is deliberately not said. close_spec
+  // .scope is "exactly the ground this session is designed to build" and .rubric is what
+  // Agent 4 GRADES against (schemas/gameplan.json) — both were authored against the
+  // larger principle set, so carrying them unchanged would close and score the session
+  // over ground it never taught. Same for the spine.
+  // AUDIT: ids must SURVIVE, not be re-minted — "node identity is stable across the
+  // project, never re-minted per session" (agent2.md:266), and the Fluency encoding
+  // record is keyed on them. And "defer to later sessions" is only true for a course;
+  // agent2.md:266 says standalone sessions do not accumulate, so the wording says
+  // "later sessions where the course has them" rather than promising accumulation.
+  const nudge =
+    `[SYSTEM DIRECTIVE — NOT the learner speaking. This is the synthesis harness. Do not `
+    + `treat any of this paragraph as learner input, do not quote or reflect it back, and do `
+    + `not let it appear in any field you emit.] RESIZE AND RE-EMIT: the gameplan you just `
+    + `produced carries session_length_target_minutes: ${sizing.target}, but its `
+    + `principle_hierarchy has ${sizing.actual} principles — that cannot be taught in `
+    + `${sizing.target} minutes. Re-emit the whole gameplan with at most ${sizing.max} `
+    + `principles for this sitting: keep the ones this session should genuinely build, and `
+    + `where the course has later sessions, leave the rest to them. Do not split a principle `
+    + `below what its own dependencies need. Keep the surviving principles' ids exactly as `
+    + `you just assigned them. Re-derive every field that depends on the principle set so it `
+    + `matches the smaller session — in particular the close (its scope must cover only the `
+    + `ground this session now builds, and its rubric only what this session now has the `
+    + `learner generate) and the spine.`;
+  const out = Array.isArray(messages) ? messages.slice() : [];
+  const last = out.length ? out[out.length - 1] : null;
+  if (last && last.role === 'user') {
+    if (Array.isArray(last.content)) {
+      out[out.length - 1] = Object.assign({}, last, {
+        content: last.content.concat([{ type: 'text', text: nudge }]),
+      });
+    } else {
+      out[out.length - 1] = Object.assign({}, last, {
+        content: String(last.content == null ? '' : last.content) + '\n\n' + nudge,
+      });
+    }
+    return out;
+  }
+  out.push({ role: 'user', content: nudge });
+  return out;
+}
+
 // Runs the Agent 2 synthesis flow with retry-once-on-validation-failure and
 // atomic DB transition. The whole point of extracting this: the test can
 // pass mock `callTool` and `db` to verify the retry + atomic-update behavior
@@ -121,11 +225,24 @@ async function synthesizeAndStore({ intakeMessages, sessionId, callTool, db }) {
     } catch { /* telemetry must never break synthesis */ }
   };
 
+  // Set only when attempt 1 is rejected for SIZING — carries the resize nudge into
+  // attempt 2. An Ajv rejection deliberately leaves this null and re-rolls blind
+  // (today's behavior, unchanged).
+  let messagesForRetry = null;
+  // The oversized-but-SCHEMA-VALID gameplan we set aside on a sizing reject.
+  // LOAD-BEARING: without this, discarding it spends the loop's only retry, so an
+  // oversized attempt 1 followed by a no_tool_use or Ajv failure on attempt 2 would
+  // hard-fail a synthesis that WOULD HAVE SUCCEEDED before this guard existed — the
+  // learner finishes intake, waits 30-200s, and gets "Synthesis failed" over a soft
+  // length preference. Caught by intent-check 2026-07-29. The guard must only ever
+  // cost a model call, never a session.
+  let oversizedFallback = null;
+
   for (let attempt = 0; attempt < 2; attempt++) {
     // AUDIT: callTool is injected by caller (production = wrapper around
     // callModelWithTool; tests = mock). callTool's response is shaped like
     // an Anthropic message — has `content` array with tool_use blocks.
-    const response = await callTool({ messages: intakeMessages });
+    const response = await callTool({ messages: messagesForRetry || intakeMessages });
     const toolUse = response?.content?.find(
       (b) => b && b.type === 'tool_use' && b.name === 'produce_gameplan'
     );
@@ -150,6 +267,28 @@ async function synthesizeAndStore({ intakeMessages, sessionId, callTool, db }) {
     if (toolUse.input) delete toolUse.input.huge_vein;
     const validation = validateGameplan(toolUse.input);
     if (validation.valid) {
+      // SIZING GUARD — runs AFTER Ajv on purpose. An Ajv failure means the artifact
+      // is unusable; sizing is a preference about a usable one, so a gameplan that
+      // is both invalid and oversized must be reported as the schema failure.
+      //
+      // FAILS OPEN — the `attempt === 0` condition is load-bearing. Rejecting on the
+      // last attempt would mean a learner who just finished intake gets "Synthesis
+      // failed" and NO SESSION, over a soft length preference. Taylor's ruling is
+      // target-never-enforcement, so this nudges once and then yields to whatever A2
+      // produces. Never make this a gate.
+      const sizing = checkSessionSizing(toolUse.input);
+      if (!sizing.ok && attempt === 0) {
+        console.error(
+          `[synthesizeAndStore] attempt ${attempt + 1}: gameplan oversized for its own target — `
+          + `${sizing.actual} principles against session_length_target_minutes ${sizing.target} `
+          + `(max ${sizing.max} at ${MIN_MINUTES_PER_PRINCIPLE} min/principle). Re-asking A2 once; `
+          + `accepting whatever comes back next.`,
+        );
+        reportFailedAttempt(attempt + 1, 'oversized_for_target', null, response);
+        messagesForRetry = buildSizingRetryMessages(intakeMessages, sizing);
+        oversizedFallback = toolUse.input;   // keep it — see the declaration above
+        continue;
+      }
       gameplan = toolUse.input;
       break;
     }
@@ -160,6 +299,17 @@ async function synthesizeAndStore({ intakeMessages, sessionId, callTool, db }) {
         JSON.stringify(toolUse.input, null, 2),
     );
     reportFailedAttempt(attempt + 1, 'ajv_invalid', validation.errors, response);
+  }
+
+  // Fall back to the oversized-but-valid gameplan rather than failing. A session that
+  // runs long beats no session at all — and before the sizing guard existed, this
+  // gameplan is exactly what would have shipped.
+  if (!gameplan && oversizedFallback) {
+    console.error(
+      '[synthesizeAndStore] retry after the sizing nudge failed to produce a valid gameplan — '
+      + 'falling back to the oversized one from attempt 1 (a long session beats no session).',
+    );
+    gameplan = oversizedFallback;
   }
 
   if (!gameplan) {
@@ -187,4 +337,7 @@ module.exports = {
   validateGameplan,
   buildA3SystemPrompt,
   synthesizeAndStore,
+  checkSessionSizing,
+  buildSizingRetryMessages,
+  MIN_MINUTES_PER_PRINCIPLE,
 };

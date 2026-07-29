@@ -324,8 +324,39 @@ items (many resolve via **#195 lane-divide prompt flips — dormant engineering 
   post-score. The code has carried a comment marking this exact gap since 2026-07-17
   (`index.html`: *"a How you did on the final problem section belongs HERE… no isolated A4 field yet"*).
 - **Pacing:** 30-min ask not honored (8 principles); wants skip-principle / speed-up controls;
-  repeated "put the whole function together again" asks cost too much time. **⏳ Scott (pacing
-  pedagogy) + Taylor (controls; sibling: session-length memory — planned, unbuilt).**
+  repeated "put the whole function together again" asks cost too much time.
+  **🔍 DIAGNOSED 2026-07-29 — the length feature is NOT missing, it is being IGNORED.** The
+  `project_summit_session_length_and_progress_bar` memory was stale: everything the 2026-07-17 design
+  called for has since landed — intake asks the per-sitting question (`agent_master_intake.md:67`), the
+  Architect folds it into the depth budget and emits it (`:94`), A2 is told to size toward it
+  (`agent2.md:192`), the schema carries it, and A3 emits the `⟦n/N⟧` progress marker so the loop bar
+  is live (that bar is what showed "principle 1 of 8" — the feature working).
+  **Prod evidence:** Mazes stored `session_length_target_minutes: 25` on the master AND on the teaching
+  session's own gameplan; A2 authored **8 principles**. Across all 6 sessions that have ever carried a
+  target, target and principle count are **uncorrelated**: 25→8, 25→2, 45→8, 52→6, 75→5, 75→5. Small n,
+  unambiguous direction — 25 min got more principles than 75 min.
+  **✅ shipped 2026-07-29 (code backstop):** a sizing check in `synthesizeAndStore`'s existing 2-attempt
+  loop (`lib/three-agent.js`) rejects an egregiously oversized gameplan ONCE, re-asks A2 with the target
+  and an explicit max stated, then accepts whatever comes back. **NOT a runtime cutoff** — Taylor's
+  target-never-enforcement ruling stands; this sizes at AUTHORING time, which is what the 2026-07-17
+  design said should happen. Threshold deliberately loose (4 min/principle → only the 8-in-25 case
+  trips). Same posture as the close-detector net: code backstopping a prompt behavior.
+  *Intent-check caught a bug the guard itself introduced* — discarding the oversized-but-valid gameplan
+  spent the loop's only retry, so oversized-then-any-other-failure would have hard-failed a synthesis
+  that previously succeeded (learner waits 30-200s, gets "Synthesis failed" over a soft preference).
+  Now the oversized gameplan is kept as a fallback: the guard can only ever cost a model call, never a
+  session. Two more caught + fixed: the nudge said "keep every other field," which would have carried a
+  `close_spec.scope`/`rubric` authored against 8 principles into a 6-principle session (Agent 4 scoring
+  the learner on ground never taught); and the nudge can land merged into the learner's own last turn,
+  so it now disowns itself as learner speech and forbids echoing.
+  **⏳ Scott — shared-todo #208** (make the sizing rule bind in `agent2.md` + set the real
+  minutes-per-principle number; the code's 4 is a floor, not a pedagogical claim) **+ #209** (A3 pacing
+  contract: what skip/speed-up are allowed to compress, and the honesty boundary so pacing can't farm a
+  score — Taylor deliberately did NOT build a skip button, since a button for something you can already
+  type changes nothing until A3 honors it).
+  **Logged, not fixed:** on a project whose session 1 runs A2 with no master yet, the resized gameplan
+  becomes the project master (`server.js:3700`) — so the shrink is durable and nothing records that
+  principles were deferred. Not hit by Architect-designed projects (master already exists).
 - **Tone/flow:** weird "has that been sitting with you" opener + small-talk deflection; harsh "No —"
   correction; unclear "first line of real logic" question; accept pseudocode more widely; transfer
   problem wants a code example; the "settle the bet" callback wasted end-of-session time.

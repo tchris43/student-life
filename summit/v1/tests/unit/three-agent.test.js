@@ -298,6 +298,195 @@ test('synthesizeAndStore: invalid first, valid retry → updateSession called on
 });
 
 // =====================================================================
+// Session-sizing guard in the synthesis loop (2026-07-29)
+// =====================================================================
+// A2 receives session_length_target_minutes and ignores it (prod-verified: 25-min
+// target → 8 principles). The guard rejects an oversized gameplan ONCE, with an
+// explicit nudge, then accepts whatever comes back. Pure-function coverage lives
+// in session-sizing.test.js; these pin the LOOP behavior, which is where the
+// dangerous failure mode is.
+// Fixtures must be SCHEMA-VALID or Ajv rejects them before the sizing guard is
+// reached and these tests would pass/fail for the wrong reason — so the items
+// carry the real required fields (label/depends_on/analogical_rating/type), not a
+// bare id.
+const principles = (n) => Array.from({ length: n }, (_, i) => ({
+  id: 'p' + (i + 1),
+  label: 'Principle ' + (i + 1),
+  depends_on: i === 0 ? [] : ['p' + i],
+  analogical_rating: 'workable',
+  type: i === 0 ? 'trunk' : 'leaf',
+}));
+const OVERSIZED_GAMEPLAN = Object.assign({}, VALID_GAMEPLAN, {
+  session_length_target_minutes: 25,
+  principle_hierarchy: principles(8),   // the real prod case: 8 principles in 25 min
+});
+const RIGHTSIZED_GAMEPLAN = Object.assign({}, VALID_GAMEPLAN, {
+  session_length_target_minutes: 25,
+  principle_hierarchy: principles(4),
+});
+
+test('sizing guard: oversized first, rightsized retry → stores the retry gameplan', async () => {
+  const { callTool, getCallCount } = makeCallToolMock([OVERSIZED_GAMEPLAN, RIGHTSIZED_GAMEPLAN]);
+  const db = makeDbMock();
+  const result = await synthesizeAndStore({
+    intakeMessages: [{ role: 'user', content: 'hi' }],
+    sessionId: 'sizing-1',
+    callTool, db,
+  });
+  assert.strictEqual(result.success, true);
+  assert.strictEqual(getCallCount(), 2, 'the oversized gameplan triggered one retry');
+  assert.strictEqual(db.getCalls()[0].gameplan.principle_hierarchy.length, 4,
+    'the rightsized retry is what got stored');
+});
+
+// THE LOAD-BEARING TEST. A hard reject would mean a learner who finished intake
+// gets "Synthesis failed" and NO SESSION — over a soft length preference. Taylor's
+// own ruling: target, never enforcement. The guard must nudge once and then yield.
+// COUNTER-EXAMPLE: drop the `attempt === 0` condition (reject on every attempt)
+// and this test fails with success:false and zero DB writes — a learner stranded
+// at the end of intake because A2 wrote one principle too many.
+test('sizing guard FAILS OPEN: oversized twice → still stores it, never errors the learner out', async () => {
+  const { callTool, getCallCount } = makeCallToolMock([OVERSIZED_GAMEPLAN, OVERSIZED_GAMEPLAN]);
+  const db = makeDbMock();
+  const result = await synthesizeAndStore({
+    intakeMessages: [{ role: 'user', content: 'hi' }],
+    sessionId: 'sizing-2',
+    callTool, db,
+  });
+  assert.strictEqual(result.success, true, 'MUST succeed — sizing is a target, not a gate');
+  assert.strictEqual(getCallCount(), 2, 'nudged exactly once');
+  assert.strictEqual(db.getCalls().length, 1, 'the session is still created');
+  assert.strictEqual(db.getCalls()[0].gameplan.principle_hierarchy.length, 8,
+    'accepts the oversized gameplan rather than stranding the learner');
+});
+
+// THE BUG THE FIRST INTENT-CHECK PASS CAUGHT (2026-07-29). The guard discarded the
+// oversized-but-VALID gameplan, which spent the loop's only retry — so an oversized
+// attempt 1 followed by ANY other failure on attempt 2 hard-failed a synthesis that
+// would have succeeded before the guard existed. The learner finishes intake, waits
+// 30-200s, and gets "Synthesis failed" over a soft length preference. The guard must
+// only ever cost a model call, never a session.
+// COUNTER-EXAMPLE: remove the `oversizedFallback` capture and both tests below return
+// success:false with zero DB writes.
+test('sizing guard: oversized, then NO TOOL USE on retry → falls back to the oversized gameplan', async () => {
+  let call = 0;
+  const callTool = async () => {
+    call += 1;
+    return call === 1
+      ? tooluseResponseWithGameplan(OVERSIZED_GAMEPLAN)
+      : { content: [{ type: 'text', text: 'I forgot the tool' }] };
+  };
+  const db = makeDbMock();
+  const result = await synthesizeAndStore({
+    intakeMessages: [{ role: 'user', content: 'hi' }], sessionId: 'sizing-8', callTool, db,
+  });
+  assert.strictEqual(result.success, true, 'MUST NOT strand the learner');
+  assert.strictEqual(db.getCalls().length, 1, 'the session is still created');
+  assert.strictEqual(db.getCalls()[0].gameplan.principle_hierarchy.length, 8,
+    'stores the oversized gameplan — exactly what would have shipped pre-guard');
+});
+
+test('sizing guard: oversized, then SCHEMA-INVALID on retry → falls back to the oversized gameplan', async () => {
+  const { callTool } = makeCallToolMock([OVERSIZED_GAMEPLAN, INVALID_GAMEPLAN]);
+  const db = makeDbMock();
+  const result = await synthesizeAndStore({
+    intakeMessages: [{ role: 'user', content: 'hi' }], sessionId: 'sizing-9', callTool, db,
+  });
+  assert.strictEqual(result.success, true, 'MUST NOT strand the learner');
+  assert.strictEqual(db.getCalls()[0].gameplan.principle_hierarchy.length, 8);
+});
+
+// The fallback must NOT resurrect a gameplan on a path that legitimately fails —
+// two Ajv failures with no sizing reject anywhere must still hard-fail (Test 3's
+// contract). Otherwise the fallback would mask real schema defects.
+test('sizing guard: the fallback never fires when no sizing reject happened', async () => {
+  const { callTool } = makeCallToolMock([INVALID_GAMEPLAN, INVALID_GAMEPLAN]);
+  const db = makeDbMock();
+  const result = await synthesizeAndStore({
+    intakeMessages: [{ role: 'user', content: 'hi' }], sessionId: 'sizing-10', callTool, db,
+  });
+  assert.strictEqual(result.success, false, 'a genuine double schema failure must still fail');
+  assert.strictEqual(db.getCalls().length, 0);
+});
+
+// The nudge has to actually say what was wrong — the pre-existing Ajv retry is a
+// blind re-roll with identical messages, which for sizing would be a coin flip.
+test('sizing retry re-asks A2 with the target and the allowed count stated', async () => {
+  const { callTool, getCalls } = makeCallToolMock([OVERSIZED_GAMEPLAN, RIGHTSIZED_GAMEPLAN]);
+  await synthesizeAndStore({
+    intakeMessages: [{ role: 'user', content: 'my intake answers' }],
+    sessionId: 'sizing-3',
+    callTool, db: makeDbMock(),
+  });
+  const first = JSON.stringify(getCalls()[0].messages);
+  const second = JSON.stringify(getCalls()[1].messages);
+  assert.notEqual(first, second, 'the retry must NOT be a blind re-roll');
+  assert.match(second, /25/, 'retry states the target');
+  assert.match(second, /my intake answers/, 'retry still carries the intake transcript');
+});
+
+// A gameplan with no target must take the untouched path — 118 of 124 real
+// sessions have no target, so a regression here would hit almost everything.
+test('sizing guard is inert with no target: 8 principles, no target → stored first try', async () => {
+  const noTarget = Object.assign({}, VALID_GAMEPLAN, { principle_hierarchy: principles(8) });
+  delete noTarget.session_length_target_minutes;
+  const { callTool, getCallCount } = makeCallToolMock([noTarget]);
+  const db = makeDbMock();
+  const result = await synthesizeAndStore({
+    intakeMessages: [{ role: 'user', content: 'hi' }],
+    sessionId: 'sizing-4',
+    callTool, db,
+  });
+  assert.strictEqual(result.success, true);
+  assert.strictEqual(getCallCount(), 1, 'no retry — the guard has no opinion without a target');
+  assert.strictEqual(db.getCalls().length, 1);
+});
+
+// Ordering matters: a gameplan that is BOTH schema-invalid and oversized must be
+// reported as the schema failure. Ajv failure means the artifact is unusable;
+// sizing is a preference about a usable one.
+test('sizing guard runs AFTER Ajv — a schema-invalid oversized gameplan still fails as invalid', async () => {
+  const { callTool } = makeCallToolMock([INVALID_GAMEPLAN, INVALID_GAMEPLAN]);
+  const db = makeDbMock();
+  const result = await synthesizeAndStore({
+    intakeMessages: [{ role: 'user', content: 'hi' }],
+    sessionId: 'sizing-5',
+    callTool, db,
+  });
+  assert.strictEqual(result.success, false, 'Ajv failure still hard-fails');
+  assert.strictEqual(db.getCalls().length, 0);
+});
+
+// Telemetry must never gate synthesis (same contract as the #193 Ajv reporting).
+test('sizing guard: a throwing recordSynthesisRetry cannot break synthesis', async () => {
+  const { callTool } = makeCallToolMock([OVERSIZED_GAMEPLAN, RIGHTSIZED_GAMEPLAN]);
+  const db = makeDbMock();
+  db.recordSynthesisRetry = () => { throw new Error('telemetry down'); };
+  const result = await synthesizeAndStore({
+    intakeMessages: [{ role: 'user', content: 'hi' }],
+    sessionId: 'sizing-6',
+    callTool, db,
+  });
+  assert.strictEqual(result.success, true, 'telemetry failure is swallowed');
+});
+
+test('sizing guard reports its own failure_type to telemetry (distinct from ajv_invalid)', async () => {
+  const { callTool } = makeCallToolMock([OVERSIZED_GAMEPLAN, RIGHTSIZED_GAMEPLAN]);
+  const db = makeDbMock();
+  const rows = [];
+  db.recordSynthesisRetry = (row) => { rows.push(row); };
+  await synthesizeAndStore({
+    intakeMessages: [{ role: 'user', content: 'hi' }],
+    sessionId: 'sizing-7',
+    callTool, db,
+  });
+  assert.strictEqual(rows.length, 1, 'one failed attempt reported');
+  assert.strictEqual(rows[0].failureType, 'oversized_for_target',
+    'a sizing reject must be queryable apart from a schema reject');
+  assert.strictEqual(rows[0].attemptNumber, 1);
+});
+
+// =====================================================================
 // huge_vein non-emittable — #195 item 1 contract (2026-07-27)
 // =====================================================================
 //
