@@ -198,14 +198,16 @@
         <h1>A quick session</h1>
         <p>This is a short session that finds where your understanding is solid and where it’s thin — it won’t teach you or hand you answers. Answer as best you can; there’s no grade.</p>
         <div id="startState" class="state-msg"></div>
-        <p style="margin:14px 0 8px; font-weight:600;">How do you want to work?</p>
+        <!-- The learner does NOT choose the probe mode (Taylor 2026-07-29). This
+             screen is the ASSIGNED-probe entry (a published material reached by the
+             instructor's student link), so the mode belongs to whoever authored the
+             probe: it comes from probe_config.mode, which the server has treated as
+             authoritative over client input since 2026-07-27. The two mode buttons
+             that used to live here were built for self-serve probing and, once
+             probe_config.mode existed, asked the student a question whose answer was
+             then silently discarded. Do not re-add a picker here. -->
         <div style="display:flex; flex-direction:column; gap:8px;">
-          <button class="btn" id="modeGapfinderBtn">Quick scope
-            <span style="display:block; font-weight:400; font-size:12px; opacity:.85; margin-top:2px;">A fast read on where you’re solid and where you’re thin.</span>
-          </button>
-          <button class="btn" id="modePretestBtn">Full practice test
-            <span style="display:block; font-weight:400; font-size:12px; opacity:.85; margin-top:2px;">Closer to the real thing — show your work. Takes longer.</span>
-          </button>
+          <button class="btn" id="beginBtn">Begin</button>
         </div>
       </div>
     </div>
@@ -732,13 +734,12 @@
       setTimeout(() => pollResult(tries + 1), tries < 12 ? 2500 : 5000);
     }
 
-    // Disable both start-screen mode buttons during a start attempt (replaces the
-    // old single #beginBtn toggle so an in-flight start can't be double-fired).
+    // Disable the start button during a start attempt so it can't be double-fired.
+    // (Name kept — it's referenced at several call sites below; it now toggles the
+    // single Begin button, since the learner no longer picks a mode.)
     function setModeButtonsDisabled(v) {
-      ['modeGapfinderBtn', 'modePretestBtn'].forEach((id) => { const b = $(id); if (b) b.disabled = v; });
+      const b = $('beginBtn'); if (b) b.disabled = v;
     }
-    // A start-screen button picks the mode, then runs the same start flow.
-    function beginWithMode(mode) { probeMode = mode; begin(); }
 
     async function begin() {
       setModeButtonsDisabled(true);
@@ -843,8 +844,7 @@
     } else {
       show($('startScreen'));   // fresh session → reveal the join card (hidden by default)
       if (!materialId) { $('startState').textContent = 'No session specified.'; $('startState').className = 'state-msg err'; setModeButtonsDisabled(true); }
-      $('modeGapfinderBtn').addEventListener('click', () => beginWithMode('gapfinder'));
-      $('modePretestBtn').addEventListener('click', () => beginWithMode('pretest'));
+      $('beginBtn').addEventListener('click', () => begin());
     }
     // Rich composer: contenteditable block editor with a + code-block button.
     // Augments #input with a textarea-compatible facade (.value/.focus) so the

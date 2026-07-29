@@ -185,6 +185,77 @@ test('configure: invalid reportMode → 400, nothing created', async (t) => {
   assert.equal(created, 0);
 });
 
+// ── configure: prof-set probe MODE (Taylor 2026-07-29) ────────────────
+// The student no longer picks the mode (probe.html's chooser was removed), so
+// probe_config.mode set here is the ONLY selector for an assigned probe.
+
+test('configure: probeConfig object (JSON body) → stored on the material', async (t) => {
+  t.after(restoreDb);
+  let createdWith = null;
+  let resolveDone; const done = new Promise((r) => { resolveDone = r; });
+  db.createProbeMaterial = async (args) => { createdWith = args; return 'm-mode'; };
+  db.setProbePayload = async () => { resolveDone(); };
+  db.markProbeMaterialFailed = async () => { resolveDone(); };
+  const res = await post('/api/probe/v2/configure', { headers: AUTH, body: { sourceMaterial: 'x', probeConfig: { mode: 'pretest' } } });
+  assert.equal(res.status, 202);
+  await done;
+  // Counter-example: dropping probeConfig on the floor here leaves every probe on
+  // the base Prober while the UI claims a mode was chosen.
+  assert.deepEqual(createdWith.probeConfig, { mode: 'pretest' });
+});
+
+test('configure: probeConfig as a JSON STRING (the multipart/file path) is parsed, not rejected', async (t) => {
+  t.after(restoreDb);
+  let createdWith = null;
+  let resolveDone; const done = new Promise((r) => { resolveDone = r; });
+  db.createProbeMaterial = async (args) => { createdWith = args; return 'm-mode2'; };
+  db.setProbePayload = async () => { resolveDone(); };
+  db.markProbeMaterialFailed = async () => { resolveDone(); };
+  // multipart/form-data flattens every field to a string; this is what the
+  // file-upload branch of the create-probe form actually sends.
+  const res = await post('/api/probe/v2/configure', { headers: AUTH, body: { sourceMaterial: 'x', probeConfig: JSON.stringify({ mode: 'gapfinder' }) } });
+  assert.equal(res.status, 202);
+  await done;
+  // Counter-example: the original `typeof probeConfig !== 'object'` check 400s
+  // here, so a probe created by UPLOADING a file could never carry a mode.
+  assert.deepEqual(createdWith.probeConfig, { mode: 'gapfinder' });
+});
+
+test('configure: invalid probe mode → 400, nothing created', async (t) => {
+  t.after(restoreDb);
+  let created = 0;
+  db.createProbeMaterial = async () => { created += 1; return 'm'; };
+  const res = await post('/api/probe/v2/configure', { headers: AUTH, body: { sourceMaterial: 'x', probeConfig: { mode: 'bogus' } } });
+  assert.equal(res.status, 400);
+  // Counter-example: accepting an unknown mode stores it, resolveProberPrompt
+  // falls back to base Prober, and the prof believes they picked Pre-Test.
+  assert.equal(created, 0);
+});
+
+test('configure: unparseable probeConfig string → 400, nothing created', async (t) => {
+  t.after(restoreDb);
+  let created = 0;
+  db.createProbeMaterial = async () => { created += 1; return 'm'; };
+  const res = await post('/api/probe/v2/configure', { headers: AUTH, body: { sourceMaterial: 'x', probeConfig: '{not json' } });
+  assert.equal(res.status, 400);
+  assert.equal(created, 0);
+});
+
+test('configure: no probeConfig → still 202, null config (existing mode-less probes keep working)', async (t) => {
+  t.after(restoreDb);
+  let createdWith = null;
+  let resolveDone; const done = new Promise((r) => { resolveDone = r; });
+  db.createProbeMaterial = async (args) => { createdWith = args; return 'm-none'; };
+  db.setProbePayload = async () => { resolveDone(); };
+  db.markProbeMaterialFailed = async () => { resolveDone(); };
+  const res = await post('/api/probe/v2/configure', { headers: AUTH, body: { sourceMaterial: 'x' } });
+  assert.equal(res.status, 202);
+  await done;
+  // Taylor ruled: leave existing mode-less probes on base Prober. Counter-example:
+  // defaulting to a mode here would silently change how already-published probes behave.
+  assert.equal(createdWith.probeConfig, null);
+});
+
 // ── GET /api/probe/v2/material/:id/status (async poll) ────────────────
 test('material status: owner → 200 + status', async (t) => {
   t.after(restoreDb);

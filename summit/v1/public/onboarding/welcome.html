@@ -231,12 +231,22 @@
     // fails: the user's action (join/create/redeem) already persisted
     // server-side, and re-seeing this page once is recoverable — better than
     // trapping them on a transient write error.
-    async function finishOnboarding(dest) {
+    // isInstructor: pass true ONLY from the "I teach a course" path. It stamps
+    // profiles.is_instructor (migration 061) so the prof's next login lands on
+    // /professor.html instead of the student dashboard. Learner paths must send
+    // nothing — an explicit false would demote a returning instructor.
+    async function finishOnboarding(dest, isInstructor) {
       try {
-        await authedFetch('/api/me/complete-onboarding', { method: 'POST' });
+        await authedFetch('/api/me/complete-onboarding', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(isInstructor ? { isInstructor: true } : {}),
+        });
       } catch (e) {
         console.error('[welcome] complete-onboarding failed (continuing):', e);
       }
+      // Mirror into the client hint the other pages read for their back-links.
+      if (isInstructor) { try { localStorage.setItem('summit_role', 'instructor'); } catch (e) { /* ignore */ } }
       window.location.href = dest;
     }
 
@@ -305,7 +315,7 @@
         if (!res.ok) throw new Error('Could not create the course. Try again.');
         const { courseId } = await res.json();
         // Straight to the course config page so they can add sessions.
-        await finishOnboarding('/onboarding/course.html?id=' + encodeURIComponent(courseId));
+        await finishOnboarding('/onboarding/course.html?id=' + encodeURIComponent(courseId), true);
       } catch (err) {
         console.error('[welcome] create failed:', err);
         createError.textContent = err.message || 'Something went wrong. Try again.';

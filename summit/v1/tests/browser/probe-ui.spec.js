@@ -109,7 +109,7 @@ test('probe page: begin → streamed Prober message, no disclosure banner', asyn
   await page.route('**/api/probe/v2/start', (r) => r.fulfill({ json: { ok: true, sessionId: 's1', disclosure: { mode: 'named_gaps', notice: 'Your instructor will see which ideas you found hardest.' } } }));
   await page.route('**/api/chat', (r) => r.fulfill({ status: 200, contentType: 'text/event-stream', body: 'data: {"type":"token","content":"Let\'s begin. Walk me through a negative externality."}\n\ndata: {"type":"done"}\n\n' }));
   await page.goto('/probe.html?materialId=m1');
-  await page.locator('#modeGapfinderBtn').click();   // pick a mode (Gap-Finder) → begin()
+  await page.locator('#beginBtn').click();   // single Begin — the learner no longer picks a mode
   await expect(page.locator('#chatDisclosure')).toHaveCount(0);   // banner removed 2026-07-08
   await expect(page.locator('#messages')).toContainText('Walk me through a negative externality');
 });
@@ -117,7 +117,7 @@ test('probe page: begin → streamed Prober message, no disclosure banner', asyn
 test('probe page with no materialId shows an error + disabled Begin', async ({ page }) => {
   await page.goto('/probe.html');
   await expect(page.locator('#startState')).toContainText('No session specified');
-  await expect(page.locator('#modeGapfinderBtn')).toBeDisabled();
+  await expect(page.locator('#beginBtn')).toBeDisabled();
 });
 
 // ── learner probe: a Scorer-trigger failure after end_probe surfaces on the RESULT screen ─
@@ -152,7 +152,7 @@ test('probe trigger failure after end_probe → error on result screen with a re
   }));
 
   await page.goto('/probe.html?materialId=m1');
-  await page.locator('#modeGapfinderBtn').click();   // pick a mode (Gap-Finder) → begin()
+  await page.locator('#beginBtn').click();   // single Begin — the learner no longer picks a mode
 
   // Error routed to the RESULT screen, not the hidden chat bubble.
   await expect(page.locator('#resultState')).toContainText('Try again');

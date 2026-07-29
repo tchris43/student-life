@@ -194,7 +194,10 @@
 <body>
 
   <header class="page-header">
-    <a class="brand" href="/onboarding/dashboard.html">
+    <!-- Both home links are repointed at /professor.html for instructors by the
+         paintHomeLinks() block below (Taylor 2026-07-29: leaving settings sent a
+         prof back to the student dashboard). Static values = student defaults. -->
+    <a class="brand" id="home-link" href="/onboarding/dashboard.html">
       <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Summit logo">
         <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.6"/>
         <polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
@@ -204,7 +207,7 @@
       </svg>
       <h1>SUMMIT</h1>
     </a>
-    <a class="back-link" href="/">&larr; Back to Summit</a>
+    <a class="back-link" id="back-link" href="/">&larr; Back to Summit</a>
   </header>
 
   <main class="container">
@@ -339,6 +342,20 @@
       testerNameInput.value = localStorage.getItem('summit_tester_name') || '';
     } catch (e) { /* ignore */ }
 
+    // Attach the Supabase access token so server routes see req.user_id.
+    // (Same helper the other authed pages define; settings had no API calls
+    // until the role toggle started persisting server-side.)
+    async function authedFetch(url, options) {
+      const opts = options || {};
+      const headers = Object.assign({}, opts.headers || {});
+      try {
+        const { data } = await client.auth.getSession();
+        const token = data && data.session && data.session.access_token;
+        if (token) headers['Authorization'] = 'Bearer ' + token;
+      } catch (e) { /* server handles unauth via 401 */ }
+      return fetch(url, Object.assign({}, opts, { headers }));
+    }
+
     // --- Account email + sign out ---
     (async () => {
       try {
@@ -353,8 +370,11 @@
     })();
 
     // --- View (student / instructor) switch ---
-    // Role is client-side for now (see signup.html). Switching takes you to the
-    // matching home immediately.
+    // Persisted server-side since 2026-07-29 (migration 061 profiles.is_instructor).
+    // It used to be localStorage-only, which meant it died on a new device and —
+    // the real bug — never reached lib/landing.js, so an instructor still landed
+    // on the student dashboard at every login. localStorage is kept as a fast
+    // client hint for back-links on pages that don't fetch the profile.
     const roleToggle = document.getElementById('role-toggle');
     let currentRole = 'student';
     try { currentRole = localStorage.getItem('summit_role') || 'student'; } catch (e) { /* ignore */ }
@@ -362,10 +382,60 @@
       roleToggle.querySelectorAll('.role-pill').forEach(p => p.classList.toggle('active', p.dataset.role === currentRole));
     }
     paintRole();
-    roleToggle.addEventListener('click', (e) => {
+
+    // Leaving settings must return an instructor to the instructor home, not the
+    // student dashboard. Repainted again after the server reconcile below, so a
+    // stale localStorage hint doesn't leave the links pointing at the wrong home.
+    function paintHomeLinks() {
+      const href = currentRole === 'instructor' ? '/professor.html' : '/onboarding/dashboard.html';
+      const brand = document.getElementById('home-link');
+      const back = document.getElementById('back-link');
+      if (brand) brand.href = href;
+      if (back) {
+        back.href = href;
+        back.innerHTML = currentRole === 'instructor' ? '&larr; Back to your courses' : '&larr; Back to Summit';
+      }
+    }
+    paintHomeLinks();
+
+    // Reconcile the hint against the server's answer on load — the server is
+    // authoritative, so a stale/absent localStorage value self-heals.
+    (async () => {
+      try {
+        const res = await authedFetch('/api/me/role');
+        if (!res.ok) return;
+        const p = await res.json();
+        if (typeof p.instructor !== 'boolean') return;
+        const serverRole = p.instructor ? 'instructor' : 'student';
+        if (serverRole === currentRole) return;
+        currentRole = serverRole;
+        try { localStorage.setItem('summit_role', currentRole); } catch (e) { /* ignore */ }
+        paintRole();
+        paintHomeLinks();
+      } catch (e) { /* keep the local hint */ }
+    })();
+
+    roleToggle.addEventListener('click', async (e) => {
       const pill = e.target.closest('.role-pill');
       if (!pill || pill.dataset.role === currentRole) return;
-      currentRole = pill.dataset.role;
+      const nextRole = pill.dataset.role;
+      roleToggle.querySelectorAll('.role-pill').forEach(p => { p.disabled = true; });
+      try {
+        const res = await authedFetch('/api/me/role', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ instructor: nextRole === 'instructor' }),
+        });
+        if (!res.ok) throw new Error('role_write_failed');
+      } catch (err) {
+        // Don't navigate on a failed write — landing would bounce them straight
+        // back and the toggle would look broken/flickery.
+        console.error('[settings] role switch failed:', err);
+        roleToggle.querySelectorAll('.role-pill').forEach(p => { p.disabled = false; });
+        window.alert('Could not switch views. Check your connection and try again.');
+        return;
+      }
+      currentRole = nextRole;
       try { localStorage.setItem('summit_role', currentRole); } catch (e) { /* ignore */ }
       paintRole();
       window.location.href = currentRole === 'instructor' ? '/professor.html' : '/onboarding/dashboard.html';

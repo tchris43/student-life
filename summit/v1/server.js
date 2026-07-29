@@ -5472,14 +5472,59 @@ app.get('/api/me/landing', async (req, res) => {
   }
   const state = await db.getMyState(req.user_id);
   const hasAnyCourse = await db.userHasAnyCourse(req.user_id);
+  // Separate read on purpose — see the AUDIT note on db.getInstructorRole.
+  const isInstructor = await db.getInstructorRole(req.user_id);
   const landing = decideLanding({
     consentSeenAt: state ? state.consentSeenAt : null,
     onboardingCompleted: profile.onboardingCompleted,
     creditBalance: profile.creditBalance,
     isBypass: profile.isBypass,
     hasAnyCourse,
+    isInstructor,
   });
   return res.json({ landing });
+});
+
+// GET /api/me/role — read the navigational instructor role. { instructor: bool }.
+// Lets settings.html reconcile its localStorage hint against the server (the
+// authoritative value) so a stale or missing hint self-heals on load.
+app.get('/api/me/role', async (req, res) => {
+  if (!req.user_id) {
+    return res.status(401).json({ error: 'sign_in_required' });
+  }
+  if (!db.isEnabled()) {
+    return res.status(503).json({ error: 'db_unavailable' });
+  }
+  const instructor = await db.getInstructorRole(req.user_id);
+  return res.json({ instructor });
+});
+
+// POST /api/me/role — set the navigational instructor role. Body: { instructor: bool }.
+// Backs the settings.html Student/Instructor toggle, which until 2026-07-29 only
+// wrote localStorage (so it never survived a new device and never reached
+// decideLanding). Two-way on purpose — instructor:false must switch back, or a
+// learner who taps the toggle once is stranded on the instructor home.
+//
+// AUDIT: the role is written for req.user_id only, never a body-supplied id.
+// It is navigational; it grants no access (see lib/landing.js AUDIT note).
+app.post('/api/me/role', async (req, res) => {
+  if (!req.user_id) {
+    return res.status(401).json({ error: 'sign_in_required' });
+  }
+  if (!db.isEnabled()) {
+    return res.status(503).json({ error: 'db_unavailable' });
+  }
+  const body = req.body || {};
+  if (typeof body.instructor !== 'boolean') {
+    return res.status(400).json({ error: 'instructor_must_be_boolean' });
+  }
+  try {
+    await db.setInstructorRole(req.user_id, body.instructor);
+    return res.json({ success: true, instructor: body.instructor });
+  } catch (err) {
+    console.error(`[POST /api/me/role] failed user=${req.user_id}:`, err.message);
+    return res.status(500).json({ error: 'set_role_failed' });
+  }
 });
 
 // POST /api/me/complete-onboarding — mark the first-run welcome flow done so the
@@ -5495,6 +5540,14 @@ app.post('/api/me/complete-onboarding', async (req, res) => {
   }
   try {
     await db.setOnboardingCompleted(req.user_id);
+    // Optional: the welcome "I teach a course" choice stamps the durable role in
+    // the same call, so a brand-new prof's very first login already routes to
+    // /professor.html. Only an explicit `true` writes — an absent field must
+    // leave the role alone, or a learner terminal action (join course / redeem
+    // code) would silently demote an existing instructor back to student.
+    if (req.body && req.body.isInstructor === true) {
+      await db.setInstructorRole(req.user_id, true);
+    }
     return res.json({ success: true });
   } catch (err) {
     console.error(`[POST /api/me/complete-onboarding] failed user=${req.user_id}:`, err.message);
@@ -7503,11 +7556,27 @@ app.post('/api/probe/v2/configure', handleUpload, async (req, res) => {
     // answer mode, assessment_format). Reject a non-object so a malformed value can't
     // land in the column; null/absent = no config (every mode behaves as today).
     let cfg = null;
-    if (probeConfig !== undefined && probeConfig !== null) {
-      if (typeof probeConfig !== 'object' || Array.isArray(probeConfig)) {
+    if (probeConfig !== undefined && probeConfig !== null && probeConfig !== '') {
+      // This endpoint takes BOTH a JSON body (pasted text) and multipart/form-data
+      // (file upload). Multipart flattens every field to a string, so the create-
+      // probe form sends probeConfig as a JSON string on that path — parse it here
+      // or a file-uploaded probe could never carry a mode. Unparseable → 400, never
+      // silently dropped (a swallowed config = a probe on the wrong mode).
+      let parsed = probeConfig;
+      if (typeof parsed === 'string') {
+        try { parsed = JSON.parse(parsed); }
+        catch (e) { return res.status(400).json({ error: 'invalid_probe_config' }); }
+      }
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
         return res.status(400).json({ error: 'invalid_probe_config' });
       }
-      cfg = probeConfig;
+      // Validate the one field the UI sets. Absent mode stays allowed (existing
+      // mode-less probes keep running base Prober — Taylor ruled: leave them).
+      if (parsed.mode !== undefined && parsed.mode !== null
+          && parsed.mode !== 'gapfinder' && parsed.mode !== 'pretest') {
+        return res.status(400).json({ error: 'invalid_probe_mode' });
+      }
+      cfg = parsed;
     }
     // Source = an uploaded file (extract its text) OR a pasted string.
     let sourceMaterial = req.body && req.body.sourceMaterial;

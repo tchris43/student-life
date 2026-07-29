@@ -301,10 +301,12 @@
       <div class="menu-wrap">
         <button class="hamburger" id="menu-toggle" aria-label="Menu" aria-haspopup="true" aria-expanded="false">&#9776;</button>
         <div class="menu-dropdown hidden" id="menu-dropdown">
+          <!-- Instructor menu is deliberately just these three (Taylor 2026-07-29).
+               The student Dashboard + Fluency links used to live here and made the
+               instructor home feel like a student page; switching views now happens
+               in Settings via the Student/Instructor toggle. -->
           <button class="menu-item" id="nav-courses">Courses</button>
           <button class="menu-item" id="nav-probes">Probes</button>
-          <a class="menu-item" href="/onboarding/dashboard.html">Dashboard</a>
-          <a class="menu-item" href="/fluency.html">Fluency mode</a>
           <a class="menu-item" href="/settings.html">Settings</a>
         </div>
       </div>
@@ -425,6 +427,16 @@
         <div class="or">— or paste it —</div>
         <label style="margin-bottom:8px;">
           <textarea id="pText" rows="4" placeholder="Paste the lecture / reading text…"></textarea>
+        </label>
+        <!-- Mode is the INSTRUCTOR's call, not the student's (Taylor 2026-07-29).
+             Forced pick, no default — same rule as project-creation probes — so a
+             probe can't silently ship on the generic base Prober. -->
+        <label>How should students be probed?
+          <select id="pProbeMode">
+            <option value="">Choose one…</option>
+            <option value="gapfinder">Quick scope — a fast read on where they're solid and where they're thin</option>
+            <option value="pretest">Full practice test — closer to the real thing, they show their work</option>
+          </select>
         </label>
         <details class="adv">
           <summary>Advanced options</summary>
@@ -867,9 +879,17 @@
       const courseId = $('pCourse').value || null;   // '' (None) → null = standalone probe
       const file = $('pFile').files[0];
       const text = $('pText').value.trim();
+      const probeMode = $('pProbeMode').value;
       if (!file && !text) {
         probeFormError.style.display = 'block'; probeFormError.style.color = '#c0392b';
         probeFormError.textContent = 'Upload a file or paste some text.';
+        return;
+      }
+      // Forced pick — students are never asked, so an unset mode would silently
+      // fall back to the generic base Prober.
+      if (!probeMode) {
+        probeFormError.style.display = 'block'; probeFormError.style.color = '#c0392b';
+        probeFormError.textContent = 'Choose how students should be probed.';
         return;
       }
       probeSubmit.disabled = true; probeSubmit.textContent = 'Creating…';
@@ -886,9 +906,15 @@
           if (title) fd.append('title', title);
           fd.append('reportMode', reportMode);
           if (courseId) fd.append('courseId', courseId);
+          // Multipart flattens fields to strings — the server JSON.parses this one.
+          fd.append('probeConfig', JSON.stringify({ mode: probeMode }));
           res = await authedFetch('/api/probe/v2/configure', { method: 'POST', body: fd });
         } else {
-          res = await authedFetch('/api/probe/v2/configure', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sourceMaterial: text, title, reportMode, courseId }) });
+          res = await authedFetch('/api/probe/v2/configure', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sourceMaterial: text, title, reportMode, courseId, probeConfig: { mode: probeMode } }),
+          });
         }
         const j = await res.json().catch(() => ({}));
         if (res.status !== 202) {

@@ -754,6 +754,50 @@ async function getProfile(userId) {
   };
 }
 
+// Read the navigational instructor role (migration 061).
+//
+// AUDIT: deliberately NOT folded into getProfile's SELECT. getProfile has ~10
+// consumers (paywall gate, probe-chat, curriculum-designer, chat routing); if
+// this code deployed before migration 061 were applied, an unknown column would
+// error the shared SELECT and getProfile would return null for ALL of them.
+// Isolated here, a missing column degrades exactly one thing — routing — and it
+// degrades to `false`, which is today's behavior (student dashboard). The user
+// can still reach the instructor home via Settings.
+async function getInstructorRole(userId) {
+  const client = getClient();
+  if (!client || !userId) return false;
+  const { data, error } = await client
+    .from('profiles')
+    .select('is_instructor')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] getInstructorRole failed user=${userId}:`, error.message);
+    return false;   // fail-soft to the pre-061 behavior, never break the login redirect
+  }
+  return !!(data && data.is_instructor);
+}
+
+// Set the navigational instructor role. Two-way: welcome.html's "I teach a
+// course" choice sets it true, the settings.html toggle flips it either way.
+//
+// AUDIT: userId comes from req.user_id (the verified JWT) at every call site,
+// never from a request body — otherwise any signed-in user could flip another
+// account's role.
+async function setInstructorRole(userId, isInstructor) {
+  const client = getClient();
+  if (!client || !userId) return false;
+  const { error } = await client
+    .from('profiles')
+    .update({ is_instructor: !!isInstructor, updated_at: new Date().toISOString() })
+    .eq('user_id', userId);
+  if (error) {
+    console.error(`[db] setInstructorRole failed user=${userId}:`, error.message);
+    throw new Error(error.message);
+  }
+  return true;
+}
+
 // Mark the user as having completed the first-run welcome flow (learner/
 // instructor choice, course join/create, or access-code redemption). Called by
 // POST /api/me/complete-onboarding. Idempotent — flipping an already-true flag
@@ -4656,6 +4700,8 @@ module.exports = {
   // Phase 2B paywall
   getProfile,
   setOnboardingCompleted,
+  setInstructorRole,
+  getInstructorRole,
   userHasAnyCourse,
   // Server-side consent persistence + per-user state (migration 018)
   getMyState,

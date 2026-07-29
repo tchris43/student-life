@@ -133,13 +133,13 @@
         <div class="hint">Have a beta access code? Enter it to unlock full access.</div>
       </div>
 
-      <!-- Consent: confirmed line if carried from the landing, else a required
-           checkbox. BOTH start hidden; the JS shows exactly one (never both). -->
-      <div class="consent-confirmed hidden" id="consent-confirmed">&check; You agreed to the beta terms.</div>
-      <label class="consent-row hidden" id="consent-checkbox-row">
-        <input type="checkbox" id="consent-checkbox">
-        <span>Summit is in private beta. I agree that my sessions may be reviewed to help improve it.</span>
-      </label>
+      <!-- Consent checkbox REMOVED 2026-07-29 (Taylor): agreeing on intro.html and
+           then again here was a double gate on the same terms. intro.html is now
+           the single place you agree; this page still WRITES the consent record at
+           the first authed moment (writeConsent below), and anyone who reaches
+           signup without having consented is routed back to /intro.html by
+           decideLanding's consent gate. Do not re-add a second checkbox here. -->
+      <div class="consent-confirmed" id="consent-confirmed"></div>
 
       <button class="submit" id="create-btn">Create account</button>
       <div class="error" id="error"></div>
@@ -178,13 +178,16 @@
     }
 
     // ---- Consent: carried from the landing? ----
+    // No second checkbox (removed 2026-07-29). If they agreed on intro.html we
+    // acknowledge it; if they somehow reached signup directly we state the terms
+    // plainly rather than claiming an agreement they never gave. Either way the
+    // consent RECORD is written by writeConsent() once the account exists, and
+    // the landing gate re-routes anyone still missing consent_seen_at.
     let consentFromLanding = false;
     try { consentFromLanding = sessionStorage.getItem('summit_demo_consent') === 'true'; } catch (e) { /* ignore */ }
-    if (consentFromLanding) {
-      document.getElementById('consent-confirmed').classList.remove('hidden');
-    } else {
-      document.getElementById('consent-checkbox-row').classList.remove('hidden');
-    }
+    document.getElementById('consent-confirmed').textContent = consentFromLanding
+      ? '✓ You agreed to the beta terms.'
+      : 'Summit is in private beta. Creating an account means your sessions may be reviewed to help improve it.';
 
     // ---- Role choice ----
     // Default = learner (the current, fully-built flow). Student/Instructor are
@@ -202,7 +205,6 @@
       email: document.getElementById('email'),
       password: document.getElementById('password'),
       accessCode: document.getElementById('access-code'),
-      consent: document.getElementById('consent-checkbox'),
       createBtn: document.getElementById('create-btn'),
       error: document.getElementById('error'),
       skipWrap: document.getElementById('skip-code-wrap'),
@@ -226,6 +228,26 @@
       if (selectedRole === 'instructor') dest = '/professor.html';
       else if (selectedRole === 'student') dest = '/student.html';
       window.location.href = dest;
+    }
+
+    // Persist the signup role choice server-side (migration 061) so an instructor
+    // lands on /professor.html at EVERY future login, not just this redirect.
+    // Was localStorage-only, which died on a new device and never reached
+    // lib/landing.js. Only writes for the instructor choice — the learner/student
+    // tiles leave the flag at its false default. Best-effort: the redirect below
+    // still works if this fails; the user can re-set it in Settings.
+    async function writeRole() {
+      if (selectedRole !== 'instructor') return;
+      try {
+        const { data } = await client.auth.getSession();
+        const token = data && data.session && data.session.access_token;
+        if (!token) return;
+        await fetch('/api/me/role', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+          body: JSON.stringify({ instructor: true }),
+        });
+      } catch (e) { /* best-effort */ }
     }
 
     async function writeConsent() {
@@ -310,10 +332,6 @@
 
       if (!email) { els.error.textContent = 'Enter an email.'; return; }
       if (password.length < 6) { els.error.textContent = 'Password must be at least 6 characters.'; return; }
-      if (!consentFromLanding && !els.consent.checked) {
-        els.error.textContent = 'Please agree to the beta terms to continue.';
-        return;
-      }
 
       els.createBtn.disabled = true;
       els.createBtn.textContent = 'Creating account...';
@@ -334,6 +352,7 @@
       if (data && data.session) {
         accountCreated = true;
         await writeConsent();
+        await writeRole();
         await redeemAndRoute();
       } else {
         try { localStorage.setItem('summit_role', selectedRole); } catch (e) { /* ignore */ }

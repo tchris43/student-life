@@ -158,6 +158,14 @@ The Anthropic SDK's `messages.stream()` method returns a `MessageStream` object.
 - If **a user wants to revisit the consent decision mid-session**: they navigate to `/intro.html` via the About header link, toggle, and the next message picks up the new value (index.html reads localStorage per send). No chat refresh needed.
 - If **research consent (`summit_consent`) is `'false'`**: per the 2026-05-23 consent-decoupling, the session IS still persisted — each row is tagged `consent=false`. Research use must filter `WHERE consent = true` at query time; the flag is a downstream signal, NOT a write gate. The `summit_consent_memory` toggle is presentational only as of 2026-05-28 — not yet wired server-side (see `notes/onboarding_walkthrough_followups.md`).
 
+## Instructor role + routing (profiles.is_instructor, migration 061 — 2026-07-29)
+
+- If **a professor lands on the student dashboard instead of `/professor.html`**: `lib/landing.js decideLanding` routes on `isInstructor`, which `GET /api/me/landing` reads via `db.getInstructorRole`. Check `SELECT is_instructor FROM profiles WHERE user_id = '<id>'`. It's set by (a) welcome.html "I teach a course" → `POST /api/me/complete-onboarding {isInstructor:true}`, (b) the signup.html Instructor tile → `POST /api/me/role`, (c) the settings.html Student/Instructor toggle. If it's false, none of those three fired — the writes are best-effort and swallow errors by design so they never block account creation.
+- If **the role toggle in settings appears to work but doesn't stick after re-login**: before 2026-07-29 the toggle was localStorage-only (`summit_role`). It now POSTs `/api/me/role` and refuses to navigate if that write fails. A stale `summit_role` self-heals on the next settings load via `GET /api/me/role`.
+- If **`getInstructorRole` always returns false in prod**: migration 061 probably isn't applied. It fail-softs to `false` on a query error *on purpose* — see the AUDIT note in db.js. Symptom is "every user routes as a student"; check the server log for `[db] getInstructorRole failed`.
+- If **the paywall gate / probe chat / chat routing all break right after a deploy**: do NOT add `is_instructor` to `getProfile`'s SELECT. It has ~10 consumers; an unknown column errors the shared read and returns null for all of them. The column is deliberately read by a separate `getInstructorRole` query so an unapplied migration degrades only routing.
+- If **course.html or settings send an instructor back to the student dashboard**: those pages pick their home link from the `summit_role` localStorage hint (not the server), so a browser that never visited settings/welcome reads the student default. Set the toggle once in Settings to repair it.
+
 ## Onboarding tours (Driver.js coach-marks)
 
 Three first-run tours, all using vendored Driver.js (`/lib/driver.js.iife.js` + `/lib/driver.css`; global is `window.driver.js.driver`). Each is gated by a localStorage "seen" flag and is re-runnable.

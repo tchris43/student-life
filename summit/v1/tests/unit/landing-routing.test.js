@@ -81,6 +81,61 @@ test('decideLanding: onboarded bypass user (0 credits) → dashboard', () => {
   );
 });
 
+// ---- Instructor branch (Taylor 2026-07-29, prof-UX walkthrough) ----
+// Promotes the old localStorage-only `summit_role` toggle to a durable
+// profiles.is_instructor. Without it an instructor lands on the STUDENT
+// dashboard every login and professor.html is unreachable except by URL.
+
+test('decideLanding: onboarded instructor → /professor.html', () => {
+  // Counter-example: dropping the isInstructor branch sends every prof to the
+  // student dashboard on every login (the reported bug).
+  assert.equal(
+    decideLanding({ consentSeenAt: 't', onboardingCompleted: true, creditBalance: 0, isBypass: false, hasAnyCourse: true, isInstructor: true }),
+    LANDING_PATHS.instructor
+  );
+});
+
+test('decideLanding: instructor with 0 credits + no course → /professor.html, NOT the Probe funnel', () => {
+  // A brand-new prof who has created nothing yet still looks like a "free
+  // explorer" on credits/course. Counter-example: ordering the instructor branch
+  // AFTER the free-explorer branch drops a first-login prof into student Probe.
+  assert.equal(
+    decideLanding({ consentSeenAt: 't', onboardingCompleted: true, creditBalance: 0, isBypass: false, hasAnyCourse: false, isInstructor: true }),
+    LANDING_PATHS.instructor
+  );
+});
+
+test('decideLanding: consent gate still beats the instructor branch', () => {
+  // Legal gate stays highest-priority. Counter-example: placing isInstructor
+  // above consentSeenAt would let an unconsented prof skip /intro.html.
+  assert.equal(
+    decideLanding({ consentSeenAt: null, onboardingCompleted: true, creditBalance: 0, isBypass: false, hasAnyCourse: true, isInstructor: true }),
+    LANDING_PATHS.consent
+  );
+});
+
+test('decideLanding: welcome gate still beats the instructor branch', () => {
+  // Counter-example: an instructor flagged mid-onboarding would skip the
+  // remaining first-run flow and never get onboarding_completed stamped.
+  assert.equal(
+    decideLanding({ consentSeenAt: 't', onboardingCompleted: false, creditBalance: 0, isBypass: false, hasAnyCourse: false, isInstructor: true }),
+    LANDING_PATHS.welcome
+  );
+});
+
+test('decideLanding: isInstructor absent/undefined behaves exactly as false (back-compat)', () => {
+  // Every pre-migration profile reads undefined here. Counter-example: a truthy
+  // default would route the entire existing user base to the instructor home.
+  assert.equal(
+    decideLanding({ consentSeenAt: 't', onboardingCompleted: true, creditBalance: 0, isBypass: false, hasAnyCourse: false }),
+    LANDING_PATHS.chat
+  );
+  assert.equal(
+    decideLanding({ consentSeenAt: 't', onboardingCompleted: true, creditBalance: 0, isBypass: false, hasAnyCourse: false, isInstructor: null }),
+    LANDING_PATHS.chat
+  );
+});
+
 // =====================================================================
 // ENDPOINTS: spawn app + mock db
 // =====================================================================
@@ -91,6 +146,8 @@ const ORIGINAL = {
   getMyState: db.getMyState,
   userHasAnyCourse: db.userHasAnyCourse,
   setOnboardingCompleted: db.setOnboardingCompleted,
+  getInstructorRole: db.getInstructorRole,
+  setInstructorRole: db.setInstructorRole,
 };
 function restoreDb() {
   Object.assign(db, ORIGINAL);
@@ -165,7 +222,142 @@ test('GET /api/me/landing: not-yet-onboarded → /onboarding/welcome.html', asyn
   assert.equal((await res.json()).landing, '/onboarding/welcome.html');
 });
 
+test('GET /api/me/landing: instructor → /professor.html (endpoint reads getInstructorRole)', async (t) => {
+  t.after(restoreDb);
+  db.isEnabled = () => true;
+  db.getProfile = async (userId) => ({ userId, creditBalance: 0, totalPaidSessions: 0, isBypass: false, onboardingCompleted: true });
+  db.getMyState = async () => ({ consentSeenAt: '2026-06-01T00:00:00Z', hasActivity: false });
+  db.userHasAnyCourse = async () => false;
+  db.getInstructorRole = async () => true;
+  const res = await fetch(`${baseUrl}/api/me/landing`, { headers: { 'X-Test-User-Id': 'u-prof' } });
+  assert.equal(res.status, 200);
+  // Counter-example: if the endpoint forgot to forward the role into
+  // decideLanding, the pure function would be right and the app still broken.
+  assert.equal((await res.json()).landing, '/professor.html');
+});
+
+test('GET /api/me/landing: role read fails (e.g. migration 061 not applied) → still routes, as a student', async (t) => {
+  t.after(restoreDb);
+  db.isEnabled = () => true;
+  db.getProfile = async (userId) => ({ userId, creditBalance: 5, totalPaidSessions: 1, isBypass: false, onboardingCompleted: true });
+  db.getMyState = async () => ({ consentSeenAt: '2026-06-01T00:00:00Z', hasActivity: true });
+  db.userHasAnyCourse = async () => false;
+  db.getInstructorRole = async () => false;   // what the fail-soft read returns on error
+  const res = await fetch(`${baseUrl}/api/me/landing`, { headers: { 'X-Test-User-Id': 'u1' } });
+  assert.equal(res.status, 200);
+  // Counter-example: reading the column inside getProfile instead would make an
+  // unapplied migration return null → 500 here AND break the paywall gate, probe
+  // chat and chat routing (getProfile's other ~9 consumers).
+  assert.equal((await res.json()).landing, '/onboarding/dashboard.html');
+});
+
+// ---- GET /api/me/role ----
+
+test('GET /api/me/role: returns the stored flag', async (t) => {
+  t.after(restoreDb);
+  db.isEnabled = () => true;
+  db.getInstructorRole = async () => true;
+  const res = await fetch(`${baseUrl}/api/me/role`, { headers: { 'X-Test-User-Id': 'u-prof' } });
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).instructor, true);
+});
+
+test('GET /api/me/role: no auth → 401', async (t) => {
+  t.after(restoreDb);
+  db.isEnabled = () => true;
+  const res = await fetch(`${baseUrl}/api/me/role`);
+  assert.equal(res.status, 401);
+});
+
+// ---- POST /api/me/role ----
+
+test('POST /api/me/role: no auth → 401', async (t) => {
+  t.after(restoreDb);
+  db.isEnabled = () => true;
+  const res = await fetch(`${baseUrl}/api/me/role`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ instructor: true }),
+  });
+  assert.equal(res.status, 401);
+});
+
+test('POST /api/me/role: writes the flag for the CALLING user only', async (t) => {
+  t.after(restoreDb);
+  db.isEnabled = () => true;
+  let call = null;
+  db.setInstructorRole = async (userId, isInstructor) => { call = { userId, isInstructor }; return true; };
+  const res = await fetch(`${baseUrl}/api/me/role`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Test-User-Id': 'u-role' },
+    body: JSON.stringify({ instructor: true }),
+  });
+  assert.equal(res.status, 200);
+  // Counter-example: taking a userId from the BODY would let any signed-in user
+  // flip another account's role.
+  assert.deepEqual(call, { userId: 'u-role', isInstructor: true });
+});
+
+test('POST /api/me/role: instructor:false switches back to student (toggle is two-way)', async (t) => {
+  t.after(restoreDb);
+  db.isEnabled = () => true;
+  let call = null;
+  db.setInstructorRole = async (userId, isInstructor) => { call = { userId, isInstructor }; return true; };
+  const res = await fetch(`${baseUrl}/api/me/role`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Test-User-Id': 'u-role' },
+    body: JSON.stringify({ instructor: false }),
+  });
+  assert.equal(res.status, 200);
+  // Counter-example: coercing with `!!body.instructor || true`, or ignoring
+  // false, would trap a user in the instructor view with no way back.
+  assert.equal(call.isInstructor, false);
+});
+
+test('POST /api/me/role: non-boolean instructor → 400', async (t) => {
+  t.after(restoreDb);
+  db.isEnabled = () => true;
+  const res = await fetch(`${baseUrl}/api/me/role`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Test-User-Id': 'u-role' },
+    body: JSON.stringify({ instructor: 'yes' }),
+  });
+  assert.equal(res.status, 400);
+});
+
 // ---- POST /api/me/complete-onboarding ----
+
+test('POST /api/me/complete-onboarding: {isInstructor:true} also stamps the role', async (t) => {
+  t.after(restoreDb);
+  db.isEnabled = () => true;
+  let roleCall = null;
+  db.setOnboardingCompleted = async () => true;
+  db.setInstructorRole = async (userId, isInstructor) => { roleCall = { userId, isInstructor }; return true; };
+  const res = await fetch(`${baseUrl}/api/me/complete-onboarding`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Test-User-Id': 'u-new-prof' },
+    body: JSON.stringify({ isInstructor: true }),
+  });
+  assert.equal(res.status, 200);
+  // Counter-example: if welcome.html's "I teach a course" choice didn't persist,
+  // the prof's very first login after onboarding lands on the student dashboard.
+  assert.deepEqual(roleCall, { userId: 'u-new-prof', isInstructor: true });
+});
+
+test('POST /api/me/complete-onboarding: no body → role untouched (learner paths unchanged)', async (t) => {
+  t.after(restoreDb);
+  db.isEnabled = () => true;
+  let roleCalled = false;
+  db.setOnboardingCompleted = async () => true;
+  db.setInstructorRole = async () => { roleCalled = true; return true; };
+  const res = await fetch(`${baseUrl}/api/me/complete-onboarding`, {
+    method: 'POST',
+    headers: { 'X-Test-User-Id': 'u-learner' },
+  });
+  assert.equal(res.status, 200);
+  // Counter-example: defaulting to setInstructorRole(false) would silently
+  // demote an existing instructor who re-runs any onboarding terminal action.
+  assert.equal(roleCalled, false);
+});
+
 
 test('POST /api/me/complete-onboarding: no auth → 401', async (t) => {
   t.after(restoreDb);

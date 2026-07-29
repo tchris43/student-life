@@ -155,7 +155,10 @@
 <body>
 
   <header class="page-header">
-    <a class="brand" href="/onboarding/dashboard.html">
+    <!-- href + label are rewritten to the instructor home for instructors — see
+         the "home link" block in the script below. Static values are the student
+         defaults so the page still reads correctly with JS not yet run. -->
+    <a class="brand" id="home-link" href="/onboarding/dashboard.html">
       <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Summit logo">
         <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.6"/>
         <polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
@@ -164,7 +167,7 @@
         <polygon points="14,1 19,2.5 14,4" fill="#e85d4a"/>
       </svg>
       <h1>SUMMIT</h1>
-      <span class="breadcrumb"><a href="/onboarding/dashboard.html">← Dashboard</a></span>
+      <span class="breadcrumb"><a id="home-crumb" href="/onboarding/dashboard.html">← Dashboard</a></span>
     </a>
   </header>
 
@@ -252,6 +255,24 @@
     const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
     const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
     const client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    // ---- Home link (student dashboard vs instructor home) ----
+    // Course config is an instructor-facing page, but its back-links used to
+    // hardcode the STUDENT dashboard — so closing a course dumped a professor
+    // out of the instructor surface (Taylor 2026-07-29 walkthrough). Reads the
+    // `summit_role` hint written by settings.html / welcome.html; server-side
+    // profiles.is_instructor (migration 061) remains the source of truth for
+    // where LOGIN lands you.
+    const IS_INSTRUCTOR = (() => {
+      try { return localStorage.getItem('summit_role') === 'instructor'; } catch (e) { return false; }
+    })();
+    const HOME_HREF = IS_INSTRUCTOR ? '/professor.html' : '/onboarding/dashboard.html';
+    (function paintHomeLinks() {
+      const link = document.getElementById('home-link');
+      const crumb = document.getElementById('home-crumb');
+      if (link) link.href = HOME_HREF;
+      if (crumb) { crumb.href = HOME_HREF; crumb.textContent = IS_INSTRUCTOR ? '← Courses' : '← Dashboard'; }
+    })();
 
     async function authedFetch(url, options) {
       const opts = options || {};
@@ -561,7 +582,7 @@
     document.getElementById('confirm-delete-course').addEventListener('click', async () => {
       const res = await authedFetch('/api/courses/' + encodeURIComponent(currentCourse.id), { method: 'DELETE' });
       if (res.ok) {
-        window.location.href = '/onboarding/dashboard.html';
+        window.location.href = HOME_HREF;
       } else {
         alert('Delete failed.');
       }
