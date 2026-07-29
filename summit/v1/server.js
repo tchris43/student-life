@@ -34,6 +34,7 @@ const { decideLanding } = require('./lib/landing.js');
 const encodingRecord = require('./lib/encoding-record.js');
 const curriculumDesigner = require('./lib/curriculum-designer.js');
 const masterGameplanSchema = require('./lib/master-gameplan-schema.js');
+const { truncateSourceAtBoundary, truncationNotice } = require('./lib/source-truncate.js');
 const { makeThinkingStripper } = require('./lib/thinking-stripper.js');
 const closeDetector = require('./lib/close-detector.js');
 const MASTER_GAMEPLAN_SCHEMA = require('./schemas/master_gameplan.json');
@@ -1371,10 +1372,16 @@ app.post('/api/upload', handleUpload, async (req, res) => {
   try {
     let text = await extractText(buffer, filename);
 
-    // Enforce the text length cap
-    if (text.length > MAX_TEXT_LENGTH) {
-      text = text.slice(0, MAX_TEXT_LENGTH);
-      console.log(`File "${filename}" truncated from ${text.length} to ${MAX_TEXT_LENGTH} chars`);
+    // Enforce the text length cap — boundary-aware, and LOUD.
+    // AUDIT: was a bare slice() whose log printed the POST-slice length ("from
+    // 200000 to 200000" — useless) and whose response reported `truncated:
+    // text.length >= MAX_TEXT_LENGTH`, true even for a file exactly at the cap
+    // that lost nothing. Both fixed in lib/source-truncate.js (2026-07-29).
+    const cut = truncateSourceAtBoundary(text, MAX_TEXT_LENGTH);
+    text = cut.text;
+    const truncationMessage = truncationNotice(cut, filename);
+    if (truncationMessage) {
+      console.log(`[POST /api/upload] ${truncationMessage} (boundary=${cut.boundary})`);
     }
 
     // Get or create session entry
@@ -1394,7 +1401,19 @@ app.post('/api/upload', handleUpload, async (req, res) => {
       filename,
       type: 'text',
       charCount: text.length,
-      truncated: text.length >= MAX_TEXT_LENGTH,
+      truncated: cut.truncated,
+      // Resume info — only meaningful when something was actually dropped.
+      // The frontend shows `truncationMessage` verbatim; the structured fields
+      // are there so a future UI can render it richer without a server change.
+      ...(cut.truncated
+        ? {
+            truncationMessage,
+            totalChars: cut.totalChars,
+            droppedChars: cut.droppedChars,
+            lastSectionKept: cut.lastKept,
+            resumeAt: cut.resumeAt,
+          }
+        : {}),
     });
   } catch (err) {
     console.error(`File extraction error for ${filename}:`, err.message);
@@ -6153,11 +6172,17 @@ app.post(
     }
 
     try {
-      let parsedText = await extractText(req.file.buffer, filename);
-      if (parsedText.length > MAX_TEXT_LENGTH) {
-        parsedText = parsedText.slice(0, MAX_TEXT_LENGTH);
+      const extracted = await extractText(req.file.buffer, filename);
+      // Boundary-aware + LOUD (2026-07-29). This path used to truncate silently:
+      // the response carried no truncation signal at all, so a prof uploading a
+      // large deck lost content and was never told. Scott has been hand-chunking
+      // large sources — `resumeAt` is what makes that workflow tractable.
+      const cut = truncateSourceAtBoundary(extracted, MAX_TEXT_LENGTH);
+      const parsedText = cut.text;
+      const truncationMessage = truncationNotice(cut, filename);
+      if (truncationMessage) {
         console.log(
-          `[POST /api/projects/:id/source] truncated ${filename} to ${MAX_TEXT_LENGTH} chars`,
+          `[POST /api/projects/:id/source] ${truncationMessage} (boundary=${cut.boundary})`,
         );
       }
 
@@ -6184,6 +6209,16 @@ app.post(
         filename,
         parsedTextLength: result.parsedTextLength,
         createdAt: result.createdAt,
+        truncated: cut.truncated,
+        ...(cut.truncated
+          ? {
+              truncationMessage,
+              totalChars: cut.totalChars,
+              droppedChars: cut.droppedChars,
+              lastSectionKept: cut.lastKept,
+              resumeAt: cut.resumeAt,
+            }
+          : {}),
       });
     } catch (err) {
       console.error(
