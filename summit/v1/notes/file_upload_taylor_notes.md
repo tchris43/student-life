@@ -47,3 +47,23 @@
 - *No content-type validation:* dispatch is extension-only (`path.extname`), so a renamed binary reaches the parser and a non-UTF-8 `.txt` produces mojibake silently. Also a mild prompt-injection surface (file text flows into model context).
 
 The upload pipeline is modular — swap storage + retrieval, keep the rest.
+
+### Where RAG actually earns its keep: STANDALONE sessions inside a project (noted 2026-07-29)
+
+**Direction (Taylor, 2026-07-29): RAG is the WRONG tool for the curriculum path, but a good fit for standalone-in-project sessions.**
+
+On the **curriculum path**, Summit already has a better index than embeddings would give it: the Master-Architect's decomposition is a hand-authored, dependency-mapped index over the source, and `master_gameplan.curriculum` says exactly which `unit_id`s session N teaches. Retrieving that is a lookup, not a vector search. Swapping it for approximate semantic retrieval trades a known-correct index for a lossy one — and a top-k miss on the passage a session was built on is a silent pedagogy failure, not a slow response.
+
+On the **standalone-in-project path** (`bypassProjectCurriculum` — see `buildA1ProjectContextBlock` / `buildA2ProjectContextBlock`), the structure that makes the lookup work is *deliberately absent*: the whole point of bypass is a focused session on a topic OUTSIDE the curriculum arc, so no master, no curriculum, no `decomposed_source_material` is injected. That is exactly the "we don't know in advance which part of the source is relevant" shape RAG is built for. The learner names an off-arc topic; retrieval finds the relevant slice of a big source that the decomposition never indexed.
+
+Same argument covers off-plan learner questions inside a normal session (A3 asked about something the session's units don't cover) — narrower, and not currently a reported complaint.
+
+**Second use case — A3's Push Back guided reading (Taylor, 2026-07-29).** `agent3.md:328-340` specifies Push Back as working through the source in chunks ("paragraph, page, key passage"). This is the ONE place raw source access genuinely mattered, and the whole-corpus injection that used to serve it was removed 2026-07-29 (see `server.js` ~L2683). Taylor's observation: **he has never seen the guided reading actually fire** — his read is that learners enter at a high tier, so the descent never reaches the ceiling where the chunk-the-text move engages. Logged as monitor, not fixed.
+
+If it does need fixing, RAG is the right mechanism rather than restoring the dump: Push Back's need is "find the passage at or above the ceiling we just discovered," which is not knowable at design time — the ceiling is discovered live, mid-session, from the learner's production. That is genuinely retrieval-shaped, unlike the curriculum path where the units are known in advance. Scoped retrieval over the session's units would beat both a whole-corpus dump (blows the char cap) and a paraphrased slice (nothing concrete to chunk).
+
+**Not scheduled.** Logged so the RAG question gets re-opened against the right use case instead of the curriculum one. Prereq framing unchanged from the 2026-06-11 direction above (pgvector, chunk + embed at upload, retrieval-quality eval on real sources before trusting it).
+
+### The decompose bottleneck is NOT a RAG problem (noted 2026-07-29)
+
+Decomposition needs the WHOLE source at once — dependency-completeness is a claim about the entire corpus, so top-k retrieval cannot produce it. The fix for huge sources is **map-reduce**: decompose per chapter/section across multiple turns, accumulate, then a reconcile pass for cross-chunk dependencies. Scott's `agent_master_decomposer.md` already carries a "VERY LARGE SOURCES" section doing this at the prompt level; the structural version (real separate turns) is what makes it reliable rather than hopeful. The decompose-split (#158) created the seam that makes this possible — decompose is now its own streamed turn.

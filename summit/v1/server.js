@@ -2680,30 +2680,29 @@ app.post('/api/chat', async (req, res) => {
     }
   }
 
-  // ---- Append PROJECT source material (when session is in a project) ----
-  // Project-scoped source lives in DB (project_source_files), separate from
-  // the per-session sessionFiles in-memory store above. Inject into A3's
-  // system prompt so A3 can do deep Push Back referencing exact code lines.
-  // AUDIT: decomposed_source_material on the gameplan gives A3 STRUCTURE
-  // (key_facts, worked_examples, analogies) but raw source is still needed
-  // for "look at line N of getProject" granularity. Both coexist: gameplan
-  // = curriculum signal, raw source = the actual code under verification.
-  // Prompt caching makes this cheap after turn 1.
-  if (existingSessionMeta?.projectId && db.isEnabled()) {
-    try {
-      const projectSourceText = await db.getProjectSourceText(existingSessionMeta.projectId);
-      if (projectSourceText) {
-        systemPrompt += `\n\n--- PROJECT SOURCE MATERIAL ---\n${projectSourceText}\n--- END OF PROJECT SOURCE MATERIAL ---`;
-      }
-    } catch (err) {
-      console.error(
-        `[chat] project source fetch failed session=${sessionId} project=${existingSessionMeta.projectId}:`,
-        err.message,
-      );
-      // Non-fatal — A3 still has the gameplan + decomposed_source_material
-      // to work from; it just won't have raw source for line-level pointers.
-    }
-  }
+  // ---- PROJECT source material is deliberately NOT injected here ----
+  // REMOVED 2026-07-29 (Taylor ruled). This block used to append the ENTIRE
+  // project_source_files text to the system prompt on EVERY turn of a project
+  // session — A1 intake turns included, since it was never phase-gated. It was
+  // added so A3 could Push Back with line-level pointers ("look at line N of
+  // getProject") on the verify-AI-code project.
+  //
+  // AUDIT: it contradicted the gameplan contract. schemas/gameplan.json's
+  // decomposed_source_material says the per-session gameplan carries "the
+  // relevant slice for today's principles" and that "A3 never re-reads the raw
+  // source." The raw dump bypassed that slice entirely, so context grew with
+  // TOTAL source size instead of per-session size — on a large multi-chapter
+  // source (Isaiah 36-66, ~200k chars) raw + decomposed prose exceeds
+  // SERVER_CAP_CHARS and the turn is rejected outright.
+  //
+  // A3 now teaches from the sliced decomposed_source_material only, which is
+  // what the schema always specified. db.getProjectSourceText is UNCHANGED and
+  // still used by the paths that genuinely need whole-source reads: the design
+  // context (~L1712), the Curriculum Designer decompose turn
+  // (lib/curriculum-designer.js), and the Probe source endpoint (~L6252).
+  //
+  // If line-level source pointers are wanted again, they should come back
+  // SCOPED to the session's units, not as a whole-corpus dump.
 
   // ---- Char cap check ----
   // AUDIT: Reject payloads that would exceed Anthropic's context window after
