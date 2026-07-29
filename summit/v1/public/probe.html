@@ -59,6 +59,19 @@
     .finish-row { text-align: center; padding: 8px 0 2px; background: #ffffff; }
     .finish-link { font-size: 12.5px; color: #8a8a82; background: none; border: none; cursor: pointer; text-decoration: underline; }
 
+    /* Thinking dots for a Prober turn in flight (2026-07-29). The chat had NO
+       indicator at all: addMsg('bot','') made an empty bubble and nothing moved until
+       the first token — so a slow turn looked like a frozen screen, and the beat
+       between the last token and the screen swap (a server-side persist round-trip)
+       read as the app hanging. */
+    .thinking { display:inline-flex; align-items:center; gap:4px; vertical-align:middle; }
+    .thinking i { width:6px; height:6px; border-radius:50%; background:#b4b4bc; display:inline-block;
+      animation: thinkpulse 1.2s ease-in-out infinite; }
+    .thinking i:nth-child(2) { animation-delay:.18s; } .thinking i:nth-child(3) { animation-delay:.36s; }
+    @keyframes thinkpulse { 0%,80%,100% { opacity:.28; transform:translateY(0); } 40% { opacity:1; transform:translateY(-2px); } }
+    /* Trailing variant — sits AFTER streamed text while the server finishes up. */
+    .thinking.trailing { margin-left:7px; }
+
     .report { font-size: 15px; line-height: 1.65; color: #2a2a2a; overflow-wrap: break-word; }
     /* result loading affordance (#3): a visible spinner while scoring runs */
     .scoring-row { display: flex; align-items: center; gap: 11px; padding: 6px 0; }
@@ -350,16 +363,59 @@
 
     // Stream one Prober turn. Sends the full message history; appends tokens to a
     // fresh bot bubble. Returns 'scoring' if end_probe fired, else 'continue'.
+    // Builds the three-dot thinking indicator (see .thinking in the stylesheet).
+    function thinkingDots(trailing) {
+      const el = document.createElement('span');
+      el.className = 'thinking' + (trailing ? ' trailing' : '');
+      el.innerHTML = '<i></i><i></i><i></i>';
+      return el;
+    }
+
     async function streamTurn() {
       const bot = addMsg('bot', '');
       bot.classList.add('streaming');   // pre-wrap while tokens stream (index.html parity)
+      // LOADING FEEDBACK (Taylor 2026-07-29, registry D3). Two dead windows had no
+      // indicator whatsoever:
+      //   1. turn start → first token (full model latency, an empty bubble)
+      //   2. last token → the screen swap to scoring, which the server emits only
+      //      AFTER an await persist(...) round-trip (lib/probe-v2.js:670-683)
+      // Both read as a frozen app. `thinking` covers (1) and is removed on the first
+      // token; the idle timer below covers (2) and any long mid-turn model pause.
+      let thinking = thinkingDots(false);
+      bot.appendChild(thinking);
+      const clearThinking = () => { if (thinking) { thinking.remove(); thinking = null; } };
+
+      // Idle indicator: if the stream goes quiet for a beat while still OPEN, put the
+      // dots back after the text. Chosen over a fixed post-stream indicator because the
+      // client cannot know a phase_transition is coming — this covers the persist beat
+      // AND a mid-turn stall with one mechanism.
+      // AUDIT: 1500ms is deliberately well above normal inter-token gaps so it does not
+      // flicker during healthy streaming. Cleared on done / transition / error below.
+      let idleTimer = null;
+      let trailing = null;
+      const clearTrailing = () => { if (trailing) { trailing.remove(); trailing = null; } };
+      const bumpIdle = () => {
+        clearTrailing();
+        if (idleTimer) clearTimeout(idleTimer);
+        idleTimer = setTimeout(() => {
+          if (!trailing) { trailing = thinkingDots(true); bot.appendChild(trailing); scrollToBottom(); }
+        }, 1500);
+      };
+      const stopIdle = () => { if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; } clearTrailing(); };
+
       let full = '';
       let outcome = 'continue';
       const res = await window.authedFetch('/api/chat', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sessionId, messages, probeMode }),
       });
-      if (!res.ok && res.status !== 200) { bot.textContent = '(Something went wrong. Please try again.)'; return 'error'; }
+      // AUDIT: stopIdle() before every early return — a live idle timer would re-append
+      // the dots on top of an error message and leave them spinning forever.
+      if (!res.ok && res.status !== 200) {
+        stopIdle(); clearThinking();
+        bot.textContent = '(Something went wrong. Please try again.)';
+        return 'error';
+      }
       const reader = res.body.getReader();
       const dec = new TextDecoder();
       let buf = '';
@@ -373,9 +429,19 @@
           const line = p.replace(/^data: /, '').trim();
           if (!line) continue;
           let evt; try { evt = JSON.parse(line); } catch (e) { continue; }
-          if (evt.type === 'token') { full += evt.content; bot.textContent = stripProbeTags(full); scrollToBottom(); }
+          if (evt.type === 'token') {
+            full += evt.content;
+            // NOTE: assigning textContent wipes the bubble's child nodes, so the
+            // indicators are removed here as a side effect too — clearThinking /
+            // bumpIdle keep the bookkeeping straight rather than relying on that.
+            clearThinking();
+            bot.textContent = stripProbeTags(full);
+            bumpIdle();
+            scrollToBottom();
+          }
           else if (evt.type === 'phase_transition' && evt.to === 'scoring') {
             outcome = 'scoring';
+            stopIdle(); clearThinking();   // the scoring screen has its own loader
             // Switch to the scoring screen NOW, mid-stream, so the loading animation
             // shows while the Scorer runs. Keep reading the stream below (don't return)
             // to hold the connection open so the server-side Scorer isn't aborted by a
@@ -398,12 +464,15 @@
               const rb = $('retryTrigger');
               if (rb) rb.addEventListener('click', () => { startScoringCycle(); finishProbe(); });
             } else {
+              stopIdle(); clearThinking();
               bot.textContent = '(' + (evt.error === 'probe_not_ready' ? 'This isn’t ready yet.' : 'Something went wrong.') + ')';
             }
+            stopIdle(); clearThinking();
             outcome = 'error';
           }
         }
       }
+      stopIdle(); clearThinking();   // stream closed — nothing is in flight any more
       if (full) {
         messages.push({ role: 'assistant', content: full });
         // Streaming used textContent (fast); swap to rendered markdown once complete.
@@ -468,18 +537,41 @@
     // rotating throughout (CSS); this only advances the TEXT, then holds on the last
     // stage. Any explicit setScoring()/clearScoring() cancels the cycle so error/retry
     // text wins. Stages are neutral — no verdict language (mirrors the Prober's neutrality).
-    const SCORING_STAGES = ['Reading your responses…', 'Mapping where your reasoning held…', 'Writing up your results…'];
+    // ELAPSED-AWARE (2026-07-29, Taylor: "the scoring page said 'writing up your
+    // results' for a LONG time"). The old version advanced every 4s and then STOPPED
+    // the timer on the last stage — so after ~8 seconds the text froze on "Writing up
+    // your results…" for the rest of a 30-200s Opus Scorer call, and only the CSS
+    // spinner still moved. Frozen copy reads as hung, which is exactly the complaint.
+    // Now: thresholds tuned to the real call length, plus a "Still working" overflow
+    // that ADMITS the wait instead of repeating a claim that stopped being true.
+    // Mirrors createScoringLoader in index.html:2340-2370 (the main chat already got
+    // this treatment) — same shape so the two loaders age the same way.
+    // Stages stay neutral: no verdict language (mirrors the Prober's neutrality).
+    const SCORING_STAGES = [
+      { at: 0,  text: 'Reading your responses…' },
+      { at: 8,  text: 'Mapping where your reasoning held…' },
+      { at: 20, text: 'Writing up your results…' },
+      { at: 45, text: 'Still working — the write-up is the slow part. Hang tight…' },
+      { at: 90, text: 'Still working. This one is taking longer than usual — don\'t refresh, it\'s still going…' },
+    ];
     let scoringCycleTimer = null;
     function startScoringCycle() {
       stopScoringCycle();
       $('resultSpinner').style.display = '';
-      let i = 0;
-      $('resultState').textContent = SCORING_STAGES[0];
-      scoringCycleTimer = setInterval(() => {
-        i = Math.min(i + 1, SCORING_STAGES.length - 1);          // advance, then hold on the final stage
-        $('resultState').textContent = SCORING_STAGES[i];
-        if (i === SCORING_STAGES.length - 1) stopScoringCycle();  // end reached — stop timer; spinner keeps spinning
-      }, 4000);
+      const started = Date.now();
+      const paint = () => {
+        const secs = (Date.now() - started) / 1000;
+        // Last stage whose threshold has passed. Holds on the final one, but that
+        // final one is honest about being a long wait.
+        let stage = SCORING_STAGES[0];
+        for (const s of SCORING_STAGES) { if (secs >= s.at) stage = s; }
+        $('resultState').textContent = stage.text;
+      };
+      paint();
+      // AUDIT: 1s tick so a threshold lands within a second of its time. Cheap
+      // (one textContent write); any setScoring()/clearScoring() cancels the cycle
+      // so error/retry text still wins — same contract as before.
+      scoringCycleTimer = setInterval(paint, 1000);
     }
     function stopScoringCycle() { if (scoringCycleTimer) { clearInterval(scoringCycleTimer); scoringCycleTimer = null; } }
 

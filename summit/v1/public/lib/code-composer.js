@@ -191,6 +191,17 @@
         // Shift+Enter → default newline (normalized away by textContent on serialize).
       } else { // code block
         if (e.key === 'Enter') { e.preventDefault(); insertTextAtCaret('\n'); }
+        // Tab indents INSIDE a code block instead of moving focus out of the
+        // composer (Taylor 2026-07-29: "Tab should indent inside the block; should
+        // feel like a real IDE"). Two spaces, not \t — the block is contenteditable
+        // and a literal tab renders at an unpredictable width, while the serialized
+        // text goes to a model that reads spaces fine.
+        // Shift+Tab is deliberately left as the browser default (focus out), so the
+        // keyboard-only escape route from the composer still exists — trapping BOTH
+        // directions would make the composer a keyboard dead end.
+        // AUDIT: contenteditable, so this must go through insertTextAtCaret (the same
+        // helper Enter and paste use); there is no selectionStart/value to splice.
+        else if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); insertTextAtCaret('  '); }
         else if (e.key === 'Backspace' && block.textContent === '' && blocks().length > 1) {
           // Backspace out of an empty code block.
           e.preventDefault();

@@ -230,6 +230,33 @@ body.chat-page {
   51%, 100% { opacity: 0; }
 }
 
+/* Thinking dots — shown on a plain teaching turn from send until the first token
+   (2026-07-29). The blinking caret above was the ONLY feedback there, and a caret
+   is an idle-input affordance: it reads as "your turn" exactly when it isn't, which
+   is why a slow A3 turn felt like a hang. The special phases (Architect, synthesis,
+   scoring) already had their own loaders — this covers the ordinary turn. */
+.message.assistant .thinking-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  vertical-align: text-bottom;
+  margin-left: 2px;
+}
+.message.assistant .thinking-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #d4a745;   /* same accent as the caret it stands in for */
+  animation: thinkdots 1.2s ease-in-out infinite;
+}
+.message.assistant .thinking-dots i:nth-child(2) { animation-delay: 0.18s; }
+.message.assistant .thinking-dots i:nth-child(3) { animation-delay: 0.36s; }
+
+@keyframes thinkdots {
+  0%, 80%, 100% { opacity: 0.3; transform: translateY(0); }
+  40%           { opacity: 1;   transform: translateY(-2px); }
+}
+
 /* Session summary message */
 .message.summary {
   align-self: center;

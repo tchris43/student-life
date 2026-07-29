@@ -231,14 +231,35 @@ understand.
   split per-concept. Taylor also wants the neutral-tone requirement honored in the DATA, not patched
   in the UI.
 - **Creation — Gap-Finder scan-count default should be the Decomposer's recommendation**, not a
-  hardcoded number (follow-up to the 2026-07-27 `gapfinder_target_areas` stepper). **Status: 🛠
-  ready-to-ship — Taylor owns.**
-- **Post-probe design-intake screen is confusing; reframe as "finishing setup"** (`index.html:623-643`,
+  hardcoded number (follow-up to the 2026-07-27 `gapfinder_target_areas` stepper).
+  **Status: 🔴 BLOCKED — no recommendation exists anywhere. ⏳ Scott (shared-todo #210).** Verified
+  2026-07-29: `DECOMPOSE_TOOL` emits only `principle_hierarchy` / `seeds` / `depth_target` and is
+  `additionalProperties:false`, so the model *cannot* emit one; neither decomposer prompt mentions scan
+  sizing. The only derivable number is `principle_hierarchy.length` — a raw count, not a judgment. The
+  stepper's default is a hardcoded `value="5"` (`public/student.html`). **Possible free win in #210 Q3:**
+  if Scott says the scan count is a function of the `depth_target` the Decomposer already emits, Taylor
+  can compute it client-side with no schema or prompt change at all.
+- **Post-probe design-intake screen is confusing; reframe as "finishing setup"** (`index.html`,
   `#designIntakeIntro`). Taylor's direction: heading **"Let's finish setting up your course"** + copy
-  that it'll ask a few more questions to tailor the course; open question whether the *Fill out a
-  form* option stays or collapses. **Status: 🛠 ready-to-ship — Taylor owns (awaiting Taylor's go).**
+  that it'll ask a few more questions to tailor the course.
+  **Status: ✅ shipped 2026-07-29.** Heading + body reframed to Taylor's wording; landing on a
+  method-fork right after a diagnostic read as a brand-new task instead of the next step of the one
+  just started. **Still open, deliberately untouched:** whether *Fill out a form* stays or collapses
+  into the conversational flow — Taylor said capture only, he'll instruct. Both buttons kept; this was
+  copy only.
 - **Map→scoring handoff has no loading feedback** (no animation on the route; "writing up your
-  results" hangs a long time during the Opus Scorer call). **Status: 🛠 ready-to-ship — Taylor owns.**
+  results" hangs a long time during the Opus Scorer call).
+  **Status: ✅ shipped 2026-07-29 (`public/probe.html`).** Two distinct holes, both fixed:
+  (1) the probe chat had **no indicator at all** — `addMsg('bot','')` made an empty bubble and nothing
+  moved until the first token, so a slow Prober turn looked like a frozen screen. Added thinking dots
+  from turn start, plus an idle indicator that reappears after the last token if the stream stays open
+  ≥1.5s — that window is the server's `await persist(...)` before it emits the scoring transition, i.e.
+  exactly the beat Taylor saw. One mechanism covers both the persist beat and a mid-turn stall.
+  (2) the scoring page's stage text **froze**: it advanced every 4s then *stopped the timer* on the last
+  stage, so "Writing up your results…" sat there for the rest of a 30-200s Opus call with only the CSS
+  spinner moving — frozen copy reads as hung. Now elapsed-aware (0/8/20s) with two honest overflow
+  stages at 45s and 90s ("still going — don't refresh"), mirroring `createScoringLoader` in index.html
+  so both loaders age the same way.
 - **🔴 Probe → design handoff: the Architect proposed a curriculum saying "no probe ran" — right
   after a probe ran.** The gap-map IS wired to the Architect (`context.learner_diagnostic`,
   `agent_master_architect.md:33/92` ← `curriculum-designer.js:366-385` ← project-scoped probe memory).
@@ -364,7 +385,32 @@ items (many resolve via **#195 lane-divide prompt flips — dormant engineering 
 - **UX mechanics:** blinking cursor with no feedback (regression?); "Building your gameplan"
   interstitial mid-session → copy should be "Hang tight while we personalize the rest of your
   session"; Tab-indent inside code blocks / IDE feel; abort a too-early transfer-problem send;
-  scoring slow (again). **🛠 Taylor.**
+  scoring slow (again).
+  **Status: 🟡 3 of 5 shipped 2026-07-29.**
+  ✅ **Blinking cursor — not a regression, a gap that was never covered.** The special phases all had
+  loaders (Architect `planLoader`, synthesis `synthesizingLoader`, scoring `createScoringLoader`); a
+  plain A3 teaching turn had *only* the 2px blinking caret (`theme.css:218-226`) for the entire model
+  latency. A caret is an idle-INPUT affordance — it reads as "your turn" exactly when it isn't, which is
+  why it felt like a hang. Added thinking dots on plain turns, paired with every cursor teardown in the
+  stream handler so no branch can leave them dangling; skipped in the Architect phase (planLoader owns
+  that window, two indicators reads as a glitch). Deliberately NOT elapsed-aware staged copy — a
+  teaching turn is usually seconds and staged reassurance every turn is noise.
+  ✅ **Interstitial copy** → "Hang tight while we personalize the rest of your session", with all three
+  rotation stages + the overflow line reworded to match. The bug was WHEN it appears (after teaching has
+  begun), so "building your gameplan" read as starting over.
+  ✅ **Tab indents inside a code block** (`public/lib/code-composer.js`) — two spaces via the existing
+  `insertTextAtCaret` helper (the composer is contenteditable, not a textarea, so there is no
+  `selectionStart` to splice). **Shift+Tab left as browser default on purpose** — trapping both
+  directions would make the composer a keyboard dead end with no escape route.
+  🔴 **Abort a too-early transfer-problem send — NOT built, needs a server change. Taylor's decision.**
+  Verified: `scoreSession` is `await`ed inline in the `awaiting_close_response` branch (`server.js:2481`)
+  and the phase flips to `closed` on success, so killing the request client-side does nothing — the
+  server scores anyway. There is **no `AbortController` anywhere in the client** (repo-wide: the only
+  `.abort()` is a Discord webhook timeout). Rollback paths exist only for *failures*, never
+  user-initiated. So a real "unsend" means not scoring inline — a grace window or an explicit confirm
+  turn, plus an endpoint to roll `awaiting_close_response` back to `loop`. A frontend-only version can
+  only add a pre-send confirm, which is weaker and adds friction to every close.
+  ⏳ **Scoring latency** — separate item, next in the queue.
 - **✅ KEEP:** TA-style walk-through ("actually kind of cool"); teaching better idioms (enumerate,
   append, strip); the recursion-core elicitation ("really good to help me better understand").
   Open design Q for Scott: walk high-level steps vs. write-everything-out — "one specific tutorial

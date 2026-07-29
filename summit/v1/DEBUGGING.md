@@ -345,6 +345,26 @@ Removed: probe card — the 40px hero number, the 0–100 scale track + its 70/8
 - If **the probe card looks empty at the top**: `gvAnchor` returns `''` when the score is null (older/ungraded sessions) — by design, same as before.
 - If **unused CSS is confusing you**: `.gv-anchor-num`, `.gv-scale*`, `.gv-gscore`, and (after the 2026-07-29 redesign below) `.gv-gap`, `.gv-gtop`, `.gv-gaps`, `.gv-label`, `.gv-strip`, `.gv-chip` in `probe.html`, plus `.score-number-row`, `.score-current`, `.score-delta`, `.score-track`, `.score-baseline`, `.score-collapsible` in `theme.css:287-334` (mobile `:449-490`) are all dead. Left in place on purpose — the report redesign is only half done (shared-todo #207) and the rest will decide what each card leads with.
 
+## Loading indicators — what covers which window (2026-07-29)
+
+Four separate loaders, added at different times for different phases. Knowing which one owns a window is the whole triage:
+
+| window | indicator | where |
+|---|---|---|
+| plain A3 teaching turn, send → first token | `.thinking-dots` (3 pulsing dots) | `index.html` `sendMessage`, CSS `theme.css` after `@keyframes blink` |
+| Architect phase turn | `planLoader` | `index.html` `sendMessage`, `inArchitectPhase` branch |
+| A2 synthesis | `synthesizingLoader` | `index.html`, `data.type === 'synthesizing'` |
+| A4 scoring | `createScoringLoader` | `index.html` |
+| probe Prober turn | `.thinking` dots + a 1.5s idle re-appear | `probe.html` `streamTurn` |
+| probe scoring page | elapsed-aware `SCORING_STAGES` | `probe.html` `startScoringCycle` |
+
+- If **a plain teaching turn shows only the blinking caret again**: `clearDots()` is paired with *every* `cursorSpan.remove()` in the stream handler, so a NEW branch that removes the cursor without it would strand the dots (visible forever), while a branch that removes the dots too early shows the bare caret. Grep `clearDots` and confirm it sits on every teardown. Note the caret alone is the pre-2026-07-29 behavior and reads as "your turn" — it is an idle-input affordance, which is why it felt like a hang.
+- If **two indicators show at once on an Architect turn**: `dotsLoader` is created only `if (!inArchitectPhase)`. If that guard is lost, `planLoader` and the dots both paint.
+- If **the probe chat's dots never disappear**: `stopIdle()` must run on every early return in `streamTurn` — a live idle timer re-appends the dots on top of an error message and they spin forever. There are four exits: `!res.ok`, the `error` event, the `phase_transition`, and the post-loop line.
+- If **the probe's dots flicker mid-stream**: the idle threshold (1500ms) is below the real inter-token gap for that model/turn. Raise it; do not remove it — it is also what covers the server's `await persist(...)` beat before the scoring transition (`lib/probe-v2.js:670-683`).
+- If **the probe scoring text freezes on one stage**: that WAS the bug (the old cycler advanced every 4s then cleared its own timer on the last stage, pinning "Writing up your results…" for the rest of a 30-200s call). It now repaints every 1s off elapsed time with overflow stages at 45s and 90s. A freeze now means `stopScoringCycle()` fired — check for an `error`/retry path that cancelled the cycle, which is intended so error text wins.
+- If **a learner reports the app hung during the probe→scoring handoff**: the client cannot know a `phase_transition` is coming; the server emits it only after persisting. The idle indicator covers it client-side. An earlier server-side `scoring_pending` event would cover it properly — not built.
+
 ## Learner report redesign (2026-07-29) — probe concept list + session card
 
 Both learner reports were restructured with the data that already exists; the content half is blocked on new model fields (shared-todo #207). Registry § Probe Mode C + G-scoring.

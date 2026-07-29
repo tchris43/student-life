@@ -629,8 +629,17 @@
         <line x1="14" y1="4" x2="14" y2="1" stroke="#ffffff" stroke-width="0.8"/>
         <polygon points="14,1 19,2.5 14,4" fill="#e85d4a"/>
       </svg>
-      <h2 id="designIntakeTitle">Let's design your course</h2>
-      <p id="designIntakeBody">You can talk it through with Summit &mdash; a few quick questions, and it adapts as you go &mdash; or fill everything out on a form. Either way you'll shape the plan before anything is locked.</p>
+      <!-- COPY REFRAME 2026-07-29 (Taylor, registry D2). Was "Let's design your
+           course" + a converse-vs-form pitch. Landing on a method-fork right after
+           finishing a diagnostic probe read as confusing — it looks like a brand-new
+           task rather than the next step of the one just started. Taylor's direction:
+           frame it as FINISHING SETUP, and say it will ask a few more questions to
+           tailor the course.
+           NOT decided yet (Taylor will instruct): whether "Fill out a form" stays as
+           an option or collapses into the conversational flow. Both buttons kept
+           deliberately — this change is copy only. -->
+      <h2 id="designIntakeTitle">Let's finish setting up your course</h2>
+      <p id="designIntakeBody">A few more questions, so the course is tailored to exactly what you need &mdash; talk it through with Summit, or fill it out on a form. Either way you'll see the plan before anything is locked.</p>
       <p class="intake-intro-time" id="designIntakeTime" hidden>Takes about 5 minutes.</p>
       <div class="intake-intro-actions">
         <button class="intake-intro-btn" id="designIntakeConverse">
@@ -1414,6 +1423,29 @@
       cursorSpan.className = 'cursor';
       assistantBubble.appendChild(cursorSpan);
 
+      // THINKING INDICATOR for a plain teaching turn (Taylor 2026-07-29, registry
+      // G-ux: "blinking cursor with no feedback for long stretches — I thought we had
+      // fixed this?"). What WAS fixed were the special phases: the Architect gets
+      // planLoader below, synthesis gets synthesizingLoader, scoring gets
+      // createScoringLoader. A plain A3 loop turn got NOTHING but the 2px blinking
+      // caret (theme.css:218-226) for the whole model latency — a caret is an
+      // idle-input affordance, so it reads as "your turn" precisely when it is not.
+      //
+      // Deliberately NOT elapsed-aware staged copy here: a teaching turn is usually
+      // seconds, and staged reassurance on every single turn would be noise. Just an
+      // honest "something is happening" until the first token, which is the gap.
+      // Removed on the first token, and on done/error in the tail (search dotsLoader).
+      // AUDIT: skipped in the Architect phase — planLoader already owns that window
+      // and two indicators at once reads as a glitch.
+      let dotsLoader = null;
+      if (!inArchitectPhase) {
+        dotsLoader = document.createElement('span');
+        dotsLoader.className = 'thinking-dots';
+        dotsLoader.innerHTML = '<i></i><i></i><i></i>';
+        assistantBubble.appendChild(dotsLoader);
+      }
+      const clearDots = () => { if (dotsLoader) { dotsLoader.remove(); dotsLoader = null; } };
+
       // Master Builder: once in the Architect phase, every turn is potentially
       // building/revising a plan for proposal — show a working indicator until
       // the proposal (or the turn) resolves. Removed in proposal_ready /
@@ -1530,7 +1562,7 @@
         } catch { /* offline / unauth — can't confirm; leave the UI as-is */ }
         if (phase === 'loop') {
           if (synthesizingLoader) { synthesizingLoader.remove(); synthesizingLoader = null; }
-          if (cursorSpan.parentNode) cursorSpan.remove();
+          if (cursorSpan.parentNode) cursorSpan.remove(); clearDots();
           synthesisSucceeded = true; // caller fires the A3 kickoff below
           return true;
         }
@@ -1634,7 +1666,10 @@
                 // Remove cursor, update text, re-add cursor. Display is tag-stripped
                 // (Why Summit A23; Master-Intake tag; loop ⟦n/N⟧ marker; #195 item 12
                 // internal principle-ID leak); fullResponse stays raw for the server.
-                if (cursorSpan.parentNode) cursorSpan.remove();
+                if (cursorSpan.parentNode) cursorSpan.remove(); clearDots();
+                // first token arrived — the caret takes over from here (clearDots is
+                // paired with every cursorSpan removal in this handler, so every branch
+                // that tears the turn down drops the dots too)
                 assistantBubble.textContent = stripInternalPrincipleId(stripLoopMarker(stripIntakeTag(stripWhySummitTags(fullResponse))));
                 assistantBubble.appendChild(cursorSpan);
                 scrollToBottom();
@@ -1659,17 +1694,24 @@
                 // the Architect loader makes). Self-cleaning: the interval clears
                 // itself once the loader leaves the DOM (removed on done/error), so
                 // no teardown is needed at those sites. Origin: Taylor 2026-07-17.
-                if (cursorSpan.parentNode) cursorSpan.remove();
+                if (cursorSpan.parentNode) cursorSpan.remove(); clearDots();
                 synthesisShownThisTurn = true;
                 synthesizingLoader = document.createElement('div');
                 const synthRow = document.createElement('div');
                 synthRow.className = 'synthesizing-loader';
+                // COPY REFRAME 2026-07-29 (Taylor, registry G-ux). Was "Building your
+                // gameplan" / "tailoring today's session to you". The problem was WHEN
+                // it appears: this interstitial lands AFTER teaching has already begun,
+                // so "building your gameplan" reads as if the session is starting over.
+                // Taylor's direction — frame it as personalizing the REST of what's
+                // already underway: "Hang tight while we personalize the rest of your
+                // session." The intake got their starting stance; this is the tailoring.
                 synthRow.innerHTML =
-                  '<span class="plan-loader-label">Building your gameplan</span>' +
+                  '<span class="plan-loader-label">Hang tight while we personalize the rest of your session</span>' +
                   '<span class="dot"></span><span class="dot"></span><span class="dot"></span>';
                 const synthSubtext = document.createElement('div');
                 synthSubtext.className = 'plan-loader-subtext';
-                synthSubtext.textContent = 'This usually takes about 20 seconds — tailoring today’s session to you.';
+                synthSubtext.textContent = 'About 20 seconds — fitting the rest of today around where you already are.';
                 synthesizingLoader.appendChild(synthRow);
                 synthesizingLoader.appendChild(synthSubtext);
                 assistantBubble.parentNode.appendChild(synthesizingLoader);
@@ -1678,7 +1720,13 @@
                 const synthLabelEl = synthRow.querySelector('.plan-loader-label');
                 const synthLoaderStart = Date.now();
                 const synthLoaderRef = synthesizingLoader;
-                const synthStages = ['Reading your session', 'Building your gameplan', 'Almost there — finalizing'];
+                // Stages reworded to match the reframe above — all three describe
+                // personalizing what's already running, never starting something new.
+                const synthStages = [
+                  'Reading where you are',
+                  'Personalizing the rest of your session',
+                  'Almost there — finalizing',
+                ];
                 const synthTimer = setInterval(function () {
                   if (!synthLoaderRef || !document.body.contains(synthLoaderRef)) {
                     clearInterval(synthTimer); return;
@@ -1689,7 +1737,7 @@
                   else if (elapsedSec < 24) synthLabelEl.textContent = synthStages[2];
                   else {
                     synthLabelEl.textContent = 'Still working';
-                    synthSubtext.textContent = 'Taking a little longer — still building, hang tight.';
+                    synthSubtext.textContent = 'Taking a little longer — still personalizing, hang tight.';
                   }
                 }, 1000);
               } else if (data.type === 'probe_start') {
@@ -1697,7 +1745,7 @@
                 // diagnostic probe instead of running A2. Stash any disclosure notice
                 // for probe.html and flag a redirect — performed AFTER the stream
                 // closes (below), so the server finishes persisting the intake turn.
-                if (cursorSpan.parentNode) cursorSpan.remove();
+                if (cursorSpan.parentNode) cursorSpan.remove(); clearDots();
                 firstSessionProbeRedirect = true;
                 // PROBE-FIRST: redirect to the probe session the server minted/resumed
                 // (data.sessionId), not the current intake session. Absent → same session.
@@ -1750,7 +1798,7 @@
                 // propose hand-off reads as one continuous piece of work.
                 inArchitectPhase = true;
                 proposeKickoff = true;
-                if (cursorSpan.parentNode) cursorSpan.remove();
+                if (cursorSpan.parentNode) cursorSpan.remove(); clearDots();
                 const decParent = assistantBubble && assistantBubble.parentNode;
                 if (assistantBubble && !String(assistantBubble.textContent || '').trim()) {
                   assistantBubble.remove(); // empty decompose bubble — don't leave it blank
@@ -1770,7 +1818,7 @@
                 // that promotes it (POST …/curriculum/approve) and starts session 1.
                 // Dynamic values rendered via textContent (XSS-safe — scope/focus
                 // are model-authored). Responsive: actions wrap on narrow screens.
-                if (cursorSpan.parentNode) cursorSpan.remove();
+                if (cursorSpan.parentNode) cursorSpan.remove(); clearDots();
                 if (planLoader) { planLoader.remove(); planLoader = null; }
                 inArchitectPhase = true; planProposedOnce = true;
                 const arc = Array.isArray(data.curriculum) ? data.curriculum : [];
@@ -1830,7 +1878,7 @@
               } else if (data.type === 'proposal_invalid') {
                 // The Architect proposed an invalid curriculum — not persisted.
                 // Nudge the learner to refine rather than silently swallowing it.
-                if (cursorSpan.parentNode) cursorSpan.remove();
+                if (cursorSpan.parentNode) cursorSpan.remove(); clearDots();
                 if (planLoader) { planLoader.remove(); planLoader = null; }
                 inArchitectPhase = true;
                 const note = document.createElement('div');
@@ -1846,7 +1894,7 @@
                 // "still locking the plan" forever. Copy signals a size limit, NOT
                 // a transient glitch — a big source will keep hitting it until the
                 // decompose-out-of-propose split ships.
-                if (cursorSpan.parentNode) cursorSpan.remove();
+                if (cursorSpan.parentNode) cursorSpan.remove(); clearDots();
                 if (planLoader) { planLoader.remove(); planLoader = null; }
                 inArchitectPhase = true;
                 const note = document.createElement('div');
@@ -1863,7 +1911,7 @@
                 // drop its recovery stash. (Only 'done' clears it — an 'error'
                 // leaves the stash so the learner can retry without retyping.)
                 if (window.SummitDraft) SummitDraft.clearDraft(sessionId);
-                if (cursorSpan.parentNode) cursorSpan.remove();
+                if (cursorSpan.parentNode) cursorSpan.remove(); clearDots();
                 if (synthesizingLoader) {
                   synthesizingLoader.remove();
                   synthesizingLoader = null;
@@ -1916,7 +1964,7 @@
                   synthesizingLoader.remove();
                   synthesizingLoader = null;
                   synthesisFailed = true;
-                  if (cursorSpan.parentNode) cursorSpan.remove();
+                  if (cursorSpan.parentNode) cursorSpan.remove(); clearDots();
                   // Preserve A1's response (already streamed); append error below.
                   renderToBubble(assistantBubble, fullResponse);
                   const errBox = document.createElement('div');
@@ -1929,7 +1977,7 @@
                 }
                 // On first attempt, retry silently instead of showing error
                 if (attempt === 0) break;
-                if (cursorSpan.parentNode) cursorSpan.remove();
+                if (cursorSpan.parentNode) cursorSpan.remove(); clearDots();
                 // Friendly, action-oriented copy. Errors that reach here after
                 // the silent retry are almost always transient (Anthropic
                 // overloaded / network blip) and re-sending succeeds. Keep the
@@ -1941,7 +1989,7 @@
                 // Slice E: server is running A4. Show the same scoring loader
                 // used by endSession() so the visual is consistent across the
                 // Finished-button path and the A3 end_loop auto-call path.
-                if (cursorSpan.parentNode) cursorSpan.remove();
+                if (cursorSpan.parentNode) cursorSpan.remove(); clearDots();
                 // If A3 produced no text this turn (the awaiting_close_response
                 // branch fires A4 directly with no A3 turn), remove the empty
                 // bubble NOW — before the scoring loader appears — so the user
@@ -1965,7 +2013,7 @@
                 // and lock the UI just like endSession does.
                 const loader = document.getElementById('sse-scoring-loader');
                 if (loader) loader.remove();
-                if (cursorSpan.parentNode) cursorSpan.remove();
+                if (cursorSpan.parentNode) cursorSpan.remove(); clearDots();
                 // If A3 produced no text this turn (the awaiting_close_response
                 // branch fires A4 directly with no A3 turn), the empty bubble
                 // would otherwise render as a blank message. Remove it.
@@ -1984,7 +2032,7 @@
               } else if (data.type === 'session_closed') {
                 // Slice E: user tried to chat on a closed session. Server short-
                 // circuited with this signal. Show a friendly notice + lock UI.
-                if (cursorSpan.parentNode) cursorSpan.remove();
+                if (cursorSpan.parentNode) cursorSpan.remove(); clearDots();
                 if (!fullResponse && assistantBubble.parentNode) {
                   assistantBubble.parentNode.removeChild(assistantBubble);
                 }
@@ -2024,7 +2072,7 @@
                   probeTriageKickoff = true;
                 }
               } else if (data.type === 'probe_report_ready') {
-                if (cursorSpan.parentNode) cursorSpan.remove();
+                if (cursorSpan.parentNode) cursorSpan.remove(); clearDots();
                 if (!fullResponse && assistantBubble.parentNode) {
                   assistantBubble.parentNode.removeChild(assistantBubble);
                 }
@@ -2035,7 +2083,7 @@
                 lockSessionEndedUI('Review your map, then close your first gap below.');
                 closeHandledThisStream = true;
               } else if (data.type === 'taste_complete') {
-                if (cursorSpan.parentNode) cursorSpan.remove();
+                if (cursorSpan.parentNode) cursorSpan.remove(); clearDots();
                 if (!fullResponse && assistantBubble.parentNode) {
                   assistantBubble.parentNode.removeChild(assistantBubble);
                 }
@@ -2078,7 +2126,7 @@
           // here and let the post-loop recovery net confirm whether the server
           // finished (→ continue into A3) or not (→ the actionable drop note).
           if (synthesisShownThisTurn && !synthesisFailed && !synthesisSucceeded) {
-            if (cursorSpan.parentNode) cursorSpan.remove();
+            if (cursorSpan.parentNode) cursorSpan.remove(); clearDots();
             break;
           }
           // On first attempt with no partial response, retry silently
@@ -2091,7 +2139,7 @@
           // Terminal error (past the silent retry): if a probe cover is up, drop
           // it so the learner sees the error message, not a stuck "Preparing" screen.
           hideProbeCover();
-          if (cursorSpan.parentNode) cursorSpan.remove();
+          if (cursorSpan.parentNode) cursorSpan.remove(); clearDots();
           // AUDIT: Raw JS errors (network, parse) have cryptic messages.
           // Classify them here so the user sees something actionable instead
           // of "Failed to fetch" or "Unexpected token < in JSON". Server-side
