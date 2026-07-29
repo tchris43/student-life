@@ -23,6 +23,7 @@ const {
   PROPOSE_CURRICULUM_TOOL_NAME,
 } = require('../../lib/curriculum-designer.js');
 const { validateDecompositionIntegrity } = require('../../lib/master-gameplan-schema.js');
+const firstSessionProbe = require('../../lib/first-session-probe.js');
 
 // A structurally + dependency-valid master_gameplan.
 function validMaster() {
@@ -388,7 +389,9 @@ test('handleDesignChat[architect]: probe findings injected into the Architect co
     session: { phase: DESIGN_ARCHITECT_PHASE, userId: 'owner', projectId: 'proj1', gameplan: null },
     stream: textTurn('Designing your arc...'),
   });
-  deps.db.listProjectMemories = async () => ([{ memory_text: 'Probe diagnostic findings:\nElasticity is shaky.' }]);
+  // camelCase — the REAL db.listProjectMemories shape (db.js:2313-2320). This mock
+  // was snake_case until 2026-07-29, which let the field-name bug pass here too.
+  deps.db.listProjectMemories = async () => ([{ memoryText: 'Probe diagnostic findings:\nElasticity is shaky.' }]);
   let capturedSys = '';
   const inner = deps.callModel;
   deps.callModel = async (sys, messages, opts) => { capturedSys = sys; return inner(sys, messages, opts); };
@@ -397,12 +400,61 @@ test('handleDesignChat[architect]: probe findings injected into the Architect co
   assert.ok(capturedSys.includes('Elasticity is shaky'), 'architect context carries the probe findings text');
 });
 
+// DB-READ FAILURE ≠ "no probe ran" (2026-07-29). listProjectMemories returns null
+// on a DB error (db.js:2305-2311), which was byte-identical to "this project has no
+// probe memory" — so a transient read miss made the Architect ASSERT to the learner
+// "No diagnostic probe ran before this session." Same false-denial failure the
+// source-file path already fixed at curriculum-designer.js:348-350. The read now
+// retries once, then marks the diagnostic UNAVAILABLE rather than absent.
+// COUNTER-EXAMPLE: drop the retry (call count 1) or let a null read fall through to
+// a plain absent diagnostic — either makes this red.
+test('handleDesignChat[architect]: diagnostic read failure → retried, then marked unavailable (never a false "no probe ran")', async () => {
+  const { deps } = designerDeps({
+    session: { phase: DESIGN_ARCHITECT_PHASE, userId: 'owner', projectId: 'proj1', gameplan: null },
+    stream: textTurn('Designing your arc...'),
+  });
+  let reads = 0;
+  deps.db.listProjectMemories = async () => { reads += 1; return null; }; // null === DB error
+  let capturedSys = '';
+  const inner = deps.callModel;
+  deps.callModel = async (sys, messages, opts) => { capturedSys = sys; return inner(sys, messages, opts); };
+  await handleDesignChat(designReq([{ role: 'user', content: 'go' }]), makeRes(), deps);
+  assert.equal(reads, 2, 'a failed diagnostic read is retried once before degrading');
+  assert.ok(capturedSys.includes(firstSessionProbe.PROBE_DIAGNOSTIC_UNAVAILABLE),
+    'a failed read must present as UNAVAILABLE, not as an absent diagnostic');
+  // The labeling sentence is prose INSTRUCTION and outranks the JSON value: firing it
+  // on an unavailable read would tell the Architect the learner completed a probe and
+  // to treat the marker as evidence — a false assertion replacing the false denial.
+  // COUNTER-EXAMPLE: gate the sentence on a bare `probeFindings` truthy check → red.
+  assert.equal(capturedSys.includes('treat it as evidence'), false,
+    'the probe-evidence labeling must NOT fire when the diagnostic could not be read');
+});
+
+// The other side of the same fork: a SUCCESSFUL read with no probe memory is a
+// genuine absence and must stay absent — otherwise every no-probe project gets a
+// spurious "unavailable" marker and the Architect stops sizing cleanly.
+test('handleDesignChat[architect]: successful read with no probe memory → diagnostic stays null (genuine absence)', async () => {
+  const { deps } = designerDeps({
+    session: { phase: DESIGN_ARCHITECT_PHASE, userId: 'owner', projectId: 'proj1', gameplan: null },
+    stream: textTurn('Designing your arc...'),
+  });
+  deps.db.listProjectMemories = async () => ([{ memoryText: 'unrelated session note' }]);
+  let capturedSys = '';
+  const inner = deps.callModel;
+  deps.callModel = async (sys, messages, opts) => { capturedSys = sys; return inner(sys, messages, opts); };
+  await handleDesignChat(designReq([{ role: 'user', content: 'go' }]), makeRes(), deps);
+  assert.equal(capturedSys.includes(firstSessionProbe.PROBE_DIAGNOSTIC_UNAVAILABLE), false,
+    'a clean read with no probe memory is a real absence, not an unavailable diagnostic');
+});
+
 test('handleDesignChat[intake]: probe findings NOT injected (intake context unchanged)', async () => {
   const { deps } = designerDeps({
     session: { phase: 'design', userId: 'owner', projectId: 'proj1', gameplan: null },
     stream: textTurn('What are you hoping to learn?'),
   });
-  deps.db.listProjectMemories = async () => ([{ memory_text: 'Probe diagnostic findings:\nElasticity is shaky.' }]);
+  // camelCase — the REAL db.listProjectMemories shape (db.js:2313-2320). This mock
+  // was snake_case until 2026-07-29, which let the field-name bug pass here too.
+  deps.db.listProjectMemories = async () => ([{ memoryText: 'Probe diagnostic findings:\nElasticity is shaky.' }]);
   let capturedSys = '';
   const inner = deps.callModel;
   deps.callModel = async (sys, messages, opts) => { capturedSys = sys; return inner(sys, messages, opts); };

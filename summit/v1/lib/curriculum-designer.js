@@ -367,10 +367,36 @@ async function buildDesignContextBlock(deps, { userId, projectId, priorDraft, in
     // (probe-first routing), its findings live as a project-scoped learner memory.
     // Feed them to the Architect so the arc is designed informed by the learner's
     // gaps. Architect-only — the Intake path (includeSource=false) is untouched.
+    // AUDIT (2026-07-29): listProjectMemories returns null on a DB ERROR (db.js:2305-2311),
+    // which was byte-identical here to "this project has no probe memory" — so a transient
+    // read miss made the Architect ASSERT to the learner "No diagnostic probe ran before
+    // this session" and design blind. Same false-denial class as the source-file safe-degrade
+    // above (:348-350). Retry once (transient errors are the common case), then present the
+    // diagnostic as UNAVAILABLE rather than absent, so the Architect can't deny a probe it
+    // simply couldn't read. A CLEAN read with no probe memory still yields null — that's a
+    // genuine absence and must stay one.
+    // AUDIT: this can't tell "DB down AND no probe ever ran" from "DB down AND a probe ran";
+    // both present as unavailable. Erring toward vague-but-honest over confidently-wrong.
     try {
-      const mems = await deps.db.listProjectMemories({ userId, projectId, scope: 'project', limit: 20 });
-      probeFindings = firstSessionProbe.extractProbeFindings(mems);
-    } catch (e) { /* no findings → design proceeds without them (no probe ran) */ }
+      let mems = await deps.db.listProjectMemories({ userId, projectId, scope: 'project', limit: 20 });
+      if (mems === null) {
+        mems = await deps.db.listProjectMemories({ userId, projectId, scope: 'project', limit: 20 });
+      }
+      if (mems === null) {
+        // AUDIT: also fires when Supabase is unconfigured (db.js:2280 returns null on
+        // a falsy client), so this logs on every design turn in a DB-less environment.
+        // That's the intended signal — a real outage otherwise shows up only as doubled
+        // read latency with nothing distinguishing it.
+        console.error(`[buildDesignContextBlock] diagnostic read failed after retry project=${projectId} — degrading to UNAVAILABLE`);
+      }
+      probeFindings = mems === null
+        ? firstSessionProbe.PROBE_DIAGNOSTIC_UNAVAILABLE
+        : firstSessionProbe.extractProbeFindings(mems);
+    } catch (e) {
+      // A THROW is also a read failure, not an absence — degrade the same way.
+      console.error(`[buildDesignContextBlock] diagnostic read threw project=${projectId} — degrading to UNAVAILABLE:`, e.message);
+      probeFindings = firstSessionProbe.PROBE_DIAGNOSTIC_UNAVAILABLE;
+    }
   }
 
   const context = {
@@ -433,7 +459,13 @@ async function buildDesignContextBlock(deps, { userId, projectId, priorDraft, in
     ? '\n\nThe conversation history above is the Master-Intake session: the raw '
       + 'transcript, ending in the six-field structured summary (your PRIMARY '
       + 'contract). Your own design turns follow after it.'
-      + (probeFindings
+      // AUDIT (2026-07-29): gated on REAL findings, not on `probeFindings` being
+      // truthy. The unavailable marker is a truthy string, so a bare truthy check
+      // told the Architect in prose that "the learner completed a probe — treat it
+      // as evidence" on a READ FAILURE — replacing the false denial with a false
+      // assertion, and asking the model to derive gaps from a parenthetical.
+      // Prompt instruction outranks the JSON value, so this gate is load-bearing.
+      + (probeFindings && probeFindings !== firstSessionProbe.PROBE_DIAGNOSTIC_UNAVAILABLE
         ? ' The `learner_diagnostic` block holds findings from a diagnostic probe the '
           + 'learner completed BEFORE this design step — treat it as evidence of what '
           + 'they already know vs. where the gaps are, and shape the arc (depth, '

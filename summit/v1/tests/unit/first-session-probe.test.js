@@ -223,16 +223,45 @@ test('resolve: missing disclosedMode/reportMode defaults to none', () => {
 // The Architect (Curriculum Designer) reads the probe's diagnostic memory so the
 // arc is designed informed by the gaps (Taylor 2026-07-21). Pulls ONLY the probe
 // findings memory out of the project's memories; intake elicitation is untouched.
+// SHAPE (2026-07-29): fixtures MUST use `memoryText` — that is what the real
+// caller (db.listProjectMemories, db.js:2313-2320) produces. These fixtures were
+// snake_case until 2026-07-29, which is why the field-name bug shipped silently
+// on 2026-07-21 and lived in prod for 8 days: the test pinned a contract the
+// real caller never produces. See projects-db.test.js D13f for the seam contract.
 test('extractProbeFindings: pulls the probe-findings memory text', () => {
   const out = fsp.extractProbeFindings([
-    { memory_text: 'Some other note about the learner.' },
-    { memory_text: 'Probe diagnostic findings:\nElasticity is shaky; supply is solid.' },
+    { memoryText: 'Some other note about the learner.' },
+    { memoryText: 'Probe diagnostic findings:\nElasticity is shaky; supply is solid.' },
   ]);
   assert.ok(out.includes('Elasticity is shaky'));
 });
 
 test('extractProbeFindings: no probe memory → null', () => {
-  assert.equal(fsp.extractProbeFindings([{ memory_text: 'unrelated' }]), null);
+  assert.equal(fsp.extractProbeFindings([{ memoryText: 'unrelated' }]), null);
+});
+
+// Back-compat: a RAW learner_memories row (snake_case, straight off Supabase)
+// still resolves — so a future caller that skips the db.js mapper doesn't
+// silently re-open this bug. camelCase remains the primary contract.
+test('extractProbeFindings: accepts a raw snake_case row too (back-compat)', () => {
+  const out = fsp.extractProbeFindings([
+    { memory_text: 'Probe diagnostic findings:\nraw row.' },
+  ]);
+  assert.ok(out.includes('raw row.'));
+});
+
+// PREFIX MATCH (2026-07-29): buildProbeMemoryText always writes the marker at
+// position 0, so the match is anchored. A substring match would promote any A4
+// session note that merely QUOTES the phrase into the Architect's gap map —
+// a session note read as probe evidence.
+// COUNTER-EXAMPLE: switch the filter back to `.includes(...)` and this goes red.
+test('extractProbeFindings: a memory that only QUOTES the marker mid-text is not probe evidence', () => {
+  assert.equal(
+    fsp.extractProbeFindings([
+      { memoryText: 'The learner asked what "Probe diagnostic findings:" meant during the session.' },
+    ]),
+    null,
+  );
 });
 
 test('extractProbeFindings: null / empty / non-array → null', () => {
@@ -243,8 +272,8 @@ test('extractProbeFindings: null / empty / non-array → null', () => {
 
 test('extractProbeFindings: multiple probe memories joined', () => {
   const out = fsp.extractProbeFindings([
-    { memory_text: 'Probe diagnostic findings:\nfirst.' },
-    { memory_text: 'Probe diagnostic findings:\nsecond.' },
+    { memoryText: 'Probe diagnostic findings:\nfirst.' },
+    { memoryText: 'Probe diagnostic findings:\nsecond.' },
   ]);
   assert.ok(out.includes('first.') && out.includes('second.'));
 });

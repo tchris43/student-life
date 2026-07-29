@@ -209,7 +209,13 @@ understand.
   Prod-verified on session `44489e32`: memory written 17:18:37, Architect answered 17:48:44, all
   user_ids match — 25 min margin, so timing/ownership/prefix all ruled out. Fix = one line (+ fix the
   fixtures to the real shape; blast-radius: audit other `listProjectMemories` consumers for the same
-  confusion). **Status: 🔴 ready-to-fix — Taylor.**
+  confusion). **Status: ✅ FIXED 2026-07-29 (uncommitted)** — `extractProbeFindings` reads `memoryText`
+  (snake_case kept as back-compat fallback); fixtures corrected in `first-session-probe.test.js` +
+  `curriculum-designer.test.js`; new seam contract test `projects-db.test.js` D13f runs the real
+  `listProjectMemories` output straight into the real extractor. Blast-radius: every OTHER consumer
+  (server.js:1474/1528/1627/1653/1694/1724/1748) already read `memoryText` — this was the only one.
+  Intent-check surfaced 3 residual items awaiting Taylor's ruling (DB-error → false "no probe ran"
+  denial; `includes` vs `startsWith` prefix match; limit:20 window on re-design).
 - **🔴 Intake (master_intake) does NOT get the probe gaps — by design; Taylor wants it to.**
   `curriculum-designer.js:369` scopes the diagnostic to the Architect only. Intake asks questions
   blind to what the probe already found. **Status: 🛠 Taylor (inject into intake context) + ⏳ Scott

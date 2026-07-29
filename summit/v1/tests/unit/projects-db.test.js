@@ -440,6 +440,48 @@ test('D13e: scope=project without projectId → [] without querying', async () =
     'must NOT issue a query when project scope has no projectId');
 });
 
+// D13f — CONTRACT TEST on the listProjectMemories → consumer seam (2026-07-29).
+// listProjectMemories maps raw snake_case rows to camelCase; EVERY consumer reads
+// `memoryText`. extractProbeFindings read `memory_text` instead, so the probe →
+// Architect gap-map handoff returned null on every real call from 2026-07-21 to
+// 2026-07-29 — silent, 100% reproducible, invisible to unit tests because their
+// fixtures were hand-written in the raw shape.
+//
+// This test runs the REAL listProjectMemories and feeds its REAL output straight
+// into the REAL extractProbeFindings — no hand-written fixture in between — so the
+// two sides can never drift again without going red.
+//
+// Counter-examples (either side alone makes this fail):
+//   - db.js stops mapping memory_text → memoryText (or renames the key)
+//   - extractProbeFindings goes back to reading m.memory_text only
+// Honest floor: this pins the ONE seam the probe handoff needs. It does not cover
+// a consumer that reads the rows through some other path.
+test('D13f: listProjectMemories output feeds extractProbeFindings (no field-name drift)', async () => {
+  const firstSessionProbe = require('../../lib/first-session-probe.js');
+  const { client } = makeClient({
+    'learner_memories.select': () => ({
+      data: [
+        { id: 'm1', project_id: 'p7', session_id: 's1', memory_text: 'unrelated note', consent: true, created_at: '2026-07-28' },
+        { id: 'm2', project_id: 'p7', session_id: 's2', memory_text: 'Probe diagnostic findings:\nBacktracking is shaky.', consent: true, created_at: '2026-07-28' },
+      ],
+      error: null,
+    }),
+  });
+  db.__setMockClient(client);
+
+  const mems = await db.listProjectMemories({ userId: 'u1', projectId: 'p7', scope: 'project' });
+
+  // The mapped shape itself — camelCase is the contract every consumer reads.
+  assert.ok(Object.prototype.hasOwnProperty.call(mems[0], 'memoryText'),
+    'listProjectMemories MUST expose memoryText (camelCase) — consumers read that key');
+
+  const findings = firstSessionProbe.extractProbeFindings(mems);
+  assert.ok(findings && findings.includes('Backtracking is shaky.'),
+    'the probe memory must survive the db → extractProbeFindings seam (the Architect gap map)');
+  assert.equal(findings.includes('unrelated note'), false,
+    'only prefixed probe memories cross the seam');
+});
+
 // =================================================================
 // D14 — student copies inherit the template's probe link (migration 040, §2.6)
 // A course probe is taken on a COPY; the copy must point at the professor's

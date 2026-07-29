@@ -10,6 +10,19 @@
 const { isProbeStatusGating } = require('./probe-on-project.js');
 
 const PROBE_MEMORY_PREFIX = 'Probe diagnostic findings:\n';
+// What the Architect's `learner_diagnostic` carries when the diagnostic READ failed
+// (DB error) rather than when no probe ran. Absence and read-failure were identical
+// until 2026-07-29, so a transient miss made the Architect assert to the learner
+// "No diagnostic probe ran before this session" — a false denial. This value keeps
+// the field PRESENT-but-empty so the Architect sizes from material weight (same as
+// no probe) without denying that a probe happened.
+// AUDIT: agent_master_architect.md:33 has no explicit "unknown" branch — it reads
+// presence/absence. This leans on "a probe samples — it does not prove: where its
+// evidence is thin, keep the depth" (:92). Prompt wording for the unknown case is a
+// Scott/Taylor call, not settled here.
+const PROBE_DIAGNOSTIC_UNAVAILABLE =
+  '(unavailable — this project\'s diagnostic could not be read this turn; '
+  + 'do not conclude from this whether a probe ran)';
 // recordMemory enforces a 4000-char hard cap; stay safely under it (prefix + body).
 const PROBE_MEMORY_MAX = 3990;
 // #195 item 7a: the machine-readable line the Architect's lane rule reads to route
@@ -131,11 +144,29 @@ function resolveFirstSessionProbeRoute({ stage, ownProbe, courseProbe } = {}) {
 // buildProbeMemoryText writes. Returns the joined findings text, or null when the
 // project has no probe memory (thin probe / no probe run). FIREWALL-safe: reads
 // only learner-facing memories the caller already scoped to this project+user.
+//
+// FIELD NAME (fixed 2026-07-29): the real caller is db.listProjectMemories, which
+// maps rows to CAMELCASE (`memoryText`, db.js:2313-2320). This read `memory_text`
+// only — always undefined → always null → the Architect designed every curriculum
+// blind and told learners "no diagnostic probe ran." Silent in prod 2026-07-21 →
+// 2026-07-29. `memory_text` stays accepted as a fallback so a raw Supabase row
+// (a future caller bypassing the db.js mapper) still resolves.
+// AUDIT: if db.js ever renames memoryText, projects-db.test.js D13f goes red —
+// that seam test, not this comment, is what holds the contract.
 function extractProbeFindings(memories) {
   if (!Array.isArray(memories)) return null;
   const found = memories
-    .map((m) => (m && typeof m.memory_text === 'string' ? m.memory_text : ''))
-    .filter((t) => t.includes(PROBE_MEMORY_PREFIX.trim()));
+    .map((m) => {
+      if (!m) return '';
+      if (typeof m.memoryText === 'string') return m.memoryText;
+      if (typeof m.memory_text === 'string') return m.memory_text;
+      return '';
+    })
+    // ANCHORED (2026-07-29): buildProbeMemoryText always writes the marker at
+    // position 0 (:39), so match the write contract exactly. A substring match
+    // promoted any A4 session note that merely QUOTED the phrase into the
+    // Architect's gap map — a session note read as probe evidence.
+    .filter((t) => t.startsWith(PROBE_MEMORY_PREFIX.trim()));
   return found.length ? found.join('\n\n') : null;
 }
 
@@ -146,6 +177,7 @@ module.exports = {
   resolveFirstSessionProbeRoute,
   extractProbeFindings,
   PROBE_MEMORY_PREFIX,
+  PROBE_DIAGNOSTIC_UNAVAILABLE,
   PROBE_MEMORY_MAX,
   PROBE_FLUENCY_GAP_PREFIX,
 };
