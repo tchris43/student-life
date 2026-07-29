@@ -134,7 +134,37 @@ sizing the session from the material's weight and your timeline alone."* The pro
 `firstSessionProbe.extractProbeFindings()`. The memory is written by the **onScored first-session
 bridge** (`buildProbeScoringDeps().onScored`) — which **only fires for a probe bound to `projectId`**
 (`if (!meta.projectId) return; // standalone probe → nothing to do`).
-**Sharpened by a second observation (same session):** when Taylor started the actual teaching
+### 🔴 ROOT CAUSE FOUND 2026-07-28 (verified against prod DB + source) — a FIELD-NAME MISMATCH, not a race.
+
+**The probe→Architect handoff has NEVER worked since it was built (2026-07-21). Silent, 100%
+reproducible.**
+
+- `db.listProjectMemories()` (db.js:2313-2320) returns rows mapped to **camelCase**: `{ id, projectId,
+  sessionId, memoryText, consent, createdAt }`.
+- `extractProbeFindings()` (first-session-probe.js:137) reads **snake_case**:
+  `m.memory_text` → always `undefined` → every row maps to `''` → filter drops all → returns `null`.
+- → `context.learner_diagnostic = null` → the Architect hits its documented fallback and says
+  *"No diagnostic probe ran before this session… sizing from the material's weight and your timeline
+  alone"* (`agent_master_architect.md:33`). Exactly what the learner saw.
+- **Why tests never caught it:** `tests/unit/first-session-probe.test.js:228-247` feeds
+  **snake_case fixtures** (`{ memory_text: … }`) — the test pins a contract the real caller never
+  produces. Textbook wrong-contract test.
+
+**Prod evidence (session `44489e32`, project Mazes `b85d094a`):** probe scored 17:18:36 → memory
+`942338e0` written 17:18:37 with the correct `Probe diagnostic findings:` prefix → design session
+started 17:43:14 → Architect answered 17:48:44 with the no-probe line. **25 minutes of margin**, all
+four `user_id`s identical, memory present and well-formed. So timing/ownership/prefix are all ruled
+OUT; only the field name is wrong.
+
+**Fix:** one line — read `memoryText` (and accept `memory_text` for back-compat), plus fix the test
+fixtures to the REAL `listProjectMemories` shape (the fixture is the actual defect enabler).
+
+**Blast-radius note:** check every other consumer of `listProjectMemories` for the same camelCase/
+snake_case confusion before shipping.
+
+---
+
+**(superseded) Earlier hypothesis — sharpened by a second observation (same session):** when Taylor started the actual teaching
 session after approving, **A3 explicitly referenced the probe** (*"Last time you traced the solver
 through a maze… you said if a path hits a dead end, the dots erase…"*). So the probe **was**
 project-bound and the memory **was** written — the Architect simply didn't have it *at proposal time*.
@@ -170,6 +200,80 @@ essentially the instructions for a project.** The use case = a student confirmin
 complex assignment and knowing where to get help before they begin. That's the lens for A6/B1/B2 —
 instruction-recall and un-probed principles should be handled very differently from conceptual
 mastery.
+
+---
+
+## G. The TEACHING session (A3, maze project, session 1 of 1 — "principle 1 of 8") — 2026-07-28
+
+Taylor approved the curriculum and ran the actual session. Mixed: several "this is actually really
+cool" moments + a batch of pacing/UX/pedagogy issues. **Many overlap todo #195 (the Summit↔Fluency
+lane divide, engineering COMPLETE 2026-07-28 but DORMANT until Scott's prompt passes)** — marked
+[#195] below.
+
+### G-pedagogy (Scott's lane)
+- **Opening re-engagement question is weird.** "Has that been sitting with you at all, or did it
+  mostly stay in the session?" → learner: "ugh idk" → A3: "Fair enough — long week?" → Taylor:
+  "Like what? Just move on." Small-talk deflection on a flat answer is worse than moving on.
+- **Mid-teach "what does the check look like" felt confusing after it had already been teaching** —
+  the intake/teaching boundary blurred (see also G-ux gameplan-build timing).
+- **Spec-vs-concept: if it's in the spec, TELL me — don't make me guess.** [#195 items 6+7]
+  Exact usage string, error-message format, E/W/S/N direction order = spec lookups, not concepts.
+  Quote: "if it is in the spec but not a concept, I don't want it to make me guess. If the spec told
+  me, then Summit can just tell me." (It DID eventually just show the usage line — that move was
+  right; it should be the default for this class of content.)
+- **"Put the whole thing together again" costs too much time** — repeated full-reassembly asks
+  ("Put the whole read function together cleanly now") after each piece was already produced. Wants:
+  skip reassembly, or make it optional ("this is a good spot to write the function again, but…for
+  sake of time").
+- **Harsh tone moment:** learner offered `not > 4` as an alternative; A3 opened "No —" (correct
+  content, harsh register). Related: probe's false-wrongness family.
+- **Session-start "bet" framing felt unnecessary** ("Let's settle the bet from the start of the
+  session") — the callback beat cost time at the end of an already-long session.
+- **Transfer problem should include an actual code example** — the inherited file-system-searcher
+  was prose-only; a code snippet would ground it.
+- **Question clarity:** "what's the very first line of real logic at the bottom of the file?" — too
+  unclear (answer was the `if __name__ == '__main__'` / entry-point idea).
+- **Accept pseudocode more widely** — the `%2 == 0` exchange accepted concept-level answers without
+  demanding exact Python; Taylor wants that acceptance in more places.
+- **✅ KEEP (strong moments):**
+  - TA-style walk-through "is actually kind of cool… like a TA" — but "has to be shorter and easier
+    to dive into one specific thing. Like one specific tutorial out of a list of tutorials."
+  - **Taught better code** — `enumerate`, `maze.append(list(line))`, `line.strip()` not-in-place:
+    "super cool that it is teaching me this" / "teaching me a better way to write the code."
+  - **The recursion-core elicitation built real understanding** (returns True/False, the
+    backtrack-erase step): "This was really good to help me better understand."
+  - Design question Taylor is genuinely unsure on: should sessions walk high-level steps confirming
+    understanding, vs. making the learner write everything out? "Maybe having it like this is
+    actually a really cool way to teach people to code." — for Scott.
+
+### G-scoring / report (Scott + Taylor)
+- **Scored 42 — felt way miscalibrated** ("I understood it way more than that. Maybe we really
+  don't need a number.") Second scale complaint of the day (probe gave 35/60). [#195 item 3 shipped
+  the prior-score input; the anchor/calibration behavior itself = Scott's workstream.]
+- **Report redesign (session report):** first thing shown = analysis of the TRANSFER PROBLEM (where
+  points were missed), then how it gets richer next session; "where this gets richer" blurbs →
+  "strengthen your understanding of X"; hide the reasoning; drop the why-this-number explanation.
+- **Scoring takes a really long time** (again — same as probe D3).
+- **Last-session CTA wrong:** showed "next session" button on the final session — should be
+  "project home."
+
+### G-ux / mechanics (Taylor's lane)
+- **Blinking cursor with no feedback for long stretches** — "I thought we had fixed this?"
+  (regression-check the typing/thinking indicator).
+- **"Building your gameplan… tailoring today's session" interstitial lands confusingly AFTER
+  teaching started.** Taylor's copy direction: **"Hang tight while we personalize the rest of your
+  session"** — framing: intake = get their starting stance so the rest gets tailored.
+- **30-min ask not honored** — timeline input didn't constrain the session; 8 principles read as
+  LONG. (Sibling: `project_summit_session_length_and_progress_bar` memory — planned, never built.)
+- **Learner pacing controls: skip principles / speed up.** "I should be able to skip some
+  principles or speed up the session."
+- **Code-block editor: Tab should indent inside the block; should feel like a real IDE.**
+- **No way to abort a too-early send on the transfer problem** ("there should be a way to stop if I
+  accidentally sent the answer too early").
+- **Course-map disconnect [#195 — the whole point of the divide]:** the course map already marks
+  the right things as Fluency, "so why did it make me hunt for those things rather than giving me
+  them in both probe and the session?" → because gap_classes / fluency_gaps / input-mark are all
+  DORMANT until Scott's prompt passes land. This is the flip that resolves it.
 
 ---
 

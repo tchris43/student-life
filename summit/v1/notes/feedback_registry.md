@@ -200,16 +200,51 @@ understand.
 - **🔴 Probe → design handoff: the Architect proposed a curriculum saying "no probe ran" — right
   after a probe ran.** The gap-map IS wired to the Architect (`context.learner_diagnostic`,
   `agent_master_architect.md:33/92` ← `curriculum-designer.js:366-385` ← project-scoped probe memory).
-  A3 later referenced the probe, so the memory existed — the Architect just lacked it at proposal
-  time. Markers match (`first-session-probe.js:12,111`), so most likely a **timing race** (Architect
-  proposes before the async Opus Scorer writes the memory). Fix: gate the design step on
-  scoring-complete, or re-propose once it lands. **Status: 🔴 verify-then-fix — Taylor.**
+  **ROOT CAUSE FOUND + VERIFIED (not a race): a camelCase/snake_case FIELD-NAME MISMATCH.**
+  `db.listProjectMemories()` returns `memoryText` (db.js:2316); `extractProbeFindings()` reads
+  `m.memory_text` (first-session-probe.js:137) → always undefined → always null →
+  `learner_diagnostic: null` → the Architect hits its no-diagnostic fallback line. **The handoff has
+  never worked since it was built 2026-07-21.** Tests missed it because the fixtures feed snake_case
+  (`first-session-probe.test.js:228-247`) — a test pinning a contract the real caller never produces.
+  Prod-verified on session `44489e32`: memory written 17:18:37, Architect answered 17:48:44, all
+  user_ids match — 25 min margin, so timing/ownership/prefix all ruled out. Fix = one line (+ fix the
+  fixtures to the real shape; blast-radius: audit other `listProjectMemories` consumers for the same
+  confusion). **Status: 🔴 ready-to-fix — Taylor.**
 - **🔴 Intake (master_intake) does NOT get the probe gaps — by design; Taylor wants it to.**
   `curriculum-designer.js:369` scopes the diagnostic to the Architect only. Intake asks questions
   blind to what the probe already found. **Status: 🛠 Taylor (inject into intake context) + ⏳ Scott
   (how intake should USE it — skip already-answered questions).**
 - **Curriculum/course takes a long time to build** (Architect call + probe scoring block 30–200s;
   compounds the missing loading feedback). **Status: 🛠 Taylor** (perf + loading UX).
+
+**2026-07-28 — the TEACHING session on the same maze project (A3, "principle 1 of 8").** Full
+detail + transcript excerpts: `session_feedback_2026-07-28_taylor_maze_probe.md` § G. Headline
+items (many resolve via **#195 lane-divide prompt flips — dormant engineering is DONE**):
+- **Spec-vs-concept: spec lookups (usage string, error format, direction order) should be TOLD, not
+  Socratically mined** → #195 items 6 (input mark) + 7 (term/polish → Fluency queue), dormant until
+  Scott's prompts emit/read them. **⏳ Scott (prompt flips) — engineering done.**
+- **Course-map disconnect:** map marks Fluency terms correctly, yet probe + session made the learner
+  hunt for them → same #195 flip. **⏳ Scott.**
+- **Session scored 42 — miscalibrated + discouraging; "maybe we don't need a number"** (2nd scale
+  complaint today). **⏳ Scott (anchor workstream) + Taylor (hide number in UI).**
+- **Session report redesign:** lead with transfer-problem analysis; blurbs → "strengthen your
+  understanding of X"; hide reasoning + why-this-number; last session shows "project home" not
+  "next session". **🛠 Taylor.**
+- **Pacing:** 30-min ask not honored (8 principles); wants skip-principle / speed-up controls;
+  repeated "put the whole function together again" asks cost too much time. **⏳ Scott (pacing
+  pedagogy) + Taylor (controls; sibling: session-length memory — planned, unbuilt).**
+- **Tone/flow:** weird "has that been sitting with you" opener + small-talk deflection; harsh "No —"
+  correction; unclear "first line of real logic" question; accept pseudocode more widely; transfer
+  problem wants a code example; the "settle the bet" callback wasted end-of-session time.
+  **⏳ Scott.**
+- **UX mechanics:** blinking cursor with no feedback (regression?); "Building your gameplan"
+  interstitial mid-session → copy should be "Hang tight while we personalize the rest of your
+  session"; Tab-indent inside code blocks / IDE feel; abort a too-early transfer-problem send;
+  scoring slow (again). **🛠 Taylor.**
+- **✅ KEEP:** TA-style walk-through ("actually kind of cool"); teaching better idioms (enumerate,
+  append, strip); the recursion-core elicitation ("really good to help me better understand").
+  Open design Q for Scott: walk high-level steps vs. write-everything-out — "one specific tutorial
+  out of a list of tutorials."
 
 ---
 
@@ -252,8 +287,18 @@ These were surfaced during cold-reads of gameplan.json schema rather than from s
 
 ---
 
+## Fluency Mode (drill runtime / speed round)
+
+- **2026-07-28 — First live drill run (Taylor, Mazes project): judge walked the learner OFF a correct answer and asserted a false fact.** The sys.argv exchange: Taylor's first answer (width 2 / height 3 / filename 4) was correct; the drill's "Does that still hold?" walk-back made him flip to a wrong answer, the agent briefly affirmed the wrong answer, then its recount scaffold claimed "`python` is index 0, `maze.py` is index 1" — false (`python` isn't in `sys.argv`) and self-contradicting its own final answer. For the memorization use case this is the disqualifying failure mode until a drill-judge eval (backtest on real transcripts) passes. **Status: ⏳ Scott-pending (prompt) + 🛠 Taylor (eval harness).** Source: `session_feedback_2026-07-28_fluency_drill_maze.md` (transcript `b1fb6bbc…`).
+- **2026-07-28 — Drill posture: accept/reject fast on recall items, keep pushback for conceptual items.** Wrong → red ✗ + show the real answer + requeue later this session; right → confirm and advance, never a socratic walk-back. Taylor explicitly liked the conceptual pressure-test (`spot = "."` — "what's wrong with that line?") — keep that branch. Also: honor "move on"; don't double-ask (prose then code); drop "six words or fewer" sharpening; don't drill terminal-call minutiae rapid-fire wanted. **Status: ⏳ Scott-pending** (drill prompt is his; this IS the #69 live-test feedback). Source: same doc, § 1.
+- **2026-07-28 — Fluency UX rebuild: flashcard model.** Card + answer box, flip on submit, green ✓ exits right (done today), red ✗ exits left (requeue this session), Enter advances, `1/30` counter (numerator = corrects), per-card **Ignore** button (permanently removes node, denominator decrements). Terminal items as flashcards, conceptual items keep typed production. Entry points: Fluency button on each project page + top-left dashboard button that drills everything due today (`/api/fluency/plan` exists); then retire `fluency.html`. **Status: 🛠 ready-to-spec — Taylor owns.** Source: same doc, § 2–3.
+- **2026-07-28 — Speed round rendered empty with no explanation.** Working as designed but starved: requires sharpened nodes (1/30; `sharpen` fired once in 16 reps) ∩ NOT_AUTOMATIC bucket (0 — the one sharpened node was fresh + assisted). Minimum: empty-state copy. Design fork for Scott: sharpen more often, or fall back to canonical text as the speed target. **Status: 🛠 (empty-state) + ⏳ Scott-pending (pipeline).** Source: same doc, § 4.
+
+---
+
 ## Per-session source docs (long-form context for the registry rows above)
 
+- `session_feedback_2026-07-28_fluency_drill_maze.md` — **first live Fluency drill run** (Taylor, Mazes); professor read on the memorization use case + organized improvement backlog + speed-round-empty diagnosis
 - `session_feedback_2026-07-24_natalie.md` — **first cold outside learner** (natalierenae924); Taylor's live raw notes + structured findings + transcript evidence. Transcript saved in-repo at `notes/transcripts/session_2026-07-24_natalierenae924.md`.
 - `session_feedback_2026-05-06.md` — Taylor's own Summit-on-self session (JS async)
 - `scott_chrome_extension_session_supabase.md` — Scott's Chrome-extension session transcript pulled from Supabase
