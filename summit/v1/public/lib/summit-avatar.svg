@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="Summit">
+  <!-- Summit chat avatar: the brand mountain, with googly eyes.
+       Used as a CSS background-image on .message.assistant::before so it
+       survives the bubble's innerHTML/textContent rewrites during streaming. -->
+  <!-- mountain body (Summit navy) -->
+  <path d="M2 27 L16 5 L30 27 Z" fill="#3d3570"/>
+  <!-- snow cap -->
+  <path d="M16 5 L21.2 13.2 L18.4 11.6 L16 13.4 L13.4 11.7 L11.6 12.9 Z" fill="#f4f3f8"/>
+  <!-- googly eyes: white sclera + offset pupils (offset is what reads as "googly") -->
+  <circle cx="11.8" cy="21.4" r="3.9" fill="#ffffff"/>
+  <circle cx="20.2" cy="21.4" r="3.9" fill="#ffffff"/>
+  <circle cx="12.9" cy="22.4" r="1.8" fill="#1c1834"/>
+  <circle cx="21.3" cy="22.4" r="1.8" fill="#1c1834"/>
+</svg>

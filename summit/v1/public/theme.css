@@ -215,6 +215,49 @@ body.chat-page {
   border-bottom-left-radius: 4px;
 }
 
+/* Summit avatar — a little googly-eyed mountain in the gutter to the left of
+   every tutor bubble, so the thought bubble visibly "comes from" Summit.
+   Deliberately a ::before pseudo-element rather than a real child node: the
+   streaming path rewrites the bubble's textContent/innerHTML many times per
+   turn (index.html renderToBubble / assistantBubble.textContent = …), which
+   would blow away any child element. A pseudo-element is untouchable by that.
+   AUDIT: purely decorative — if the SVG 404s the gutter just renders empty,
+   no layout shift, no JS error. */
+.message.assistant {
+  position: relative;
+  margin-left: 42px;   /* gutter the avatar sits in */
+}
+
+.message.assistant::before {
+  content: '';
+  position: absolute;
+  left: -42px;
+  bottom: 0;           /* anchored to the bubble's tail, like a speaker */
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #fff url('/lib/summit-avatar.svg') center/26px 26px no-repeat;
+  border: 1px solid #e0e0e5;
+  box-sizing: border-box;
+}
+
+/* Gentle bob while the tutor is thinking/typing — stops when the turn ends. */
+.message.assistant.streaming::before { animation: summit-bob 1.6s ease-in-out infinite; }
+
+@keyframes summit-bob {
+  0%, 100% { transform: translateY(0)    rotate(0deg); }
+  50%      { transform: translateY(-3px) rotate(-4deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .message.assistant.streaming::before { animation: none; }
+}
+
+/* The collapsed intake summary strips its bubble chrome (see index.html) — it
+   reads as a quiet expander, not a spoken turn, so no avatar there. */
+.message.assistant.intake-collapsed { margin-left: 0; }
+.message.assistant.intake-collapsed::before { display: none; }
+
 .message.assistant .cursor {
   display: inline-block;
   width: 2px;
@@ -473,6 +516,14 @@ body.chat-page {
 /* Mobile: narrower viewport, smaller score number, tighter padding.
    Required per CLAUDE.md "mobile rendering is required failure mode" check. */
 @media (max-width: 600px) {
+  /* Tighter avatar gutter so the bubble keeps its reading width on phones. */
+  .message.assistant { margin-left: 32px; }
+  .message.assistant::before {
+    left: -32px;
+    width: 26px;
+    height: 26px;
+    background-size: 19px 19px;
+  }
   .message.score-card {
     padding: 26px 22px 24px;
     max-width: 100%;
