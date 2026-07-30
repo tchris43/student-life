@@ -1,6 +1,8 @@
 # Fluency Card Mode — build plan (2026-07-29)
 
-**Status:** Taylor-approved in chat 2026-07-29 (this file is the write-up of those rulings, per the review gate).
+**Status 2026-07-30: DORMANT.** After live use Taylor ruled the conversational drill back as the primary Fluency experience — redesigned to full-screen ONE-turn-at-a-time display (no transcript; `drill.html`). Card mode stays built, tested, and eval-gated but is reachable only via the "Experimental: flashcard mode" footer link on `fluency.html` (`/fluency/cards.html?all=1`). All entry points (hamburger, dashboard, project page) route to the conversational drill. The endpoints, Ignore plumbing (migration 060), and judge eval remain live and shared.
+
+**Original status:** Taylor-approved in chat 2026-07-29 (this file is the write-up of those rulings, per the review gate).
 **Why:** first live drill run (2026-07-28, `../session_feedback_2026-07-28_fluency_drill_maze.md`) — the conversational drill over-drilled, walked a correct answer back, gave no progress visibility, and had no way to dismiss unimportant nodes. Taylor wants a flashcard interaction for recall work.
 **Scott's lane (NOT this build):** drill-prompt posture changes + speed-round pipeline fork — shared-todo #203.
 

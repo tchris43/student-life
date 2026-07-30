@@ -374,7 +374,7 @@
       </div>
       <!-- Card Mode plan §3: one-click "drill everything due today" (top-left,
            Taylor's ruling). Walks the cross-project plan through cards.html. -->
-      <button class="fluency-go" id="fluency-go" title="Drill everything due today">🃏 Fluency</button>
+      <button class="fluency-go" id="fluency-go" title="Fluency mode">🔁 Fluency</button>
       <span class="fluency-go-note" id="fluency-go-note"></span>
     </div>
     <div class="header-actions">
@@ -793,12 +793,12 @@
       } catch (e) { card.style.display = 'none'; }
     }
 
-    // ---- Fluency "GO" (Card Mode plan §3, revised 2026-07-29) ----
-    // Straight into the ONE combined deck of everything due across every scope
-    // (Taylor: "it should just be all scopes from dashboard" — not the old
-    // scope-by-scope walk, whose first hop could be empty and read as a bug).
+    // ---- Fluency (revised 2026-07-30) ----
+    // Same destination as the hamburger's "Fluency mode" — the scope picker.
+    // Taylor: Fluency must be the SAME experience no matter how you get there;
+    // the conversational one-turn drill is primary, card mode is dormant.
     document.getElementById('fluency-go').addEventListener('click', () => {
-      window.location.href = '/fluency/cards.html?all=1';
+      window.location.href = '/fluency.html';
     });
 
     // ---- Projects ----
