@@ -328,12 +328,12 @@ function makeRes() {
 
 // Mock deps for a RESUMED design turn (getSessionMeta non-null → skips the mint path).
 function designerDeps({ session, stream, flipFails }) {
-  const rec = { phaseUpdates: [], sessionUpdates: [], modelMessages: null, modelTools: null, exchanges: [] };
+  const rec = { phaseUpdates: [], sessionUpdates: [], modelSystem: null, modelMessages: null, modelTools: null, exchanges: [] };
   const deps = {
     isValidSessionId: () => true,
     validateMaster: () => ({ valid: true }),
     PROPOSE_CURRICULUM_TOOL_SCHEMA: { type: 'object', properties: {} },
-    callModel: async (_sys, messages, opts) => { rec.modelMessages = messages; rec.modelTools = opts.tools; return stream; },
+    callModel: async (_sys, messages, opts) => { rec.modelSystem = _sys; rec.modelMessages = messages; rec.modelTools = opts.tools; return stream; },
     db: {
       isEnabled: () => true,
       getSessionMeta: async () => session,
@@ -615,8 +615,258 @@ function splitDeps(opts) {
   // Option A atomic combined write (prose + decomposition in one call).
   deps.db.setProjectDecomposeOutput = async (pid, { prose, decomposition }) => { rec.decompStores.push({ pid, text: prose, decomposition }); };
   deps.db.listProjectSourceFiles = async () => (opts.sourcePresent === false ? [] : [{ filename: 'src.pdf' }]);
+  // ---- map-reduce decompose (migration 062) ----
+  // Default sourceText stays tiny ⇒ planChunks returns ONE chunk ⇒ every pre-existing
+  // test above keeps taking the exact single-shot path. Only a test that passes a big
+  // `sourceText` reaches the chunked flow.
+  rec.sourceText = opts.sourceText !== undefined ? opts.sourceText : 'SRC';
+  rec.progress = opts.progress !== undefined ? opts.progress : null;
+  rec.chunkStores = [];
+  rec.progressCleared = 0;
+  deps.db.getProjectSourceText = async () => rec.sourceText;
+  deps.db.getDecomposeProgress = async () => {
+    if (opts.progressReadThrows) throw new Error('progress read boom');
+    return rec.progress;
+  };
+  deps.db.setDecomposeChunk = async (pid, { chunkIndex, units, prose, plan }) => {
+    if (opts.chunkStoreThrows) throw new Error('chunk store boom');
+    const existing = rec.progress || { plan: plan || null, chunks: {} };
+    existing.plan = (existing.plan && existing.plan.length) ? existing.plan : plan;
+    existing.chunks = { ...(existing.chunks || {}), [String(chunkIndex)]: { units, prose } };
+    rec.progress = existing;
+    rec.chunkStores.push({ pid, chunkIndex, units, prose });
+    return {
+      updated: true,
+      doneChunks: Object.keys(existing.chunks).length,
+      totalChunks: existing.plan.length,
+    };
+  };
+  deps.db.clearDecomposeProgress = async () => { rec.progressCleared += 1; rec.progress = null; return { cleared: true }; };
   return { deps, rec };
 }
+
+// ===========================================================================
+// MAP-REDUCE DECOMPOSE (Taylor ruled 2026-07-29) — chunked turns + reconcile
+// ===========================================================================
+
+// A source big enough to need N chunks, with real markdown headings so the planner
+// takes the heading path (the Isaiah shape).
+function bigSource(chapters = 31, charsEach = 6500) {
+  let out = '';
+  for (let i = 1; i <= chapters; i += 1) {
+    out += `# Chapter ${i}\n` + 'word '.repeat(Math.ceil(charsEach / 5)) + '\n\n';
+  }
+  return out;
+}
+
+const unit = (id, deps_on = []) => ({
+  unit_id: id,
+  label: `Unit ${id}`,
+  depends_on: deps_on,
+  canonical_branch: { label: `L${id}`, canonical_text: `C${id}`, reasoning: 'why', material_type: 'principle' },
+  leaves: [],
+});
+
+// THE CORE PROPERTY: a normal-sized source must NOT take the chunked path.
+// COUNTER-EXAMPLE: lower CHUNK_MAX below a typical source and every existing project
+// starts paying multi-turn decompose for no reason.
+test('map-reduce: a normal-sized source still decomposes in ONE shot (no chunk staging)', async () => {
+  const DECOMP = [unit('p1')];
+  const { deps, rec } = splitDeps({
+    session: { phase: DESIGN_ARCHITECT_PHASE, userId: 'owner', projectId: 'mr1', gameplan: null },
+    stream: toolTurn('decompose_source', { decomposed_source_material: 'PROSE', decomposition: DECOMP }),
+    storedProse: null,
+    sourceText: 'a modest source',
+  });
+  await handleDesignChat(designReq([{ role: 'user', content: 'go' }]), makeRes(), deps);
+  assert.equal(rec.chunkStores.length, 0, 'must not stage chunks for a small source');
+  assert.equal(rec.decompStores.length, 1, 'writes the real artifacts directly');
+});
+
+// A big source stages chunk 0 and does NOT write the finished columns — the invariant
+// that stops approve from promoting a partial decomposition.
+// COUNTER-EXAMPLE: write to setProjectDecomposeOutput per chunk → the gate sees
+// "decomposed" after chunk 1 and the arc silently omits every later chapter.
+test('map-reduce: a big source stages chunk 0 and writes NOTHING to the finished columns', async () => {
+  const { deps, rec } = splitDeps({
+    session: { phase: DESIGN_ARCHITECT_PHASE, userId: 'owner', projectId: 'mr2', gameplan: null },
+    stream: toolTurn('decompose_source', { decomposed_source_material: 'CHUNK0 PROSE', decomposition: [unit('p1')] }),
+    storedProse: null,
+    sourceText: bigSource(),
+  });
+  const res = makeRes();
+  await handleDesignChat(designReq([{ role: 'user', content: 'go' }]), res, deps);
+
+  assert.equal(rec.modelTools[0].name, 'decompose_source');
+  assert.equal(rec.chunkStores.length, 1, 'stages exactly one chunk');
+  assert.equal(rec.chunkStores[0].chunkIndex, 0);
+  assert.deepEqual(rec.decompStores, [], 'the finished columns stay empty mid-run');
+  assert.ok(res.sse.some((e) => e.type === 'source_decomposed'), 'client must auto-fire the next chunk');
+  const prog = res.sse.find((e) => e.type === 'decompose_progress');
+  assert.ok(prog && prog.totalChunks > 1, 'reports chunk progress');
+});
+
+// The turn only sees ITS OWN slice — this is the whole point of the build.
+// COUNTER-EXAMPLE: pass the full source and the tool call overflows exactly as before.
+test('map-reduce: a chunk turn receives only its slice of the source', async () => {
+  const src = bigSource();
+  const { deps, rec } = splitDeps({
+    session: { phase: DESIGN_ARCHITECT_PHASE, userId: 'owner', projectId: 'mr3', gameplan: null },
+    stream: toolTurn('decompose_source', { decomposed_source_material: 'P', decomposition: [unit('p1')] }),
+    storedProse: null,
+    sourceText: src,
+  });
+  await handleDesignChat(designReq([{ role: 'user', content: 'go' }]), makeRes(), deps);
+  const sysPrompt = rec.modelSystem || '';
+  assert.ok(sysPrompt.length < src.length, 'system prompt must not contain the whole source');
+  assert.ok(/"total":\s*\d+/.test(sysPrompt) || sysPrompt.includes('chunk'), 'chunk metadata is present');
+});
+
+// Carry-forward: chunk 2 sees earlier units' skeletons, and NOT the earlier prose.
+// COUNTER-EXAMPLE: carry the prose forward and context grows with total source size —
+// the exact overflow the chunking removes.
+test('map-reduce: a later chunk carries prior UNITS forward but never prior PROSE', async () => {
+  const src = bigSource();
+  const { deps, rec } = splitDeps({
+    session: { phase: DESIGN_ARCHITECT_PHASE, userId: 'owner', projectId: 'mr4', gameplan: null },
+    stream: toolTurn('decompose_source', { decomposed_source_material: 'P2', decomposition: [unit('p9', ['p1'])] }),
+    storedProse: null,
+    sourceText: src,
+    progress: {
+      plan: null,
+      chunks: { 0: { units: [unit('p1')], prose: 'EARLIER_PROSE_SENTINEL' } },
+    },
+  });
+  // plan must exist for the gate to resume — mirror what setDecomposeChunk stored.
+  const { planChunks } = require('../../lib/source-truncate.js');
+  deps.db.getDecomposeProgress = async () => ({
+    plan: planChunks(src),
+    chunks: { 0: { units: [unit('p1')], prose: 'EARLIER_PROSE_SENTINEL' } },
+  });
+
+  await handleDesignChat(designReq([{ role: 'user', content: 'go' }]), makeRes(), deps);
+  const sysPrompt = rec.modelSystem || '';
+  assert.ok(sysPrompt.includes('p1'), 'prior unit_id must be carried forward');
+  assert.ok(!sysPrompt.includes('EARLIER_PROSE_SENTINEL'), 'prior PROSE must NOT be carried forward');
+  assert.equal(rec.chunkStores[0].chunkIndex, 1, 'resumes at the next missing chunk');
+});
+
+// RESUME (decision 3): a mid-run gap re-runs the MISSING chunk, not the next index.
+// COUNTER-EXAMPLE: use doneKeys.length instead of lowest-missing → a lost chunk-0 write
+// is skipped forever and its chapters are never decomposed.
+test('map-reduce: resume targets the lowest MISSING chunk, not the count', async () => {
+  const src = bigSource();
+  const { planChunks } = require('../../lib/source-truncate.js');
+  const plan = planChunks(src);
+  const { deps, rec } = splitDeps({
+    session: { phase: DESIGN_ARCHITECT_PHASE, userId: 'owner', projectId: 'mr5', gameplan: null },
+    stream: toolTurn('decompose_source', { decomposed_source_material: 'P', decomposition: [unit('pX')] }),
+    storedProse: null,
+    sourceText: src,
+  });
+  // chunk 1 present, chunk 0 missing (a lost write / tab race).
+  deps.db.getDecomposeProgress = async () => ({ plan, chunks: { 1: { units: [unit('p5')], prose: 'B' } } });
+  await handleDesignChat(designReq([{ role: 'user', content: 'go' }]), makeRes(), deps);
+  assert.equal(rec.chunkStores[0].chunkIndex, 0, 'must re-run the missing chunk 0');
+});
+
+// RECONCILE: once every chunk is in, the final turn merges and writes ONCE.
+// COUNTER-EXAMPLE: forget clearDecomposeProgress and stale staging survives into the
+// next run; forget the atomic write and the arc never gets its decomposition.
+test('map-reduce: with all chunks staged, the next turn RECONCILES and writes once', async () => {
+  const src = bigSource();
+  const { planChunks } = require('../../lib/source-truncate.js');
+  const plan = planChunks(src);
+  const chunks = {};
+  plan.forEach((c, i) => { chunks[i] = { units: [unit(`p${i}`)], prose: `PROSE${i}` }; });
+  const MERGED = plan.map((c, i) => unit(`p${i}`));
+
+  const { deps, rec } = splitDeps({
+    session: { phase: DESIGN_ARCHITECT_PHASE, userId: 'owner', projectId: 'mr6', gameplan: null },
+    stream: toolTurn('decompose_source', { decomposed_source_material: 'LINKING', decomposition: MERGED }),
+    storedProse: null,
+    sourceText: src,
+  });
+  deps.db.getDecomposeProgress = async () => ({ plan, chunks });
+
+  const res = makeRes();
+  await handleDesignChat(designReq([{ role: 'user', content: 'go' }]), res, deps);
+
+  assert.equal(rec.chunkStores.length, 0, 'reconcile does not stage another chunk');
+  assert.equal(rec.decompStores.length, 1, 'reconcile writes the finished artifacts exactly once');
+  const stored = rec.decompStores[0];
+  assert.deepEqual(stored.decomposition, MERGED, 'the merged decomposition replaces the per-chunk work');
+  plan.forEach((c, i) => {
+    assert.ok(stored.text.includes(`PROSE${i}`), `chunk ${i} prose must survive into the merged prose`);
+  });
+  assert.ok(stored.text.endsWith('LINKING'), 'the reconcile turn linking prose goes last');
+  assert.equal(rec.progressCleared, 1, 'staging is cleared after a successful reconcile');
+});
+
+// Reconcile must not be handed the raw source — it works on the accumulated units.
+// COUNTER-EXAMPLE: leave includeSource true on reconcile and the whole corpus lands in
+// context on the most expensive turn of the run.
+test('map-reduce: the reconcile turn does NOT receive the raw source', async () => {
+  const src = bigSource();
+  const { planChunks } = require('../../lib/source-truncate.js');
+  const plan = planChunks(src);
+  const chunks = {};
+  plan.forEach((c, i) => { chunks[i] = { units: [unit(`p${i}`)], prose: `PROSE${i}` }; });
+
+  const { deps, rec } = splitDeps({
+    session: { phase: DESIGN_ARCHITECT_PHASE, userId: 'owner', projectId: 'mr7', gameplan: null },
+    stream: toolTurn('decompose_source', { decomposed_source_material: 'L', decomposition: [unit('p0')] }),
+    storedProse: null,
+    sourceText: src,
+  });
+  deps.db.getDecomposeProgress = async () => ({ plan, chunks });
+  await handleDesignChat(designReq([{ role: 'user', content: 'go' }]), makeRes(), deps);
+  const sysPrompt = rec.modelSystem || '';
+  assert.ok(sysPrompt.length < src.length / 2, 'reconcile must not carry the source');
+  assert.ok(/RECONCILE PASS/.test(sysPrompt), 'reconcile instruction is appended');
+});
+
+// A failed chunk store must NOT advance — otherwise the chunk is silently skipped.
+// COUNTER-EXAMPLE: emit source_decomposed before/regardless of the store and the gate
+// moves on, leaving a hole no later turn fills.
+test('map-reduce: a failed chunk store is loud and does not advance', async () => {
+  const { deps, rec } = splitDeps({
+    session: { phase: DESIGN_ARCHITECT_PHASE, userId: 'owner', projectId: 'mr8', gameplan: null },
+    stream: toolTurn('decompose_source', { decomposed_source_material: 'P', decomposition: [unit('p1')] }),
+    storedProse: null,
+    sourceText: bigSource(),
+    chunkStoreThrows: true,
+  });
+  const res = makeRes();
+  await handleDesignChat(designReq([{ role: 'user', content: 'go' }]), res, deps);
+  assert.ok(res.sse.some((e) => e.type === 'proposal_error' && e.reason === 'store_failed'), 'store failure is loud');
+  assert.ok(!res.sse.some((e) => e.type === 'source_decomposed'), 'must not signal advance on a failed store');
+  assert.deepEqual(rec.decompStores, [], 'nothing lands in the finished columns');
+});
+
+// Cross-chunk depends_on must validate against the MERGED set.
+// COUNTER-EXAMPLE: validate the chunk alone → every chunk after the first is rejected
+// for "dangling" depends_on, and a big source can never finish decomposing.
+test('map-reduce: a chunk depending on an earlier chunk\'s unit passes integrity', async () => {
+  const src = bigSource();
+  const { planChunks } = require('../../lib/source-truncate.js');
+  const plan = planChunks(src);
+  const { deps, rec } = splitDeps({
+    session: { phase: DESIGN_ARCHITECT_PHASE, userId: 'owner', projectId: 'mr9', gameplan: null },
+    // p9 depends on p1, which lives in chunk 0 — NOT in this chunk's own array.
+    stream: toolTurn('decompose_source', { decomposed_source_material: 'P', decomposition: [unit('p9', ['p1'])] }),
+    storedProse: null,
+    sourceText: src,
+  });
+  deps.db.getDecomposeProgress = async () => ({ plan, chunks: { 0: { units: [unit('p1')], prose: 'A' } } });
+  const res = makeRes();
+  await handleDesignChat(designReq([{ role: 'user', content: 'go' }]), res, deps);
+  assert.ok(
+    !res.sse.some((e) => e.type === 'proposal_error'),
+    'a legitimate cross-chunk dependency must not be rejected',
+  );
+  assert.equal(rec.chunkStores.length, 1, 'the chunk is staged');
+});
 
 // AC1: first architect turn, source present, nothing stored → DECOMPOSE turn. It forces
 // the decompose_source tool, stores the prose, signals source_decomposed, and does NOT

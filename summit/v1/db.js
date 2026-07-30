@@ -2096,6 +2096,106 @@ async function setProjectDecomposeOutput(projectId, { prose, decomposition }) {
   return { updated: true };
 }
 
+// ----- map-reduce decompose progress (migration 062) -----
+//
+// Staging for a multi-chunk decompose run. See migration 062 for the full WHY.
+// The invariant these three helpers exist to protect: partial work lives ONLY in
+// master_decompose_progress, never in master_decomposed_source /
+// master_decomposition, so "decompose is done" stays a valid read of those two.
+
+// getDecomposeProgress — read the in-flight accumulation.
+// SAME contract as the other decompose reads (#187): null = genuinely absent (or
+// no DB); THROWS on a real query error. The gate must distinguish "no run in
+// flight" from "couldn't tell" — treating a read error as absence would restart
+// a multi-chunk run from chunk 0 and repay every forced model call.
+async function getDecomposeProgress(projectId) {
+  const client = getClient();
+  if (!client || !projectId) return null;
+  const { data, error } = await client
+    .from('projects')
+    .select('master_decompose_progress')
+    .eq('id', projectId)
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] getDecomposeProgress read error project=${projectId}:`, error.message);
+    throw new Error(`getDecomposeProgress read failed: ${error.message}`);
+  }
+  return data ? data.master_decompose_progress : null;
+}
+
+// setDecomposeChunk — record ONE chunk's output, idempotently.
+//
+// AUDIT: read-modify-write, so it is NOT safe against two genuinely concurrent
+// writers for the same project — last write wins on the whole jsonb. That is
+// acceptable here and bounded: keying by chunkIndex means a re-run of the SAME
+// chunk overwrites itself (the retry case Taylor asked about), and two DIFFERENT
+// chunks can't be in flight at once because the flow is sequential — the client
+// only auto-fires the next chunk after this write returns. The residual risk is
+// two browser tabs racing on one project, which loses one chunk's write; the
+// gate then simply re-runs that chunk on the next turn. Cost: one repaid model
+// call, never a corrupt decomposition. Promote to a single-statement jsonb_set
+// UPDATE if prod ever shows real concurrent design sessions on one project.
+async function setDecomposeChunk(projectId, { chunkIndex, units, prose, plan }) {
+  const client = getClient();
+  if (!client) throw new Error('setDecomposeChunk requires Supabase to be configured');
+  if (!projectId || !Number.isInteger(chunkIndex) || chunkIndex < 0) {
+    throw new Error('setDecomposeChunk: projectId and a non-negative integer chunkIndex required');
+  }
+  if (!Array.isArray(units) || typeof prose !== 'string') {
+    throw new Error('setDecomposeChunk: units[] and a prose string required');
+  }
+  const existing = await getDecomposeProgress(projectId);   // throws on read error
+  // The plan is written on the FIRST chunk and never recomputed — a re-upload
+  // mid-run would otherwise shift boundaries under already-collected units.
+  const nextPlan = (existing && Array.isArray(existing.plan) && existing.plan.length)
+    ? existing.plan
+    : (Array.isArray(plan) ? plan : null);
+  if (!nextPlan) {
+    throw new Error('setDecomposeChunk: no stored plan and none supplied');
+  }
+  const progress = {
+    plan: nextPlan,
+    chunks: {
+      ...((existing && existing.chunks) || {}),
+      [String(chunkIndex)]: { units, prose },   // keyed ⇒ retry overwrites
+    },
+  };
+  const { data, error } = await client
+    .from('projects')
+    .update({ master_decompose_progress: progress })
+    .eq('id', projectId)
+    .select('id')
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] setDecomposeChunk failed project=${projectId} chunk=${chunkIndex}:`, error.message);
+    throw new Error(`setDecomposeChunk failed: ${error.message}`);
+  }
+  if (!data) {
+    throw new Error(`setDecomposeChunk: project ${projectId} not found (0 rows updated)`);
+  }
+  return { updated: true, doneChunks: Object.keys(progress.chunks).length, totalChunks: nextPlan.length };
+}
+
+// clearDecomposeProgress — drop the staging row.
+// Called at reconcile success (the real columns now hold the finished artifacts)
+// and on source re-upload (so the next run re-plans against the new source).
+// AUDIT: fail-soft on purpose. A failure to clear leaves stale staging behind,
+// which the gate ignores once the real columns are populated — it must never
+// turn a SUCCESSFUL reconcile into an error the learner sees.
+async function clearDecomposeProgress(projectId) {
+  const client = getClient();
+  if (!client || !projectId) return { cleared: false };
+  const { error } = await client
+    .from('projects')
+    .update({ master_decompose_progress: null })
+    .eq('id', projectId);
+  if (error) {
+    console.error(`[db] clearDecomposeProgress failed project=${projectId}:`, error.message);
+    return { cleared: false };
+  }
+  return { cleared: true };
+}
+
 // ----- world state (todo #121 W3) -----
 // The project world's CURRENT state — a free-form note written at session close
 // and delivered to A2's next synthesis so the episode continues instead of
@@ -4751,6 +4851,9 @@ module.exports = {
   setProjectDecomposedSource,
   getProjectDecomposition,
   setProjectDecomposeOutput,
+  getDecomposeProgress,
+  setDecomposeChunk,
+  clearDecomposeProgress,
   getProjectWorldState,
   setProjectWorldState,
   listProjectMemories,

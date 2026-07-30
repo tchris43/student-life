@@ -6248,6 +6248,16 @@ app.post(
         parsedText,
       });
 
+      // MAP-REDUCE (migration 062): a source change invalidates any in-flight
+      // chunked decompose. The plan is computed once from the source and reused
+      // across chunk turns, so leaving stale progress would stitch units derived
+      // from the OLD source onto boundaries computed for it — while the later
+      // chunks read the new one. Clearing makes the next design turn re-plan.
+      // Fire-and-forget + fail-soft: a failed clear must never fail the upload.
+      db.clearDecomposeProgress(req.params.id).catch((e) => {
+        console.error('[decompose-progress] clear after source upload failed:', e.message);
+      });
+
       // Template-sync: if this project is a course-item template, drop
       // zero-session student copies so they re-instantiate with the new
       // source file on next access.

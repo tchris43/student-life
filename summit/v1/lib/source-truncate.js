@@ -211,4 +211,149 @@ function truncationNotice(result, filename) {
   );
 }
 
-module.exports = { truncateSourceAtBoundary, truncationNotice };
+// ===========================================================================
+// CHUNK PLANNING — map-reduce decompose (Taylor ruled 2026-07-29, piece 2 of 5)
+// ===========================================================================
+//
+// WHY: the Master-Decomposer has to emit a decomposition for everything it
+// reads in ONE tool call. On a 31-chapter source that call exceeds the output
+// cap, truncates mid-JSON, and the design session hangs (Scott's Isaiah 36-66,
+// 7h38m in design_architect). The fix is to decompose a chunk at a time and
+// reconcile at the end — this function decides where the chunks are.
+//
+// SIZE BAND — anchored on the one run PROVEN end-to-end, not a guess:
+// `Isaiah_36_39_CHUNK1_Historical_Bridge.md` was 94,013 chars in → 55,079 chars
+// of decomposition out, 20 units, approved. The binding constraint is OUTPUT,
+// so a proven input→output ratio is the right anchor.
+// AUDIT: do NOT raise CHUNK_TARGET without re-measuring that ratio on a real
+// source. Raising it is exactly how the output-cap truncation comes back.
+const CHUNK_TARGET = 90000;  // aim here
+const CHUNK_MIN = 40000;     // below this, merge into a neighbour
+const CHUNK_MAX = 120000;    // above this, must split (proven at 94k, headroom to 120k)
+
+// Snap a candidate cut back to the nearest paragraph break within a window, so
+// a size-driven cut still lands somewhere clean. Returns the original index when
+// nothing better is nearby.
+function snapToParagraph(text, index, window = 5000) {
+  const floor = Math.max(0, index - window);
+  const idx = text.lastIndexOf('\n\n', index);
+  return idx > floor ? idx : index;
+}
+
+// Split [start,end) into ~CHUNK_TARGET-sized pieces on paragraph breaks.
+// Used for a headingless source AND for one oversized heading section.
+// AUDIT: `max` MUST be threaded in, not read from the module constant. A caller
+// passing a smaller band (tests, or a future per-model cap) would otherwise be
+// silently ignored and get one oversized chunk back.
+function splitBySize(text, start, end, target, max) {
+  const out = [];
+  let cursor = start;
+  while (end - cursor > max) {
+    const raw = cursor + target;
+    let cut = snapToParagraph(text, raw);
+    // AUDIT: snapToParagraph can return <= cursor when a single paragraph is
+    // longer than the window (minified text, one giant line). Fall back to the
+    // raw offset so the loop always advances — an infinite loop here would hang
+    // the design turn, which is the exact failure we're fixing.
+    if (cut <= cursor) cut = raw;
+    out.push({ start: cursor, end: cut });
+    cursor = cut;
+  }
+  if (cursor < end) out.push({ start: cursor, end });
+  return out;
+}
+
+/**
+ * Decide how to split `text` into decompose chunks.
+ *
+ * Returns `[{ start, end, label }]` — always at least one entry. `label` is the
+ * heading that opens the chunk (for the "decomposing chunk 2 of 3: X" line and
+ * for the reconcile turn's context), or null when the chunk doesn't start on a
+ * heading.
+ *
+ * A source at or under CHUNK_MAX plans to a SINGLE chunk — that's what keeps
+ * the current behaviour byte-identical for the 62-of-63 prod sources under
+ * 100k chars. Only oversized sources take the new multi-chunk path.
+ */
+function planChunks(text, opts = {}) {
+  const src = typeof text === 'string' ? text : '';
+  const target = Number.isFinite(opts.target) && opts.target > 0 ? opts.target : CHUNK_TARGET;
+  const max = Number.isFinite(opts.max) && opts.max > 0 ? opts.max : CHUNK_MAX;
+  const min = Number.isFinite(opts.min) && opts.min > 0 ? opts.min : CHUNK_MIN;
+
+  if (!src.length) return [{ start: 0, end: 0, label: null }];
+
+  const headings = findHeadings(src);
+  const labelAt = (offset) => {
+    const h = headings.find((x) => x.index === offset);
+    return h ? shortLabel('#'.repeat(h.level) + ' ' + h.title) : null;
+  };
+
+  // Single chunk — the common case. Identical to today's one-shot decompose.
+  if (src.length <= max) {
+    return [{ start: 0, end: src.length, label: labelAt(0) }];
+  }
+
+  // No headings → pure size windows.
+  if (!headings.length) {
+    return splitBySize(src, 0, src.length, target, max).map((c) => ({ ...c, label: null }));
+  }
+
+  // Heading sections: [heading_i.index, heading_{i+1}.index). Any preamble
+  // before the first heading becomes its own leading section.
+  const bounds = [];
+  if (headings[0].index > 0) bounds.push(0);
+  for (const h of headings) bounds.push(h.index);
+  bounds.push(src.length);
+
+  const sections = [];
+  for (let i = 0; i < bounds.length - 1; i += 1) {
+    const s = bounds[i];
+    const e = bounds[i + 1];
+    if (e <= s) continue;
+    // An oversized single section (the two-headings-per-200k case) is split
+    // internally on paragraphs — otherwise one chunk would blow the cap alone.
+    if (e - s > max) sections.push(...splitBySize(src, s, e, target, max));
+    else sections.push({ start: s, end: e });
+  }
+
+  // Greedily merge consecutive sections toward the target (the
+  // heading-per-verse case, where every section is tiny).
+  const chunks = [];
+  let cur = null;
+  for (const sec of sections) {
+    if (!cur) { cur = { start: sec.start, end: sec.end }; continue; }
+    const merged = sec.end - cur.start;
+    // Close the chunk when it's already big enough, or when adding this section
+    // would push it past max.
+    if (cur.end - cur.start >= target || merged > max) {
+      chunks.push(cur);
+      cur = { start: sec.start, end: sec.end };
+    } else {
+      cur.end = sec.end;
+    }
+  }
+  if (cur) chunks.push(cur);
+
+  // A runt tail gets folded into the previous chunk when there's room — a
+  // 3k-char final chunk isn't worth its own forced model call.
+  if (chunks.length > 1) {
+    const last = chunks[chunks.length - 1];
+    const prev = chunks[chunks.length - 2];
+    if (last.end - last.start < min && last.end - prev.start <= max) {
+      prev.end = last.end;
+      chunks.pop();
+    }
+  }
+
+  return chunks.map((c) => ({ ...c, label: labelAt(c.start) }));
+}
+
+module.exports = {
+  truncateSourceAtBoundary,
+  truncationNotice,
+  planChunks,
+  CHUNK_TARGET,
+  CHUNK_MIN,
+  CHUNK_MAX,
+};

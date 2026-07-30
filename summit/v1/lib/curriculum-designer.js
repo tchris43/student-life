@@ -31,6 +31,7 @@
 const path = require('path');
 const fs = require('fs');
 const firstSessionProbe = require('./first-session-probe.js');
+const { planChunks } = require('./source-truncate.js');
 
 // Phases carried by a design-session row. Any of these routes to
 // handleDesignChat (server.js dispatch, DESIGN_PHASES membership), regardless of
@@ -108,9 +109,58 @@ function tickRedecompose(key) {
   g.count += 1;
   return { capped: g.count > REDECOMPOSE_CAP };
 }
+// Reset by PREFIX. The map-reduce flow keys per chunk (`<project>:<session>:c2`,
+// `...:reconcile`), so there is no single key to delete — a stale chunk counter
+// left behind would silently shrink that chunk's retry budget on the next run.
+// Deleting the exact key too keeps the pre-map-reduce callers working unchanged.
 function resetRedecompose(key) {
-  if (key) _redecomposeGuard.delete(key);
+  if (!key) return;
+  _redecomposeGuard.delete(key);
+  const prefix = `${key}:`;
+  for (const k of _redecomposeGuard.keys()) {
+    if (k.startsWith(prefix)) _redecomposeGuard.delete(k);
+  }
 }
+
+// MAP-REDUCE reconcile instruction (piece 5, Taylor ruled 2026-07-29).
+// Appended to the Decomposer prompt on the FINAL turn of a multi-chunk run. The
+// chunks were decomposed independently, so three things can only be fixed here:
+// duplicate units for one idea, dependencies that cross a chunk boundary, and
+// prose that needs to read as one document rather than N stapled ones.
+// AUDIT: it must NOT invite re-decomposition. Re-deriving units from scratch here
+// would put the whole corpus back in one tool call — the exact overflow the chunked
+// flow removes — and the reconcile turn does not even receive the raw source.
+const RECONCILE_INSTRUCTION = `
+
+# ============================================================
+# RECONCILE PASS — you are stitching, not decomposing
+# ============================================================
+
+This source was too large to decompose in one pass, so it was decomposed in
+chunks. You are now on the FINAL pass. You do NOT have the raw source and you do
+NOT need it. Your input is \`already_decomposed_units\` — every unit produced
+across all chunks, in order — plus the chunk labels.
+
+Do exactly three things:
+
+1. **Merge duplicates.** Two chunks may have minted separate units for the same
+   idea (a motif that spans chapters). Keep ONE unit, keep the richer
+   canonical_branch and the union of the leaves, and repoint every depends_on
+   that referenced the dropped unit_id at the surviving one.
+
+2. **Fill cross-chunk dependencies.** A unit in a later chunk often rests on one
+   from an earlier chunk that the chunk-time pass could not see in full. Add
+   those depends_on edges now. Never create a cycle; never make a unit depend on
+   one that comes after it.
+
+3. **Emit the whole, merged decomposition** through the same tool. Every unit
+   that survives must appear — this output REPLACES the per-chunk work.
+
+Do NOT invent new units, do NOT drop a unit because it looks minor (a unit is
+dropped only by being merged into another), and do NOT re-derive the
+decomposition from scratch. For \`decomposed_source_material\`, emit the linking
+prose that makes the chunks read as one body of teaching material — the
+per-chunk prose is already stored and will be joined with yours.`;
 
 // Bare signal tool — empty schema on purpose (transport = transcript, not args).
 const INTAKE_COMPLETE_TOOL = {
@@ -328,7 +378,14 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName) {
 // note telling it the transcript shape. includeSource=false (Intake): scope only —
 // the Intake elicits from the learner and only confirms "what you brought", so it
 // doesn't need the full raw source dump (per the transport ruling).
-async function buildDesignContextBlock(deps, { userId, projectId, priorDraft, includeSource, includeStoredDecomposition }) {
+async function buildDesignContextBlock(deps, {
+  userId, projectId, priorDraft, includeSource, includeStoredDecomposition,
+  // MAP-REDUCE (2026-07-29). Both null on every single-chunk / flag-off path, so
+  // the context is byte-identical to before unless a source actually needs chunking.
+  chunkWindow,        // { index, total, start, end, label } — decompose THIS slice only
+  carryForwardUnits,  // [{unit_id,label,canonical_text}] from earlier chunks
+  reconcileMode,      // final stitch turn: carryForwardUnits IS the input, no source
+}) {
   let scope = null;
   let sourceText = null;
   let probeFindings = null;
@@ -362,6 +419,12 @@ async function buildDesignContextBlock(deps, { userId, projectId, priorDraft, in
   if (includeSource) {
     try {
       sourceText = await deps.db.getProjectSourceText(projectId);
+      // MAP-REDUCE: a chunked decompose turn sees ONLY its slice. Handing it the
+      // whole source is what makes the tool call exceed the output cap — the
+      // failure this build exists to fix.
+      if (chunkWindow && typeof sourceText === 'string') {
+        sourceText = sourceText.slice(chunkWindow.start, chunkWindow.end);
+      }
     } catch (e) { /* AC2: source-less design — sourceText stays null */ }
   }
 
@@ -486,6 +549,39 @@ async function buildDesignContextBlock(deps, { userId, projectId, priorDraft, in
     } catch (e) { /* fail-soft — approve is the backstop for a bad/missing sequence */ }
   }
 
+  // MAP-REDUCE carry-forward (piece 4, Taylor ruled 2026-07-29). The chunked
+  // Decomposer sees the SKELETON of what earlier chunks produced — unit_id, label,
+  // canonical_text — and nothing else.
+  // AUDIT: the accumulated PROSE is deliberately excluded. Prose is the big thing
+  // (55k chars for one 94k chunk); carrying it forward would rebuild the exact
+  // overflow this whole build removes. The skeleton is ~100 chars/unit, so three
+  // chunks of carry-forward is ~6k chars — a rounding error against a 90k chunk.
+  // What it buys: this chunk can write depends_on against a unit from a chapter it
+  // has never read. Without it, cross-chunk dependencies are inexpressible at map
+  // time and reconcile would have to invent the entire dependency graph.
+  if (chunkWindow) {
+    context.chunk = {
+      index: chunkWindow.index + 1,          // 1-based for the model's benefit
+      total: chunkWindow.total,
+      label: chunkWindow.label || null,
+    };
+  }
+  if (chunkWindow || reconcileMode) {
+    if (Array.isArray(carryForwardUnits) && carryForwardUnits.length) {
+      // On a chunk turn this is the SKELETON (three fields). On reconcile it is the
+      // full unit objects — reconcile has to merge canonical_branch + leaves and
+      // repoint depends_on, so a stripped view would make its job impossible.
+      context.already_decomposed_units = reconcileMode
+        ? carryForwardUnits
+        : carryForwardUnits.map((u) => ({
+          unit_id: u.unit_id,
+          label: u.label,
+          canonical_text: u.canonical_branch ? u.canonical_branch.canonical_text : undefined,
+        }));
+    }
+    if (reconcileMode) context.reconcile_pass = true;
+  }
+
   // Intake labeling — tell the model to acknowledge attached material truthfully.
   // Only meaningful when source is present; empty otherwise so a source-less intake
   // reads exactly as before.
@@ -606,11 +702,19 @@ async function handleDesignChat(req, res, deps) {
   //        loop) → fall through to propose. listProjectSourceFiles still fail-soft:
   //        error → treated as no-source → SKIP decompose (AC4 safe-degrade). Neither
   //        read blocks the learner on a transient blip.
-  const redecomposeKey = `${projectId}:${sessionId}`; // project+session: catches the single-
+  const redecomposeKeyBase = `${projectId}:${sessionId}`; // project+session: catches the single-
   //        session auto-fire loop while keeping two concurrent sessions on the same project
-  //        from sharing (and false-tripping) each other's cap counter.
+  //        from sharing (and false-tripping) each other's cap counter. The map-reduce flow
+  //        appends the chunk index (see the tick below) so a legitimate multi-chunk run
+  //        can't trip its own backstop.
   let decomposeMode = false;
   let redecomposeCapped = false;
+  // Map-reduce decompose state (Taylor ruled 2026-07-29). All stay null/false for a
+  // single-chunk source and when the flag is off → the handler takes today's path.
+  let reconcileMode = false;
+  let chunkIndex = null;        // which chunk this turn decomposes (null on reconcile)
+  let chunkPlan = null;         // [{start,end,label}] — computed once, then reused
+  let accumulatedChunks = {};   // { "<index>": {units, prose} } from earlier turns
   if (isArchitect && deps.decomposeSplitEnabled) {
     let storedProse = null;
     let storedDecomp = null;
@@ -654,17 +758,81 @@ async function handleDesignChat(req, res, deps) {
     const decomposedComplete = (storedProse != null) && Array.isArray(storedDecomp) && storedDecomp.length > 0;
     decomposeMode = !readErrored && !decomposedComplete && sourcePresent;
 
+    // ---- MAP-REDUCE: which chunk are we on? (Taylor ruled 2026-07-29, piece 3) ----
+    // The gate stops asking "decompose or propose?" and starts asking "which chunk
+    // is next?" — answered by READING stored progress, never by remembering it.
+    // That is what makes resume free: a chunk-2 failure leaves doneChunks at 1, so
+    // the next turn picks up at chunk 1 (0-indexed) and chunk 0 is never repaid.
+    //
+    // AUDIT: a source at or under the chunk cap plans to ONE chunk, so
+    // totalChunks === 1 and this whole block collapses to today's exact behaviour
+    // (decompose once, then reconcile is a passthrough). 62 of 63 prod sources as
+    // of 2026-07-29 are in that case — the new path is reachable only by an
+    // oversized source, which is why this ships safe without a flag of its own.
+    if (decomposeMode) {
+      try {
+        const sourceText = await deps.db.getProjectSourceText(projectId);
+        // AUDIT: typeof-guarded. An older/partial `deps.db` (any caller that wires
+        // the designer without the migration-062 helpers) must degrade to "no run in
+        // flight" — which plans a fresh single-chunk run, i.e. exactly today's
+        // behaviour — NOT to "skip decompose entirely". Treating a missing helper as
+        // a hard failure would silently disable decomposition for that caller.
+        const progress = typeof deps.db.getDecomposeProgress === 'function'
+          ? await deps.db.getDecomposeProgress(projectId)
+          : null;
+        // The plan is computed ONCE and reused. Never recompute mid-run: a source
+        // re-upload between chunks would shift boundaries under the units already
+        // collected. (The upload path clears progress, so a re-upload re-plans.)
+        chunkPlan = (progress && Array.isArray(progress.plan) && progress.plan.length)
+          ? progress.plan
+          : planChunks(sourceText || '');
+        const doneKeys = Object.keys((progress && progress.chunks) || {});
+        accumulatedChunks = (progress && progress.chunks) || {};
+        // Next chunk = lowest index not yet stored. Using the lowest MISSING index
+        // rather than doneKeys.length is what makes a mid-run gap (chunk 1 written,
+        // chunk 0's write lost to a tab race) re-run the gap instead of skipping it.
+        chunkIndex = 0;
+        while (chunkIndex < chunkPlan.length && doneKeys.includes(String(chunkIndex))) {
+          chunkIndex += 1;
+        }
+        if (chunkIndex >= chunkPlan.length) {
+          // Every chunk is in → this turn RECONCILES instead of decomposing.
+          reconcileMode = true;
+          chunkIndex = null;
+        }
+      } catch (e) {
+        // Progress/source read error → same posture as the other decompose reads
+        // (#187): do NOT guess. Fall through to propose; approve 409s loudly later
+        // if the decomposition really is missing. Never a silent forced-call loop.
+        console.error(`[curriculum-designer] decompose chunk-plan read error session=${sessionId}:`, e.message);
+        decomposeMode = false;
+        reconcileMode = false;
+        chunkIndex = null;
+      }
+    }
+
     if (decomposeMode) {
       // Backstop cap: bound forced-32k decompose calls even if some UNFORESEEN cause
       // keeps re-entering decomposeMode. Over cap → refuse (loud, no model call).
-      if (tickRedecompose(redecomposeKey).capped) {
+      // AUDIT: the key is now per-CHUNK. A multi-chunk run fires this path once per
+      // chunk BY DESIGN, so the old project+session key would trip its own backstop
+      // mid-run on any source of 4+ chunks (REDECOMPOSE_CAP = 3). Per-chunk keying
+      // preserves the original intent exactly — it caught the SAME decompose
+      // repeating — while letting distinct chunks through. Effective budget: 3
+      // retries per chunk (or per reconcile) inside the window.
+      const stageKey = reconcileMode ? 'reconcile' : `c${chunkIndex}`;
+      if (tickRedecompose(`${redecomposeKeyBase}:${stageKey}`).capped) {
         decomposeMode = false;
+        reconcileMode = false;
         redecomposeCapped = true;
       }
     } else if (decomposedComplete) {
-      // Loop broken — both artifacts are stored and we're proposing. Clear the counter so
+      // Loop broken — both artifacts are stored and we're proposing. Clear the counters so
       // a future legitimate re-decompose (e.g. after a source re-upload) starts fresh.
-      resetRedecompose(redecomposeKey);
+      // AUDIT: per-chunk keying means there is no single key to delete — sweep the whole
+      // project+session prefix, or a stale chunk counter would survive into the next run
+      // and shrink that chunk's retry budget.
+      resetRedecompose(redecomposeKeyBase);
     }
   }
 
@@ -689,6 +857,15 @@ async function handleDesignChat(req, res, deps) {
   let basePrompt;
   if (decomposeMode) {
     basePrompt = deps.draftDecomposer || loadPrompt('agent_master_decomposer.md');
+    if (reconcileMode) {
+      // MAP-REDUCE reconcile (piece 5). Same Decomposer prompt + tool — the output
+      // shape is identical — with the job swapped from "decompose this text" to
+      // "stitch these partial decompositions into one".
+      // AUDIT: appended in CODE rather than added to Scott's prompt file on purpose.
+      // The prompt is his lane; this instruction is orchestration. It also means a
+      // prompt republish can't silently drop the reconcile behaviour.
+      basePrompt += RECONCILE_INSTRUCTION;
+    }
   } else if (isArchitect) {
     basePrompt = deps.draftArchitect || loadPrompt('agent_master_architect.md');
   } else {
@@ -698,10 +875,27 @@ async function handleDesignChat(req, res, deps) {
     userId: req.user_id,
     projectId,
     priorDraft: session.gameplan || null,
-    includeSource: isArchitect, // decompose + propose both need the raw source; intake does not
+    // decompose + propose need the raw source; intake does not. RECONCILE does not
+    // either — it works purely on the accumulated unit skeletons, so re-injecting the
+    // source would put the whole corpus back in context on the very last turn.
+    includeSource: isArchitect && !reconcileMode,
     // OPTION A (#195 item 5): only the flag-on PROPOSE turn (architect, NOT the decompose
     // turn that creates it) gets the stored decomposition injected to sequence from.
     includeStoredDecomposition: isArchitect && !decomposeMode && !!deps.decomposeSplitEnabled,
+    // MAP-REDUCE: both null unless this is a chunked DECOMPOSE turn (never on
+    // reconcile, which reads accumulated units rather than the source, and never on
+    // a single-chunk run) → context byte-identical to before on every other path.
+    chunkWindow: (decomposeMode && !reconcileMode && chunkPlan && chunkPlan.length > 1 && chunkIndex != null)
+      ? { ...chunkPlan[chunkIndex], index: chunkIndex, total: chunkPlan.length }
+      : null,
+    // Chunked decompose gets the skeleton of what came before; RECONCILE gets the
+    // same list, which is its entire input (it has no source).
+    carryForwardUnits: (decomposeMode && chunkPlan && chunkPlan.length > 1)
+      ? Object.keys(accumulatedChunks)
+        .sort((a, b) => Number(a) - Number(b))
+        .flatMap((k) => (accumulatedChunks[k] && accumulatedChunks[k].units) || [])
+      : null,
+    reconcileMode,
   });
   const systemPrompt = basePrompt + contextBlock;
 
@@ -809,20 +1003,93 @@ async function handleDesignChat(req, res, deps) {
         // UNvalidated decomposition (a silent {valid:true} fallback would re-open the exact
         // silent-store→approve-409 dead-end this gate exists to close). proseOk/decompOk
         // false → integrity stays valid so the empty_decompose branch (below) owns that case.
+        // MAP-REDUCE: on a multi-chunk run, validate integrity against the MERGED
+        // set (prior chunks' units + this chunk's), never this chunk alone.
+        // AUDIT: this is load-bearing. A chunk's units legitimately carry
+        // depends_on pointing at unit_ids minted in an EARLIER chunk (that is the
+        // whole point of the carry-forward). Validating the chunk in isolation
+        // would read those as dangling references and reject every chunk after the
+        // first. Merging also makes a cross-chunk duplicate unit_id fail HERE,
+        // one chunk after it was introduced, instead of at reconcile after every
+        // chunk has been paid for.
+        const isMultiChunk = Array.isArray(chunkPlan) && chunkPlan.length > 1;
+        const priorUnits = isMultiChunk
+          ? Object.keys(accumulatedChunks)
+            .sort((a, b) => Number(a) - Number(b))
+            .flatMap((k) => (accumulatedChunks[k] && accumulatedChunks[k].units) || [])
+          : [];
+        // AUDIT: reconcile is validated ALONE, never merged with priorUnits. Its output
+        // REPLACES the per-chunk work (that is the whole point of the stitch), so
+        // concatenating would duplicate every unit_id and fail integrity on a correct
+        // reconcile — turning the last, most expensive turn into a guaranteed reject.
+        const toValidate = (isMultiChunk && !reconcileMode)
+          ? [...priorUnits, ...(decomposition || [])]
+          : decomposition;
+
         let integrity = { valid: true };
         if (proseOk && decompOk) {
           integrity = deps.validateDecompositionIntegrity
-            ? deps.validateDecompositionIntegrity(decomposition)
+            ? deps.validateDecompositionIntegrity(toValidate)
             : { valid: false, errors: [{ code: 'validator_unwired' }] };
         }
         if (proseOk && decompOk && integrity.valid) {
           try {
-            await deps.db.setProjectDecomposeOutput(projectId, { prose, decomposition });
-            // Client auto-fires the propose turn (AC1). Both are now stored, so the next
-            // architect turn takes the propose path and sequences THIS decomposition.
+            if (reconcileMode) {
+              // ── FINAL STITCH: the merged decomposition becomes the real artifact ──
+              // Prose = every chunk's prose in order, then the reconcile turn's linking
+              // prose last. ONE atomic write, exactly as a single-chunk run does — this
+              // is the only moment partial work becomes "decomposed".
+              const orderedProse = Object.keys(accumulatedChunks)
+                .sort((a, b) => Number(a) - Number(b))
+                .map((k) => (accumulatedChunks[k] && accumulatedChunks[k].prose) || '')
+                .filter(Boolean);
+              const mergedProse = [...orderedProse, prose].join('\n\n');
+              await deps.db.setProjectDecomposeOutput(projectId, {
+                prose: mergedProse,
+                decomposition,
+              });
+              // Staging is dead the moment the real columns are populated. Fail-soft by
+              // design (see db.clearDecomposeProgress) — a failed clear must never turn a
+              // SUCCESSFUL reconcile into an error the learner sees; the gate ignores
+              // stale staging once the real columns are set.
+              await deps.db.clearDecomposeProgress(projectId);
+              console.log(
+                `[curriculum-designer] reconciled ${orderedProse.length} chunks session=${sessionId} `
+                + `units=${decomposition.length} prose=${mergedProse.length}c`,
+              );
+            } else if (isMultiChunk) {
+              // Stage this chunk. The finished columns stay untouched until reconcile,
+              // so nothing partial can ever satisfy the "decompose is done" check.
+              const staged = await deps.db.setDecomposeChunk(projectId, {
+                chunkIndex,
+                units: decomposition,
+                prose,
+                plan: chunkPlan,
+              });
+              console.log(
+                `[curriculum-designer] decomposed chunk ${chunkIndex + 1}/${chunkPlan.length} `
+                + `session=${sessionId} units=${decomposition.length} prose=${prose.length}c`,
+              );
+              // Progress event for a future UI ("decomposing 2 of 3"). Additive — the
+              // frontend ignores unknown SSE types today.
+              writeSse(res, {
+                type: 'decompose_progress',
+                chunkIndex,
+                doneChunks: staged.doneChunks,
+                totalChunks: staged.totalChunks,
+                label: chunkPlan[chunkIndex] ? chunkPlan[chunkIndex].label : null,
+              });
+            } else {
+              await deps.db.setProjectDecomposeOutput(projectId, { prose, decomposition });
+            }
+            // Client auto-fires the next architect turn (AC1). On a single-chunk run
+            // that turn PROPOSES (both artifacts stored); on a multi-chunk run the gate
+            // sends it to the next chunk, or to reconcile once every chunk is in.
+            // AUDIT: reusing the SAME event on purpose — it is what the client already
+            // auto-fires on, so multi-chunk needs zero frontend change to advance.
             writeSse(res, { type: 'source_decomposed' });
           } catch (err) {
-            console.error(`[curriculum-designer] setProjectDecomposeOutput failed session=${sessionId}:`, err.message);
+            console.error(`[curriculum-designer] decompose store failed session=${sessionId}:`, err.message);
             writeSse(res, { type: 'proposal_error', reason: 'store_failed' });
           }
         } else if (proseOk && decompOk && !integrity.valid) {
