@@ -803,6 +803,17 @@
                button for Probe sessions. -->
           <button class="finish-btn hidden" id="finishProbeBtn" onclick="onFinishProbe()">Show my map</button>
         </div>
+        <!-- Close-turn notice: revealed by enterCloseAnswerMode() on the transfer-
+             problem answer turn only. Tells the learner Enter is now a newline and
+             that Submit is final — the answer is graded the instant it arrives and
+             cannot be taken back.
+             AUDIT: deliberately a SIBLING of .input-row, not a child. .input-row is
+             `display:flex` with no `flex-wrap`, so a full-width child would be
+             squeezed into the button row instead of sitting under it — and adding
+             flex-wrap there would change a layout rule every screen shares. -->
+        <div class="close-answer-note hidden" id="closeAnswerNote">
+          This one is graded — take your time. <b>Enter adds a new line;</b> use Submit when you're done.
+        </div>
       </div>
 
       <div class="footer-note">
@@ -1103,6 +1114,14 @@
         }
       }
 
+      // Close-answer guard on RESUME. The armed state lives only in a JS variable, so
+      // a learner who closed the tab mid-close and came back would otherwise get the
+      // Enter-sends default back on the one turn where a reflex Enter is unrecoverable
+      // — the exact case the guard exists for, and the likeliest one (they left to
+      // think about it). The server phase is the durable source of truth.
+      if (loadedSessionPhase === 'awaiting_close_response') enterCloseAnswerMode();
+      else exitCloseAnswerMode();
+
       // Restore the "in project X" header indicator when resuming a project
       // session. meta.projectId comes from the session row; standalone
       // sessions have null projectId → indicator stays hidden.
@@ -1241,6 +1260,7 @@
       sessionEnded = false;
       reviewMode = false;
       isStreaming = false;
+      exitCloseAnswerMode();   // a new session is never mid-close
 
       // Generate new session ID for file uploads
       sessionId = crypto.randomUUID();
@@ -1364,12 +1384,56 @@
     // requiring real user input. The synthetic message is added to conversationHistory
     // for Anthropic correctness (Sonnet needs the conversation to end with user) but
     // the user bubble is NOT rendered — the phase transition feels seamless.
+    // ── Close-answer guard (Taylor 2026-07-29) ──────────────────────────────
+    // On the transfer-problem answer turn, and ONLY that turn, Enter stops sending
+    // and the send button becomes an explicit "Submit my answer".
+    //
+    // WHY IT HAS TO BE PRE-SEND: once that message lands, scoreSession is awaited
+    // INLINE in the awaiting_close_response branch (server.js) and the session flips
+    // to closed — so there is nothing to cancel. Aborting the request client-side
+    // does not stop the grading, and no rollback exists except a manual SQL UPDATE.
+    // The reported failure was a reflex Enter mid-thought shipping a half-written
+    // answer as the learner's final, unaided response. Removing Enter-send on that
+    // turn makes the accidental path structurally impossible; it costs the learner
+    // nothing, since they already press once either way.
+    //
+    // HONEST LIMIT: this does not help someone who reads their answer, clicks
+    // Submit, and only then realises they were too early. That needs a real undo —
+    // a server grace window instead of inline scoring. Taylor ruled that out for now
+    // as the rarer case (see the registry row + the session-report notes).
+    let awaitingCloseAnswer = false;
+
+    function enterCloseAnswerMode() {
+      awaitingCloseAnswer = true;
+      const btn = document.getElementById('sendBtn');
+      const note = document.getElementById('closeAnswerNote');
+      if (btn) { btn.textContent = 'Submit my answer'; btn.classList.add('send-btn-final'); }
+      if (note) note.classList.remove('hidden');
+      const input = document.getElementById('userInput');
+      if (input) input.placeholder = 'Take your time — Enter adds a new line';
+    }
+
+    function exitCloseAnswerMode() {
+      awaitingCloseAnswer = false;
+      const btn = document.getElementById('sendBtn');
+      const note = document.getElementById('closeAnswerNote');
+      if (btn) { btn.textContent = 'Send'; btn.classList.remove('send-btn-final'); }
+      if (note) note.classList.add('hidden');
+      const input = document.getElementById('userInput');
+      if (input) input.placeholder = 'Type your message...';
+    }
+
     async function sendMessage(opts) {
       const input = document.getElementById('userInput');
       const syntheticUserMessage = opts && opts.syntheticUserMessage;
       const text = syntheticUserMessage ?? input.value.trim();
 
       if (!text || isStreaming) return;
+
+      // The answer is on its way and cannot be recalled — drop the mode now so the
+      // button and notice don't linger through scoring. Placed AFTER the empty/
+      // in-flight guard above so a no-op send can't silently disarm the guard.
+      if (awaitingCloseAnswer) exitCloseAnswerMode();
 
       // Hide welcome message on first send
       const welcome = document.getElementById('welcome');
@@ -2043,13 +2107,14 @@
                 lockSessionEndedUI('Session ended. Start a new session from the header.');
                 closeHandledThisStream = true;
               } else if (data.type === 'awaiting_close_response') {
-                // Slice E: A3 posed a transfer problem and is waiting for the
-                // user's unaided application response. No UI surface today —
-                // pedagogy call deferred to Scott per the end_loop design.
-                // Logged for debugging only; A3's transfer problem text is
-                // already streamed above.
+                // A3 posed the transfer problem; the learner's NEXT message is their
+                // unaided answer. Was a console.log no-op ("no UI surface today").
+                // 2026-07-29: it now arms the close-answer guard — see
+                // enterCloseAnswerMode. Taylor: "there should be a way to stop if I
+                // accidentally sent the answer too early."
                 // eslint-disable-next-line no-console
                 console.log('[client] awaiting_close_response received');
+                enterCloseAnswerMode();
               }
               // === PROBE COHORT FLOW (cohort=probe_1) ===
               // New phases emitted by lib/probe-chat.js. These mirror the
@@ -3361,6 +3426,9 @@
       plusButton: document.getElementById('addBtn'),
       placeholder: 'Type your message...',
       onEnterSend: () => sendMessage(),
+      // CLOSE-TURN GUARD (Taylor 2026-07-29). On the transfer-problem answer turn
+      // ONLY, Enter makes a newline instead of sending — see enterCloseAnswerMode.
+      enterSends: () => !awaitingCloseAnswer,
       // The "+" opens a menu: Upload files (triggers the hidden file input) +
       // the built-in Code block item. With this extra item present, the button
       // renders a menu instead of inserting a code block directly.

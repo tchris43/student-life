@@ -187,7 +187,18 @@
       const block = e.target.closest && e.target.closest('.cmp-line, .cmp-code');
       if (!block) return;
       if (isProse(block)) {
-        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (opts.onEnterSend) opts.onEnterSend(); }
+        // opts.enterSends — OPTIONAL predicate. When it returns false, Enter falls
+        // through to the browser default (a newline) instead of sending. Added
+        // 2026-07-29 for the transfer-problem close: a reflex Enter mid-thought was
+        // shipping a half-written answer as the learner's final, unaided response,
+        // which is graded the instant it lands and cannot be taken back. On that one
+        // turn the caller turns Enter-send off and requires the Submit button.
+        // Absent (every other caller, every other turn) → unchanged behavior.
+        if (e.key === 'Enter' && !e.shiftKey) {
+          if (opts.enterSends && opts.enterSends() === false) return;   // newline, don't send
+          e.preventDefault();
+          if (opts.onEnterSend) opts.onEnterSend();
+        }
         // Shift+Enter → default newline (normalized away by textContent on serialize).
       } else { // code block
         if (e.key === 'Enter') { e.preventDefault(); insertTextAtCaret('\n'); }

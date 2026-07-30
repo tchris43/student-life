@@ -402,7 +402,20 @@ items (many resolve via **#195 lane-divide prompt flips — dormant engineering 
   `insertTextAtCaret` helper (the composer is contenteditable, not a textarea, so there is no
   `selectionStart` to splice). **Shift+Tab left as browser default on purpose** — trapping both
   directions would make the composer a keyboard dead end with no escape route.
-  🔴 **Abort a too-early transfer-problem send — NOT built, needs a server change. Taylor's decision.**
+  ✅ **Abort a too-early transfer-problem send — shipped 2026-07-30 as a PRE-SEND guard (Taylor ruled
+  option (a)).** On the transfer-problem answer turn *only*, Enter stops sending (it makes a newline),
+  the send button becomes a differently-coloured **"Submit my answer"**, and a line under the composer
+  says so before the learner reaches for Enter. The reported failure was a reflex Enter mid-thought
+  shipping a half-written answer as the final unaided response — that path is now structurally
+  impossible, and it costs the learner nothing since they already press once either way. Armed by the
+  `awaiting_close_response` SSE event (previously a `console.log` no-op) **and on resume from the server
+  phase** — the armed state is a JS variable, so a learner who closed the tab to think and came back
+  would otherwise get Enter-sends back on exactly the turn where it is unrecoverable. New optional
+  `enterSends` predicate on the composer; absent for every other caller/turn → unchanged.
+  **Honest limit, accepted:** it does not help someone who reads their answer, clicks Submit, and only
+  *then* realises they were early. That needs a real undo (see below), which Taylor ruled out as the
+  rarer case.
+  🔴 **A real UNDO after sending — still not built, needs a server change.**
   Verified: `scoreSession` is `await`ed inline in the `awaiting_close_response` branch (`server.js:2481`)
   and the phase flips to `closed` on success, so killing the request client-side does nothing — the
   server scores anyway. There is **no `AbortController` anywhere in the client** (repo-wide: the only

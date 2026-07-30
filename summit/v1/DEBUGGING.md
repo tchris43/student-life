@@ -345,6 +345,17 @@ Removed: probe card — the 40px hero number, the 0–100 scale track + its 70/8
 - If **the probe card looks empty at the top**: `gvAnchor` returns `''` when the score is null (older/ungraded sessions) — by design, same as before.
 - If **unused CSS is confusing you**: `.gv-anchor-num`, `.gv-scale*`, `.gv-gscore`, and (after the 2026-07-29 redesign below) `.gv-gap`, `.gv-gtop`, `.gv-gaps`, `.gv-label`, `.gv-strip`, `.gv-chip` in `probe.html`, plus `.score-number-row`, `.score-current`, `.score-delta`, `.score-track`, `.score-baseline`, `.score-collapsible` in `theme.css:287-334` (mobile `:449-490`) are all dead. Left in place on purpose — the report redesign is only half done (shared-todo #207) and the rest will decide what each card leads with.
 
+## Close-answer guard — Enter does not send on the transfer-problem turn (2026-07-30)
+
+On the turn where the learner writes their unaided transfer-problem answer, Enter inserts a newline instead of sending, and `#sendBtn` becomes "Submit my answer" (`.send-btn-final`) with a notice under the composer. Armed by the `awaiting_close_response` SSE event and by `loadedSessionPhase === 'awaiting_close_response'` on resume; disarmed at the top of `sendMessage` (after the empty/in-flight guard) and in `startNewSession`. Mechanism: the new optional `enterSends` predicate on `CodeComposer.attach` — when it returns false the keydown handler falls through to the browser default.
+
+Why pre-send and not a cancel: `scoreSession` is awaited **inline** in the `awaiting_close_response` branch and the phase flips to `closed`, so aborting the request client-side does not stop grading. There is no rollback except a manual SQL UPDATE.
+
+- If **Enter still sends on the close turn**: `awaitingCloseAnswer` never armed. Check the `awaiting_close_response` SSE frame actually arrived (it fires at the END of the A3 turn that posed the problem), and that `enterSends` is still passed in the `CodeComposer.attach` options — if that option is dropped, the composer silently reverts to always-send, with no error.
+- If **Enter stops sending on NORMAL turns**: `exitCloseAnswerMode()` isn't running. It must fire on send, on `startNewSession`, and on any resume whose phase isn't `awaiting_close_response` (the resume branch has an explicit `else`).
+- If **the button says "Submit my answer" during scoring or afterwards**: the disarm at the top of `sendMessage` is placed AFTER the `!text || isStreaming` guard on purpose — a no-op send must not silently disarm the guard. If it moved above that guard, an empty Enter would strip the protection while still awaiting the answer.
+- If **the notice appears squeezed inside the button row**: it must stay a SIBLING of `.input-row`, not a child. `.input-row` is `display:flex` with no `flex-wrap`, so a full-width child gets compressed beside the buttons; adding `flex-wrap` there would change a rule every screen shares.
+
 ## Loading indicators — what covers which window (2026-07-29)
 
 Four separate loaders, added at different times for different phases. Knowing which one owns a window is the whole triage:

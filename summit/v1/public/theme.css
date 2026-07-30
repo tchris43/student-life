@@ -944,6 +944,39 @@ body.chat-page {
   cursor: not-allowed;
 }
 
+/* Close-answer guard (2026-07-29). On the transfer-problem answer turn the send
+   button becomes an explicit, weightier "Submit my answer" and Enter stops sending
+   — a reflex Enter was shipping half-written answers as the learner's final,
+   unaided response, which is graded the instant it arrives and cannot be recalled.
+   Deliberately a DIFFERENT colour from the normal send, not just a label swap: the
+   point is that the button no longer does the same thing it did a turn ago. */
+.send-btn-final {
+  background: #8a5a2b;
+}
+.send-btn-final:hover {
+  background: #9a6a35;
+}
+
+/* Sits under the composer row (a SIBLING of .input-row — that row is display:flex
+   with no wrap, so a child would be squeezed in beside the buttons). Explains the
+   Enter change BEFORE the learner reaches for it — a rule the learner only
+   discovers by breaking it is not a guard. */
+.close-answer-note {
+  max-width: 800px;       /* matches .input-row so it lines up with the composer */
+  margin: 6px auto 0;
+  padding: 0 2px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #7a6a52;
+}
+.close-answer-note b {
+  color: #5a4a32;
+  font-weight: 650;
+}
+.close-answer-note.hidden {
+  display: none;
+}
+
 .finish-btn {
   background: transparent;
   border: 1px solid #ddd;
