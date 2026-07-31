@@ -152,6 +152,22 @@
 
 ## Probe Mode (Gap-Finder / Pre-Test — Prober, Scorer, report card)
 
+**2026-07-31 — Prober orientation preamble: show, don't tell (NOT YET ACTED ON — Taylor said note only).**
+
+- **The opening orientation is abstract prose where a concrete example would do the work.** Taylor,
+  on the Interview Prep (Gap-Finder) probe: *"I would prefer this use a real example rather than
+  words."* The turn he flagged opened with ~5 lines explaining the frame in the abstract — *"this is
+  a breadth scan across about 5 areas… the goal is to map where your understanding actually sits —
+  not to grade you, not to teach you. Rough answers are fine; I'm reading your reasoning, not your
+  polish. It'll take maybe 20–30 minutes…"* — and only then posed the two-sum problem. Taylor's
+  read: the paragraph is telling the learner what the probe is, when showing them would land it
+  faster and shorter. Note the Prober prompt already caps this at **one** framing line and scopes it
+  to *stakes, not approach* (`prompts/agent_prober.md:100`) — so either the model is exceeding its
+  own one-line budget, or the budgeted line itself should be example-shaped. Worth checking which
+  before drafting a change. **Prompt content = Scott's** (`reference_probe_prompt_provenance`), so
+  this routes to him, not a local edit. **Status: ⏳ Scott-pending — NOT actioned, logged only at
+  Taylor's instruction (more feedback coming in the same batch).** Source: Taylor 2026-07-31.
+
 **2026-07-31 — Taylor hit the probe-prep wait + a raw `Error: probe_preparing` in the chat.**
 
 - **Probe prep takes >2 min, with no sense that anything is happening.** The whole prep is ONE
