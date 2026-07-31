@@ -534,8 +534,15 @@
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
 
     // ---- Begin funnel ----
+    // PILOT: courses aren't part of the pilot, so Begin skips the course-or-probe
+    // fork and drops the prof straight into the probe creator. The modal below is
+    // still wired and reachable — flip BEGIN_SKIPS_FORK to false to bring it back.
+    const BEGIN_SKIPS_FORK = true;
     const beginModal = $('begin-modal');
-    $('begin-btn').addEventListener('click', () => { beginModal.hidden = false; });
+    $('begin-btn').addEventListener('click', () => {
+      if (BEGIN_SKIPS_FORK) { showView('probes'); openProbeModal(); return; }
+      beginModal.hidden = false;
+    });
     $('cancel-begin').addEventListener('click', () => { beginModal.hidden = true; });
     beginModal.addEventListener('click', (e) => { if (e.target === beginModal) beginModal.hidden = true; });
     document.querySelectorAll('.begin-choice').forEach(btn => {
