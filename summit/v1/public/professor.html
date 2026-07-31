@@ -265,8 +265,8 @@
     .begin-choice .bc-eyebrow { font-size: 0.8em; font-weight: 500; color: #6b6390; margin-bottom: 4px; }
     .begin-choice .bc-title { font-weight: 600; font-size: 1.15em; color: #222; }
     .begin-choice .bc-tag {
-      display: inline-block; margin-top: 8px; font-size: 0.72em; font-weight: 600;
-      color: #3d3570; background: #eeecf7; border-radius: 999px; padding: 3px 10px;
+      display: block; margin-top: 8px; font-size: 0.85em; font-weight: 400;
+      color: #555; line-height: 1.45;
     }
 
     @media (max-width: 600px) {
@@ -371,17 +371,17 @@
   <div class="modal-backdrop" id="begin-modal" hidden>
     <div class="modal-content">
       <h2>What do you want to set up?</h2>
-      <p class="modal-sub">Pick where to start.</p>
+      <p class="modal-sub">One check, or a whole class?</p>
       <div class="begin-choices">
         <button class="begin-choice" data-begin="course">
-          <div class="bc-eyebrow">Teaching a class?</div>
+          <div class="bc-eyebrow">Many checks, over a semester</div>
           <div class="bc-title">Create a course</div>
-          <div class="bc-tag">Get a join code for students</div>
+          <div class="bc-tag">Students join once with a code, then get every check and learning module you add</div>
         </button>
         <button class="begin-choice" data-begin="probe">
-          <div class="bc-eyebrow">Have a lecture or reading?</div>
+          <div class="bc-eyebrow">Just this one</div>
           <div class="bc-title">Create a probe</div>
-          <div class="bc-tag">Understanding check</div>
+          <div class="bc-tag">A one-off understanding check on a single lecture or reading — no class setup</div>
         </button>
       </div>
       <div class="modal-actions">
@@ -919,9 +919,14 @@
         const j = await res.json().catch(() => ({}));
         if (res.status !== 202) {
           stopDz();
-          setProbeState(j.error === 'could_not_read_file'
-            ? 'Could not read that file. Try a PDF, DOCX, PPTX, or paste the text.'
-            : (j.error === 'sign_in_required' ? 'Please sign in.' : 'Could not create the probe.'), true);
+          // no_readable_text carries a `detail` sentence explaining WHY (almost
+          // always a scanned/photographed PDF with no text layer) — show it
+          // verbatim, since the fix is something only the prof can do (OCR).
+          setProbeState(j.error === 'no_readable_text'
+            ? (j.detail || 'That file had no readable text.')
+            : (j.error === 'could_not_read_file'
+              ? 'Could not read that file. Try a PDF, DOCX, PPTX, or paste the text.'
+              : (j.error === 'sign_in_required' ? 'Please sign in.' : 'Could not create the probe.')), true);
           return;
         }
         loadMaterials();   // shows the new probe as "decomposing"; its watcher stops the indicator when done
