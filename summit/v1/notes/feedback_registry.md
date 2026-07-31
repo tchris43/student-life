@@ -152,6 +152,57 @@
 
 ## Probe Mode (Gap-Finder / Pre-Test — Prober, Scorer, report card)
 
+**2026-07-31 (batch 2) — Interview Prep probe: 4 Prober items + the report card. LOGGED ONLY, not
+actioned.** All four conversation items are PROMPT behavior (`prompts/agent_prober.md`) = Scott's;
+the report-card structural half is Taylor's build. Split called out per item.
+
+- **Gap acknowledgement is cold — should point at the course, not just close the door.** Current:
+  *"Got it — marking that as a gap and moving on."* Taylor wants something like *"Got it — we'll
+  help you better understand in our course."* Note this sits right on the firewall: the Prober must
+  stay neutral and must not teach or reassure mid-probe, so "more encouraging" has to be bought
+  WITHOUT leaking a verdict or promising the fill. Forward-pointing ("the course will cover this")
+  is likely safe; evaluative comfort ("good try") is not. **⏳ Scott-pending.**
+- **A question so obvious it's condescending (recurrence — 4th time).** *"Window is a b c a — you
+  move the left edge up one, so the new window is b c a. Does that window have any repeats?"* The
+  answer is visible in the question. Same shape as the 2026-07-31 and 2026-07-28 over-drill/
+  condescension items already bundled to Scott in #219 — this is now a repeat pattern, not a
+  one-off, and should be cited as such. **⏳ Scott-pending.**
+- **Setup framed as a question when it should be a statement.** *"Say course A requires course B,
+  and course B requires course A. Can you ever finish both?"* — Taylor: this should be asserted.
+  The premise is scaffolding, not something to be diagnosed; asking it spends a turn on a
+  yes/no that carries no signal. **⏳ Scott-pending.**
+- **🔴 Vocabulary FISHED for instead of taught.** Learner answered "paradox" (conceptually right);
+  Prober asked *"in graph terms, that structure has a specific name. Do you know it?"* → "no" → then
+  supplied "cycle." Two turns spent retrieving a TERM the learner had already demonstrated the
+  concept behind. Taylor: *"this should be taught rather than fished for."* Direct recurrence of the
+  2026-07-31 *"drilled for a vocabulary term after the concept was already produced"* item — same
+  defect, same probe run, so the existing #219 bundle understates its frequency. **⏳ Scott-pending.**
+- **🔴 Report card is an unstructured wall of prose, and its format is not stable run-to-run.**
+  Taylor: *"I'm not sure why it changed. It's just a big block of text. This needs major work."*
+  ROOT CAUSE (verified): `student_report` is a SINGLE free-text string on the Scorer's
+  `emit_reports` tool (`prompts/agent_scorer.md:113`), rendered raw into `<div id="report">`
+  (`public/probe.html:264`). Nothing pins sections, order, or length — so the model's prose IS the
+  UI, and it legitimately varies every run. **No prompt wording fixes this reliably; it needs the
+  four-slot schema (#207) so the frontend renders structure and the model only fills fields.**
+  Distinct sub-findings, all visible in the 2026-07-31 output:
+  (a) **All five areas resolved to "gap"** — the prompt asks for what the learner *clearly has*
+  marked produced (`agent_scorer.md:113`); nothing was. Net read is "you failed everything,"
+  contradicting the report's own opening line that it is *"not to grade performance."*
+  (b) **Deficit vocabulary throughout** — "absent", "wasn't produced", "no production", "You
+  weren't able to engage." The prompt mandates capacity-pointed language ("you produced X
+  clearly"); the output inverts it. Spec divergence, not taste.
+  (c) **Each area says everything twice** — a prose paragraph then a `Status:` line restating it.
+  Roughly half the length is duplication.
+  (d) **The useful part is last** — the what-would-close-these-fastest + priority order is the
+  only actionable content and it's buried under five sections of diagnosis.
+  (e) **🔴 Violates the anti-homework rule** (`project_summit_anti_homework_ux_rule`, Scott
+  2026-05-19: gaps must render as IN-SUMMIT next-session invitations, never external homework).
+  The report tells the learner to *"work the problem cold — write out your approach before looking
+  at anything — then check."* That is self-study homework. The prompt says "Summit through
+  generation"; the output turned it into go-practice-on-your-own.
+  **Status: ⏳ split — (a),(b),(e) are prompt/Scott; the structural fix is Taylor's build under
+  #207.** Source: Taylor 2026-07-31.
+
 **2026-07-31 — Prober orientation preamble: show, don't tell (NOT YET ACTED ON — Taylor said note only).**
 
 - **The opening orientation is abstract prose where a concrete example would do the work.** Taylor,
