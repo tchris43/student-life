@@ -8,6 +8,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.1"></script>
   <script src="/lib/marked.min.js"></script>
   <script src="/lib/code-composer.js"></script>
+  <script src="/probe-progress.js"></script>
   <script>
     const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
     const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
@@ -56,6 +57,13 @@
        same trick as index.html's .message.streaming. */
     .chat-screen .message.assistant.streaming { white-space: pre-wrap; }
     .chat-screen .disclosure { margin: 14px 20px 4px; }
+    /* Progress through the probe — quiet by design. It's orientation, not a score;
+       it sits above the transcript and must not compete with the question. */
+    .probe-progress { flex: 0 0 auto; padding: 10px 20px 8px; border-bottom: 1px solid #eee; background: #fff; }
+    .probe-progress-label { font-size: 0.82rem; color: #777; margin-bottom: 6px; }
+    .probe-progress-track { height: 4px; border-radius: 2px; background: #eee; overflow: hidden; }
+    .probe-progress-fill { height: 100%; width: 0; border-radius: 2px; background: #e85d4a; transition: width .35s ease; }
+    @media (prefers-reduced-motion: reduce) { .probe-progress-fill { transition: none; } }
     .finish-row { text-align: center; padding: 8px 0 2px; background: #ffffff; }
     .finish-link { font-size: 12.5px; color: #8a8a82; background: none; border: none; cursor: pointer; text-decoration: underline; }
 
@@ -227,6 +235,15 @@
 
     <!-- chat — laid out like index.html's main chat (theme.css classes) -->
     <div id="chatScreen" class="chat-screen" style="display:none;">
+      <!-- Progress through the probe (Taylor 2026-07-31). Hidden until the Prober
+           actually reports which area it's on — see probe-progress.js. Until
+           Scott's prompt edit lands (#220) this never appears, which is today's
+           behavior. Deliberately NOT an estimate from message count: a bar that
+           can sit near full while the probe continues is worse than no bar. -->
+      <div class="probe-progress" id="probeProgress" hidden>
+        <div class="probe-progress-label" id="probeProgressLabel"></div>
+        <div class="probe-progress-track"><div class="probe-progress-fill" id="probeProgressFill"></div></div>
+      </div>
       <div class="messages" id="messages"></div>
       <div class="finish-row"><button class="finish-link" id="finishBtn">I’m done — finish</button></div>
       <div class="input-area">
@@ -328,6 +345,30 @@
     // 2026-07-25 (probe-mode go-live): also catch the two new modes' labels
     // [Gap-Finder — <phase>] / [Pre-Test — <phase>] (separators optional). Mirrors
     // the server-side stripLeadingProbeTag broadening — see lib/probe-chat.js.
+    // ── Progress through the probe (Taylor 2026-07-31) ──────────────────
+    // State is per page load. A resumed probe starts blank and picks the count up
+    // from the next Prober turn — deliberately, since the alternative is replaying
+    // the whole transcript to reconstruct a number the next turn supplies anyway.
+    let probeProgressState = null;
+    function renderProbeProgress(rawText) {
+      // parseProbeProgress/nextProgressState come from /probe-progress.js. Guard so
+      // a failed script load degrades to no indicator instead of breaking the chat.
+      if (typeof parseProbeProgress !== 'function') return;
+      const next = nextProgressState(probeProgressState, parseProbeProgress(rawText));
+      if (!next) return;                       // dark path — nothing reported yet
+      probeProgressState = next;
+      const noun = next.unit === 'problem' ? 'Problem' : next.unit === 'principle' ? 'Principle' : 'Area';
+      $('probeProgressLabel').textContent = next.total
+        ? `${noun} ${next.current} of ${next.total}`
+        : `${noun} ${next.current}`;
+      // No total (Pre-Test has no fixed length) → show the count, no bar. Inventing
+      // a denominator would be the estimate-based bar Taylor rejected.
+      const fill = $('probeProgressFill');
+      fill.parentElement.hidden = !next.total;
+      if (next.total) fill.style.width = Math.round((next.current / next.total) * 100) + '%';
+      $('probeProgress').hidden = false;
+    }
+
     function stripProbeTags(text) {
       if (typeof text !== 'string') return text;
       // 1) completed tags anywhere: [Probe SEED — Probe] etc.
@@ -436,6 +477,11 @@
             // bumpIdle keep the bookkeeping straight rather than relying on that.
             clearThinking();
             bot.textContent = stripProbeTags(full);
+            // Read the area counter off the RAW text — stripProbeTags removes the
+            // tag it lives in, so this has to happen before/beside the display
+            // strip, not after. Runs per token so the indicator moves as soon as
+            // both numbers have streamed in.
+            renderProbeProgress(full);
             bumpIdle();
             scrollToBottom();
           }

@@ -182,8 +182,25 @@ answers the content half of that already-open field spec.
   progress through the probe we have made."* Verified: `public/probe.html` has thinking/idle
   indicators (shipped 2026-07-29) but **no progress affordance at all** — no principle counter, no
   "3 of 5 areas," nothing. Sharper for Quick Scan than Pre-Test because the scan has a known target
-  count (`gapfinder_target_areas`), so an honest denominator exists. **Status: 🛠 ready-to-ship
-  (Quick Scan); needs a design call for Pre-Test, which has no fixed length.**
+  count (`gapfinder_target_areas`), so an honest denominator exists.
+  **Status: 🛠 SHIPPED DARK 2026-07-31 — reading half built, ⏳ Scott (shared-todo #220) for the
+  half that lights it up.** The blocker found while building: **nothing in the code knows which area
+  the Prober is on** — the Prober is a free conversation and only the Scorer works out coverage, at
+  the end. So a truthful "area 3 of 6" needs the Prober to say so. Taylor was offered an
+  estimate-from-message-count bar that ships without Scott and **rejected it** — it can sit near full
+  while the probe continues, or the probe can end at two-thirds, and a lying bar is worse than none.
+  **The channel already existed:** the Prober self-tags every turn (`[Gap-Finder — Probe] …`), and
+  that tag is ALREADY stripped from the learner's view (`stripProbeTags`) and from the persisted
+  transcript before the Scorer reads it (`stripLeadingProbeTag`) — so a counter inside it can't leak
+  into the conversation or be graded against, and the Prober is already handed
+  `gapfinder_target_areas` in its PROBE CONFIG block. Ask to Scott is therefore just "append
+  `| area 3 of 6` to the tag you already emit," plus three pedagogy rulings: whether a visible
+  counter hurts the diagnostic (a learner seeing "5 of 6" may coast), what counts as moving to a new
+  area, and covered-vs-remaining. Built: `public/probe-progress.js` (dual-export, 16 tests written
+  red first — leading-tag-only so prose can't move the bar, mid-stream partials, monotonic so a
+  circle-back never decrements, clamped so "area 9 of 6" can't render past 100%, and the dark path
+  pinned as today's behavior) + a quiet bar above the transcript in `probe.html`. Pre-Test with no
+  total shows the count and hides the bar rather than inventing a denominator. Gate green.
 - **Prober — made the learner rewrite a right answer instead of confirming and moving on.** Learner
   answered `n-1 + n-2 + n-3`; Prober withheld and made him re-emit `f(n) = f(n-1) + f(n-2) + f(n-3)`.
   Taylor: *"It made me rewrite rather than just telling me and moving on."* The recurrence *shape*
