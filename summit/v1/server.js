@@ -764,11 +764,27 @@ async function callModel(systemPrompt, messages, options = {}) {
   // prompt (~5k tokens) is identical on every call — caching saves ~90%
   // on that portion after the first call. cache_control goes on the last
   // block of the content you want cached.
+  // AUDIT: Top-level cache_control (2026-07-31) caches the CONVERSATION, not just
+  // the system prompt. Anthropic auto-places this breakpoint on the last cacheable
+  // block in the request — i.e. the newest turn — so the entire prior transcript is
+  // re-read at ~10% of input price instead of full price on every turn.
+  // Without it, per-turn cost grows linearly with turn count and total session cost
+  // grows QUADRATICALLY: a 68-turn session paid ~300k uncached input tokens for text
+  // it had already sent 67 times (measured on session 192b8ff9, 2026-07-29).
+  // Top-level (rather than attaching cache_control to the last message) is deliberate:
+  // it never mutates the `messages` array, so none of callModel's six callers can be
+  // broken by a changed message shape.
+  // AUDIT: Ephemeral cache TTL is 5 minutes. Turns further apart than that miss the
+  // cache and pay full price — correct behavior (an abandoned session shouldn't hold
+  // a cache), but it means cost savings scale with session liveness, not turn count.
+  // AUDIT: Anthropic allows max 4 cache_control breakpoints per request. This is the
+  // second (system prompt is the first). Adding more than two here will 400.
   const max_tokens = options.max_tokens ?? 4096;
   const requestBody = {
     model: model,
     max_tokens,
     stream: true,
+    cache_control: { type: 'ephemeral' },
     system: [
       {
         type: 'text',
