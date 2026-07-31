@@ -6452,8 +6452,38 @@ app.post('/api/projects/:id/probe', requireProjectOwnership, async (req, res) =>
     if (kind === 'student_copy') {
       return res.status(409).json({ error: 'copy_inherits_probe' });
     }
+    // Idempotency — no double-mint. EXCEPT when the existing material FAILED: a
+    // failed probe does not gate the project, so a flat 409 here left the learner
+    // with no route back to the diagnostic they opted into (intent-check 2026-07-31).
+    // The professor path has a re-configure UI; the learner path had nothing. A
+    // failed material is terminal (runDecomposeJob only reaches it after all 3
+    // attempts, or on a persist failure), so re-minting can't race a live job.
+    // Read failure → treat as "exists" and 409, the pre-existing conservative answer.
+    let inheritedProbeConfig = null;   // set only on the re-mint-after-failure path
     if (proj.probeMaterialId) {
-      return res.status(409).json({ error: 'probe_already_exists' });   // idempotency — no double-mint
+      let existingStatus = null;
+      try {
+        const st = await db.getProbeMaterialStatusById(proj.probeMaterialId);
+        existingStatus = st ? st.status : null;
+        // Carry the ORIGINAL mode into the retry. An absent mode below means "base
+        // Prober", so a retry that dropped it would silently hand the learner a
+        // generic probe instead of the Gap-Finder / Pre-Test they picked. The
+        // request may still override it; this only fills a blank.
+        if (existingStatus === 'failed' && st && st.config) inheritedProbeConfig = st.config;
+      } catch (err) {
+        console.error(`[projects/probe] status read failed project=${req.params.id}:`, err && err.message);
+        return res.status(409).json({ error: 'probe_already_exists' });
+      }
+      if (existingStatus !== 'failed') {
+        return res.status(409).json({ error: 'probe_already_exists' });
+      }
+      // AUDIT: the failed material is left in place rather than deleted — setProjectProbe
+      // below repoints the project at the new one, so the old row is an inert orphan. NOT
+      // deleted on purpose: delete is owner-scoped but a template's probe can be INHERITED
+      // by student copies (db.js:3791 copies probe_material_id), and reaping a row another
+      // project points at is a worse failure than leaving a dead row behind. Only reachable
+      // via an actual decompose failure, so accumulation is bounded by how often that happens.
+      console.log(`[projects/probe] re-minting after a failed probe project=${req.params.id} old=${proj.probeMaterialId}`);
     }
     const sourceText = await db.getProjectSourceText(req.params.id);
     if (!sourceText || !sourceText.trim()) {
@@ -6469,7 +6499,11 @@ app.post('/api/projects/:id/probe', requireProjectOwnership, async (req, res) =>
     if (mode !== undefined && mode !== null && mode !== 'gapfinder' && mode !== 'pretest') {
       return res.status(400).json({ error: 'invalid_probe_mode' });
     }
-    let probeConfig = null;
+    // Default to the failed material's config on a retry (null on a first mint), so
+    // a retry that omits the mode keeps the probe the learner originally chose
+    // instead of silently falling back to the base Prober. An explicit mode in the
+    // request still wins — the block below overwrites this outright.
+    let probeConfig = inheritedProbeConfig;
     if (mode) {
       probeConfig = { mode };
       // Gap-Finder scan size (#185 W22a key): optional stepper value. Integer
@@ -7594,6 +7628,22 @@ function buildDecomposerDeps(assessmentFormat) {
 
 const DECOMPOSER_MAX_ATTEMPTS = 3; // mirrors SCORER_MAX_ATTEMPTS (retry twice)
 
+// How old a still-'decomposing' material must be before the sweep calls it stranded.
+// MUST stay comfortably above the real worst case, because a sweep of a job that is
+// actually still running is a FALSE failure — the same silent-and-expensive shape as
+// the poll bug this replaced (the learner loses a diagnostic that was about to work).
+// Worst case = DECOMPOSER_MAX_ATTEMPTS × the single decompose call. That call is one
+// Sonnet request with max_tokens 16000 (lib/probe-v2.js), observed at ~100-120s, so
+// ~6 min typical-worst. Raised 10 → 20 min on 2026-07-31 (intent-check): 10 min left
+// only ~1.6× headroom over an estimate that had ALREADY proved optimistic once, and
+// the sweep now re-runs every 5 min instead of once at boot, so a too-tight cutoff
+// gets many more chances to fire on a live job than it used to.
+// AUDIT: the sweep is global, not process- or instance-scoped. Safe while Summit runs
+// a SINGLE Render instance (confirmed Taylor 2026-07-31). If a second instance or an
+// overlapping zero-downtime deploy is ever introduced, one process can flip a live job
+// owned by another → revisit (claim rows by instance id, or move to a real job queue).
+const STRANDED_DECOMPOSE_CUTOFF_MS = 20 * 60 * 1000;
+
 // runDecomposeJob — the BACKGROUND decompose, fired (unawaited) from /configure.
 // decompose (retry x3) → store payload ('ready'). STOPS at 'ready' — the prof
 // reviews then publishes explicitly (spec A9; NO auto-publish). ANY failure marks
@@ -8370,7 +8420,7 @@ if (require.main === module) {
       const decomposeSweepTimer = setInterval(() => {
         if (decomposeSweepRunning) return;
         decomposeSweepRunning = true;
-        db.sweepStrandedDecomposes(10 * 60 * 1000)
+        db.sweepStrandedDecomposes(STRANDED_DECOMPOSE_CUTOFF_MS)
           // Silent on success BY DESIGN — this fires every 5 min forever, and a log
           // line per tick would bury the events worth reading. Failures still shout.
           .catch((err) => console.error('[sweep] stranded-decompose re-sweep failed:', err.message))

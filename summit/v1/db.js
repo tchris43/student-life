@@ -4464,11 +4464,23 @@ async function setProbePayload(materialId, ownerUserId, payload, probeConfig) {
   if (!client) throw new Error('setProbePayload requires Supabase to be configured');
   const patch = { probe_payload: payload, payload_status: 'ready' };
   if (probeConfig !== undefined && probeConfig !== null) patch.probe_config = probeConfig;
+  // STATUS-GUARDED (2026-07-31, intent-check): only a material still 'decomposing'
+  // accepts a payload. Without this, a job the stranded-sweep already gave up on
+  // could come back minutes later and write 'ready' over the 'failed' the learner
+  // was already told about — and the configure path would then publish it, leaving a
+  // published probe nobody is routed to (published-but-never-taken, the exact defect
+  // the poll fix targeted, re-created from the server side). Mirrors the guard
+  // publishProbeMaterial already carries.
+  // A 0-row no-op is the INTENDED outcome here, not a silent failure: it means the
+  // sweep already ruled, and that ruling stands. The learner's route back is
+  // re-minting via POST /api/projects/:id/probe, which now allows a retry when the
+  // existing material is 'failed'.
   const { error } = await client
     .from('probe_materials')
     .update(patch)
     .eq('material_id', materialId)
-    .eq('owner_user_id', ownerUserId);
+    .eq('owner_user_id', ownerUserId)
+    .eq('payload_status', 'decomposing');
   if (error) throw new Error(`setProbePayload failed: ${error.message}`);
 }
 
@@ -4638,11 +4650,18 @@ async function getProbeMaterialStatusById(materialId) {
   if (!client || !materialId) return null;
   const { data, error } = await client
     .from('probe_materials')
-    .select('payload_status, report_mode')
+    // probe_config added 2026-07-31 (ADDITIVE — every existing caller reads only
+    // .status/.reportMode). The re-mint-after-failure path needs the ORIGINAL mode:
+    // POST /api/projects/:id/probe treats an absent mode as "base Prober", so a
+    // retry that didn't carry the mode forward would silently downgrade a Gap-Finder
+    // or Pre-Test probe to the generic one — a silent quality loss on a retry the
+    // learner asked for. Config is not the answer key (that's probe_payload), so
+    // this stays as safe to expose as status/report_mode.
+    .select('payload_status, report_mode, probe_config')
     .eq('material_id', materialId)
     .maybeSingle();
   if (error) throw new Error(`getProbeMaterialStatusById failed: ${error.message}`);
-  return data ? { status: data.payload_status, reportMode: data.report_mode } : null;
+  return data ? { status: data.payload_status, reportMode: data.report_mode, config: data.probe_config || null } : null;
 }
 
 // Owner-scoped: everything shapeProfReport needs for a material's class report.

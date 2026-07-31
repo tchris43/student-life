@@ -155,6 +155,110 @@ test('POST /probe: project already has a probe → 409 probe_already_exists', as
   assert.equal(minted, false);
 });
 
+// ── re-mint after a FAILED probe (2026-07-31, intent-check) ───────────
+// A 'failed' probe deliberately does NOT gate the project, so before this the
+// learner had no route back to the diagnostic at all: the flat 409 above refused
+// the retry, and only the professor path has a re-configure UI. The retry must
+// stay tightly scoped to 'failed' — re-minting over a LIVE material would strand
+// the running job and double-spend a decompose.
+test('POST /probe: existing material FAILED → re-mints and relinks (the learner retry path)', async (t) => {
+  t.after(restore);
+  db.isEnabled = () => true;
+  db.getProject = async () => ({ id: 'p5', name: 'A', courseId: null, isTemplate: false, probeMaterialId: 'm-dead' });
+  db.getProbeMaterialStatusById = async () => ({ status: 'failed', reportMode: 'none', config: null });
+  db.getProjectSourceText = async () => 'source still on the project';
+  let minted = false;
+  db.createProbeMaterial = async () => { minted = true; return 'm-retry'; };
+  let linkArgs = null;
+  db.setProjectProbe = async (pid, uid, fields) => { linkArgs = { pid, uid, fields }; };
+  probeV2.runDecomposer = async () => ({ principle_hierarchy: [], seeds: [], depth_target: 1 });
+  db.setProbePayload = async () => {};
+  db.publishProbeMaterial = async () => {};
+
+  const res = await post('/api/projects/p5/probe', { headers: AUTH });
+  assert.equal(res.status, 202);
+  assert.equal((await res.json()).materialId, 'm-retry');
+  assert.equal(minted, true, 'a failed probe must be retryable');
+  assert.equal(linkArgs.fields.probeMaterialId, 'm-retry', 'project must point at the NEW material');
+});
+
+// Counter-example for the test above: widening the retry to any status (or
+// dropping the status read) makes this mint over a live job.
+for (const liveStatus of ['decomposing', 'ready', 'published']) {
+  test(`POST /probe: existing material '${liveStatus}' → still 409, no re-mint`, async (t) => {
+    t.after(restore);
+    db.isEnabled = () => true;
+    db.getProject = async () => ({ id: 'p6', name: 'A', courseId: null, isTemplate: false, probeMaterialId: 'm-live' });
+    db.getProbeMaterialStatusById = async () => ({ status: liveStatus, reportMode: 'none', config: null });
+    let minted = false;
+    db.createProbeMaterial = async () => { minted = true; return 'm'; };
+
+    const res = await post('/api/projects/p6/probe', { headers: AUTH });
+    assert.equal(res.status, 409);
+    assert.equal((await res.json()).error, 'probe_already_exists');
+    assert.equal(minted, false, `must not mint over a '${liveStatus}' material`);
+  });
+}
+
+// A status read that THROWS must not be read as "failed" — that would let a
+// transient DB blip mint a duplicate probe over a perfectly live one.
+test('POST /probe: status read throws → 409 (conservative), no re-mint', async (t) => {
+  t.after(restore);
+  db.isEnabled = () => true;
+  db.getProject = async () => ({ id: 'p7', name: 'A', courseId: null, isTemplate: false, probeMaterialId: 'm-x' });
+  db.getProbeMaterialStatusById = async () => { throw new Error('replica lag'); };
+  let minted = false;
+  db.createProbeMaterial = async () => { minted = true; return 'm'; };
+
+  const res = await post('/api/projects/p7/probe', { headers: AUTH });
+  assert.equal(res.status, 409);
+  assert.equal(minted, false, 'a read error must never be treated as a failed probe');
+});
+
+// The silent one: a retry with no body must keep the mode the learner originally
+// chose. An absent mode means "base Prober" downstream, so dropping it would
+// quietly hand back a generic probe instead of their Gap-Finder / Pre-Test.
+test('POST /probe: retry inherits the failed material probe_config when the body omits a mode', async (t) => {
+  t.after(restore);
+  db.isEnabled = () => true;
+  db.getProject = async () => ({ id: 'p8', name: 'A', courseId: null, isTemplate: false, probeMaterialId: 'm-dead' });
+  db.getProbeMaterialStatusById = async () => ({
+    status: 'failed', reportMode: 'none', config: { mode: 'gapfinder', gapfinder_target_areas: 7 },
+  });
+  db.getProjectSourceText = async () => 'source';
+  let mintArgs = null;
+  db.createProbeMaterial = async (args) => { mintArgs = args; return 'm-retry'; };
+  db.setProjectProbe = async () => {};
+  probeV2.runDecomposer = async () => ({ principle_hierarchy: [], seeds: [], depth_target: 1 });
+  db.setProbePayload = async () => {};
+  db.publishProbeMaterial = async () => {};
+
+  const res = await post('/api/projects/p8/probe', { headers: AUTH });
+  assert.equal(res.status, 202);
+  assert.deepEqual(mintArgs.probeConfig, { mode: 'gapfinder', gapfinder_target_areas: 7 },
+    'the retry must not silently downgrade the probe to base Prober');
+});
+
+test('POST /probe: an explicit mode in the retry body OVERRIDES the inherited config', async (t) => {
+  t.after(restore);
+  db.isEnabled = () => true;
+  db.getProject = async () => ({ id: 'p9', name: 'A', courseId: null, isTemplate: false, probeMaterialId: 'm-dead' });
+  db.getProbeMaterialStatusById = async () => ({
+    status: 'failed', reportMode: 'none', config: { mode: 'gapfinder', gapfinder_target_areas: 7 },
+  });
+  db.getProjectSourceText = async () => 'source';
+  let mintArgs = null;
+  db.createProbeMaterial = async (args) => { mintArgs = args; return 'm-retry'; };
+  db.setProjectProbe = async () => {};
+  probeV2.runDecomposer = async () => ({ principle_hierarchy: [], seeds: [], depth_target: 1 });
+  db.setProbePayload = async () => {};
+  db.publishProbeMaterial = async () => {};
+
+  const res = await post('/api/projects/p9/probe', { headers: AUTH, body: { mode: 'pretest' } });
+  assert.equal(res.status, 202);
+  assert.deepEqual(mintArgs.probeConfig, { mode: 'pretest' }, 'an explicit pick must win over the inherited one');
+});
+
 test('POST /probe: empty source material → 400 no_source_material, project untouched', async (t) => {
   t.after(restore);
   db.isEnabled = () => true;

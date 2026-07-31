@@ -575,9 +575,25 @@
       // its diagnostic probe publishes. Show a banner + disable session-start (it
       // would 409 probe_preparing), and auto-refresh until it's ready.
       const probeGated = !!project.probeGated;
+      // A FAILED probe is not gating ('failed' deliberately leaves the project
+      // usable — Taylor 2026-06-25), so before 2026-07-31 this page rendered
+      // nothing at all for it: the "still being built" banner just vanished and
+      // Start silently enabled. A learner sent here mid-build (the poll-timeout
+      // hand-off) was told "it finishes on its own" and then, if it didn't, was
+      // walked past the diagnostic they opted into with no message — the same
+      // silent loss the poll fix was about, one page later. Say it plainly and
+      // offer the retry instead. Start stays ENABLED: a failed probe must not
+      // trap the project, so continuing without it remains their call.
+      const probeFailed = project.probeStatus === 'failed';
       const probeBanner = probeGated
         ? '<div class="error-banner" style="background:#fff7e6; border-color:#ffd591; color:#874d00;">'
           + '⏳ Your diagnostic probe is still being built. This page refreshes automatically — you can start once it’s ready.'
+          + '</div>'
+        : probeFailed
+        ? '<div class="error-banner" style="background:#fff1f0; border-color:#ffa39e; color:#a8071a;">'
+          + 'We couldn’t build your diagnostic for this project. You can try again, or start without it — '
+          + 'the sessions work either way, they just won’t be aimed by a diagnostic first. '
+          + '<button id="retry-probe-btn" style="margin-left:8px;">Try again</button>'
           + '</div>'
         : '';
 
@@ -662,6 +678,30 @@
         document.getElementById('delete-modal').hidden = false;
       });
       wireCurriculumEdit(project);
+      // Retry a failed probe. The server re-mints ONLY when the existing material is
+      // 'failed' (POST /api/projects/:id/probe) and inherits the original mode, so no
+      // body is needed here and a stale double-click can't mint a second live probe.
+      // On success the project is gated again → the branch above takes over and the
+      // existing 4s auto-refresh carries it to ready.
+      const retryProbeBtn = document.getElementById('retry-probe-btn');
+      if (retryProbeBtn) {
+        retryProbeBtn.addEventListener('click', async () => {
+          retryProbeBtn.disabled = true;
+          retryProbeBtn.textContent = 'Starting…';
+          try {
+            const r = await authedFetch('/api/projects/' + encodeURIComponent(project.id) + '/probe', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+            });
+            if (!r.ok) throw new Error('retry failed');
+            loadProject();   // re-render into the gated (building) state
+          } catch (_) {
+            // Stay on the failed banner and let them try again — the project is
+            // still usable without the probe, so this is never a dead end.
+            retryProbeBtn.disabled = false;
+            retryProbeBtn.textContent = 'Try again';
+          }
+        });
+      }
       // Wire up collapsible description. The description renders clamped to
       // 4 lines (.clamped). We only reveal the Show more/less toggle when the
       // text actually overflows that clamp — otherwise short descriptions get
