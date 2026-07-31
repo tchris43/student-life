@@ -561,7 +561,11 @@
             <div id="probe-gapfinder-config" hidden style="margin-top:10px; padding:10px 12px; background:#faf9f7; border:1px solid #e5e2dc; border-radius:8px;">
               <label style="display:flex; gap:10px; align-items:center; font-weight:400;">
                 How many areas should it scan?
-                <input type="number" id="probe-gapfinder-areas" min="1" max="10" step="1" value="5" style="width:64px; padding:6px 8px;">
+                <!-- Blank = Auto (Taylor 2026-07-31, #210). The old hardcoded 5 was a
+                     magic number; the count is now derived from the material's
+                     dependency depth after the decompose. Blank omits the key, which
+                     is what tells the server to derive it. -->
+                <input type="number" id="probe-gapfinder-areas" min="1" max="10" step="1" placeholder="Auto" title="Leave blank and Summit picks a number from how deep the material goes." style="width:72px; padding:6px 8px;">
               </label>
             </div>
             <div class="wizard-field-error" id="probe-mode-error" hidden>Pick a quiz style to continue.</div>

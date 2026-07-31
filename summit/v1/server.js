@@ -6496,7 +6496,9 @@ app.post('/api/projects/:id/probe', requireProjectOwnership, async (req, res) =>
     const autoPublish = (kind === 'learner');   // learner publishes immediately; template waits for prof review
     // Fire-and-forget — NOT awaited. The .catch is mandatory (unawaited rejection =
     // unhandledRejection); runDecomposeJob marks 'failed' on expected paths.
-    runDecomposeJob(materialId, req.user_id, sourceText, { autoPublish }).catch((err) => {
+    // probeConfig rides along so the job can fill in the derived Gap-Finder scan
+    // size once the decomposition exists (#210).
+    runDecomposeJob(materialId, req.user_id, sourceText, { autoPublish, probeConfig }).catch((err) => {
       console.error(`[projects/probe] job crashed project=${req.params.id} material=${materialId}:`, err && err.message);
     });
     return res.status(202).json({ ok: true, materialId, status: 'decomposing' });
@@ -7628,11 +7630,27 @@ async function runDecomposeJob(materialId, ownerUserId, sourceMaterial, opts = {
       await db.markProbeMaterialFailed(materialId, ownerUserId);
       return;
     }
+    // Gap-Finder scan size (#210, Scott's ruling + Taylor's Rule A): the creator's
+    // stepper offers "Auto" because the number is DERIVED from the decomposition —
+    // which does not exist until right here, ~100s after the stepper was shown. An
+    // explicit number always wins; we only fill the blank. Absent mode, a Pre-Test,
+    // or a hierarchy too thin to measure → nothing is written and probe_config is
+    // left exactly as the creator set it.
+    let configPatch = null;
+    const createConfig = opts.probeConfig;
+    if (createConfig && createConfig.mode === 'gapfinder'
+        && (createConfig.gapfinder_target_areas === undefined || createConfig.gapfinder_target_areas === null)) {
+      const derived = probeV2.deriveGapfinderTargetAreas(payload);
+      if (derived) {
+        configPatch = { ...createConfig, gapfinder_target_areas: derived };
+        console.log(`[probe-v2/configure] derived gapfinder scan size material=${materialId} areas=${derived}`);
+      }
+    }
     // Stop at 'ready' — the prof reviews the decomposition and publishes explicitly
     // (spec A9). A write that throws AFTER a good decompose lands as 'failed' so the
     // status poll terminates instead of stranding at 'decomposing'.
     try {
-      await db.setProbePayload(materialId, ownerUserId, payload);     // → 'ready'
+      await db.setProbePayload(materialId, ownerUserId, payload, configPatch);   // → 'ready'
       if (autoPublish) {
         await db.publishProbeMaterial(materialId, ownerUserId);       // 'ready' → 'published' (learner: no review gate)
       }
@@ -7688,6 +7706,23 @@ app.post('/api/probe/v2/configure', handleUpload, async (req, res) => {
           && parsed.mode !== 'gapfinder' && parsed.mode !== 'pretest') {
         return res.status(400).json({ error: 'invalid_probe_mode' });
       }
+      // Gap-Finder scan size: same 1-10 integer contract as the project path
+      // (never coerced, never stored out of range). Absent = "Auto" — the creator
+      // left the stepper alone and runDecomposeJob derives it (#210). Multipart
+      // flattens everything to strings, so a numeric string is accepted and
+      // normalized here; anything else is a 400 rather than a silent drop.
+      if (parsed.gapfinder_target_areas !== undefined && parsed.gapfinder_target_areas !== null
+          && parsed.gapfinder_target_areas !== '') {
+        const areas = typeof parsed.gapfinder_target_areas === 'string'
+          ? Number(parsed.gapfinder_target_areas)
+          : parsed.gapfinder_target_areas;
+        if (!Number.isInteger(areas) || areas < 1 || areas > 10) {
+          return res.status(400).json({ error: 'invalid_gapfinder_target_areas' });
+        }
+        parsed.gapfinder_target_areas = areas;
+      } else {
+        delete parsed.gapfinder_target_areas;   // Auto — leave the blank for the derivation
+      }
       cfg = parsed;
     }
     // Source = an uploaded file (extract its text) OR a pasted string.
@@ -7720,7 +7755,7 @@ app.post('/api/probe/v2/configure', handleUpload, async (req, res) => {
     // rejection is an unhandledRejection); runDecomposeJob already marks 'failed'
     // on expected paths, so this only traps a truly unexpected throw.
     // #185 W21: pass the exam format (if the prof set one) so Pre-Test seeds mirror it.
-    runDecomposeJob(materialId, req.user_id, sourceMaterial, { assessmentFormat: cfg && cfg.assessment_format }).catch((err) => {
+    runDecomposeJob(materialId, req.user_id, sourceMaterial, { assessmentFormat: cfg && cfg.assessment_format, probeConfig: cfg }).catch((err) => {
       console.error(`[probe-v2/configure] job crashed material=${materialId}:`, err && err.message);
     });
     return res.status(202).json({ ok: true, materialId, status: 'decomposing' });

@@ -152,6 +152,73 @@
 
 ## Probe Mode (Gap-Finder / Pre-Test — Prober, Scorer, report card)
 
+**2026-07-31 — Taylor's Quick Scan (Gap-Finder) probe on REYNOLDS' OWN MATERIAL** (`DFS with
+memoization.pdf`, OCR'd by hand — the scanned-PDF path still can't read it). First run on material
+the actual buyer would run on. Headline: **the scan format itself is validated** — *"I really like
+this scanning probe is not forcing real work problems, but instead just checking understanding"* —
+and *"it surfaced all of my gaps."* Everything below is refinement on a shape Taylor wants kept.
+**The five Prober items were sent to Scott as one bundle on 2026-07-31 — shared-todo #219** (with the
+base-case walk as the named calibration anchor, and the 2026-07-24 / 2026-07-28 recurrences flagged).
+**The report-card item was appended to shared-todo #207** rather than opened separately, since it
+answers the content half of that already-open field spec.
+
+- **Creation — Quick Scan gave no option for how many principles to cover.** Verified: the
+  `gapfinder_target_areas` stepper ("How many areas should it scan?") exists **only** on the
+  student project-creation wizard (`public/student.html:566-571`, mirrored in
+  `public/onboarding/dashboard.html`). The professor Create-a-probe modal posts
+  `probeConfig: { mode }` and nothing else (`public/professor.html:942` multipart / `:948` JSON),
+  so every prof-authored Quick Scan silently takes the server default. Same modal that got the
+  mode field on 2026-07-29 — the scan-count half was missed. Distinct from (and shippable ahead
+  of) the "default should be the Decomposer's recommendation" item below — which came back RULED the
+  same day, so both halves shipped together.
+  **Status: 🛠 shipped-pending-Taylor-verify 2026-07-31** (not committed). The prof modal now has the
+  box (`public/professor.html`, Gap-Finder-only, hidden for Pre-Test, reset on reopen), and both
+  paths post the same `{ mode, gapfinder_target_areas? }` shape — the multipart branch as a JSON
+  string, parsed + range-validated 1–10 in `POST /api/probe/v2/configure` (which previously validated
+  `mode` only). **Blank now means Auto everywhere:** the student wizard's hardcoded `value="5"` is
+  gone from `student.html` + `onboarding/dashboard.html`, replaced by an `Auto` placeholder. See the
+  derived-default row below for what fills the blank. Gate green (1010 unit + server tiers).
+- **No sense of progress through the probe.** *"It would be nice to have something to know how much
+  progress through the probe we have made."* Verified: `public/probe.html` has thinking/idle
+  indicators (shipped 2026-07-29) but **no progress affordance at all** — no principle counter, no
+  "3 of 5 areas," nothing. Sharper for Quick Scan than Pre-Test because the scan has a known target
+  count (`gapfinder_target_areas`), so an honest denominator exists. **Status: 🛠 ready-to-ship
+  (Quick Scan); needs a design call for Pre-Test, which has no fixed length.**
+- **Prober — made the learner rewrite a right answer instead of confirming and moving on.** Learner
+  answered `n-1 + n-2 + n-3`; Prober withheld and made him re-emit `f(n) = f(n-1) + f(n-2) + f(n-3)`.
+  Taylor: *"It made me rewrite rather than just telling me and moving on."* The recurrence *shape*
+  was already surfaced; the `f()` wrapper is notation, not reasoning. **Status: ⏳ Scott-pending.**
+- **Prober — "leading the witness."** *"is the same subproblem ever computed more than once across
+  different branches?"* → yes → *"what do you call that property?"* The first question hands over
+  the entire content of the second; the learner can answer without holding the idea.
+  **Status: ⏳ Scott-pending.**
+- **Prober — drilled for a vocabulary term after the concept was already produced.** Learner said
+  "recursion"; Prober pushed twice more for "overlapping subproblems." Taylor: *"Grabbing at a term.
+  This is bad."* Same family as the 2026-07-28 **synonym pedantry** and **recall-vs-reasoning**
+  items — term-recall is not the diagnosis Summit sells. **Status: ⏳ Scott-pending.**
+- **Prober — a misleading nudge sent the learner the wrong way.** On tree size the Prober asked
+  *"is it multiplication or exponentiation?"*, which read as a hint toward multiplying → learner
+  went `n^3` → `n*3` before recovering to `3^n`. The level-by-level walk that followed (1, 3, 9, 27)
+  is what actually worked. **Status: ⏳ Scott-pending.**
+- **Prober — a follow-up so obvious it felt condescending.** After *"just keep the last three"* the
+  Prober asked *"and what does that mean for space usage?"* Taylor: *"made me feel dumb. Too
+  obvious."* Same non-calibration as the 2026-07-28 "asks trivially simple Qs when competence is
+  demonstrated" item. **Status: ⏳ Scott-pending.**
+- **Prober — ✅ KEEP: the teach-adjacent scaffolding, at this exact dose.** Taylor: *"It's teaching
+  me, which I actually like, but it is a probe so we need to make sure we are on the right edge of
+  not teach."* The base-case walk (*"if there's 1 step…"* → 2 → 3 → *"almost, take another pass"*)
+  is his named example of the right edge. Reference case for tuning the items above without
+  flattening the Prober into pure interrogation. **Status: 👁 keep / reference.**
+- **Report card — gap reasoning is blunt; no self-close path. Refines the #207 four-slot design.**
+  Taylor: *"the reasoning under each gap seems pretty blunt… I don't see suggestions for how to
+  close them on my own, but I should."* His proposed shape: **it may be enough to list the gaps
+  with NO explanation, then two blurbs — how to close it on your own, and how to close it with
+  Summit.** This is a concrete answer to the content half of the report-redesign item below, which
+  is blocked on new Scorer fields: today the Scorer emits one prose blurb per principle plus ONE
+  **global** closing-advice paragraph (`prompts/agent_scorer.md:113`). Note Taylor's version needs
+  the two blurbs **per concept**, and possibly *replaces* the per-gap explanation rather than adding
+  to it. **Status: ⏳ Scott (shared-todo #207) — feed this into the field spec.**
+
 - **2026-07-29 — The STUDENT was being asked to choose the probe mode, and the answer was silently discarded.** Taylor, taking an assigned probe as a student: *"it then asks me what kind of probe. This should be decided by the professor, not the student."* The two `#startScreen` buttons ("Quick scope" / "Full practice test") came from the two-mode work (`1597980`), which was scoped **standalone-probe only** — they leaked onto the assigned/published path. Worse: since 2026-07-27 `handleProbeV2Chat` resolves the mode **server-side with `probe_config.mode` winning over client input**, so on any probe whose creator set a mode, the student picked one thing and got another. Compounding gap: the professor's own **Create-a-probe modal had no mode field at all** (only the project-creation path set one), so every prof-authored probe had no mode and that student chooser was the sole selector — meaning removing it alone would have pinned all prof probes to the generic base Prober. **Shipped (both halves together):** forced mode pick in the create-probe modal (no default — mirrors the project-creation ruling); `/api/probe/v2/configure` now parses `probeConfig` from the multipart string form (the file-upload path could otherwise never carry a mode) and validates the mode; probe.html's chooser replaced with a single Begin. **Taylor ruled: existing mode-less probes are LEFT on base Prober** (no backfill, no retro-editor) — revisit only if it bites during the pilot. **Status: 🛠 shipped-pending-Taylor-verify** (not committed). Source: Taylor 2026-07-29 student-side walkthrough, this conversation. Diagnosis verified against `server.js` (resolveProberPrompt / buildProberDeps), `lib/probe-v2.js`, `public/probe.html`.
 
 **2026-07-28 — Taylor's Pre-Test probe on the maze project** (recursive-backtracking maze **project
@@ -237,7 +304,31 @@ understand.
   in the UI.
 - **Creation — Gap-Finder scan-count default should be the Decomposer's recommendation**, not a
   hardcoded number (follow-up to the 2026-07-27 `gapfinder_target_areas` stepper).
-  **Status: 🔴 BLOCKED — no recommendation exists anywhere. ⏳ Scott (shared-todo #210).** Verified
+  **Status: ✅ RULED + 🛠 SHIPPED 2026-07-31 (pending Taylor verify, not committed).** The
+  **`depth_target` turned out to be PROSE, not a number** — a sentence like *"Apply elasticity to
+  predict revenue on an unseen good"* — so there was nothing to do arithmetic on and Scott's stated
+  basis couldn't be used literally. Taylor picked the derivation against his real probes instead
+  (**Rule A**): **scan count = the longest dependency chain in `principle_hierarchy`, clamped 3–8**.
+  Chain over raw concept count so a professor pasting a long recall-heavy deck can't inflate it. On
+  the real corpus it lands 4–6 almost everywhere and 8 on the two outliers; verified against the
+  stored payloads — DFS/Reynolds → 6, Maze → 5, Big O → 5.
+  **Timing constraint that shaped the design:** the box is shown at CREATE time, ~100s before the
+  decomposition exists, so the value cannot be seeded client-side as #210 assumed. Taylor ruled
+  **option A** — blank means *Auto*, and `runDecomposeJob` fills the blank server-side after the
+  decompose (`deriveGapfinderTargetAreas` in `lib/probe-v2.js`, written into the same
+  `db.setProbePayload` statement as the payload via a new optional 4th arg). An explicit number
+  always wins; a non-Gap-Finder mode or an unmeasurable hierarchy writes nothing at all.
+  11 unit tests (`tests/unit/probe-v2-scan-size.test.js`: chain-vs-count, branch, dangling id, all
+  four clamp boundaries, empty/malformed, cycle) + 2 contract tests pinning that a 3-arg
+  `setProbePayload` never touches `probe_config`. **Still open:** the exact formula is Taylor's pick,
+  not Scott's — show Scott these numbers before the pilot. *Original blocked-state note:* The
+  scan count IS derivable from `depth_target` + `principle_hierarchy` size, both already emitted;
+  Taylor computes it client-side and seeds the stepper from it, replacing the hardcoded `5`. No new
+  `DECOMPOSE_TOOL` field, no schema change, no prompt edit — the `additionalProperties:false` blocker
+  is moot. **Still Taylor's to propose (Scott vetoes):** the exact formula — show Scott the numbers it
+  produces on real material before shipping. **Not ruled:** single number vs. range midpoint (single
+  is the working assumption, the stepper takes one value), and whether the count differs by probe mode
+  (Gap-Finder-only today, non-blocking). *Original blocked-state diagnosis, kept for context:* verified
   2026-07-29: `DECOMPOSE_TOOL` emits only `principle_hierarchy` / `seeds` / `depth_target` and is
   `additionalProperties:false`, so the model *cannot* emit one; neither decomposer prompt mentions scan
   sizing. The only derivable number is `principle_hierarchy.length` — a raw count, not a judgment. The

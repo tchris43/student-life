@@ -547,6 +547,69 @@ function sealProberPayload(payload, keepBridgeValue = false) {
   };
 }
 
+// ── Gap-Finder scan-size default (Scott's ruling, shared-todo #210) ───
+// The "How many areas should it scan?" stepper defaulted to a hardcoded 5 for
+// every material. Scott ruled 2026-07-31 that the count is DERIVABLE from what the
+// Decomposer already emits — no new tool field, no prompt edit — and Taylor picked
+// the derivation against his real probes (feedback_registry.md § Probe Mode,
+// 2026-07-31, "Rule A"):
+//
+//   scan count = the longest dependency chain in principle_hierarchy, clamped 3..8
+//
+// The chain is the SPINE of the material. A raw concept count was the other
+// candidate and was rejected because a professor pasting a long recall-heavy deck
+// would inflate it; the chain only grows when concepts genuinely stack.
+//
+// NOTE the timing: this can only run AFTER the decompose, so it is applied in
+// runDecomposeJob (server.js), not at creation time when the stepper is shown —
+// the creator's UI offers "Auto" and an explicit number always wins over this.
+const GAPFINDER_SCAN_MIN = 3;
+const GAPFINDER_SCAN_MAX = 8;
+
+// Returns a clamped integer, or NULL when there is nothing to derive from. The
+// null is load-bearing: the caller must be able to tell "derive says 3" from
+// "derive has no opinion" so it leaves probe_config alone instead of writing an
+// invented floor value.
+function deriveGapfinderTargetAreas(payload) {
+  const nodes = payload && Array.isArray(payload.principle_hierarchy) ? payload.principle_hierarchy : null;
+  if (!nodes || nodes.length === 0) return null;
+
+  const deps = new Map();
+  for (const n of nodes) {
+    if (!n || typeof n.id !== 'string') continue;
+    deps.set(n.id, Array.isArray(n.depends_on) ? n.depends_on : []);
+  }
+  if (deps.size === 0) return null;
+
+  // Longest chain ending at each node, memoized. `visiting` breaks cycles — the
+  // Decomposer is an LLM and nothing in DECOMPOSE_TOOL forbids A→B→A; an
+  // un-guarded recursion would blow the stack on a probe that already cost ~100s.
+  // A node inside a cycle contributes its partial depth rather than aborting the
+  // whole derivation, so an acyclic chain elsewhere in the graph still counts.
+  const memo = new Map();
+  const visiting = new Set();
+  function depthOf(id) {
+    if (memo.has(id)) return memo.get(id);
+    if (visiting.has(id)) return 0;          // cycle — stop climbing this way
+    visiting.add(id);
+    let best = 1;
+    for (const parent of deps.get(id) || []) {
+      // An unknown prerequisite id (dangling LLM reference) is treated as a root:
+      // dropping the node instead would shorten the chain and under-scan.
+      if (!deps.has(parent)) continue;
+      best = Math.max(best, depthOf(parent) + 1);
+    }
+    visiting.delete(id);
+    memo.set(id, best);
+    return best;
+  }
+
+  let longest = 0;
+  for (const id of deps.keys()) longest = Math.max(longest, depthOf(id));
+  if (longest <= 0) return null;
+  return Math.min(GAPFINDER_SCAN_MAX, Math.max(GAPFINDER_SCAN_MIN, longest));
+}
+
 // #185 W22a: surface the prof-set probe-mode config (target size, focus/priority,
 // answer mode, exam format) to the running mode as a labeled block so Scott's
 // Gap-Finder / Pre-Test prompts can read it. Ships DARK — no live prompt references
@@ -813,6 +876,9 @@ module.exports = {
   handleProbeV2Chat,
   buildProberMessages,
   sealProberPayload,
+  deriveGapfinderTargetAreas,
+  GAPFINDER_SCAN_MIN,
+  GAPFINDER_SCAN_MAX,
   _shouldKeepBridgeValue,
   END_PROBE_TOOL,
   PHASES,

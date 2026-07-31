@@ -447,6 +447,15 @@
             <option value="pretest">Full practice test — closer to the real thing, they show their work</option>
           </select>
         </label>
+        <!-- Scan size (Taylor 2026-07-31). This box existed only on the student
+             project wizard, so every professor-made Quick scope silently took a
+             server default. Blank = Auto: the count is DERIVED from the material's
+             dependency depth after the decompose (#210) — it can't be computed
+             here, the material hasn't been read yet. A typed number always wins. -->
+        <label id="pScanBlock" hidden>How many areas should it scan?
+          <input type="number" id="pScanAreas" min="1" max="10" step="1" placeholder="Auto — based on the material">
+          <span style="display:block; margin-top:4px; color:#888; font-weight:400; font-size:0.9em;">Leave blank and Summit picks a number from how deep the material goes.</span>
+        </label>
         <details class="adv">
           <summary>Advanced options</summary>
           <div style="margin-top:12px;">
@@ -898,8 +907,15 @@
       probeSubmit.disabled = false;
       probeSubmit.textContent = 'Create probe';
       probeModal.hidden = false;
+      // form.reset() clears the value but not our visibility state — a reopened
+      // modal would otherwise show the scan box with no mode picked.
+      $('pScanBlock').hidden = true;
       $('pTitle').focus();
     }
+    // Scan size only means something for Quick scope — Pre-Test has no scan target.
+    $('pProbeMode').addEventListener('change', () => {
+      $('pScanBlock').hidden = $('pProbeMode').value !== 'gapfinder';
+    });
     $('open-new-probe').addEventListener('click', openProbeModal);
     $('cancel-new-probe').addEventListener('click', () => { probeModal.hidden = true; });
     probeModal.addEventListener('click', (e) => { if (e.target === probeModal) probeModal.hidden = true; });
@@ -912,6 +928,22 @@
       const file = $('pFile').files[0];
       const text = $('pText').value.trim();
       const probeMode = $('pProbeMode').value;
+      // Scan size is Gap-Finder-only and optional. Blank → omit the key entirely
+      // so the server derives it after the decompose; a typed number is validated
+      // here AND server-side (1-10) rather than trusted.
+      const scanRaw = $('pScanAreas').value.trim();
+      let scanAreas = null;
+      if (probeMode === 'gapfinder' && scanRaw !== '') {
+        scanAreas = Number(scanRaw);
+        if (!Number.isInteger(scanAreas) || scanAreas < 1 || scanAreas > 10) {
+          probeFormError.style.display = 'block'; probeFormError.style.color = '#c0392b';
+          probeFormError.textContent = 'Areas to scan must be a whole number from 1 to 10 — or leave it blank for Auto.';
+          return;
+        }
+      }
+      const probeConfig = scanAreas === null
+        ? { mode: probeMode }
+        : { mode: probeMode, gapfinder_target_areas: scanAreas };
       if (!file && !text) {
         probeFormError.style.display = 'block'; probeFormError.style.color = '#c0392b';
         probeFormError.textContent = 'Upload a file or paste some text.';
@@ -939,13 +971,13 @@
           fd.append('reportMode', reportMode);
           if (courseId) fd.append('courseId', courseId);
           // Multipart flattens fields to strings — the server JSON.parses this one.
-          fd.append('probeConfig', JSON.stringify({ mode: probeMode }));
+          fd.append('probeConfig', JSON.stringify(probeConfig));
           res = await authedFetch('/api/probe/v2/configure', { method: 'POST', body: fd });
         } else {
           res = await authedFetch('/api/probe/v2/configure', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ sourceMaterial: text, title, reportMode, courseId, probeConfig: { mode: probeMode } }),
+            body: JSON.stringify({ sourceMaterial: text, title, reportMode, courseId, probeConfig }),
           });
         }
         const j = await res.json().catch(() => ({}));

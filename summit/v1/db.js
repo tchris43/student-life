@@ -4454,12 +4454,19 @@ async function createProbeMaterial({ ownerUserId, title, courseId, reportMode, p
 // Store the Decomposer payload + flip 'decomposing'→'ready'. Owner-scoped so a
 // prof can only write their own material. The payload holds the SERVER-ONLY
 // answer key — it is never selected into a client response (see getProbeResult).
-async function setProbePayload(materialId, ownerUserId, payload) {
+// probeConfig (optional, #210): the FULL replacement config bag, written in the
+// same statement as the payload. Used by runDecomposeJob to fold in the derived
+// Gap-Finder scan size, which can only be computed once the payload exists. Pass
+// null/undefined to leave probe_config exactly as it was — the column is NOT
+// touched then, so every existing caller keeps today's behavior.
+async function setProbePayload(materialId, ownerUserId, payload, probeConfig) {
   const client = getClient();
   if (!client) throw new Error('setProbePayload requires Supabase to be configured');
+  const patch = { probe_payload: payload, payload_status: 'ready' };
+  if (probeConfig !== undefined && probeConfig !== null) patch.probe_config = probeConfig;
   const { error } = await client
     .from('probe_materials')
-    .update({ probe_payload: payload, payload_status: 'ready' })
+    .update(patch)
     .eq('material_id', materialId)
     .eq('owner_user_id', ownerUserId);
   if (error) throw new Error(`setProbePayload failed: ${error.message}`);

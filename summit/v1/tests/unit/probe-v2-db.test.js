@@ -452,6 +452,30 @@ test('setProbePayload writes the payload + flips status to ready, owner-scoped',
   assert.equal(u.where.owner_user_id, 'prof1');
 });
 
+// CONTRACT (#210). setProbePayload gained an optional 4th arg so runDecomposeJob
+// can fold the derived Gap-Finder scan size into probe_config in the SAME write as
+// the payload. The invariant every other caller relies on: a 3-arg call must not
+// go near probe_config. Counter-example: an implementation that always sets
+// `probe_config: probeConfig` would write null over a professor's mode + focus
+// settings on every decompose — silent, and only visible later as a probe running
+// the wrong mode.
+test('setProbePayload leaves probe_config untouched when no config is passed', async () => {
+  const { client, calls } = buildFakeClient();
+  db.__setMockClient(client);
+  await db.setProbePayload('m1', 'prof1', { seeds: [1] });
+  const u = calls.updates.find((c) => c.table === 'probe_materials');
+  assert.ok(!('probe_config' in u.args), 'probe_config must not appear in the update at all');
+});
+
+test('setProbePayload writes probe_config when one is passed', async () => {
+  const { client, calls } = buildFakeClient();
+  db.__setMockClient(client);
+  await db.setProbePayload('m1', 'prof1', { seeds: [1] }, { mode: 'gapfinder', gapfinder_target_areas: 6 });
+  const u = calls.updates.find((c) => c.table === 'probe_materials');
+  assert.deepEqual(u.args.probe_config, { mode: 'gapfinder', gapfinder_target_areas: 6 });
+  assert.equal(u.args.payload_status, 'ready', 'still the same single write');
+});
+
 test('setProbePayload throws on error', async () => {
   const { client } = buildFakeClient({ updateReturn: { error: { message: 'boom' } } });
   db.__setMockClient(client);
