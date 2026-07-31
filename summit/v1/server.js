@@ -8351,6 +8351,32 @@ if (require.main === module) {
       db.sweepStrandedDecomposes(10 * 60 * 1000)
         .then(() => console.log('[boot] stranded-decompose sweep complete (>10m → failed)'))
         .catch((err) => console.error('[boot] stranded-decompose sweep failed:', err.message));
+      // PERIODIC re-sweep (2026-07-31). The boot sweep alone leaves a strand
+      // permanent: the decompose job runs unawaited in THIS process, so a restart
+      // orphans its row at 'decomposing' — and the only cleanup ran at the boot
+      // that just happened, before the row aged past the cutoff. Nothing rescues it
+      // until some LATER unrelated restart, so the learner's project stays gated on
+      // `probe_preparing` indefinitely (hit live 2026-07-31, material 269d4e9f).
+      // Re-running the same age-filtered sweep on a timer bounds the strand to
+      // ~cutoff + one interval: it fails VISIBLY, giving the Try-again affordance.
+      // Same 10m cutoff, so a genuinely slow in-flight job (~100s typical) is never
+      // swept — this only ever touches rows already past the boot sweep's own bar.
+      // AUDIT: does NOT prevent the strand (the job is still an unawaited in-process
+      // promise — see runDecomposeJob). It bounds the BLAST of one. The real fix is a
+      // durable worker that survives a restart and resumes/fails the job itself.
+      // .unref() so this timer never holds the process open (tests, graceful shutdown).
+      // Overlap-guarded: a slow/hung sweep can't stack a second one on top of itself.
+      let decomposeSweepRunning = false;
+      const decomposeSweepTimer = setInterval(() => {
+        if (decomposeSweepRunning) return;
+        decomposeSweepRunning = true;
+        db.sweepStrandedDecomposes(10 * 60 * 1000)
+          // Silent on success BY DESIGN — this fires every 5 min forever, and a log
+          // line per tick would bury the events worth reading. Failures still shout.
+          .catch((err) => console.error('[sweep] stranded-decompose re-sweep failed:', err.message))
+          .finally(() => { decomposeSweepRunning = false; });
+      }, 5 * 60 * 1000);
+      if (decomposeSweepTimer.unref) decomposeSweepTimer.unref();
       // Rehydrate the dev-draft cache from prompt_drafts (migration 035) so drafts
       // survive this restart. Fail-safe: on error the cache stays empty → live.
       rehydrateDraftCache()

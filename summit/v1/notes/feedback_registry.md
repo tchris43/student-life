@@ -152,6 +152,52 @@
 
 ## Probe Mode (Gap-Finder / Pre-Test — Prober, Scorer, report card)
 
+**2026-07-31 — Taylor hit the probe-prep wait + a raw `Error: probe_preparing` in the chat.**
+
+- **Probe prep takes >2 min, with no sense that anything is happening.** The whole prep is ONE
+  non-streamed Sonnet call generating up to 16k tokens of decomposition JSON
+  (`lib/probe-v2.js:331` `runDecomposer`, `max_tokens: 16000`), fired unawaited from
+  `runDecomposeJob` (`server.js:7613`). The code's own comment calls it "the ~100s decompose."
+  **>2 min almost certainly means a first attempt FAILED and retried** — `DECOMPOSER_MAX_ATTEMPTS`
+  is 3, each ~100s, so one retry alone doubles the wait. Diagnostic:
+  `grep 'decompose attempt' ` in Render logs. Levers, honest ranking: (1) cover the wait so it
+  doesn't read as a hang — the project page already does, the chat page doesn't (see next row);
+  (2) chunk + parallel decompose, reusing the map-reduce shape already built for the Curriculum
+  Designer (migration 062) — the only real latency win that keeps quality; (3) start the decompose
+  at source-upload time so the wait overlaps intake instead of blocking the start; (4) ❌ NOT a
+  smaller model or a lower `max_tokens` — this payload is the diagnostic's ground truth, and the
+  cap was deliberately set high to never truncate. **Status: 🛠 ready-to-ship** (option 1 is a
+  small frontend fix; 2 and 3 are builds).
+- **`Error: probe_preparing` rendered raw in a red chat bubble, with no way forward.** Starting a
+  session while the probe is still decomposing correctly 409s (`server.js:2171` / `:2360`), but
+  `public/index.html:2219` has no case for it — the 409 falls through the generic terminal-error
+  branch and prints the literal error code. It also burns the silent retry at `:2198` re-hitting
+  the same gate. The correct waiting UX **already exists** on the project page
+  (`public/onboarding/project.html:576-580,655` — "⏳ Your diagnostic probe is still being built",
+  4s auto-refresh, start button disabled) — the chat page just never got the same handler, so the
+  learner sees a dead end instead of a wait. Fix: catch `probe_preparing` in index.html and show
+  the preparing cover + poll, rather than the error bubble. **Status: 🛠 ready-to-ship.**
+  Source: Taylor 2026-07-31, this conversation.
+- **🔴 THE HEADLINE — the UI announced "Couldn't finish the probe — continuing without it" about a
+  probe that was still building and then published FINE.** Taylor: *"once again it said it couldn't
+  finish probe and continued without it. This is very confusing"* → then *"I let it finish and now
+  it is working."* Verified against the DB: material `654cb0b9` created 22:08:59, **published
+  22:12:29 — 3m30s.** `pollProbeReady` (`public/student.html:1080`, duplicated verbatim in
+  `public/onboarding/dashboard.html:1079`) gave up at **60 ticks × 3s = 3m00s** — 30 seconds early.
+  Two defects, one line: (a) the ceiling sat INSIDE the server's own retry window
+  (`DECOMPOSER_MAX_ATTEMPTS`=3 × ~100–120s ≈ 6 min before the server marks 'failed'), so a single
+  failed first attempt was enough to trip it; (b) timeout and real failure both returned `false`,
+  so the client **asserted a failure it had no authority to assert** and dropped the learner past
+  the diagnostic — which then published and sat there, never taken. This also explains the
+  2026-07-29 "maze" material (12 min create→publish) and is the likely cause of any past
+  "probe didn't run" report. **Status: 🛠 shipped-pending-Taylor-verify 2026-07-31** (not
+  committed): `pollProbeReady` now returns `'published' | 'failed' | 'timeout'`, ceiling 60→160
+  (~8 min, above the backend worst case); only a SERVER `failed` prints the couldn't-finish copy;
+  `timeout` hands off to the project page's existing gated-wait UX instead of claiming failure.
+  Both duplicate copies updated; grep confirms exactly 2 consumers, no others. Gate green (1034).
+  **Open:** the duplication itself — two byte-identical `pollProbeReady`s in two files is how one
+  gets fixed and the other rots.
+
 **2026-07-31 — Taylor's Quick Scan (Gap-Finder) probe on REYNOLDS' OWN MATERIAL** (`DFS with
 memoization.pdf`, OCR'd by hand — the scanned-PDF path still can't read it). First run on material
 the actual buyer would run on. Headline: **the scan format itself is validated** — *"I really like

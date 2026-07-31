@@ -1076,18 +1076,30 @@
 
     // Poll a probe material until it publishes (learner probes auto-publish) or
     // fails. Returns true if published, false on failure/timeout.
+    // Returns 'published' | 'failed' | 'timeout' — THREE outcomes, not two.
+    // This used to collapse timeout into the same `false` as a real failure, which
+    // made the UI assert "Couldn't finish the probe" about a probe that was still
+    // building and went on to publish fine (hit live 2026-07-31: the poll gave up at
+    // 3:00, the material published at 3:30). Only the SERVER can say 'failed'; a
+    // client timeout means "don't know yet" and must never be reported as failure.
+    //
+    // Ceiling raised 60 → 160 ticks (~3 min → ~8 min) to sit above the backend's real
+    // worst case: DECOMPOSER_MAX_ATTEMPTS (3) × the ~100-120s decompose ≈ 6 min before
+    // runDecomposeJob marks it 'failed'. At 3 min the poll was quitting DURING the
+    // server's normal retry window, so a single failed first attempt was enough to
+    // trigger the false "couldn't finish".
     async function pollProbeReady(materialId) {
-      for (let i = 0; i < 60; i++) { // ~3 min at 3s intervals
+      for (let i = 0; i < 160; i++) { // ~8 min at 3s intervals
         await new Promise((r) => setTimeout(r, 3000));
         try {
           const r = await authedFetch('/api/probe/v2/material/' + encodeURIComponent(materialId) + '/status');
           if (!r.ok) continue;
           const { status } = await r.json();
-          if (status === 'published') return true;
-          if (status === 'failed') return false;
+          if (status === 'published') return 'published';
+          if (status === 'failed') return 'failed';
         } catch (_) { /* transient — keep polling */ }
       }
-      return false; // timed out
+      return 'timeout'; // still building as far as we know — NOT a failure
     }
 
     // Animated "building your probe" indicator. The spinner always moves and a live
@@ -1170,13 +1182,24 @@
             });
             if (!probeRes.ok) { const err = await probeRes.json().catch(() => ({})); throw new Error("Couldn't start the probe: " + (err.error || 'unknown')); }
             const { materialId } = await probeRes.json();
-            const ready = await pollProbeReady(materialId);
-            if (!ready) {
-              // Decompose failed or timed out — a 'failed' probe does NOT gate the
-              // project, so continue into it without the probe.
+            const probeOutcome = await pollProbeReady(materialId);
+            if (probeOutcome === 'failed') {
+              // AUTHORITATIVE failure — the server gave up after its retries. A
+              // 'failed' probe does NOT gate the project, so continue without it.
               stopAnim();
               progressEl.textContent = "Couldn't finish the probe — continuing without it.";
               await new Promise((r) => setTimeout(r, 1500));
+            } else if (probeOutcome === 'timeout') {
+              // We stopped waiting; the SERVER did not stop working. Do NOT claim
+              // failure and do NOT drop the learner past the diagnostic they asked
+              // for — that's how a probe ends up published-but-never-taken. Hand off
+              // to the project page, which owns the gated-wait UX (banner + 4s
+              // auto-refresh) and enables the start by itself once it publishes.
+              stopAnim();
+              progressEl.textContent = 'Your diagnostic is taking longer than usual — opening your project, where it finishes on its own.';
+              await new Promise((r) => setTimeout(r, 2000));
+              window.location.href = '/onboarding/project.html?id=' + encodeURIComponent(projectId);
+              return;
             }
           } finally {
             stopAnim();

@@ -2185,6 +2185,33 @@
             window.location.href = '/onboarding/paywall.html';
             return;
           }
+          // 409 probe_preparing = the project's diagnostic is still being built, so
+          // the server refused to start a session under it. NOT an error the learner
+          // did anything about — but it used to fall all the way through to the
+          // generic terminal branch and print the literal string "Error:
+          // probe_preparing" in a red bubble with no way forward (hit live
+          // 2026-07-31). Must sit up here with 401/402 for the same reason: the
+          // silent retry below would just re-hit the identical gate.
+          // Route to the PROJECT page rather than polling here — it already owns the
+          // canonical wait UX (banner + 4s auto-refresh + disabled start button, see
+          // onboarding/project.html) and re-enables the start on its own once the
+          // probe publishes. Duplicating that poll in the chat page would be a second
+          // implementation of the same state to keep in sync.
+          if (err.status === 409 && err.message === 'probe_preparing') {
+            const gatedProjectId = window.__projectIdFromUrl;
+            if (gatedProjectId) {
+              window.location.href = '/onboarding/project.html?id=' + encodeURIComponent(gatedProjectId);
+              return;
+            }
+            // No projectId to bounce to (shouldn't happen — the gate is project-
+            // scoped). Fail to a PLAIN-LANGUAGE bubble instead of the raw code, so
+            // the dead-end is at worst readable. Cover down first or it hides this.
+            hideProbeCover();
+            if (cursorSpan.parentNode) cursorSpan.remove(); clearDots();
+            assistantBubble.textContent = 'Your diagnostic is still being built — this usually takes a minute or two. Refresh this page to try again.';
+            assistantBubble.style.color = '#c0392b';
+            return;
+          }
           // Orphaned-synthesis throw: A1 already streamed, then the connection
           // dropped during the A2 wait. Do NOT retry — a retry would re-POST into
           // the now-phase=loop session and produce a duplicate A3 opening. Stop
