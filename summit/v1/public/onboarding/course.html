@@ -141,6 +141,9 @@
     .modal-content textarea { resize: vertical; min-height: 70px; }
     .modal-content input[type="file"] { display: block; margin-top: 6px; font-size: 0.9em; }
     .modal-content .file-hint { font-size: 0.8em; color: #888; font-weight: 400; margin-top: 4px; }
+    /* "Upload help" deep-link — same muted weight as .file-hint. */
+    .modal-content .upload-help { display: inline-block; font-size: 0.8em; color: #888; font-weight: 400; margin-top: 6px; }
+    .modal-content .upload-help:hover { color: #e85d4a; }
     .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; }
     .modal-content .progress { font-size: 0.85em; color: #555; margin-top: 8px; }
     .modal-content .err { font-size: 0.85em; color: #c0392b; margin-top: 8px; }
@@ -205,6 +208,9 @@
           <input type="file" name="files" id="item-files" multiple accept=".pdf,.docx,.pptx,.txt,.md">
           <div class="file-hint">PDF, DOCX, PPTX, TXT, or MD. Parsed at upload; raw files discarded.</div>
         </label>
+        <!-- AUDIT: keep OUTSIDE the <label> — inside, a click would also activate
+             the label and pop the OS file picker. New tab so the modal survives. -->
+        <a class="upload-help" href="/faq.html#uploading-source-material" target="_blank" rel="noopener">Upload help</a>
         <div class="modal-actions">
           <button type="button" class="secondary" id="cancel-item">Cancel</button>
           <button type="submit" class="primary" id="submit-item">Add session</button>
@@ -511,6 +517,8 @@
           // Upload source files (if any) to the new item — reuses the project
           // source endpoint since a course item IS a project the prof owns.
           const files = Array.from(document.getElementById('item-files').files || []);
+          // Skip-and-report (2026-07-31) — see project.html for the rationale.
+          const skipped = [];
           for (let i = 0; i < files.length; i++) {
             const f = files[i];
             itemProgress.textContent = 'Uploading ' + f.name + ' (' + (i + 1) + ' of ' + files.length + ')...';
@@ -520,8 +528,18 @@
               { method: 'POST', body: fd });
             if (!upRes.ok) {
               const err = await upRes.json().catch(() => ({}));
-              throw new Error('Upload of ' + f.name + ' failed: ' + (err.detail || err.error || 'unknown'));
+              skipped.push(f.name + ' — ' + (err.detail || err.error || 'unknown'));
             }
+          }
+          // Only an all-fail aborts — a course item with zero readable sources
+          // has nothing for A2 to build on. (files.length check: 0 files is a
+          // legitimate item, not a failure.)
+          if (files.length > 0 && skipped.length === files.length) {
+            throw new Error('None of the files could be added:\n\n' + skipped.join('\n\n'));
+          }
+          if (skipped.length > 0) {
+            alert('Added ' + (files.length - skipped.length) + ' of ' + files.length +
+              ' file(s). Skipped:\n\n' + skipped.join('\n\n'));
           }
         }
         itemModal.hidden = true;

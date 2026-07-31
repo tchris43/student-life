@@ -307,6 +307,10 @@
     .modal-content textarea { resize: vertical; min-height: 80px; }
     .modal-content input[type="file"] { display: block; margin-top: 6px; font-size: 0.9em; }
     .modal-content .file-hint { font-size: 0.8em; color: #888; font-weight: 400; margin-top: 4px; }
+    /* "Upload help" deep-link — same muted weight as .file-hint so it reads as a
+       hint, not a call to action. */
+    .modal-content .upload-help { display: inline-block; font-size: 0.8em; color: #888; font-weight: 400; margin-top: 6px; }
+    .modal-content .upload-help:hover { color: #e85d4a; }
     .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; }
     .modal-content .upload-progress { font-size: 0.85em; color: #555; margin-top: 8px; }
     .modal-content .upload-error { font-size: 0.85em; color: #c0392b; margin-top: 8px; }
@@ -376,6 +380,7 @@
           <button class="menu-item" id="nav-courses">Courses</button>
           <button class="menu-item" id="nav-probes">Probes</button>
           <a class="menu-item" href="/fluency.html">Fluency mode</a>
+          <a class="menu-item" href="/faq.html">FAQ</a>
           <a class="menu-item" href="/settings.html">Settings</a>
         </div>
       </div>
@@ -509,6 +514,10 @@
             <input type="file" name="files" id="project-files" multiple accept=".pdf,.docx,.pptx,.txt,.md">
             <div class="file-hint">PDF, DOCX, PPTX, TXT, or MD. Total parsed text is capped — large files get truncated.</div>
           </label>
+          <!-- AUDIT: this link MUST stay OUTSIDE the <label> — inside it, a click
+               would also activate the label and pop the OS file picker. Opens in a
+               new tab so the half-filled wizard isn't discarded. -->
+          <a class="upload-help" href="/faq.html#uploading-source-material" target="_blank" rel="noopener">Upload help</a>
           <div class="wizard-file-note" id="file-chosen-note" hidden></div>
         </section>
 
@@ -1120,13 +1129,24 @@
         });
         if (!createRes.ok) { const err = await createRes.json().catch(() => ({})); throw new Error(err.error || 'create_failed'); }
         const { projectId } = await createRes.json();
+        // Skip-and-report (2026-07-31) — see project.html for the rationale. An
+        // unreadable file (scanned PDF → no_readable_text) must not abandon the
+        // rest of the batch, but zero readable sources aborts before the probe
+        // kicks off, since decomposing an empty project produces nothing.
+        const skipped = [];
         for (let i = 0; i < files.length; i++) {
           const f = files[i];
           progressEl.textContent = 'Uploading ' + f.name + ' (' + (i + 1) + ' of ' + files.length + ')...';
           const fd = new FormData();
           fd.append('file', f);
           const upRes = await authedFetch('/api/projects/' + encodeURIComponent(projectId) + '/source', { method: 'POST', body: fd });
-          if (!upRes.ok) { const err = await upRes.json().catch(() => ({})); throw new Error('Upload of ' + f.name + ' failed: ' + (err.detail || err.error || 'unknown')); }
+          if (!upRes.ok) { const err = await upRes.json().catch(() => ({})); skipped.push(f.name + ' — ' + (err.detail || err.error || 'unknown')); }
+        }
+        if (files.length > 0 && skipped.length === files.length) {
+          throw new Error('None of the files could be added:\n\n' + skipped.join('\n\n'));
+        }
+        if (skipped.length > 0) {
+          alert('Added ' + (files.length - skipped.length) + ' of ' + files.length + ' file(s). Skipped:\n\n' + skipped.join('\n\n'));
         }
         if (probeOptIn) {
           // Kick off the probe decompose, then wait for it to publish before

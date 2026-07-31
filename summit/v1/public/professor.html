@@ -186,6 +186,8 @@
 
     /* ---- Material (probe) cards — ported from the old materials manager ---- */
     .mat { border: 1px solid #ececea; border-radius: 10px; padding: 16px 18px; margin-top: 12px; background: #fbfbf8; }
+    /* Flash the card you arrived at from the sidebar so it's obvious which probe you clicked. */
+    .mat-focus { border-color: #cf5b4e; box-shadow: 0 0 0 3px rgba(207, 91, 78, 0.15); }
     .mat-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
     .mat-title { font-size: 15.5px; font-weight: 600; min-width: 0; overflow-wrap: break-word; color: #2a2a2a; }
     .mat-status { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
@@ -242,6 +244,9 @@
     .modal-content textarea { resize: vertical; min-height: 80px; }
     .modal-content input[type="file"] { display: block; margin-top: 6px; font-size: 0.9em; }
     .modal-content .file-hint { font-size: 0.8em; color: #888; font-weight: 400; margin-top: 4px; }
+    /* "Upload help" deep-link — same muted weight as .file-hint. */
+    .modal-content .upload-help { display: inline-block; font-size: 0.8em; color: #888; font-weight: 400; margin-top: 6px; }
+    .modal-content .upload-help:hover { color: #e85d4a; }
     .modal-content .or { font-size: 12px; color: #9a9a92; text-align: center; margin: 4px 0 12px; }
     .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; }
     .modal-content .upload-progress { font-size: 0.85em; color: #555; margin-top: 8px; }
@@ -307,6 +312,7 @@
                in Settings via the Student/Instructor toggle. -->
           <button class="menu-item" id="nav-courses">Courses</button>
           <button class="menu-item" id="nav-probes">Probes</button>
+          <a class="menu-item" href="/faq.html">FAQ</a>
           <a class="menu-item" href="/settings.html">Settings</a>
         </div>
       </div>
@@ -424,6 +430,9 @@
         <label>Source material
           <input id="pFile" type="file" accept=".pdf,.docx,.pptx,.txt,.md">
         </label>
+        <!-- AUDIT: keep OUTSIDE the <label> — inside, a click would also activate
+             the label and pop the OS file picker. New tab so the modal survives. -->
+        <a class="upload-help" href="/faq.html#uploading-source-material" target="_blank" rel="noopener">Upload help</a>
         <div class="or">— or paste it —</div>
         <label style="margin-bottom:8px;">
           <textarea id="pText" rows="4" placeholder="Paste the lecture / reading text…"></textarea>
@@ -633,6 +642,20 @@
     // ================= PROBES (authored materials) =================
     function setProbeState(msg, isErr) { const el = $('probe-state'); el.textContent = msg || ''; el.className = 'state-msg' + (isErr ? ' err' : ''); }
 
+    // Clicking a sidebar "Recent probes" row lands on that probe's card in the Probes
+    // list — where Publish / Copy student link / the report all live. loadMaterials()
+    // is async, so the click records the target and the render consumes it.
+    let pendingProbeFocus = null;
+    function focusPendingProbe() {
+      const mid = pendingProbeFocus; pendingProbeFocus = null;
+      if (!mid) return;
+      const card = document.getElementById('probe-' + mid);
+      if (!card) return;   // deleted or filtered out — leave the user at the top of the list
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      card.classList.add('mat-focus');
+      setTimeout(() => card.classList.remove('mat-focus'), 2200);
+    }
+
     function actionLink(label, href, cls) {
       const a = document.createElement('a'); a.className = 'act ' + cls; a.href = href; a.textContent = label; return a;
     }
@@ -660,6 +683,7 @@
 
     function renderMaterial(m) {
       const card = document.createElement('div'); card.className = 'mat';
+      card.id = 'probe-' + m.materialId;   // scroll target for the sidebar's Recent probes
       const head = document.createElement('div'); head.className = 'mat-head';
       const title = document.createElement('span'); title.className = 'mat-title'; title.textContent = m.title || 'Untitled probe'; // textContent = XSS-safe
       const status = document.createElement('span'); status.className = 'mat-status s-' + m.status; status.textContent = STATUS_LABEL[m.status] || m.status;
@@ -806,6 +830,7 @@
         setProbeState('', false);
         const c = $('materials');
         materials.forEach((m) => c.appendChild(renderMaterial(m)));
+        focusPendingProbe();
         // Resume polling any still-decomposing material — survives a page refresh.
         materials.forEach((m) => { if (m.status === 'decomposing') watchDecomposing(m.materialId); });
       } catch (e) {
@@ -988,9 +1013,10 @@
       }
     }
 
-    // Recent probes (authored materials). Each row links to the best available
-    // surface: the class report (published) → the decomposition review (ready) →
-    // the Probes view (still building / failed).
+    // Recent probes (authored materials). Every row goes to the same place: that
+    // probe's card in the Probes list. That card is the hub — Publish, Copy student
+    // link, Review decomposition, and View class report all hang off it — so a row
+    // that jumped straight to one of those surfaces hid the others.
     async function loadSidebarProbes() {
       const list = $('sidebar-probes-list');
       try {
@@ -1000,20 +1026,23 @@
         const materials = data && Array.isArray(data.materials) ? data.materials : [];
         if (materials.length === 0) { list.innerHTML = '<div class="sidebar-empty">No probes yet.</div>'; return; }
         list.innerHTML = materials.slice(0, 5).map(m => {
-          const mid = encodeURIComponent(m.materialId);
-          let href = '#probes';
-          if (m.status === 'published') href = '/class-gap-map.html?materialId=' + mid;
-          else if (m.status === 'ready') href = '/decomposition-view.html?materialId=' + mid;
           const name = m.title || 'Untitled probe';
           const meta = STATUS_LABEL[m.status] || m.status;
           return '' +
-            '<a class="sidebar-item" href="' + href + '">' +
+            '<a class="sidebar-item" href="#probes" data-probe-id="' + escapeHtml(m.materialId) + '">' +
               '<div class="si-main">' +
                 '<span class="si-name">' + escapeHtml(name) + '</span>' +
                 '<span class="si-meta">' + escapeHtml(meta) + '</span>' +
               '</div>' +
             '</a>';
         }).join('');
+        list.querySelectorAll('[data-probe-id]').forEach(a => {
+          a.addEventListener('click', (ev) => {
+            ev.preventDefault();
+            pendingProbeFocus = a.getAttribute('data-probe-id');
+            showView('probes');   // triggers loadMaterials(), which consumes the pending focus
+          });
+        });
       } catch (err) {
         console.error('[instructor] loadSidebarProbes failed:', err);
         list.innerHTML = '<div class="sidebar-empty">Couldn\'t load probes.</div>';

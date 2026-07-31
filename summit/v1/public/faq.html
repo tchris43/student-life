@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Summit — FAQ</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
+  <link rel="stylesheet" href="/theme.css">
+  <!-- Standalone FAQ page. Header + hamburger markup/CSS are copied from
+       student.html deliberately (each page in this app carries its own header
+       styles rather than sharing a component) so nav reads identically.
+       AUDIT: if the header/menu style changes in student.html it must be
+       mirrored here too — there is no shared header partial. -->
+  <style>
+    html, body { height: 100%; }
+    body {
+      margin: 0; padding: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      color: #222; line-height: 1.5; background: white;
+      display: flex; flex-direction: column; min-height: 100vh;
+    }
+
+    /* ---- Header / nav (matches student.html) ---- */
+    .dashboard-header {
+      background: linear-gradient(135deg, #1a1a3e 0%, #2a2a52 100%);
+      border-bottom: 1px solid #3a3a5e;
+      padding: 16px 24px;
+      display: flex; align-items: center; justify-content: space-between;
+      flex-shrink: 0;
+    }
+    .dashboard-header .brand { display: flex; align-items: center; gap: 10px; }
+    .dashboard-header .brand svg { width: 28px; height: 28px; }
+    .dashboard-header .brand h1 {
+      margin: 0; font-size: 1.05em; font-weight: 600;
+      letter-spacing: 0.05em; color: #ffffff;
+    }
+    .dashboard-header .header-actions { display: flex; align-items: center; gap: 18px; }
+    .dashboard-header .user-info { font-size: 0.9em; color: #a0a0c0; text-decoration: none; }
+    .dh-left { display: flex; align-items: center; gap: 14px; }
+
+    /* ---- Hamburger nav menu ---- */
+    .menu-wrap { position: relative; }
+    .hamburger {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #f0f0f7; cursor: pointer;
+      font-size: 1.2em; line-height: 1; font-family: inherit;
+      padding: 6px 12px; border-radius: 7px;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+    .hamburger:hover { background: rgba(232, 93, 74, 0.18); border-color: #e85d4a; color: #ffffff; }
+    .menu-dropdown {
+      position: absolute; right: 0; top: calc(100% + 8px);
+      background: #22224a; border: 1px solid #3a3a5e; border-radius: 10px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      padding: 6px; min-width: 180px; z-index: 50;
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    .menu-dropdown.hidden { display: none; }
+    .menu-dropdown .menu-item {
+      background: none; border: none; text-align: left; white-space: nowrap;
+      color: #f0f0f7; cursor: pointer; text-decoration: none;
+      font-size: 0.92em; font-weight: 500; font-family: inherit;
+      padding: 10px 12px; border-radius: 6px;
+    }
+    .menu-dropdown .menu-item:hover { background: rgba(232, 93, 74, 0.18); color: #ffffff; }
+
+    /* ---- FAQ body ---- */
+    .faq-container { padding: 40px 24px; flex: 1; }
+    .faq-container > .faq-inner { max-width: 760px; margin: 0 auto; }
+
+    .faq-title { font-size: 1.9em; font-weight: 600; margin: 0 0 6px 0; color: #1a1a3e; }
+    .faq-lead { color: #666; font-size: 0.95em; margin: 0 0 34px 0; }
+
+    /* Each FAQ topic is a <section class="faq-section" id="…"> — add more
+       sections below the first one; nothing here is specific to one topic. */
+    .faq-section { margin-bottom: 40px; scroll-margin-top: 24px; }
+    .faq-section > h2 {
+      font-size: 1.15em; font-weight: 600; color: #1a1a3e;
+      margin: 0 0 4px 0;
+      padding-bottom: 8px;
+      border-bottom: 2px solid #e85d4a;
+      display: inline-block;
+    }
+
+    .faq-item { margin-top: 22px; }
+    .faq-item .faq-q { font-size: 1em; font-weight: 600; color: #222; margin: 0 0 8px 0; }
+    .faq-item .faq-a { color: #444; font-size: 0.95em; margin: 0 0 12px 0; }
+    .faq-item .faq-a:last-child { margin-bottom: 0; }
+
+    .faq-back { display: inline-block; margin-top: 8px; font-size: 0.9em; color: #888; text-decoration: none; }
+    .faq-back:hover { color: #e85d4a; }
+
+    @media (max-width: 600px) {
+      .faq-container { padding: 28px 18px; }
+      .dashboard-header { flex-wrap: wrap; gap: 12px; }
+      .faq-title { font-size: 1.5em; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="dashboard-header">
+    <div class="dh-left">
+      <div class="brand">
+        <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Summit logo">
+          <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.6"/>
+          <polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
+          <polygon points="14,4 17,10 11,10" fill="#ffffff"/>
+          <line x1="14" y1="4" x2="14" y2="1" stroke="#ffffff" stroke-width="0.8"/>
+          <polygon points="14,1 19,2.5 14,4" fill="#e85d4a"/>
+        </svg>
+        <h1>SUMMIT</h1>
+      </div>
+    </div>
+    <div class="header-actions">
+      <div class="menu-wrap">
+        <button class="hamburger" id="menu-toggle" aria-label="Menu" aria-haspopup="true" aria-expanded="false">&#9776;</button>
+        <div class="menu-dropdown hidden" id="menu-dropdown">
+          <a class="menu-item" href="/fluency.html">Fluency mode</a>
+          <a class="menu-item" href="/faq.html">FAQ</a>
+          <a class="menu-item" href="/settings.html">Settings</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="faq-container">
+    <div class="faq-inner">
+
+      <h1 class="faq-title">Frequently asked questions</h1>
+      <p class="faq-lead">Short answers to the things people ask most.</p>
+
+      <!-- ===== Uploading source material =====
+           id is deep-linked from every upload control's "Upload help" link
+           (/faq.html#uploading-source-material). Do NOT rename it without
+           updating those links. -->
+      <section class="faq-section" id="uploading-source-material">
+        <h2>Uploading source material</h2>
+
+        <div class="faq-item">
+          <p class="faq-q">What if I only want one chapter or section of my file?</p>
+          <p class="faq-a">Upload only the part you want Summit to teach. Open your file, choose Print &rarr; &ldquo;Save as PDF,&rdquo; and set the page range to just that chapter. Save it, then upload the new file.</p>
+          <p class="faq-a">Summit reads everything you give it, so a trimmed file keeps sessions focused on the material you actually care about.</p>
+        </div>
+      </section>
+
+      <!-- Add further <section class="faq-section" id="…"> blocks here. -->
+
+      <!-- Role-neutral back link: history.back() returns to wherever they came
+           from (student dashboard, instructor page, or mid-session chat) instead
+           of hardcoding a student route. Falls back to /student.html when the
+           page was opened in a fresh tab (the composer-menu case) and there is
+           no history to go back to. -->
+      <a class="faq-back" href="/student.html" id="faq-back">&larr; Back to Summit</a>
+
+    </div>
+  </main>
+
+  <script>
+    // ---- Hamburger nav menu (same behavior as student.html) ----
+    const menuToggle = document.getElementById('menu-toggle');
+    const menuDropdown = document.getElementById('menu-dropdown');
+    function closeMenu() {
+      menuDropdown.classList.add('hidden');
+      menuToggle.setAttribute('aria-expanded', 'false');
+    }
+    menuToggle.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isOpen = !menuDropdown.classList.toggle('hidden');
+      menuToggle.setAttribute('aria-expanded', String(isOpen));
+    });
+    menuDropdown.addEventListener('click', closeMenu);
+    document.addEventListener('click', (e) => {
+      if (!menuDropdown.classList.contains('hidden') && !e.target.closest('.menu-wrap')) closeMenu();
+    });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
+
+    // ---- Back link ----
+    // history.length > 1 means this page was navigated to, not opened cold in a
+    // new tab; only then is history.back() meaningful. Otherwise the href
+    // fallback (/student.html) stands.
+    document.getElementById('faq-back').addEventListener('click', (e) => {
+      if (window.history.length > 1) { e.preventDefault(); window.history.back(); }
+    });
+</script>
+
+</body>
+</html>
