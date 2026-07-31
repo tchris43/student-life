@@ -702,6 +702,12 @@ async function handleDesignChat(req, res, deps) {
   //        loop) → fall through to propose. listProjectSourceFiles still fail-soft:
   //        error → treated as no-source → SKIP decompose (AC4 safe-degrade). Neither
   //        read blocks the learner on a transient blip.
+  // AMENDED 2026-07-31 (Taylor ruled): "fall through to propose" no longer means the
+  //        failure lands at approve. The propose branch now runs its OWN decomposition
+  //        read + dependency-completeness gate (~L1140) and FAILS LOUD there — so a
+  //        blip surfaces as proposal_error at propose time, not as an approve 409 the
+  //        learner cannot recover from. This comment's #187 no-re-decompose rationale
+  //        still holds; only its description of WHERE the failure surfaces changed.
   const redecomposeKeyBase = `${projectId}:${sessionId}`; // project+session: catches the single-
   //        session auto-fire loop while keeping two concurrent sessions on the same project
   //        from sharing (and false-tripping) each other's cap counter. The map-reduce flow
@@ -728,8 +734,10 @@ async function handleDesignChat(req, res, deps) {
       // read error: that is the #187 cost loop (a good write + a flapping read →
       // forced-32k re-decompose → source_decomposed → client auto-fires → repeat
       // until the read recovers). Fall through to propose instead (if the prose is in
-      // fact stored, propose is correct; if it genuinely isn't, approve 409s later —
-      // loud + cheap, never a silent forced-call loop).
+      // fact stored, propose is correct; if it genuinely isn't, the propose branch's
+      // dependency gate (~L1140) fails loud THERE — amended 2026-07-31; this used to
+      // say "approve 409s later", which is the recoverable-dead-end that gate removed).
+      // Either way: loud + cheap, never a silent forced-call loop.
       readErrored = true;
       console.error(`[curriculum-designer] decompose-gate prose read error session=${sessionId}:`, e.message);
     }
@@ -1122,6 +1130,90 @@ async function handleDesignChat(req, res, deps) {
         ? (deps.validateMasterProposalNoDecomp || deps.validateMasterProposal || deps.validateMaster)
         : deps.validateMaster;
       const decision = classifyDesignTurn(result, proposeValidator);
+      // PROPOSE-TIME DEPENDENCY GATE (2026-07-31, Taylor ruled). The proposeValidator
+      // above is SHAPE-only on the flag-on path, because the draft carries no
+      // decomposition to check the curriculum against. That deferred dependency-
+      // completeness to approve — which is loud but TERMINAL: an orphaning curriculum
+      // persisted as the draft, surfaced an Approve button, 409'd on click, and left the
+      // learner with no route back (hit live 2026-07-31: 8 units decomposed, 4 taught,
+      // orphan_unit x4). Reassemble the stored decomposition HERE and run the same
+      // check approve runs, so an unapprovable design never reaches the button.
+      //
+      // Flag-OFF is untouched: those drafts carry decomposition inline and
+      // `deps.validateMaster` (line ~1123) already runs dependency-completeness.
+      //
+      // AUDIT: prose is deliberately NOT reassembled — checkDependencyCompleteness reads
+      // only `decomposition` + `curriculum`. Approve still owns the prose merge and the
+      // prose-non-emptiness gate; this is not a second promotion gate.
+      if (decision.kind === 'proposal_ready' && deps.decomposeSplitEnabled) {
+        // FAIL CLOSED if the checker is unwired — mirrors the decompose-turn integrity gate
+        // (~L1033, `validator_unwired`). A typeof guard that skips the check would silently
+        // re-open the exact propose→approve-409 dead-end this gate exists to close, and it
+        // would do so on the path where a caller forgot to wire a dep — the one place a
+        // silent skip is least likely to be noticed.
+        const depCheck = typeof deps.checkDependencyCompleteness === 'function'
+          ? deps.checkDependencyCompleteness
+          : () => ({ valid: false, errors: [{ code: 'dependency_checker_unwired' }] });
+        let storedDecomp = null;
+        let readFailed = false;
+        try {
+          storedDecomp = await deps.db.getProjectDecomposition(projectId);
+        } catch (e) {
+          // FAIL LOUD (Taylor ruled 2026-07-31). The old fail-soft here let the Architect
+          // propose blind and pushed the failure to approve — the dead-end this gate
+          // exists to close. Mirrors approve's 503 posture: a plan we cannot verify never
+          // gets an Approve button.
+          console.error(`[curriculum-designer] decomposition read failed session=${sessionId} project=${projectId}:`, e.message);
+          readFailed = true;
+        }
+        // AUDIT: this gate must NEVER early-return. `persistDesignExchange` runs AFTER
+        // this whole branch (~L1225) and writes the learner-visible turn to `messages`;
+        // returning here would surface the error but silently drop the Architect's turn
+        // from the transcript. Downgrade the decision instead and fall through.
+        if (readFailed) {
+          writeSse(res, { type: 'proposal_error', reason: 'decomposition_unavailable' });
+          decision.kind = 'dependency_gate_failed';
+        }
+        // A genuinely ABSENT decomposition gets its OWN terminal signal, not a fall-through.
+        // AUDIT (intent-check 2026-07-31): falling through with [] looked like the friendlier
+        // option — it reports a real curriculum_unit_not_in_decomposition per unit. But the
+        // schema requires curriculum minItems 1 and units minItems 1, so with an empty
+        // decomposition NO shape-valid curriculum can ever satisfy the check. The Architect
+        // can only edit the curriculum, so it would retry forever against an unsatisfiable
+        // gate — strictly worse than the single approve-409 this case gets today. Reachable
+        // via a flag-on project with no source file (sourcePresent false ⇒ no decompose turn
+        // ⇒ nothing stored).
+        if (decision.kind === 'proposal_ready'
+            && !(Array.isArray(storedDecomp) && storedDecomp.length > 0)) {
+          console.error(`[curriculum-designer] no stored decomposition to check against session=${sessionId} project=${projectId}`);
+          writeSse(res, { type: 'proposal_error', reason: 'decomposition_missing' });
+          decision.kind = 'dependency_gate_failed';
+        }
+        if (decision.kind === 'proposal_ready') {
+          // ONE OWNER (intent-check 2026-07-31): the root schema is additionalProperties:true
+          // and the no-decomp propose validator only DELETES `decomposition` from properties,
+          // so an Architect that emits one inline passes shape unvalidated. Approve prefers an
+          // inline decomposition over the stored one (server.js ~L6108 only reads stored when
+          // the draft lacks it) — so leaving it would let this gate and approve validate
+          // DIFFERENT decompositions and disagree, which defeats the gate. Strip it: the
+          // Decomposer is the sole owner of the decomposition on the flag-on path.
+          const { decomposition: _discarded, ...draftNoDecomp } = decision.draft;
+          decision.draft = draftNoDecomp;
+          const merged = { ...draftNoDecomp, decomposition: storedDecomp };
+          const dep = depCheck(merged);
+          if (!dep.valid) {
+            console.error(
+              `[curriculum-designer] proposal failed dependency-completeness session=${sessionId} `
+              + `errors=${JSON.stringify(dep.errors)}`,
+            );
+            // Same posture as proposal_invalid: do NOT persist the draft. A curriculum that
+            // cannot be approved must never become the draft, or the learner is back in the
+            // dead-end. Downgrade rather than return — see the persist AUDIT above.
+            writeSse(res, { type: 'proposal_invalid', errors: dep.errors });
+            decision.kind = 'dependency_gate_failed';
+          }
+        }
+      }
       if (decision.kind === 'proposal_ready') {
         // Persist the valid draft on the design session row. MUST pass phase to
         // avoid clobbering it (updateSession writes gameplan+phase together).

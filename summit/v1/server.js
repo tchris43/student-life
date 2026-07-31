@@ -1958,6 +1958,12 @@ function buildDesignerDeps(req) {
     // (internal invariants only) BEFORE storing, so an invalid one routes back to the
     // Decomposer (re-decompose) instead of dead-ending at approve.
     validateDecompositionIntegrity: masterGameplanSchema.validateDecompositionIntegrity,
+    // PROPOSE-TIME DEPENDENCY GATE (2026-07-31): the propose validator is shape-only on the
+    // flag-on path, so orphan/missing-dependency curricula used to reach the learner's
+    // Approve button and 409 there with no route back. The architect branch now reassembles
+    // the stored decomposition and runs THIS — the same check approve runs — before the
+    // draft is persisted or an Approve button is surfaced.
+    checkDependencyCompleteness: masterGameplanSchema.checkDependencyCompleteness,
     DECOMPOSE_SOURCE_TOOL_SCHEMA,
     // Admin dev-draft override (cookie-gated): the Intake/Architect/Decomposer prompt
     // drafts when the caller's browser is in DEV mode, else undefined → published files.

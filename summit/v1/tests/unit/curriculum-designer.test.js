@@ -609,6 +609,11 @@ function splitDeps(opts) {
   // #195 item 9: real decomposition-integrity validator by default (so a bad decomposition
   // is genuinely caught); overridable per-test.
   deps.validateDecompositionIntegrity = opts.validateDecompositionIntegrity || validateDecompositionIntegrity;
+  // Propose-time dependency gate (2026-07-31): server.js wires the REAL checker, and the
+  // gate fails CLOSED when it is absent — so the harness must wire it too or every flag-on
+  // propose test would fail with `dependency_checker_unwired`. Overridable per-test.
+  deps.checkDependencyCompleteness = opts.checkDependencyCompleteness
+    || require('../../lib/master-gameplan-schema.js').checkDependencyCompleteness;
   deps.db.getProjectDecomposedSource = async () => rec.storedProse;
   deps.db.getProjectDecomposition = async () => rec.storedDecomp;
   deps.db.setProjectDecomposedSource = async (pid, text) => { rec.decompStores.push({ pid, text }); };
@@ -1067,4 +1072,164 @@ test('handleDesignChat[architect+split]: consecutive re-decomposes are capped (n
   assert.ok(res.sse.some((e) => e.type === 'proposal_error' && e.reason === 'redecompose_capped'), 'over-cap attempt is loud');
   assert.equal(rec.modelTools, null, 'the capped attempt makes NO model call (no forced-32k spend)');
   assert.deepEqual(rec.decompStores, [], 'the capped attempt stores nothing');
+});
+
+// -- PROPOSE-TIME DEPENDENCY GATE (2026-07-31) --------------------------------
+//
+// Bug this pins: on the flag-on path the propose validator is SHAPE-only (the draft
+// carries no decomposition), so dependency-completeness was deferred to approve. An
+// orphaning curriculum therefore persisted as the draft, surfaced an Approve button,
+// and 409'd on click with no route back. Reproduced live 2026-07-31 on project
+// e4f32e05 — 8 units decomposed, 4 taught, orphan_unit x4.
+//
+// COUNTER-EXAMPLE (what makes these fail): drop the checkDependencyCompleteness call
+// from the architect branch, or let it run but still persist the draft — tests 1 and 2
+// go red. Restore the early `return` instead of the decision.kind downgrade and the
+// "exchange still persists" assertions go red (that was a real bug caught pre-test:
+// returning skips persistDesignExchange and silently drops the Architect's turn).
+
+const { checkDependencyCompleteness } = require('../../lib/master-gameplan-schema.js');
+
+// The flag-on propose draft carries NO decomposition — it lives on the project.
+function proposeDraftNoDecomp() {
+  const d = validMaster();
+  delete d.decomposition;
+  delete d.decomposed_source_material;
+  return d;
+}
+
+test('propose gate: curriculum that orphans a stored unit → proposal_invalid, draft NOT persisted', async () => {
+  const { deps, rec } = splitDeps({
+    session: { phase: 'design_architect', userId: 'owner', projectId: 'proj1', gameplan: null },
+    stream: toolTurn(PROPOSE_CURRICULUM_TOOL_NAME, proposeDraftNoDecomp()),
+    storedProse: 'supply up, demand down', // prose present ⇒ propose turn, not decompose
+    // Stored decomposition has a third unit the curriculum never teaches.
+    storedDecomp: [
+      { unit_id: 'p1', label: 'Supply', depends_on: [] },
+      { unit_id: 'p2', label: 'Demand', depends_on: ['p1'] },
+      { unit_id: 'p3', label: 'Orphan', depends_on: [] },
+    ],
+  });
+  deps.checkDependencyCompleteness = checkDependencyCompleteness;
+  const res = makeRes();
+  await handleDesignChat(designReq([{ role: 'user', content: 'looks good' }]), res, deps);
+
+  assert.ok(res.sse.some((e) => e.type === 'proposal_invalid'), 'surfaces proposal_invalid');
+  assert.ok(!res.sse.some((e) => e.type === 'proposal_ready'), 'must NOT surface an Approve button');
+  assert.equal(rec.sessionUpdates.length, 0, 'unapprovable draft must never persist');
+  const errs = res.sse.find((e) => e.type === 'proposal_invalid').errors;
+  assert.ok(errs.some((e) => JSON.stringify(e).includes('p3')), 'names the orphaned unit');
+  // The turn the learner just had must still reach the transcript.
+  assert.equal(rec.exchanges.length, 1, 'the conversational exchange still persists');
+});
+
+test('propose gate: decomposition read failure → proposal_error, draft NOT persisted (fail loud)', async () => {
+  const { deps, rec } = splitDeps({
+    session: { phase: 'design_architect', userId: 'owner', projectId: 'proj1', gameplan: null },
+    stream: toolTurn(PROPOSE_CURRICULUM_TOOL_NAME, proposeDraftNoDecomp()),
+    storedProse: 'supply up, demand down', // prose present ⇒ propose turn, not decompose
+  });
+  deps.checkDependencyCompleteness = checkDependencyCompleteness;
+  deps.db.getProjectDecomposition = async () => { throw new Error('read boom'); };
+  const res = makeRes();
+  await handleDesignChat(designReq([{ role: 'user', content: 'looks good' }]), res, deps);
+
+  const err = res.sse.find((e) => e.type === 'proposal_error');
+  assert.ok(err, 'surfaces proposal_error');
+  assert.equal(err.reason, 'decomposition_unavailable');
+  assert.ok(!res.sse.some((e) => e.type === 'proposal_ready'), 'a plan we cannot verify gets no Approve button');
+  assert.equal(rec.sessionUpdates.length, 0, 'unverified draft must never persist');
+  assert.equal(rec.exchanges.length, 1, 'the conversational exchange still persists');
+});
+
+test('propose gate: dependency-complete curriculum still proposes normally (no over-trigger)', async () => {
+  const { deps, rec } = splitDeps({
+    session: { phase: 'design_architect', userId: 'owner', projectId: 'proj1', gameplan: null },
+    stream: toolTurn(PROPOSE_CURRICULUM_TOOL_NAME, proposeDraftNoDecomp()),
+    storedProse: 'supply up, demand down', // prose present ⇒ propose turn, not decompose
+    storedDecomp: [
+      { unit_id: 'p1', label: 'Supply', depends_on: [] },
+      { unit_id: 'p2', label: 'Demand', depends_on: ['p1'] },
+    ],
+  });
+  deps.checkDependencyCompleteness = checkDependencyCompleteness;
+  const res = makeRes();
+  await handleDesignChat(designReq([{ role: 'user', content: 'looks good' }]), res, deps);
+
+  assert.ok(res.sse.some((e) => e.type === 'proposal_ready'), 'a clean curriculum still reaches the learner');
+  assert.equal(rec.sessionUpdates.length, 1, 'clean draft persists');
+  assert.equal(rec.sessionUpdates[0].phase, DESIGN_ARCHITECT_PHASE);
+});
+
+// -- PROPOSE GATE, intent-check follow-ups (2026-07-31) ------------------------
+
+// COUNTER-EXAMPLE: let an absent decomposition fall through to the check with [] and this
+// goes red — the check would return curriculum_unit_not_in_decomposition (an INVALID, not
+// an ERROR), and because curriculum/units both have minItems 1 no curriculum could ever
+// satisfy it, so the Architect would retry against an unsatisfiable gate forever.
+test('propose gate: decomposition absent (never written) → proposal_error decomposition_missing', async () => {
+  const { deps, rec } = splitDeps({
+    session: { phase: 'design_architect', userId: 'owner', projectId: 'proj1', gameplan: null },
+    stream: toolTurn(PROPOSE_CURRICULUM_TOOL_NAME, proposeDraftNoDecomp()),
+    // The reachable trigger: a flag-on project with NO source file. sourcePresent false
+    // ⇒ the decompose gate skips (AC4 safe-degrade) ⇒ propose runs with nothing stored.
+    // (prose-present + decomposition-null instead re-decomposes upstream — the legacy-row
+    // fix above — so it never reaches this gate.)
+    sourcePresent: false,
+    storedProse: null,
+    storedDecomp: null, // genuine absence, NOT a read failure
+  });
+  const res = makeRes();
+  await handleDesignChat(designReq([{ role: 'user', content: 'looks good' }]), res, deps);
+
+  const err = res.sse.find((e) => e.type === 'proposal_error');
+  assert.ok(err, 'surfaces proposal_error, not proposal_invalid');
+  assert.equal(err.reason, 'decomposition_missing');
+  assert.ok(!res.sse.some((e) => e.type === 'proposal_invalid'), 'must NOT report it as a fixable curriculum problem');
+  assert.equal(rec.sessionUpdates.length, 0, 'draft must not persist');
+  assert.equal(rec.exchanges.length, 1, 'the conversational exchange still persists');
+});
+
+// COUNTER-EXAMPLE: restore the `typeof … === 'function'` skip-guard and this goes red —
+// an unwired checker would silently pass the draft through, re-opening the dead-end.
+test('propose gate: checker unwired → fails CLOSED, no Approve button', async () => {
+  const { deps, rec } = splitDeps({
+    session: { phase: 'design_architect', userId: 'owner', projectId: 'proj1', gameplan: null },
+    stream: toolTurn(PROPOSE_CURRICULUM_TOOL_NAME, proposeDraftNoDecomp()),
+    storedProse: 'supply up, demand down',
+    storedDecomp: [{ unit_id: 'p1', label: 'Supply', depends_on: [] }, { unit_id: 'p2', label: 'Demand', depends_on: ['p1'] }],
+  });
+  deps.checkDependencyCompleteness = undefined; // simulate a caller that forgot to wire it
+  const res = makeRes();
+  await handleDesignChat(designReq([{ role: 'user', content: 'looks good' }]), res, deps);
+
+  assert.ok(!res.sse.some((e) => e.type === 'proposal_ready'), 'an unverifiable plan gets no Approve button');
+  const inv = res.sse.find((e) => e.type === 'proposal_invalid');
+  assert.ok(inv, 'surfaces the failure');
+  assert.ok(JSON.stringify(inv.errors).includes('dependency_checker_unwired'), 'names the cause');
+  assert.equal(rec.sessionUpdates.length, 0, 'draft must not persist');
+});
+
+// ONE OWNER. The root schema is additionalProperties:true, so the Architect CAN emit a
+// decomposition inline even though the propose validator drops it from properties. Approve
+// prefers an inline decomposition over the stored one, so if it survived onto the draft this
+// gate and approve would validate DIFFERENT decompositions.
+// COUNTER-EXAMPLE: drop the strip and this goes red — the persisted draft keeps the
+// Architect's inline decomposition, which approve would then use instead of the stored one.
+test('propose gate: an Architect-supplied inline decomposition is stripped from the draft', async () => {
+  const sneaky = proposeDraftNoDecomp();
+  sneaky.decomposition = [{ unit_id: 'BOGUS', label: 'Not the Decomposer\'s', depends_on: [] }];
+  const { deps, rec } = splitDeps({
+    session: { phase: 'design_architect', userId: 'owner', projectId: 'proj1', gameplan: null },
+    stream: toolTurn(PROPOSE_CURRICULUM_TOOL_NAME, sneaky),
+    storedProse: 'supply up, demand down',
+    storedDecomp: [{ unit_id: 'p1', label: 'Supply', depends_on: [] }, { unit_id: 'p2', label: 'Demand', depends_on: ['p1'] }],
+  });
+  const res = makeRes();
+  await handleDesignChat(designReq([{ role: 'user', content: 'looks good' }]), res, deps);
+
+  assert.ok(res.sse.some((e) => e.type === 'proposal_ready'), 'checked against the STORED decomposition, so it passes');
+  assert.equal(rec.sessionUpdates.length, 1, 'draft persisted');
+  assert.ok(!('decomposition' in rec.sessionUpdates[0].gameplan),
+    'the Decomposer is the sole owner — no inline decomposition survives onto the draft');
 });
