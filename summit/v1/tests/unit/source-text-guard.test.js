@@ -66,6 +66,23 @@ test('the reason names the scanned-PDF cause and points at OCR', () => {
   assert.match(reason, /chapter3\.pdf/);
 });
 
+test('an image-only pptx/docx names the embedded-image cause, not a dead end', () => {
+  // Same underlying failure as a scanned PDF (text baked into images), so the
+  // message must give a next step rather than just "no readable text".
+  for (const f of ['deck.pptx', 'scan.docx']) {
+    const reason = unusableSourceReason('', f);
+    assert.match(reason, /image/i, `${f} should name the embedded-image cause`);
+    assert.match(reason, /OCR|export/i, `${f} should give a next step`);
+  }
+});
+
+test('a plain empty .txt gets the plain sentence, not OCR advice', () => {
+  // OCR advice is nonsense for a genuinely empty text file.
+  const reason = unusableSourceReason('', 'notes.txt');
+  assert.doesNotMatch(reason, /OCR/i);
+  assert.match(reason, /no readable text/i);
+});
+
 // --- Usable: the guard must not over-trigger --------------------------------
 
 test('a PDF with a real text layer is usable', () => {

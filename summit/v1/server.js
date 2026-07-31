@@ -659,11 +659,23 @@ function unusableSourceReason(text, filename) {
 
   if (!trimmed || (isPdf && trimmed.length < MIN_PDF_TEXT_LENGTH)) {
     const name = filename || 'That file';
-    return isPdf
-      ? `${name} looks like a scanned or photographed PDF — its pages are images, ` +
-          `so there is no text for Summit to read. Run it through OCR first (any ` +
-          `"make PDF searchable" tool), then upload the OCR'd copy.`
-      : `${name} contained no readable text.`;
+    if (isPdf) {
+      return `${name} looks like a scanned or photographed PDF — its pages are images, ` +
+        `so there is no text for Summit to read. Run it through OCR first ` +
+        `(Adobe Acrobat's Scan & OCR, or upload it to Google Drive and open it ` +
+        `with Google Docs), then upload the OCR'd copy.`;
+    }
+    // AUDIT: .pptx/.docx hit this for the same underlying reason as a scanned
+    // PDF — text baked into embedded images (see the officeparser AUDIT in
+    // extractText). A bare "no readable text" is a dead end there, so name the
+    // cause and give the same next step. Plain .txt/.md/.csv genuinely just
+    // are empty, so they get the plain sentence.
+    if (ext === '.pptx' || ext === '.docx') {
+      return `${name} had no readable text — its content is probably baked into ` +
+        `images rather than real text (common in image-heavy slides and scans). ` +
+        `Export or OCR it to a text-based file, then re-upload.`;
+    }
+    return `${name} contained no readable text.`;
   }
   return null;
 }
@@ -6301,9 +6313,13 @@ app.post(
     try {
       const extracted = await extractText(req.file.buffer, filename);
 
-      // Reject a silently-empty extraction BEFORE db.createProjectSourceFile.
-      // This path used to store parsed_text = '' and return 200, so the prof's
-      // decompose ran against nothing.
+      // Reject an unusable extraction BEFORE db.createProjectSourceFile.
+      // AUDIT: a TRULY empty extraction was already blocked downstream —
+      // db.createProjectSourceFile (db.js ~L1894) throws on falsy parsedText,
+      // surfacing as 400 parse_or_store_failed with a raw internal message.
+      // What is NEW here is (a) the sub-200-char scan-residue case, which used
+      // to sail through and store page numbers as the project's source, and
+      // (b) a reason the prof can act on instead of an internal error string.
       const unusable = unusableSourceReason(extracted, filename);
       if (unusable) {
         console.log(
