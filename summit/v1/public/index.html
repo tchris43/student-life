@@ -2383,7 +2383,10 @@
         const data = await res.json();
 
         if (!res.ok) {
-          throw new Error(data.error || 'Upload failed');
+          // `detail` carries the human-readable reason (e.g. the scanned-PDF /
+          // no-text-layer explanation); `error` is the machine code. Prefer the
+          // sentence — the code alone told the user nothing.
+          throw new Error(data.detail || data.error || 'Upload failed');
         }
 
         indicator.classList.remove('uploading');
@@ -2408,8 +2411,12 @@
           `📎 ${file.name} added to this session.`);
       } catch (err) {
         indicator.classList.remove('uploading');
-        fileNameEl.textContent = `Failed: ${err.message}`;
+        // The indicator is a one-line chip that self-hides after 3s — too small
+        // and too brief for an explanation the user must act on. Keep the chip
+        // terse and put the real reason in a system-notice that persists.
+        fileNameEl.textContent = `${file.name} — upload failed`;
         setTimeout(() => indicator.classList.add('hidden'), 3000);
+        appendMessage('system-notice', `⚠️ ${err.message}`);
       }
 
       // Reset file input so the same file can be re-uploaded

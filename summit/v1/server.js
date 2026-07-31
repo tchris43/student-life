@@ -638,6 +638,36 @@ async function extractText(buffer, filename) {
   throw new Error(`Unsupported file type: ${ext}`);
 }
 
+// Minimum trimmed chars a PDF must yield before we believe it has a real text
+// layer. A photographed/scanned chapter often extracts a handful of page
+// numbers and running heads, which sails past a bare !trim() check.
+// AUDIT: PDF-only on purpose — a legitimately tiny .txt/.docx/.pptx must not
+// be rejected. Raising this floor starts rejecting real one-page PDFs.
+const MIN_PDF_TEXT_LENGTH = 200;
+
+// Classify an extraction result as unusable. Returns a user-facing reason
+// string, or null when the text is fine.
+//
+// AUDIT: this is the only thing standing between an image-only PDF and a
+// session whose "source material" is the empty string. Before this guard both
+// upload paths returned success with charCount 0 — the failure was completely
+// silent to the user. Keep all three extractText call sites routed through it.
+function unusableSourceReason(text, filename) {
+  const ext = path.extname(filename || '').toLowerCase();
+  const trimmed = typeof text === 'string' ? text.trim() : '';
+  const isPdf = ext === '.pdf';
+
+  if (!trimmed || (isPdf && trimmed.length < MIN_PDF_TEXT_LENGTH)) {
+    const name = filename || 'That file';
+    return isPdf
+      ? `${name} looks like a scanned or photographed PDF — its pages are images, ` +
+          `so there is no text for Summit to read. Run it through OCR first (any ` +
+          `"make PDF searchable" tool), then upload the OCR'd copy.`
+      : `${name} contained no readable text.`;
+  }
+  return null;
+}
+
 // Serve static files (index.html, intro.html, etc.) from the public folder
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -1387,6 +1417,14 @@ app.post('/api/upload', handleUpload, async (req, res) => {
   // Handle text-based files — extract text
   try {
     let text = await extractText(buffer, filename);
+
+    // Reject a silently-empty extraction BEFORE it reaches session state.
+    // A scanned PDF used to land here as "" and still report success.
+    const unusable = unusableSourceReason(text, filename);
+    if (unusable) {
+      console.log(`[POST /api/upload] rejected unusable extraction: ${filename} (${(text || '').trim().length} chars)`);
+      return res.status(400).json({ error: 'no_readable_text', detail: unusable });
+    }
 
     // Enforce the text length cap — boundary-aware, and LOUD.
     // AUDIT: was a bare slice() whose log printed the POST-slice length ("from
@@ -6262,6 +6300,18 @@ app.post(
 
     try {
       const extracted = await extractText(req.file.buffer, filename);
+
+      // Reject a silently-empty extraction BEFORE db.createProjectSourceFile.
+      // This path used to store parsed_text = '' and return 200, so the prof's
+      // decompose ran against nothing.
+      const unusable = unusableSourceReason(extracted, filename);
+      if (unusable) {
+        console.log(
+          `[POST /api/projects/:id/source] rejected unusable extraction project=${req.params.id} file=${filename} (${(extracted || '').trim().length} chars)`,
+        );
+        return res.status(400).json({ error: 'no_readable_text', detail: unusable });
+      }
+
       // Boundary-aware + LOUD (2026-07-29). This path used to truncate silently:
       // the response carried no truncation signal at all, so a prof uploading a
       // large deck lost content and was never told. Scott has been hand-chunking
@@ -7633,6 +7683,14 @@ app.post('/api/probe/v2/configure', handleUpload, async (req, res) => {
         console.error('[probe-v2/configure] extractText failed:', e.message);
         return res.status(400).json({ error: 'could_not_read_file' });
       }
+      // Scanned-PDF guard. Scoped to the FILE branch on purpose: the pasted-text
+      // branch below keeps its existing `source_material_required` code so
+      // existing callers of that error path are unaffected.
+      const unusable = unusableSourceReason(sourceMaterial, req.file.originalname);
+      if (unusable) {
+        console.log(`[probe-v2/configure] rejected unusable extraction: ${req.file.originalname}`);
+        return res.status(400).json({ error: 'no_readable_text', detail: unusable });
+      }
     }
     if (!sourceMaterial || typeof sourceMaterial !== 'string' || !sourceMaterial.trim()) {
       return res.status(400).json({ error: 'source_material_required' });
@@ -8273,6 +8331,7 @@ module.exports = {
   buildCrossProjectStyleBlock, // exported for unit tests (bug #91 cross-project style carry)
   excludeIndictmentExchange, // exported for unit tests (Why Summit A4 indictment exclusion)
   extractText, // exported for unit tests (PDF/docx/pptx/text extraction)
+  unusableSourceReason, // exported for unit tests (scanned-PDF / empty-extraction guard)
   __setMockStripeClient, // test-only Stripe client override
   __setMockAnthropicClient, // test-only Anthropic client override
 };
