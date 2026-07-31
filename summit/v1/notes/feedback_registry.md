@@ -188,16 +188,21 @@ understand.
 - **Scoring — the 0–100 scale is confusing + discouraging** (35/60 read as failure; confuses profs
   too). Leanings: maybe hide the raw score from learners; raise with Scott whether to move to a scale
   matching current educational expectations.
-  **Status: ✅ shipped 2026-07-29 (UI half) — the number is HIDDEN from the learner on both reports.**
-  Probe card: the 40px hero number, the 0–100 scale track + its 70/85 labels, the scale-explainer copy,
-  per-principle `NN/100`, and the number in the Holding chips are gone (`probe.html` `gvAnchor` /
-  `renderGapView`); the qualitative band (Forming/Holding/Expert) + its description survive and the
-  number still picks the band. Session report: the big number, the `↑ 17` delta, the 10-dot climb
-  track and "starting from NN" are gone (`index.html` `renderScoreCard`); the topic heading is now the
-  card's anchor. The score is still computed, returned, persisted, and shown on every prof/research
-  surface (`class-gap-map.html`, `shapeProfReport`, admin) — only the learner-facing rendering changed.
-  Also reworded two strings that said "your score." Same finding as G-scoring's "scored 42 — felt way
-  miscalibrated, maybe we really don't need a number."
+  **Status: 🟡 PARTIALLY REVERTED 2026-07-30 — the number is hidden on the PROBE card only. The
+  session card shows it again.** Do not read the two reports disagreeing as a regression; it is
+  Taylor's ruling, pending the report redesign (#207) deciding what each card leads with.
+  *Still shipped (probe card):* the 40px hero number, the 0–100 scale track + its 70/85 labels, the
+  scale-explainer copy, per-principle `NN/100`, and the number in the Holding chips are gone
+  (`probe.html` `gvAnchor` / `renderGapView`); the qualitative band (Forming/Holding/Expert) + its
+  description survive and the number still picks the band.
+  *Reverted (session report):* the big number, the `↑ 17` delta, the 10-dot climb track, "starting
+  from NN", the "View reasoning" block and the "your score" copy are all BACK (`index.html`
+  `renderScoreCard`). Taylor on review: "I accidentally took away too much" — hiding the number,
+  the reasoning and the header reword in one pass stripped the card down further than intended.
+  The score was never removed from the system: still computed, returned, persisted, and shown on
+  every prof/research surface (`class-gap-map.html`, `shapeProfReport`, admin). Same finding as
+  G-scoring's "scored 42 — felt way miscalibrated, maybe we really don't need a number" — the
+  finding is NOT closed, only the first attempt at a fix was rolled back.
   **🔴 KNOWN LEAK, deliberately accepted — ⏳ Scott (shared-todo #206):** the model still names the
   number in its own prose. `agent_scorer.md:113` makes the Scorer write an `Overall lecture score: NN`
   heading into the learner-facing `student_report` (printed verbatim by the probe's parse-failure
