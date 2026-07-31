@@ -176,6 +176,9 @@
 
     .status.success { color: #4ade80; }
     .status.error { color: #f87171; }
+    /* Neither success nor failure: the publish was refused as a no-op. Distinct
+       colour so it can't be mistaken for the neutral "Publishing…" in-flight line. */
+    .status.warn { color: #fbbf24; }
 
     .char-count {
       font-size: 12px;
@@ -524,10 +527,19 @@
           body: JSON.stringify({ agent: devAgent, prompt }),
         });
         if (res.ok) {
-          setDevStatus(`${label} published! Redeploy will finish in ~1-2 min.`, 'success');
-          refreshDraftMode();
-          // The live file just changed — refresh the LIVE pane if it's showing this agent.
-          if (liveAgent === devAgent) loadLive();
+          const body = await res.json().catch(() => ({}));
+          // The server refuses a publish whose content already matches live: no commit,
+          // no redeploy, and the dev draft is KEPT. Say so plainly — the old code showed
+          // "published!" here, which is how a no-op looked identical to a real promotion.
+          if (body.noop) {
+            setDevStatus(`No changes — ${label} already matches live. Nothing published, draft kept.`, 'warn');
+            refreshDraftMode();
+          } else {
+            setDevStatus(`${label} published! Redeploy will finish in ~1-2 min.`, 'success');
+            refreshDraftMode();
+            // The live file just changed — refresh the LIVE pane if it's showing this agent.
+            if (liveAgent === devAgent) loadLive();
+          }
         } else {
           let detail = `HTTP ${res.status}`;
           try { const b = await res.json(); if (b && b.error) detail += ` — ${b.error}`; } catch (_) {}

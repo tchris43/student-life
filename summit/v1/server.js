@@ -4249,6 +4249,26 @@ app.post('/api/prompt/publish', async (req, res) => {
     if (getRes.ok) {
       const fileData = await getRes.json();
       sha = fileData.sha;
+
+      // AUDIT: No-op guard (2026-07-31). GitHub happily accepts a PUT whose content
+      // matches the current file — it creates an EMPTY commit and returns 200, so the
+      // success path below ran and DELETED the agent's dev draft having promoted
+      // nothing. That is how Scott's 2026-07-31 architect edit was lost (commit
+      // d9bc9ed, zero file changes, "published!" shown, draft row gone).
+      // Bail out BEFORE the PUT so neither the commit nor the draft delete happens.
+      // Compared against GitHub's copy (not the local file) because GitHub is what
+      // the commit would actually diff against; the local file can lag a redeploy.
+      // AUDIT: fileData.content is base64 WITH embedded newlines — Buffer ignores
+      // them, so no pre-strip is needed. Guarded by the encoding check because the
+      // contents API omits `content` for files over 1MB (returns a git-blob pointer
+      // instead); in that case we skip the comparison and publish as before.
+      if (fileData.encoding === 'base64' && typeof fileData.content === 'string') {
+        const liveContent = Buffer.from(fileData.content, 'base64').toString('utf-8');
+        if (liveContent === prompt) {
+          console.log(`Publish skipped — ${agent} already matches live (no-op, draft kept)`);
+          return res.json({ success: true, agent, noop: true });
+        }
+      }
     }
 
     // Step 2: Commit the new content
