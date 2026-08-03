@@ -49,6 +49,7 @@
 //   node tests/backtest_close_detector.js
 
 const { detectClose, shouldArmClose } = require('../lib/close-detector.js');
+const tokenUsage = require('../token-usage.js');
 
 if (process.env.RUN_CLOSE_BACKTEST !== '1') {
   console.log('[backtest] skipped — set RUN_CLOSE_BACKTEST=1 to run (live API + DB).');
@@ -79,8 +80,9 @@ const CONCURRENCY = Number(process.env.CONCURRENCY || 5);
 // callModelWithTool-shaped adapter — matches server.js's contract exactly so
 // detectClose runs the same way it does in production.
 async function callModelWithTool(system, messages, tool, options = {}) {
-  return anthropic.messages.create({
-    model: options.model || 'claude-haiku-4-5',
+  const model = options.model || 'claude-haiku-4-5';
+  const response = await anthropic.messages.create({
+    model,
     max_tokens: options.max_tokens ?? 400,
     temperature: options.temperature ?? 0,
     system: [{ type: 'text', text: system }],
@@ -88,6 +90,25 @@ async function callModelWithTool(system, messages, tool, options = {}) {
     tools: [tool],
     tool_choice: { type: 'tool', name: tool.name },
   });
+  // AUDIT (#229): this eval makes REAL billed calls but is not user traffic, so
+  // its spend must land in token_usage flagged is_test — otherwise a NEG=200 run
+  // is invisible in the cost dashboard (it was, until 2026-08-03) and the true
+  // all-in bill can only be reconstructed from the Anthropic Console.
+  // SUMMIT_SYNTHETIC_TRAFFIC=1 is what sets is_test; it is forced here rather
+  // than left to the operator so a bare `RUN_CLOSE_BACKTEST=1 node ...` cannot
+  // silently log this run as real learner usage.
+  process.env.SUMMIT_SYNTHETIC_TRAFFIC = '1';
+  const u = (response && response.usage) || {};
+  tokenUsage.recordTokenUsage({
+    sessionId: null,
+    endpoint: 'eval:close-backtest',
+    model,
+    inputTokens: u.input_tokens || 0,
+    outputTokens: u.output_tokens || 0,
+    cacheCreationInputTokens: u.cache_creation_input_tokens || 0,
+    cacheReadInputTokens: u.cache_read_input_tokens || 0,
+  });
+  return response;
 }
 
 async function pool(items, limit, fn) {

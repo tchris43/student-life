@@ -37,6 +37,7 @@ const Anthropic = require('@anthropic-ai/sdk');
 const {
   buildJudgeMessages, parseJudgeResponse, JUDGE_TOOL, JUDGE_SYSTEM_PROMPT,
 } = require('../lib/fluency-cards.js');
+const tokenUsage = require('../token-usage.js');
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 const MODEL = process.env.FLUENCY_JUDGE_MODEL || 'claude-haiku-4-5';
@@ -89,6 +90,21 @@ async function judgeOne(fx) {
     messages,
     tools: [JUDGE_TOOL],
     tool_choice: { type: 'tool', name: JUDGE_TOOL.name },
+  });
+  // AUDIT (#229): real billed calls, but eval traffic — record flagged is_test so
+  // the run shows up in the cost dashboard without inflating learner usage.
+  // SUMMIT_SYNTHETIC_TRAFFIC=1 is forced here (not left to the operator) so a bare
+  // `RUN_CARD_JUDGE_EVAL=1 node ...` cannot log this run as real learner usage.
+  process.env.SUMMIT_SYNTHETIC_TRAFFIC = '1';
+  const u = (response && response.usage) || {};
+  tokenUsage.recordTokenUsage({
+    sessionId: null,
+    endpoint: 'eval:card-judge',
+    model: MODEL,
+    inputTokens: u.input_tokens || 0,
+    outputTokens: u.output_tokens || 0,
+    cacheCreationInputTokens: u.cache_creation_input_tokens || 0,
+    cacheReadInputTokens: u.cache_read_input_tokens || 0,
   });
   return parseJudgeResponse(response);
 }
