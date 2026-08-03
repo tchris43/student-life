@@ -4420,6 +4420,9 @@ app.get('/api/admin/sessions', async (req, res) => {
 // ?session_id=X: returns the breakdown for that one session, including the
 // list of individual calls.
 //
+// ?include_test=1: also count synthetic/eval rows (is_test), which are excluded
+// by default so a harness run can't read as a user surge. See migration 063.
+//
 // AUDIT: Cost is calculated at READ time from model-prices.json — historical
 // rows aren't pinned to whatever prices were in effect when the row was written.
 // Edit model-prices.json to re-cost the entire history without re-deploying.
@@ -4427,7 +4430,9 @@ app.get('/api/admin/token-usage', async (req, res) => {
   if (!checkAdminPassword(req, res)) return;
 
   try {
-    const rows = await tokenUsage.readAllUsage();
+    const rows = await tokenUsage.readAllUsage({
+      includeTest: req.query.include_test === '1',
+    });
     const prices = tokenUsage.loadPrices();
     if (!prices) {
       return res

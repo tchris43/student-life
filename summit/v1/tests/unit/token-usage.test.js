@@ -281,6 +281,84 @@ test('recordTokenUsage: writes header + row to CSV when DB is disabled', () => {
 });
 
 // =====================================================================
+// CONTRACT TESTS — the two invariants the 2026-08-03 cost-leak fix pins
+// (#227 mock-mode never touches the DB, #229 synthetic rows are excluded
+// from the dashboard by default). These guard a shared surface that more
+// than one consumer reads, against a future edit that never re-runs the
+// blast-radius grep. Both stub db.* directly so they hold regardless of
+// whether a real Supabase env is present.
+// =====================================================================
+
+// #227. THE invariant: with Supabase fully configured (db.isEnabled() true —
+// the exact condition that caused the leak, because the unit tests spawn the
+// app in-process under a .env pointing at PRODUCTION), mock mode must still
+// never hand a row to the DB.
+// Counter-example: drop the `&& process.env.TEST_MOCK_ANTHROPIC !== '1'`
+// clause from token-usage.js recordTokenUsage → dbWrites becomes 1 → fails.
+test('CONTRACT #227: mock mode never writes token usage to the DB, even when Supabase is enabled', () => {
+  const originalIsEnabled = db.isEnabled;
+  const originalRecord = db.recordTokenUsage;
+  let dbWrites = 0;
+
+  db.isEnabled = () => true;
+  db.recordTokenUsage = () => { dbWrites++; return true; };
+
+  const csvPath = tokenUsage._csvPath;
+  let snapshot = fs.existsSync(csvPath) ? fs.readFileSync(csvPath, 'utf-8') : null;
+
+  try {
+    assert.strictEqual(process.env.TEST_MOCK_ANTHROPIC, '1', 'precondition: mock mode on');
+    tokenUsage.recordTokenUsage({
+      sessionId: 'rs-contract-227',
+      endpoint: 'chat',
+      model: 'claude-sonnet-4-6',
+      inputTokens: 12455,
+      outputTokens: 4,
+    });
+    assert.strictEqual(dbWrites, 0, 'mock-mode row must NOT reach the DB');
+  } finally {
+    db.isEnabled = originalIsEnabled;
+    db.recordTokenUsage = originalRecord;
+    // The row fell through to the CSV; restore so we leave nothing behind.
+    if (snapshot !== null) fs.writeFileSync(csvPath, snapshot, 'utf-8');
+    else if (fs.existsSync(csvPath)) fs.unlinkSync(csvPath);
+  }
+});
+
+// #229. The dashboard's default must be REAL USAGE ONLY — a synthetic batch
+// must not be able to read as a user surge again. The opt-in must still expose
+// everything, so the true all-in bill is never unreachable.
+// Counter-example: flip readAllUsage's default to includeTest = true, or drop
+// the .filter → the first assertion sees 2 rows → fails.
+test('CONTRACT #229: readAllUsage excludes is_test rows by default, includes them on opt-in', async () => {
+  const originalIsEnabled = db.isEnabled;
+  const originalList = db.listTokenUsage;
+
+  db.isEnabled = () => true;
+  db.listTokenUsage = async () => ([
+    { session_id: 'real-1', endpoint: 'chat', model: 'claude-sonnet-4-6',
+      input_tokens: 5000, output_tokens: 400, cache_creation_input_tokens: 0,
+      cache_read_input_tokens: 0, is_test: false, created_at: '2026-08-01T00:00:00Z' },
+    { session_id: 'rs-synthetic-1', endpoint: 'chat', model: 'claude-sonnet-4-6',
+      input_tokens: 12455, output_tokens: 4, cache_creation_input_tokens: 0,
+      cache_read_input_tokens: 0, is_test: true, created_at: '2026-08-01T00:00:01Z' },
+  ]);
+
+  try {
+    const real = await tokenUsage.readAllUsage();
+    assert.strictEqual(real.length, 1, 'default read must exclude synthetic rows');
+    assert.strictEqual(real[0].sessionId, 'real-1');
+
+    const all = await tokenUsage.readAllUsage({ includeTest: true });
+    assert.strictEqual(all.length, 2, 'opt-in must expose synthetic rows');
+    assert.strictEqual(all[1].isTest, true, 'is_test must survive the camelCase mapping');
+  } finally {
+    db.isEnabled = originalIsEnabled;
+    db.listTokenUsage = originalList;
+  }
+});
+
+// =====================================================================
 // readAllUsage — round-trip via CSV
 // =====================================================================
 

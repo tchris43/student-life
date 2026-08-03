@@ -30,6 +30,20 @@ const CSV_HEADER =
 // Recording — fire-and-forget
 // ============================================================
 
+// True when this process's Anthropic traffic is synthetic rather than a real
+// learner. Two sources:
+//   - TEST_MOCK_ANTHROPIC=1 — no Anthropic call happens at all (canned reply).
+//   - SUMMIT_SYNTHETIC_TRAFFIC=1 — explicit opt-in for an eval/harness run that
+//     DOES make real, billed calls but must not read as user usage.
+// AUDIT: mirrors server.js's strict `=== '1'` check. Anything else (`'true'`,
+// `' 1 '`) does not count as set — keep the two in sync.
+function isSyntheticTraffic() {
+  return (
+    process.env.TEST_MOCK_ANTHROPIC === '1' ||
+    process.env.SUMMIT_SYNTHETIC_TRAFFIC === '1'
+  );
+}
+
 // Public entry point. Always returns synchronously. Logs errors to stderr.
 // Required fields: endpoint, model. All token counts default to 0 if missing.
 // session_id may be null/undefined — non-chat endpoints don't always have one.
@@ -50,10 +64,21 @@ function recordTokenUsage({
     outputTokens: outputTokens || 0,
     cacheCreationInputTokens: cacheCreationInputTokens || 0,
     cacheReadInputTokens: cacheReadInputTokens || 0,
+    isTest: isSyntheticTraffic(),
     createdAt: new Date().toISOString(),
   };
 
-  if (db.isEnabled()) {
+  // AUDIT (#227): mock-mode rows NEVER reach the DB, even when Supabase is
+  // configured. The deploy-gate unit tests that spawn the app in-process
+  // (returning-session.test.js, paywall-gate.test.js) inherit a .env pointing at
+  // PRODUCTION Supabase, so before this guard every local test run wrote phantom
+  // usage rows into the real cost table — 1,276 of them by 2026-08-03, which read
+  // as a 2.3x user surge and ~$32 of spend that was never billed. No Anthropic
+  // call happens in mock mode, so there is no usage worth persisting; fall through
+  // to CSV, which is also what the token-usage integration test reads.
+  // (run-gate.js already blanks SUPABASE_* for the server it SPAWNS — this covers
+  // the in-process case it can't reach.)
+  if (db.isEnabled() && process.env.TEST_MOCK_ANTHROPIC !== '1') {
     db.recordTokenUsage(row);
     return;
   }
@@ -148,12 +173,21 @@ function calcCost(usage, prices) {
 // ============================================================
 
 // Read all token-usage rows. Returns [] on any read error.
+//
+// Synthetic/eval rows (is_test, migration 063) are EXCLUDED by default so the
+// admin cost dashboard reports real usage only — pass { includeTest: true } to
+// see everything. AUDIT (#229): defaulting to exclude is the whole point; a
+// caller that wants the true all-in bill must ask for it explicitly. Rows
+// written before migration 063 default to is_test=false, except the rs-*/test-*
+// history the migration backfilled.
+//
 // AUDIT: Single-shot full read is fine for 5-10 testers. Same scaling concern
 // as db.streamAllForCsv — watch this if it ever grows past ~10k rows.
-async function readAllUsage() {
+async function readAllUsage({ includeTest = false } = {}) {
   if (db.isEnabled()) {
-    const rows = await db.listTokenUsage();
-    if (!rows) return [];
+    const all = await db.listTokenUsage();
+    if (!all) return [];
+    const rows = includeTest ? all : all.filter((r) => r.is_test !== true);
     // Normalize snake_case (DB) to camelCase used in calcCost.
     return rows.map((r) => ({
       sessionId: r.session_id,
@@ -163,11 +197,14 @@ async function readAllUsage() {
       outputTokens: r.output_tokens || 0,
       cacheCreationInputTokens: r.cache_creation_input_tokens || 0,
       cacheReadInputTokens: r.cache_read_input_tokens || 0,
+      isTest: r.is_test === true,
       createdAt: r.created_at,
     }));
   }
 
-  // CSV path — local dev + mock-mode tests.
+  // CSV path — local dev + mock-mode tests. No is_test column here and no
+  // filtering: the CSV is never the production cost record, and under mock mode
+  // every row in it is synthetic by definition.
   if (!fs.existsSync(TOKEN_USAGE_CSV)) return [];
   try {
     const raw = fs.readFileSync(TOKEN_USAGE_CSV, 'utf-8');
@@ -322,6 +359,7 @@ function aggregateForSession(rows, sessionId, prices) {
 
 module.exports = {
   recordTokenUsage,
+  isSyntheticTraffic,
   calcCost,
   loadPrices,
   readAllUsage,

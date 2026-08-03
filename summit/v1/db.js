@@ -588,7 +588,12 @@ async function streamAllForCsv() {
 //   output_tokens                 int        not null default 0
 //   cache_creation_input_tokens   int        not null default 0
 //   cache_read_input_tokens       int        not null default 0
+//   is_test                       boolean    not null default false  (migration 063)
 //   created_at                    timestamptz not null default now()
+//
+// is_test marks synthetic/eval traffic (see token-usage.js isSyntheticTraffic).
+// listTokenUsage returns it; token-usage.js readAllUsage filters it out so the
+// admin cost dashboard reports real usage only.
 //
 // AUDIT: No FK on session_id — non-chat endpoints (audit/summary/continue-summary)
 // fire on demand and may not have a session row yet (or session may have consent=false
@@ -604,6 +609,7 @@ async function _writeTokenUsage(row) {
     output_tokens: row.outputTokens,
     cache_creation_input_tokens: row.cacheCreationInputTokens,
     cache_read_input_tokens: row.cacheReadInputTokens,
+    is_test: row.isTest === true,
     created_at: row.createdAt,
   });
   if (error) throw new Error(`insert token_usage: ${error.message}`);
