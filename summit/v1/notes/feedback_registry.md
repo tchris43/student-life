@@ -313,6 +313,74 @@ items are Taylor's build and are BUGS, not preferences — flagged separately be
 - **2026-05-19 — Pricing magnitude needs concrete numbers.** ~$1 = how many credits = how many sessions? N free credits on signup = ~Y sessions? Typical session API cost = ~$X? Blocks Stripe checkout link going live. **Status: 🛠 ready-to-ship — Taylor decides** (needs token-usage data analysis + margin pick). Source: `scott_meeting_2026-05-19.md` gaps tier 1 item 3.
 - **2026-05-19 — Free-first-session credit allocation behavior.** If credits-under-the-hood, what if first session exhausts allocated N mid-flow? Same paywall flow as paid users, or special-case the first session (let it complete)? **Status: 🛠 ready-to-ship — Taylor decides** (UX + economics tradeoff). Source: `scott_meeting_2026-05-19.md` gaps tier 1 item 4.
 
+## Teaching session — Interview Prep session 1 (2026-08-03, Taylor as learner)
+
+**LOGGED ONLY, not actioned.** First full teaching session on the Interview Prep project
+(signal→pattern framework). Unifying theme across most items: **the agent asks the learner to
+guess something the agent already knows.** Treat that as ONE rule for Scott, not eight complaints.
+
+- **Opening callback lands awkwardly.** *"Has any of what came up in that session been sitting with
+  you since — anything you found yourself turning over?"* Taylor: *"this is a weird question."*
+  Asks for reflection the learner has no reason to have done. **⏳ Scott.**
+- **Long analogy block reads as preachy.** The doctor/mechanic/"the gap usually shows up right
+  there" passage, closing on *"what does that moment feel like? What are you reaching for?"*
+  Taylor: *"this feels too philosophical."* Multi-paragraph motivation before any work. **⏳ Scott.**
+- **Learner asked to hypothesize about the PEDAGOGY, not the content.** *"What do you think the
+  hardest part of building that kind of signal-to-pattern instinct actually is?"* Taylor: *"I don't
+  get why I have to establish this hypothesis. To me it doesn't seem important."* **⏳ Scott.**
+- **🔴 Guess-what-I'm-thinking (the sharpest instance).** *"There's something even more specific
+  that separates candidates who look like they're deciding… It's something you say out loud,
+  unprompted, before you touch the whiteboard. What do you think that is?"* Taylor: *"feels like
+  this is fishing for an answer."* There is exactly one right answer and no way to derive it. **⏳
+  Scott.**
+- **Obvious question after the point was already made.** *"Why do you think asking before writing
+  matters more than just handling them in the code?"* Taylor: *"again this seems obvious."* **⏳
+  Scott.**
+- **🔴 Made the learner re-derive something he had ALREADY produced.** Taylor named "unsorted" and
+  "indices" separately; the agent then spent ~4 turns walking him to "unsorted + indices together."
+  Taylor: *"It kinda bothers me that I had to restate it even though I already surfaced both. In
+  this case it may have been better if it just told me."* Direct recurrence of the probe-side
+  "drilled for a term after the concept was already produced" item — **same defect now confirmed in
+  BOTH the Prober and the teaching agent**, so it is an instrument-wide pattern, not a Prober quirk.
+  **⏳ Scott.**
+- **Quality degrades within a single thread.** Taylor: *"It feels like it starts with the more
+  thought provoking question and then ends with the obvious thing that could have been instead."*
+  Structural note for Scott: the good question and the obvious one are often the SAME beat over-run.
+  **⏳ Scott.**
+- **The plan-building beat lands mid-session.** *"Still awkward that we build a plan in the middle I
+  think."* — the "give me a moment to set up the session" interruption. **⏳ Scott + Taylor UX.**
+- **✅ KEEP — the transfer problem.** The 4-part task (name the signal / name the pattern + nearest
+  wrong pattern + what rules it out / complexity with reason / one edge case to ask about) on a
+  never-taught problem. Taylor: *"This was a good transfer problem."* **Strongest KEEP in the batch
+  — this is the shape the rest of the session should aim at.**
+- **✅ KEEP — and the most important finding in this batch: A3's closing feedback was excellent, and
+  NONE of it reaches the score.** After Taylor's transfer answer, the agent confirmed all four parts
+  landed, then sharpened the actual error: he ruled out hash map as the wrong pattern, but the
+  sliding-window solution *uses* a hash map internally — so the nearer wrong pattern is brute force,
+  and his discriminator logic was sound but applied where the two patterns don't compete. Taylor:
+  *"here it gave me a great answer. I would want to hear this in the score."*
+  **This reframes the report-card work (#207) from a FORMATTING problem to a CONTENT problem:** the
+  specific, corrective, discriminator-level feedback already exists in the transcript and is thrown
+  away, while the report card emits generic gap prose. **⏳ Taylor build + Scott (Scorer prompt).**
+- **🔴 BUG — the agent claimed the learner hadn't answered when he had.** Taylor asked *"how did I
+  do in the final problem?"* and got *"You haven't answered it yet — your last message was the
+  question, not your attempt."* He had answered; he re-pasted it and got the (excellent) response
+  above. **HYPOTHESIS, UNVERIFIED:** same class as the known persistence gap — a chat turn only
+  persists as a user+assistant PAIR at end-of-turn (`db.js _writeExchange`), so an answer submitted
+  and then abandoned/interrupted before the reply completes is never written, and the agent's next
+  context genuinely lacks it. `DEBUGGING.md` records the client-only mitigation
+  (`public/session-draft.js`, 2026-07-17) and notes the server-side "Fix A" as **not built**. If
+  confirmed, this is Fix A biting in a new place. **🛠 needs diagnosis.**
+- **🔴 The score display reads as arbitrary.** *"Your grasp of Interview Prep — 62 ↑52 starting from
+  10."* Taylor: *"these numbers feel so random and misleading to me."* Recurrence of the existing
+  registry item "the 0–100 scale is confusing + discouraging." New here: the **delta and baseline**
+  (↑52, "starting from 10") make it worse — a 10 baseline implies a measurement that was never
+  taken, and a +52 jump in one session is not defensible to a professor. **🛠 Taylor + Scott.**
+- **Progress bar's last segment never fills.** Should complete once the transfer problem is done.
+  **🛠 ready-to-ship, Taylor's build.**
+- **Scoring latency.** *"The scoring takes a long time."* Same family as the probe-decompose and
+  architect-plan latency already logged. **🛠 Taylor.**
+
 ## Session-flow / pedagogy (from 2026-05-19 meeting — NOT Demo 1)
 
 - **2026-05-19 — Session-arc / cut-off problem.** Agent 3 currently doesn't cut off; long sessions risk feeling like "another reading assignment." Solution direction: clear arc with predictable psychological payoff at end (Scott: *"runner's high — they should feel they accomplished something"*). Application-problem completion delivers this naturally. Plus: visible arc-shape (without revealing the gameplan), expectations-setting copy in onboarding. Current A3 "option A or option B" framing is anti-arc — should be "here's the path, we're going through it." **Status: 👁 monitor + ⏳ Scott-pending** (prompt-iteration item for A3, post-Demo 1). Source: `scott_meeting_2026-05-19.md` part 2.
