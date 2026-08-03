@@ -84,6 +84,57 @@
 
 ## Master Intake / Master Architect (project design)
 
+**2026-08-03 (batch 4) — Interview Prep design session, continued. LOGGED ONLY, not actioned.**
+
+- **Project page labels the probe as a "session" — should read as a report.** Taylor: *"The project
+  page should really not call the probe session one. It should be labeled something like probe
+  report."* The probe is not session 1 of the arc — it precedes and shapes it, is free, and
+  consumes no credit, so numbering it alongside teaching sessions misstates what it is. Likely
+  `renderSessionsList` in `public/onboarding/project.html` (which already excludes `design*` rows —
+  the probe row needs the same distinct treatment). **🛠 ready-to-ship, Taylor's build.** UNVERIFIED
+  which renderer produces the label; not yet located.
+- **🔴🔴 CONFIRMED RECURRENCE — refresh during master intake/architect STILL restarts the design
+  session.** Taylor: *"I still if I refresh in a master intake/architect, it restarts."* This is the
+  SECOND report in three days (see batch 3, where it was logged unverified). It is therefore a live
+  regression or an incomplete fix, not a one-off. `DEBUGGING.md` records this as FIXED 2026-07-17 in
+  the `public/index.html` head script — refresh (no `?new=1` + a stashed `summitSessionId`) was to
+  RESUME via `loadSession(storedId)` instead of re-firing the `'Begin.'` kickoff. Either that
+  resume branch is not firing, or the design-phase path never went through it (note the design
+  session is entered as `/?projectId=X`, and the fix keyed on a stashed session id — a design
+  session that never stashed one would fall straight back to the kickoff). Costs the learner the
+  entire intake every time. **🛠 needs diagnosis — highest-priority bug in the current batch.**
+- **✅ KEEP — the standard-of-mastery question that actually forked.** Taylor: *"This was a good
+  question."* *"If an interviewer handed you a problem you'd never seen and said 'walk me through
+  your thinking,' is the goal to be able to do that fluently right now… or are you further back,
+  where you're still building the foundation of patterns and techniques that would let you do
+  that?"* Contrast with the two batch-3 questions Taylor called obvious/weird, which both returned
+  "both / all of it." The difference is that this one offers a fork the learner can actually be on
+  one side of (ready now vs. still building) rather than two desirable things they'll take both of.
+  **Useful calibration anchor for the Scott bundle — this is the shape the others should match.**
+- **Probe results DID reach the arc, and the learner noticed.** Taylor: *"I am happy it brought in
+  my probe results."* The architect's `learner_diagnostic` path is working end-to-end and is
+  visible/attributed in the proposal. **✅ shipped — worth keeping as a validated behavior.**
+- **⚠️ But the diagnostic attribution OVERCLAIMS what the probe covered.** Taylor asked whether the
+  paragraph holds up. Checked against the probe's own report card:
+  **Accurate:** *"real intuitive footholds in two pointers, sliding window, and intervals"* matches
+  the report card exactly (all three were partial-production / intuition-present). Trees ("the
+  two-value recursion distinction") and topological sort were both genuine probe gaps. ✓
+  **Not supported:** the arc says extra depth went to Trees, Graphs (*"topological sort +
+  Union-Find"*) and **Dynamic Programming** because *"the probe found gaps on top of genuine
+  conceptual difficulty."* **The probe never tested Union-Find or DP** — it scanned five areas
+  (two-sum, sliding window, intervals, trees, topological sort). The report card even has an
+  unprobed section. So the paragraph attributes to the diagnostic a depth decision the diagnostic
+  did not make. Silent and plausible: it reads as evidence-backed personalization, and the learner
+  has no way to tell which parts were actually measured.
+  **Possible second mismatch:** the report card's own priority order was hash-map complement lookup
+  first, sliding-window index-map second, topo sort third, tree recursion fourth. The arc's extra
+  depth goes to Trees/Graphs/DP — the top two priorities aren't mentioned as depth targets. May be
+  a legitimate dependency-ordering call by the architect rather than a defect; **UNVERIFIED, needs
+  the full arc, not just this paragraph, to judge.**
+  **Status: ⏳ needs Taylor's ruling on whether unprobed areas may be described as probe-shaped.**
+  Prompt half (`agent_master_architect.md:33` — *"when no diagnostic is present, size by material
+  weight and the learner's timeline alone"*; the attribution rule at :116) is Scott's.
+
 **2026-07-31/08-03 (batch 3) — Interview Prep project design session. LOGGED ONLY, not actioned.**
 Context: the same interview-prep work as batches 1–2. Prompt items = Scott; the hang + latency
 items are Taylor's build and are BUGS, not preferences — flagged separately below.
