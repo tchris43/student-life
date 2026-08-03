@@ -163,6 +163,16 @@
       const params = new URLSearchParams(window.location.search);
       window.__projectIdFromUrl = params.get('projectId') || null;
       window.__sessionIdFromUrl = params.get('sessionId') || null;
+      // ACTIVE project — the project this page is operating on, from EITHER entry
+      // path. `__projectIdFromUrl` is URL-only by design (it is the first-turn
+      // signal that WRITES sessions.project_id, so resume must not re-send it).
+      // But a resume via /?sessionId= has no projectId in the URL, and controls
+      // that act on the project — the curriculum Approve button — need one. Before
+      // this existed, Approve on a resumed design session POSTed to
+      // /api/projects/null/curriculum/approve and failed every single time with
+      // the generic "Could not start" (hit live 2026-08-03). loadSession() below
+      // backfills this from the loaded session's meta.projectId.
+      window.__activeProjectId = window.__projectIdFromUrl;
       // Standalone-in-project signal: /?projectId=X&standalone=1 marks
       // an off-curriculum session that still shares project memory.
       // Passed in first /api/chat body; server reads + writes to
@@ -197,6 +207,7 @@
       }
     } catch (e) {
       window.__projectIdFromUrl = null;
+      window.__activeProjectId = null;
       window.__sessionIdFromUrl = null;
       window.__standaloneInProject = false;
       window.__startNewSession = false;
@@ -598,6 +609,10 @@
        as globals. Loading it in <head> without defer guarantees it's parsed
        before any inline script runs. -->
   <script src="/auto-continue.js"></script>
+  <!-- curriculum-errors.js — same rule as auto-continue.js: the inline script's
+       proposal_invalid branch calls describeCurriculumErrors as a global, so this
+       must be parsed first. Pure + unit-tested (tests/unit/curriculum-errors.test.js). -->
+  <script src="/curriculum-errors.js"></script>
   <!-- session-draft.js — best-effort "don't lose my last answer" recovery.
        Exposes window.SummitDraft {stashDraft, clearDraft, restoreDraft}. Loaded
        before the inline script so sendMessage()/loadSession() can call it. A
@@ -1127,6 +1142,14 @@
       // sessions have null projectId → indicator stays hidden.
       if (loadedProjectId && window.showProjectIndicator) {
         window.showProjectIndicator(loadedProjectId);
+      }
+      // Backfill the ACTIVE project for project-scoped controls (the curriculum
+      // Approve button). Deliberately NOT `__projectIdFromUrl` — that one is the
+      // first-turn write signal for sessions.project_id and must stay URL-only.
+      // `||` not `=`: a URL projectId, if somehow both are present, stays
+      // authoritative for this page load.
+      if (loadedProjectId) {
+        window.__activeProjectId = window.__activeProjectId || loadedProjectId;
       }
 
       // PROBE V2 resume: these sessions live on the dedicated probe page. Redirect
@@ -1915,9 +1938,18 @@
                 bar.appendChild(actions);
                 (assistantBubble.parentNode || document.body).appendChild(bar);
                 approveBtn.addEventListener('click', async () => {
+                  // ACTIVE project, not the URL one — this handler runs on resumed
+                  // design sessions too (/?sessionId=), where the URL carries no
+                  // projectId. See the __activeProjectId note at the top of <head>.
+                  const pid = window.__activeProjectId;
+                  if (!pid) {
+                    // Nothing to promote against. Say so instead of POSTing to
+                    // /api/projects/null/… and reporting a generic failure.
+                    caHint.textContent = 'Missing project — reopen this session from your project page.';
+                    return;
+                  }
                   approveBtn.disabled = true;
                   approveBtn.textContent = 'Starting…';
-                  const pid = window.__projectIdFromUrl;
                   try {
                     const r = await window.authedFetch('/api/projects/' + encodeURIComponent(pid) + '/curriculum/approve', {
                       method: 'POST',
@@ -1929,11 +1961,36 @@
                       return;
                     }
                     const j = await r.json().catch(() => ({}));
-                    caHint.textContent = j.error === 'curriculum_invalid'
-                      ? 'The plan needs a fix — ask me to adjust it.'
-                      : 'Could not start — please try again.';
+                    // Every branch must name a WAY OUT (Taylor 2026-08-03). The old
+                    // two-branch version collapsed six distinct server outcomes into
+                    // "please try again" — advice that is actively wrong for the ones
+                    // retrying can never fix, and which is how the resume-with-no-
+                    // projectId bug stayed invisible for so long.
+                    if (j.error === 'curriculum_invalid') {
+                      // Reasons are available here too — say WHICH topic, same as the
+                      // proposal_invalid note, rather than "the plan needs a fix".
+                      const why = describeCurriculumErrors(j.errors);
+                      caHint.textContent = why.length
+                        ? 'Can’t lock this in: ' + why[0]
+                          + (why.length > 1 ? ' (+' + (why.length - 1) + ' more) — ask me to fix it.' : ' Ask me to fix it.')
+                        : 'The plan needs a fix — ask me to adjust it.';
+                    } else if (j.error === 'session_not_found') {
+                      // Includes the URL-says-project-A / session-belongs-to-project-C
+                      // mismatch Taylor ruled on: URL wins, so this fails — but it must
+                      // fail with the fix, which is to reopen from the project page.
+                      caHint.textContent = 'This plan belongs to a different project — reopen it from your project page and approve it there.';
+                    } else if (j.error === 'no_draft' || j.error === 'not_a_design_session') {
+                      caHint.textContent = 'There’s no finished plan on this session yet — ask me to propose one.';
+                    } else if (j.error === 'decompose_read_unavailable') {
+                      // The one genuinely transient case, so the one that earns "retry".
+                      caHint.textContent = 'Couldn’t read your source material just now — wait a moment and click Approve again.';
+                    } else {
+                      caHint.textContent = 'Could not start (' + (j.error || r.status)
+                        + '). Try again — if it keeps happening, reopen this session from your project page.';
+                    }
                   } catch (e) {
-                    caHint.textContent = 'Could not start — please try again.';
+                    // Network/parse failure — genuinely retryable, unlike most of the above.
+                    caHint.textContent = 'Couldn’t reach the server. Check your connection and click Approve again.';
                   }
                   approveBtn.disabled = false;
                   approveBtn.textContent = 'Approve & start session 1';
@@ -1947,7 +2004,63 @@
                 inArchitectPhase = true;
                 const note = document.createElement('div');
                 note.style.cssText = 'max-width:100%;margin:8px 0;padding:10px 12px;border:1px solid #ffd591;border-radius:8px;background:#fff7e6;color:#874d00;font-size:0.92em;';
-                note.textContent = 'That plan had an issue (a topic was left out or sequenced out of order). Ask me to adjust it.';
+                // Show the ACTUAL reasons. The old single generic sentence claimed
+                // "left out or sequenced out of order" for every failure mode —
+                // including the common one where the plan teaches a topic that is
+                // not in the source at all, which that sentence does not describe.
+                const invalidLines = describeCurriculumErrors(data.errors);
+                const noteHead = document.createElement('p');
+                noteHead.style.cssText = 'margin:0 0 6px;font-weight:600;';
+                noteHead.textContent = invalidLines.length
+                  ? 'That plan can’t be locked in yet:'
+                  : 'That plan had an issue. Ask me to adjust it.';
+                note.appendChild(noteHead);
+                if (invalidLines.length) {
+                  const ul = document.createElement('ul');
+                  ul.style.cssText = 'margin:0 0 8px;padding-left:20px;';
+                  // Cap the list — an orphaning plan can report one error per unit,
+                  // and 17 bullets reads as a wall, not an explanation. The FULL
+                  // set still goes to the Architect below.
+                  invalidLines.slice(0, 5).forEach((line) => {
+                    const li = document.createElement('li');
+                    li.textContent = line; // model-authored unit ids — never innerHTML
+                    ul.appendChild(li);
+                  });
+                  if (invalidLines.length > 5) {
+                    const li = document.createElement('li');
+                    li.textContent = '…and ' + (invalidLines.length - 5) + ' more.';
+                    ul.appendChild(li);
+                  }
+                  note.appendChild(ul);
+                }
+                // Hand the errors BACK to the Architect. Without this the model
+                // never learns why its plan was rejected and re-proposes the same
+                // one indefinitely. Learner-triggered (not auto-fired) so a plan
+                // that keeps failing can't burn model calls in a loop — they can
+                // also just keep typing instead.
+                const fixBtn = document.createElement('button');
+                fixBtn.type = 'button';
+                fixBtn.style.cssText = 'padding:7px 13px;border:none;border-radius:8px;background:#874d00;color:#fff;font-weight:600;cursor:pointer;font-size:0.95em;';
+                fixBtn.textContent = 'Ask me to fix it';
+                fixBtn.addEventListener('click', () => {
+                  if (isStreaming) return;
+                  fixBtn.disabled = true;
+                  fixBtn.textContent = 'Fixing…';
+                  // Synthetic → enters conversationHistory but renders no bubble.
+                  // The learner already sees the plain-language note above; this is
+                  // the machine-readable half, addressed to the model.
+                  sendMessage({
+                    syntheticUserMessage:
+                      '[design validator] Your proposed curriculum was REJECTED and was NOT saved. '
+                      + 'Fix exactly these problems, then re-emit propose_curriculum:\n'
+                      + invalidLines.map((l) => '- ' + l).join('\n')
+                      + '\n\nRaw validator errors: ' + JSON.stringify(data.errors || []),
+                  }).catch(() => {
+                    fixBtn.disabled = false;
+                    fixBtn.textContent = 'Ask me to fix it';
+                  });
+                });
+                note.appendChild(fixBtn);
                 (assistantBubble.parentNode || document.body).appendChild(note);
                 scrollToBottom();
               } else if (data.type === 'proposal_error') {
