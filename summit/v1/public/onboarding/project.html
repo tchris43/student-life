@@ -1157,8 +1157,20 @@
       // (curriculum) session. Numbering the gameplan column off its OWN count
       // (not the mixed total) fixes the prior off-by-one: an additional session
       // used to silently bump the curriculum index and mismap principle labels.
-      const gameplanSessions = sessions.filter(s => !s.bypassProjectCurriculum);
-      const additionalSessions = sessions.filter(s => s.bypassProjectCurriculum);
+      // The diagnostic PROBE is not a lesson either (Taylor 2026-08-03: "the project
+      // page should really not call the probe session one — it should be labeled
+      // something like probe report"). It runs BEFORE the arc, is free, consumes no
+      // credit, and teaches nothing; numbering it "Session 1" both misnames it and —
+      // exactly like the design session this list already excludes — pushes every real
+      // lesson down a slot, so principleLabels(sessionIndex) reads the WRONG curriculum
+      // rung for all of them. Same off-by-one, same fix: take it out of the numbering
+      // and give it its own row.
+      const isProbeSession = (s) => String(s.phase || '').startsWith('probe')
+        || String(s.sessionId || '').startsWith('probe-v2-');
+      const probeSessions = sessions.filter(isProbeSession);
+      const lessonSessions = sessions.filter(s => !isProbeSession(s));
+      const gameplanSessions = lessonSessions.filter(s => !s.bypassProjectCurriculum);
+      const additionalSessions = lessonSessions.filter(s => s.bypassProjectCurriculum);
 
       // Shared row renderer. `title` is precomputed by the caller so each column
       // controls its own labeling (curriculum index vs. plain "Additional session").
@@ -1180,8 +1192,11 @@
 
       // sessions are newest-first (created_at DESC), so the highest index is the
       // newest. Index each column off its own length.
+      // "No sessions yet" only when there is genuinely nothing — a project whose only
+      // row is the probe has run something, and saying otherwise directly above a
+      // probe row contradicts itself.
       const gameplanRows = gameplanSessions.length === 0
-        ? '<p class="empty-list">No sessions yet.</p>'
+        ? (probeSessions.length ? '' : '<p class="empty-list">No sessions yet.</p>')
         : gameplanSessions.map((s, idx) => {
             const sessionIndex = gameplanSessions.length - idx;
             const labels = principleLabels(sessionIndex);
@@ -1191,13 +1206,26 @@
             return sessionRow(s, title);
           }).join('');
 
+      // Probe rows go BELOW the lessons — the list is newest-first and the probe ran
+      // before the arc began, so chronologically that is where it belongs. Named for
+      // what it is, and unnumbered so it can never be read as a lesson. The row still
+      // opens via /?sessionId=, which routes a probe session to its report.
+      const probeRows = probeSessions
+        .map((s, idx) => sessionRow(
+          s,
+          probeSessions.length > 1
+            ? 'Diagnostic probe report ' + (probeSessions.length - idx)
+            : 'Diagnostic probe report',
+        ))
+        .join('');
+
       // Common case: no additional (standalone-in-project) sessions. Render a
       // single column exactly as the page did before the split — no empty
       // "Additional sessions" header cluttering a normal project. (sessions.length
       // is already guarded > 0 above, and additional=0 ⇒ gameplan>0, so gameplanRows
       // is non-empty here.)
       if (additionalSessions.length === 0) {
-        return gameplanRows;
+        return gameplanRows + probeRows;
       }
 
       // Number the additional sessions like the gameplan column (oldest = 1) so
@@ -1212,6 +1240,7 @@
         +   '<div class="sessions-column">'
         +     '<h3>Gameplan sessions</h3>'
         +     gameplanRows
+        +     probeRows
         +   '</div>'
         +   '<div class="sessions-column">'
         +     '<h3>Additional sessions</h3>'
