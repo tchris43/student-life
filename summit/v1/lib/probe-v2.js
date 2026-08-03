@@ -78,7 +78,10 @@ async function runScoringTrigger(deps, { sessionId, userId, endId }) {
   let lastErr = null;
   for (let attempt = 1; attempt <= SCORER_MAX_ATTEMPTS; attempt += 1) {
     try {
-      reports = await deps.runScorer({ transcript, payload, probeMode });
+      // sessionId is threaded for cost attribution only (migration 066) — the
+      // Scorer is the most expensive single call in a probe, so a per-session
+      // cost view without it is materially wrong.
+      reports = await deps.runScorer({ transcript, payload, probeMode, sessionId });
       break;
     } catch (err) {
       lastErr = err;
@@ -215,7 +218,9 @@ function _formatTranscript(transcript) {
 // output so the caller's retry loop can re-attempt or degrade to results_delayed.
 //
 // scorerDeps: { callModelWithTool, systemPrompt, validateReports }
-async function runScorer({ transcript, payload, probeMode }, scorerDeps) {
+// sessionId (optional) attributes the cost/latency row only — it never reaches
+// the model input, so omitting it changes nothing about the produced reports.
+async function runScorer({ transcript, payload, probeMode, sessionId }, scorerDeps) {
   const { callModelWithTool, systemPrompt, validateReports } = scorerDeps;
   // Mode label (Taylor 2026-07-27): tell the Scorer which mode ran so the
   // Gap-Finder "placement, not verdict" framing (agent_scorer.md) is explicit,
@@ -247,6 +252,7 @@ async function runScorer({ transcript, payload, probeMode }, scorerDeps) {
       model: process.env.SCORER_MODEL || 'claude-sonnet-4-6',
       max_tokens: 8000,
       endpoint: 'probe-score',
+      sessionId,
     },
   );
   const block = resp && resp.content && resp.content.find((b) => b.type === 'tool_use');
@@ -755,12 +761,23 @@ async function handleProbeV2Chat(req, res, deps) {
     const systemPrompt = loadProberPrompt(effectiveMode);
     // FIREWALL: payload prepended to the MODEL messages only.
     const modelMessages = buildProberMessages(payload, messages, probeConfig, keepBridge);
+    const proberStartedAt = Date.now();
     const stream = await callModel(systemPrompt, modelMessages, {
       model: process.env.PROBER_MODEL || 'claude-haiku-4-5',
       tools: [END_PROBE_TOOL],
       max_tokens: 2048,
     });
-    const result = await streamTokens(stream, res, END_PROBE_TOOL.name);
+    // Cost/latency capture (migration 066). streamTokens IS probe-chat's
+    // streamWithToolDetection, wired in from server.js — so it takes the same
+    // optional usageMeta. Without this the Prober's conversational turns (every
+    // turn of a probe session) record nothing while runScorer below DOES, which
+    // would make per-session probe cost look instrumented while showing only
+    // the scoring call.
+    const result = await streamTokens(stream, res, END_PROBE_TOOL.name, {
+      endpoint: 'probe-prober',
+      sessionId,
+      startedAt: proberStartedAt,
+    });
 
     // FIREWALL: persist the CLIENT messages (learner turn) + prober response —
     // NOT the injected payload. countProbeExchanges stays honest.

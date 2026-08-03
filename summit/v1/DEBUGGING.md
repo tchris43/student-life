@@ -260,7 +260,14 @@ The admin page edits prompts for **three agents independently** — Agent 1 (Int
 
 Token usage is captured at every Anthropic call site. Writes go to Supabase (`token_usage` table) when `SUPABASE_URL` is set; otherwise to `summit/v1/token-usage.csv`. Cost is computed at READ time from `model-prices.json` — historical rows aren't pinned to whatever prices were in effect when the row was logged.
 
-**Where capture happens (migration 066).** Non-streaming tool calls are recorded automatically inside `callModelWithTool` (server.js) — a new call site through that wrapper is instrumented by default. Call sites that use `anthropicClient.messages.create` DIRECTLY still record by hand: `/api/chat` (streaming), `/api/session/summary`, `/api/session/continue-summary`, `/api/session/score`, `/api/admin/score-test`. Add a timer + `recordTokenUsage` if you add another direct one.
+**Where capture happens (migration 066).** Three shapes:
+
+1. **Non-streaming tool calls** — recorded automatically inside `callModelWithTool` (server.js). A new call site through that wrapper is instrumented by default; pass `endpoint:` in its options to label it.
+2. **Streaming calls** — each stream-drain helper records its own row from the SSE events, in a `finally` so a mid-stream throw still writes one (Anthropic bills what it already generated): `streamWithToolDetection` in `lib/probe-chat.js` (`probe-chat`, `probe-taste`, `probe-prober`) and `lib/curriculum-designer.js` (`architect`, `architect-decompose`), and `streamDrillTurn` in `lib/fluency-drill.js` (`fluency-drill`, one row per tool-hop). Pass `usageMeta = { endpoint, sessionId, startedAt }` to enable; omit it and the helper records nothing.
+3. **Direct `anthropicClient.messages.create` call sites** — still record by hand: `/api/chat`, `/api/session/summary`, `/api/session/continue-summary`, `/api/session/score` (one row per retry attempt), `/api/admin/score-test`. Add a timer + `recordTokenUsage` if you add another.
+
+- If **a streaming endpoint records nothing**: its call site passed no `usageMeta`, or the stream died before `message_start` (the row is deliberately suppressed then — nothing was billed, and an all-zero row would be noise).
+- If **a streamed row shows `outputTokens: 0` but real text reached the learner**: the `message_delta` handler isn't reading `evt.usage.output_tokens`. Do NOT gate that read on `evt.delta.stop_reason` — they are independent, and coupling them silently zeroed the Architect's decompose turn.
 
 **`latency_ms` (migration 066)** is nullable and NULL means *not measured*, never zero. Every row before 066 is NULL, and `aggregate()` excludes NULL rows from the average and p95 rather than counting them as 0.
 

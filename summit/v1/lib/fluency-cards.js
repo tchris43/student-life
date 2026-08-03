@@ -262,6 +262,10 @@ async function handleCardSubmit(req, res, deps) {
       const response = await deps.callModelWithTool(JUDGE_SYSTEM_PROMPT, messages, JUDGE_TOOL, {
         model: process.env.FLUENCY_JUDGE_MODEL || 'claude-haiku-4-5',
         max_tokens: 500, // verdict + a 1-2 sentence pushback; tiny structured output
+        // Cost/latency attribution (migration 066). This call recorded nothing
+        // before — one judge call fires per drill rep, so it is high-frequency
+        // traffic that was entirely absent from the cost table.
+        endpoint: 'fluency-judge',
       });
       judged = parseJudgeResponse(response);
     } catch (err) {

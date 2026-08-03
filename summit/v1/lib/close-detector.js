@@ -147,7 +147,12 @@ function contentWordOverlap(turnNorm, problemNorm) {
 // Returns { ran, isClose, applicationProblem, confidence }. NEVER throws —
 // a classifier/API error resolves to ran:false so the caller does nothing
 // (the session degrades to the current unscored-until-manual-close behavior).
-async function detectClose({ callModelWithTool, turnText, priorLearnerText, model } = {}) {
+// sessionId is used ONLY to attribute the cost/latency row (migration 066) — it
+// never affects classification, so an omitted one yields an unattributed row
+// rather than different behavior. No transcript text is stored on that row.
+async function detectClose({
+  callModelWithTool, turnText, priorLearnerText, model, sessionId,
+} = {}) {
   const idle = { ran: false, isClose: false, applicationProblem: null, confidence: 'low' };
   if (typeof callModelWithTool !== 'function') return idle;
   if (typeof turnText !== 'string' || turnText.trim().length === 0) return idle;
@@ -165,7 +170,15 @@ async function detectClose({ callModelWithTool, turnText, priorLearnerText, mode
       CLOSE_DETECTOR_SYSTEM,
       [{ role: 'user', content: userContent }],
       CLOSE_DETECTOR_TOOL,
-      { model: model || CLOSE_DETECTOR_MODEL, max_tokens: 400, temperature: 0 },
+      // endpoint (migration 066): this classifier fires on a large share of
+      // chat turns and recorded nothing before, so its cost was invisible.
+      {
+        model: model || CLOSE_DETECTOR_MODEL,
+        max_tokens: 400,
+        temperature: 0,
+        endpoint: 'close-detect',
+        sessionId,
+      },
     );
   } catch (err) {
     return { ...idle, error: err && err.message };

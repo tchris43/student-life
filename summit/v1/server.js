@@ -3204,6 +3204,16 @@ app.post('/api/chat', async (req, res) => {
       }
     }
 
+    // AUDIT: stamp the END of the A1/A3 model stream, here and not later.
+    // The token_usage row for this turn is written much further down, AFTER the
+    // A2 synthesis block — so measuring latency at that point would fold the
+    // whole synthesis call into the `chat` row on every end_intake turn. That
+    // would double-count the same wall-clock time (synthesis records its own
+    // row) and put a fat tail on `chat` p95 made of a DIFFERENT operation,
+    // breaking the one question the column exists to answer: which part of a
+    // session is slow. Measured here, `chat` latency is the chat call only.
+    const chatLatencyMs = Date.now() - turnStartMs;
+
     // Flush any text held back by the thinking-stripper (a trailing partial tag,
     // or an unclosed <thinking> block surfaced as fallback per D3). Must run
     // before fullResponse is consumed below (posedProblemVisible) and before the
@@ -4054,6 +4064,7 @@ app.post('/api/chat', async (req, res) => {
           callModelWithTool,
           turnText: fullResponse,
           priorLearnerText,
+          sessionId, // cost attribution only (migration 066)
         }).then((verdict) => {
           const armed = closeDetector.shouldArmClose(verdict, fullResponse);
           // Log EVERY decision (arm or not) so production false-positives are
@@ -4105,9 +4116,11 @@ app.post('/api/chat', async (req, res) => {
           // not time-to-first-token. That's deliberate — it's the number that
           // matches what the learner actually waited through. It is therefore
           // NOT comparable to the non-streaming endpoints' latency, which have
-          // no progressive output to soften the wait. Reuses turnStartMs, which
-          // already exists for the #176 empty-turn diagnostics.
-          latencyMs: Date.now() - turnStartMs,
+          // no progressive output to soften the wait.
+          // Stamped at stream end (see chatLatencyMs above), NOT here — taking
+          // Date.now() at this line would include the A2 synthesis call, which
+          // runs in between and records its own row.
+          latencyMs: chatLatencyMs,
         });
       } catch (err) {
         console.error('Token usage write failed:', err.message);
@@ -5012,6 +5025,24 @@ async function scoreSession({
     lastResponse = response;
     lastLatencyMs = Date.now() - attemptStartedAt;
 
+    // AUDIT: record EVERY attempt, not just the surviving one. Each iteration is
+    // a separate billed Anthropic call, so an Ajv-rejected attempt 1 costs real
+    // money; recording only lastResponse under-counted exactly on the failure
+    // path — the path you'd be investigating — and recorded NOTHING at all when
+    // both attempts failed and the function returned early. One row per billed
+    // call also matches how the decomposer and probe-scorer retries behave,
+    // since those go through callModelWithTool and are recorded per call.
+    try {
+      tokenUsage.recordFromResponse(response, {
+        endpoint: 'score',
+        sessionId,
+        latencyMs: lastLatencyMs,
+        fallbackModel: process.env.AGENT4_MODEL || 'claude-sonnet-4-6',
+      });
+    } catch (err) {
+      console.error('[score] token usage write failed:', err.message);
+    }
+
     // AUDIT: @type {any} cast — TS .find() narrowing through a predicate
     // doesn't propagate to the result type. Matches three-agent.js pattern.
     const toolUseBlock = /** @type {any} */ (response.content.find(
@@ -5255,24 +5286,10 @@ async function scoreSession({
       console.error(`[score] runEncodingRecord crashed session=${sessionId}:`, e.message));
   }
 
-  // Token usage — fault-isolated. Failure here NEVER blocks the user response.
-  try {
-    // AUDIT: @type {any} cast — Anthropic SDK's Usage shape varies by feature
-    // (cache fields are optional). Cast lets us pluck the fields with ||0 defaults.
-    const u = /** @type {any} */ (lastResponse.usage) || {};
-    tokenUsage.recordTokenUsage({
-      sessionId,
-      endpoint: 'score',
-      model: lastResponse.model || process.env.AGENT4_MODEL || 'claude-sonnet-4-6',
-      inputTokens: u.input_tokens || 0,
-      outputTokens: u.output_tokens || 0,
-      cacheCreationInputTokens: u.cache_creation_input_tokens || 0,
-      cacheReadInputTokens: u.cache_read_input_tokens || 0,
-      latencyMs: lastLatencyMs,
-    });
-  } catch (err) {
-    console.error('[score] token usage write failed:', err.message);
-  }
+  // AUDIT: token usage for scoring is recorded per-attempt INSIDE the retry loop
+  // above, not here. The block that used to live at this point recorded only the
+  // final response, which silently dropped the cost of any retried attempt and
+  // recorded nothing at all when every attempt failed.
 
   return {
     success: true,

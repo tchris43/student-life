@@ -38,6 +38,9 @@
 
 const path = require('path');
 const fs = require('fs');
+// Cost/latency capture only (migration 066) — fire-and-forget telemetry with no
+// bearing on probe behavior, so it's required directly rather than deps-injected.
+const tokenUsage = require('../token-usage.js');
 
 // -----------------------------------------------------------------------------
 // Constants
@@ -209,10 +212,9 @@ function persistProbeExchange(deps, { sessionId, messages, fullResponse, systemP
 // helper (same pattern as /api/chat). Tagged TODO below.
 // -----------------------------------------------------------------------------
 
-async function streamWithToolDetection(anthropicStream, res, expectedToolName) {
-  // TODO(probe-batch-4-followup): wire token usage recording (recordTokenUsage)
-  // for cost observability — mirror /api/chat's pattern around message_start +
-  // message_delta. Skipped for v1 to keep batch focused on phase machine.
+// usageMeta (migration 066, optional): { endpoint, sessionId, startedAt }. When
+// supplied, this helper writes the token_usage row itself at stream end.
+async function streamWithToolDetection(anthropicStream, res, expectedToolName, usageMeta = null) {
 
   // AUDIT: callModel returns the Anthropic SDK Stream (messages.create
   // {stream:true}), NOT a fetch Response — it has no `.body`. On Node 24,
@@ -231,15 +233,23 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName) {
   let toolInputRaw = '';
   let toolInputParsed = null;
   let stopReason = null;
+  // Billing buckets (migration 066) — default 0 so a missing cache field never
+  // writes a null into a cost column.
+  let inputTokens = 0;
+  let outputTokens = 0;
+  let cacheCreateTokens = 0;
+  let cacheReadTokens = 0;
+  let usageModel = null;
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    const chunk = decoder.decode(value, { stream: true });
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const chunk = decoder.decode(value, { stream: true });
 
-    let evt;
-    try { evt = JSON.parse(chunk); }
-    catch (e) { continue; }
+      let evt;
+      try { evt = JSON.parse(chunk); }
+      catch (e) { continue; }
 
     // Text deltas → forward to client as 'token' SSE
     if (evt.type === 'content_block_delta' && evt.delta?.type === 'text_delta') {
@@ -267,13 +277,61 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName) {
         console.error(`[probe-chat] tool input parse failed: ${e.message} raw=${toolInputRaw}`);
       }
     }
-    // Final stop reason
-    else if (evt.type === 'message_delta' && evt.delta?.stop_reason) {
-      stopReason = evt.delta.stop_reason;
+    // Final stop reason (+ cumulative output tokens, migration 066)
+    else if (evt.type === 'message_delta') {
+      if (evt.delta?.stop_reason) stopReason = evt.delta.stop_reason;
+      if (typeof evt.usage?.output_tokens === 'number') outputTokens = evt.usage.output_tokens;
     }
+    // Initial usage: input + cache buckets + the model that actually served
+    else if (evt.type === 'message_start' && evt.message?.usage) {
+      const u = evt.message.usage;
+      inputTokens = u.input_tokens || 0;
+      cacheCreateTokens = u.cache_creation_input_tokens || 0;
+      cacheReadTokens = u.cache_read_input_tokens || 0;
+      if (evt.message.model) usageModel = evt.message.model;
+      }
+    }
+  } finally {
+    // Runs on normal completion AND on a mid-stream throw — see recordStreamUsage.
+    recordStreamUsage();
   }
 
+
   return { fullResponse, toolDetected, toolInputRaw, toolInputParsed, stopReason };
+
+  // AUDIT: fire-and-forget after the stream drains — telemetry must never delay
+  // or break the learner's turn. Resolves the long-standing
+  // TODO(probe-batch-4-followup) above: Probe conversation turns are real billed
+  // traffic that recorded nothing, so probe cost read as scoring-only.
+  //
+  // Declared as a hoisted function and called from a `finally` on the drain loop
+  // so a MID-STREAM THROW still writes the row. Anthropic bills the tokens it
+  // already generated, so a stream that dies partway is billed traffic — and
+  // those are exactly the turns worth costing. Guarded on message_start having
+  // arrived (usageModel set) so a call that died before any usage event doesn't
+  // write a meaningless all-zero row.
+  function recordStreamUsage() {
+    // No meta → caller opted out of capture (preserves the old behavior for any
+    // unwired call site). No usageModel → the call died before message_start,
+    // so there is nothing billed to attribute; an all-zero row would be noise.
+    if (!usageMeta || !usageMeta.endpoint || !usageModel) return;
+    try {
+      tokenUsage.recordTokenUsage({
+        sessionId: usageMeta.sessionId || null,
+        endpoint: usageMeta.endpoint,
+        model: usageModel || process.env.MODEL || 'claude-opus-4-6',
+        inputTokens,
+        outputTokens,
+        cacheCreationInputTokens: cacheCreateTokens,
+        cacheReadInputTokens: cacheReadTokens,
+        latencyMs: typeof usageMeta.startedAt === 'number'
+          ? Date.now() - usageMeta.startedAt
+          : null,
+      });
+    } catch (err) {
+      console.error('[probe-chat] token usage write failed:', err.message);
+    }
+  }
 }
 
 // -----------------------------------------------------------------------------
@@ -440,12 +498,17 @@ async function runProbeTriagePhase(req, res, deps, { sessionId, messages, consen
     input_schema: deps.PROBE_REPORT_TOOL_SCHEMA,
   };
 
+  const turnStartedAt = Date.now();
   const stream = await deps.callModel(systemPrompt, messages, {
     tools: [probeReportTool],
     max_tokens: 4096,
   });
 
-  const result = await streamWithToolDetection(stream, res, TOOL_NAMES.PRODUCE_PROBE_REPORT);
+  const result = await streamWithToolDetection(stream, res, TOOL_NAMES.PRODUCE_PROBE_REPORT, {
+    endpoint: 'probe-chat',
+    sessionId,
+    startedAt: turnStartedAt,
+  });
 
   // Persist this triage turn (user + A3-probe response). The map itself lands
   // in sessions.probe_report below; this captures the conversational transcript.
@@ -534,12 +597,20 @@ Select the FIRST distinct gap from the report above. Work on ONLY that gap this 
     input_schema: deps.MARK_GAP_CLOSED_TOOL_SCHEMA,
   };
 
+  const turnStartedAt = Date.now();
   const stream = await deps.callModel(systemPrompt, messages, {
     tools: [markGapClosedTool],
     max_tokens: 4096,
   });
 
-  const result = await streamWithToolDetection(stream, res, TOOL_NAMES.MARK_GAP_CLOSED);
+  // 'probe-taste' kept distinct from 'probe-chat': the taste loop is a separate
+  // phase with its own prompt and its own economics (it runs post-report, on a
+  // single gap), so folding it into the triage bucket would blur both.
+  const result = await streamWithToolDetection(stream, res, TOOL_NAMES.MARK_GAP_CLOSED, {
+    endpoint: 'probe-taste',
+    sessionId,
+    startedAt: turnStartedAt,
+  });
 
   // Persist this taste-loop turn (user + A3-single-gap response).
   persistProbeExchange(deps, {

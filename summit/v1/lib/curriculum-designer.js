@@ -28,6 +28,13 @@
 
 'use strict';
 
+// Cost/latency capture only (migration 066). Required directly rather than
+// injected via deps because it is fire-and-forget telemetry with no bearing on
+// design behavior — and because deps-injecting it would mean every existing
+// caller and test had to supply a stub just to keep the Architect's cost
+// visible, which is how it stayed invisible in the first place.
+const tokenUsage = require('../token-usage.js');
+
 const path = require('path');
 const fs = require('fs');
 const firstSessionProbe = require('./first-session-probe.js');
@@ -360,7 +367,13 @@ function persistDesignExchange(deps, { sessionId, messages, fullResponse, system
 // proven version (SDK Stream → toReadableStream()/getReader(); each reader chunk
 // is one complete re-framed JSON event).
 // -----------------------------------------------------------------------------
-async function streamWithToolDetection(anthropicStream, res, expectedToolName) {
+// usageMeta (migration 066, optional): { endpoint, sessionId, startedAt }. When
+// supplied, this helper writes the token_usage row itself at stream end. Before
+// this the Architect made real, billed calls that recorded NOTHING — it was
+// entirely absent from the cost table, so the most expensive design turns read
+// as free. Omitting usageMeta preserves the old (silent) behavior for callers
+// that haven't been wired, so this is additive.
+async function streamWithToolDetection(anthropicStream, res, expectedToolName, usageMeta = null) {
   const readable = anthropicStream.toReadableStream();
   const reader = readable.getReader();
   const decoder = new TextDecoder();
@@ -370,6 +383,13 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName) {
   let toolInputRaw = '';
   let toolInputParsed = null;
   let stopReason = null;
+  // Cost capture (migration 066). Separate from the diagnostic input/output
+  // counters below: those are nullable "did anything come back?" signals, these
+  // are the billing buckets and must default to 0 so a missing cache field
+  // doesn't produce a null in the cost row.
+  let cacheCreateTokens = 0;
+  let cacheReadTokens = 0;
+  let usageModel = null;
   // Usage capture (2026-08-03) — feeds the empty_turn_diagnostics row on an
   // 'empty_turn'. For an empty turn the load-bearing question is "did the model
   // emit ANY output tokens?": ~0 means it genuinely returned nothing, a healthy
@@ -379,7 +399,8 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName) {
   let outputTokens = null;
   let textDeltaCount = 0;
 
-  while (true) {
+  try {
+    while (true) {
     const { done, value } = await reader.read();
     if (done) break;
     const chunk = decoder.decode(value, { stream: true });
@@ -406,18 +427,58 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName) {
       } catch (e) {
         console.error(`[curriculum-designer] tool input parse failed: ${e.message} raw=${toolInputRaw}`);
       }
-    } else if (evt.type === 'message_delta' && evt.delta?.stop_reason) {
-      stopReason = evt.delta.stop_reason;
+    } else if (evt.type === 'message_delta') {
+      // AUDIT: stop_reason and output_tokens are read INDEPENDENTLY. They used
+      // to share one `&& evt.delta?.stop_reason` gate, which coupled a billing
+      // bucket to a diagnostic condition: a message_delta carrying usage with no
+      // stop_reason left outputTokens null, and the row wrote 0 output tokens.
+      // On the 32k-cap decompose turn — the most expensive call in the system —
+      // that would have read as very nearly free.
+      if (evt.delta?.stop_reason) stopReason = evt.delta.stop_reason;
       if (evt.usage?.output_tokens != null) outputTokens = evt.usage.output_tokens;
-    } else if (evt.type === 'message_start' && evt.message?.usage?.input_tokens != null) {
-      inputTokens = evt.message.usage.input_tokens;
+    } else if (evt.type === 'message_start' && evt.message?.usage != null) {
+      const u = evt.message.usage;
+      if (u.input_tokens != null) inputTokens = u.input_tokens;
+      cacheCreateTokens = u.cache_creation_input_tokens || 0;
+      cacheReadTokens = u.cache_read_input_tokens || 0;
+      if (evt.message.model) usageModel = evt.message.model;
     }
+    }
+  } finally {
+    // Runs on normal completion AND on a mid-stream throw.
+    recordStreamUsage();
   }
 
   return {
     fullResponse, toolDetected, toolInputRaw, toolInputParsed, stopReason,
     inputTokens, outputTokens, textDeltaCount,
   };
+
+  // AUDIT: fire-and-forget cost capture (migration 066). Hoisted and called from
+  // a `finally` so a stream that dies mid-drain still writes its row — Anthropic
+  // bills the tokens already generated, and a broken design turn is exactly the
+  // one worth costing. Guarded on usageModel so a call that died before
+  // message_start (nothing billed) doesn't write a meaningless all-zero row.
+  function recordStreamUsage() {
+    if (!usageMeta || !usageMeta.endpoint || !usageModel) return;
+    try {
+      tokenUsage.recordTokenUsage({
+        sessionId: usageMeta.sessionId || null,
+        endpoint: usageMeta.endpoint,
+        model: usageModel,
+        inputTokens: inputTokens || 0,
+        outputTokens: outputTokens || 0,
+        cacheCreationInputTokens: cacheCreateTokens,
+        cacheReadInputTokens: cacheReadTokens,
+        // Time to the LAST token, matching /api/chat's streaming convention.
+        latencyMs: typeof usageMeta.startedAt === 'number'
+          ? Date.now() - usageMeta.startedAt
+          : null,
+      });
+    } catch (err) {
+      console.error('[curriculum-designer] token usage write failed:', err.message);
+    }
+  }
 }
 
 // -----------------------------------------------------------------------------
@@ -1031,7 +1092,17 @@ async function handleDesignChat(req, res, deps) {
       // chunking (if even 32000 is too small) is the deferred next lever (plan §chunking).
       max_tokens: 32000,
     });
-    const result = await streamWithToolDetection(stream, res, expectedToolName);
+    // Cost/latency capture (migration 066). The decompose turn is labeled
+    // separately from the design conversation on purpose: it runs once per
+    // source with a 32k output cap and is by far the most expensive turn here,
+    // so folding it into a single 'architect' bucket would hide it inside an
+    // average dominated by short elicitation turns. Reuses turnStartMs, already
+    // stamped above for the empty-turn diagnostics.
+    const result = await streamWithToolDetection(stream, res, expectedToolName, {
+      endpoint: decomposeMode ? 'architect-decompose' : 'architect',
+      sessionId,
+      startedAt: turnStartMs,
+    });
 
     if (decomposeMode) {
       // ── DECOMPOSE turn: store the prose, signal the client to fire the propose turn ──

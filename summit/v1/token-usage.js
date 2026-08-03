@@ -23,8 +23,12 @@ const db = require('./db.js');
 const TOKEN_USAGE_CSV = path.join(__dirname, 'token-usage.csv');
 const MODEL_PRICES_PATH = path.join(__dirname, 'model-prices.json');
 
+// AUDIT: latency_ms was appended (migration 066) AFTER this CSV had history, so
+// the reader must tolerate BOTH widths — 8 columns (legacy) and 9 (current).
+// Never insert a column in the middle: every existing row would shift by one on
+// read and silently mis-attribute endpoint/model/token fields.
 const CSV_HEADER =
-  'timestamp,session_id,endpoint,model,input_tokens,output_tokens,cache_creation_input_tokens,cache_read_input_tokens\n';
+  'timestamp,session_id,endpoint,model,input_tokens,output_tokens,cache_creation_input_tokens,cache_read_input_tokens,latency_ms\n';
 
 // ============================================================
 // Recording — fire-and-forget
@@ -55,6 +59,10 @@ function recordTokenUsage({
   outputTokens,
   cacheCreationInputTokens,
   cacheReadInputTokens,
+  // Defaulted, NOT required: several callers (mock-mode chat, backtest_close_detector.js,
+  // eval_fluency_card_judge.js) legitimately have no timer. Without the default,
+  // JSDoc inference makes latencyMs mandatory and `npm run typecheck` breaks on them.
+  latencyMs = null,
 }) {
   const row = {
     sessionId: sessionId || null,
@@ -64,6 +72,7 @@ function recordTokenUsage({
     outputTokens: outputTokens || 0,
     cacheCreationInputTokens: cacheCreationInputTokens || 0,
     cacheReadInputTokens: cacheReadInputTokens || 0,
+    latencyMs: normalizeLatencyMs(latencyMs),
     isTest: isSyntheticTraffic(),
     createdAt: new Date().toISOString(),
   };
@@ -100,10 +109,98 @@ function recordTokenUsage({
         row.outputTokens,
         row.cacheCreationInputTokens,
         row.cacheReadInputTokens,
+        row.latencyMs == null ? '' : row.latencyMs,
       ].join(',') + '\n';
     fs.appendFileSync(TOKEN_USAGE_CSV, line, 'utf-8');
   } catch (err) {
     console.error('[token-usage] CSV write failed:', err.message);
+  }
+}
+
+// ============================================================
+// Latency + auto-capture (migration 066)
+// ============================================================
+
+// Coerce a caller-supplied duration into something the int column accepts.
+// Returns null — never 0 — for anything unusable, because 0 reads as "instant"
+// in the dashboard while null reads as "not measured". A missing timer must not
+// drag a per-endpoint average toward zero and hide real slowness.
+// AUDIT: rejects NaN/Infinity explicitly. A NaN reaching Postgres would fail
+// the insert, and since recordTokenUsage is fire-and-forget that failure would
+// be swallowed to a log line — the same silent-drop shape that has cost
+// transcripts three times (see migrations 033/047/065).
+function normalizeLatencyMs(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return null;
+  return Math.round(value);
+}
+
+// Map an Anthropic NON-STREAMING response into a token_usage row.
+//
+// This is the seam that makes cost capture automatic. Before it existed, every
+// call site had to remember to call recordTokenUsage by hand, and seven of them
+// didn't — close-detector, the probe-v2 decomposer and scorer, encoding-record
+// A5, the fluency-cards judge, fluency-drill, curriculum-designer, and
+// probe-chat all made real, billed Anthropic calls that never appeared in the
+// cost table. callModelWithTool now calls this on every tool call, so a new
+// call site is instrumented by default rather than by discipline.
+//
+// meta:
+//   endpoint      — the operation label ('decompose', 'score', ...). Falls back
+//                   to the tool name so an unlabeled call site is still
+//                   attributable instead of collapsing into 'unknown'.
+//   sessionId     — caller must have already validated the shape; null is fine.
+//   latencyMs     — wall-clock duration of the API call.
+//   fallbackModel — used when the response omits `model`.
+//
+// Returns null (never a zero-filled row) when there is no usage to record:
+// recording zeros would render a real call as free in the dashboard, which is
+// worse than recording nothing.
+function buildUsageRow(response, meta = {}) {
+  if (!response || !response.usage) return null;
+  const u = response.usage;
+
+  // Tool name as the endpoint fallback: every callModelWithTool call forces a
+  // tool, and tool names are already distinctive ('decompose_material',
+  // 'report_close_detection', 'record_encoding', ...).
+  let endpoint = meta.endpoint;
+  if (!endpoint && Array.isArray(response.content)) {
+    const toolBlock = response.content.find((b) => b && b.type === 'tool_use' && b.name);
+    if (toolBlock) endpoint = toolBlock.name;
+  }
+
+  return {
+    sessionId: meta.sessionId || null,
+    endpoint: endpoint || 'unknown',
+    model: response.model || meta.fallbackModel || 'unknown',
+    inputTokens: u.input_tokens || 0,
+    outputTokens: u.output_tokens || 0,
+    cacheCreationInputTokens: u.cache_creation_input_tokens || 0,
+    cacheReadInputTokens: u.cache_read_input_tokens || 0,
+    latencyMs: normalizeLatencyMs(meta.latencyMs),
+  };
+}
+
+// Convenience wrapper: build + record in one call. Returns true if a row was
+// written. Never throws — a telemetry failure must not break a learner path.
+function recordFromResponse(response, meta = {}) {
+  try {
+    const row = buildUsageRow(response, meta);
+    if (!row) {
+      // AUDIT: log, don't stay silent. "No usage on the response" assumes the
+      // call wasn't billable — if the SDK ever changes shape or partially
+      // populates usage, that assumption goes from true to false and a whole
+      // endpoint vanishes from the cost table again. No caller checks the
+      // return value, so this line is the only thing that would be greppable.
+      console.warn(
+        `[token-usage] no usage on response for endpoint=${meta.endpoint || 'unknown'} — nothing recorded`,
+      );
+      return false;
+    }
+    recordTokenUsage(row);
+    return true;
+  } catch (err) {
+    console.error('[token-usage] recordFromResponse failed:', err.message);
+    return false;
   }
 }
 
@@ -197,6 +294,9 @@ async function readAllUsage({ includeTest = false } = {}) {
       outputTokens: r.output_tokens || 0,
       cacheCreationInputTokens: r.cache_creation_input_tokens || 0,
       cacheReadInputTokens: r.cache_read_input_tokens || 0,
+      // Nullable by design: every row written before migration 066 has no
+      // latency, and aggregate() must exclude those rather than count them as 0.
+      latencyMs: typeof r.latency_ms === 'number' ? r.latency_ms : null,
       isTest: r.is_test === true,
       createdAt: r.created_at,
     }));
@@ -207,30 +307,43 @@ async function readAllUsage({ includeTest = false } = {}) {
   // every row in it is synthetic by definition.
   if (!fs.existsSync(TOKEN_USAGE_CSV)) return [];
   try {
-    const raw = fs.readFileSync(TOKEN_USAGE_CSV, 'utf-8');
-    const lines = raw.split('\n').filter((l) => l.trim());
-    if (lines.length <= 1) return [];
-    // Skip header. Naive CSV parse — fields don't contain commas given our
-    // controlled inputs (timestamps, session_id [a-zA-Z0-9_-], endpoint names,
-    // model names, integers). If any CSV field needs escaping, csvEscape adds
-    // quotes; we strip them on read.
-    return lines.slice(1).map((line) => {
-      const parts = parseCsvLine(line);
-      return {
-        createdAt: parts[0],
-        sessionId: parts[1] || null,
-        endpoint: parts[2],
-        model: parts[3],
-        inputTokens: parseInt(parts[4], 10) || 0,
-        outputTokens: parseInt(parts[5], 10) || 0,
-        cacheCreationInputTokens: parseInt(parts[6], 10) || 0,
-        cacheReadInputTokens: parseInt(parts[7], 10) || 0,
-      };
-    });
+    return parseCsv(fs.readFileSync(TOKEN_USAGE_CSV, 'utf-8'));
   } catch (err) {
     console.error('[token-usage] CSV read failed:', err.message);
     return [];
   }
+}
+
+// Parse a whole token-usage CSV body into rows. Split out of readAllUsage so
+// the legacy-width case is unit-testable without touching the real file.
+//
+// AUDIT: handles BOTH the legacy 8-column rows (written before migration 066)
+// and current 9-column rows. parts[8] is simply absent on a legacy line, which
+// yields latencyMs null — the correct "not measured" value. Because the column
+// was APPENDED rather than inserted, no other field shifts.
+function parseCsv(raw) {
+  const lines = raw.split('\n').filter((l) => l.trim());
+  if (lines.length <= 1) return [];
+  // Skip header. Naive CSV parse — fields don't contain commas given our
+  // controlled inputs (timestamps, session_id [a-zA-Z0-9_-], endpoint names,
+  // model names, integers). If any CSV field needs escaping, csvEscape adds
+  // quotes; we strip them on read.
+  return lines.slice(1).map((line) => {
+    const parts = parseCsvLine(line);
+    const latencyRaw = parts[8];
+    const latency = latencyRaw == null || latencyRaw === '' ? null : parseInt(latencyRaw, 10);
+    return {
+      createdAt: parts[0],
+      sessionId: parts[1] || null,
+      endpoint: parts[2],
+      model: parts[3],
+      inputTokens: parseInt(parts[4], 10) || 0,
+      outputTokens: parseInt(parts[5], 10) || 0,
+      cacheCreationInputTokens: parseInt(parts[6], 10) || 0,
+      cacheReadInputTokens: parseInt(parts[7], 10) || 0,
+      latencyMs: Number.isFinite(latency) ? latency : null,
+    };
+  });
 }
 
 // Minimal CSV-line parser handling our quote-and-comma escapes.
@@ -270,6 +383,35 @@ function parseCsvLine(line) {
 
 // Aggregate stats across all rows. Returns an object the admin endpoint
 // serializes directly to JSON.
+// Nearest-rank p95 over an already-sorted ascending array. Returns null for an
+// empty set (distinct from 0, which would read as "instant").
+// AUDIT: nearest-rank, not interpolated — with a handful of samples an
+// interpolated p95 invents a number that never happened. ceil(0.95*n)-1 always
+// indexes a real observation.
+function percentile(sortedAsc, p) {
+  if (!sortedAsc.length) return null;
+  const idx = Math.min(sortedAsc.length - 1, Math.max(0, Math.ceil(p * sortedAsc.length) - 1));
+  return sortedAsc[idx];
+}
+
+// Fold a bucket's collected latency samples into avg + p95 + count, then drop
+// the raw sample array so it never reaches the JSON response.
+function finalizeLatency(bucket) {
+  const samples = bucket._latencySamples;
+  delete bucket._latencySamples;
+  if (!samples || !samples.length) {
+    bucket.latencyMsCount = 0;
+    bucket.latencyMsAvg = null;
+    bucket.latencyMsP95 = null;
+    return;
+  }
+  samples.sort((a, b) => a - b);
+  const sum = samples.reduce((acc, ms) => acc + ms, 0);
+  bucket.latencyMsCount = samples.length;
+  bucket.latencyMsAvg = Math.round(sum / samples.length);
+  bucket.latencyMsP95 = percentile(samples, 0.95);
+}
+
 function aggregate(rows, prices) {
   const totals = {
     rowCount: rows.length,
@@ -283,6 +425,7 @@ function aggregate(rows, prices) {
   const byEndpoint = {};
   const sessionIds = new Set();
   const sessionCosts = {};
+  const allLatencySamples = [];
 
   for (const row of rows) {
     const cost = calcCost(row, prices);
@@ -300,6 +443,7 @@ function aggregate(rows, prices) {
         cacheCreationInputTokens: 0,
         cacheReadInputTokens: 0,
         costUsd: 0,
+        _latencySamples: [],
       };
     }
     byModel[row.model].rowCount++;
@@ -310,12 +454,24 @@ function aggregate(rows, prices) {
     byModel[row.model].costUsd += cost;
 
     if (!byEndpoint[row.endpoint]) {
-      byEndpoint[row.endpoint] = { rowCount: 0, costUsd: 0, inputTokens: 0, outputTokens: 0 };
+      byEndpoint[row.endpoint] = {
+        rowCount: 0, costUsd: 0, inputTokens: 0, outputTokens: 0, _latencySamples: [],
+      };
     }
     byEndpoint[row.endpoint].rowCount++;
     byEndpoint[row.endpoint].costUsd += cost;
     byEndpoint[row.endpoint].inputTokens += row.inputTokens;
     byEndpoint[row.endpoint].outputTokens += row.outputTokens;
+
+    // AUDIT: only rows that actually carry a latency become samples. Rows
+    // written before migration 066 have latencyMs null and must NOT be counted
+    // as 0 — doing so would halve every reported average and make a slow
+    // endpoint look healthy.
+    if (typeof row.latencyMs === 'number' && Number.isFinite(row.latencyMs)) {
+      byEndpoint[row.endpoint]._latencySamples.push(row.latencyMs);
+      byModel[row.model]._latencySamples.push(row.latencyMs);
+      allLatencySamples.push(row.latencyMs);
+    }
 
     if (row.sessionId) {
       sessionIds.add(row.sessionId);
@@ -328,6 +484,12 @@ function aggregate(rows, prices) {
     ? Math.round((totals.inputTokens + totals.outputTokens) / sessionCount)
     : 0;
   const avgCostPerSession = sessionCount ? totals.totalCostUsd / sessionCount : 0;
+
+  // Fold the collected samples into avg/p95/count and strip the raw arrays so
+  // they never reach the admin JSON response.
+  for (const bucket of Object.values(byEndpoint)) finalizeLatency(bucket);
+  for (const bucket of Object.values(byModel)) finalizeLatency(bucket);
+  finalizeLatency(Object.assign(totals, { _latencySamples: allLatencySamples }));
 
   return {
     totals,
@@ -352,6 +514,7 @@ function aggregateForSession(rows, sessionId, prices) {
     outputTokens: r.outputTokens,
     cacheCreationInputTokens: r.cacheCreationInputTokens,
     cacheReadInputTokens: r.cacheReadInputTokens,
+    latencyMs: typeof r.latencyMs === 'number' ? r.latencyMs : null,
     costUsd: calcCost(r, prices),
   }));
   return agg;
@@ -359,6 +522,8 @@ function aggregateForSession(rows, sessionId, prices) {
 
 module.exports = {
   recordTokenUsage,
+  buildUsageRow,
+  recordFromResponse,
   isSyntheticTraffic,
   calcCost,
   loadPrices,
@@ -368,4 +533,5 @@ module.exports = {
   // Exported for tests:
   _csvPath: TOKEN_USAGE_CSV,
   _csvHeader: CSV_HEADER,
+  _parseCsvForTest: parseCsv,
 };

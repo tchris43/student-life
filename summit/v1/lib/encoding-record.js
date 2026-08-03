@@ -161,7 +161,10 @@ function buildA5Messages(messages, gameplan, existingNodes) {
 
 // Calls A5 with retry. Returns the parsed { nodes: [...] } input, or throws
 // after MAX_A5_RETRIES so the caller flips status to 'failed'.
-async function callA5(messages, callModelWithTool, a5Prompt) {
+// sessionId is used ONLY to attribute the cost/latency row (migration 066) —
+// it does not affect the A5 call itself, so an omitted one degrades to an
+// unattributed row rather than changing behavior.
+async function callA5(messages, callModelWithTool, a5Prompt, sessionId) {
   let lastErr;
   for (let attempt = 0; attempt <= MAX_A5_RETRIES; attempt++) {
     try {
@@ -174,6 +177,9 @@ async function callA5(messages, callModelWithTool, a5Prompt) {
         // Sonnet (Haiku risks slipping the no-reach + verbatim discipline). Default
         // here so it's correct without an env; A5_MODEL env still overrides.
         model: process.env.A5_MODEL || 'claude-sonnet-4-6',
+        // Cost/latency attribution (migration 066) — previously unrecorded.
+        endpoint: 'encoding',
+        sessionId,
       });
       const block = (resp.content || []).find((b) => b.type === 'tool_use');
       if (!block || !block.input || !Array.isArray(block.input.nodes)) {
@@ -226,7 +232,7 @@ async function runEncodingRecord(sessionId, { db, callModelWithTool, a5Prompt })
 
     let out;
     try {
-      out = await callA5(a5Messages, callModelWithTool, a5Prompt);
+      out = await callA5(a5Messages, callModelWithTool, a5Prompt, sessionId);
     } catch {
       // AC11: retries exhausted → 'failed'. The retry path re-fires on next
       // visit (server status endpoint, Option B), so no permanent gap.

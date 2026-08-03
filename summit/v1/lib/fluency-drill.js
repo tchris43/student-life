@@ -21,6 +21,9 @@ const fs = require('fs');
 const path = require('path');
 const { buildQueue } = require('./fluency-queue.js');
 const { ownsScope } = require('./fluency-scope.js');
+// Cost/latency capture only (migration 066) — fire-and-forget telemetry with no
+// bearing on drill behavior, so it's required directly rather than deps-injected.
+const tokenUsage = require('../token-usage.js');
 
 // Scott's drill prompt. Lives at prompts/agent_fluency_drill.md so the admin
 // panel can view/edit/publish it (agent key 'agent_fluency_drill'). Read per
@@ -318,15 +321,26 @@ async function buildDrillContext(deps, { scope }) {
 // input_json_delta, parsed at content_block_stop). Returns all tool_uses so the
 // loop can execute them and continue.
 // -----------------------------------------------------------------------------
-async function streamDrillTurn(anthropicStream, res) {
+// usageMeta (migration 066, optional): { endpoint, sessionId, startedAt }. Each
+// call to this function is ONE billed Anthropic turn, and runDrill can make
+// several per learner turn (the tool-hop loop), so the row is written here —
+// per hop — rather than once per drill. Before this the drill recorded nothing.
+async function streamDrillTurn(anthropicStream, res, usageMeta = null) {
   const reader = anthropicStream.toReadableStream().getReader();
   const decoder = new TextDecoder();
   let fullText = '';
   let stopReason = null;
   const blocks = {}; // content_block index → { id, name, inputRaw }
   const toolUses = [];
+  // Billing buckets — default 0 (a missing cache field must not write a null).
+  let inputTokens = 0;
+  let outputTokens = 0;
+  let cacheCreateTokens = 0;
+  let cacheReadTokens = 0;
+  let usageModel = null;
 
-  while (true) {
+  try {
+    while (true) {
     // eslint-disable-next-line no-await-in-loop
     const { done, value } = await reader.read();
     if (done) break;
@@ -352,11 +366,51 @@ async function streamDrillTurn(anthropicStream, res) {
         }
         toolUses.push({ id: b.id, name: b.name, input });
       }
-    } else if (evt.type === 'message_delta' && evt.delta && evt.delta.stop_reason) {
-      stopReason = evt.delta.stop_reason;
+    } else if (evt.type === 'message_delta') {
+      if (evt.delta && evt.delta.stop_reason) stopReason = evt.delta.stop_reason;
+      // Cumulative output_tokens arrives here at stream end (migration 066).
+      if (evt.usage && typeof evt.usage.output_tokens === 'number') {
+        outputTokens = evt.usage.output_tokens;
+      }
+    } else if (evt.type === 'message_start' && evt.message && evt.message.usage) {
+      const u = evt.message.usage;
+      inputTokens = u.input_tokens || 0;
+      cacheCreateTokens = u.cache_creation_input_tokens || 0;
+      cacheReadTokens = u.cache_read_input_tokens || 0;
+      if (evt.message.model) usageModel = evt.message.model;
+    }
+    }
+  } finally {
+    // Runs on normal completion AND on a mid-stream throw.
+    recordStreamUsage();
+  }
+
+  return { fullText, toolUses, stopReason };
+
+  // AUDIT: fire-and-forget cost capture (migration 066). Hoisted and called from
+  // a `finally` so a hop whose stream dies mid-drain still writes its row —
+  // Anthropic bills what it already generated. A telemetry failure must never
+  // break a drill rep the learner is mid-way through. Guarded on usageModel so a
+  // call that died before message_start writes nothing rather than an all-zero row.
+  function recordStreamUsage() {
+    if (!usageMeta || !usageMeta.endpoint || !usageModel) return;
+    try {
+      tokenUsage.recordTokenUsage({
+        sessionId: usageMeta.sessionId || null,
+        endpoint: usageMeta.endpoint,
+        model: usageModel,
+        inputTokens,
+        outputTokens,
+        cacheCreationInputTokens: cacheCreateTokens,
+        cacheReadInputTokens: cacheReadTokens,
+        latencyMs: typeof usageMeta.startedAt === 'number'
+          ? Date.now() - usageMeta.startedAt
+          : null,
+      });
+    } catch (err) {
+      console.error('[fluency-drill] token usage write failed:', err.message);
     }
   }
-  return { fullText, toolUses, stopReason };
 }
 
 // runDrill: the manual agentic loop. Streams the turn; if the agent called
@@ -376,12 +430,20 @@ async function runDrill(deps, res, { sessionId, systemPrompt, messages, nodeInde
 
   for (let hop = 0; hop < MAX_TOOL_HOPS; hop += 1) {
     // eslint-disable-next-line no-await-in-loop
+    const hopStartedAt = Date.now();
+    // eslint-disable-next-line no-await-in-loop
     const stream = await deps.callModel(systemPrompt, convo, {
       tools: DRILL_TOOLS,
       tool_choice: { type: 'auto' },
     });
     // eslint-disable-next-line no-await-in-loop
-    const { fullText, toolUses, stopReason } = await streamDrillTurn(stream, res);
+    // One row per HOP (migration 066) — each hop is a separate billed call, so
+    // a drill that takes three hops must not read as one call in the cost table.
+    const { fullText, toolUses, stopReason } = await streamDrillTurn(stream, res, {
+      endpoint: 'fluency-drill',
+      sessionId,
+      startedAt: hopStartedAt,
+    });
     textAll += fullText;
 
     if (stopReason !== 'tool_use' || toolUses.length === 0) return textAll; // agent done
