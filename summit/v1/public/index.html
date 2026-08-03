@@ -1905,6 +1905,10 @@
                 // that promotes it (POST …/curriculum/approve) and starts session 1.
                 // Dynamic values rendered via textContent (XSS-safe — scope/focus
                 // are model-authored). Responsive: actions wrap on narrow screens.
+                // Clear any empty-turn recovery note first — the retry worked, and
+                // leaving a red "that turn came back empty" above a live Approve card
+                // reads as a failure the learner still has to act on.
+                document.querySelectorAll('[data-empty-turn-note]').forEach((n) => n.remove());
                 if (cursorSpan.parentNode) cursorSpan.remove(); clearDots();
                 if (planLoader) { planLoader.remove(); planLoader = null; }
                 inArchitectPhase = true; planProposedOnce = true;
@@ -2078,7 +2082,54 @@
                 note.style.cssText = 'max-width:100%;margin:8px 0;padding:10px 12px;border:1px solid #ffb3b3;border-radius:8px;background:#fff1f0;color:#a8071a;font-size:0.92em;';
                 note.textContent = data.reason === 'truncated'
                   ? 'This source looks too large to plan in one pass, so the plan got cut off before it finished. This is a known limit we’re actively improving. For now, try narrowing the scope (fewer chapters / a smaller passage) and ask me to plan again.'
-                  : 'Something went wrong building that plan and it came back incomplete. Ask me to try again.';
+                  : data.reason === 'empty_turn'
+                    ? 'That turn came back empty, so nothing was saved. Click below and I’ll put the plan in front of you for approval.'
+                    : 'Something went wrong building that plan and it came back incomplete. Ask me to try again.';
+                // EMPTY-TURN RECOVERY (2026-08-03). Unlike 'truncated'/'unparsed',
+                // nothing is actually wrong with the plan here — the Architect wrote
+                // the whole arc into the transcript and then returned an empty turn
+                // instead of calling propose_curriculum, so the session dead-stopped
+                // with no Approve card (live: 6a6f387d, 84b25200). The plan is still
+                // in context, so one nudge recovers it. Mirrors the proposal_invalid
+                // 'Ask me to fix it' path above: learner-triggered, never auto-fired,
+                // so a turn that keeps coming back empty can't burn model calls.
+                if (data.reason === 'empty_turn') {
+                  // Only ever ONE recovery note on screen. A second empty turn would
+                  // otherwise stack a fresh red note under a dead "Submitting…" button,
+                  // which reads as two separate failures.
+                  document.querySelectorAll('[data-empty-turn-note]').forEach((n) => n.remove());
+                  note.setAttribute('data-empty-turn-note', '1');
+                  const emitBtn = document.createElement('button');
+                  emitBtn.type = 'button';
+                  emitBtn.style.cssText = 'display:block;margin-top:10px;padding:7px 13px;border:none;border-radius:8px;background:#874d00;color:#fff;font-weight:600;cursor:pointer;font-size:0.95em;';
+                  emitBtn.textContent = 'Submit the plan';
+                  emitBtn.addEventListener('click', () => {
+                    if (isStreaming) return;
+                    emitBtn.disabled = true;
+                    emitBtn.textContent = 'Submitting…';
+                    // Synthetic → enters conversationHistory but renders no bubble.
+                    // COPY NOTE (intent-check 2026-08-03): says nothing about whether a
+                    // plan already exists. The empty turn can also land BEFORE any arc was
+                    // narrated, and a nudge to "re-emit the plan above" would invite the
+                    // model to invent one that then gets a real Approve button.
+                    const restore = () => {
+                      emitBtn.disabled = false;
+                      emitBtn.textContent = 'Submit the plan';
+                    };
+                    sendMessage({
+                      syntheticUserMessage:
+                        '[design system] Your last turn produced no output and no tool call, so nothing '
+                        + 'was saved and the learner has no way to approve anything. Call '
+                        + 'propose_curriculum now with the curriculum for this project. If you already '
+                        + 'presented an arc above, emit THAT one — do not redesign it and do not restate '
+                        + 'it in prose.',
+                      // sendMessage RESOLVES (not rejects) when its own isStreaming guard
+                      // short-circuits, so restoring only in .catch would leave the button
+                      // stuck on "Submitting…" with no turn ever fired.
+                    }).then(restore, restore);
+                  });
+                  note.appendChild(emitBtn);
+                }
                 (assistantBubble.parentNode || document.body).appendChild(note);
                 scrollToBottom();
               } else if (data.type === 'done') {

@@ -216,9 +216,33 @@ function loadPrompt(filename) {
 //                          as prose, never emitted as an approvable proposal).
 //                          Repro: Scott session c884ff18 (Isaiah 33–35, big source).
 //
+//                          Repro: Scott session c884ff18 (Isaiah 33–35, big source).
+//                          reason 'empty_turn' (2026-08-03) is the OTHER half of the
+//                          same dead-stop: the turn ended NORMALLY (end_turn, well
+//                          under the cap) but produced zero learner-visible text and
+//                          no tool call. Live: 6a6f387d — the Architect narrated the
+//                          full arc, the learner replied "looks good", and the next
+//                          turn came back with 0 chars. Fell through to 'elicit' →
+//                          nothing persisted, no Approve card, no error, forever.
+//                          OPT-IN via opts.emptyTurnCheck — see the AUDIT below.
+//
 // Pure + exported so the branch logic is unit-tested without streaming.
 // -----------------------------------------------------------------------------
-function classifyDesignTurn({ toolDetected, toolInputParsed, stopReason }, validateMasterFn) {
+
+// A design turn's persona header is its own leading bracketed line, e.g.
+// "[Master — Architect — July 17 — Approval]". A turn that is ONLY that header is
+// as empty as a zero-char one — c884ff18 and dc64b0c7 each produced a 41-char
+// header-only turn and dead-stopped until the learner happened to nudge again.
+// AUDIT: strips at most ONE leading bracketed line on purpose. Stripping greedily
+//        would eat a real body that opens with a bracketed aside and turn a genuine
+//        elicit into a false failure.
+const LEADING_HEADER_LINE = /^\s*\[[^\]\n]*\]\s*/;
+function isEffectivelyEmptyTurn(text) {
+  if (typeof text !== 'string') return true;
+  return text.replace(LEADING_HEADER_LINE, '').trim().length === 0;
+}
+
+function classifyDesignTurn({ toolDetected, toolInputParsed, stopReason, fullResponse }, validateMasterFn, opts = {}) {
   // Guard FIRST — a max_tokens cut-off can land BEFORE the tool_use block even
   // completes, so toolDetected may be false and input null while the turn was
   // still truncated. Checking stop_reason first catches that case; a genuine
@@ -232,6 +256,18 @@ function classifyDesignTurn({ toolDetected, toolInputParsed, stopReason }, valid
     return { kind: 'proposal_error', reason: 'unparsed' };
   }
   if (!toolDetected) {
+    // EMPTY-TURN GUARD (2026-08-03). Narrow on purpose: a LONG narrated proposal
+    // with no tool call is the NORMAL flow — the Architect proposes in prose, the
+    // learner confirms, the tool fires on a later turn (a36b7c4f 5,291 chars,
+    // d9814855 3,953, dc64b0c7 3,515 all closed fine). So no length threshold can
+    // live here; only genuine emptiness is unambiguous.
+    // AUDIT: OPT-IN per call site. The decompose turn passes the SAME `result`
+    //        object and its fullResponse is empty BY DESIGN (forced tool, no
+    //        learner-visible text) — making this unconditional would fail every
+    //        healthy decompose turn. Pinned by a unit test.
+    if (opts.emptyTurnCheck && isEffectivelyEmptyTurn(fullResponse)) {
+      return { kind: 'proposal_error', reason: 'empty_turn' };
+    }
     return { kind: 'elicit' };
   }
   const result = validateMasterFn(toolInputParsed);
@@ -334,6 +370,14 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName) {
   let toolInputRaw = '';
   let toolInputParsed = null;
   let stopReason = null;
+  // Usage capture (2026-08-03) — feeds the empty_turn_diagnostics row on an
+  // 'empty_turn'. For an empty turn the load-bearing question is "did the model
+  // emit ANY output tokens?": ~0 means it genuinely returned nothing, a healthy
+  // count means text was produced and lost between the stream and the transcript.
+  // Nothing else reads these; they stay null if the SDK omits usage.
+  let inputTokens = null;
+  let outputTokens = null;
+  let textDeltaCount = 0;
 
   while (true) {
     const { done, value } = await reader.read();
@@ -345,6 +389,7 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName) {
 
     if (evt.type === 'content_block_delta' && evt.delta?.type === 'text_delta') {
       fullResponse += evt.delta.text;
+      textDeltaCount += 1;
       writeSse(res, { type: 'token', content: evt.delta.text });
     } else if (evt.type === 'content_block_start'
                && evt.content_block?.type === 'tool_use'
@@ -363,10 +408,16 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName) {
       }
     } else if (evt.type === 'message_delta' && evt.delta?.stop_reason) {
       stopReason = evt.delta.stop_reason;
+      if (evt.usage?.output_tokens != null) outputTokens = evt.usage.output_tokens;
+    } else if (evt.type === 'message_start' && evt.message?.usage?.input_tokens != null) {
+      inputTokens = evt.message.usage.input_tokens;
     }
   }
 
-  return { fullResponse, toolDetected, toolInputRaw, toolInputParsed, stopReason };
+  return {
+    fullResponse, toolDetected, toolInputRaw, toolInputParsed, stopReason,
+    inputTokens, outputTokens, textDeltaCount,
+  };
 }
 
 // -----------------------------------------------------------------------------
@@ -960,6 +1011,10 @@ async function handleDesignChat(req, res, deps) {
 
   openSse(res);
 
+  // Turn latency — only read by the empty_turn_diagnostics row below (an empty turn
+  // that returned in 2s is a different failure from one that took 90s).
+  const turnStartMs = Date.now();
+
   try {
     const stream = await deps.callModel(systemPrompt, modelMessages, {
       tools: [tool],
@@ -1129,7 +1184,10 @@ async function handleDesignChat(req, res, deps) {
       const proposeValidator = deps.decomposeSplitEnabled
         ? (deps.validateMasterProposalNoDecomp || deps.validateMasterProposal || deps.validateMaster)
         : deps.validateMaster;
-      const decision = classifyDesignTurn(result, proposeValidator);
+      // emptyTurnCheck ON here and ONLY here: this is the turn a learner is waiting
+      // on an Approve card from, so a zero-text no-tool turn is a dead stop rather
+      // than "still clarifying". The intake and decompose call sites stay opt-out.
+      const decision = classifyDesignTurn(result, proposeValidator, { emptyTurnCheck: true });
       // PROPOSE-TIME DEPENDENCY GATE (2026-07-31, Taylor ruled). The proposeValidator
       // above is SHAPE-only on the flag-on path, because the draft carries no
       // decomposition to check the curriculum against. That deferred dependency-
@@ -1243,6 +1301,34 @@ async function handleDesignChat(req, res, deps) {
           `[curriculum-designer] proposal ${decision.reason} session=${sessionId} `
           + `stop_reason=${result.stopReason} toolDetected=${result.toolDetected}`,
         );
+        // INSTRUMENT the empty-turn case into the EXISTING empty_turn_diagnostics
+        // table (migration 052, generic `agent` column — A3 already writes 'agent3').
+        // Render's logs roll off, and the only honest measure of whether this guard
+        // fires often (and whether the learner's retry recovers) is a durable row.
+        // Fire-and-forget: a diag failure never touches the learner, who already has
+        // the loud error + retry button.
+        // AUDIT: the isValidSessionId(...) ?: null conversion is REQUIRED — migration
+        //        052's FK (session_id → sessions ON DELETE SET NULL) 23503-rejects a
+        //        malformed id, and recordEmptyTurnDiag swallows that to stderr, so the
+        //        row would silently vanish. Same guarantee server.js's A3 writer honors.
+        if (decision.reason === 'empty_turn' && typeof deps.db.recordEmptyTurnDiag === 'function') {
+          const validId = typeof deps.isValidSessionId === 'function'
+            ? deps.isValidSessionId(sessionId)
+            : false;
+          deps.db.recordEmptyTurnDiag({
+            sessionId: validId ? sessionId : null,
+            agent: 'master_architect',
+            stopReason: result.stopReason,
+            outputTokens: result.outputTokens ?? null,
+            inputTokens: result.inputTokens ?? null,
+            model: deps.DESIGN_MODEL ?? null,
+            thinkingBlockSeen: null,
+            textDeltaCount: result.textDeltaCount ?? null,
+            latencyMs: Date.now() - turnStartMs,
+            endLoopDetected: null,
+            metadata: { phase, projectId, responseChars: (result.fullResponse || '').length },
+          });
+        }
         writeSse(res, { type: 'proposal_error', reason: decision.reason });
       }
       // 'elicit' (F-S3/F4) → architect still clarifying; nothing to persist.

@@ -103,6 +103,90 @@ test('classifyDesignTurn: genuine elicit (end_turn, no tool) still → elicit (p
   assert.equal(r.kind, 'elicit');
 });
 
+// ---------------------------------------------------------------------
+// EMPTY-TURN GUARD (2026-08-03, Taylor ruled). The dead-stop diagnosed in
+// 52b0eb4: the Architect proposes the arc in prose, the learner says "looks
+// good", and the next architect turn comes back with ZERO text and no tool
+// call. That fell through to 'elicit' → nothing persisted, no Approve card,
+// no error — the session waits forever (live: 6a6f387d, 84b25200).
+//
+// SCOPE, deliberately narrow: a long narrated proposal with no tool call is
+// the NORMAL flow (a36b7c4f 5,291 chars, d9814855 3,953, dc64b0c7 3,515 all
+// closed fine), so this guard fires ONLY on an empty/header-only turn and is
+// OPT-IN per call site (`emptyTurnCheck`). The decompose turn must NOT opt in:
+// its fullResponse is empty BY DESIGN (forced tool, no learner-visible text).
+// ---------------------------------------------------------------------
+test('classifyDesignTurn: architect turn with zero text and no tool → proposal_error/empty_turn (was: silent elicit)', () => {
+  const r = classifyDesignTurn(
+    { toolDetected: false, toolInputParsed: null, stopReason: 'end_turn', fullResponse: '' },
+    vmOk,
+    { emptyTurnCheck: true },
+  );
+  assert.equal(r.kind, 'proposal_error');
+  assert.equal(r.reason, 'empty_turn');
+});
+
+test('classifyDesignTurn: header-only turn (no body) → proposal_error/empty_turn', () => {
+  // Live shape: a 41-char turn that is nothing but the persona header.
+  // c884ff18 and dc64b0c7 both produced one; they self-recovered only because
+  // the learner happened to nudge again. Same defect — treat it as one.
+  const r = classifyDesignTurn(
+    { toolDetected: false, toolInputParsed: null, stopReason: 'end_turn', fullResponse: '[Master — Architect — July 17 — Approval]' },
+    vmOk,
+    { emptyTurnCheck: true },
+  );
+  assert.equal(r.kind, 'proposal_error');
+  assert.equal(r.reason, 'empty_turn');
+});
+
+test('classifyDesignTurn: header PLUS real body → elicit (negative control — must not over-trigger)', () => {
+  // Counter-example: this test fails if the guard strips more than one leading
+  // bracketed line, or matches on length instead of emptiness.
+  const r = classifyDesignTurn(
+    {
+      toolDetected: false,
+      toolInputParsed: null,
+      stopReason: 'end_turn',
+      fullResponse: '[Master — Architect — July 27 — Approval]\n\nLocking it in.',
+    },
+    vmOk,
+    { emptyTurnCheck: true },
+  );
+  assert.equal(r.kind, 'elicit');
+});
+
+test('classifyDesignTurn: long narrated proposal with no tool call → elicit (negative control — the normal flow)', () => {
+  // The whole point of the narrow scope. a36b7c4f narrated 5,291 chars with no
+  // tool call on that turn and closed fine. Fails if anyone re-adds a length
+  // threshold here.
+  const r = classifyDesignTurn(
+    { toolDetected: false, toolInputParsed: null, stopReason: 'end_turn', fullResponse: 'x'.repeat(5291) },
+    vmOk,
+    { emptyTurnCheck: true },
+  );
+  assert.equal(r.kind, 'elicit');
+});
+
+test('classifyDesignTurn: empty text WITHOUT the opt-in → elicit (protects the decompose turn)', () => {
+  // The decompose turn calls classifyDesignTurn with the same `result` object,
+  // whose fullResponse is empty by design. Fails if the guard is ever made
+  // unconditional.
+  const r = classifyDesignTurn(
+    { toolDetected: false, toolInputParsed: null, stopReason: 'end_turn', fullResponse: '' },
+    vmOk,
+  );
+  assert.equal(r.kind, 'elicit');
+});
+
+test('classifyDesignTurn: empty turn does not mask a truncation (max_tokens still wins)', () => {
+  const r = classifyDesignTurn(
+    { toolDetected: false, toolInputParsed: null, stopReason: 'max_tokens', fullResponse: '' },
+    vmOk,
+    { emptyTurnCheck: true },
+  );
+  assert.equal(r.reason, 'truncated');
+});
+
 // =====================================================================
 // 2 + 3. Endpoints
 // =====================================================================
