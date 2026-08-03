@@ -84,6 +84,69 @@
 
 ## Master Intake / Master Architect (project design)
 
+**2026-08-03 — 🔴🔴🔴 DIAGNOSED: the Architect narrates the curriculum instead of emitting it, and
+the session sits in `design_architect` forever.** Investigated at Taylor's request; **NOT FIXED —
+logging only.** This is the root cause behind three separate complaints already logged as
+different-sounding issues: *"it just stops in the middle of a session,"* *"this plan is taking
+superrrr long,"* and *"my curriculum is being made but I have a feeling it is going to take a very
+long time."* **None of them is a latency problem. The plan is already finished; it was written as
+prose and never stored, so the learner is waiting for an approve card that can never render.**
+
+**Evidence (live DB, 2026-08-03).** Five design sessions, cleanly split by one field:
+
+| session | created | msgs | `gameplan` | phase | outcome |
+|---|---|---|---|---|---|
+| `6a6f387d` (Taylor, live) | 08-03 17:35 | 16 | **null** | `design_architect` | STUCK |
+| `8d7bb467` (same project) | 07-31 22:55 | 16 | **null** | `design_architect` | STUCK, abandoned 2d19h |
+| `8043119e` | 08-02 17:47 | 22 | set | `design_architect` | STUCK after a retry turn |
+| `ecc6b185` | 08-03 17:10 | 16 | set | `design_closed` | ✅ fine |
+| `a36b7c4f` | 07-31 23:34 | 14 | set | `design_closed` | ✅ fine |
+
+`gameplan IS NULL` + `design_architect` is the stuck signature. Note `6a6f387d` and `8d7bb467` are
+the SAME project with the SAME message_count (16) — it failed identically twice.
+
+**The failing turn.** `6a6f387d`'s last message is a 3,110-char `master_architect` assistant turn
+containing the complete 16-session arc in prose, ending *"Want me to adjust anything — pace, where
+we start, how we split the harder sessions?"* — i.e. exactly the compact proposal
+`agent_master_architect.md:116` specifies. It followed the prompt's CONTENT spec and skipped the
+tool call. `sessions.gameplan` is null, so nothing was persisted and no approve card exists.
+
+**Root cause (verified in code).** `classifyDesignTurn` (`lib/curriculum-designer.js:234`):
+`if (!toolDetected) return { kind: 'elicit' }` — a fully-narrated proposal with no
+`propose_curriculum` call is indistinguishable from "still gathering requirements," so the handler
+does nothing and the conversation sits. **The comment directly above it (`:213-217`) describes this
+exact symptom** — *"the plan was built in-model, narrated as prose, never emitted as an approvable
+proposal"* — but the 2026-07-23 fix (#158) only guarded the TRUNCATION cause (`stop_reason ===
+'max_tokens'`). Here the turn is 3.1k chars and ended normally, so `toolDetected` is false with no
+truncation → it falls straight through to the still-unguarded `elicit` path. **The known bug was
+half-fixed: the cause that was reproduced got a guard, the general case did not.**
+
+**The model self-diagnosed it.** In `8043119e`, Taylor wrote *"you violated some rules, please fix
+them and propose a new plan"* and the Architect replied: *"You're right — I called for approval
+without actually emitting the tool call. Let me fix that now."* It then failed to close anyway.
+
+**Not caused by today's prompt publish, and not fixed by it.** `agent_master_architect.md` was
+republished 2026-08-03 16:49 UTC (`a44aab5`). `8d7bb467` failed on 07-31, *before* it; `6a6f387d`
+(17:35) and `8043119e`'s retry (17:18) failed *after* it. So the defect predates the new prompt and
+survives it. Whether the republish changed the RATE is **UNVERIFIED** — 2 of 3 stuck sessions are
+same-day, but n is far too small to claim a trend.
+
+**Same defect class as the Master-Intake bug fixed 2026-07-17** (intake ended as text without
+calling `intake_complete`; fixed by reinforcing the prompt that the tool call IS the hand-off). The
+Architect has the identical failure and did not get the identical fix. **Two known instances of one
+pattern: a design agent's hand-off depends on a tool call the model can silently skip, and the code
+reads that silence as "still chatting."**
+
+**Fix has BOTH halves and neither is done** — (a) prompt/Scott: the Architect must not be able to
+present a proposal in prose; (b) code/Taylor: a tool-less turn that *looks* like a finished
+proposal must fail LOUD rather than resolve to `elicit`, and a session sitting in
+`design_architect` with a null gameplan needs to be detectable instead of silently permanent.
+Deciding (b)'s detection rule is a real design fork — deferred, not chosen here.
+
+**Untouched deliberately:** `DEBUGGING.md` has the matching entry and would normally be updated
+here, but it is currently modified in the working tree by a concurrent agent — not edited, to avoid
+a collision. **Owed once that clears.**
+
 **2026-08-03 (batch 4) — Interview Prep design session, continued. LOGGED ONLY, not actioned.**
 
 - **Project page labels the probe as a "session" — should read as a report.** Taylor: *"The project
