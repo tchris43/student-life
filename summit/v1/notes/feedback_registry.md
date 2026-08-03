@@ -84,9 +84,60 @@
 
 ## Master Intake / Master Architect (project design)
 
+**2026-07-31/08-03 (batch 3) — Interview Prep project design session. LOGGED ONLY, not actioned.**
+Context: the same interview-prep work as batches 1–2. Prompt items = Scott; the hang + latency
+items are Taylor's build and are BUGS, not preferences — flagged separately below.
+
+- **Intake asks obvious / low-signal questions.** (a) *"is it 'I can recognize the pattern and get
+  to a solution on my own,' or… 'recognize it, solve it, and explain my reasoning out loud'"* —
+  Taylor: *"this seems obvious."* (b) *"Say more about what 'holding your own' looks like… is that
+  where you want to be solid? Or is it more about nailing the questions you know are coming?"* —
+  Taylor: *"this is a weird question."* Both are standard-of-mastery elicitation
+  (`agent_master_intake.md`), and both got the answer "both / all of it," which is the tell that
+  the fork offered wasn't a real fork. **⏳ Scott-pending.**
+- **Reads as asking about time twice.** *"What rhythm can you give this — how often…"* → learner
+  answers "15–20 min, 5 days a week" → *"One more: how long do you want each session to be?"* The
+  learner had already given a per-session length inside the first answer. Note the prompt DOES
+  intend one combined question: `agent_master_intake.md:116` says to record per-session length
+  *inside* the timeline field ("per-session length: N minutes") — so this is the model splitting a
+  field the prompt treats as one, not a missing rule. **⏳ Scott-pending.**
+- **⚠️ CORRECTION to Taylor's read on the cadence question.** Taylor: *"I don't think Summit does
+  anything with this, so this might be pointless for now."* **Not accurate — verified.** Cadence is
+  intake field (d) (`agent_master_intake.md:42,65,116`), assembled into the architect's summary
+  (`lib/curriculum-designer.js:290`), and the Architect is explicitly told to run the depth budget
+  against it: *"run the honest arithmetic against the learner's timeline (field d): sessions total,
+  cadence, calendar"* (`agent_master_architect.md:90` — was :69 before the 2026-08-03 prompt
+  publish; re-verified against the published version). So it drives arc pacing. **The real
+  weakness is downstream, and already known:** A2 ignores the per-session length target in
+  production (see `project_summit_session_length_and_progress_bar`, Scott #208). Cutting the
+  cadence question would remove a live architect input; fixing #208 is the actual lever.
+- **Onboarding is too long overall.** *"We also have a very long onboarding process."* Sits on top
+  of the two items above — every low-signal question compounds here. Worth treating as one design
+  question (how few questions can the architect run on?) rather than trimming ad hoc. **⏳
+  Scott-pending + Taylor design call.**
+- **🔴 BUG — the session stopped mid-flight after intake finished; refresh restarted it from the
+  beginning.** *"now that I finished intake, it looks broken. It seems weird that it is just
+  stopping in the middle of a session. And like it is taking forever. I had to refresh and that
+  started me over."* NOT YET DIAGNOSED (logged only at Taylor's instruction). Two known entries in
+  `DEBUGGING.md` match this shape and should be the first checks: (1) the intake→architect hand-off
+  stalls when the Master-Intake ends its turn as TEXT without calling `intake_complete`
+  (`curriculum-designer.js:386` only advances on `toolDetected`); (2) refresh-restarts-intake was
+  fixed 2026-07-17 in the `public/index.html` head script (resume via stashed `summitSessionId`
+  when `?new=1` is absent) — if it restarted again, that resume branch didn't fire. Whether this is
+  a recurrence of either or a third thing is UNVERIFIED. **🛠 needs diagnosis.**
+- **🔴 Architect plan generation takes far too long.** *"Ok this plan is taking
+  superrrrrrrrrrrrrrrrrrr long. I think this is an issue."* Same latency family as the probe-
+  decompose finding in the Probe Mode section (one long non-streamed tool call), and plausibly the
+  same visible symptom as the hang above — a slow architect turn and a stalled one look identical
+  to the learner, which is itself part of the problem. **🛠 needs diagnosis; do not assume it is
+  the same root cause as the hang without checking.**
+
 - **2026-07-24 — Design-flow friction, first outside user.** natalierenae924, ~14 min to produce the project. Punch list: (a) **double consent** — "weird that you have to agree twice"; (b) **source-material copy implies materials are required** — bold the *without*, make no-source a first-class path; (c) **designing-with-Summit vs. filling-a-form isn't legible** — the value of the conversational design doesn't read; (d) **the mastery question is vague and overlaps the goal question** — Taylor's candidates: cut it, or reframe to *"what's your vision — what would this look like in everyday life?"*; (e) **mastery answers become silently load-bearing** — she said "use financial-literacy words in everyday context" and the entire 17-session arc got built around *vocabulary*; she didn't know that answer would be latched onto that hard; (f) **prior-knowledge probe came too late** — only asked before the *second* proposal, should precede the first draft; (g) **design is slow** (thinking enabled on the Architect) — *"we definitely need to make the plan proposal faster, or allow something else"*; (h) **refinement inflates the arc** — 17 sessions for a "once a week, no rush" learner ≈ 4 months, with no depth-budget pushback. Positive: **the refinement loop itself worked** — *"when she refined the proposal it gave her what she was looking for."* **Status: ⏳ Scott-pending** on (d)/(e)/(h) (mastery-question design + depth budget); **🛠 ready-to-ship — Taylor owns** (a)/(b)/(c)/(f)/(g). Source: `session_feedback_2026-07-24_natalie.md` § 3.E.
 - **2026-07-24 — The cadence question asks frequency, not per-session size — confirms the todo #150 intake-wording gap.** She answered *"once a week"* (a frequency) to *"what kind of time can you give this?"*. Taylor: *"It should be more like how many questions and how long they should be."* This is a live failure for the **Agent 3 § 2026-07-17 session-length + progress-bar** row (Scott shared-todo **#150**), whose open question was exactly the intake wording. **Status: ⏳ Scott-pending — fold into todo #150.** Source: `session_feedback_2026-07-24_natalie.md` § 3.E item 28.
 - **2026-07-24 — 🛠 `[Master — Architect — July 9 — Draft]` version tag leaks to the learner.** Emitted by design: `prompts/agent_master_intake.md:36` and `prompts/agent_master_architect.md:30` instruct the agent to prefix every response with the identifier so the running prompt version is visible in the transcript. It renders in the learner-facing chat. Fix: strip at render, or move the version marker to a tool/metadata field. Taylor: *"This needs to be stripped. We could also probably just take this out of the prompt because we don't need it for the timeline."* **Status: 🛠 ready-to-ship — Taylor owns.** Source: `session_feedback_2026-07-24_natalie.md` § 3.E item 26.
+
+- **2026-08-03 — 🔴 The Architect proposed a session for a topic that doesn't exist in the source, and the rejection was a dead-end the model could never learn from.** Taylor's **Interview Prep** project (`d18c272c`): the source decomposed into **17 units**, the Architect proposed **18 sessions** — #18 "Full triage drill" maps to no decomposed unit, so the propose-time gate rejected the whole plan (`curriculum_unit_not_in_decomposition`). Two separate defects: **(1) prompt-side** — the Architect invents a capstone/drill session with no decomposition entry, the same class of self-certified illegal move as the 07-31 scope cut (shared-todo #221); the decomposition is the Decomposer's, so the Architect must sequence only units that exist and put a synthesis session's units under real unit ids. **(2) code-side** — the real validator errors were already sent over SSE with `proposal_invalid`, but the page discarded them and printed one fixed sentence ("a topic was left out or sequenced out of order") for *every* failure mode — a sentence that does not even describe this one — and the **Architect was never told at all**, so it re-proposed the same rejected plan indefinitely. Both design sessions on the project (`ee6134f8`, `8d7bb467`) died there with no draft persisted. **Status: 🛠 shipped — Taylor owns** the code half (real reasons rendered per-error + an "Ask me to fix it" button that hands the full error set back to the Architect; extracted to `public/curriculum-errors.js` with 7 unit tests, every counter-example mutation-verified red); **⏳ Scott-pending** on the prompt half (shared-todo #231). Source: this session.
+- **2026-08-03 — 🛠 Approve was structurally impossible on any RESUMED design session.** The Approve button read the project id from the URL only. Resuming a design from the project page lands on `/?sessionId=…`, which carries no `projectId`, so Approve POSTed to `/api/projects/null/curriculum/approve` and failed **every time** with the generic *"Could not start — please try again."* — no retry could ever have worked. Fixed by backfilling a distinct `window.__activeProjectId` from the loaded session's `meta.projectId` (deliberately NOT `__projectIdFromUrl`, which is the first-turn signal that writes `sessions.project_id` and must stay URL-only), plus a specific message if it's genuinely absent. **Status: 🛠 shipped — Taylor owns.** Source: Taylor 2026-08-03, this session.
 
 ## Scoring / Rubric
 
