@@ -84,9 +84,28 @@
 
 ## Master Intake / Master Architect (project design)
 
+> **STATUS UPDATE 2026-08-03 (later same day) — 🛠 HALF SHIPPED, commit `2691e8b`.** Working the fix
+> corrected part of the diagnosis below. **A long narrated proposal with no tool call is the NORMAL
+> flow** — `a36b7c4f` (5,291 chars), `d9814855` (3,953) and `dc64b0c7` (3,515) all narrated the arc
+> in prose and closed fine, because the tool call legitimately comes on a LATER turn once the
+> learner confirms. So "narrating instead of emitting" is not by itself the defect, and no length /
+> question-presence threshold can separate failure from health.
+>
+> The two real shapes, split: **(a) the empty turn** — `6a6f387d`'s dead-stop is the turn AFTER the
+> learner typed "looks good", which returned **zero characters and no tool call**; same in
+> `84b25200`, plus a header-only variant (a 41-char turn that is only `[Master — Architect — … ]`)
+> in `c884ff18` / `dc64b0c7`. **FIXED in code** — `proposal_error/'empty_turn'` + a "Submit the plan"
+> retry button + an `empty_turn_diagnostics` row. **(b) runaway narration** — `8d7bb467` wrote
+> **16,332 chars** with no tool call and was *not* truncated (cap is 32k tokens, this was ~4k).
+> **STILL OPEN, Scott's half** — a prompt fix in `agent_master_architect.md`; deliberately left out
+> of code because any code signal for it would misfire on the healthy sessions above.
+>
+> Also corrected: `gameplan IS NULL` is **not** a clean stuck signature — `6a6f387d` has a gameplan
+> set and still dead-stopped. `8d7bb467` is the only genuinely null one.
+
 **2026-08-03 — 🔴🔴🔴 DIAGNOSED: the Architect narrates the curriculum instead of emitting it, and
 the session sits in `design_architect` forever.** Investigated at Taylor's request; **NOT FIXED —
-logging only.** This is the root cause behind three separate complaints already logged as
+logging only** *(superseded — see the status update above)*. This is the root cause behind three separate complaints already logged as
 different-sounding issues: *"it just stops in the middle of a session,"* *"this plan is taking
 superrrr long,"* and *"my curriculum is being made but I have a feeling it is going to take a very
 long time."* **None of them is a latency problem. The plan is already finished; it was written as
