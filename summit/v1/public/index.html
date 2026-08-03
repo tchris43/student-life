@@ -3084,7 +3084,7 @@
       // no-number concept list from the same pass is UNCHANGED and still hides its
       // number — the two learner surfaces now disagree on purpose, until the redesign
       // settles it. Don't "fix" the inconsistency by re-hiding this one.
-      const { score, starting_point, reasoning, gaps } = scoreData;
+      const { score, starting_point, reasoning, gaps, application_read } = scoreData;
       const persisted = !opts || opts.persisted !== false;
       const principle = (opts && opts.principle) || window.__scoreProjectName || null;
       const projectId = (opts && opts.projectId) || window.__scoreProjectId || null;
@@ -3190,10 +3190,39 @@
       divider.className = 'score-divider';
       card.appendChild(divider);
 
-      // SEAM (deferred 2026-07-17): a "How you did on the final problem" section
-      // belongs HERE, above the gaps. Deferred — no isolated A4 field yet
-      // (reasoning is holistic/prof-facing; application_problem is cleared post-
-      // score). Slot it in above gapsSection when the data source is decided.
+      // SEAM FILLED 2026-08-03 (deferred 2026-07-17 for want of a field; A4 now emits
+      // the optional `application_read` — see SCORING_TOOL_SCHEMA).
+      //
+      // This is the answer to the loudest thing in Taylor's 2026-08-03 session: the
+      // teaching agent's inline correction right after his transfer answer was the best
+      // feedback he got all session — it confirmed all four parts landed, then told him
+      // his discriminator reasoning was sound but applied where the two patterns don't
+      // actually compete — and the score card said "62 ↑52" instead. The specific read
+      // existed and was thrown away.
+      //
+      // Sits ABOVE the gaps deliberately: this is how the thing you JUST did went, and
+      // it is the natural bridge into what comes next. It stays OUT of the collapsed
+      // reasoning toggle — reasoning is holistic and prof-audience, this is the
+      // learner's own closing attempt and should never need a click to find.
+      //
+      // Absent field → section omitted entirely, card identical to today. Until Scott's
+      // prompt fills it (shared-todo below), every existing and in-flight score renders
+      // unchanged rather than showing an empty header.
+      if (typeof application_read === 'string' && application_read.trim()) {
+        const applicationSection = document.createElement('div');
+        applicationSection.className = 'score-section';
+        const applicationHeader = document.createElement('h3');
+        applicationHeader.textContent = 'How you did on the final problem';
+        applicationSection.appendChild(applicationHeader);
+        const applicationBody = document.createElement('div');
+        applicationBody.className = 'score-body';
+        // renderToBubble is the same markdown path the gaps + reasoning bodies use,
+        // so model-authored text is escaped/rendered identically here — no new trust
+        // boundary is introduced by this section.
+        renderToBubble(applicationBody, application_read);
+        applicationSection.appendChild(applicationBody);
+        card.appendChild(applicationSection);
+      }
 
       // Gaps — PRIMARY user-facing content. Anti-homework framing preserved.
       // HEADER REVERTED 2026-07-30 (Taylor) back to "Where this gets richer in your

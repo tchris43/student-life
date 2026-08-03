@@ -4696,6 +4696,24 @@ const SCORING_TOOL_SCHEMA = {
     starting_point: { type: 'integer', minimum: 0, maximum: 100 },
     reasoning:      { type: 'string',  pattern: '\\S' },
     gaps:           { type: 'string',  pattern: '\\S' },
+    // application_read (2026-08-03) — OPTIONAL. The learner-facing read of how they
+    // did on the CLOSING TRANSFER PROBLEM specifically: what landed, what was off,
+    // and what to sharpen. Distinct from `reasoning` (holistic + prof-audience, and
+    // collapsed behind a toggle on the card) and from `gaps` (forward-looking, next
+    // session).
+    //
+    // WHY: Taylor's strongest reaction of the 2026-08-03 session was that the
+    // teaching agent's inline correction after his transfer answer was the best
+    // feedback in the whole session — it told him his discriminator logic was sound
+    // but applied where the two patterns don't actually compete — and NONE of that
+    // reached the score card. index.html has carried a deferred SEAM at that exact
+    // slot since 2026-07-17, held up on there being no isolated field to render.
+    // This is that field.
+    //
+    // Optional on purpose: a required field is one the model can silently omit into
+    // an Ajv failure, and a scoring retry loop is an expensive place to discover
+    // that. Absent → the card renders exactly as it does today (section omitted).
+    application_read: { type: 'string' },
     // Optional — A4 produces this on project sessions to capture learner-
     // specific context worth remembering for future sessions in the project.
     // Standalone sessions omit it. 4000-char hard cap enforced here AND in
@@ -8649,6 +8667,8 @@ module.exports = {
   AGENT_CONFIG,
   getGameplanTool,
   getEndIntakeTool,
+  SCORING_TOOL_SCHEMA, // exported for unit tests (the A4 record_score contract — that
+                       // application_read stays OPTIONAL is the load-bearing assertion)
   callModelWithTool,
   callModel,
   startSseHeartbeat, // exported for unit tests (SSE keepalive during long synthesis)
