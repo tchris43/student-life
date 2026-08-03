@@ -535,6 +535,55 @@
           }
         }
 
+        // COME BACK LATER (2026-08-03). The branch above resumes from
+        // sessionStorage — which is per-TAB and dies with the tab. It therefore
+        // only ever covered a same-tab refresh (F5). Returning to a project the
+        // next day is a NEW browser session, so storedId is null, the block above
+        // is skipped, and the kickoff below mints a fresh session and re-runs the
+        // whole intake — while the real one sits untouched on the server, invisible
+        // to this page. That is the actual "I refreshed and it started me over"
+        // (Taylor 2026-08-03; project d18c272c has two design sessions 7m43s apart
+        // from exactly this). Nothing was ever LOST — a duplicate was created.
+        //
+        // The server already knows the answer, so ask it instead of guessing: the
+        // project payload carries its sessions, and pickResumeTarget is the SAME
+        // pure helper the project page uses for its Resume button, so the two pages
+        // cannot drift on what counts as in-flight (it takes the newest session and
+        // ignores terminal phases + off-curriculum one-offs).
+        //
+        // Scoped to the no-stored-id case ONLY: with a stored id the branch above
+        // still wins (it is the more specific signal — this exact tab), and ?new=1
+        // sets __startNewSession, so a deliberate new session is never hijacked.
+        // Fail-open: any gap here falls through to the normal kickoff, i.e. today's
+        // behavior, so a bad payload can't block the learner from starting.
+        if (!window.__startNewSession && !storedId
+            && typeof pickResumeTarget === 'function' && typeof loadSession === 'function') {
+          let resumeTarget = null;
+          try {
+            resumeTarget = pickResumeTarget(project && project.sessions);
+          } catch (err) {
+            console.error('[resume] pickResumeTarget threw:', err);
+          }
+          if (resumeTarget && resumeTarget.sessionId) {
+            // AWAITED, unlike the storedId branch above, so a FAILED resume falls
+            // through to the kickoff instead of returning into a blank page. The
+            // failure-mode pass on this boundary: absent → pickResumeTarget returns
+            // null (handled); valid → resumes; not-owned/unknown → unreachable,
+            // since these ids come from the owner-scoped GET /api/projects/:id the
+            // learner just passed; BROKEN (load throws, network drops, deleted row)
+            // → must NOT dead-end. Falling through re-mints, which is exactly the
+            // behavior this block replaces — strictly better than a blank screen.
+            let resumed = false;
+            try {
+              await loadSession(resumeTarget.sessionId);
+              resumed = true;
+            } catch (err) {
+              console.error('[resume] cross-tab project resume failed, starting fresh:', err);
+            }
+            if (resumed) return;
+          }
+        }
+
         if (typeof sendMessage !== 'function') return;
         // Synthetic 'Begin.' bubble is suppressed; only the agent's opener
         // renders (same pattern as the probe auto-kick below).
@@ -613,6 +662,11 @@
        proposal_invalid branch calls describeCurriculumErrors as a global, so this
        must be parsed first. Pure + unit-tested (tests/unit/curriculum-errors.test.js). -->
   <script src="/curriculum-errors.js"></script>
+  <!-- pickResumeTarget: which of a project's sessions is genuinely in flight. Pure +
+       unit-tested (tests/unit/session-resume.test.js). Shared with project.html so the
+       two pages cannot disagree about what "resume" means — see the come-back-later
+       branch in the project auto-greet block. -->
+  <script src="/session-resume.js"></script>
   <!-- session-draft.js — best-effort "don't lose my last answer" recovery.
        Exposes window.SummitDraft {stashDraft, clearDraft, restoreDraft}. Loaded
        before the inline script so sendMessage()/loadSession() can call it. A
