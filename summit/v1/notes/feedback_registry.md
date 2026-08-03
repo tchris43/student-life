@@ -103,8 +103,37 @@
 > Also corrected: `gameplan IS NULL` is **not** a clean stuck signature — `6a6f387d` has a gameplan
 > set and still dead-stopped. `8d7bb467` is the only genuinely null one.
 
-**2026-08-03 — 🔴🔴🔴 DIAGNOSED: the Architect narrates the curriculum instead of emitting it, and
-the session sits in `design_architect` forever.** Investigated at Taylor's request; **NOT FIXED —
+> ### ⚠️ CORRECTION 2026-08-03 (later the same day) — the diagnosis below is PARTLY WRONG. Read this first.
+>
+> **Wrong:** *"the Architect narrates the plan instead of emitting it"* is NOT the defect. Narrating
+> the proposal in prose and firing the tool on a LATER turn, after the learner confirms, is the
+> **normal, intended flow** — `a36b7c4f` (5,291 chars), `d9814855` (3,953), `dc64b0c7` (3,515) all
+> narrated at length and closed fine. The 3,110-char turn cited below as the smoking gun was a
+> healthy turn. No length threshold can distinguish the two, which is exactly why the guard could
+> not be written the way the entry below implies.
+>
+> **Right:** the dead stop is the turn AFTER the learner confirms. In `6a6f387d`, the learner
+> replied *"looks good"* at 18:09:51 and the Architect returned **0 characters** — ended normally,
+> well under the cap, no tool call, no text. THAT fell through to `elicit` → nothing persisted, no
+> Approve card, forever.
+>
+> **Already FIXED by Taylor** in `2691e8b` *"stop the Architect dead-stopping on an empty propose
+> turn"* — an `isEffectivelyEmptyTurn` guard returning `proposal_error reason:'empty_turn'`, opt-in
+> per call site (`emptyTurnCheck`, enabled only on the propose turn, because the decompose turn's
+> response is empty BY DESIGN and would otherwise fail every healthy run). It also strips a leading
+> bracketed persona header, catching the header-only variant (`c884ff18`, `dc64b0c7` — 41 chars).
+> Verified in code 2026-08-03; the fix names `6a6f387d` as its live repro.
+>
+> **Still open / unverified:** whether this also explains `8d7bb467` (07-31, gameplan null) and
+> `8043119e` — their failing turns were not inspected. The evidence table below is still valid as
+> *evidence of stuck sessions*; only the causal claim was wrong.
+>
+> **Lesson for the registry:** the entry below reasoned from ONE session's last message and treated
+> a normal beat as the defect. The disconfirming cases (long narrated turns that closed fine) were
+> in the same table and weren't checked.
+
+**2026-08-03 — 🔴🔴🔴 SUPERSEDED (see correction above): the Architect narrates the curriculum
+instead of emitting it, and the session sits in `design_architect` forever.** Investigated at Taylor's request; **NOT FIXED —
 logging only** *(superseded — see the status update above)*. This is the root cause behind three separate complaints already logged as
 different-sounding issues: *"it just stops in the middle of a session,"* *"this plan is taking
 superrrr long,"* and *"my curriculum is being made but I have a feeling it is going to take a very
