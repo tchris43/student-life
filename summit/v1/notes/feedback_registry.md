@@ -394,12 +394,23 @@ guess something the agent already knows.** Treat that as ONE rule for Scott, not
 - **🔴 BUG — the agent claimed the learner hadn't answered when he had.** Taylor asked *"how did I
   do in the final problem?"* and got *"You haven't answered it yet — your last message was the
   question, not your attempt."* He had answered; he re-pasted it and got the (excellent) response
-  above. **HYPOTHESIS, UNVERIFIED:** same class as the known persistence gap — a chat turn only
+  above. **CONFIRMED ABSENT IN THE DB (2026-08-03 query):** session `c2f6dadf`'s transcript jumps
+  straight from A3 posing the transfer problem (19:58:00) to Taylor's *"how did I do"* (20:04:52) —
+  his answer is not in `messages` at all, and the **score ran at 20:03:09 on that same answer-less
+  transcript**. So the agent's context genuinely lacked the answer, AND the session was scored blind
+  to the one turn that mattered most. That is a bigger blast radius than "the agent was rude." Same
+  class as the known persistence gap — a chat turn only
   persists as a user+assistant PAIR at end-of-turn (`db.js _writeExchange`), so an answer submitted
   and then abandoned/interrupted before the reply completes is never written, and the agent's next
   context genuinely lacks it. `DEBUGGING.md` records the client-only mitigation
   (`public/session-draft.js`, 2026-07-17) and notes the server-side "Fix A" as **not built**. If
-  confirmed, this is Fix A biting in a new place. **🛠 needs diagnosis.**
+  confirmed, this is Fix A biting in a new place. **🛠 PARTIALLY MITIGATED 2026-08-03, root cause
+  still unknown.** `endSession` now refuses to finish while the composer holds unsent text — it says
+  so and focuses the box instead of scoring around it. That closes the case where the answer was
+  typed but never sent (a natural mistake here: he HAD finished the transfer problem, so "Finished"
+  reads like the right button). It does NOT close the case where he pressed send and the exchange was
+  dropped — that would be Fix A, and needs Taylor's account of what he actually clicked to tell the
+  two apart. **⏳ Taylor: which was it?**
 - **🔴 The score display reads as arbitrary.** *"Your grasp of Interview Prep — 62 ↑52 starting from
   10."* Taylor: *"these numbers feel so random and misleading to me."* Recurrence of the existing
   registry item "the 0–100 scale is confusing + discouraging." New here: the **delta and baseline**
@@ -409,6 +420,61 @@ guess something the agent already knows.** Treat that as ONE rule for Scott, not
   **🛠 ready-to-ship, Taylor's build.**
 - **Scoring latency.** *"The scoring takes a long time."* Same family as the probe-decompose and
   architect-plan latency already logged. **🛠 Taylor.**
+
+### Post-session navigation — same run, 2026-08-03 (three FIXED, one open)
+
+**Status 2026-08-03: the first three below are ✅ FIXED** (committed locally, gate green 1107/1107,
+NOT yet verified by a human click). The fourth — the transfer answer that never persisted, and the
+score computed without it — is still open and is the one that actually cost a session. New
+`public/session-resume.js` (9 unit tests, old rule verified red), `scoreAt` added to
+`GET /api/my-sessions/:id`, `placeScoreCardChronologically` in `index.html`. Two surfaces beyond the
+reported ones were fixed at the same time: the DASHBOARD's "Continue where you left off" card had the
+same terminal-phase hole (it could offer a finished `design_closed` step — the todo #133 dead end),
+and a reopened session's score card had no project label for the same un-awaited-fetch reason.
+
+Taylor, after finishing session 1: *"basically I have no way to start the next session."* All four are
+frontend/navigation defects, not pedagogy — they are Taylor's builds, not Scott's.
+
+- **🔴 "Resume in-progress session" drops the learner into master intake.** `public/onboarding/project.html:566`
+  picks `sessions.find(s => !TERMINAL_PHASES.has(s.phase))` over a created_at-DESC list. On Interview
+  Prep that match is `8d7bb467` — the **abandoned `design_architect` session from 2026-07-31** (the
+  runaway-narration dead-stop), which outranks the finished lesson because `closed`/`design_closed`
+  are terminal and `design_architect` is not. Any project with a dead design attempt has a permanently
+  wrong Resume button. `probe_v2_report` is also outside `TERMINAL_PHASES`, so a finished probe can
+  win the same way. **✅ FIXED** — rule extracted to `public/session-resume.js`: only the NEWEST
+  session is resumable (anything older that never finished was abandoned the moment the learner
+  started something newer), `probe_v2_report` added to the terminal list, and off-curriculum
+  "additional" sessions excluded from the primary button so a stale one-off can't hijack it. 9 unit
+  tests; the old rule verified red against the real Interview Prep session shape. The dashboard's
+  "Continue where you left off" card shares the terminal list now.
+- **🔴 Reopening a finished session loses the project, so "Start next session →" mints a STANDALONE
+  session.** `renderScoreCard` reads `window.__scoreProjectId` (`index.html:2916`), which is only set
+  during the LIVE close. On the reload path `loadSession` calls `renderScoreCard(score,{persisted:true})`
+  with no projectId — so the button falls to `startNewSession()` (`index.html:3055`), which mints a
+  bare UUID with **no project**. Verified in prod: session `5480781f` has `project_id = NULL`, ran
+  `agent1` (not `agent1_returning`), and answered *"I know who you are — I just don't know what you're
+  bringing today"* / *"I don't have a curriculum list in front of me."* The curriculum is unreachable
+  from the only forward button on the page. NOTE `loadSession` already backfills `window.__activeProjectId`
+  from `meta.projectId` (the 2026-08-03 approve-deadend fix) — the score card just reads a different
+  variable. **✅ FIXED** — root cause was narrower than first written: `showProjectIndicator` DOES set
+  `__scoreProjectId`, but it is async and `loadSession` never awaited it, so the synchronous card
+  render always won the race. `loadSession` now awaits it (restores the "Your grasp of X" label too)
+  AND passes `projectId` explicitly, so a failed `/api/projects/:id` read can't silently re-open the
+  dead end.
+- **"I have to be the first to say something" on a new session.** Same root as above: the project
+  kickoff (`index.html:541`, synthetic `Begin.` → WelcomeBack) fires only on `/?projectId=…&new=1`.
+  `startNewSession()` fires nothing, so the standalone session it mints just sits there. Fixing the
+  projectId loss fixes this too — not a separate bug. **✅ FIXED by the same change.**
+- **Post-score Q&A looks discarded when you reopen a finished session.** *"it does not keep anything I
+  asked A3 about after it gave me a score."* **The data is intact** — `c2f6dadf` has the 20:04 and
+  20:05 exchanges, and `getMySession` returns every row unfiltered. It is a RENDER-ORDER defect:
+  `renderScoreCard` appends the card last and calls `scrollToBottom()` (`index.html:3097`), so on
+  reload the post-score conversation renders ABOVE the card and the learner lands on the card as the
+  visible end of the thread. **✅ FIXED** — `GET /api/my-sessions/:id` now returns `scoreAt`, and
+  `placeScoreCardChronologically` moves the card to sit before the first message stamped after the
+  score. Fails open at every step (missing/unparseable stamps → card stays at the bottom, today's
+  behavior), so a bug there is cosmetic, never a broken transcript. **No automated test** — inline
+  HTML, no seam; the pure index-picking half was left inline rather than extracted for one caller.
 
 ## Session-flow / pedagogy (from 2026-05-19 meeting — NOT Demo 1)
 

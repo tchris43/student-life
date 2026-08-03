@@ -7,6 +7,10 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
   <link rel="stylesheet" href="/theme.css">
   <script src="/lib/mountain.js"></script>
+  <!-- pickResumeTarget: which session the primary button resumes. Pure + unit-tested
+       (tests/unit/session-resume.test.js) — the rule used to be inline here and picked
+       the OLDEST unfinished session. -->
+  <script src="/session-resume.js"></script>
   <style>
     body {
       margin: 0;
@@ -551,19 +555,22 @@
       const fillPercent = totalSessions === 0 ? 0 : Math.min(100, Math.round((closedSessions / totalSessions) * 100));
       const tint = projectTint(project.id);
 
-      // AUDIT: Resume logic. Find the most recent session whose phase is NOT
-      // 'closed' — that's the in-progress one to resume. project.sessions is
-      // ordered created_at DESC by getProject(), so sessions[0] is newest.
+      // AUDIT: Resume logic lives in /session-resume.js (pure + unit-tested). The
+      // rule: only the NEWEST session can be resumed — anything older that never
+      // finished was abandoned the moment the learner started something newer.
       // If found, primary button resumes via /?sessionId=. Otherwise, primary
       // button starts a fresh session in this project via /?projectId=.
-      // TERMINAL_PHASES are the phases a session can END in and never be resumed
-      // from. 'closed' = a finished teaching session. 'design_closed' = the
-      // curriculum-design ("master intake") step after it builds the gameplan —
-      // it is NOT a teaching lesson and must not be re-entered (todo #133 fix).
-      // A session mid-design (phase 'design'/'design_architect') is still
-      // resumable, so only design_closed is terminal, not all design* phases.
-      const TERMINAL_PHASES = new Set(['closed', 'design_closed']);
-      const inProgress = sessions.find(s => s.phase && !TERMINAL_PHASES.has(s.phase));
+      //
+      // FIXED 2026-08-03: this was `sessions.find(s => !TERMINAL.has(s.phase))` over a
+      // created_at-DESC list — i.e. the OLDEST unfinished session. On Interview Prep
+      // that was an abandoned `design_architect` session from three days earlier, so
+      // after finishing lesson 1 the button said "Resume in-progress session" and
+      // dropped the learner back into master intake, with no other route forward.
+      // Fail-open: if the module ever fails to load, no session resumes and the
+      // button starts a new one — recoverable, unlike resuming the wrong session.
+      const inProgress = (typeof pickResumeTarget === 'function')
+        ? pickResumeTarget(sessions)
+        : null;
       const primaryLabel = inProgress
         ? 'Resume in-progress session'
         : (closedSessions === 0 ? 'Start session 1' : 'Start next session');

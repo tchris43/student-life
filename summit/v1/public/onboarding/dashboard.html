@@ -7,6 +7,8 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
   <link rel="stylesheet" href="/theme.css">
   <script src="/lib/mountain.js"></script>
+  <!-- RESUME_TERMINAL_PHASES: shared with the project page's resume rule. -->
+  <script src="/session-resume.js"></script>
   <!-- 2026-06-23 launchpad rehaul: the hub is now a launchpad — mountain hero +
        a single Begin action + a "Continue where you left off" card. "My
        projects" / "My courses" are full-page views switched client-side (same
@@ -792,7 +794,16 @@
         if (!res.ok) { card.style.display = 'none'; return; }
         const data = await res.json();
         const sessions = (data && Array.isArray(data.sessions)) ? data.sessions : [];
-        const active = sessions.filter(s => s.phase !== 'closed');
+        // FIXED 2026-08-03: this excluded only 'closed', so a FINISHED curriculum-
+        // design step ('design_closed') or a delivered diagnostic ('probe_v2_report')
+        // could become the "Continue where you left off" card — and design_closed is
+        // the exact dead end todo #133 closed on the project page (re-entering it
+        // routes a teaching message to a gameplan-less session). Shared terminal list
+        // with the project page's resume rule; see /session-resume.js.
+        const TERMINAL = (typeof RESUME_TERMINAL_PHASES !== 'undefined')
+          ? RESUME_TERMINAL_PHASES
+          : ['closed', 'design_closed', 'probe_v2_report'];
+        const active = sessions.filter(s => s.phase && TERMINAL.indexOf(s.phase) === -1);
         if (!active.length) { card.style.display = 'none'; return; }
         active.sort((a, b) => new Date(b.lastActivity || b.createdAt) - new Date(a.lastActivity || a.createdAt));
         const s = active[0];

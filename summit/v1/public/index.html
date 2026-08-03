@@ -846,6 +846,12 @@
     // Refreshing the page loses everything. This is intentional for v1 —
     // server-side persistence comes later.
     let conversationHistory = [];
+    // Bubble nodes from the last rebuildChatUI(), index-aligned with
+    // conversationHistory. Only the resume path reads it (to place the score card at
+    // its real position in the transcript); the live path appends in real time and
+    // has no use for it. Stale between rebuilds by design — never read it without
+    // having just rebuilt.
+    let lastRenderedBubbles = [];
     let isStreaming = false;
     // Master Builder: track that the design session has handed to the Architect
     // (one-way door) so every architect turn shows a "building/revising a plan"
@@ -1054,6 +1060,11 @@
       // Try server first (cross-device load); fall back to localStorage on
       // failure (offline / unauth / API down).
       let sessionMessages = null;
+      // Server timestamps, index-aligned with sessionMessages. Used ONLY to place the
+      // score card chronologically on a closed-session reload. Null on the
+      // localStorage fallback path (no timestamps there) → card stays at the bottom.
+      let loadedMessageTimes = null;
+      let loadedScoreAt = null;
       let loadedSessionScore = null;
       let loadedSessionPhase = null;
       let loadedProjectId = null;
@@ -1068,6 +1079,8 @@
             role: m.role,
             content: m.content,
           }));
+          loadedMessageTimes = (data.messages || []).map(m => m.timestamp || null);
+          loadedScoreAt = data.scoreAt || null;
           // Capture score + phase so closed sessions can render the score
           // card and lock the UI after rebuildChatUI runs below.
           loadedSessionScore = data.score || null;
@@ -1140,8 +1153,14 @@
       // Restore the "in project X" header indicator when resuming a project
       // session. meta.projectId comes from the session row; standalone
       // sessions have null projectId → indicator stays hidden.
+      // Keep the promise: showProjectIndicator is what populates
+      // window.__scoreProjectId / __scoreProjectName, and the closed-session branch
+      // below renders the score card SYNCHRONOUSLY — so without awaiting it, the
+      // card always painted before the fetch landed and read those globals as
+      // undefined. See the closed branch for what that cost.
+      let projectIndicatorReady = null;
       if (loadedProjectId && window.showProjectIndicator) {
-        window.showProjectIndicator(loadedProjectId);
+        projectIndicatorReady = window.showProjectIndicator(loadedProjectId);
       }
       // Backfill the ACTIVE project for project-scoped controls (the curriculum
       // Approve button). Deliberately NOT `__projectIdFromUrl` — that one is the
@@ -1204,9 +1223,27 @@
       // closed phase). Surfaced 2026-05-27 — score wasn't visible on
       // loaded closed sessions and input felt "alive."
       if (loadedSessionPhase === 'closed') {
+        // BUG FIX 2026-08-03 — the reopened-session dead end. renderScoreCard reads
+        // window.__scoreProjectId to point its "Start next session →" button at the
+        // project. That global is only set by showProjectIndicator's fetch, which was
+        // never awaited here, so on EVERY reload of a finished session the card
+        // rendered with no project and the button fell through to startNewSession() —
+        // minting a bare STANDALONE session with no project_id, no curriculum, and no
+        // opening greeting (which is also why the learner had to speak first). The
+        // next lesson was unreachable from the only forward button on the page.
+        // Verified live: session 5480781f has project_id NULL and ran plain agent1.
+        //
+        // Two belts: await the fetch (restores the "Your grasp of <project>" label),
+        // and pass loadedProjectId explicitly so the BUTTON still works even if that
+        // fetch fails. The explicit pass is the load-bearing half — a failed project
+        // read must not silently re-open the dead end.
+        if (projectIndicatorReady) {
+          try { await projectIndicatorReady; } catch (_) { /* label degrades; id below still routes */ }
+        }
         if (loadedSessionScore && typeof renderScoreCard === 'function') {
           try {
-            renderScoreCard(loadedSessionScore, { persisted: true });
+            renderScoreCard(loadedSessionScore, { persisted: true, projectId: loadedProjectId });
+            placeScoreCardChronologically(loadedMessageTimes, loadedScoreAt);
           } catch (err) {
             console.error('[loadSession] renderScoreCard failed:', err);
           }
@@ -1244,6 +1281,9 @@
     function rebuildChatUI() {
       const messagesDiv = document.getElementById('messages');
       messagesDiv.innerHTML = '';
+      // Reset FIRST: innerHTML='' just detached every node the old array pointed at,
+      // so leaving it populated would hand a later reader dead nodes.
+      lastRenderedBubbles = [];
 
       if (conversationHistory.length === 0) {
         // Show welcome message — includes consent area so a fresh session lets
@@ -1258,8 +1298,13 @@
         `;
         messagesDiv.appendChild(welcome);
       } else {
+        // Keep each bubble node alongside its history index. loadSession's closed
+        // branch needs to insert the score card BEFORE a specific message (the first
+        // one that came after the score), and counting messagesDiv.children to find
+        // it would be wrong the moment any turn renders as more or fewer than one node.
         for (const msg of conversationHistory) {
           const bubble = appendMessage(msg.role, msg.content);
+          lastRenderedBubbles.push(bubble);
           // Resume path: the intake summary turn (the only one tagged
           // "— Handoff]") renders collapsed on refresh too, so a reload doesn't
           // regress it back to a full-size block above the Architect draft.
@@ -1269,6 +1314,46 @@
         }
         scrollToBottom();
       }
+    }
+
+    // Move the just-rendered score card to its real position in the transcript.
+    //
+    // WHY (2026-08-03): a scored session stays open for review — the learner can keep
+    // asking Agent 3 about the problem, and those turns persist. But renderScoreCard
+    // APPENDS the card and scrolls to it, which is correct live (the score IS the end
+    // of the thread at that moment) and wrong on every reload afterwards: the
+    // post-score conversation rendered above the card, and the page scrolled to the
+    // card, so Taylor read it as "it doesn't keep anything I asked after the score."
+    // Nothing was ever lost — getMySession returns every row unfiltered.
+    //
+    // Fail-open at every step (no scoreAt, unparseable stamps, no card, missing
+    // anchor): leave the card where renderScoreCard put it. That is today's behavior,
+    // so a failure here is cosmetic, never a blank or broken transcript.
+    //
+    // AUDIT: a chat turn persists as a user+assistant PAIR sharing one write-time
+    // timestamp, so the first message stamped after the score is the user question
+    // that opened review — which is exactly where the card belongs.
+    function placeScoreCardChronologically(messageTimes, scoreAt) {
+      if (!scoreAt || !Array.isArray(messageTimes)) return;
+      const scoreMs = Date.parse(scoreAt);
+      if (isNaN(scoreMs)) return;
+      const messagesDiv = document.getElementById('messages');
+      const card = messagesDiv && messagesDiv.querySelector('.score-card');
+      if (!card) return;
+
+      let firstAfter = -1;
+      for (let i = 0; i < messageTimes.length; i++) {
+        const t = messageTimes[i] ? Date.parse(messageTimes[i]) : NaN;
+        if (!isNaN(t) && t > scoreMs) { firstAfter = i; break; }
+      }
+      // Nothing came after the score → the bottom already IS chronological.
+      if (firstAfter === -1) return;
+
+      const anchor = lastRenderedBubbles[firstAfter];
+      if (!anchor || anchor.parentNode !== messagesDiv) return;
+      messagesDiv.insertBefore(card, anchor);
+      // The end of the thread is now the last message, not the card.
+      scrollToBottom();
     }
 
     function startNewSession() {
@@ -2682,6 +2767,32 @@
 
     async function endSession() {
       if (isStreaming || conversationHistory.length < 2) return;
+
+      // UNSENT-ANSWER GUARD (2026-08-03). Finishing scores the session from
+      // conversationHistory, which contains only SENT turns — so text still sitting in
+      // the composer is silently thrown away AND never reaches the scorer.
+      //
+      // This is not hypothetical: in the 2026-08-03 Interview Prep session the
+      // transcript jumps straight from Agent 3 posing the transfer problem (19:58) to
+      // the learner asking "how did I do?" (20:04). His answer is in no message row,
+      // and the score ran at 20:03 on that answer-less transcript — the session was
+      // graded blind to the single turn it was built around, and Agent 3 then told him
+      // he hadn't answered. Whether the text was never sent or a send was dropped, a
+      // non-empty composer at Finish must never be discarded without a word.
+      //
+      // Deliberately a BLOCK, not an auto-send: sending on his behalf would put words
+      // in front of Agent 3 that he may have been mid-edit on. Clearing the box is one
+      // keystroke; an un-scored answer is unrecoverable.
+      const composer = document.getElementById('userInput');
+      const unsent = composer && typeof composer.value === 'string' ? composer.value.trim() : '';
+      if (unsent) {
+        appendMessage('summary',
+          'Hold on — you still have an unsent message in the box. Send it first so it '
+          + 'counts toward your score, or clear the box and press Finished again.');
+        scrollToBottom();
+        if (composer) { composer.focus(); }
+        return;
+      }
 
       // Disable everything while processing
       isStreaming = true;

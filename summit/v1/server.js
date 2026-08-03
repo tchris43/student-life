@@ -5753,16 +5753,24 @@ app.get('/api/my-sessions/:id', async (req, res) => {
   // score card when opening a closed session from history/project pages.
   // Non-fatal: if score fetch fails or no score exists, just omit it.
   let latestScore = null;
+  // scoreAt (2026-08-03): WHEN the score landed, so loadSession can place the score
+  // card at its real position in the transcript instead of appending it last. Without
+  // it, reopening a finished session rendered every post-score question ABOVE the
+  // card and scrolled to the card — so the learner's follow-up conversation with
+  // Agent 3 looked like it had been thrown away. Additive + nullable; every existing
+  // consumer reads `score` and is unaffected.
+  let scoreAt = null;
   try {
     const scoreRow = await db.getLatestScoreForSession(req.params.id);
     if (scoreRow && scoreRow.score) latestScore = scoreRow.score;
+    if (scoreRow && scoreRow.created_at) scoreAt = scoreRow.created_at;
   } catch (err) {
     console.error(
       `[my-sessions/:id] score fetch failed session=${req.params.id}:`,
       err.message,
     );
   }
-  return res.json({ ...session, score: latestScore });
+  return res.json({ ...session, score: latestScore, scoreAt });
 });
 
 // PATCH /api/my-sessions/:id — rename a session (owner-scoped).
