@@ -9,6 +9,11 @@
   <script src="/lib/marked.min.js"></script>
   <script src="/lib/code-composer.js"></script>
   <script src="/probe-progress.js"></script>
+  <!-- buildConceptRows: the report card's per-concept rows, built from principle_gaps
+       (data) and only enriched by the prose. Pure + unit-tested
+       (tests/unit/probe-report-rows.test.js). Replaces the regex-scrape that used to
+       decide whether the structured card rendered at all. -->
+  <script src="/probe-report-rows.js"></script>
   <script>
     const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
     const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
@@ -162,6 +167,13 @@
     .gv-chip b { font-variant-numeric:tabular-nums; color:var(--gv-good); font-weight:700; }
     .gv-chip .gv-dot { width:7px; height:7px; border-radius:50%; background:var(--gv-good); }
     .gv-chip.dim { color:var(--gv-muted); } .gv-chip.dim b { color:var(--gv-muted); font-weight:600; } .gv-chip.dim .gv-dot { background:var(--gv-neutral); }
+    /* Collapsed escape hatch shown ONLY when no concept got a blurb — the structured
+       card is the read, but the learner must never lose prose they'd otherwise have seen. */
+    .gv-fullread { margin-top:16px; border:1px solid var(--gv-line); border-radius:11px; background:#fff; padding:10px 16px; }
+    .gv-fullread > summary { cursor:pointer; font-weight:600; color:var(--gv-accent); list-style:none; }
+    .gv-fullread > summary::-webkit-details-marker { display:none; }
+    .gv-fullread > summary::after { content:' ▾'; }
+    .gv-fullread[open] > summary::after { content:' ▴'; }
     .gv-advice { margin-top:16px; background:#fff; border:1px solid var(--gv-line); border-left:4px solid var(--gv-accent); border-radius:11px; padding:12px 16px; box-shadow:0 1px 2px rgba(27,27,43,.04); }
     .gv-advice b { color:var(--gv-accent); font-size:14px; }
     .gv-advice p { margin:4px 0 0; color:var(--gv-soft); font-size:14px; }
@@ -725,12 +737,13 @@
       };
     }
     function renderGapView(parsed, principleGaps) {
-      const scoreById = {};
-      (principleGaps || []).forEach(g => { if (g && g.principle_id != null) scoreById[String(g.principle_id).toUpperCase()] = g.score; });
-      const rows = parsed.principles.map(p => {
-        const score = (p.id in scoreById) ? scoreById[p.id] : null;
-        return Object.assign({}, p, { score, status: gvStatus(score) });
-      });
+      // DATA-FIRST (2026-08-03). This used to map over `parsed.principles` — the prose
+      // blocks scraped out of student_report — which made the whole card contingent on
+      // the Scorer wording its headings as `**P1 — Name**`. buildConceptRows inverts it:
+      // rows come from principle_gaps (structured, always present when scored), and
+      // prose only enriches them. See public/probe-report-rows.js for the precedence.
+      const rows = buildConceptRows(parsed, principleGaps)
+        .map(r => Object.assign({}, r, { status: gvStatus(r.score) }));
       const gaps = rows.filter(r => r.status === 'gap' || r.status === 'fragile').sort((a, b) => a.score - b.score);
       const holding = rows.filter(r => r.status === 'holding');
       const notProbed = rows.filter(r => r.status === 'none');
@@ -766,7 +779,7 @@
         <details class="gv-concept ${r.status}">
           <summary class="gv-csum">
             <span class="gv-pill ${r.status}">${STATUS_LABEL[r.status] || r.status}</span>
-            <span class="gv-gname"><span class="gv-pid">${gvEsc(r.id)}</span>${gvEsc(r.name)}</span>
+            <span class="gv-gname">${/^p\d+$/i.test(r.id) ? `<span class="gv-pid">${gvEsc(r.id)}</span>` : ''}${gvEsc(r.name)}</span>
             <span class="gv-caret" aria-hidden="true"></span>
           </summary>
           <div class="gv-gexp">${r.blurb
@@ -812,8 +825,22 @@
       if (principleGaps && principleGaps.length) {
         try {
           const parsed = parseStudentReport(md);
-          if (parsed.principles.length) {
-            $('report').innerHTML = renderGapView(parsed, principleGaps);
+          // GATE CHANGED 2026-08-03: was `parsed.principles.length` — i.e. the card only
+          // rendered if the regex found `**P1 — Name**` headings in the model's prose.
+          // Now the gate is having SCORES, which is the thing that actually determines
+          // whether there is a card to show. A parse that finds nothing is normal, not a
+          // failure; it just means the blurbs come from elsewhere (or not at all).
+          const rowsPreview = buildConceptRows(parsed, principleGaps);
+          if (rowsPreview.length) {
+            // When NOTHING bound a blurb, keep the full prose report visible underneath
+            // so switching to data-first rendering cannot LOSE the read the learner would
+            // have seen. Collapsed, because "too overwhelming" was the original complaint.
+            const proseFallback = rowsMissingAllBlurbs(rowsPreview) && md.trim()
+              ? `<details class="gv-fullread"><summary>Read the full write-up</summary>`
+                + `<div>${window.marked && typeof window.marked.parse === 'function'
+                  ? window.marked.parse(md) : gvEsc(md)}</div></details>`
+              : '';
+            $('report').innerHTML = renderGapView(parsed, principleGaps) + proseFallback;
             if (h1) h1.style.display = 'none';   // the gap view carries its own title
             rendered = true;
           }

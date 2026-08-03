@@ -158,6 +158,21 @@ const EMIT_REPORTS_TOOL = {
           properties: {
             principle_id: { type: 'string', pattern: '\\S' },
             score: { type: 'integer', minimum: 0, maximum: 100 },
+            // name/blurb (2026-08-03): OPTIONAL, additive. The learner-facing card used
+            // to get its per-concept label and paragraph by REGEX-SCRAPING student_report
+            // for headings shaped `**P1 — Name**`. A report that worded them differently
+            // matched nothing and rendered as an unstructured wall with every stored
+            // score unused (live: probe-v2-fc41a329 — 8 scores, none reached the screen).
+            // Emitting them as FIELDS makes the card render from data, so how the prose
+            // happens to be formatted that run stops changing what the learner sees.
+            // Optional on purpose: absent → the UI falls back to the prose heading, then
+            // to a humanized principle_id. That keeps every existing report working and
+            // stops this from becoming another required shape the model can silently
+            // omit — the failure mode that cost two bugs today already.
+            // NOTE additionalProperties:false above — these MUST be declared here to be
+            // acceptable at all; the Scorer prompt filling them is a separate ask (Scott).
+            name: { type: 'string' },
+            blurb: { type: 'string' },
           },
         },
       },
@@ -226,7 +241,13 @@ async function runScorer({ transcript, payload, probeMode }, scorerDeps) {
     systemPrompt,
     [{ role: 'user', content: userContent }],
     EMIT_REPORTS_TOOL,
-    { model: process.env.SCORER_MODEL || 'claude-sonnet-4-6', max_tokens: 8000 },
+    // endpoint (migration 066) — previously unrecorded. Kept distinct from the
+    // teaching-session 'score' so the probe-vs-session cost split stays honest.
+    {
+      model: process.env.SCORER_MODEL || 'claude-sonnet-4-6',
+      max_tokens: 8000,
+      endpoint: 'probe-score',
+    },
   );
   const block = resp && resp.content && resp.content.find((b) => b.type === 'tool_use');
   if (!block || !block.input) throw new Error('Scorer: no tool_use block in response');
@@ -353,7 +374,14 @@ async function runDecomposer(sourceMaterial, decomposerDeps) {
     // material, so the one-time output cost is negligible and the only real risk
     // is TRUNCATION (too-low cap → cut-off JSON → invalid). Optimize for never-
     // truncate, not for cost. Still finite — a runaway-generation backstop.
-    { model: process.env.DECOMPOSER_MODEL || 'claude-sonnet-4-6', max_tokens: 16000 },
+    // endpoint (migration 066) — previously unrecorded. The Decomposer is the
+    // single largest per-call payload in the system (16k output cap over whole
+    // source material), so its absence skewed cost analysis the most.
+    {
+      model: process.env.DECOMPOSER_MODEL || 'claude-sonnet-4-6',
+      max_tokens: 16000,
+      endpoint: 'decompose',
+    },
   );
   // Truncation is a DISTINCT failure from a malformed payload — surface it
   // clearly instead of letting it fail later as a baffling schema error. The
