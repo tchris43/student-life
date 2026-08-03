@@ -17,9 +17,19 @@
 // because they started something newer. So we look at exactly one session, not the
 // first match in a scan.
 //
-// AUDIT: this decides ONLY the primary button. Every session, abandoned ones
-// included, stays reachable from its row in the session list below the hero, so
-// narrowing the rule cannot strand a session.
+// AUDIT — what narrowing the rule COSTS (corrected 2026-08-03; the first version of
+// this comment claimed nothing could be stranded, which is false):
+//   - TEACHING sessions are safe. Every one keeps its own row in the session list
+//     below the hero, so a passed-over teaching session is still one click away.
+//   - SUPERSEDED DESIGN sessions become unreachable. project.html's list filters out
+//     every `design*` phase (todo #133, so the first teaching session reads as
+//     "Session 1"), and the dashboard's Continue card now shows only the single most
+//     recent session. So an abandoned design attempt that is no longer newest has no
+//     route back from the UI at all.
+// That is the accepted trade (Taylor, 2026-08-03): a design session the learner walked
+// away from and then started something newer than is spent scaffolding, and letting it
+// capture the primary button is the bug this module exists to fix. If those ever need
+// to be reachable again, give them rows in the list — do NOT widen this rule.
 
 // Phases a session can END in and never be resumed from.
 //   closed        — a finished teaching session.
@@ -67,7 +77,51 @@ function pickResumeTarget(sessions) {
   return newest;
 }
 
+// ---------------------------------------------------------------------------
+// Where the SCORE CARD goes when a finished session is reopened.
+//
+// Lives here rather than inline in index.html so it can be tested: an intent-check
+// on the first version (2026-08-03) found it silently anchoring the card ABOVE the
+// learner's transfer answer, and nothing would have caught that.
+//
+// Returns the index of the first message that belongs AFTER the card, or -1 for
+// "leave it at the bottom" (which is the pre-2026-08-03 behavior, so -1 is always
+// a safe answer).
+//
+// Two rules, in priority order:
+//   1. AGENT LABEL. On an Agent-3-driven close the learner's transfer answer is
+//      persisted as an 'agent4' exchange. The card belongs right after it.
+//   2. TIMESTAMP, only when there is no capstone at all (the Finished-button close,
+//      and every session scored before the capstone was persisted at all).
+// Rule 1 exists because rule 2 gets this case exactly backwards: the capstone is
+// written AFTER scoreSession inserts the score row, so by the clock the answer looks
+// like it came after the score that graded it.
+function pickScoreCardAnchorIndex(messageTimes, scoreAt, messageAgents) {
+  var hasCapstone = false;
+  if (Array.isArray(messageAgents)) {
+    var lastCapstone = -1;
+    for (var i = 0; i < messageAgents.length; i++) {
+      if (messageAgents[i] === 'agent4') { lastCapstone = i; hasCapstone = true; }
+    }
+    if (lastCapstone !== -1) {
+      // Capstone is the last thing in the transcript → the bottom is already right.
+      return (lastCapstone + 1 < messageAgents.length) ? lastCapstone + 1 : -1;
+    }
+  }
+  // A transcript WITH a capstone never falls through to timestamps — if we got here
+  // with hasCapstone the label rule already answered.
+  if (hasCapstone) return -1;
+  if (!scoreAt || !Array.isArray(messageTimes)) return -1;
+  var scoreMs = Date.parse(scoreAt);
+  if (isNaN(scoreMs)) return -1;
+  for (var j = 0; j < messageTimes.length; j++) {
+    var t = messageTimes[j] ? Date.parse(messageTimes[j]) : NaN;
+    if (!isNaN(t) && t > scoreMs) return j;
+  }
+  return -1;
+}
+
 // Dual-export — browser gets the global, Node gets module.exports.
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { pickResumeTarget, RESUME_TERMINAL_PHASES };
+  module.exports = { pickResumeTarget, pickScoreCardAnchorIndex, RESUME_TERMINAL_PHASES };
 }

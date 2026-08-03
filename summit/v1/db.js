@@ -424,6 +424,13 @@ function _messageRowToJson(row) {
     timestamp: row.timestamp,
     role: row.role,
     content: row.content,
+    // Which agent wrote the turn. Added 2026-08-03 so the chat page can find the
+    // session-close capstone exchange ('agent4') and put the score card AFTER the
+    // learner's transfer answer. Timestamps can't do it: the capstone is persisted
+    // after scoreSession inserts the score row, so by the clock the answer looks
+    // like it came after the score it was graded on. Additive field; every existing
+    // consumer reads role/content/timestamp and ignores the rest.
+    agent: row.agent,
     systemPromptChars: row.system_prompt_chars,
   };
 }
@@ -594,7 +601,11 @@ async function streamAllForCsv() {
 //   cache_creation_input_tokens   int        not null default 0
 //   cache_read_input_tokens       int        not null default 0
 //   is_test                       boolean    not null default false  (migration 063)
+//   latency_ms                    integer    null  (migration 066)
 //   created_at                    timestamptz not null default now()
+//
+// latency_ms is the wall-clock duration of the Anthropic call. NULL means "not
+// measured" (all rows before migration 066), never zero — see the migration.
 //
 // is_test marks synthetic/eval traffic (see token-usage.js isSyntheticTraffic).
 // listTokenUsage returns it; token-usage.js readAllUsage filters it out so the
@@ -614,6 +625,9 @@ async function _writeTokenUsage(row) {
     output_tokens: row.outputTokens,
     cache_creation_input_tokens: row.cacheCreationInputTokens,
     cache_read_input_tokens: row.cacheReadInputTokens,
+    // NULL = not measured, NOT zero (migration 066). Do not coerce with `|| 0`
+    // here — a zero would read as "instant" and drag per-endpoint averages down.
+    latency_ms: row.latencyMs == null ? null : row.latencyMs,
     is_test: row.isTest === true,
     created_at: row.createdAt,
   });

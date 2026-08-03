@@ -1118,6 +1118,10 @@
       // score card chronologically on a closed-session reload. Null on the
       // localStorage fallback path (no timestamps there) → card stays at the bottom.
       let loadedMessageTimes = null;
+      // Per-message agent labels, same alignment. The 'agent4' rows are the
+      // session-close capstone (the learner's transfer answer + its acknowledgement),
+      // which is where the score card belongs — see placeScoreCardChronologically.
+      let loadedMessageAgents = null;
       let loadedScoreAt = null;
       let loadedSessionScore = null;
       let loadedSessionPhase = null;
@@ -1134,6 +1138,7 @@
             content: m.content,
           }));
           loadedMessageTimes = (data.messages || []).map(m => m.timestamp || null);
+          loadedMessageAgents = (data.messages || []).map(m => m.agent || null);
           loadedScoreAt = data.scoreAt || null;
           // Capture score + phase so closed sessions can render the score
           // card and lock the UI after rebuildChatUI runs below.
@@ -1297,7 +1302,7 @@
         if (loadedSessionScore && typeof renderScoreCard === 'function') {
           try {
             renderScoreCard(loadedSessionScore, { persisted: true, projectId: loadedProjectId });
-            placeScoreCardChronologically(loadedMessageTimes, loadedScoreAt);
+            placeScoreCardChronologically(loadedMessageTimes, loadedScoreAt, loadedMessageAgents);
           } catch (err) {
             console.error('[loadSession] renderScoreCard failed:', err);
           }
@@ -1387,20 +1392,24 @@
     // AUDIT: a chat turn persists as a user+assistant PAIR sharing one write-time
     // timestamp, so the first message stamped after the score is the user question
     // that opened review — which is exactly where the card belongs.
-    function placeScoreCardChronologically(messageTimes, scoreAt) {
-      if (!scoreAt || !Array.isArray(messageTimes)) return;
-      const scoreMs = Date.parse(scoreAt);
-      if (isNaN(scoreMs)) return;
+    //
+    // TIMESTAMPS ALONE ARE NOT ENOUGH (intent-check finding, 2026-08-03). On the
+    // Agent-3-driven close, the learner's transfer answer is persisted as an 'agent4'
+    // exchange AFTER scoreSession writes the score row, so by the clock the answer
+    // looks like it came after the score it was graded on. Anchoring purely on
+    // scoreAt therefore slid the card ABOVE the learner's capstone answer — exactly
+    // backwards, on the one turn the whole session builds toward. So the agent label
+    // wins when it is present: the card goes after the LAST 'agent4' row. The
+    // timestamp rule stays as the fallback for closes with no capstone (the Finished
+    // button path) and for pre-2026-08-03 sessions that have no 'agent4' rows.
+    function placeScoreCardChronologically(messageTimes, scoreAt, messageAgents) {
       const messagesDiv = document.getElementById('messages');
       const card = messagesDiv && messagesDiv.querySelector('.score-card');
       if (!card) return;
+      if (typeof pickScoreCardAnchorIndex !== 'function') return; // module missing → bottom
 
-      let firstAfter = -1;
-      for (let i = 0; i < messageTimes.length; i++) {
-        const t = messageTimes[i] ? Date.parse(messageTimes[i]) : NaN;
-        if (!isNaN(t) && t > scoreMs) { firstAfter = i; break; }
-      }
-      // Nothing came after the score → the bottom already IS chronological.
+      // -1 = nothing belongs after the card; the bottom is already correct.
+      const firstAfter = pickScoreCardAnchorIndex(messageTimes, scoreAt, messageAgents);
       if (firstAfter === -1) return;
 
       const anchor = lastRenderedBubbles[firstAfter];

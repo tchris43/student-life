@@ -794,19 +794,30 @@
         if (!res.ok) { card.style.display = 'none'; return; }
         const data = await res.json();
         const sessions = (data && Array.isArray(data.sessions)) ? data.sessions : [];
-        // FIXED 2026-08-03: this excluded only 'closed', so a FINISHED curriculum-
-        // design step ('design_closed') or a delivered diagnostic ('probe_v2_report')
-        // could become the "Continue where you left off" card — and design_closed is
-        // the exact dead end todo #133 closed on the project page (re-entering it
-        // routes a teaching message to a gameplan-less session). Shared terminal list
-        // with the project page's resume rule; see /session-resume.js.
+        // FIXED 2026-08-03, in two parts — this card had the SAME bug as the project
+        // page's Resume button, and the first pass only fixed half of it.
+        //
+        // (1) The exclusion list was just 'closed', so a FINISHED curriculum-design
+        // step ('design_closed') or a delivered diagnostic ('probe_v2_report') could
+        // become the Continue card — and design_closed is the exact dead end todo #133
+        // closed on the project page (re-entering it routes a teaching message to a
+        // gameplan-less session). Shared list with /session-resume.js.
+        //
+        // (2) THE HALF THAT WAS MISSED: filtering first and sorting the survivors
+        // still resumes the newest UNFINISHED session, which after finishing a lesson
+        // is an abandoned one — on Taylor's account, a dead design session from three
+        // days earlier. Same rule as pickResumeTarget now: sort EVERYTHING, look at
+        // the single most recent session, and show nothing if it is finished. You can
+        // only be in the middle of the last thing you did.
         const TERMINAL = (typeof RESUME_TERMINAL_PHASES !== 'undefined')
           ? RESUME_TERMINAL_PHASES
           : ['closed', 'design_closed', 'probe_v2_report'];
-        const active = sessions.filter(s => s.phase && TERMINAL.indexOf(s.phase) === -1);
-        if (!active.length) { card.style.display = 'none'; return; }
-        active.sort((a, b) => new Date(b.lastActivity || b.createdAt) - new Date(a.lastActivity || a.createdAt));
-        const s = active[0];
+        if (!sessions.length) { card.style.display = 'none'; return; }
+        const byRecency = sessions.slice().sort(
+          (a, b) => new Date(b.lastActivity || b.createdAt) - new Date(a.lastActivity || a.createdAt),
+        );
+        const s = byRecency[0];
+        if (!s || !s.phase || TERMINAL.indexOf(s.phase) !== -1) { card.style.display = 'none'; return; }
         const name = s.title || s.preview || 'Your last session';
         const meta = [phaseLabel(s.phase), formatDate(s.lastActivity || s.createdAt)].filter(Boolean).join(' · ');
         document.getElementById('continue-name').textContent = name;

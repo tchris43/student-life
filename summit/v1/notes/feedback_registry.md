@@ -446,7 +446,9 @@ frontend/navigation defects, not pedagogy — they are Taylor's builds, not Scot
   started something newer), `probe_v2_report` added to the terminal list, and off-curriculum
   "additional" sessions excluded from the primary button so a stale one-off can't hijack it. 9 unit
   tests; the old rule verified red against the real Interview Prep session shape. The dashboard's
-  "Continue where you left off" card shares the terminal list now.
+  "Continue where you left off" card had the SAME bug and was half-fixed on the first pass (it got
+  the terminal list but kept "newest UNFINISHED", so it still pointed at the 07-31 architect
+  session); the intent-check caught that too and it now applies the same newest-session-only rule.
 - **🔴 Reopening a finished session loses the project, so "Start next session →" mints a STANDALONE
   session.** `renderScoreCard` reads `window.__scoreProjectId` (`index.html:2916`), which is only set
   during the LIVE close. On the reload path `loadSession` calls `renderScoreCard(score,{persisted:true})`
@@ -473,8 +475,15 @@ frontend/navigation defects, not pedagogy — they are Taylor's builds, not Scot
   visible end of the thread. **✅ FIXED** — `GET /api/my-sessions/:id` now returns `scoreAt`, and
   `placeScoreCardChronologically` moves the card to sit before the first message stamped after the
   score. Fails open at every step (missing/unparseable stamps → card stays at the bottom, today's
-  behavior), so a bug there is cosmetic, never a broken transcript. **No automated test** — inline
-  HTML, no seam; the pure index-picking half was left inline rather than extracted for one caller.
+  behavior), so a bug there is cosmetic, never a broken transcript.
+  **Second pass, same day — the first fix was wrong and an intent-check caught it.** Anchoring on
+  `scoreAt` alone put the card ABOVE the learner's transfer answer on every Agent-3-driven close,
+  because the concurrent capstone-persistence fix (`cb21f86`) writes that answer AFTER the score row
+  — so by the clock it looks later than the score that graded it. The decision now lives in
+  `pickScoreCardAnchorIndex` (`public/session-resume.js`, 6 unit tests, old rule verified red at
+  index 2 vs. 4): anchor on the last `agent4` row, timestamps only as the fallback for transcripts
+  with no capstone. `db.js _messageRowToJson` now returns `agent` (additive; both server consumers
+  read role/content only).
 
 ## Session-flow / pedagogy (from 2026-05-19 meeting — NOT Demo 1)
 
