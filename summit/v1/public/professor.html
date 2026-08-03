@@ -252,6 +252,8 @@
     .modal-content .upload-progress { font-size: 0.85em; color: #555; margin-top: 8px; }
     .modal-content .upload-error { font-size: 0.85em; color: #c0392b; margin-top: 8px; }
 
+    /* Opt-in note under the report-level select — informational, not an error */
+    .mode-note { font-size: 12px; line-height: 1.45; color: #6a6a62; margin: -4px 0 12px; }
     /* Advanced-options disclosure inside the create-probe modal */
     details.adv { margin: 0 0 8px; border-top: 1px solid #ececea; padding-top: 11px; }
     details.adv > summary { font-size: 13px; font-weight: 600; color: #6a6a62; cursor: pointer; list-style: none; user-select: none; }
@@ -468,8 +470,17 @@
                 <option value="named_gaps" selected>Names and scores</option>
               </select>
             </label>
+            <p class="mode-note">This is the most you'll see — each student still chooses
+              individually whether to share their scores.</p>
           </div>
         </details>
+        <!-- Taylor 2026-08-03 (spec § Consent): the professor MUST be told the configured
+             level is a ceiling, not a promise. This sits OUTSIDE the collapsed Advanced
+             block on purpose — `pMode` defaults to named_gaps, so the standard path never
+             opens Advanced and would otherwise never see the caveat, then read a
+             half-empty report as a broken feature. Intent-check finding, 2026-08-03. -->
+        <p class="mode-note">You'll always see who completed the probe. Individual scores
+          are shared only by students who choose to.</p>
         <div class="modal-actions">
           <button type="button" class="secondary" id="cancel-new-probe">Cancel</button>
           <button type="submit" class="primary" id="submit-new-probe">Create probe</button>

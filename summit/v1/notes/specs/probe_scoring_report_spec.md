@@ -2,6 +2,7 @@
 
 **Status:** LOCKED 2026-06-10 (Taylor authored WHAT + acceptance criteria; Claude pressure-tested + assembled per the spec review gate).
 **Revised 2026-06-10:** firewall reframed to **two symmetric report fields** (`student_report` / `prof_report` — Scott's prompt owns the content of each); **time limit deferred** (session ends via `end_probe` or the finish button, not a 15-min cap).
+**Revised 2026-08-03:** §Consent replaced (Taylor ruled). Completion is always visible to the professor; anything above it is student opt-in, stored as a concrete level and revisable up or down. Supersedes the never-built signup-consent criterion.
 **Companion intent docs (the WHY — referenced, not reproduced):** Scott's "DEVELOPER PROBE MODE" prompt (June 8 2026) + "Summit Probe Mode — Engineering Responsibilities (Taylor)." Core WHY: *the refusal is the product*; the two-audience firewall is the trust model; rubric-grounding gives the construct validity the exam-correlation strategy rests on.
 **Plan:** `summit/v1/notes/plans/probe_scoring_report_plan.md` (the HOW — built from this spec).
 
@@ -92,7 +93,24 @@ Probe Mode is Summit's **free, enrolled-students-only** diagnostic tier. It meas
 - Given transcript reasoning above the depth target (expert tier, no rubric), When the Scorer runs, Then it judges that reasoning **rubric-free**, on its merits, rather than marking a gap.
 
 ### Consent
-- Given consent to show results to the professor is asked at signup and is revocable, When a student has not consented (or has revoked), Then the professor-facing report for that student is **not visible** — the prof report respects **current** consent (same gate as the research views, migration 025).
+**REVISED 2026-08-03 (Taylor).** The prior criterion here — consent asked at signup, gated on the same filter as the research views (migration 025) — described behavior that was **never built**; the shipped code gates on the disclosure ladder in `shapeProfReport` with no consent filter. This replaces it.
+
+**The contract:** completion is always visible to the professor. Everything above it requires the student's explicit, revisable choice.
+
+- Given a professor configured any level above "nothing", When a student completes the probe, Then the professor sees **that they completed it** — regardless of any choice the student made. Completion is the floor, not a choice.
+- Given a professor configured a level above completion, When the student starts the probe, Then they are asked once whether to share their results, and their answer is stored as **the concrete level in effect at that moment** — not as a boolean. *(A boolean would silently escalate every prior yes when a professor later raises their level.)*
+- Given a student who has not answered, or who abandoned the probe, Then their stored level is **completion only**. Silence is not agreement.
+- Given a student changes their choice later, When they raise **or** lower it, Then the professor's view reflects the new level immediately, in both directions.
+- Given a professor raises their configured level above what a student stored, Then that student **stays at their stored level** and is not escalated.
+- Given a professor lowers their configured level, Then students are capped at the lower level regardless of what they stored.
+- Given a professor is configuring the report level, When they select any level above completion, Then they are told **each student must still opt in individually** — so the configured level is understood as a ceiling, not a guarantee of what they will see.
+- Given `disclosed_mode`, Then it remains written once at probe start and is **never** updated — provenance only (what the student was told), no longer the visibility gate. The student's current stored level is a separate field.
+
+**Effective visibility** = min(the professor's **current** configured level, the student's **current** stored level).
+
+**Failure cases**
+- Given a student with no stored level at all (sessions predating this change), Then they are treated as completion-only. **This makes some currently-visible reports go quiet — a behavior change on live data.** Whether to backfill existing `disclosed_mode` as the stored choice is **OPEN** (see Non-spec follow-up).
+- Given a professor configured "nothing", Then no choice is presented to the student and nothing is visible, whatever they stored.
 
 ### Conversion
 - Given the learner declines the offer, When they decline, Then they see a polite message.
@@ -145,5 +163,9 @@ Probe Mode is Summit's **free, enrolled-students-only** diagnostic tier. It meas
 ---
 
 ## Non-spec follow-up (logged so it isn't lost)
+
+**OPEN (2026-08-03) — backfill for existing probe sessions.** Under the revised §Consent, sessions predating the change have no stored student choice and drop to completion-only, so some reports professors can see today go quiet. Option: a one-time backfill treating the existing `disclosed_mode` as the stored choice (defensible — those students *were* shown the disclosure notice). Not decided. Blocks nothing until the change ships.
+
+**OPEN (2026-08-03) — the student-facing copy.** The disclosure notices in `lib/probe-v2.js` are marked placeholders and now have to become an actual *question*, not a statement. Taylor's to write — student-trust surface.
 
 The **per-student-named-to-professor** decision consciously **reverses** the previously locked *completion-not-score / aggregate-anonymous* anti-gaming posture (gameplan 2026-06-05; Reynolds buyer-signal memo calls the anti-gaming posture load-bearing). Scott's June-8 doc supports the reversal. **Action:** update the gameplan + re-confirm the Reynolds anti-gaming pitch survives the change. Not a spec blocker.

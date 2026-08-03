@@ -106,3 +106,49 @@ test('result: still active → 200 in_progress', async () => {
   assert.equal(res._status, 200);
   assert.equal(res._json.status, 'in_progress');
 });
+
+// ── share state (migration 064 / spec § Consent) ──────────────────────
+// The share ASK is rendered client-side from these two fields. A RESUMED session
+// never sees /start's disclosure, so this endpoint is the only way that learner is
+// ever asked — if the fields stop being returned, the ask silently disappears and
+// every student stays at completion-only forever, with nothing failing.
+// Counter-example: dropping `...share` from the phase responses → red here.
+test('result: every phase carries shareMode + shareLevel (the ask reaches resumed sessions)', async () => {
+  const phases = {
+    probe_v2_report: 'ready',
+    probe_v2_incomplete: 'incomplete',
+    probe_v2_scoring: 'results_delayed',
+    probe_v2_active: 'in_progress',
+  };
+  for (const [phase, status] of Object.entries(phases)) {
+    const res = makeRes();
+    await handleProbeV2Result(makeReq({ userId: 'u1', sessionId: 's1' }), res, makeDeps({
+      getProbeResult: async () => ({ userId: 'u1', phase, studentReport: { s: 1 }, shareMode: 'named_gaps', shareLevel: 'aggregate_gaps' }),
+    }));
+    assert.equal(res._json.status, status);
+    assert.equal(res._json.shareMode, 'named_gaps', `${phase} must carry shareMode`);
+    assert.equal(res._json.shareLevel, 'aggregate_gaps', `${phase} must carry shareLevel`);
+  }
+});
+
+// A probe that shares nothing must report 'none' so the client renders NO control.
+// That is what makes a "saved!" on a told-nothing session impossible: there is no
+// button to press, rather than a button that lies.
+test('result: a told-nothing session reports shareMode none and a null level', async () => {
+  const res = makeRes();
+  await handleProbeV2Result(makeReq({ userId: 'u1', sessionId: 's1' }), res, makeDeps({
+    getProbeResult: async () => ({ userId: 'u1', phase: 'probe_v2_report', studentReport: { s: 1 }, shareMode: null, shareLevel: null }),
+  }));
+  assert.equal(res._json.shareMode, 'none');
+  assert.equal(res._json.shareLevel, null);
+});
+
+// The firewall is unchanged by the share fields — re-pinned here because this is the
+// commit that widened the result payload.
+test('result: share fields do not smuggle prof content into the student payload', async () => {
+  const res = makeRes();
+  await handleProbeV2Result(makeReq({ userId: 'u1', sessionId: 's1' }), res, makeDeps({
+    getProbeResult: async () => ({ userId: 'u1', phase: 'probe_v2_report', studentReport: { s: 1 }, shareMode: 'named_gaps', shareLevel: 'named_gaps' }),
+  }));
+  assert.ok(!('profReport' in res._json) && !('prof' in res._json));
+});

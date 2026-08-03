@@ -4382,7 +4382,13 @@ async function getProbeResult(sessionId) {
   if (!client) throw new Error('getProbeResult requires Supabase to be configured');
   const { data, error } = await client
     .from('sessions')
-    .select('user_id, phase, probe_completion, probe_student_report, probe_principle_gaps, project_id')
+    // disclosed_mode + student_share_level added 2026-08-03 (migration 064): the
+    // client needs BOTH to render the share ask — what this probe is able to share
+    // (provenance, so a resumed session can ask too) and what the learner currently
+    // chose (so the control shows their real state after a reload). Both are the
+    // learner's OWN consent state, not prof content — the prof_report firewall is
+    // untouched and stays structurally absent from this select.
+    .select('user_id, phase, probe_completion, probe_student_report, probe_principle_gaps, project_id, disclosed_mode, student_share_level')
     .eq('session_id', sessionId)
     .maybeSingle();
   if (error) throw new Error(`getProbeResult failed: ${error.message}`);
@@ -4394,6 +4400,8 @@ async function getProbeResult(sessionId) {
     studentReport: data.probe_student_report,
     principleGaps: data.probe_principle_gaps ?? null,   // [{principle_id, score}] — scores only, never gap-fill
     projectId: data.project_id ?? null,   // non-null → a project probe (offer "next session", not the free-Summit CTA)
+    shareMode: data.disclosed_mode ?? null,        // the ceiling this probe can ever share
+    shareLevel: data.student_share_level ?? null,  // the learner's own current choice; null = completion only
   };
 }
 
@@ -4688,7 +4696,10 @@ async function getProbeReportsForMaterial(materialId, ownerUserId) {
   if (!mat) return null; // not found OR not owner — no leak
   const { data: rows, error: e2 } = await client
     .from('sessions')
-    .select('session_id, tester_name, probe_completion, phase, disclosed_mode, probe_principle_gaps, probe_prof_report')
+    // student_share_level added 2026-08-03 — the student's own opt-in level, now the
+    // ceiling shapeProfReport caps against (disclosed_mode is provenance + the
+    // told-nothing suppressor only). Migration 064.
+    .select('session_id, tester_name, probe_completion, phase, disclosed_mode, student_share_level, probe_principle_gaps, probe_prof_report')
     .eq('material_id', materialId);
   if (e2) throw new Error(`getProbeReportsForMaterial failed: ${e2.message}`);
   const principleLabels = {};
@@ -4700,10 +4711,42 @@ async function getProbeReportsForMaterial(materialId, ownerUserId) {
     completion: r.probe_completion,
     phase: r.phase,
     disclosedMode: r.disclosed_mode,
+    studentShareLevel: r.student_share_level,
     principleGaps: r.probe_principle_gaps,
     profReport: r.probe_prof_report,
   }));
   return { reportMode: mat.report_mode, principleLabels, sessions };
+}
+
+// The student's OWN opt-in level for professor visibility (migration 064, spec
+// § Consent). OWNER-SCOPED: the .eq('user_id') makes a non-owner's write flip zero
+// rows — a data-layer backstop behind the endpoint's ownership check, same posture
+// as atomic_begin_scoring. Returns true if a row actually moved, so the caller can
+// 404 without leaking whether the session exists.
+//
+// Mutable in BOTH directions and repeatedly — unlike disclosed_mode, which is
+// write-once. Taylor ruled 2026-08-03 that a student may raise as well as lower.
+// Storing the concrete LEVEL (not a boolean "yes") is what stops a later prof
+// report_mode bump from silently escalating an existing opt-in.
+async function setStudentShareLevel({ sessionId, userId, level }) {
+  const client = getClient();
+  if (!client) throw new Error('setStudentShareLevel requires Supabase to be configured');
+  if (!sessionId || !userId) throw new Error('setStudentShareLevel: sessionId and userId are required');
+  // AUDIT: whitelist, not passthrough — an unrecognized level would read as ordinal
+  // 0 in shapeProfReport and silently drop the student to completion-only rather
+  // than erroring. Reject at the boundary so that can't happen quietly.
+  const ALLOWED = ['completion', 'aggregate_gaps', 'named_gaps'];
+  if (!ALLOWED.includes(level)) {
+    throw new Error(`setStudentShareLevel: invalid level '${level}'`);
+  }
+  const { data, error } = await client
+    .from('sessions')
+    .update({ student_share_level: level })
+    .eq('session_id', sessionId)
+    .eq('user_id', userId)
+    .select('session_id');
+  if (error) throw new Error(`setStudentShareLevel failed: ${error.message}`);
+  return Array.isArray(data) && data.length > 0;
 }
 
 // Owner-scoped: the professor's materials (newest first) for the prof hub list.
@@ -4807,6 +4850,7 @@ module.exports = {
   getProjectIsTemplate,
   getProbeMaterialStatusById,
   getProbeReportsForMaterial,
+  setStudentShareLevel,
   listProbeMaterials,
   deleteProbeMaterial,
   setProbeMaterialTitle,

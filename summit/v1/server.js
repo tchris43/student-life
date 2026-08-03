@@ -7991,6 +7991,39 @@ app.get('/api/probe/v2/material/:materialId/reports', async (req, res) => {
   }
 });
 
+// POST /api/probe/v2/:sessionId/share-level — the STUDENT's own opt-in for how much
+// of their probe their professor may see (migration 064, spec § Consent). Owner-scoped:
+// a session that isn't theirs 404s (no existence leak), and db.setStudentShareLevel
+// re-scopes on user_id so a non-owner write flips zero rows regardless.
+//
+// Callable repeatedly, in BOTH directions — this is the "change your mind later"
+// surface, not a one-time gate. Completion-only visibility is NOT settable away from
+// here: it is the floor, applied in shapeProfReport, so the lowest a student can go
+// via this endpoint is 'completion'.
+app.post('/api/probe/v2/:sessionId/share-level', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const { sessionId } = req.params;
+    if (!isValidSessionId(sessionId)) return res.status(404).json({ error: 'not_found' });
+    const { level } = req.body || {};
+    // AUDIT: the whitelist lives in db.setStudentShareLevel (single source of truth);
+    // an unknown level throws there and surfaces as a 400 here, never a silent
+    // downgrade to completion-only.
+    let moved;
+    try {
+      moved = await db.setStudentShareLevel({ sessionId, userId: req.user_id, level });
+    } catch (err) {
+      if (/invalid level/.test(err.message)) return res.status(400).json({ error: 'invalid_level' });
+      throw err;
+    }
+    if (!moved) return res.status(404).json({ error: 'not_found' });   // not theirs / no such session
+    return res.status(200).json({ ok: true, level });
+  } catch (err) {
+    console.error('[probe-v2/share-level] failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
 app.post('/api/experiment/event', async (req, res) => {
   try {
     if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });

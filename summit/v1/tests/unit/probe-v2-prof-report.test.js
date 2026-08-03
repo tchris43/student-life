@@ -15,10 +15,15 @@ const { shapeProfReport, REPORT_MODE_ORDER } = require('../../lib/probe-v2.js');
 const LABELS = { p1: 'Elasticity', p2: 'Revenue direction', p3: 'Pigouvian tax' };
 
 // A completed session helper. principleGaps now carries per-principle SCORES 0-100.
+// studentShareLevel (migration 064) defaults to a fully opted-in student, so the
+// pre-existing ladder/firewall/aggregate tests below keep exercising what they were
+// written to exercise. The opt-in contract itself is tested in its own block at the
+// bottom, where the field is set explicitly every time.
 function sess(over = {}) {
   return {
     sessionId: 's1', name: 'Alex', completion: 'complete', phase: 'probe_v2_report',
     disclosedMode: 'named_gaps',
+    studentShareLevel: 'named_gaps',
     principleGaps: [{ principle_id: 'p1', score: 80 }, { principle_id: 'p2', score: 40 }],
     profReport: 'Alex stalled at the revenue link.',
     ...over,
@@ -80,33 +85,51 @@ test('named_gaps → roster + aggregate + per-student scores', () => {
   ]);
 });
 
-// ── A6: the min rule — each session capped at its DISCLOSED level ──────
-test('A6: material named_gaps, but a session disclosed at completion → in roster, NOT in scores/aggregate', () => {
+// ── A6: the min rule — each session capped at the STUDENT's own level ──
+// REVISED 2026-08-03: the cap used to be disclosed_mode (what the student was TOLD).
+// It is now student_share_level (what the student CHOSE). Same min rule, different
+// second operand.
+test('A6: material named_gaps, but a student who opted in only at completion → in roster, NOT in scores/aggregate', () => {
   const r = shapeProfReport({
     reportMode: 'named_gaps',
     sessions: [
-      sess({ sessionId: 'full', name: 'Full', disclosedMode: 'named_gaps' }),
-      sess({ sessionId: 'comp', name: 'Comp', disclosedMode: 'completion', principleGaps: [{ principle_id: 'p1', score: 30 }] }),
+      sess({ sessionId: 'full', name: 'Full', studentShareLevel: 'named_gaps' }),
+      sess({ sessionId: 'comp', name: 'Comp', studentShareLevel: 'completion', principleGaps: [{ principle_id: 'p1', score: 30 }] }),
     ],
     principleLabels: LABELS,
   });
   assert.deepEqual(r.roster.map((x) => x.name).sort(), ['Comp', 'Full']);
   assert.deepEqual(r.students.map((x) => x.name), ['Full']);
-  // the completion-disclosed student's scores do NOT feed the aggregate (eff<2)
+  // the completion-only student's scores do NOT feed the aggregate (eff<2)
   const p1 = r.aggregate.find((a) => a.principleId === 'p1');
-  assert.equal(p1.n, 1, 'only the named-disclosed completer counts toward the aggregate');
+  assert.equal(p1.n, 1, 'only the fully opted-in completer counts toward the aggregate');
   assert.equal(p1.meanScore, 80, "Comp's score excluded → mean = Full's 80");
 });
 
-test('min rule other direction: material completion, session disclosed named → only completion shown (no leak from over-disclosure)', () => {
-  const r = shapeProfReport({ reportMode: 'completion', sessions: [sess({ disclosedMode: 'named_gaps' })], principleLabels: LABELS });
+test('min rule other direction: material completion, student opted in at named → only completion shown (no leak from over-opt-in)', () => {
+  const r = shapeProfReport({ reportMode: 'completion', sessions: [sess({ studentShareLevel: 'named_gaps' })], principleLabels: LABELS });
   assert.ok(!('students' in r) && !('aggregate' in r), 'viewing at completion shows only completion');
   assert.equal(r.roster[0].status, 'completed');
 });
 
-test('disclosed none → session invisible entirely (not even in roster)', () => {
+// The one job disclosed_mode still does, and why it stays write-once. A student who
+// probed while the material shared NOTHING was told nothing would reach their prof;
+// a later report_mode bump must not reach back and break that promise — not even to
+// surface their completion.
+// Counter-example: dropping the disclosedMode===none early return → this student
+// appears in the roster the moment the prof raises their level.
+test('told-nothing → session invisible entirely, even though completion is normally a floor', () => {
   const r = shapeProfReport({ reportMode: 'named_gaps', sessions: [sess({ disclosedMode: 'none' })], principleLabels: LABELS });
   assert.equal(r.roster.length, 0);
+});
+
+test('told-nothing suppressor outranks even an explicit opt-in on that session', () => {
+  const r = shapeProfReport({
+    reportMode: 'named_gaps',
+    sessions: [sess({ disclosedMode: 'none', studentShareLevel: 'named_gaps' })],
+    principleLabels: LABELS,
+  });
+  assert.equal(r.roster.length, 0, 'the promise made at probe start wins');
 });
 
 // ── statuses (F4 + in-progress + incomplete) ──────────────────────────
@@ -203,4 +226,92 @@ test('F9: a score on an unknown principle id is ignored (no phantom concept)', (
 test('null name falls back to Anonymous', () => {
   const r = shapeProfReport({ reportMode: 'completion', sessions: [sess({ name: null, disclosedMode: 'completion' })], principleLabels: LABELS });
   assert.equal(r.roster[0].name, 'Anonymous');
+});
+
+// ══ Student opt-in contract (migration 064, spec § Consent) ═══════════
+// Taylor ruled 2026-08-03. Completion is the FLOOR — always visible when the prof
+// configured above "nothing". Everything above it needs the student's own stored
+// level, which they may raise OR lower at any time.
+
+test('OPT-IN: never answered (null) → completion only, even at material named_gaps', () => {
+  const r = shapeProfReport({
+    reportMode: 'named_gaps',
+    sessions: [sess({ studentShareLevel: null })],
+    principleLabels: LABELS,
+  });
+  assert.equal(r.roster.length, 1, 'completion is the floor — silence still shows completion');
+  assert.equal(r.roster[0].status, 'completed');
+  assert.deepEqual(r.students, [], 'no per-student scores without an opt-in');
+  const p1 = r.aggregate.find((a) => a.principleId === 'p1');
+  assert.equal(p1.n, 0, 'and no contribution to the anonymous class map either');
+  assert.equal(p1.meanScore, null);
+});
+
+// THE load-bearing one. Storing the concrete level rather than a boolean is what
+// makes this hold: a student who agreed to ANONYMOUS must not become NAMED because
+// the professor later raised their own setting.
+// Counter-example: storing the opt-in as a boolean "yes" meaning "whatever the prof
+// configured" → this student appears by name the instant the prof bumps.
+test('OPT-IN: a prof raising their level does NOT escalate a student who opted in lower', () => {
+  const r = shapeProfReport({
+    reportMode: 'named_gaps',                                  // prof bumped up later
+    sessions: [sess({ studentShareLevel: 'aggregate_gaps' })], // student agreed to anonymous
+    principleLabels: LABELS,
+  });
+  assert.deepEqual(r.students, [], 'FIREWALL: not named — they only agreed to anonymous');
+  const p1 = r.aggregate.find((a) => a.principleId === 'p1');
+  assert.equal(p1.n, 1, 'but they DO still feed the anonymous class map they agreed to');
+  assert.equal(p1.meanScore, 80);
+});
+
+// Fork 1 as Taylor ruled it: raising later is allowed. The student was told
+// "completion only" at probe start and afterwards chose to share everything —
+// disclosed_mode does not cap them (it is provenance, not the gate).
+test('OPT-IN: a student may raise ABOVE what they were told at probe start', () => {
+  const r = shapeProfReport({
+    reportMode: 'named_gaps',
+    sessions: [sess({ disclosedMode: 'completion', studentShareLevel: 'named_gaps' })],
+    principleLabels: LABELS,
+  });
+  assert.deepEqual(r.students.map((x) => x.name), ['Alex']);
+});
+
+test('OPT-IN: a student may lower again — the prof view follows immediately', () => {
+  const opted = sess({ studentShareLevel: 'named_gaps' });
+  const lowered = sess({ studentShareLevel: 'completion' });
+  assert.equal(shapeProfReport({ reportMode: 'named_gaps', sessions: [opted], principleLabels: LABELS }).students.length, 1);
+  assert.deepEqual(shapeProfReport({ reportMode: 'named_gaps', sessions: [lowered], principleLabels: LABELS }).students, []);
+});
+
+test('OPT-IN: a prof LOWERING their level still caps a fully opted-in student', () => {
+  const r = shapeProfReport({
+    reportMode: 'aggregate_gaps',
+    sessions: [sess({ studentShareLevel: 'named_gaps' })],
+    principleLabels: LABELS,
+  });
+  assert.ok(!('students' in r), 'the prof ceiling still binds — opt-in is a cap, not an override');
+  assert.equal(r.aggregate.find((a) => a.principleId === 'p1').n, 1);
+});
+
+// Defense in depth behind db.setStudentShareLevel's whitelist: a level that isn't on
+// the ladder reads as ordinal 0, which the completion floor lifts to 1 — so a garbage
+// value degrades to completion-only rather than to invisible or to full exposure.
+test('OPT-IN: an unrecognized stored level degrades to completion only', () => {
+  const r = shapeProfReport({
+    reportMode: 'named_gaps',
+    sessions: [sess({ studentShareLevel: 'EVERYTHING_PLEASE' })],
+    principleLabels: LABELS,
+  });
+  assert.equal(r.roster.length, 1);
+  assert.deepEqual(r.students, []);
+  assert.equal(r.aggregate.find((a) => a.principleId === 'p1').n, 0);
+});
+
+test('OPT-IN: material none still shows nothing, whatever the student opted into', () => {
+  const r = shapeProfReport({
+    reportMode: 'none',
+    sessions: [sess({ studentShareLevel: 'named_gaps' })],
+    principleLabels: LABELS,
+  });
+  assert.deepEqual(r, { mode: 'none', reportsDisabled: true });
 });

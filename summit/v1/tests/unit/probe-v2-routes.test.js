@@ -37,6 +37,7 @@ const ORIGINAL = {
   setProbeReportMode: db.setProbeReportMode,
   getProbeMaterialConfig: db.getProbeMaterialConfig,
   getProbeReportsForMaterial: db.getProbeReportsForMaterial,
+  setStudentShareLevel: db.setStudentShareLevel,
   listProbeMaterials: db.listProbeMaterials,
   deleteProbeMaterial: db.deleteProbeMaterial,
 };
@@ -364,7 +365,10 @@ test('reports: owner → 200, shaped by shapeProfReport (named_gaps)', async (t)
     return {
       reportMode: 'named_gaps',
       principleLabels: { p1: 'Elasticity' },
-      sessions: [{ sessionId: 's1', name: 'Alex', completion: 'complete', phase: 'probe_v2_report', disclosedMode: 'named_gaps', principleGaps: [{ principle_id: 'p1', score: 35 }], profReport: 'gap text' }],
+      // studentShareLevel: the student opted all the way in (migration 064). Without
+      // it they would be completion-only and j.students would be empty — see the
+      // opt-in route test below.
+      sessions: [{ sessionId: 's1', name: 'Alex', completion: 'complete', phase: 'probe_v2_report', disclosedMode: 'named_gaps', studentShareLevel: 'named_gaps', principleGaps: [{ principle_id: 'p1', score: 35 }], profReport: 'gap text' }],
     };
   };
   const res = await get('/api/probe/v2/material/m1/reports', { headers: AUTH });
@@ -374,6 +378,87 @@ test('reports: owner → 200, shaped by shapeProfReport (named_gaps)', async (t)
   assert.equal(j.roster.length, 1);
   assert.equal(j.students[0].name, 'Alex');
   assert.ok(j.aggregate.find((a) => a.principleId === 'p1'));
+});
+
+// End-to-end through the real endpoint: a student who never opted in reaches the
+// professor as completion ONLY, even though the professor configured named_gaps.
+// The ladder is unit-tested in probe-v2-prof-report.test.js; this pins that the
+// endpoint actually runs it rather than passing rows through.
+test('reports: a student who never opted in → roster only, no name-attached scores', async (t) => {
+  t.after(restoreDb);
+  db.getProbeReportsForMaterial = async () => ({
+    reportMode: 'named_gaps',
+    principleLabels: { p1: 'Elasticity' },
+    sessions: [{ sessionId: 's1', name: 'Alex', completion: 'complete', phase: 'probe_v2_report', disclosedMode: 'named_gaps', studentShareLevel: null, principleGaps: [{ principle_id: 'p1', score: 35 }], profReport: 'gap text' }],
+  });
+  const res = await get('/api/probe/v2/material/m1/reports', { headers: AUTH });
+  const j = await res.json();
+  assert.equal(j.roster.length, 1, 'completion is the floor — they still show as completed');
+  assert.deepEqual(j.students, [], 'but no per-student gaps without an opt-in');
+  assert.equal(j.aggregate.find((a) => a.principleId === 'p1').n, 0, 'and no anonymous contribution either');
+});
+
+// ── POST …/share-level (the student's own opt-in) ────────────────────
+test('share-level: owner → 200 and the chosen LEVEL reaches the db (not a boolean)', async (t) => {
+  t.after(restoreDb);
+  const seen = [];
+  db.setStudentShareLevel = async (args) => { seen.push(args); return true; };
+  const res = await post(`/api/probe/v2/${SID}/share-level`, { headers: AUTH, body: { level: 'aggregate_gaps' } });
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { ok: true, level: 'aggregate_gaps' });
+  assert.deepEqual(seen, [{ sessionId: SID, userId: 'u1', level: 'aggregate_gaps' }]);
+});
+
+test('share-level: callable repeatedly, in both directions (change-your-mind surface)', async (t) => {
+  t.after(restoreDb);
+  const seen = [];
+  db.setStudentShareLevel = async (args) => { seen.push(args.level); return true; };
+  await post(`/api/probe/v2/${SID}/share-level`, { headers: AUTH, body: { level: 'named_gaps' } });
+  await post(`/api/probe/v2/${SID}/share-level`, { headers: AUTH, body: { level: 'completion' } });
+  await post(`/api/probe/v2/${SID}/share-level`, { headers: AUTH, body: { level: 'named_gaps' } });
+  assert.deepEqual(seen, ['named_gaps', 'completion', 'named_gaps'], 'no one-shot lock');
+});
+
+test('share-level: signed out → 401', async () => {
+  const res = await post(`/api/probe/v2/${SID}/share-level`, { body: { level: 'named_gaps' } });
+  assert.equal(res.status, 401);
+});
+
+// A session that isn't theirs must 404 — never 403, which would confirm it exists.
+test('share-level: non-owner → 404 (no existence leak)', async (t) => {
+  t.after(restoreDb);
+  db.setStudentShareLevel = async () => false;   // owner-scoped write matched no row
+  const res = await post(`/api/probe/v2/${SID}/share-level`, { headers: { 'X-Test-User-Id': 'attacker' }, body: { level: 'named_gaps' } });
+  assert.equal(res.status, 404);
+});
+
+// An invalid level must surface as a 400, never be swallowed into a silent
+// completion-only downgrade the student can't see.
+// Counter-example: catching the db throw and returning 200 → red here.
+test('share-level: an off-ladder level → 400, and nothing is written', async (t) => {
+  t.after(restoreDb);
+  let called = false;
+  db.setStudentShareLevel = async ({ level }) => {
+    called = true;
+    const ALLOWED = ['completion', 'aggregate_gaps', 'named_gaps'];
+    if (!ALLOWED.includes(level)) throw new Error(`setStudentShareLevel: invalid level '${level}'`);
+    return true;
+  };
+  for (const bad of ['none', 'EVERYTHING', undefined]) {
+    const res = await post(`/api/probe/v2/${SID}/share-level`, { headers: AUTH, body: { level: bad } });
+    assert.equal(res.status, 400, `level '${bad}' → 400`);
+    assert.deepEqual(await res.json(), { error: 'invalid_level' });
+  }
+  assert.ok(called, 'the whitelist is enforced in the db layer, reached via the route');
+});
+
+test('share-level: a malformed session id → 404 before any db call', async (t) => {
+  t.after(restoreDb);
+  let called = false;
+  db.setStudentShareLevel = async () => { called = true; return true; };
+  const res = await post('/api/probe/v2/..%2F..%2Fetc/share-level', { headers: AUTH, body: { level: 'named_gaps' } });
+  assert.equal(res.status, 404);
+  assert.equal(called, false, 'path-traversal shape rejected before the write');
 });
 
 test('reports: non-owner → 404 (no leak)', async (t) => {

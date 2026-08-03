@@ -57,6 +57,14 @@
        same trick as index.html's .message.streaming. */
     .chat-screen .message.assistant.streaming { white-space: pre-wrap; }
     .chat-screen .disclosure { margin: 14px 20px 4px; }
+    /* the share ASK — same banner shell, plus a two-button row */
+    .share-ask-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+    .share-btn { font: inherit; font-size: 13px; padding: 7px 13px; border-radius: 7px; border: 1px solid #d8d2bd; background: #fffdf6; color: #3f3f38; cursor: pointer; }
+    .share-btn:hover:not(:disabled) { background: #f7f4e9; }
+    .share-btn[aria-pressed="true"] { background: #3f3f38; border-color: #3f3f38; color: #fffdf6; }
+    .share-btn:disabled { opacity: .55; cursor: default; }
+    .share-ask-state { font-size: 12px; color: #6a6a62; margin-top: 8px; min-height: 1em; }
+    .share-ask-state.err { color: #a2392f; }
     /* Progress through the probe — quiet by design. It's orientation, not a score;
        it sits above the transcript and must not compete with the question. */
     .probe-progress { flex: 0 0 auto; padding: 10px 20px 8px; border-bottom: 1px solid #eee; background: #fff; }
@@ -244,6 +252,20 @@
         <div class="probe-progress-label" id="probeProgressLabel"></div>
         <div class="probe-progress-track"><div class="probe-progress-fill" id="probeProgressFill"></div></div>
       </div>
+      <!-- The share ASK (spec § Consent, 2026-08-03). Rendered only when /start
+           returned a disclosure — i.e. the material shares something. Answering is
+           optional: ignoring it leaves the stored level null, which the server reads
+           as completion-only. Silence is not agreement, so there is no "dismiss"
+           that means yes. Same control is re-rendered on the result screen so the
+           learner can change their mind after seeing what would be shared. -->
+      <div class="disclosure share-ask" id="shareAsk" hidden>
+        <div id="shareAskText"></div>
+        <div class="share-ask-row">
+          <button type="button" class="share-btn" id="shareYes">Share my results</button>
+          <button type="button" class="share-btn" id="shareNo">Just my completion</button>
+        </div>
+        <div class="share-ask-state" id="shareAskState"></div>
+      </div>
       <div class="messages" id="messages"></div>
       <div class="finish-row"><button class="finish-link" id="finishBtn">I’m done — finish</button></div>
       <div class="input-area">
@@ -262,6 +284,17 @@
       <!-- #3: spinner sits beside the status text so "scoring" reads as active work, not a dead screen. -->
       <div class="scoring-row"><div class="spinner" id="resultSpinner" style="display:none"></div><div id="resultState" class="state-msg" style="padding:8px 0"></div></div>
       <div class="report" id="report"></div>
+      <!-- Change-your-mind surface. The learner has just seen their own report, which
+           is the moment they can actually judge what they'd be sharing. Populated by
+           renderShareAsk() only if this probe shares something. -->
+      <div class="disclosure share-ask" id="shareAskResult" hidden>
+        <div id="shareAskResultText"></div>
+        <div class="share-ask-row">
+          <button type="button" class="share-btn" id="shareYesResult">Share my results</button>
+          <button type="button" class="share-btn" id="shareNoResult">Just my completion</button>
+        </div>
+        <div class="share-ask-state" id="shareAskResultState"></div>
+      </div>
       <!-- Why Summit entry: revealed once a COMPLETE probe report renders. The probe
            is the hard prerequisite, so this is the natural click-in to the one free
            Summit session (spec A11). -->
@@ -857,7 +890,8 @@
       try {
         const res = await window.authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/result');
         const j = await res.json().catch(() => ({}));
-        if (j.status === 'ready') { renderReport(j.studentReport, j.projectId, j.principleGaps); return; }
+        adoptShareState(j);
+        if (j.status === 'ready') { renderReport(j.studentReport, j.projectId, j.principleGaps); renderShareAsk('result'); return; }
         if (j.status === 'incomplete') { renderIncomplete(); return; }
         // 'results_delayed' (scoring in flight) or 'in_progress' → keep polling.
       } catch (e) { /* transient — keep trying */ }
@@ -879,6 +913,84 @@
       const b = $('beginBtn'); if (b) b.disabled = v;
     }
 
+    // ── The share ask (spec § Consent, migration 064) ──────────────────
+    // Two pieces of state, both from the server:
+    //   shareMode  — the MOST this probe could ever share (disclosed_mode). 'none'
+    //                or 'completion' → nothing to opt into → no ask is rendered.
+    //   shareLevel — the learner's OWN current choice. null = never answered, which
+    //                the server reads as completion-only. Silence is not agreement,
+    //                so there is deliberately no dismiss-means-yes path.
+    let shareMode = 'none';
+    let shareLevel = null;
+
+    const SHARE_ASK_COPY = {
+      aggregate_gaps: 'Would you like your instructor to see how you did? They’d see class-wide trends — which ideas were trickiest overall — never your name next to a score. Either way, they’ll see that you finished this.',
+      named_gaps: 'Would you like your instructor to see how you did? They’d see which ideas you found hardest, with your name, so they know where to help. Either way, they’ll see that you finished this.',
+    };
+
+    function shareAskEls(where) {
+      return where === 'result'
+        ? { box: $('shareAskResult'), text: $('shareAskResultText'), yes: $('shareYesResult'), no: $('shareNoResult'), state: $('shareAskResultState') }
+        : { box: $('shareAsk'), text: $('shareAskText'), yes: $('shareYes'), no: $('shareNo'), state: $('shareAskState') };
+    }
+
+    function paintShareAsk(where) {
+      const el = shareAskEls(where);
+      if (!el.box) return;
+      el.yes.setAttribute('aria-pressed', String(shareLevel !== null && shareLevel !== 'completion'));
+      el.no.setAttribute('aria-pressed', String(shareLevel === 'completion'));
+      el.state.className = 'share-ask-state';
+      el.state.textContent = shareLevel === null
+        ? 'You haven’t answered yet — for now, only your completion is shared.'
+        : shareLevel === 'completion'
+          ? 'Only your completion is shared. You can change this any time.'
+          : 'Your results are shared with your instructor. You can change this any time.';
+    }
+
+    // Renders into either instance (chat screen at probe start, result screen after).
+    // Safe to call repeatedly — both instances stay in sync via the shared state.
+    function renderShareAsk(where) {
+      const el = shareAskEls(where);
+      if (!el.box || !SHARE_ASK_COPY[shareMode]) return;   // none/completion → nothing to opt into
+      el.text.textContent = SHARE_ASK_COPY[shareMode];
+      el.box.hidden = false;
+      el.yes.onclick = () => submitShareLevel(where, shareMode);
+      el.no.onclick = () => submitShareLevel(where, 'completion');
+      paintShareAsk(where);
+    }
+
+    async function submitShareLevel(where, level) {
+      const el = shareAskEls(where);
+      el.yes.disabled = true; el.no.disabled = true;
+      el.state.className = 'share-ask-state'; el.state.textContent = 'Saving…';
+      try {
+        const res = await window.authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/share-level', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ level }),
+        });
+        if (!res.ok) throw new Error('save failed');
+        shareLevel = level;
+        paintShareAsk(where);
+        paintShareAsk(where === 'result' ? 'chat' : 'result');   // keep the other instance honest
+      } catch (e) {
+        // AUDIT: a failed save must NOT paint as saved. The stored level is still
+        // whatever it was — for a first answer, that means completion-only. Showing
+        // "shared" here would tell the learner they opted in when they hadn't.
+        el.state.className = 'share-ask-state err';
+        el.state.textContent = 'Could not save that — your choice is unchanged. Try again.';
+      } finally {
+        el.yes.disabled = false; el.no.disabled = false;
+      }
+    }
+
+    // Every /result response carries the learner's own consent state (all phases),
+    // which is how a RESUMED session gets asked at all — it never sees /start's
+    // disclosure. Server values always win over whatever the client last held.
+    function adoptShareState(j) {
+      if (!j) return;
+      if (typeof j.shareMode === 'string') shareMode = j.shareMode;
+      shareLevel = j.shareLevel || null;
+    }
+
     async function begin() {
       setModeButtonsDisabled(true);
       $('startState').textContent = 'Starting…';
@@ -893,7 +1005,11 @@
           $('startState').className = 'state-msg err'; setModeButtonsDisabled(false); return;
         }
         sessionId = j.sessionId;
+        // The ask is keyed off /start's disclosure, which IS this session's locked
+        // disclosed_mode — so a probe that shares nothing shows no control at all.
+        shareMode = (j.disclosure && j.disclosure.mode) || 'none';
         hide($('startScreen')); show($('chatScreen')); $('input').focus();
+        renderShareAsk('chat');
         // Kick off — the Prober opens the diagnostic.
         busy = true; $('sendBtn').disabled = true;
         messages.push({ role: 'user', content: 'Begin.' });
@@ -911,6 +1027,9 @@
       sessionId = resumeSessionId;
       sessionStorage.removeItem('summitProbeDisclosure');   // clear any stale disclosure carryover
       hide($('startScreen')); show($('chatScreen')); $('input').focus();
+      // adoptShareState already ran on the /result probe that routed us here, so
+      // shareMode/shareLevel are the server's — a resumed learner still gets asked.
+      renderShareAsk('chat');
       busy = true; $('sendBtn').disabled = true;
       messages.push({ role: 'user', content: 'Begin.' });   // hidden opener — not shown
       try { await streamTurn(); }
@@ -929,7 +1048,8 @@
         const res = await window.authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/result');
         if (res.ok) {
           const j = await res.json().catch(() => ({}));
-          if (j.status === 'ready') { hide($('startScreen')); show($('resultScreen')); renderReport(j.studentReport, j.projectId, j.principleGaps); return; }
+          adoptShareState(j);
+          if (j.status === 'ready') { hide($('startScreen')); show($('resultScreen')); renderReport(j.studentReport, j.projectId, j.principleGaps); renderShareAsk('result'); return; }
           if (j.status === 'incomplete') { hide($('startScreen')); show($('resultScreen')); renderIncomplete(); return; }
           if (j.status === 'results_delayed') { toScoring(); return; }   // scoring in flight → poll
           // 'in_progress' → fall through to resume() (the active first-session probe)

@@ -439,6 +439,14 @@ async function handleProbeV2Result(req, res, deps) {
     return res.status(404).json({ error: 'session_not_found' });
   }
 
+  // The learner's OWN consent state, returned on every phase so the share ask can
+  // render on a resumed session (which never sees /start's disclosure) and can show
+  // the learner's real stored choice after a reload. shareMode is the ceiling this
+  // probe can ever share; 'none'/null means nothing is shared and the client shows
+  // no ask at all — which is also why a told-nothing session can never produce a
+  // misleading "saved!" (there is no control to press).
+  const share = { shareMode: result.shareMode || 'none', shareLevel: result.shareLevel || null };
+
   switch (result.phase) {
     case PHASES.REPORT:
       // FIREWALL: only the student report + per-principle SCORES are in this
@@ -447,14 +455,14 @@ async function handleProbeV2Result(req, res, deps) {
       // names/explanations parsed out of the student report. projectId (the learner's
       // own project, not sensitive) lets the client offer "continue to your next
       // session" for a project probe instead of the free-Summit CTA.
-      return res.status(200).json({ status: 'ready', studentReport: result.studentReport, principleGaps: result.principleGaps, projectId: result.projectId });
+      return res.status(200).json({ status: 'ready', studentReport: result.studentReport, principleGaps: result.principleGaps, projectId: result.projectId, ...share });
     case PHASES.INCOMPLETE:
-      return res.status(200).json({ status: 'incomplete' });
+      return res.status(200).json({ status: 'incomplete', ...share });
     case PHASES.SCORING:
       // Scoring in flight (or a stale lease being recovered) — not ready yet.
-      return res.status(200).json({ status: 'results_delayed' });
+      return res.status(200).json({ status: 'results_delayed', ...share });
     default: // probe_v2_active or anything else — session not finished
-      return res.status(200).json({ status: 'in_progress' });
+      return res.status(200).json({ status: 'in_progress', ...share });
   }
 }
 
@@ -761,11 +769,23 @@ async function handleProbeV2Chat(req, res, deps) {
 // PURE function: the privacy ladder + firewall + aggregate live HERE, not in the
 // endpoint, so they're unit-testable with plain data (plan §1).
 //
-// The disclosure ladder as an ordinal. A session is shown to the prof only at
-// effective = min(material's CURRENT level, the level THAT student was promised at
-// probe start). So a later level bump can never retroactively expose undisclosed
-// gaps — the privacy invariant (spec A6/A7/F5/F6). disclosed_mode is written once
-// at probe start and never updated, which is what makes this hold.
+// The disclosure ladder as an ordinal.
+//
+// REVISED 2026-08-03 (Taylor) — student opt-in. A session is shown to the prof at
+//   effective = min(material's CURRENT level, max(completion, the STUDENT's own
+//                   current stored level))
+// Completion is the FLOOR, not a choice: if a professor configured any level above
+// "nothing", they always see who completed. Everything above completion — anonymous
+// class trends, named per-student gaps — requires the student's explicit choice
+// (sessions.student_share_level), which they may raise OR lower at any time.
+//
+// The privacy invariant still holds, but it now rests on the student's own stored
+// level rather than on disclosed_mode: a professor raising their configured level
+// cannot exceed what the student allows, so it can never retroactively expose
+// undisclosed gaps (spec A6/A7/F5/F6 + spec § Consent).
+//
+// disclosed_mode is NO LONGER the gate — it stays write-once at probe start as
+// provenance (what the student was TOLD), with one exception noted in shapeProfReport.
 const REPORT_MODE_ORDER = { none: 0, completion: 1, aggregate_gaps: 2, named_gaps: 3 };
 
 // Per-mode learner DISCLOSURE notice, shown at probe start (spec A2). PLACEHOLDER
@@ -803,15 +823,31 @@ function _knownGaps(principleGaps, principleLabels) {
 }
 
 // shapeProfReport — (reportMode, sessions, principleLabels) → the prof response.
-//   sessions: [{ sessionId, name, completion, phase, disclosedMode, principleGaps, profReport }]
+//   sessions: [{ sessionId, name, completion, phase, disclosedMode, studentShareLevel,
+//                principleGaps, profReport }]
 //   principleLabels: { principle_id: label }  (from the decomposition, for the map)
 function shapeProfReport({ reportMode, sessions, principleLabels }) {
   const mat = REPORT_MODE_ORDER[reportMode] ?? 0;
   if (mat === 0) return { mode: 'none', reportsDisabled: true };       // F3
 
-  // effective level per session; disclosed 'none'/unknown (eff 0) → invisible entirely.
+  // Effective level per session (spec § Consent).
   const visible = (sessions || [])
-    .map((s) => ({ s, eff: Math.min(mat, REPORT_MODE_ORDER[s.disclosedMode] ?? 0) }))
+    .map((s) => {
+      // EXCEPTION to completion-is-always-visible: a student who probed while the
+      // material shared NOTHING was affirmatively told nothing would reach their
+      // professor. A later report_mode bump does not reach back and break that
+      // promise — they stay invisible entirely. This is the one job disclosed_mode
+      // still does, and it is why it must stay write-once.
+      // AUDIT: privacy fork — the spec's completion-floor criterion says "regardless
+      // of any choice the student made," which read literally would surface these
+      // students' completion. Implemented the conservative side (keep the promise);
+      // flagged for Taylor to rule, per the never-auto-fix-consent rule.
+      if ((REPORT_MODE_ORDER[s.disclosedMode] ?? 0) === 0) return { s, eff: 0 };
+      // Completion is the floor (max with 1); the student's own current stored level
+      // is the ceiling they control. null/unknown → never answered → completion only.
+      const student = REPORT_MODE_ORDER[s.studentShareLevel] ?? 0;
+      return { s, eff: Math.min(mat, Math.max(1, student)) };
+    })
     .filter((x) => x.eff >= 1);
 
   const out = {

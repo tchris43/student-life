@@ -361,13 +361,25 @@
 
     // ---- LIVE render ----
     let LIVE_STUDENTS = [];
+    let ROSTER_COUNT = 0;   // completers+in-progress the prof CAN see; distinguishes
+                            // "nobody took it" from "nobody shared their results".
     function statusLabel(s) { return { completed: 'completed', incomplete: 'incomplete', pending: 'scoring…', in_progress: 'in progress' }[s] || s; }
 
     function renderStudentList(filter) {
       const list = $('studentList'); list.textContent = '';
       const q = (filter || '').trim().toLowerCase();
       const shown = LIVE_STUDENTS.filter((st) => !q || (st.name || '').toLowerCase().includes(q));
-      if (!shown.length) { const m = document.createElement('div'); m.className = 'state-msg'; m.textContent = q ? 'No students match.' : 'No students yet.'; list.appendChild(m); return; }
+      if (!shown.length) {
+        const m = document.createElement('div'); m.className = 'state-msg';
+        // Since the 2026-08-03 student opt-in, an empty `students` array with a
+        // populated roster is the NORMAL state, not an empty class — say which one
+        // it is, or an instructor reads working consent as a broken feature.
+        m.textContent = q ? 'No students match.'
+          : (ROSTER_COUNT > 0
+            ? 'No one has chosen to share their individual results yet. You can still see who completed the Probe above.'
+            : 'No students yet.');
+        list.appendChild(m); return;
+      }
       shown.forEach((st) => {
         const row = document.createElement('div'); row.className = 'student-row';
         const nm = document.createElement('span'); nm.className = 'student-name'; nm.textContent = st.name || 'Anonymous';
@@ -416,6 +428,7 @@
         $('footnote').textContent = '';
         return;
       }
+      ROSTER_COUNT = (data.roster || []).length;
       const completed = (data.roster || []).filter((r) => r.status === 'completed').length;
       $('courseContext').textContent = completed + ' student' + (completed === 1 ? '' : 's') + ' completed the Probe' +
         ((data.roster || []).length > completed ? ' · ' + ((data.roster.length - completed)) + ' in progress / incomplete' : '');
@@ -427,6 +440,12 @@
       } else if (completed === 0) {
         // No completers yet → no 0%-everything map, and NO "where to spend review time".
         setState('No students have completed this probe yet — the class map will appear here once they do.', false);
+      } else if (agg.length && !agg.some((a) => a.meanScore !== null)) {
+        // Completers exist but every mean is null → nobody opted in. Rendering a
+        // map of blanks here reads as a bug; name the actual cause.
+        setState(completed + ' student' + (completed === 1 ? ' has' : 's have') +
+          ' completed the Probe, but no one has chosen to share their scores yet. ' +
+          'Concept-level results appear here as students opt in.', false);
       } else if (agg.length) {
         const c = $('concepts');
         // sort by mean score ascending (thinnest first); unscored (null) sink to the end
