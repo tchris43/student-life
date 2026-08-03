@@ -3103,6 +3103,12 @@
       const baselineSource = (opts && opts.baselineSource) || null;
       const baselineMeasured = baselineSource !== 'estimated';
 
+      // The score IS the end of the session — fill the last progress segment, which the
+      // per-turn ⟦n/N⟧ marker can never do on its own (see completeLoopBar). Covers all
+      // three render paths: auto-close, the Finished button, and re-opening a closed
+      // session, since a closed session should show a completed bar however you arrive.
+      if (typeof completeLoopBar === 'function') completeLoopBar();
+
       const messagesDiv = document.getElementById('messages');
       const card = document.createElement('div');
       card.className = 'message score-card';
@@ -3734,6 +3740,36 @@
       }
       loopFurthestN = 0;
       loopTotalN = 0;
+    }
+
+    // The session ENDED — fill every segment, including the last.
+    //
+    // WHY (Taylor 2026-08-03): "the last bar on the progress never fills in, but after
+    // the transfer problem is finished, it should." renderLoopBar marks segment n as
+    // `current` (pulsing, unfilled) and only fills i < n-1, which is right DURING work —
+    // the principle you're on isn't done yet. But the final principle never gets a later
+    // turn to push n past it, so the bar sat one short forever. The close is the missing
+    // signal: once the transfer problem is answered and scored, principle N is finished.
+    //
+    // Called from the score paths, not from the marker parser, because "the session is
+    // over" is not something A3's ⟦n/N⟧ marker can express — the closing turn is scored
+    // by A4 and carries no marker at all.
+    //
+    // No-ops when no bar was ever shown (loopTotalN === 0): a standalone/probe/design
+    // session must not sprout a completed progress bar it never had.
+    function completeLoopBar() {
+      if (!loopTotalN) return;
+      const bar = document.getElementById('loop-progress');
+      const track = document.getElementById('loop-progress-track');
+      const caption = document.getElementById('loop-progress-caption');
+      if (!bar || !track) return;
+      bar.hidden = false;
+      bar.setAttribute('aria-hidden', 'false');
+      if (caption) caption.textContent = `Session complete · ${loopTotalN} of ${loopTotalN}`;
+      track.querySelectorAll('.ip-seg').forEach((seg) => {
+        seg.classList.add('filled');
+        seg.classList.remove('current');   // nothing is still in progress
+      });
     }
 
     // Advance the bar off `text` (streaming turn OR a full historical turn).
