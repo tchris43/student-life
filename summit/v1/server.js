@@ -1243,7 +1243,26 @@ async function callModelWithTool(systemPrompt, messages, tool, options = {}) {
   const max_tokens = options.max_tokens ?? AGENT_CONFIG.synthesis.max_tokens;
   const temperature = options.temperature ?? AGENT_CONFIG.synthesis.temperature;
 
-  return await anthropicClient.messages.create({
+  // AUDIT: Token usage + latency are captured HERE, inside the wrapper, rather
+  // than at each call site. That is deliberate and load-bearing: when recording
+  // was every caller's job, seven call sites forgot — close-detector, the
+  // probe-v2 decomposer and scorer, encoding-record A5, the fluency-cards judge,
+  // fluency-drill, curriculum-designer and probe-chat all made real, billed
+  // Anthropic calls that never appeared in `token_usage` at all. Cost analysis
+  // ran on a partial table without anything indicating it was partial. Capturing
+  // in the wrapper makes a NEW call site instrumented by default; forgetting is
+  // no longer possible on this path.
+  //
+  // AUDIT: `endpoint` labels the OPERATION, not an HTTP route (the column
+  // predates this and kept its name). Callers pass options.endpoint; absent
+  // that, buildUsageRow falls back to the forced tool's name, which is always
+  // present here and always distinctive — so an unlabeled caller still lands in
+  // its own attributable bucket instead of collapsing into 'unknown'.
+  //
+  // AUDIT: the timer wraps ONLY the network call. It is started after model
+  // resolution so config work doesn't inflate the measurement.
+  const startedAt = Date.now();
+  const response = await anthropicClient.messages.create({
     model,
     max_tokens,
     temperature,
@@ -1258,6 +1277,24 @@ async function callModelWithTool(systemPrompt, messages, tool, options = {}) {
     tools: [tool],
     tool_choice: { type: 'tool', name: tool.name },
   });
+
+  // AUDIT: fault-isolated and fire-and-forget. recordFromResponse never throws,
+  // but the try is belt-and-braces: a telemetry failure must never turn a
+  // successful model call into a thrown error for the learner. A failed API
+  // call throws above and records nothing — deliberate, since there is no usage
+  // to attribute (error-rate tracking is a separate concern, not this table's).
+  try {
+    tokenUsage.recordFromResponse(response, {
+      endpoint: options.endpoint,
+      sessionId: isValidSessionId(options.sessionId) ? options.sessionId : null,
+      latencyMs: Date.now() - startedAt,
+      fallbackModel: model,
+    });
+  } catch (err) {
+    console.error('[token-usage] callModelWithTool capture failed:', err.message);
+  }
+
+  return response;
 }
 
 // ============================================================
@@ -2630,6 +2667,9 @@ app.post('/api/chat', async (req, res) => {
           score_id: result.scoreRowId,
           persisted: result.persisted,
           rubric_version: RUBRIC_VERSION,
+          // Server-decided, never model-authored: 'prior_session' | 'probe' | 'estimated'.
+          // The card draws a delta only off a MEASURED baseline (2026-08-03).
+          baseline_source: result.baselineSource,
         })}\n\n`);
       } else {
         // Scoring failed. Roll back to phase=loop so the user isn't stuck —
@@ -3473,6 +3513,7 @@ app.post('/api/chat', async (req, res) => {
                 score_id: result.scoreRowId,
                 persisted: result.persisted,
                 rubric_version: RUBRIC_VERSION,
+                baseline_source: result.baselineSource,
               })}\n\n`);
             } else {
               // A4 failed (Anthropic error, Ajv fail, etc.). Don't transition
@@ -3719,18 +3760,15 @@ app.post('/api/chat', async (req, res) => {
       // because each is a real Anthropic call (synthesizeAndStore retries up to
       // 2× on Ajv schema-validation failure).
       const callTool = async ({ messages: msgs }) => {
-        const response = await callModelWithTool(agent2Prompt, msgs, gameplanTool);
-        if (response && response.usage) {
-          tokenUsage.recordTokenUsage({
-            sessionId: isValidSessionId(sessionId) ? sessionId : null,
-            endpoint: 'synthesis',
-            model: response.model || process.env.MODEL || 'claude-opus-4-6',
-            inputTokens: response.usage.input_tokens || 0,
-            outputTokens: response.usage.output_tokens || 0,
-            cacheCreationInputTokens: response.usage.cache_creation_input_tokens || 0,
-            cacheReadInputTokens: response.usage.cache_read_input_tokens || 0,
-          });
-        }
+        // AUDIT: recording moved INTO callModelWithTool (migration 066). The
+        // hand-rolled block that used to live here was removed to avoid
+        // double-counting every synthesis call — the wrapper now writes the row,
+        // and it also captures latency, which this block never did. Passing
+        // endpoint/sessionId here just labels what the wrapper records.
+        const response = await callModelWithTool(agent2Prompt, msgs, gameplanTool, {
+          endpoint: 'synthesis',
+          sessionId,
+        });
         return response;
       };
 
@@ -4063,6 +4101,13 @@ app.post('/api/chat', async (req, res) => {
           outputTokens: usageOutput,
           cacheCreationInputTokens: usageCacheCreate,
           cacheReadInputTokens: usageCacheRead,
+          // AUDIT: for a STREAMED turn this is total time to the LAST token,
+          // not time-to-first-token. That's deliberate — it's the number that
+          // matches what the learner actually waited through. It is therefore
+          // NOT comparable to the non-streaming endpoints' latency, which have
+          // no progressive output to soften the wait. Reuses turnStartMs, which
+          // already exists for the #176 empty-turn diagnostics.
+          latencyMs: Date.now() - turnStartMs,
         });
       } catch (err) {
         console.error('Token usage write failed:', err.message);
@@ -4547,6 +4592,7 @@ app.post('/api/admin/score-test', async (req, res) => {
     .join('\n\n');
 
   try {
+    const startedAt = Date.now();
     const response = await anthropicClient.messages.create({
       model: process.env.MODEL || 'claude-opus-4-6',
       max_tokens: 4096,
@@ -4562,6 +4608,21 @@ app.post('/api/admin/score-test', async (req, res) => {
         },
       ],
     });
+
+    // AUDIT: this admin prompt-testbed call is real, billed Anthropic traffic
+    // and recorded nothing before migration 066 — Scott iterating on the A4
+    // prompt was invisible in the cost table. Its own 'score-test' endpoint
+    // label keeps it separable from learner scoring rather than inflating it.
+    try {
+      tokenUsage.recordFromResponse(response, {
+        endpoint: 'score-test',
+        sessionId: isValidSessionId(sessionId) ? sessionId : null,
+        latencyMs: Date.now() - startedAt,
+        fallbackModel: process.env.MODEL || 'claude-opus-4-6',
+      });
+    } catch (err) {
+      console.error('[score-test] token usage write failed:', err.message);
+    }
 
     const text = response.content
       .filter((b) => b.type === 'text')
@@ -4854,6 +4915,12 @@ async function scoreSession({
   // the styleNodesBlock inject above: fail-soft, a read error never blocks the
   // score. Read BEFORE createScore writes this session's row, and excludes the
   // current session, so it is genuinely the prior session's score.
+  // baselineSource records WHERE the starting point came from, decided by the server
+  // from what it actually injected — never model-authored. The learner-facing card
+  // uses it to decide whether a delta is honest to draw (2026-08-03): 'prior_session'
+  // and 'probe' are measurements; 'estimated' means A4 inferred a baseline from intake
+  // prose, and "62 ↑52 starting from 10" was arithmetic on a guess presented as fact.
+  let baselineSource = 'estimated';
   let priorScoreBlock = '';
   if (session.meta?.projectId && db.isEnabled()) {
     try {
@@ -4862,6 +4929,7 @@ async function scoreSession({
         excludeSessionId: sessionId,
       });
       if (typeof prior === 'number') {
+        baselineSource = 'prior_session';
         // Neutral datum, NOT an instruction on how to weight it: Scott scoped
         // #195 item 3 to "just the missing input — separate from the anchor-
         // behavior workstream", and agent4.md (L80 "evidence-derived, never
@@ -4871,6 +4939,23 @@ async function scoreSession({
           '\n\n---STORED PRIOR SCORE (this learner\'s most recent recorded score for this topic)---\n' +
           prior +
           '\n---STORED PRIOR SCORE END---';
+      } else {
+        // No scored session yet — but a PROBE may have measured this learner before
+        // the arc began, which is the entire point of running one. That number lives
+        // on the probe session (sessions.probe_lecture_score), not in `scores`, so the
+        // read above cannot see it and A4 was told "no prior score" while a real
+        // measurement sat one table over (live: project d18c272c — probe 14, A4
+        // estimated 10). Labelled DISTINCTLY from a stored session score: it is a
+        // different instrument, taken before any teaching, and agent4.md owns how to
+        // weight it — this block states what the number IS, never how to use it.
+        const probePrior = await db.getMostRecentProbeScore(session.meta.projectId);
+        if (typeof probePrior === 'number') {
+          baselineSource = 'probe';
+          priorScoreBlock =
+            '\n\n---DIAGNOSTIC PROBE SCORE (this learner\'s probe result for this topic, taken BEFORE any teaching session)---\n'
+            + probePrior
+            + '\n---DIAGNOSTIC PROBE SCORE END---';
+        }
       }
     } catch (err) {
       console.error(`[score] prior-score inject failed session=${sessionId}:`, err.message);
@@ -4899,8 +4984,14 @@ async function scoreSession({
   let scoreInput = null;
   let lastErrors = null;
   let lastResponse = null;
+  // AUDIT: latency of the attempt that produced lastResponse — NOT the sum
+  // across retries. The recorded row describes one billed call, so its duration
+  // must describe that same call. Retry overhead is visible instead as two rows
+  // for one scoring event.
+  let lastLatencyMs = null;
   for (let attempt = 1; attempt <= 2; attempt++) {
     let response;
+    const attemptStartedAt = Date.now();
     try {
       response = await anthropicClient.messages.create({
         model: process.env.AGENT4_MODEL || 'claude-sonnet-4-6',
@@ -4919,6 +5010,7 @@ async function scoreSession({
       continue;
     }
     lastResponse = response;
+    lastLatencyMs = Date.now() - attemptStartedAt;
 
     // AUDIT: @type {any} cast — TS .find() narrowing through a predicate
     // doesn't propagate to the result type. Matches three-agent.js pattern.
@@ -5176,6 +5268,7 @@ async function scoreSession({
       outputTokens: u.output_tokens || 0,
       cacheCreationInputTokens: u.cache_creation_input_tokens || 0,
       cacheReadInputTokens: u.cache_read_input_tokens || 0,
+      latencyMs: lastLatencyMs,
     });
   } catch (err) {
     console.error('[score] token usage write failed:', err.message);
@@ -5187,6 +5280,10 @@ async function scoreSession({
     scoreRowId,
     persisted,
     lastResponse,
+    // Server-decided provenance of the starting point (see baselineSource above).
+    // Travels to the client on the score event so the card can refuse to draw a
+    // delta off an estimated baseline.
+    baselineSource,
   };
 }
 
@@ -5221,12 +5318,14 @@ app.post('/api/session/summary', async (req, res) => {
     ];
 
     // Non-streaming call — summary is short, no need to stream
+    const startedAt = Date.now();
     const response = await anthropicClient.messages.create({
       model: process.env.MODEL || 'claude-opus-4-6',
       max_tokens: 1024,
       system: [{ type: 'text', text: combinedPrompt, cache_control: { type: 'ephemeral' } }],
       messages: augmentedMessages,
     });
+    const latencyMs = Date.now() - startedAt;
 
     const summaryText = response.content[0].text;
     res.json({ summary: summaryText });
@@ -5243,6 +5342,7 @@ app.post('/api/session/summary', async (req, res) => {
         outputTokens: u.output_tokens || 0,
         cacheCreationInputTokens: u.cache_creation_input_tokens || 0,
         cacheReadInputTokens: u.cache_read_input_tokens || 0,
+        latencyMs,
       });
     } catch (err) {
       console.error('Token usage write failed (summary):', err.message);
@@ -5295,12 +5395,14 @@ Be specific. Use the learner's actual words and concepts where possible. This su
       { role: 'user', content: 'Please provide the continuation summary now.' }
     ];
 
+    const startedAt = Date.now();
     const response = await anthropicClient.messages.create({
       model: process.env.MODEL || 'claude-opus-4-6',
       max_tokens: 1024,
       system: [{ type: 'text', text: continuationPrompt, cache_control: { type: 'ephemeral' } }],
       messages: augmentedMessages,
     });
+    const latencyMs = Date.now() - startedAt;
 
     res.json({ summary: response.content[0].text });
 
@@ -5316,6 +5418,7 @@ Be specific. Use the learner's actual words and concepts where possible. This su
         outputTokens: u.output_tokens || 0,
         cacheCreationInputTokens: u.cache_creation_input_tokens || 0,
         cacheReadInputTokens: u.cache_read_input_tokens || 0,
+        latencyMs,
       });
     } catch (err) {
       console.error('Token usage write failed (continue-summary):', err.message);
@@ -5478,6 +5581,7 @@ app.post('/api/session/score', async (req, res) => {
     score_id: result.scoreRowId,
     persisted: result.persisted,
     rubric_version: RUBRIC_VERSION,
+    baseline_source: result.baselineSource,
   });
 });
 
@@ -7213,6 +7317,8 @@ app.post('/api/probe/force-finish', async (req, res) => {
     };
     const response = await callModelWithTool(systemPrompt, messages, tool, {
       tool_choice: { type: 'tool', name: 'produce_probe_report' },
+      endpoint: 'probe-report',
+      sessionId,
     });
 
     // Extract + validate tool_use input.

@@ -2396,7 +2396,7 @@
                 if (!fullResponse && assistantBubble.parentNode) {
                   assistantBubble.parentNode.removeChild(assistantBubble);
                 }
-                renderScoreCard(data.payload, { persisted: data.persisted });
+                renderScoreCard(data.payload, { persisted: data.persisted, baselineSource: data.baseline_source });
                 // Fire-and-forget encoding-record indicator (auto-close path,
                 // mirrors the Finished-button path). Inert until the flag's on.
                 pollEncodingStatus(sessionId);
@@ -2904,7 +2904,7 @@
         }
         if (scoreRes.ok) {
           const data = await scoreRes.json();
-          renderScoreCard(data.score);
+          renderScoreCard(data.score, { baselineSource: data.baseline_source });
           // Fire-and-forget: show the encoding-record indicator while A5 runs
           // server-side (inert until FLUENCY_ENCODING_ENABLED is on).
           pollEncodingStatus(sessionId);
@@ -3089,6 +3089,19 @@
       const principle = (opts && opts.principle) || window.__scoreProjectName || null;
       const projectId = (opts && opts.projectId) || window.__scoreProjectId || null;
       const hasBaseline = typeof starting_point === 'number';
+      // BASELINE PROVENANCE (2026-08-03). A4 must always emit a starting_point, but on a
+      // first session with nothing measured it INFERS one from intake prose — its own
+      // reasoning said "No prior score is stored; intake evidence places them at
+      // approximately 10". The card then rendered "62 ↑52 starting from 10", which reads
+      // as two measurements and a proven jump. Taylor: "these numbers feel so random and
+      // misleading to me." He was right: the delta was arithmetic on a guess.
+      // baseline_source is decided SERVER-side from what was actually injected (never by
+      // the model): 'prior_session' | 'probe' are measurements, 'estimated' is not.
+      // ABSENT → a score from before this field existed (or a re-render of a stored one).
+      // Those keep today's behavior rather than being retroactively relabelled, since we
+      // genuinely cannot know how their baseline was derived.
+      const baselineSource = (opts && opts.baselineSource) || null;
+      const baselineMeasured = baselineSource !== 'estimated';
 
       const messagesDiv = document.getElementById('messages');
       const card = document.createElement('div');
@@ -3130,7 +3143,7 @@
       currentEl.textContent = score;
       numberRow.appendChild(currentEl);
 
-      if (hasBaseline) {
+      if (hasBaseline && baselineMeasured) {
         const delta = score - starting_point;
         const deltaEl = document.createElement('span');
         const deltaClass = delta > 0 ? 'up' : delta < 0 ? 'down' : 'flat';
@@ -3156,7 +3169,14 @@
       if (hasBaseline) {
         const baseline = document.createElement('div');
         baseline.className = 'score-baseline';
-        baseline.textContent = 'starting from ' + starting_point;
+        // Say which it is. An estimated baseline still carries information — it is A4's
+        // read of where the learner walked in — but presenting it identically to a
+        // measured one is what made the jump look invented.
+        baseline.textContent = baselineSource === 'probe'
+          ? 'starting from ' + starting_point + ' (your diagnostic)'
+          : baselineSource === 'estimated'
+          ? 'estimated starting point: ' + starting_point + ' — no earlier measurement yet, so there’s no jump to report'
+          : 'starting from ' + starting_point;
         card.appendChild(baseline);
       }
 

@@ -2342,6 +2342,37 @@ async function countClosedSessions({ projectId }) {
 // Returns the gaps array from the most recent scored session in this
 // project, or empty array if none. Used by A2 on session 2+ to bias the
 // next session's principle_hierarchy toward what's still open.
+// The project's most recent PROBE lecture score, or null.
+//
+// WHY (2026-08-03): the probe is a real measurement of where the learner started —
+// it is the whole point of running one — but it is stored on the probe SESSION
+// (sessions.probe_lecture_score), not in `scores`. getMostRecentScore only reads
+// `scores`, so on the first teaching session A4 was told "no prior score" and
+// ESTIMATED a starting point from intake prose instead. Live: project d18c272c —
+// the probe measured 14, A4 estimated 10 and said so in its own reasoning, and the
+// learner saw "62 ↑52 starting from 10" with no sign the baseline was a guess.
+//
+// Newest-first so a re-taken probe supersedes an older one. Fail-soft (null on
+// error) like the other score reads: a missing baseline degrades to today's
+// estimate, it must never block a score the learner already earned.
+async function getMostRecentProbeScore(projectId) {
+  const client = getClient();
+  if (!client || !projectId) return null;
+  const { data, error } = await client
+    .from('sessions')
+    .select('probe_lecture_score, created_at')
+    .eq('project_id', projectId)
+    .not('probe_lecture_score', 'is', null)
+    .order('created_at', { ascending: false, nullsFirst: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] getMostRecentProbeScore failed project=${projectId}:`, error.message);
+    return null;
+  }
+  return data && typeof data.probe_lecture_score === 'number' ? data.probe_lecture_score : null;
+}
+
 async function getMostRecentScoreGaps(projectId) {
   const client = getClient();
   if (!client || !projectId) return [];
@@ -4978,6 +5009,7 @@ module.exports = {
   // Day 3 helpers (project session stats)
   countClosedSessions,
   getMostRecentScoreGaps,
+  getMostRecentProbeScore,
   getMostRecentScore,
   // Courses feature (migration 016)
   createCourse,
