@@ -2489,11 +2489,10 @@ app.post('/api/chat', async (req, res) => {
       sessionUploads && sessionUploads.texts,
     );
 
-    // TODO(test-debt): persist the application response to messages table so
-    // cross-device history shows it. recordChatExchange inserts user+assistant
-    // together; we'd need a user-only helper. Scoring still works without
-    // persistence — A4 sees the response via scoreSession's applicationResponse
-    // param. The score row in `scores` table is the canonical record.
+    // (The application response IS persisted now — see the recordChatExchange in
+    // the result.success branch below. It is written AFTER scoring rather than
+    // here, so a failed score that rolls back to phase='loop' doesn't leave a
+    // scored-looking exchange in a session the learner is still chatting in.)
 
     res.write(`data: ${JSON.stringify({ type: 'scoring' })}\n\n`);
 
@@ -2594,6 +2593,37 @@ app.post('/api/chat', async (req, res) => {
             console.error(`[awaiting_close] why_summit consume failed session=${sessionId}: ${e.message}`);
           }
         }
+        // PERSIST THE CAPSTONE (2026-08-03). The learner's transfer-problem answer
+        // is the one unaided attempt the whole session builds toward, and until now
+        // it was scored and then DROPPED — the old TODO above reasoned that the
+        // score row was canonical. It isn't, for two consumers that both read
+        // `messages`: (1) any later A3 turn, which without this genuinely cannot see
+        // the answer and will tell the learner they never answered (live 2026-08-03,
+        // session c2f6dadf — "You haven't answered it yet" to a learner who had);
+        // (2) the learner re-reading their own transcript.
+        //
+        // Deliberately AFTER scoring + the phase→closed transition, so the failure
+        // branch below (which rolls back to phase='loop') never leaves a
+        // scored-looking exchange in a session the learner is still chatting in.
+        //
+        // Assistant side = a SHORT human line, not the score JSON: this row is
+        // replayed as conversation context on later turns, and pasting a scoring
+        // payload in as if the tutor had said it would corrupt that context. The
+        // score itself already has a canonical home (the `scores` row + the SSE
+        // event above); this is the transcript's record that the exchange happened.
+        // AUDIT: fire-and-forget like every other recordChatExchange — a persist
+        // failure must never block a learner from seeing the score they earned. The
+        // [PERSIST-FAILURE] log is the signal. Label 'agent4' requires migration 065;
+        // without it applied this is silently dropped (checkAgentLabelDrift shouts at
+        // boot, and tests/live_messages_agent_constraint.js is the regression guard).
+        db.recordChatExchange({
+          sessionId,
+          testerName: existingSessionMeta?.testerName,
+          consent: existingSessionMeta?.consent,
+          userContent: applicationResponse,
+          assistantContent: 'Session closed — your transfer answer was scored. See your report card for the full read.',
+          agent: 'agent4',
+        });
         res.write(`data: ${JSON.stringify({
           type: 'score',
           payload: result.scoreInput,

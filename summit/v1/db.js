@@ -166,6 +166,11 @@ const PERSIST_AGENT_LABELS = [
   'agent1_why_summit', 'agent2_why_summit', 'agent3_why_summit',
   'master_intake', 'master_architect',
   'fluency_drill',
+  // The session-CLOSE scoring turn (2026-08-03). Widened by migration 065 in the
+  // same commit. Deliberately NOT reusing 'scorer' — that labels the PROBE scorer,
+  // and merging them would break the probe-vs-session split that 'gapfinder'/
+  // 'pretest' exist to preserve.
+  'agent4',
   // #185 per-mode probe analytics — the persist path now labels probe exchanges by
   // mode. Widened by migration 056 (same batch). Without 056 applied, the drift
   // check below shouts on these before any row is silently dropped.
