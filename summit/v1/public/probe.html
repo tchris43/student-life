@@ -70,6 +70,14 @@
     .share-btn:disabled { opacity: .55; cursor: default; }
     .share-ask-state { font-size: 12px; color: #6a6a62; margin-top: 8px; min-height: 1em; }
     .share-ask-state.err { color: #a2392f; }
+    /* Collapsed summary — shown ONLY once the learner has actually answered
+       (shareLevel !== null). It still states the current choice, because a consent
+       control whose state is invisible is worse than an ugly one. */
+    .share-collapsed { display: flex; align-items: center; gap: 8px; font: inherit; font-size: 13px; color: #5a5a52; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; width: 100%; }
+    .share-collapsed:hover { color: #3f3f38; }
+    .share-collapsed:hover .share-collapsed-text { text-decoration: underline; }
+    .share-gear { font-size: 14px; line-height: 1; flex: 0 0 auto; }
+    .disclosure.is-collapsed { padding: 8px 12px; }
     /* Progress through the probe — quiet by design. It's orientation, not a score;
        it sits above the transcript and must not compete with the question. */
     .probe-progress { flex: 0 0 auto; padding: 10px 20px 8px; border-bottom: 1px solid #eee; background: #fff; }
@@ -271,12 +279,17 @@
            that means yes. Same control is re-rendered on the result screen so the
            learner can change their mind after seeing what would be shared. -->
       <div class="disclosure share-ask" id="shareAsk" hidden>
-        <div id="shareAskText"></div>
-        <div class="share-ask-row">
-          <button type="button" class="share-btn" id="shareYes">Share my results</button>
-          <button type="button" class="share-btn" id="shareNo">Just my completion</button>
+        <button type="button" class="share-collapsed" id="shareCollapsed" aria-expanded="false" hidden>
+          <span class="share-gear" aria-hidden="true">⚙</span><span class="share-collapsed-text" id="shareCollapsedText"></span>
+        </button>
+        <div id="shareFull">
+          <div id="shareAskText"></div>
+          <div class="share-ask-row">
+            <button type="button" class="share-btn" id="shareYes">Share my results</button>
+            <button type="button" class="share-btn" id="shareNo">Just my completion</button>
+          </div>
+          <div class="share-ask-state" id="shareAskState"></div>
         </div>
-        <div class="share-ask-state" id="shareAskState"></div>
       </div>
       <div class="messages" id="messages"></div>
       <div class="finish-row"><button class="finish-link" id="finishBtn">I’m done — finish</button></div>
@@ -300,12 +313,17 @@
            is the moment they can actually judge what they'd be sharing. Populated by
            renderShareAsk() only if this probe shares something. -->
       <div class="disclosure share-ask" id="shareAskResult" hidden>
-        <div id="shareAskResultText"></div>
-        <div class="share-ask-row">
-          <button type="button" class="share-btn" id="shareYesResult">Share my results</button>
-          <button type="button" class="share-btn" id="shareNoResult">Just my completion</button>
+        <button type="button" class="share-collapsed" id="shareCollapsedResult" aria-expanded="false" hidden>
+          <span class="share-gear" aria-hidden="true">⚙</span><span class="share-collapsed-text" id="shareCollapsedResultText"></span>
+        </button>
+        <div id="shareFullResult">
+          <div id="shareAskResultText"></div>
+          <div class="share-ask-row">
+            <button type="button" class="share-btn" id="shareYesResult">Share my results</button>
+            <button type="button" class="share-btn" id="shareNoResult">Just my completion</button>
+          </div>
+          <div class="share-ask-state" id="shareAskResultState"></div>
         </div>
-        <div class="share-ask-state" id="shareAskResultState"></div>
       </div>
       <!-- Why Summit entry: revealed once a COMPLETE probe report renders. The probe
            is the hard prerequisite, so this is the natural click-in to the one free
@@ -955,10 +973,14 @@
       named_gaps: 'Would you like your instructor to see how you did? They’d see which ideas you found hardest, with your name, so they know where to help. Either way, they’ll see that you finished this.',
     };
 
+    // Per-instance "the learner clicked the gear open" override. NOT consent state —
+    // purely which way this one box is currently displayed. Answering re-collapses it.
+    const shareExpanded = { chat: false, result: false };
+
     function shareAskEls(where) {
       return where === 'result'
-        ? { box: $('shareAskResult'), text: $('shareAskResultText'), yes: $('shareYesResult'), no: $('shareNoResult'), state: $('shareAskResultState') }
-        : { box: $('shareAsk'), text: $('shareAskText'), yes: $('shareYes'), no: $('shareNo'), state: $('shareAskState') };
+        ? { box: $('shareAskResult'), text: $('shareAskResultText'), yes: $('shareYesResult'), no: $('shareNoResult'), state: $('shareAskResultState'), collapsed: $('shareCollapsedResult'), collapsedText: $('shareCollapsedResultText'), full: $('shareFullResult') }
+        : { box: $('shareAsk'), text: $('shareAskText'), yes: $('shareYes'), no: $('shareNo'), state: $('shareAskState'), collapsed: $('shareCollapsed'), collapsedText: $('shareCollapsedText'), full: $('shareFull') };
     }
 
     function paintShareAsk(where) {
@@ -972,6 +994,21 @@
         : shareLevel === 'completion'
           ? 'Only your completion is shared. You can change this any time.'
           : 'Your results are shared with your instructor. You can change this any time.';
+
+      // AUDIT: the collapse gate is `shareLevel !== null` and nothing else. An
+      // UNANSWERED ask must never fold away — null is not a choice, the server reads
+      // it as completion-only, and hiding the question behind an icon would turn
+      // "they never answered" into "they were never really asked". Silence is not
+      // agreement (see the § Consent note on the markup above).
+      const answered = shareLevel !== null;
+      const showFull = !answered || shareExpanded[where];
+      el.collapsedText.textContent = shareLevel === 'completion'
+        ? 'Sharing only your completion with your instructor'
+        : 'Sharing your results with your instructor';
+      el.collapsed.hidden = !answered;
+      el.collapsed.setAttribute('aria-expanded', String(showFull));
+      el.full.hidden = !showFull;
+      el.box.classList.toggle('is-collapsed', answered && !showFull);
     }
 
     // Renders into either instance (chat screen at probe start, result screen after).
@@ -983,6 +1020,9 @@
       el.box.hidden = false;
       el.yes.onclick = () => submitShareLevel(where, shareMode);
       el.no.onclick = () => submitShareLevel(where, 'completion');
+      // The gear is the ONLY way back to the question once answered, so it must
+      // always reopen — the copy promises "you can change this any time".
+      el.collapsed.onclick = () => { shareExpanded[where] = !shareExpanded[where]; paintShareAsk(where); };
       paintShareAsk(where);
     }
 
@@ -996,12 +1036,20 @@
         });
         if (!res.ok) throw new Error('save failed');
         shareLevel = level;
+        shareExpanded[where] = false;   // answered → fold back to the gear summary
         paintShareAsk(where);
         paintShareAsk(where === 'result' ? 'chat' : 'result');   // keep the other instance honest
       } catch (e) {
         // AUDIT: a failed save must NOT paint as saved. The stored level is still
         // whatever it was — for a first answer, that means completion-only. Showing
         // "shared" here would tell the learner they opted in when they hadn't.
+        // Forcing expanded matters on a CHANGE-of-mind failure: shareLevel is already
+        // non-null there, so without this the box would be eligible to collapse and
+        // could fold the error message out of sight.
+        shareExpanded[where] = true;
+        el.full.hidden = false;
+        el.box.classList.remove('is-collapsed');
+        el.collapsed.setAttribute('aria-expanded', 'true');
         el.state.className = 'share-ask-state err';
         el.state.textContent = 'Could not save that — your choice is unchanged. Try again.';
       } finally {

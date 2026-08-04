@@ -237,6 +237,11 @@
     .modal-content h2 { font-size: 1.3em; margin: 0 0 4px 0; color: #1a1a3e; }
     .modal-content .modal-sub { color: #666; font-size: 0.92em; margin: 0 0 20px 0; }
     .modal-content label { display: block; margin-bottom: 16px; font-size: 0.9em; color: #333; font-weight: 500; }
+    /* The rule above beats the UA stylesheet's [hidden] { display: none }, so a
+       label with the `hidden` attribute would stay visible — which is exactly how
+       the scan-size box (#pScanBlock) leaked onto the Full-practice-test path.
+       Same pattern as .modal-backdrop[hidden] above. */
+    .modal-content label[hidden] { display: none; }
     .modal-content input[type="text"], .modal-content textarea, .modal-content select {
       display: block; width: 100%; padding: 10px 12px; margin-top: 6px;
       border: 1px solid #d0d0d8; border-radius: 6px; font-size: 0.95em; font-family: inherit; box-sizing: border-box; background: white;
@@ -337,8 +342,8 @@
       <div class="launch">
         <p class="greeting" id="greeting">Welcome back</p>
         <div class="hero-mountain" id="hero-mountain"></div>
-        <h2>Set up your class</h2>
-        <p class="lead">Build an understanding check, or create a course for your students.</p>
+        <h2>Create your session</h2>
+        <p class="lead">Build an understanding check from your material.</p>
         <button class="begin-btn" id="begin-btn">Begin</button>
       </div>
     </section>

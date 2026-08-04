@@ -748,7 +748,17 @@
 
     // ---- Begin funnel ----
     const beginModal = document.getElementById('begin-modal');
-    document.getElementById('begin-btn').addEventListener('click', () => { beginModal.hidden = false; });
+    // Begin goes STRAIGHT to Join-a-probe (Taylor 2026-08-04): courses aren't a real
+    // object for students yet, so making them pick between two things — one of which
+    // barely exists — is a fork with only one live branch. Courses are untouched and
+    // still reachable from the sidebar (#nav-courses); this changes the default path
+    // only. To restore the two-choice funnel, revert this handler to
+    // `beginModal.hidden = false` — the modal markup is deliberately left in place.
+    document.getElementById('begin-btn').addEventListener('click', () => {
+      // Fallback to the funnel rather than a dead button if the opener never bound.
+      if (window.__openJoinProbe) window.__openJoinProbe();
+      else beginModal.hidden = false;
+    });
     document.getElementById('cancel-begin').addEventListener('click', () => { beginModal.hidden = true; });
     beginModal.addEventListener('click', (e) => { if (e.target === beginModal) beginModal.hidden = true; });
     document.querySelectorAll('.begin-choice').forEach(btn => {

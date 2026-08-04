@@ -531,3 +531,25 @@ Chunked decompose turns + a final reconcile, so a source too big to decompose in
 - If **the share ask never appears for a learner**: check `shareMode` in the `/api/probe/v2/:id/result` response (and `disclosure.mode` from `/start`). `none` or `completion` renders no control by design — there is nothing above the floor to opt into. A resumed (first-session-probe) session is asked ONLY via `/result`, never `/start`.
 - If **a student says they opted in but the professor can't see them**: check `disclosed_mode` — a session probed while the material shared nothing is suppressed entirely in `shapeProfReport` (lib/probe-v2.js), whatever they later chose. That promise is deliberate and outranks the completion floor.
 - If **a student's exposure jumped when the professor raised the report level**: that's a bug — `student_share_level` stores a concrete level for exactly this reason. Check it wasn't written as a boolean-ish value; `sessions_student_share_level_check` should have rejected anything off-ladder.
+- If **the share ask renders collapsed to just a ⚙ line before the learner ever answered**: that's a consent bug, not a cosmetic one. `paintShareAsk` (public/probe.html) gates the collapse on `shareLevel !== null` and nothing else — a null level means *never answered*, and folding the question behind an icon turns "they didn't answer" into "they were never asked". Check `adoptShareState` isn't coercing a null `shareLevel` into a string.
+- If **a learner can't get back to the share question after choosing**: the ⚙ summary button (`#shareCollapsed` / `#shareCollapsedResult`) is the only route back, and its handler is bound in `renderShareAsk` — which returns EARLY when `shareMode` is `none`/`completion`. That early return is correct (the box stays hidden), but any future code path that shows the box without going through `renderShareAsk` would leave the gear dead. The copy promises "you can change this any time"; that promise is load-bearing.
+- If **a failed share save shows no error**: `submitShareLevel`'s catch force-expands the box. This matters only on a CHANGE of mind (`shareLevel` already non-null) — without the force-expand the box would be collapse-eligible and could fold the error out of sight.
+
+## `hidden` attribute does nothing on a <label> inside a modal (2026-08-04)
+
+- If **a form field with the `hidden` attribute stays visible** in any modal on
+  `public/professor.html` / `student.html` / `onboarding/dashboard.html`: check the
+  `.modal-content label { display: block; ... }` rule in that file's `<style>`. An
+  author `display` rule **overrides the UA stylesheet's `[hidden] { display: none }`**,
+  so `el.hidden = true` sets the attribute but the element keeps rendering. The JS
+  toggle is NOT the bug — don't go looking there.
+  Fix: add a matching `.modal-content label[hidden] { display: none; }` (professor.html
+  already does this for `.modal-backdrop[hidden]`). Applies to any tag the file gives
+  an explicit `display` to — `label`, `.field`, `.row`.
+- **Live instance:** the Quick-scope-only scan-size box (`#pScanBlock`,
+  `professor.html`) rendered on the Full-practice-test path from its introduction
+  (2026-07-31, #210) until 2026-08-04. Cosmetic only — the submit handler gates the
+  value on `probeMode === 'gapfinder'`, so nothing bad reached the server.
+- **Why it hid for so long:** the sibling surfaces (`student.html`,
+  `onboarding/dashboard.html`) wrap the same control in a `<div hidden>`, which has no
+  author `display` rule and therefore works. Only `professor.html` used a `<label>`.
