@@ -58,6 +58,19 @@
     .ext { font-size: 13px; line-height: 1.5; color: #5a5a52; margin-top: 7px; }
     .ext .cond { font-weight: 600; color: #3a3a36; }
 
+    /* Attention routing (Taylor 2026-08-04). Everything the professor does NOT
+       certify is reachable but not competing for the eye. */
+    .card-sub { font-size: 13px; line-height: 1.55; color: #8a8a82; margin: -4px 0 14px; }
+    .reveal-btn { font: inherit; font-size: 13px; color: #3d6699; background: none; border: 0; padding: 6px 0 0; cursor: pointer; }
+    .reveal-btn:hover { text-decoration: underline; }
+    /* Dependency lines are hidden by DEFAULT via the container class, so the
+       collapsed state needs no per-row bookkeeping when rows are re-rendered. */
+    #principles.deps-hidden .p-dep { display: none; }
+    .seed-more { margin-top: 12px; }
+    .seed-more > summary { font-size: 12.5px; color: #3d6699; cursor: pointer; list-style: revert; }
+    .seed-more > summary:hover { text-decoration: underline; }
+    .seed-more[open] > summary { margin-bottom: 6px; color: #8a8a82; }
+
     .depth { background: #f1f1ec; border-left: 3px solid #1a1a3e; border-radius: 6px; padding: 16px 18px; font-size: 14.5px; line-height: 1.55; }
     .state-msg { font-size: 14.5px; line-height: 1.55; color: #6a6a62; padding: 10px 0; }
     .state-msg.err { color: #c14b3e; }
@@ -95,26 +108,40 @@
     <div class="ribbon" id="ribbon" style="display:none">Illustrative example · sample decomposition</div>
     <div class="card">
       <h1>What Summit extracted from the source material</h1>
-      <p class="intro">From the uploaded material, Summit builds the diagnostic ground truth: the concepts to test (and what each depends on), exam-style problems with the reasoning each one demands, and the depth a student needs to reach.</p>
+      <!-- The intro states the ASK, not the inventory (Taylor 2026-08-04). The old
+           copy described everything on the page at equal weight, so a professor had
+           no way to tell what he was the authority on and read none of it. He rules
+           on the concept list and the depth target; the answer keys and rubrics are
+           Summit's craft, available to spot-check but not his to certify. -->
+      <p class="intro">Two things are worth your eye: <strong>are these the right concepts for your course</strong>, and <strong>is this the right depth for your exam</strong>. The problems and their answer keys are Summit's — open them if you want to check the work.</p>
       <a class="backlink" id="backToMaterials" href="/professor.html" style="display:none">◂ Back to materials</a>
       <a class="backlink" id="backlink" href="/class-gap-map.html">▸ See the class understanding map</a>
       <a class="backlink" id="sourceLink" href="/sample-source.pdf" target="_blank" rel="noopener" style="display:none">▸ View the original material (PDF)</a>
       <div id="state"></div>
     </div>
 
+    <!-- ORDER IS THE ROUTING: the two cards the professor actually rules on come
+         first (concepts, then depth), and the problems — which he only spot-checks —
+         come last. Previously depth sat BELOW the problems, so the second thing he
+         was meant to certify was buried under the part he wasn't. -->
     <div class="card" id="principlesCard" style="display:none">
       <div class="section-label" id="principlesLabel">Concepts &amp; dependencies</div>
       <div id="principles"></div>
-    </div>
-
-    <div class="card" id="seedsCard" style="display:none">
-      <div class="section-label" id="seedsLabel">Diagnostic problems</div>
-      <div id="seeds"></div>
+      <!-- Dependency chains are the noisiest text on the page (every "builds on:"
+           restates other concepts' full labels), and they're derived, not authored —
+           a prof judging "are these the right concepts" doesn't need them inline. -->
+      <button type="button" class="reveal-btn" id="depsToggle" aria-expanded="false" hidden>Show what each concept builds on</button>
     </div>
 
     <div class="card" id="depthCard" style="display:none">
       <div class="section-label">Exam-relevant depth target</div>
       <div class="depth" id="depth"></div>
+    </div>
+
+    <div class="card" id="seedsCard" style="display:none">
+      <div class="section-label" id="seedsLabel">Diagnostic problems</div>
+      <p class="card-sub">What students will be asked. The answer key and rubric behind each one are Summit's grading ground truth — open them only if you want to check the work.</p>
+      <div id="seeds"></div>
     </div>
 
     <div class="card" id="publishBar" style="display:none"></div>
@@ -210,7 +237,21 @@
         }
         pc.appendChild(row);
       });
-      if ((payload.principle_hierarchy || []).length) { $('principlesLabel').textContent = (payload.principle_hierarchy.length) + ' concepts & dependencies'; $('principlesCard').style.display = ''; }
+      if ((payload.principle_hierarchy || []).length) {
+        $('principlesLabel').textContent = (payload.principle_hierarchy.length) + ' concepts Summit will test';
+        $('principlesCard').style.display = '';
+        // The toggle only appears if there is something to reveal — a flat concept
+        // list with no dependencies would otherwise show a button that does nothing.
+        const anyDeps = payload.principle_hierarchy.some((p) => p.depends_on && p.depends_on.length);
+        const depsBtn = $('depsToggle');
+        pc.classList.add('deps-hidden');
+        depsBtn.hidden = !anyDeps;
+        depsBtn.addEventListener('click', () => {
+          const nowHidden = pc.classList.toggle('deps-hidden');
+          depsBtn.setAttribute('aria-expanded', String(!nowHidden));
+          depsBtn.textContent = nowHidden ? 'Show what each concept builds on' : 'Hide what each concept builds on';
+        });
+      }
 
       // seeds
       const sc = $('seeds');
@@ -219,8 +260,19 @@
         const q = document.createElement('div'); q.className = 'seed-q'; q.textContent = 'Problem ' + (i + 1) + ': ' + (s.problem || ''); seed.appendChild(q);
         // Code snippet rendered as a monospace block (textContent → XSS-safe).
         if (s.code) { const pre = document.createElement('pre'); pre.className = 'seed-code'; pre.textContent = s.code; seed.appendChild(pre); }
-        field(seed, 'Correct answer', s.answer, 'answer-key');
-        field(seed, 'Reasoning rubric', s.rubric);
+        // The grading apparatus — answer key, rubric, and the evolve-variants — is
+        // the bulk of the text and none of it is what the professor certifies. It
+        // collapses behind one toggle per problem so the QUESTIONS stay readable.
+        // Still fully present: this hides it from the first read, not from the prof.
+        const more = document.createElement('details'); more.className = 'seed-more';
+        const sum = document.createElement('summary');
+        const nExt = (s.extensions || []).length;
+        sum.textContent = nExt
+          ? 'Answer key, rubric, and ' + nExt + ' follow-up' + (nExt === 1 ? '' : 's')
+          : 'Answer key and rubric';
+        more.appendChild(sum);
+        field(more, 'Correct answer', s.answer, 'answer-key');
+        field(more, 'Reasoning rubric', s.rubric);
         if (s.extensions && s.extensions.length) {
           const ext = document.createElement('div'); ext.className = 'extensions';
           const el = document.createElement('div'); el.className = 'fl'; el.textContent = 'If the problem evolves'; ext.appendChild(el);
@@ -230,8 +282,11 @@
             row.appendChild(cond); row.appendChild(document.createTextNode(e.answer || ''));
             ext.appendChild(row);
           });
-          seed.appendChild(ext);
+          more.appendChild(ext);
         }
+        // Only attach if something actually landed inside — a seed with no answer,
+        // rubric, or extensions would otherwise show a toggle that opens to nothing.
+        if (more.childElementCount > 1) seed.appendChild(more);
         sc.appendChild(seed);
       });
       if ((payload.seeds || []).length) { $('seedsLabel').textContent = (payload.seeds.length) + ' diagnostic problems'; $('seedsCard').style.display = ''; }
@@ -259,7 +314,9 @@
       const bar = $('publishBar'); bar.textContent = ''; const mid = encodeURIComponent(materialId);
       if (status === 'ready') {
         const note = document.createElement('div'); note.className = 'pub-note';
-        note.textContent = 'Review the breakdown above. When it looks right, publish it so students can take the probe.';
+        // Names the two things he's actually certifying, so the button isn't asking
+        // him to vouch for 40 lines of rubric he was never the authority on.
+        note.textContent = 'If the concepts and the depth target match your course, publish it so students can take the probe.';
         bar.appendChild(note);
         const btn = document.createElement('button'); btn.className = 'act act-publish'; btn.textContent = 'Publish for students';
         btn.addEventListener('click', () => doPublish(materialId, btn));
