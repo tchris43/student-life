@@ -262,7 +262,19 @@ function isEffectivelyEmptyTurn(text) {
 // AUDIT: deliberately a PROJECTION, not the raw decomposition. A unit carries its
 // canonical_branch + exhaustive leaves + prose pointers; shipping those over SSE
 // would be orders of magnitude larger than the errors they accompany, and none of
-// it constrains which unit_ids are legal. Three fields is the whole contract.
+// it constrains which unit_ids are legal. Four fields is the whole contract.
+//
+// ELECTED SKIP (Taylor ruled 2026-08-05). `already_owned` mirrors the orphan
+// exemption in checkDependencyCompleteness (master-gameplan-schema.js ~L113): a unit
+// marked 'verified'/'skipped' is one the diagnostic proved the learner already owns,
+// so it MAY be taught in no session. Without this field the repair message would tell
+// the Architect to cover every unit and re-schedule material the learner tested out
+// of — teaching back what a ruling exists specifically to skip.
+// AUDIT: `already_owned` is a COVERAGE hint, not a legality one. Such a unit is still
+// a legal unit_id to reference; only the must-cover instruction excludes it.
+// AUDIT: derived from the SAME two status values the schema exempts on. If that
+// exemption ever widens, this must move with it or the message drifts back to
+// ordering units taught that the validator does not require.
 //
 // AUDIT: filters unit-less entries rather than emitting `undefined` ids — a malformed
 // stored unit must not become a fake "legal" option the Architect then tries to use.
@@ -276,6 +288,7 @@ function legalUnitsForRepair(decomposition) {
       depends_on: Array.isArray(u.depends_on)
         ? u.depends_on.filter((d) => typeof d === 'string' && d)
         : [],
+      already_owned: u.status === 'verified' || u.status === 'skipped',
     }));
 }
 
