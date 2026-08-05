@@ -339,6 +339,17 @@ async function streamDrillTurn(anthropicStream, res, usageMeta = null) {
   let cacheReadTokens = 0;
   let usageModel = null;
 
+  // Migration 067: time-to-first-token. First content-bearing delta of either
+  // kind — text on a prose turn, tool JSON on a tool-only turn. NOT thinking:
+  // it never reaches the learner, so it isn't when their wait ended.
+  let ttftMs = null;
+  const stampTtft = () => {
+    // `=== null`, not falsy — a 0ms stamp is real and must not be re-stamped.
+    if (ttftMs === null && typeof usageMeta?.startedAt === 'number') {
+      ttftMs = Date.now() - usageMeta.startedAt;
+    }
+  };
+
   try {
     while (true) {
     // eslint-disable-next-line no-await-in-loop
@@ -350,9 +361,11 @@ async function streamDrillTurn(anthropicStream, res, usageMeta = null) {
     if (evt.type === 'content_block_start' && evt.content_block && evt.content_block.type === 'tool_use') {
       blocks[evt.index] = { id: evt.content_block.id, name: evt.content_block.name, inputRaw: '' };
     } else if (evt.type === 'content_block_delta' && evt.delta && evt.delta.type === 'text_delta') {
+      stampTtft();
       fullText += evt.delta.text;
       writeSse(res, { type: 'token', content: evt.delta.text });
     } else if (evt.type === 'content_block_delta' && evt.delta && evt.delta.type === 'input_json_delta') {
+      stampTtft();
       const b = blocks[evt.index];
       if (b) b.inputRaw += evt.delta.partial_json || '';
     } else if (evt.type === 'content_block_stop') {
@@ -406,6 +419,9 @@ async function streamDrillTurn(anthropicStream, res, usageMeta = null) {
         latencyMs: typeof usageMeta.startedAt === 'number'
           ? Date.now() - usageMeta.startedAt
           : null,
+        // Migration 067. Already a delta (stamped mid-drain) — do NOT recompute
+        // from startedAt here; that would silently make it equal latencyMs.
+        ttftMs,
       });
     } catch (err) {
       console.error('[fluency-drill] token usage write failed:', err.message);

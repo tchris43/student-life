@@ -3064,7 +3064,14 @@ app.post('/api/chat', async (req, res) => {
     // made A1/A3 sit on a blank cursor while the model reasoned before any
     // visible token. Adaptive still decides per turn (soft cap, not off), so the
     // thinking channel that keeps reasoning from leaking as answer text stays.
-    let callOptions = { thinking: { type: 'adaptive' }, output_config: { effort: 'low' }, max_tokens: 8192 };
+    // AUDIT: hoisted to a const so the level SENT and the level RECORDED are the
+    // same expression. Duplicating the literal at the recordTokenUsage call
+    // below is how telemetry silently starts describing a different request than
+    // the one that ran (intent-check 2026-08-05: chat was recording NULL, which
+    // the column defines as "never set the parameter" — false, and it hid the
+    // one endpoint whose effort had actually been tuned for perceived speed).
+    const chatEffort = 'low';
+    let callOptions = { thinking: { type: 'adaptive' }, output_config: { effort: chatEffort }, max_tokens: 8192 };
     if (phase === 'intake') {
       callOptions.tools = [getEndIntakeTool()];
     } else if (phase === 'loop') {
@@ -3149,6 +3156,28 @@ app.post('/api/chat', async (req, res) => {
     let thinkingDeltaChars = 0;
     let textDeltaCount = 0;
 
+    // Migration 067: time-to-first-token. Stamped once, at the moment the FIRST
+    // visible token is actually written to the learner's SSE stream — not on the
+    // first text_delta off the wire. Those differ: the thinking-stripper can
+    // swallow leading deltas whole (an honor-system <thinking> block), and a
+    // delta the learner never sees is not the moment their wait ended. Null
+    // until then, so a turn that streams nothing visible reports "not measured"
+    // rather than a fabricated first-token time.
+    let chatTtftMs = null;
+    // Extracted rather than inlined because visible text reaches the learner
+    // from THREE places, not one: the drain loop, the thinking-stripper flush,
+    // and the close-salvage promotion. The first two of those run AFTER the
+    // loop exits, and the original inline version stamped only inside the loop —
+    // so a turn whose only visible text arrived via flush or salvage recorded
+    // "not measured" despite the learner plainly having seen text. Those are
+    // also the worst-feeling turns (long dead cursor, then one blob), so
+    // dropping them biased the dataset optimistic exactly where the measurement
+    // was supposed to be looking. Found by intent-check 2026-08-05.
+    // `=== null`, not falsy: a real 0ms stamp must not be re-stamped.
+    const stampChatTtft = () => {
+      if (chatTtftMs === null) chatTtftMs = Date.now() - turnStartMs;
+    };
+
     // Now safe to listen for disconnect since the stream is already open
     req.on('close', () => {
       clientDisconnected = true;
@@ -3169,6 +3198,7 @@ app.post('/api/chat', async (req, res) => {
           textDeltaCount++;  // #176: count text deltas (0 = no text channel at all)
           const visible = thinkingStripper.push(event.delta.text);
           if (visible) {
+            stampChatTtft();
             fullResponse += visible;
             res.write(`data: ${JSON.stringify({ type: 'token', content: visible })}\n\n`);
           }
@@ -3304,6 +3334,8 @@ app.post('/api/chat', async (req, res) => {
     if (!clientDisconnected) {
       const tail = thinkingStripper.flush();
       if (tail) {
+        // Visible text — counts as the first token if nothing streamed before it.
+        stampChatTtft();
         fullResponse += tail;
         res.write(`data: ${JSON.stringify({ type: 'token', content: tail })}\n\n`);
       }
@@ -3351,6 +3383,9 @@ app.post('/api/chat', async (req, res) => {
       dbEnabled: db.isEnabled(),
     });
     if (salvagedProblem !== null) {
+      // Visible text — and on this path it is the ONLY visible text, so without
+      // the stamp the slowest-feeling turns in the system record no TTFT at all.
+      stampChatTtft();
       fullResponse += salvagedProblem;
       res.write(`data: ${JSON.stringify({ type: 'token', content: salvagedProblem })}\n\n`);
       console.warn(
@@ -4273,6 +4308,17 @@ app.post('/api/chat', async (req, res) => {
           // Date.now() at this line would include the A2 synthesis call, which
           // runs in between and records its own row.
           latencyMs: chatLatencyMs,
+          // Migration 067: the number that actually governs whether the learner
+          // experiences this turn as fast. Stamped mid-stream at the first
+          // visible token (see chatTtftMs above), so unlike latencyMs it IS
+          // comparable across streamed endpoints. Null when the turn streamed
+          // no visible text at all — the empty-turn case, which has its own
+          // diagnostics row and must not report a fabricated first token.
+          ttftMs: chatTtftMs,
+          // Migration 068. MUST stay the same expression as callOptions above —
+          // see the AUDIT there. NULL on this endpoint would assert the
+          // parameter was never set, which is false.
+          effort: chatEffort,
         });
       } catch (err) {
         console.error('Token usage write failed:', err.message);
@@ -4838,6 +4884,36 @@ function loadPromptFile(filename) {
 // AUDIT: @type {any} widens the inferred 'type: string' to match Anthropic SDK's
 // 'type: "object"' literal-string requirement. Matches the codebase pattern
 // where gameplan.json is loaded via JSON.parse (also effectively any).
+// Agent 4 reasoning effort. Configurable so the high-vs-lower tradeoff can be
+// MEASURED (scoring averages 82s — the second-longest wait a learner sits
+// through) instead of assumed. Default is 'high', which is what shipped, so
+// leaving AGENT4_EFFORT unset changes nothing.
+//
+// AUDIT: whitelisted, and an unrecognized value FALLS BACK rather than being
+// passed through. A typo'd env var reaching Anthropic is a 400, and a 400 here
+// isn't cosmetic — it burns both scoring attempts and the learner's session
+// ends with no score card at all. That's the exact "learner gets nothing"
+// outcome the retry + salvage path below exists to prevent, so the config
+// layer must not be able to cause it.
+//
+// AUDIT: 'xhigh' is deliberately NOT accepted. It only exists on Opus 4.7+;
+// on claude-sonnet-4-6 (the AGENT4_MODEL default) it is rejected with a 400.
+// Since the open question is whether effort can come DOWN without losing
+// quality, excluding it costs nothing and removes a live footgun. If AGENT4_MODEL
+// is ever moved to Opus 4.7+, revisit this list — don't just widen it blindly.
+const AGENT4_EFFORT_ALLOWED = ['low', 'medium', 'high', 'max'];
+function resolveAgent4Effort() {
+  const raw = (process.env.AGENT4_EFFORT || '').trim().toLowerCase();
+  if (!raw) return 'high';
+  if (AGENT4_EFFORT_ALLOWED.includes(raw)) return raw;
+  console.error(
+    `[score] AGENT4_EFFORT='${process.env.AGENT4_EFFORT}' is not one of `
+    + `${AGENT4_EFFORT_ALLOWED.join('|')} — falling back to 'high'. `
+    + `(Scoring must never 400 on a config typo.)`,
+  );
+  return 'high';
+}
+
 /** @type {any} */
 const SCORING_TOOL_SCHEMA = {
   type: 'object',
@@ -5285,6 +5361,12 @@ async function scoreSession({
   // A retry that isn't told what was wrong is not a retry.
   /** @type {any[]} */
   const scoringMessages = [{ role: 'user', content: userMessage }];
+  // Resolved ONCE, outside the retry loop, so the value sent to Anthropic and
+  // the value recorded on the usage row cannot disagree — and so both attempts
+  // of one scoring event are attributed to the same level. Calling the resolver
+  // per-attempt would let an env change land mid-event and split it across two
+  // levels, which is precisely the confounded data this column exists to avoid.
+  const scoringEffort = resolveAgent4Effort();
   for (let attempt = 1; attempt <= 2; attempt++) {
     let response;
     const attemptStartedAt = Date.now();
@@ -5292,7 +5374,7 @@ async function scoreSession({
       response = await anthropicClient.messages.create({
         model: process.env.AGENT4_MODEL || 'claude-sonnet-4-6',
         max_tokens: 4096,
-        output_config: { effort: 'high' },
+        output_config: { effort: scoringEffort },
         system: [{ type: 'text', text: agent4Prompt }],
         tools: [scoringTool],
         tool_choice: { type: 'tool', name: 'record_score' },
@@ -5322,6 +5404,10 @@ async function scoreSession({
         endpoint: 'score',
         sessionId,
         latencyMs: lastLatencyMs,
+        // Migration 068: the level this call actually ran at, so the
+        // high-vs-lower comparison is separable in the data later instead of
+        // needing a guessed created_at cutoff.
+        effort: scoringEffort,
         fallbackModel: process.env.AGENT4_MODEL || 'claude-sonnet-4-6',
       });
     } catch (err) {
@@ -9065,6 +9151,9 @@ module.exports = {
   salvageScoreInput, // exported for unit tests (last-resort drop of malformed OPTIONAL fields)
   SCORING_TOOL_SCHEMA, // exported for unit tests (the A4 record_score contract — that
                        // application_read stays OPTIONAL is the load-bearing assertion)
+  resolveAgent4Effort, // exported for unit tests (a bad AGENT4_EFFORT must fall
+                       // back, never reach Anthropic — a 400 here burns both
+                       // scoring attempts and the learner gets no card at all)
   callModelWithTool,
   callModel,
   startSseHeartbeat, // exported for unit tests (SSE keepalive during long synthesis)

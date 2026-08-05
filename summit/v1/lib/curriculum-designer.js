@@ -399,6 +399,21 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName, u
   let outputTokens = null;
   let textDeltaCount = 0;
 
+  // Migration 067: time-to-first-token. This helper drains BOTH shapes of design
+  // turn, so "first token" has to mean the first CONTENT-BEARING delta of either
+  // kind — a text_delta on a prose turn, or an input_json_delta on the forced-tool
+  // decompose turn, which emits no prose at all and would otherwise report null
+  // forever. Deliberately NOT stamped on a thinking_delta: native thinking is
+  // never forwarded to the professor, so counting it would report progress that
+  // nothing on screen reflects — the exact illusion this column exists to break.
+  let ttftMs = null;
+  const stampTtft = () => {
+    // `=== null`, not falsy — a 0ms stamp is real and must not be overwritten.
+    if (ttftMs === null && typeof usageMeta?.startedAt === 'number') {
+      ttftMs = Date.now() - usageMeta.startedAt;
+    }
+  };
+
   try {
     while (true) {
     const { done, value } = await reader.read();
@@ -409,6 +424,7 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName, u
     try { evt = JSON.parse(chunk); } catch (e) { continue; }
 
     if (evt.type === 'content_block_delta' && evt.delta?.type === 'text_delta') {
+      stampTtft();
       fullResponse += evt.delta.text;
       textDeltaCount += 1;
       writeSse(res, { type: 'token', content: evt.delta.text });
@@ -420,6 +436,10 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName, u
     } else if (evt.type === 'content_block_delta'
                && evt.delta?.type === 'input_json_delta'
                && toolDetected && toolInputParsed === null) {
+      // The decompose turn's ONLY content-bearing delta type — without this
+      // stamp the single most expensive call in the system (32k-cap forced tool,
+      // ~5 min) would report ttft null forever.
+      stampTtft();
       toolInputRaw += evt.delta.partial_json || '';
     } else if (evt.type === 'content_block_stop' && toolDetected && toolInputParsed === null) {
       try {
@@ -474,6 +494,10 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName, u
         latencyMs: typeof usageMeta.startedAt === 'number'
           ? Date.now() - usageMeta.startedAt
           : null,
+        // Migration 067. Already a delta from startedAt (stamped mid-drain), so
+        // unlike latencyMs it is NOT recomputed here — recomputing at stream end
+        // is exactly the bug that would turn first-token into last-token.
+        ttftMs,
       });
     } catch (err) {
       console.error('[curriculum-designer] token usage write failed:', err.message);

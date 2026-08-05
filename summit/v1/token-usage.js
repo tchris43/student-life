@@ -20,15 +20,18 @@ const fs = require('fs');
 const path = require('path');
 const db = require('./db.js');
 
-const TOKEN_USAGE_CSV = path.join(__dirname, 'token-usage.csv');
+// `let`, not `const`, solely so tests can redirect it — see _setCsvPathForTest.
+// Production code never reassigns this.
+let TOKEN_USAGE_CSV = path.join(__dirname, 'token-usage.csv');
 const MODEL_PRICES_PATH = path.join(__dirname, 'model-prices.json');
 
-// AUDIT: latency_ms was appended (migration 066) AFTER this CSV had history, so
-// the reader must tolerate BOTH widths — 8 columns (legacy) and 9 (current).
+// AUDIT: three columns have been APPENDED to this CSV after it already had
+// history — latency_ms (066), ttft_ms (067), effort (068) — so the reader must
+// tolerate FOUR widths: 8 (pre-066), 9 (pre-067), 10 (pre-068) and 11 (current).
 // Never insert a column in the middle: every existing row would shift by one on
 // read and silently mis-attribute endpoint/model/token fields.
 const CSV_HEADER =
-  'timestamp,session_id,endpoint,model,input_tokens,output_tokens,cache_creation_input_tokens,cache_read_input_tokens,latency_ms\n';
+  'timestamp,session_id,endpoint,model,input_tokens,output_tokens,cache_creation_input_tokens,cache_read_input_tokens,latency_ms,ttft_ms,effort\n';
 
 // ============================================================
 // Recording — fire-and-forget
@@ -63,6 +66,16 @@ function recordTokenUsage({
   // eval_fluency_card_judge.js) legitimately have no timer. Without the default,
   // JSDoc inference makes latencyMs mandatory and `npm run typecheck` breaks on them.
   latencyMs = null,
+  // Migration 067. Defaulted for the same reason as latencyMs, PLUS a structural
+  // one: every NON-STREAMING call site legitimately has no value here forever
+  // (a blocking call has no first-token moment), so this must never become
+  // required or those call sites break at typecheck for a field they can't fill.
+  ttftMs = null,
+  // Migration 068. The reasoning-effort level this call explicitly requested.
+  // Defaulted because MOST call sites never set the parameter and run at
+  // whatever the API default is — recording a guessed 'high' for those would be
+  // inventing data, so they correctly stay null.
+  effort = null,
 }) {
   const row = {
     sessionId: sessionId || null,
@@ -73,6 +86,10 @@ function recordTokenUsage({
     cacheCreationInputTokens: cacheCreationInputTokens || 0,
     cacheReadInputTokens: cacheReadInputTokens || 0,
     latencyMs: normalizeLatencyMs(latencyMs),
+    ttftMs: normalizeLatencyMs(ttftMs),
+    // Trimmed to null rather than stored as '' — an empty string would read as
+    // a real (blank) effort level in a GROUP BY and split the data silently.
+    effort: typeof effort === 'string' && effort.trim() ? effort.trim() : null,
     isTest: isSyntheticTraffic(),
     createdAt: new Date().toISOString(),
   };
@@ -110,6 +127,8 @@ function recordTokenUsage({
         row.cacheCreationInputTokens,
         row.cacheReadInputTokens,
         row.latencyMs == null ? '' : row.latencyMs,
+        row.ttftMs == null ? '' : row.ttftMs,
+        csvEscape(row.effort),
       ].join(',') + '\n';
     fs.appendFileSync(TOKEN_USAGE_CSV, line, 'utf-8');
   } catch (err) {
@@ -122,6 +141,8 @@ function recordTokenUsage({
 // ============================================================
 
 // Coerce a caller-supplied duration into something the int column accepts.
+// Shared by latencyMs and ttftMs (migration 067) — both are ms durations with
+// identical null-vs-zero semantics, so they must normalize identically.
 // Returns null — never 0 — for anything unusable, because 0 reads as "instant"
 // in the dashboard while null reads as "not measured". A missing timer must not
 // drag a per-endpoint average toward zero and hide real slowness.
@@ -177,6 +198,20 @@ function buildUsageRow(response, meta = {}) {
     cacheCreationInputTokens: u.cache_creation_input_tokens || 0,
     cacheReadInputTokens: u.cache_read_input_tokens || 0,
     latencyMs: normalizeLatencyMs(meta.latencyMs),
+    // AUDIT: hardcoded null, and NOT read from meta — deliberately. This
+    // function maps a NON-STREAMING response (see the header comment); such a
+    // call blocks until the whole message is built, so there is no first-token
+    // moment to measure and latencyMs already describes it completely. Reading
+    // meta.ttftMs here would invite a caller to pass its own total duration and
+    // make a blocking endpoint report as if it streamed. Streamed call sites
+    // record via recordTokenUsage directly and pass ttftMs there.
+    ttftMs: null,
+    // Migration 068. UNLIKE ttftMs this IS read from meta, because effort is
+    // meaningful for a blocking call — it's a request parameter, not a
+    // streaming observation. A4 scoring is exactly such a caller: it reaches
+    // the table through recordFromResponse, so without this line the one
+    // endpoint the column was added for would record null.
+    effort: typeof meta.effort === 'string' && meta.effort.trim() ? meta.effort.trim() : null,
   };
 }
 
@@ -297,6 +332,10 @@ async function readAllUsage({ includeTest = false } = {}) {
       // Nullable by design: every row written before migration 066 has no
       // latency, and aggregate() must exclude those rather than count them as 0.
       latencyMs: typeof r.latency_ms === 'number' ? r.latency_ms : null,
+      // Nullable for two reasons (migration 067): pre-067 rows, and every
+      // non-streaming call site permanently. Same exclude-don't-zero rule.
+      ttftMs: typeof r.ttft_ms === 'number' ? r.ttft_ms : null,
+      effort: typeof r.effort === 'string' && r.effort ? r.effort : null,
       isTest: r.is_test === true,
       createdAt: r.created_at,
     }));
@@ -317,10 +356,11 @@ async function readAllUsage({ includeTest = false } = {}) {
 // Parse a whole token-usage CSV body into rows. Split out of readAllUsage so
 // the legacy-width case is unit-testable without touching the real file.
 //
-// AUDIT: handles BOTH the legacy 8-column rows (written before migration 066)
-// and current 9-column rows. parts[8] is simply absent on a legacy line, which
-// yields latencyMs null — the correct "not measured" value. Because the column
-// was APPENDED rather than inserted, no other field shifts.
+// AUDIT: handles ALL FOUR widths — 8-column rows (pre-migration 066), 9-column
+// (pre-067), 10-column (pre-068) and current 11-column. parts[8]/[9]/[10] are
+// simply absent on a narrower line, which yields null — the correct "not
+// measured" value. Because each column was APPENDED rather than inserted, no
+// other field shifts. Keep appending; never insert.
 function parseCsv(raw) {
   const lines = raw.split('\n').filter((l) => l.trim());
   if (lines.length <= 1) return [];
@@ -332,6 +372,9 @@ function parseCsv(raw) {
     const parts = parseCsvLine(line);
     const latencyRaw = parts[8];
     const latency = latencyRaw == null || latencyRaw === '' ? null : parseInt(latencyRaw, 10);
+    const ttftRaw = parts[9];
+    const ttft = ttftRaw == null || ttftRaw === '' ? null : parseInt(ttftRaw, 10);
+    const effortRaw = parts[10];
     return {
       createdAt: parts[0],
       sessionId: parts[1] || null,
@@ -342,6 +385,8 @@ function parseCsv(raw) {
       cacheCreationInputTokens: parseInt(parts[6], 10) || 0,
       cacheReadInputTokens: parseInt(parts[7], 10) || 0,
       latencyMs: Number.isFinite(latency) ? latency : null,
+      ttftMs: Number.isFinite(ttft) ? ttft : null,
+      effort: effortRaw == null || effortRaw === '' ? null : effortRaw,
     };
   });
 }
@@ -534,4 +579,14 @@ module.exports = {
   _csvPath: TOKEN_USAGE_CSV,
   _csvHeader: CSV_HEADER,
   _parseCsvForTest: parseCsv,
+  // Test seam. `node --test` runs test FILES CONCURRENTLY, so any two tests
+  // that drive recordTokenUsage against the single real token-usage.csv race
+  // each other — one file's save/restore clobbers the other's rows mid-run,
+  // and the failure is nondeterministic (passes standalone, fails in the gate).
+  // Redirecting to a per-test temp path removes the shared resource entirely.
+  // Pass no argument to restore the real path.
+  _setCsvPathForTest(p) {
+    TOKEN_USAGE_CSV = p || path.join(__dirname, 'token-usage.csv');
+    return TOKEN_USAGE_CSV;
+  },
 };

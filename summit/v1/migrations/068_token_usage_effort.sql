@@ -1,0 +1,71 @@
+-- 068_token_usage_effort.sql
+--
+-- Adds `effort` to token_usage: which reasoning-effort level produced this call.
+--
+--
+-- ⚠ APPLY THIS BEFORE DEPLOYING THE CODE.
+--
+--   Migration first  → safe. Old code just leaves effort NULL.
+--   Code first       → ALL cost tracking silently stops. db.js sends `effort`
+--                      on every insert; without the column Postgres rejects the
+--                      whole row, and the write is fire-and-forget, so the
+--                      failure only ever reaches a log line. Same silent-drift
+--                      shape as migrations 033, 047, 065, 066, 067.
+--
+--
+-- WHY THIS EXISTS: Agent 4 scoring is the second-longest wait a learner sits
+-- through (~82s avg). Whether that can come down by lowering effort is an open
+-- question, and answering it means comparing calls made at different levels.
+-- Without this column the rows are an undifferentiated pile: the ONLY way to
+-- split them would be guessing a created_at cutoff, which breaks the moment the
+-- level is changed a second time. Recording the level with the row is what makes
+-- the comparison possible at all.
+--
+--
+-- WHY HERE AND NOT ON `scores`: token_usage already carries latency_ms, ttft_ms,
+-- the token buckets and session_id, so this single column answers the SPEED and
+-- COST questions outright. The QUALITY question joins to the score:
+--
+--   SELECT tu.effort, s.score->>'score', s.score->>'gaps'
+--     FROM scores s
+--     JOIN token_usage tu
+--       ON tu.session_id = s.session_id AND tu.endpoint = 'score'
+--    WHERE tu.is_test = false;
+--
+-- Duplicating `effort` onto `scores` would create a second source of truth for
+-- the same fact, with no way to tell which is right when they disagree.
+--
+-- CAVEAT for that join: a scoring event that failed Ajv validation and retried
+-- writes TWO token_usage rows for ONE score (deliberate — each is a separately
+-- billed call). Both carry the same effort, so grouping by effort is safe, but
+-- COUNTING rows will over-count scoring events. De-dup on session_id if counting.
+--
+--
+-- WHY NULLABLE (and no backfill): NULL means "not recorded". True for every row
+-- written before today, and the correct value for the many call sites that never
+-- set `effort` explicitly and therefore run at whatever the API default is —
+-- recording a guessed 'high' for those would be inventing data. Only a call site
+-- that actually sets the parameter records a value.
+--
+-- WHY text AND NOT AN ENUM: the valid set is model-dependent and moves between
+-- model generations ('xhigh' exists on Opus 4.7+ but 400s on Sonnet 4.6). A
+-- Postgres enum would need a migration every time Anthropic ships a level, and a
+-- stale enum would reject a legitimate row — the exact silent-drop failure this
+-- header warns about. The application whitelists; the column just records.
+--
+--
+-- VERIFY AFTER APPLYING (after some traffic at a new level):
+--   SELECT effort,
+--          count(*)                AS calls,
+--          round(avg(latency_ms))  AS avg_ms,
+--          round(avg(output_tokens)) AS avg_out
+--     FROM token_usage
+--    WHERE endpoint = 'score' AND is_test = false
+--    GROUP BY effort
+--    ORDER BY calls DESC;
+
+ALTER TABLE token_usage
+  ADD COLUMN IF NOT EXISTS effort text;
+
+COMMENT ON COLUMN token_usage.effort IS
+  'Reasoning-effort level explicitly requested for this Anthropic call (low|medium|high|max; xhigh on Opus 4.7+ only). NULL = not recorded, including every call site that does not set the parameter and runs at the API default. Deliberately text, not an enum: the valid set is model-dependent and changes between model generations.';

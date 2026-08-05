@@ -241,6 +241,17 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName, u
   let cacheReadTokens = 0;
   let usageModel = null;
 
+  // Migration 067: time-to-first-token. First content-bearing delta of either
+  // kind — the Prober's prose, or tool JSON on a turn that only calls a tool.
+  // NOT thinking: the learner never sees it, so it isn't when their wait ended.
+  let ttftMs = null;
+  const stampTtft = () => {
+    // `=== null`, not falsy — a 0ms stamp is real and must not be re-stamped.
+    if (ttftMs === null && typeof usageMeta?.startedAt === 'number') {
+      ttftMs = Date.now() - usageMeta.startedAt;
+    }
+  };
+
   try {
     while (true) {
       const { done, value } = await reader.read();
@@ -253,6 +264,7 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName, u
 
     // Text deltas → forward to client as 'token' SSE
     if (evt.type === 'content_block_delta' && evt.delta?.type === 'text_delta') {
+      stampTtft();
       fullResponse += evt.delta.text;
       writeSse(res, { type: 'token', content: evt.delta.text });
     }
@@ -267,6 +279,7 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName, u
     else if (evt.type === 'content_block_delta'
              && evt.delta?.type === 'input_json_delta'
              && toolDetected && toolInputParsed === null) {
+      stampTtft();
       toolInputRaw += evt.delta.partial_json || '';
     }
     // Tool-use input complete → parse
@@ -327,6 +340,9 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName, u
         latencyMs: typeof usageMeta.startedAt === 'number'
           ? Date.now() - usageMeta.startedAt
           : null,
+        // Migration 067. Already a delta (stamped mid-drain) — do NOT recompute
+        // from startedAt here; that would silently make it equal latencyMs.
+        ttftMs,
       });
     } catch (err) {
       console.error('[probe-chat] token usage write failed:', err.message);

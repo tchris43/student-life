@@ -602,10 +602,17 @@ async function streamAllForCsv() {
 //   cache_read_input_tokens       int        not null default 0
 //   is_test                       boolean    not null default false  (migration 063)
 //   latency_ms                    integer    null  (migration 066)
+//   ttft_ms                       integer    null  (migration 067)
+//   effort                        text       null  (migration 068)
 //   created_at                    timestamptz not null default now()
 //
 // latency_ms is the wall-clock duration of the Anthropic call. NULL means "not
 // measured" (all rows before migration 066), never zero — see the migration.
+//
+// ttft_ms is time-to-FIRST-token on a STREAMED call. NULL means "not measured"
+// AND is the permanent correct value for every non-streaming call site, which
+// has no first-token moment. Never zero. Pairs with latency_ms (last token);
+// neither replaces the other — see migration 067.
 //
 // is_test marks synthetic/eval traffic (see token-usage.js isSyntheticTraffic).
 // listTokenUsage returns it; token-usage.js readAllUsage filters it out so the
@@ -628,6 +635,14 @@ async function _writeTokenUsage(row) {
     // NULL = not measured, NOT zero (migration 066). Do not coerce with `|| 0`
     // here — a zero would read as "instant" and drag per-endpoint averages down.
     latency_ms: row.latencyMs == null ? null : row.latencyMs,
+    // NULL = not measured or not applicable (non-streaming), NOT zero
+    // (migration 067). Same no-`|| 0` rule as latency_ms above: a zero here
+    // would make the blocking endpoints read as the fastest in the system.
+    ttft_ms: row.ttftMs == null ? null : row.ttftMs,
+    // NULL = the call site didn't explicitly request an effort level and ran at
+    // the API default (migration 068). Recording a guessed level would invent
+    // data; only an explicitly-set level is stored.
+    effort: row.effort || null,
     is_test: row.isTest === true,
     created_at: row.createdAt,
   });
