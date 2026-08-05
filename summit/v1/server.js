@@ -1938,6 +1938,60 @@ function isEmptyA3Turn(phase, visibleText) {
   return String(visibleText == null ? '' : visibleText).trim().length === 0;
 }
 
+// SALVAGE (2026-08-05): should this empty A3 turn's posed problem be promoted from
+// the end_loop tool payload into the visible turn — and if so, what text?
+//
+// The failure it rescues: A3 emits thinking + end_loop(transfer_problem) and NO
+// text_delta, so the learner-facing turn is blank while the posed problem sits in
+// the tool's application_problem field. isEmptyA3Turn then rejects the whole turn,
+// the close never takes, and the session runs in 'loop' forever (Scott, 08-04/05).
+//
+// Returns the trimmed problem text to promote, or null to leave the turn alone.
+// Deliberately NARROW — every condition is load-bearing:
+//   - phase 'loop'              → A3 only; A1 intake empties are legitimate (#176).
+//   - !clientDisconnected       → never write to a stream the learner already left.
+//   - endLoopDetected + parsed input + stop_reason 'tool_use' + validSessionId
+//                               → mirrors the close gate EXACTLY (server.js close
+//                                 gate: phase/!empty/detected/input/tool_use/
+//                                 !disconnected/isValidSessionId), so salvaging can
+//                                 never open a close the ordinary gate would refuse.
+//   - dbEnabled                 → arming pending_close requires the DB. Without it
+//                                 the close cannot take.
+//     AUDIT: these last two terms are why the salvage must NOT be a bare "promote
+//     the text" — showing the learner a final unaided problem that the close then
+//     refuses to arm is STRICTLY WORSE than the "please resend" it replaces: they
+//     answer a question that is never routed to A4 and never scored, with no error
+//     shown. Silent + expensive. If salvage cannot end in an armed close, it must
+//     not run at all and the empty-turn guard keeps its rejection.
+//   - close_type transfer_problem → the ONLY close type carrying learner-facing text.
+//                                 An empty incomplete_session has nothing to promote;
+//                                 salvaging it reproduces #176 (blank turn + abrupt
+//                                 0-score). Do not widen without re-reasoning it.
+//   - non-empty string problem  → never promote a blank/non-string tool field.
+//   - visible text EMPTY        → salvage is strictly a rescue for the blank turn. If
+//                                 A3 wrote anything at all, the existing #126
+//                                 posedProblemVisible guard owns that case; running
+//                                 both would double-post the problem.
+// Pure + exported so the boundary is unit-tested without booting the SSE handler.
+function salvageCloseProblem({
+  phase, clientDisconnected, endLoopDetected, endLoopInput, streamStopReason, visibleText,
+  validSessionId, dbEnabled,
+} = {}) {
+  if (phase !== 'loop') return null;
+  if (clientDisconnected === true) return null;
+  if (validSessionId !== true) return null;
+  if (dbEnabled !== true) return null;
+  if (endLoopDetected !== true) return null;
+  if (streamStopReason !== 'tool_use') return null;
+  if (endLoopInput === null || typeof endLoopInput !== 'object') return null;
+  if (endLoopInput.close_type !== 'transfer_problem') return null;
+  if (typeof endLoopInput.application_problem !== 'string') return null;
+  const problem = endLoopInput.application_problem.trim();
+  if (problem.length === 0) return null;
+  if (String(visibleText == null ? '' : visibleText).trim().length !== 0) return null;
+  return problem;
+}
+
 // GATE (#198): should the close-detector safety net run on this finished A3 turn?
 // The load-bearing term is `closeArmedOrScored` — "did a close ACTUALLY take" —
 // NOT "did A3 emit end_loop". Those diverge on every soft-fail path (missing
@@ -3226,11 +3280,80 @@ app.post('/api/chat', async (req, res) => {
       }
     }
 
+    // SALVAGE (2026-08-05): A3 fires end_loop(transfer_problem) with a real
+    // application_problem but streams ZERO visible text — thinking block + tool
+    // call, no text_delta (stop_reason=tool_use, end_loop_detected=true; 19 such
+    // turns in two of Scott's sessions on 08-04/08-05, both permanently stuck in
+    // 'loop'). The #176 empty-turn guard below then rejects the turn and tells the
+    // learner to resend, so the close can NEVER take and the session runs forever.
+    //
+    // The posed problem is not lost — it is sitting in the tool's
+    // application_problem field. Promote it into the visible turn: stream it to the
+    // learner and append it to fullResponse. Everything downstream then runs the
+    // ORDINARY close path unchanged — a3EmptyTurn computes false, the close gate
+    // opens, posedProblemVisible passes (visible text IS the problem, equal length),
+    // pending_close is armed, and the turn persists to the transcript.
+    //
+    // AUDIT: transfer_problem ONLY, and only when the tool actually carries problem
+    // text. An empty incomplete_session close has NO text to promote — salvaging it
+    // would reproduce the exact #176 harm (blank final message + session scored
+    // abruptly), so it stays blocked by the guard below. Do not widen this branch to
+    // other close types without re-reasoning that case.
+    //
+    // AUDIT: this is a BACKSTOP for a prompt-side defect, not the fix. The real fix
+    // is A3 posing the problem in its visible turn (agent3.md § The Close, Scott's
+    // prompt). The diagnostic row below still records EVERY salvaged turn with
+    // metadata.salvaged=true so the underlying rate stays visible instead of being
+    // permanently masked — query it before assuming the prompt defect is gone.
+    //
+    // AUDIT: the salvaged text carries no ⟦n/N⟧ progress marker (A3 emits that at
+    // the head of its own visible text, which is exactly what is missing here). The
+    // frontend strips the marker when present and renders normally when absent, so
+    // the learner sees clean copy; the progress bar simply does not advance on this
+    // turn. Acceptable — the alternative is fabricating a principle index.
+    const salvagedProblem = salvageCloseProblem({
+      phase,
+      clientDisconnected,
+      endLoopDetected,
+      endLoopInput,
+      streamStopReason,
+      visibleText: fullResponse,
+      validSessionId: isValidSessionId(sessionId),
+      dbEnabled: db.isEnabled(),
+    });
+    if (salvagedProblem !== null) {
+      fullResponse += salvagedProblem;
+      res.write(`data: ${JSON.stringify({ type: 'token', content: salvagedProblem })}\n\n`);
+      console.warn(
+        `[close-salvage] empty A3 turn carried a transfer_problem session=${sessionId} ` +
+        `problemLen=${salvagedProblem.length} — promoted tool text to the visible turn, ` +
+        `close proceeding (A3 prompt defect: problem posed in tool, not in text)`,
+      );
+      // Forensics parity with the empty-turn path: the model still returned an empty
+      // turn, so record it. metadata.salvaged distinguishes "rescued" from "rejected"
+      // rows, which is what makes the prompt-side rate measurable after this ships.
+      db.recordEmptyTurnDiag({
+        sessionId: isValidSessionId(sessionId) ? sessionId : null,
+        agent: 'agent3',
+        stopReason: streamStopReason,
+        outputTokens: usageOutput,
+        inputTokens: usageInput,
+        model: usageModel,
+        thinkingBlockSeen,
+        textDeltaCount,
+        latencyMs: Date.now() - turnStartMs,
+        endLoopDetected,
+        metadata: { thinkingDeltaChars, phase, salvaged: true },
+      });
+    }
+
     // GUARD (#176): did this A3 (loop-phase) turn come back with zero visible
     // text? If so it must NEVER close/score/persist — see isEmptyA3Turn + the
     // recoverable-error branch at the 'done' event below. Computed here, after the
     // stripper flush (so the final visible length is known) and before the close
     // handler that would otherwise let a tool-only empty turn score the session.
+    // NOTE: the salvage above may have just filled fullResponse — a salvaged turn is
+    // deliberately NOT empty by this point, so it takes the ordinary close path.
     const a3EmptyTurn = isEmptyA3Turn(phase, fullResponse);
     if (a3EmptyTurn) {
       // INSTRUMENT (#176 item 3): capture WHY A3 returned empty for forensics —
@@ -8889,6 +9012,7 @@ module.exports = {
   isProjectPastLastRung, // exported for unit tests (Master Builder Phase 0 past-last-rung gate)
   posedProblemVisible, // exported for unit tests (#126 transfer_problem close guard boundary)
   isEmptyA3Turn, // exported for unit tests (#176 empty-A3-turn abrupt-close guard boundary)
+  salvageCloseProblem, // exported for unit tests (2026-08-05 empty-turn close-salvage boundary)
   shouldRunCloseNet, // exported for unit tests (#198 close-detector net gate)
   browserOptedIntoDrafts, // exported for unit tests (per-browser dev-draft cookie gate)
   buildWhySummitSeedBlock, // exported for unit tests (Why Summit probe seed block)
