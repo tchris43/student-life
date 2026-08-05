@@ -1910,7 +1910,7 @@
                 // first token arrived — the caret takes over from here (clearDots is
                 // paired with every cursorSpan removal in this handler, so every branch
                 // that tears the turn down drops the dots too)
-                assistantBubble.textContent = stripInternalPrincipleId(stripLoopMarker(stripIntakeTag(stripWhySummitTags(fullResponse))));
+                assistantBubble.textContent = stripCoreLoopTag(stripInternalPrincipleId(stripLoopMarker(stripIntakeTag(stripWhySummitTags(fullResponse)))));
                 assistantBubble.appendChild(cursorSpan);
                 scrollToBottom();
               } else if (data.type === 'ping') {
@@ -4012,6 +4012,22 @@
       return text.replace(/\bNew principle:\s*\S+\s*/gi, '');
     }
 
+    // Core-loop render-strip (agent3.md § OUTPUT FORMAT, added in the 2026-08-05
+    // publish): A3 opens EVERY loop turn with an identifier tag —
+    // [Agent 3 — <date> — Core Loop — <phase> — Tier <N> — <Archetype>] — which is
+    // internal and must never reach the learner. Same split as stripWhySummitTags:
+    // DISPLAY only, so fullResponse stays raw for the server transcript / A4 scoring.
+    // AUDIT: gated on the literal "Core Loop" INSIDE the brackets (and [^\]]* can't
+    // cross a ']'), so it can only eat a real tag — never a learner's or A3's prose
+    // that merely starts with a bracket. The <phase> vocabulary is deliberately NOT
+    // matched: shared-todo #242 renames those tokens (Open / Develop / Bridge Forward
+    // / Close), and this strip must survive that cutover untouched.
+    // The date segment is likewise unmatched — it version-stamps and will drift.
+    function stripCoreLoopTag(text) {
+      if (typeof text !== 'string') return text;
+      return text.replace(/\[\s*Agent\s*\d+\s*[—–-][^\]]*Core Loop[^\]]*\]\s*/gi, '');
+    }
+
     // Fold a rendered Master-Intake summary turn into a quiet "Your intake
     // summary" expander. Native <details> = accessible, keyboard/mobile-OK, no
     // toggle JS. Called from BOTH paths — live ('done' handler after
@@ -4037,7 +4053,7 @@
         bubble.textContent = '';
         return;
       }
-      content = stripInternalPrincipleId(stripLoopMarker(stripIntakeTag(stripWhySummitTags(content))));
+      content = stripCoreLoopTag(stripInternalPrincipleId(stripLoopMarker(stripIntakeTag(stripWhySummitTags(content)))));
       if (typeof window.marked === 'undefined') {
         bubble.textContent = content;
         return;
