@@ -1951,7 +1951,18 @@
                   '<span class="dot"></span><span class="dot"></span><span class="dot"></span>';
                 const synthSubtext = document.createElement('div');
                 synthSubtext.className = 'plan-loader-subtext';
-                synthSubtext.textContent = 'About 20 seconds — fitting the rest of today around where you already are.';
+                // DURATION CORRECTED 2026-08-05. This said "About 20 seconds"; the
+                // call actually runs ~105s (p50, migration 066 latency data). Every
+                // learner was promised 20s, waited five times that, and watched the
+                // label flip to "Still working" for the last ~80 seconds — the worst
+                // shape a wait can have, and worse than a long wait labelled honestly.
+                // AUDIT: deliberately says "a minute or two" rather than a precise
+                // number. Two reasons: the measurement rests on few samples so far,
+                // and a promise should ERR LONG — overshooting makes the wait feel
+                // quick, undershooting is the exact bug being fixed here. Re-tune
+                // once real latency data accumulates; do NOT tighten this toward the
+                // median, or a slow call re-creates the broken promise.
+                synthSubtext.textContent = 'About a minute or two — fitting the rest of today around where you already are.';
                 synthesizingLoader.appendChild(synthRow);
                 synthesizingLoader.appendChild(synthSubtext);
                 assistantBubble.parentNode.appendChild(synthesizingLoader);
@@ -1972,9 +1983,15 @@
                     clearInterval(synthTimer); return;
                   }
                   const elapsedSec = (Date.now() - synthLoaderStart) / 1000;
-                  if (elapsedSec < 6) synthLabelEl.textContent = synthStages[0];
-                  else if (elapsedSec < 14) synthLabelEl.textContent = synthStages[1];
-                  else if (elapsedSec < 24) synthLabelEl.textContent = synthStages[2];
+                  // THRESHOLDS CORRECTED 2026-08-05 — see the subtext AUDIT above.
+                  // These were 6/14/24s, calibrated for a call that no longer exists:
+                  // "Almost there — finalizing" arrived at 24s into a ~105s wait, so
+                  // the learner was told it was nearly done with 80% of the wait left.
+                  // Now spaced across the real duration, with "Almost there" held back
+                  // until the call genuinely usually is.
+                  if (elapsedSec < 30) synthLabelEl.textContent = synthStages[0];
+                  else if (elapsedSec < 75) synthLabelEl.textContent = synthStages[1];
+                  else if (elapsedSec < 120) synthLabelEl.textContent = synthStages[2];
                   else {
                     synthLabelEl.textContent = 'Still working';
                     synthSubtext.textContent = 'Taking a little longer — still personalizing, hang tight.';
@@ -2859,7 +2876,12 @@
         + '<span class="dot"></span><span class="dot"></span><span class="dot"></span>';
       const subtext = document.createElement('div');
       subtext.className = 'plan-loader-subtext';
-      subtext.textContent = 'This usually takes about 15 seconds — grading your session.';
+      // DURATION CORRECTED 2026-08-05, same bug as the synthesis loader: this said
+      // "about 15 seconds" against a measured ~79s p50 (migration 066 data, 11
+      // samples). Errs LONG on purpose — see the synthesis AUDIT. Re-tune from real
+      // data, and note AGENT4_EFFORT can move the true duration, so re-check this
+      // copy if that env var is ever changed.
+      subtext.textContent = 'This usually takes a minute or so — grading your session.';
       wrapper.appendChild(row);
       wrapper.appendChild(subtext);
 
@@ -2869,9 +2891,11 @@
       const timer = setInterval(function () {
         if (!document.body.contains(wrapper)) { clearInterval(timer); return; }
         const elapsedSec = (Date.now() - start) / 1000;
-        if (elapsedSec < 7) labelEl.textContent = stages[0];
-        else if (elapsedSec < 16) labelEl.textContent = stages[1];
-        else if (elapsedSec < 28) labelEl.textContent = stages[2];
+        // Were 7/16/28s — "Almost there" landed at 28s into a ~79s wait. Spaced
+        // across the real duration; "Almost there" held until it usually is.
+        if (elapsedSec < 20) labelEl.textContent = stages[0];
+        else if (elapsedSec < 55) labelEl.textContent = stages[1];
+        else if (elapsedSec < 95) labelEl.textContent = stages[2];
         else {
           labelEl.textContent = 'Still working';
           subtext.textContent = 'Taking a little longer — still scoring, hang tight.';
