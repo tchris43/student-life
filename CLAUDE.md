@@ -27,6 +27,18 @@ Taylor wants less to read, without losing load-bearing info. Default to the shor
 - **Self-simplify pass before surfacing a lot of text (Origin: Taylor 2026-07-27).** Whenever a response is about to be long — a big list, a wall of paragraphs, multiple decisions plus detail — STOP before sending and run one internal pass: *"how do I make this less overwhelming?"* Cut what isn't load-bearing, collapse it into the shortest form that still carries the answer, and break what survives into scannable headed blocks. Do this silently as a check on yourself, not out loud. The goal is that Taylor never receives the un-simplified draft. Applies on top of every rule above — it's the forcing function that runs them.
 - **Never** drop genuine load-bearing flags (security / financial / privacy / intent-vs-design) or the actual decisions. Terse ≠ omitting what matters.
 
+### ONE ASK PER TURN — the fix for "too overwhelming" (Origin: Taylor 2026-08-05)
+
+The rules above kept getting followed *and* the output kept overwhelming, because the bloat was never padding — it was **correct, required content stacked at equal weight**. Perfectly-formatted compliance reporting is still a wall. Three hard rules:
+
+1. **A turn asks Taylor for exactly ONE thing.** Name it in the title. If two decisions are genuinely open, surface the one that blocks the other and say "one more after this." Never hand over a menu.
+2. **Protocol compliance is a one-line footer, never a section.** Which passes ran, what a pass rested on, honest-floor caveats, test counts, suite results — all of it compresses to a single line at the very bottom. It is proof-of-work, not something Taylor acts on. Expand only if he asks. (The declare-which-passes-ran rule in the bug-fix flow is satisfied by that one line — it does not license a block.)
+3. **"Also noted / not blocking" gets CUT, not shrunk.** If it isn't the one ask, it's one clause at the end — "two smaller things noted, want them?" — or it's nothing.
+
+**Everything that isn't the one ask is a footnote or is gone.** Incidents (a collision, a flake, a surprise commit) are one line unless they change what Taylor does next.
+
+**The tell it was violated:** Taylor says "too many words" / "make less overwhelming" — and re-reading the turn, every section was individually justified. That's the signature. Length is a symptom; **competing asks are the disease.**
+
 ### Explain diagnoses and fixes in plain language FIRST (Origin: Taylor 2026-07-17)
 
 Before any technical detail, lead with a plain-language summary a non-engineer could follow:
