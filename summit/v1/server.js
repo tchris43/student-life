@@ -4764,6 +4764,98 @@ const SCORING_TOOL_SCHEMA = {
 };
 const _scoringAjv = new Ajv({ allErrors: true, strict: false });
 const validateScoreFn = _scoringAjv.compile(SCORING_TOOL_SCHEMA);
+
+// clampScoreInput — trim OPTIONAL over-long string fields to their schema cap
+// BEFORE validation, so a long tail on a side field can never discard the score.
+//
+// WHY (live outage 2026-08-04, session 275fbee9): A4 emitted a 4,756-char
+// `memory_summary` against its `maxLength: 4000`. Ajv rejects the WHOLE tool
+// input on any single violation, so `score`/`starting_point`/`reasoning`/`gaps`
+// — all four present and valid — were thrown away with it. That happened on
+// three separate scoring events in one session (six billed Sonnet calls), and
+// the learner got no score at all. `memory_summary` is not even in `required`:
+// an OPTIONAL field was destroying the required ones.
+//
+// Truncating (not dropping) is the deliberate choice: memory_summary is prose
+// carried into the learner's future sessions, so the first 4,000 chars are worth
+// far more than nothing. The cap is a storage bound, not a correctness bound —
+// db.recordMemory throws above 4,000 too, so clamping here fixes that write as
+// well. Only fields with a schema maxLength are touched; nothing else is
+// rewritten, so a valid input passes through byte-identical.
+//
+// AUDIT: reads the caps off SCORING_TOOL_SCHEMA rather than hardcoding 4000 —
+// if the schema's cap moves, this follows it. Non-string / absent values are
+// left alone so an unexpected shape still reaches Ajv and fails loudly.
+// AUDIT: mutates a SHALLOW COPY, never the caller's object, so the raw model
+// output stays intact for logging.
+// salvageScoreInput — LAST RESORT. After both attempts have failed validation,
+// drop the OPTIONAL fields Ajv is complaining about and keep the score if what
+// remains is valid. Returns the salvaged object, or null if it cannot be saved.
+//
+// WHY: clampScoreInput fixes the one failure mode we've actually seen (a length
+// overrun). It does nothing for the general shape of that bug — ANY malformed
+// optional field (a bad `fluency_gaps` enum, a malformed `learner_style_ops` op,
+// a non-string `application_read`) still discards four perfectly good required
+// fields. The lesson of the 2026-08-04 outage generalizes: an OPTIONAL field must
+// never cost the learner their score.
+//
+// Deliberately ordered LAST — the retry (now error-informed) gets first crack at
+// producing a complete, correct score; only when that has also failed do we
+// degrade to a partial one. A partial score beats no score; the learner sees
+// their number and their gaps, and the side data was optional by definition.
+//
+// AUDIT: REQUIRED fields are never dropped — if `score`/`starting_point`/
+// `reasoning`/`gaps` are the problem, this returns null and the caller still
+// reports scoring_invalid_output. A missing required field is a real A4 failure
+// and must stay loud.
+// AUDIT: loops because dropping one field can reveal the next error under
+// allErrors:false semantics; bounded by the number of optional properties, so it
+// always terminates. Any error that is not a droppable top-level optional field
+// ends the attempt.
+function salvageScoreInput(input) {
+  if (!input || typeof input !== 'object') return null;
+  const required = new Set(SCORING_TOOL_SCHEMA.required || []);
+  const optional = new Set(
+    Object.keys(SCORING_TOOL_SCHEMA.properties || {}).filter((k) => !required.has(k)),
+  );
+  let working = { ...input };
+  const dropped = [];
+  for (let i = 0; i <= optional.size; i += 1) {
+    if (validateScoreFn(working)) {
+      if (!dropped.length) return working;
+      console.warn(`[score] salvaged by dropping optional field(s): ${dropped.join(', ')}`);
+      return working;
+    }
+    // Which top-level optional fields are implicated by this round of errors?
+    const toDrop = (validateScoreFn.errors || [])
+      .map((e) => {
+        // '/memory_summary', '/fluency_gaps/0/class' → 'memory_summary', 'fluency_gaps'
+        const seg = String(e.instancePath || '').split('/')[1];
+        // additionalProperties reports an empty instancePath + the key in params.
+        return seg || (e.params && e.params.additionalProperty) || null;
+      })
+      .filter((k) => k && optional.has(k));
+    if (!toDrop.length) return null; // required-field failure (or unfixable) → stay loud
+    for (const k of toDrop) { delete working[k]; dropped.push(k); }
+  }
+  return null;
+}
+
+function clampScoreInput(input) {
+  if (!input || typeof input !== 'object') return input;
+  const props = SCORING_TOOL_SCHEMA.properties || {};
+  let out = input;
+  for (const [key, spec] of Object.entries(props)) {
+    const cap = spec && spec.maxLength;
+    if (typeof cap !== 'number') continue;
+    const val = input[key];
+    if (typeof val !== 'string' || val.length <= cap) continue;
+    if (out === input) out = { ...input };
+    out[key] = val.slice(0, cap);
+    console.warn(`[score] clamped ${key} from ${val.length} to ${cap} chars (schema maxLength)`);
+  }
+  return out;
+}
 // Probe v2 Scorer (emit_reports) validator — the firewall contract (two string
 // fields) compiled from lib/probe-v2.js's tool schema.
 const validateEmitReportsFn = _scoringAjv.compile(probeV2.EMIT_REPORTS_TOOL.input_schema);
@@ -5015,11 +5107,32 @@ async function scoreSession({
   let scoreInput = null;
   let lastErrors = null;
   let lastResponse = null;
+  // Last CLAMPED-but-still-invalid tool input, kept for the salvage pass below.
+  let lastCandidate = null;
+  // Set when attempt 2's Anthropic call itself threw. The loop BREAKS instead of
+  // returning so the salvage pass below still runs (intent-check #2, 2026-08-04):
+  // a network/500 on the retry used to discard a perfectly salvageable attempt-1
+  // candidate — the exact "learner gets nothing" outcome this fix exists to stop.
+  let anthropicFailure = null;
+  // Provenance of a DEGRADED score, persisted with the row so a partial card is
+  // never mistaken for a complete one (intent-check #1, 2026-08-04).
+  const degraded = { clamped: [], dropped: [] };
   // AUDIT: latency of the attempt that produced lastResponse — NOT the sum
   // across retries. The recorded row describes one billed call, so its duration
   // must describe that same call. Retry overhead is visible instead as two rows
   // for one scoring event.
   let lastLatencyMs = null;
+  // Conversation for the retry. Attempt 1 sends just the scoring request; if it
+  // fails validation, attempt 2 is sent the rejected tool call plus the literal
+  // Ajv errors so it can CORRECT the specific field.
+  //
+  // WHY (same 2026-08-04 outage): the retry used to re-send a byte-identical
+  // request, so attempt 2 reproduced attempt 1's mistake every time — the logs
+  // show the same `memory_summary` maxLength error on 1/2 and 2/2, three events
+  // running. That is a guaranteed doubling of cost and latency buying nothing.
+  // A retry that isn't told what was wrong is not a retry.
+  /** @type {any[]} */
+  const scoringMessages = [{ role: 'user', content: userMessage }];
   for (let attempt = 1; attempt <= 2; attempt++) {
     let response;
     const attemptStartedAt = Date.now();
@@ -5031,12 +5144,14 @@ async function scoreSession({
         system: [{ type: 'text', text: agent4Prompt }],
         tools: [scoringTool],
         tool_choice: { type: 'tool', name: 'record_score' },
-        messages: [{ role: 'user', content: userMessage }],
+        messages: scoringMessages,
       });
     } catch (err) {
       console.error(`[score] Anthropic call failed attempt ${attempt}/2:`, err.message);
       if (attempt === 2) {
-        return { success: false, error: 'anthropic_failed', errorDetail: err.message };
+        // BREAK, don't return — the salvage pass below may still rescue attempt 1.
+        anthropicFailure = err.message;
+        break;
       }
       continue;
     }
@@ -5069,26 +5184,121 @@ async function scoreSession({
     if (!toolUseBlock) {
       lastErrors = 'no_tool_use_block';
       console.warn(`[score] no tool_use attempt ${attempt}/2`, { session_id: sessionId });
+      // Tell attempt 2 what went wrong here too (intent-check #3, 2026-08-04) —
+      // this branch used to `continue` without touching scoringMessages, leaving
+      // the byte-identical blind re-send the fix was written to eliminate.
+      // A plain text nudge, not a tool_result: there is no tool_use_id to answer.
+      // AUDIT: guarded on non-empty content — the API rejects an assistant turn
+      // with an empty content array, which would turn a recoverable miss into a
+      // hard 400. tool_choice stays forced, so a DIFFERENT tool cannot appear.
+      if (attempt === 1 && Array.isArray(response.content) && response.content.length > 0) {
+        scoringMessages.push(
+          { role: 'assistant', content: response.content },
+          {
+            role: 'user',
+            content: 'You did not call the record_score tool. Call record_score now with the '
+              + 'complete score for this session — it is the only valid way to respond.',
+          },
+        );
+      }
       continue;
     }
-    if (validateScoreFn(toolUseBlock.input)) {
-      scoreInput = toolUseBlock.input;
+    // Clamp BEFORE validating: an over-long optional field is a trim, not a
+    // reason to discard a complete score card. See clampScoreInput.
+    const candidate = clampScoreInput(toolUseBlock.input);
+    if (validateScoreFn(candidate)) {
+      // Record WHICH fields were trimmed, so the persisted row carries the fact.
+      // Identity-compare is exact: clampScoreInput returns the SAME object when
+      // nothing needed clamping (see C3), and a fresh copy when it did.
+      if (candidate !== toolUseBlock.input) {
+        degraded.clamped = Object.keys(candidate).filter(
+          (k) => candidate[k] !== toolUseBlock.input[k],
+        );
+      }
+      scoreInput = candidate;
       break;
     }
+    lastCandidate = candidate;
     lastErrors = validateScoreFn.errors;
     console.warn(`[score] Ajv fail attempt ${attempt}/2`, {
       session_id: sessionId,
       errors: lastErrors,
     });
+    // Feed the rejection back so attempt 2 can fix the named field instead of
+    // repeating the same output. Mirrors the tool_use/tool_result shape the API
+    // expects: the assistant's rejected call, then a tool_result carrying the
+    // validation errors. Only built when a retry actually follows.
+    // AUDIT: `is_error: true` marks this a failed tool call, which is what keeps
+    // the model correcting rather than treating the errors as new content to
+    // summarize. Errors are JSON-stringified with a length guard so a pathological
+    // allErrors list can't crowd out the transcript.
+    if (attempt === 1) {
+      scoringMessages.push(
+        { role: 'assistant', content: response.content },
+        {
+          role: 'user',
+          content: [{
+            type: 'tool_result',
+            tool_use_id: toolUseBlock.id,
+            is_error: true,
+            content:
+              'record_score was REJECTED by schema validation. Fix ONLY what these errors name, '
+              + 'keep everything else identical, and call record_score again:\n'
+              + JSON.stringify(lastErrors).slice(0, 2000),
+          }],
+        },
+      );
+    }
+  }
+
+  // LAST RESORT. Both attempts failed validation — rather than hand the learner
+  // nothing, drop the OPTIONAL fields Ajv objected to and keep the score if the
+  // required four survive. Returns null (and we still fail) when a REQUIRED field
+  // is what's broken. See salvageScoreInput.
+  if (!scoreInput && lastCandidate) {
+    const salvaged = salvageScoreInput(lastCandidate);
+    if (salvaged) {
+      degraded.dropped = Object.keys(lastCandidate).filter((k) => !(k in salvaged));
+      // Clamping that happened on the salvaged candidate still counts as degraded.
+      degraded.clamped = degraded.clamped.length ? degraded.clamped : [];
+      console.warn(
+        `[score] SALVAGED partial score after 2 failed attempts session=${sessionId} `
+        + `dropped=${degraded.dropped.join(',') || 'none'}`,
+      );
+      scoreInput = salvaged;
+    }
   }
 
   if (!scoreInput) {
+    // An attempt-2 API error only surfaces as anthropic_failed once salvage has
+    // had its chance (intent-check #2) — a rescued score outranks the error.
+    if (anthropicFailure) {
+      return { success: false, error: 'anthropic_failed', errorDetail: anthropicFailure };
+    }
     return {
       success: false,
       error: 'scoring_invalid_output',
       errorDetail: lastErrors,
       lastResponse,
     };
+  }
+
+  // Stamp the degradation onto the score BEFORE it persists (intent-check #1).
+  // WHY: without this a clamped/salvaged card is byte-identical to a clean one, so
+  // (a) the learner's partial report reads as a deliberate omission, and (b) the
+  // upstream A4 prompt defect that forced the degradation is invisible in prod —
+  // exactly how the 2026-08-04 outage stayed hidden until someone read token_usage.
+  // Queryable as `score->'_degraded'`; the card ignores unknown keys, so nothing
+  // renders differently until someone chooses to surface it.
+  // AUDIT: applied AFTER Ajv (SCORING_TOOL_SCHEMA is additionalProperties:false, so
+  // this key would fail validation) and only when something actually degraded, so a
+  // clean score row stays byte-for-byte what it is today.
+  if (degraded.clamped.length || degraded.dropped.length) {
+    scoreInput = { ...scoreInput, _degraded: degraded };
+    console.warn(
+      `[score] DEGRADED score persisted session=${sessionId} `
+      + `clamped=${degraded.clamped.join(',') || 'none'} dropped=${degraded.dropped.join(',') || 'none'}`,
+    );
   }
 
   // Score ALWAYS persists. User must be able to see their own score history
@@ -8667,6 +8877,8 @@ module.exports = {
   AGENT_CONFIG,
   getGameplanTool,
   getEndIntakeTool,
+  clampScoreInput, // exported for unit tests (an over-long OPTIONAL field must never discard a score)
+  salvageScoreInput, // exported for unit tests (last-resort drop of malformed OPTIONAL fields)
   SCORING_TOOL_SCHEMA, // exported for unit tests (the A4 record_score contract — that
                        // application_read stays OPTIONAL is the load-bearing assertion)
   callModelWithTool,
