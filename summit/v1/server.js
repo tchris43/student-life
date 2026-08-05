@@ -439,6 +439,16 @@ async function rehydrateDraftCache() {
   return drafts.length;
 }
 
+// Test-only: seed (or clear, with content === null) one agent's entry in the draft
+// cache, so the draft-gating contract test can prove a saved draft does NOT reach a
+// non-opted-in browser WITHOUT touching the real prompt_drafts table or writing a
+// prompts/<agent>.dev.md file. Requires db.isEnabled() — pair with db.__setMockClient.
+// Production code never calls this.
+function __seedDraftForTest(agent, content) {
+  if (content === null) _draftCache.delete(agent);
+  else _draftCache.set(agent, content);
+}
+
 // The dev draft for an agent, or null if none. DB-backed via the in-memory cache
 // when Supabase is configured; falls back to the local prompts/<agent>.dev.md
 // file for local dev with no DB (where the filesystem is durable anyway).
@@ -448,12 +458,12 @@ function readDevDraft(agent) {
   catch (e) { return null; }
 }
 
-// The prompt the RUNTIME should use: the dev draft if one exists on this server,
-// else the published live file. All prompt loaders go through this so a saved dev
-// draft takes effect immediately (and production, with no .dev.md, serves live).
-function loadActivePrompt(agent) {
-  return readDevDraft(agent) ?? fs.readFileSync(livePromptPath(agent), 'utf8');
-}
+// NOTE: there used to be a loadActivePrompt(agent) here — draft-if-present, else
+// live, with NO notion of who is asking. It was DELETED 2026-08-05, not just
+// unused: every prompt that reaches a learner must be resolved against a specific
+// browser's opt-in, and an un-gated loader sitting in scope is exactly how the
+// probe pipeline ended up serving unpublished drafts to real learners. Use
+// loadActivePromptFor(optedIn, agent) below, or getDraftPromptForAgent(req, agent).
 
 // Per-browser draft opt-in. A saved dev draft lives in ONE global file
 // (prompts/<agent>.dev.md), but only a browser that has explicitly opted in by
@@ -477,6 +487,25 @@ function getDraftPromptForAgent(req, agent) {
   if (!VALID_AGENTS.has(agent)) return null;
   if (!browserOptedIntoDrafts(req)) return null;
   return readDevDraft(agent);
+}
+
+// Resolve a whole prompt STRING for a caller that has already decided whether the
+// requesting browser is opted into drafts: draft if opted in and one exists, else
+// the published file. The sibling of getDraftPromptForAgent (which returns
+// draft-or-null and reads the cookie itself).
+//
+// Takes the opt-in as a BOOLEAN, not a req, so a background job (runDecomposeJob)
+// can capture the flag at fire time and still resolve correctly after its request
+// object is gone.
+//
+// AUDIT: `optedIn` false is the safe direction — the learner sees published
+// pedagogy. Never default it to true, and never resolve a learner-facing prompt
+// without an opt-in in hand: that was the 2026-08-03 probe-pipeline bug, where
+// agent_prober, agent_gapfinder, agent_pretest, agent_scorer and agent_decomposer
+// all ran unpublished drafts for real learners, with no publish step and no signal.
+function loadActivePromptFor(optedIn, agent) {
+  const draft = optedIn && VALID_AGENTS.has(agent) ? readDevDraft(agent) : null;
+  return draft ?? fs.readFileSync(livePromptPath(agent), 'utf8');
 }
 
 // ============================================================
@@ -7053,7 +7082,9 @@ app.post('/api/projects/:id/probe', requireProjectOwnership, async (req, res) =>
     // unhandledRejection); runDecomposeJob marks 'failed' on expected paths.
     // probeConfig rides along so the job can fill in the derived Gap-Finder scan
     // size once the decomposition exists (#210).
-    runDecomposeJob(materialId, req.user_id, sourceText, { autoPublish, probeConfig }).catch((err) => {
+    runDecomposeJob(materialId, req.user_id, sourceText, {
+      autoPublish, probeConfig, draftsOptedIn: browserOptedIntoDrafts(req),
+    }).catch((err) => {
       console.error(`[projects/probe] job crashed project=${req.params.id} material=${materialId}:`, err && err.message);
     });
     return res.status(202).json({ ok: true, materialId, status: 'decomposing' });
@@ -7735,7 +7766,12 @@ app.post('/api/probe/force-finish', async (req, res) => {
 // getPayload resolves the session's material_id → cached Decomposer payload;
 // runScorer binds the Scorer prompt (hot-reloaded) + the emit_reports validator
 // onto callModelWithTool. The gates (auth/owner/phase) live in the handlers.
-function buildProbeScoringDeps() {
+// `req` is required: the Scorer prompt is cookie-gated like every other learner-
+// facing prompt, so a saved agent_scorer draft only grades the opted-in browser's
+// own probes. Both call sites are inside a request (the chat-turn auto-close and
+// POST /api/probe/v2/finish), so there is always a req to read the cookie from.
+function buildProbeScoringDeps(req) {
+  const draftsOptedIn = browserOptedIntoDrafts(req);
   return {
     countExchanges: db.countProbeExchanges,
     getPayload: async (sessionId) => {
@@ -7760,7 +7796,7 @@ function buildProbeScoringDeps() {
     },
     runScorer: (input) => probeV2.runScorer(input, {
       callModelWithTool,
-      systemPrompt: loadActivePrompt('agent_scorer'),
+      systemPrompt: loadActivePromptFor(draftsOptedIn, 'agent_scorer'),
       validateReports: validateEmitReportsFn,
     }),
     // Mode → Scorer (2026-07-27): the material's creator-chosen probe mode, so
@@ -7832,7 +7868,12 @@ function buildProbeScoringDeps() {
 // means only the two literals can select a variant, so the worst case is loading one
 // of two known repo files — no path traversal / prompt-injection surface. The `load`
 // param is injectable so the branch logic is unit-testable without real files.
-function resolveProberPrompt(mode, load = loadActivePrompt) {
+// AUDIT: the DEFAULT loader is deliberately the PUBLISHED-only one (opt-in false).
+// It used to default to loadActivePrompt, which served any saved dev draft to every
+// learner — see loadActivePromptFor. A caller that wants draft-swapping must pass a
+// cookie-gated loader explicitly (buildProberDeps does); forgetting to now degrades
+// to "learner gets the published prompt", which is the safe direction.
+function resolveProberPrompt(mode, load = (agent) => loadActivePromptFor(false, agent)) {
   if (mode === 'gapfinder' || mode === 'pretest') {
     try {
       const text = load('agent_' + mode);
@@ -7871,7 +7912,14 @@ function buildProberDeps(req) {
     // Learner-chosen probe MODE (gapfinder / pretest) selects a Prober variant;
     // sent per /api/chat turn in req.body.probeMode. Falls back to the base Prober
     // (placeholder variants + unknown/absent mode). See resolveProberPrompt.
-    loadProberPrompt: (mode) => resolveProberPrompt(mode !== undefined ? mode : (req.body && req.body.probeMode)),
+    // Draft opt-in is read from THIS request's cookie, so a saved Prober/Gap-Finder/
+    // Pre-Test draft only runs for the browser that opted in — every learner keeps
+    // the published prompt until someone publishes. (Before 2026-08-05 this used the
+    // un-gated loadActivePrompt default and shipped drafts to everyone.)
+    loadProberPrompt: (mode) => resolveProberPrompt(
+      mode !== undefined ? mode : (req.body && req.body.probeMode),
+      (agent) => loadActivePromptFor(browserOptedIntoDrafts(req), agent),
+    ),
     callModel,
     streamTokens: probeChat.streamWithToolDetection,
     persist: async ({ sessionId, messages, fullResponse, systemPromptChars, probeMode }) => {
@@ -7889,7 +7937,7 @@ function buildProberDeps(req) {
       });
     },
     runScoringTrigger: probeV2.runScoringTrigger,
-    scoringDeps: buildProbeScoringDeps(),
+    scoringDeps: buildProbeScoringDeps(req),
     newEndId: () => require('crypto').randomUUID(),
   };
 }
@@ -7900,7 +7948,7 @@ app.post('/api/probe/v2/finish', async (req, res) => {
     isValidSessionId,
     getSessionMeta: db.getSessionMeta,
     runScoringTrigger: probeV2.runScoringTrigger,
-    scoringDeps: buildProbeScoringDeps(),
+    scoringDeps: buildProbeScoringDeps(req),
   });
 });
 
@@ -8132,10 +8180,18 @@ app.get('/api/why-summit/status', async (req, res) => {
 // buildDecomposerDeps — binds the Decomposer prompt (hot-reloaded) + the
 // decompose_material validator onto callModelWithTool for runDecomposer.
 // Mirrors the Scorer wiring in buildProbeScoringDeps.
-function buildDecomposerDeps(assessmentFormat) {
+// draftsOptedIn: whether the browser that ASKED for this decompose was in DEV mode.
+// Decompose runs once, on the professor's configure request, and its payload is then
+// cached and reused by every learner who probes that material — so the opt-in that
+// governs it is the CONFIGURING browser's, not the probing learner's (Taylor ruled
+// 2026-08-05, option A). Consequence, by design: a material configured from a
+// DEV-mode browser has draft-built ground truth for all of its learners; every other
+// material is unaffected. Passed as a boolean rather than a req because the job runs
+// unawaited, after its request is gone.
+function buildDecomposerDeps(assessmentFormat, draftsOptedIn = false) {
   return {
     callModelWithTool,
-    systemPrompt: loadActivePrompt('agent_decomposer'),
+    systemPrompt: loadActivePromptFor(draftsOptedIn, 'agent_decomposer'),
     validatePayload: validateDecomposePayloadFn,
     // #185 W21: optional exam format/register (Pre-Test) → runDecomposer folds it
     // into the source-material message so seeds mirror the assessment. null = today.
@@ -8183,7 +8239,9 @@ async function runDecomposeJob(materialId, ownerUserId, sourceMaterial, opts = {
   // professor to review, so 'ready' would strand the probe unpublished. Course
   // templates leave this false and stop at 'ready' for the prof to review+publish.
   const autoPublish = !!opts.autoPublish;
-  const deps = buildDecomposerDeps(opts.assessmentFormat);
+  // draftsOptedIn is captured by the CALLER at fire time (browserOptedIntoDrafts(req)),
+  // because this job outlives the request. Absent → false → published prompt.
+  const deps = buildDecomposerDeps(opts.assessmentFormat, !!opts.draftsOptedIn);
   let payload = null;
   let lastErr = null;
   const startedAt = Date.now();
@@ -8328,7 +8386,10 @@ app.post('/api/probe/v2/configure', handleUpload, async (req, res) => {
     // rejection is an unhandledRejection); runDecomposeJob already marks 'failed'
     // on expected paths, so this only traps a truly unexpected throw.
     // #185 W21: pass the exam format (if the prof set one) so Pre-Test seeds mirror it.
-    runDecomposeJob(materialId, req.user_id, sourceMaterial, { assessmentFormat: cfg && cfg.assessment_format, probeConfig: cfg }).catch((err) => {
+    runDecomposeJob(materialId, req.user_id, sourceMaterial, {
+      assessmentFormat: cfg && cfg.assessment_format, probeConfig: cfg,
+      draftsOptedIn: browserOptedIntoDrafts(req),
+    }).catch((err) => {
       console.error(`[probe-v2/configure] job crashed material=${materialId}:`, err && err.message);
     });
     return res.status(202).json({ ok: true, materialId, status: 'decomposing' });
@@ -9015,6 +9076,9 @@ module.exports = {
   salvageCloseProblem, // exported for unit tests (2026-08-05 empty-turn close-salvage boundary)
   shouldRunCloseNet, // exported for unit tests (#198 close-detector net gate)
   browserOptedIntoDrafts, // exported for unit tests (per-browser dev-draft cookie gate)
+  loadActivePromptFor, // exported for the draft-gating contract test (opt-in → draft-vs-published)
+  VALID_AGENTS, // exported for the draft-gating contract test (the gate must cover EVERY agent)
+  __seedDraftForTest, // test-only: seed the in-memory draft cache
   buildWhySummitSeedBlock, // exported for unit tests (Why Summit probe seed block)
   buildCrossProjectStyleBlock, // exported for unit tests (bug #91 cross-project style carry)
   excludeIndictmentExchange, // exported for unit tests (Why Summit A4 indictment exclusion)
