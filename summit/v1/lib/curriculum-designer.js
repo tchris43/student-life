@@ -249,6 +249,36 @@ function isEffectivelyEmptyTurn(text) {
   return text.replace(LEADING_HEADER_LINE, '').trim().length === 0;
 }
 
+// -----------------------------------------------------------------------------
+// legalUnitsForRepair — project a decomposition down to the closed set of unit_ids
+// a rejected curriculum is allowed to reference, for the `proposal_invalid` SSE.
+//
+// WHY (2026-08-05): the repair message the client hands back to the Architect named
+// only the OFFENDING unit_id and never the legal options, so repair meant recalling
+// all N unit_ids from far back in a long context. Two live rejections (project
+// d18c272c; session dc64b0c7) never recovered. Shipping the set turns repair into
+// selection. Client-side formatting: buildCurriculumRepairMessage in curriculum-errors.js.
+//
+// AUDIT: deliberately a PROJECTION, not the raw decomposition. A unit carries its
+// canonical_branch + exhaustive leaves + prose pointers; shipping those over SSE
+// would be orders of magnitude larger than the errors they accompany, and none of
+// it constrains which unit_ids are legal. Three fields is the whole contract.
+//
+// AUDIT: filters unit-less entries rather than emitting `undefined` ids — a malformed
+// stored unit must not become a fake "legal" option the Architect then tries to use.
+function legalUnitsForRepair(decomposition) {
+  if (!Array.isArray(decomposition)) return [];
+  return decomposition
+    .filter((u) => u && typeof u.unit_id === 'string' && u.unit_id)
+    .map((u) => ({
+      unit_id: u.unit_id,
+      label: typeof u.label === 'string' ? u.label : null,
+      depends_on: Array.isArray(u.depends_on)
+        ? u.depends_on.filter((d) => typeof d === 'string' && d)
+        : [],
+    }));
+}
+
 function classifyDesignTurn({ toolDetected, toolInputParsed, stopReason, fullResponse }, validateMasterFn, opts = {}) {
   // Guard FIRST — a max_tokens cut-off can land BEFORE the tool_use block even
   // completes, so toolDetected may be false and input null while the turn was
@@ -1096,6 +1126,31 @@ async function handleDesignChat(req, res, deps) {
 
   openSse(res);
 
+  // Tell the client a DECOMPOSE turn is starting, so it can show a wait built for
+  // minutes instead of the generic thinking dots.
+  //
+  // WHY THIS IS NEEDED AT ALL: the decompose turn forces a tool, so it emits no
+  // text — the client sees an open stream and nothing else for ~5 minutes per
+  // chunk. Nothing distinguished that from a normal 5-second reply, so the
+  // longest wait in the product looked identical to the shortest.
+  //
+  // AUDIT: purely additive and fire-and-forget-shaped — it carries no state the
+  // server later reads, and the client ignores unknown SSE types, so an older
+  // frontend is unaffected. `totalChunks` is null on a single-chunk source: that
+  // is the honest value (there is no denominator), and the client must render an
+  // elapsed-aware wait rather than inventing "1 of 1" progress.
+  if (decomposeMode) {
+    writeSse(res, {
+      type: 'decompose_start',
+      reconcile: !!reconcileMode,
+      chunkIndex: reconcileMode ? null : chunkIndex,
+      totalChunks: (chunkPlan && chunkPlan.length > 1) ? chunkPlan.length : null,
+      label: (!reconcileMode && chunkPlan && chunkIndex != null && chunkPlan[chunkIndex])
+        ? chunkPlan[chunkIndex].label
+        : null,
+    });
+  }
+
   // Turn latency — only read by the empty_turn_diagnostics row below (an empty turn
   // that returned in 2s is a different failure from one that took 90s).
   const turnStartMs = Date.now();
@@ -1362,7 +1417,14 @@ async function handleDesignChat(req, res, deps) {
             // Same posture as proposal_invalid: do NOT persist the draft. A curriculum that
             // cannot be approved must never become the draft, or the learner is back in the
             // dead-end. Downgrade rather than return — see the persist AUDIT above.
-            writeSse(res, { type: 'proposal_invalid', errors: dep.errors });
+            // `units` = the closed legal set for repair. storedDecomp is the SAME
+            // decomposition this gate just judged against, so the Architect is told the
+            // rule and the options in one message rather than only the violation.
+            writeSse(res, {
+              type: 'proposal_invalid',
+              errors: dep.errors,
+              units: legalUnitsForRepair(storedDecomp),
+            });
             decision.kind = 'dependency_gate_failed';
           }
         }
@@ -1383,7 +1445,30 @@ async function handleDesignChat(req, res, deps) {
       } else if (decision.kind === 'proposal_invalid') {
         // Do NOT persist — a broken curriculum must never become the draft that
         // approve promotes. Surface so the conversation refines it (F1/F3).
-        writeSse(res, { type: 'proposal_invalid', errors: decision.errors });
+        //
+        // LEGAL-SET FOR REPAIR (2026-08-05). Two different sources by flag state:
+        //   flag OFF — the Architect emits the decomposition inline, so the draft has it.
+        //   flag ON  — the Decomposer owns it and the draft carries none, so read stored.
+        // The dependency gate above never ran on this path (it is proposal_ready-only),
+        // so storedDecomp is not in scope here and this is its own read.
+        let repairUnits = legalUnitsForRepair(decision.draft && decision.draft.decomposition);
+        if (repairUnits.length === 0 && deps.decomposeSplitEnabled) {
+          try {
+            repairUnits = legalUnitsForRepair(await deps.db.getProjectDecomposition(projectId));
+          } catch (e) {
+            // FAIL-SOFT here, unlike the dependency gate's deliberate fail-loud at
+            // ~L1345. That gate decides whether an Approve button appears, so a read it
+            // cannot trust must block. This read only ENRICHES an error the learner is
+            // already being shown; escalating it would replace a repairable rejection
+            // with a hard error and re-open the dead-end this fix closes. Degrades to
+            // the pre-fix message (errors, no legal set).
+            console.error(
+              `[curriculum-designer] repair unit-list read failed session=${sessionId} `
+              + `project=${projectId}:`, e.message,
+            );
+          }
+        }
+        writeSse(res, { type: 'proposal_invalid', errors: decision.errors, units: repairUnits });
       } else if (decision.kind === 'proposal_error') {
         // LOUD-truncation guard (todo #158): the proposal turn was cut off at the
         // output cap (reason 'truncated') or emitted unparseable tool JSON
@@ -1474,6 +1559,7 @@ module.exports = {
   INTAKE_COMPLETE_TOOL_NAME,
   PROPOSE_CURRICULUM_TOOL_NAME,
   classifyDesignTurn, // exported for unit tests
+  legalUnitsForRepair, // exported for unit tests (repair legal-set projection, 2026-08-05)
   buildDesignContextBlock, // exported for unit tests (source-presence signal, 2026-07-22)
   buildFormIntakeSummary, // form-intake mode (todo #162) — pure, unit-tested
   handleDesignChat,

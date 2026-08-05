@@ -979,6 +979,49 @@ test('handleDesignChat[architect+split]: no stored prose + source → decompose 
   assert.equal(rec.exchanges.length, 0, 'decompose turn is not persisted to the transcript');
 });
 
+// PROGRESS UI (2026-08-05): the decompose turn forces a tool, so it streams no text
+// and the client previously showed the generic thinking cursor for ~5 minutes per
+// chunk — the longest wait in the product looked identical to the shortest.
+// decompose_start is what lets the client swap in a wait built for minutes.
+// COUNTER-EXAMPLE: emit it unconditionally (outside `if (decomposeMode)`) and the
+// second assertion fails — a propose/elicit turn would raise a five-minute loader
+// over a turn that answers in seconds.
+test('handleDesignChat[architect+split]: decompose turn signals decompose_start BEFORE the model call; a propose turn does not', async () => {
+  const DECOMP = [{ unit_id: 'p1', label: 'A', depends_on: [] }];
+  const { deps } = splitDeps({
+    session: { phase: DESIGN_ARCHITECT_PHASE, userId: 'owner', projectId: 'proj1', gameplan: null },
+    stream: toolTurn('decompose_source', { decomposed_source_material: 'PROSE', decomposition: DECOMP }),
+    storedProse: null,
+  });
+  const res = makeRes();
+  await handleDesignChat(designReq([{ role: 'user', content: 'go' }]), res, deps);
+
+  const start = res.sse.find((e) => e.type === 'decompose_start');
+  assert.ok(start, 'decompose turn must announce itself');
+  // Ordering is the whole point: announced BEFORE the work, not alongside the
+  // result. If it arrived after source_decomposed the loader would appear only
+  // once the wait was already over.
+  assert.ok(
+    res.sse.indexOf(start) < res.sse.findIndex((e) => e.type === 'source_decomposed'),
+    'must precede source_decomposed, or it cannot cover the wait it exists for',
+  );
+  // Single-chunk source: no real denominator, so the client must not be handed
+  // one to render. NULL here is what stops the UI inventing "1 of 1".
+  assert.equal(start.totalChunks, null, 'single-chunk run reports no chunk total');
+  assert.equal(start.reconcile, false);
+
+  // A turn that is NOT decomposing must stay silent — otherwise every ordinary
+  // design reply raises a multi-minute loader.
+  const { deps: proposeDeps } = splitDeps({
+    session: { phase: DESIGN_ARCHITECT_PHASE, userId: 'owner', projectId: 'proj1', gameplan: null },
+    stream: textTurn('just talking through the arc with you'),
+    storedProse: 'ALREADY DECOMPOSED',
+  });
+  const res2 = makeRes();
+  await handleDesignChat(designReq([{ role: 'user', content: 'go' }]), res2, proposeDeps);
+  assert.ok(!res2.sse.some((e) => e.type === 'decompose_start'), 'non-decompose turn must not announce a decompose');
+});
+
 // Option A (#195 item 5) GUARD: the decompose turn emitted prose but NO decomposition →
 // loud 'empty_decompose', NOTHING stored (never a partial decomposition).
 // COUNTER-EXAMPLE: drop the decompOk guard → prose stores with a null decomposition →

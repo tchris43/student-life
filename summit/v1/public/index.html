@@ -659,8 +659,9 @@
        before any inline script runs. -->
   <script src="/auto-continue.js"></script>
   <!-- curriculum-errors.js — same rule as auto-continue.js: the inline script's
-       proposal_invalid branch calls describeCurriculumErrors as a global, so this
-       must be parsed first. Pure + unit-tested (tests/unit/curriculum-errors.test.js). -->
+       proposal_invalid branch calls describeCurriculumErrors and
+       buildCurriculumRepairMessage as globals, so this must be parsed first.
+       Pure + unit-tested (tests/unit/curriculum-errors.test.js). -->
   <script src="/curriculum-errors.js"></script>
   <!-- pickResumeTarget: which of a project's sessions is genuinely in flight. Pure +
        unit-tested (tests/unit/session-resume.test.js). Shared with project.html so the
@@ -1749,6 +1750,10 @@
       // error — triggers the Option A' auto-continue into A3's first turn.
       // See Three_agent_design.md §4 and server.js synthesis path.
       let synthesizingLoader = null;
+      // Spans the WHOLE decompose run, including every chunk — created on
+      // decompose_start, updated in place on decompose_progress, removed on
+      // source_decomposed (or on error/done, so it can never outlive the stream).
+      let decomposeLoader = null;
       let synthesisFailed = false;
       let synthesisShownThisTurn = false;
       let synthesisSucceeded = false;
@@ -2025,6 +2030,33 @@
                     + '<span class="dot"></span><span class="dot"></span><span class="dot"></span>';
                   scrollToBottom();
                 }
+              } else if (data.type === 'decompose_start') {
+                // The longest wait in the product is beginning. Swap the generic
+                // cursor/dots for a loader built for minutes. Reuses the existing
+                // loader if one is already up (chunk 2 of a multi-chunk run) so the
+                // run reads as one continuous piece of work rather than flickering.
+                if (cursorSpan.parentNode) cursorSpan.remove();
+                clearDots();
+                if (decomposeLoader && document.body.contains(decomposeLoader)) {
+                  decomposeLoader.updateDecomposeProgress(data);
+                } else {
+                  const decStartParent = assistantBubble && assistantBubble.parentNode;
+                  if (decStartParent) {
+                    // The decompose turn emits no text, so its bubble stays empty —
+                    // drop it rather than leaving a blank one above the loader.
+                    if (!String(assistantBubble.textContent || '').trim()) assistantBubble.remove();
+                    decomposeLoader = createDecomposeLoader('sse-decompose-loader', data);
+                    decStartParent.appendChild(decomposeLoader);
+                    scrollToBottom();
+                  }
+                }
+              } else if (data.type === 'decompose_progress') {
+                // A chunk landed. Advance the position line and restart the
+                // per-chunk clock. Never creates a loader: if decompose_start was
+                // missed there is nothing meaningful to attach this to.
+                if (decomposeLoader && document.body.contains(decomposeLoader)) {
+                  decomposeLoader.updateDecomposeProgress(data);
+                }
               } else if (data.type === 'source_decomposed') {
                 // Decompose-split (#158): the Architect's decompose turn stored the
                 // teaching prose. That turn has no visible text (forced tool), so drop
@@ -2034,6 +2066,12 @@
                 inArchitectPhase = true;
                 proposeKickoff = true;
                 if (cursorSpan.parentNode) cursorSpan.remove(); clearDots();
+                // Decompose is done — retire its loader before the propose beat goes
+                // up, or the learner sees two loaders stacked.
+                if (decomposeLoader) {
+                  if (decomposeLoader.parentNode) decomposeLoader.remove();
+                  decomposeLoader = null;
+                }
                 const decParent = assistantBubble && assistantBubble.parentNode;
                 if (assistantBubble && !String(assistantBubble.textContent || '').trim()) {
                   assistantBubble.remove(); // empty decompose bubble — don't leave it blank
@@ -2201,12 +2239,14 @@
                   // Synthetic → enters conversationHistory but renders no bubble.
                   // The learner already sees the plain-language note above; this is
                   // the machine-readable half, addressed to the model.
+                  //
+                  // data.units is the decomposition's LEGAL unit set, added 2026-08-05.
+                  // Without it the message says what's wrong but not what's allowed, so
+                  // repair required recalling every unit_id from long context — the
+                  // reason the two live rejections never recovered. See
+                  // buildCurriculumRepairMessage in /curriculum-errors.js.
                   sendMessage({
-                    syntheticUserMessage:
-                      '[design validator] Your proposed curriculum was REJECTED and was NOT saved. '
-                      + 'Fix exactly these problems, then re-emit propose_curriculum:\n'
-                      + invalidLines.map((l) => '- ' + l).join('\n')
-                      + '\n\nRaw validator errors: ' + JSON.stringify(data.errors || []),
+                    syntheticUserMessage: buildCurriculumRepairMessage(data.errors, data.units),
                   }).catch(() => {
                     fixBtn.disabled = false;
                     fixBtn.textContent = 'Ask me to fix it';
@@ -2287,6 +2327,13 @@
                 // drop its recovery stash. (Only 'done' clears it — an 'error'
                 // leaves the stash so the learner can retry without retyping.)
                 if (window.SummitDraft) SummitDraft.clearDraft(sessionId);
+                // Backstop: source_decomposed normally retires this. If a decompose
+                // turn ends any other way, the stream is over and a loader that
+                // outlives it would claim work that isn't happening.
+                if (decomposeLoader) {
+                  if (decomposeLoader.parentNode) decomposeLoader.remove();
+                  decomposeLoader = null;
+                }
                 if (cursorSpan.parentNode) cursorSpan.remove(); clearDots();
                 if (synthesizingLoader) {
                   synthesizingLoader.remove();
@@ -2332,6 +2379,12 @@
               } else if (data.type === 'error') {
                 streamError = true;
                 if (planLoader) { planLoader.remove(); planLoader = null; }
+                // A decompose that errored is over — leaving its loader up would
+                // show "still working" beside an error message forever.
+                if (decomposeLoader) {
+                  if (decomposeLoader.parentNode) decomposeLoader.remove();
+                  decomposeLoader = null;
+                }
                 // 3-agent: if a synthesizing loader is showing, this 'error' is
                 // a synthesis failure — NOT a transient network error. Don't
                 // silently retry (would just re-trigger the same path). Show
@@ -2824,6 +2877,106 @@
           subtext.textContent = 'Taking a little longer — still scoring, hang tight.';
         }
       }, 1000);
+
+      return wrapper;
+    }
+
+    // Decompose loader — the same shape as createScoringLoader above, retuned for
+    // a wait an order of magnitude longer.
+    //
+    // WHY IT EXISTS: the decompose turn forces a tool, so it streams NO text. The
+    // learner previously sat on the generic blinking cursor for ~5 minutes PER
+    // CHUNK (a 3-chunk book is ~16 minutes) with nothing to distinguish it from a
+    // 5-second reply. This is the longest wait in the product.
+    //
+    // TWO HONEST SIGNALS, NO INVENTED ONES:
+    //   1. Chunk position ("Section 2 of 3") — a REAL denominator, supplied by the
+    //      server, updated by the decompose_progress event as each chunk lands.
+    //      Absent on a single-chunk source, in which case we say nothing about
+    //      position rather than faking "1 of 1".
+    //   2. Elapsed-aware copy that stops claiming progress once it can't see any,
+    //      and admits the wait instead of repeating a stage that stopped being
+    //      true. Same call the scoring loader makes: NO countdown or percentage —
+    //      build time isn't deterministic and a wrong clock is worse than none.
+    // Self-cleaning: the interval clears once the wrapper leaves the DOM.
+    function createDecomposeLoader(id, info) {
+      const state = {
+        totalChunks: (info && info.totalChunks) || null,
+        // 0-based from the server; rendered 1-based.
+        chunkIndex: (info && typeof info.chunkIndex === 'number') ? info.chunkIndex : null,
+        label: (info && info.label) || null,
+        reconcile: !!(info && info.reconcile),
+      };
+
+      const wrapper = document.createElement('div');
+      if (id) wrapper.id = id;
+      const row = document.createElement('div');
+      row.className = 'synthesizing-loader';
+      row.innerHTML =
+        '<span class="plan-loader-label">Reading your material</span>'
+        + '<span class="dot"></span><span class="dot"></span><span class="dot"></span>';
+      const subtext = document.createElement('div');
+      subtext.className = 'plan-loader-subtext';
+      wrapper.appendChild(row);
+      wrapper.appendChild(subtext);
+      const labelEl = row.querySelector('.plan-loader-label');
+
+      // Position line. Only rendered when the server gave a real total.
+      function positionText() {
+        if (state.reconcile) return 'Linking the sections together';
+        if (!state.totalChunks || state.chunkIndex == null) return '';
+        const human = 'Section ' + (state.chunkIndex + 1) + ' of ' + state.totalChunks;
+        return state.label ? human + ' — ' + state.label : human;
+      }
+
+      // Restarted per chunk: each chunk is its own multi-minute wait, so the
+      // elapsed clock must not carry over or chunk 3 would open on "Still working".
+      let start = Date.now();
+      function paint() {
+        const elapsedSec = (Date.now() - start) / 1000;
+        if (state.reconcile) {
+          labelEl.textContent = 'Linking the sections together';
+        } else if (elapsedSec < 30) {
+          labelEl.textContent = 'Reading your material';
+        } else if (elapsedSec < 120) {
+          labelEl.textContent = 'Pulling out what a tutor would teach from';
+        } else if (elapsedSec < 300) {
+          labelEl.textContent = 'Organizing it section by section';
+        } else {
+          // Past this point we genuinely cannot see progress inside the chunk.
+          // Say so rather than cycling copy that implies movement.
+          labelEl.textContent = 'Still working';
+        }
+        const pos = positionText();
+        const slow = elapsedSec >= 300
+          ? 'This one is taking longer than usual — it\'s still going, don\'t refresh.'
+          : 'Long sources take a few minutes. You can leave this open.';
+        subtext.textContent = pos ? pos + ' · ' + slow : slow;
+      }
+      paint();
+
+      const timer = setInterval(function () {
+        if (!document.body.contains(wrapper)) { clearInterval(timer); return; }
+        paint();
+      }, 1000);
+
+      // Called by the decompose_progress / decompose_start SSE handlers as chunks
+      // land, so one loader spans the whole multi-chunk run instead of flickering.
+      wrapper.updateDecomposeProgress = function (next) {
+        if (!next) return;
+        if (typeof next.totalChunks === 'number') state.totalChunks = next.totalChunks;
+        if (typeof next.chunkIndex === 'number') state.chunkIndex = next.chunkIndex;
+        if (typeof next.doneChunks === 'number' && typeof next.totalChunks === 'number') {
+          // doneChunks counts COMPLETED chunks, so the one now in flight is the
+          // next index along. Clamp so a final progress event can't render
+          // "Section 4 of 3" in the gap before source_decomposed arrives.
+          state.chunkIndex = Math.min(next.doneChunks, next.totalChunks - 1);
+        }
+        if ('label' in next) state.label = next.label || null;
+        if ('reconcile' in next) state.reconcile = !!next.reconcile;
+        start = Date.now(); // new chunk, new clock
+        paint();
+      };
 
       return wrapper;
     }
