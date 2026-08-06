@@ -346,6 +346,43 @@ items are Taylor's build and are BUGS, not preferences — flagged separately be
 - **2026-05-19 — Pricing magnitude needs concrete numbers.** ~$1 = how many credits = how many sessions? N free credits on signup = ~Y sessions? Typical session API cost = ~$X? Blocks Stripe checkout link going live. **Status: 🛠 ready-to-ship — Taylor decides** (needs token-usage data analysis + margin pick). Source: `scott_meeting_2026-05-19.md` gaps tier 1 item 3.
 - **2026-05-19 — Free-first-session credit allocation behavior.** If credits-under-the-hood, what if first session exhausts allocated N mid-flow? Same paywall flow as paid users, or special-case the first session (let it complete)? **Status: 🛠 ready-to-ship — Taylor decides** (UX + economics tradeoff). Source: `scott_meeting_2026-05-19.md` gaps tier 1 item 4.
 
+## Teaching session — Interview Prep session 2 (2026-08-05, Taylor as learner)
+
+Session `05fc294a-fcf8-4bd0-acd4-8498d6a51ecf`, two-pointer patterns (converging vs.
+read/write). Ran the **dev-draft** A3 (`prompt_drafts.agent3`, 2026-08-05 07:06 UTC, md5
+`bea3a780…`) and dev-draft A4 — Taylor's browser is draft-opted-in, which is also why the
+`[Agent 3 — …]` identifier tags were visible. Score 72 (↑10 from 62).
+**All nine items are rows `agent_feedback` #21–29 in the shared-todos project — that table is
+the source of truth; this is the pointer.** Marked improvement over session 1: the
+guess-what-I'm-thinking theme did **not** recur, and three items are positive.
+
+- **🔴 "Where does it go?" was misleading** — the Tier 3 question never established the in-place
+  constraint, so *"in the new array"* was a correct read of the question as asked. Taylor: *"This
+  felt a little misleading about where does it go."* Culprit: draft §Sufficient (L270–272). **#21.**
+- **🔴 The Tier 2 descent swapped worlds AND coined a term in one turn** — *"Forget the array for a
+  second… the other finger only moves when it writes a keeper"* → *"what do you mean by writes a
+  keeper?"* Taylor: *"Confusing explanation."* Culprit: draft L123, which explicitly forbids a
+  fresh disconnected analogy per concept. **#23.**
+- **The Close reflective question landed badly — second occurrence** (*"Does the version you're
+  leaving with feel different — and where?"*). Taylor: *"Not sure if this question makes sesne."*
+  Same shape as `agent_feedback` #15 (*"a weird question" / "too philosophical"*). **#26.**
+- **A4 report card: prose where bullets belong, and no correct answer on a missed item.** Taylor:
+  *"It would be better if it was formatted in bullet points"* / *"I would also like to know the
+  correct answer if I got it wrong."* A4 told him item 3 was Not met (stated O(n), actual O(n²))
+  but never taught the derivation. Culprit: `prompts/agent4.md:99` §Output has no formatting
+  contract; `:65` never asks for the correct answer. **#27.**
+- **✅ Clarification recovery worked** — both the in-place correction and the *"a keeper is a name
+  that isn't a duplicate"* unblock. Taylor: *"I like that it let me get clarification"* / *"Great
+  job at clearing up my confusion."* His suggestion: *"We may need to make it more clear that they
+  can ask for clarification like this"* — nothing in the prompt signals that the learner may ask.
+  **#22, #24.**
+- **✅ The sharpen-then-re-ask turn** (converging = shrinking toward a target; read/write =
+  compacting) converted a vague instinct into the session's discriminator, produced unaided next
+  turn. Taylor: *"I love how it sharpened it for me."* **#25.**
+- **✅ Score and gaps both read as accurate.** *"With the scoring system we have, this seems right
+  for me right now"* / *"I liked these. They felt relevant."* The third gap correctly flagged that
+  the write-pointer schema needed heavy scaffolding and isn't durable yet. **#28, #29.**
+
 ## Teaching session — Interview Prep session 1 (2026-08-03, Taylor as learner)
 
 **LOGGED ONLY, not actioned.** First full teaching session on the Interview Prep project
@@ -1066,6 +1103,8 @@ These were surfaced during cold-reads of gameplan.json schema rather than from s
 - **2026-07-28 — Drill posture: accept/reject fast on recall items, keep pushback for conceptual items.** Wrong → red ✗ + show the real answer + requeue later this session; right → confirm and advance, never a socratic walk-back. Taylor explicitly liked the conceptual pressure-test (`spot = "."` — "what's wrong with that line?") — keep that branch. Also: honor "move on"; don't double-ask (prose then code); drop "six words or fewer" sharpening; don't drill terminal-call minutiae rapid-fire wanted. **Status: ⏳ Scott-pending** (drill prompt is his; this IS the #69 live-test feedback). Source: same doc, § 1.
 - **2026-07-28 — Fluency UX rebuild: flashcard model.** Card + answer box, flip on submit, green ✓ exits right (done today), red ✗ exits left (requeue this session), Enter advances, `1/30` counter (numerator = corrects), per-card **Ignore** button (permanently removes node, denominator decrements). Terminal items as flashcards, conceptual items keep typed production. Entry points: Fluency button on each project page + top-left dashboard button that drills everything due today (`/api/fluency/plan` exists); then retire `fluency.html`. **Status: 🛠 ready-to-spec — Taylor owns.** Source: same doc, § 2–3.
 - **2026-07-30 — Card mode DEMOTED after live use; conversational drill back as primary, but ONE TURN AT A TIME.** Taylor used cards on real content and ruled: the conversational feel was right after all — the fix he actually wanted is presentation, not interaction model. Drill now takes the full screen and shows ONLY the current tutor turn (no transcript, no previous turns, learner's own messages never rendered; history still goes to the server). All entries (hamburger, dashboard button, project button) route to the same conversational experience; card mode stays reachable but dormant (footer link on fluency.html, "Experimental"). The judge-eval work carries over if cards return. **Status: ✅ shipped 2026-07-30.** Source: Taylor live smoke, this thread; plan `fluency_card_mode_plan.md` §rulings.
+- **2026-08-05 — Second live drill run (Taylor, interview-prep content): seven complaints, four of them recurrences of the 2026-07-28 findings after the 2026-07-30 rebuild. NOT YET TRIAGED — captured verbatim, awaiting a walkthrough with Taylor.** (1) **No submit signal** — *"It feels like my answer just disappears. I at least want a check mark or X."* (2) **Synonym answers marked short** — he said "mistakes" for "past mistakes" and "implementation" for "the move" and got a walk-back; *"I don't want to have to retype it."* (3) **Double-asking after the reveal** — the drill prints the canonical text and *then* asks him to say it back, or asks "what does that carry that yours didn't?" on an answer it just called correct; happened on at least four items. (4) **The "what does that carry that yours didn't?" move fires every time** — *"I feel like what I said was just as good. I don't want to have to answer this question everytime."* (5) **Typo policing** — *"minor typo on 'two pointers'"*; he doesn't want it. (6) **Comparative:** *"Honestly the speed round is much more satisfying"* — worth asking whether the drill should move toward the speed round's shape rather than be patched turn-by-turn. (7) **Dead end at the end** — *"Once the session ends it is not clear what to do."* Items 2/3/4 are the same failure family as the 2026-07-28 "accept fast on recall, never socratic walk-back / don't double-ask" row — recurrence *after* the 2026-07-30 conversational rebuild is itself the signal. **Open: the drill transcript has not been pulled yet** (Taylor asked for it; session id unknown). **Status: 🟡 untriaged — walkthrough with Taylor pending**, provisional split UI/Taylor (1, 7) vs drill-prompt/⏳ Scott-pending (2, 3, 4, 5). Source: `session_feedback_2026-08-05_fluency_drill.md` (verbatim).
+- **2026-08-05 — Submit-acknowledgement in the drill UI: DEFERRED to future work (Taylor's call, 2026-08-06).** Item 1 of the second-live-run row above (*"It feels like my answer just disappears. I at least want a check mark or X"*). Scoped and not built. Design finding worth keeping: **a client-side ✓/✗ would be fabricating a grade the model never issued** — the drill prompt (`prompts/agent_fluency_drill.md`, four-move card, lines 76–127) emits no verdict token on drill cards; only the speed round emits `✓ Fast.` / `✓ Good.`. So the frontend-only version is a **RECEIVED** signal, not a graded one: a persistent chip in `public/fluency/drill.html` on submit (`✓ Answer sent`) that survives the whole SSE stream and clears when the next tutor turn renders — a vanishing spinner doesn't fix the complaint. A real ✓/✗ needs a verdict token from the drill prompt = Scott's lane. **Status: 💤 deferred — future feature.** Source: `session_feedback_2026-08-05_fluency_drill.md` § 1.
 - **2026-07-28 — Speed round rendered empty with no explanation.** Working as designed but starved: requires sharpened nodes (1/30; `sharpen` fired once in 16 reps) ∩ NOT_AUTOMATIC bucket (0 — the one sharpened node was fresh + assisted). Minimum: empty-state copy. Design fork for Scott: sharpen more often, or fall back to canonical text as the speed target. **Status: 🛠 (empty-state) + ⏳ Scott-pending (pipeline).** Source: same doc, § 4.
 
 ---
@@ -1073,6 +1112,7 @@ These were surfaced during cold-reads of gameplan.json schema rather than from s
 ## Per-session source docs (long-form context for the registry rows above)
 
 - `session_feedback_2026-08-03_prof_student_flow.md` — **professor setup → decomposition review → student probe**, walked live by Taylor (Mazes source). Prof-flow copy/surface punch list + the prober's no-stopping-rule findings + the answer-format-skeleton idea.
+- `session_feedback_2026-08-05_fluency_drill.md` — **second live Fluency drill run** (Taylor, interview-prep content); raw verbatim complaints, untriaged, transcript not yet pulled
 - `session_feedback_2026-07-28_fluency_drill_maze.md` — **first live Fluency drill run** (Taylor, Mazes); professor read on the memorization use case + organized improvement backlog + speed-round-empty diagnosis
 - `session_feedback_2026-07-24_natalie.md` — **first cold outside learner** (natalierenae924); Taylor's live raw notes + structured findings + transcript evidence. Transcript saved in-repo at `notes/transcripts/session_2026-07-24_natalierenae924.md`.
 - `session_feedback_2026-05-06.md` — Taylor's own Summit-on-self session (JS async)
