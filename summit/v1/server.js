@@ -303,7 +303,7 @@ const AGENT_CONFIG = {
   // this (non-streaming) call, so 8192 is safe. Don't shrink without checking
   // actual gameplan sizes: SELECT output_tokens FROM token_usage WHERE
   // endpoint='synthesis'. See DEBUGGING.md > Three-Agent Synthesis.
-  synthesis: { max_tokens: 8192, temperature: 0.1, model: 'claude-sonnet-4-6' },
+  synthesis: { max_tokens: 8192, temperature: 0.1, model: 'claude-haiku-4-5' },
   loop:      { max_tokens: 4096, temperature: 0.7 },
 };
 
@@ -1258,10 +1258,13 @@ async function callModelWithTool(systemPrompt, messages, tool, options = {}) {
   // AUDIT: Model resolution priority:
   //   1. options.model      — explicit override at the call site (rare)
   //   2. process.env.A2_MODEL — env-var override (rollback/experiment hatch;
-  //      e.g. set A2_MODEL=claude-haiku-4-5 to drop back to the old cheaper model)
-  //   3. AGENT_CONFIG.synthesis.model — the per-agent default (claude-sonnet-4-6;
-  //      promoted Haiku->Sonnet 2026-06-24 per Scott — synthesis is the hardest
-  //      reasoning job and a weak gameplan silently degrades every downstream agent)
+  //      e.g. set A2_MODEL=claude-sonnet-4-6 to roll back to the stronger model)
+  //   3. AGENT_CONFIG.synthesis.model — the per-agent default (claude-haiku-4-5).
+  //      History: Haiku -> Sonnet 2026-06-24 per Scott (synthesis is the hardest
+  //      reasoning job; a weak gameplan silently degrades every downstream agent),
+  //      then back to Haiku 2026-08-06 on Taylor's call for cost/latency. The
+  //      Scott risk still stands and is UNMEASURED — gameplan quality regression
+  //      is silent, so watch A3 teaching quality after this lands.
   //   4. process.env.MODEL  — legacy global model (kept for backward compat)
   //   5. 'claude-opus-4-6'  — defensive fallback if all else fails
   const model = options.model
