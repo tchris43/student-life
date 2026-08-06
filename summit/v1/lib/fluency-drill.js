@@ -219,6 +219,14 @@ function groupByNodeId(rows) {
   return out;
 }
 
+// #249: leaf test for the kind render. Mirrors buildDrillContext's isTrunk
+// (`!n.parentNodeKey`) rather than trusting `type`, which is NULL on an
+// A5-discovered off-map node. An off-map node renders no kind and the drill
+// applies its own 'reasoned' default — same behavior either way.
+function isLeafNode(n) {
+  return !!n.parentNodeKey || n.type === 'leaf';
+}
+
 // One structured queue item, keyed by node_key (the reference the agent echoes
 // in tool calls). Legible but explicitly labeled — the "structure" that matters
 // for the code binding is nodeIndex, returned separately (Taylor 2026-07-03: the
@@ -244,7 +252,15 @@ function renderNodeItem(idx, scored, sharp, trace) {
   const bank = sharp.length
     ? sharp.map((s) => `     - [${s.linkKey}] "${s.sharpSentence}"`).join('\n')
     : '     - (none yet — re-elicit a fresh anchor; do NOT invent phrasing)';
-  return `${idx}. key: ${n.nodeKey} | type: ${n.type || 'untyped'} | flags: ${flags} | `
+  // #249: the LEAF KIND reaches the agent HERE — this rendered line IS the drill's
+  // node payload, so a column that never lands in this string is inert (the failure
+  // `input: true` already has: authored by the Decomposer, never surfaced, so a
+  // non-derivable leaf still gets a "take your best guess" cue). Leaf-level only —
+  // a branch is 'reasoned' by definition and renders no kind. A leaf the Decomposer
+  // hasn't marked defaults to 'reasoned' (Scott's safe default: a forgotten mark
+  // degrades to today's generate-it behavior, never to handing the answer away).
+  const kind = isLeafNode(n) ? ` | kind: ${n.kind === 'recall' ? 'recall' : 'reasoned'}` : '';
+  return `${idx}. key: ${n.nodeKey} | type: ${n.type || 'untyped'}${kind} | flags: ${flags} | `
     + `retention: ${ret} | automaticity: ${auto}${traceBlock}\n   sharp links:\n${bank}`;
 }
 

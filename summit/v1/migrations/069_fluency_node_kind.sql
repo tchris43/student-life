@@ -1,0 +1,40 @@
+-- =====================================================================
+-- Migration 069 — Fluency leaf kind (reasoned | recall)
+-- Date: 2026-08-06
+-- Author: Taylor (design) / Claude (SQL drafting)
+-- =====================================================================
+-- Purpose (shared-todo #249, Scott via Claude):
+--   A leaf is one of two kinds and the DRILL RUNS THEM DIFFERENTLY:
+--     - 'reasoned' — the leaf carries a conclusion/mechanism/why the learner can
+--       GENERATE from the material. The drill gates on the substance they produce.
+--     - 'recall'   — an arbitrary label, name, date or bare fact with nothing to
+--       reason to (Nisroch; 185,000). The drill asks, and shows it if it doesn't come.
+--   The decision is made ONCE, at decompose time (the Master Decomposer authors it
+--   per leaf), so the drill never has to judge it at runtime.
+--
+--   Branches never carry kind — a branch is reasoned by definition. Only leaves split.
+--
+-- Schema-choice notes (same additive posture as migrations 045/046):
+--   - Nullable, no default, no backfill: existing rows keep working. NULL means
+--     legacy / not-yet-authored, and the DRILL treats a missing kind as 'reasoned'
+--     (Scott's safe default). That default is applied in the drill RENDERER
+--     (lib/fluency-drill.js) — the consumer whose behavior it governs — not as a
+--     column DEFAULT and not in the db.js mapper, which passes `kind` through raw.
+--     Keeping the column NULL preserves provenance: "authored reasoned"
+--     stays distinguishable from "never authored", which is exactly the query that
+--     proves the round-trip landed.
+--   - No CHECK constraint: the JSON-schema enum (schemas/master_gameplan.json) is
+--     the single value gate, matching material_type (046) and the leaf_key rules in
+--     master-gameplan-schema.js. A bad value can't reach the DB past Ajv at
+--     master-write time.
+--   - No new GRANT: service_role already holds the fluency_nodes grants
+--     (migration 036); the new column inherits table grants.
+--
+-- ⚠ APPLY BEFORE THE CODE DEPLOYS — db.js will send `kind` on every canonical
+--   node write, and without the column PostgREST rejects the WHOLE batch (the
+--   033/047/065/066 silent-row-drop shape), so the word bank would stop being
+--   written at project-approve time.
+-- =====================================================================
+
+ALTER TABLE public.fluency_nodes
+  ADD COLUMN IF NOT EXISTS kind text;  -- 'reasoned'|'recall' (leaf-level); NULL = legacy/unauthored → drill reads it as 'reasoned'

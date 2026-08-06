@@ -2784,6 +2784,7 @@ async function writeCanonicalFluencyNodes({ userId, scopeId, projectId = null, d
       canonical_text: branch.canonical_text ?? null,
       canonical_reasoning: branch.reasoning ?? null,
       material_type: branch.material_type ?? null,  // #144: cue direction; branch-level only, NULL until Architect emits
+      kind: null,                                   // #249: leaf-level ONLY — a branch is 'reasoned' by definition, so it carries no kind
       is_canonical: true,
       updated_at: now,
     });
@@ -2801,6 +2802,12 @@ async function writeCanonicalFluencyNodes({ userId, scopeId, projectId = null, d
         canonical_text: leaf.canonical_text ?? null,
         canonical_reasoning: null,
         material_type: null,  // #144: cue direction is branch-level; leaves derive it from their parent
+        // #249: the leaf kind ('reasoned'|'recall'), authored by the Master Decomposer.
+        // NULL = not authored (legacy master, or Decomposer not yet published) — the
+        // READ side defaults NULL → 'reasoned' so a missing mark degrades to today's
+        // generate-it behavior. Stored raw so "authored reasoned" stays distinguishable
+        // from "never authored" (that query is what proves the round-trip landed).
+        kind: leaf.kind ?? null,
         is_canonical: true,
         updated_at: now,
       });
@@ -2873,7 +2880,7 @@ async function listFluencyNodes({ scopeId, includeIgnored = false }) {
   if (!client || !scopeId) return null;
   let query = client
     .from('fluency_nodes')
-    .select('id, node_key, parent_node_key, type, label, canonical_text, canonical_reasoning, material_type, is_canonical, is_thin, is_partial, sharpen_due, ignored, created_at, updated_at')
+    .select('id, node_key, parent_node_key, type, label, canonical_text, canonical_reasoning, material_type, kind, is_canonical, is_thin, is_partial, sharpen_due, ignored, created_at, updated_at')
     .eq('scope_id', scopeId);       // LOAD-BEARING: scope (project_id OR session_id)
   if (!includeIgnored) query = query.eq('ignored', false);
   const { data, error } = await query.order('created_at', { ascending: true });
@@ -2890,6 +2897,11 @@ async function listFluencyNodes({ scopeId, includeIgnored = false }) {
     canonicalText: n.canonical_text,        // word bank: the drill target (null until Scott's Architect emits it)
     canonicalReasoning: n.canonical_reasoning,
     materialType: n.material_type,          // #144: cue direction ('principle'|'narrative'), null until Architect emits
+    // #249: leaf kind ('reasoned'|'recall'), leaf-level only, null on branches and on
+    // any leaf the Decomposer hasn't marked. Passed through RAW — the 'reasoned' safe
+    // default is applied by the DRILL renderer (lib/fluency-drill.js), the consumer
+    // whose behavior it governs, so provenance (authored vs unauthored) survives here.
+    kind: n.kind,
     isCanonical: n.is_canonical,
     isThin: n.is_thin,
     isPartial: n.is_partial,
@@ -3021,7 +3033,7 @@ async function listFluencyScopesForUser(userId) {
   if (!client || !userId) return null;
   const { data, error } = await client
     .from('fluency_nodes')
-    .select('id, node_key, parent_node_key, type, label, canonical_text, canonical_reasoning, material_type, is_canonical, is_thin, is_partial, sharpen_due, created_at, updated_at, scope_id, project_id')
+    .select('id, node_key, parent_node_key, type, label, canonical_text, canonical_reasoning, material_type, kind, is_canonical, is_thin, is_partial, sharpen_due, created_at, updated_at, scope_id, project_id')
     .eq('user_id', userId)          // LOAD-BEARING: the ownership boundary for this read
     .eq('ignored', false)           // migration 060: the GO plan never resurfaces ignored nodes
     .order('created_at', { ascending: true });
@@ -3048,6 +3060,7 @@ async function listFluencyScopesForUser(userId) {
       canonicalText: n.canonical_text,
       canonicalReasoning: n.canonical_reasoning,
       materialType: n.material_type,
+      kind: n.kind,                  // #249: leaf kind ('reasoned'|'recall'); raw, see listFluencyNodes
       isCanonical: n.is_canonical,
       isThin: n.is_thin,
       isPartial: n.is_partial,

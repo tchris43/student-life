@@ -88,6 +88,11 @@
                 "leaf_key": { "type": "string", "minLength": 1 },
                 "label": { "type": "string", "minLength": 1 },
                 "canonical_text": { "type": "string" },
+                "kind": {
+                  "type": "string",
+                  "enum": ["reasoned", "recall"],
+                  "description": "The LEAF KIND (shared-todo #249, Scott 2026-08-05). 'reasoned' = the leaf carries a conclusion/mechanism/load-bearing why the learner can GENERATE from the material; the drill gates on the substance they produce. 'recall' = an arbitrary label, name, date or bare fact with nothing to reason to (Nisroch; 185,000); the drill asks for it and shows it if it doesn't come. Branches NEVER carry kind — a branch is reasoned by definition. Decided once at decompose time so the drill never judges it at runtime. Independent of `input`. OPTIONAL + additive: NOT in `required`; existing masters stay valid, and an absent kind is read as 'reasoned' at runtime (the safe default — a forgotten mark degrades to today's generate-it behavior, never to silently handing a learning target away). This enum is the ONLY value gate: fluency_nodes.kind (migration 069) deliberately carries no CHECK, matching material_type."
+                },
                 "input": {
                   "type": "boolean",
                   "description": "The INPUT mark (todo #195 item 6, 2026-07-28). true = this leaf is a PREREQUISITE that is NOT derivable in-session, so Agent 3 hands it to the learner freely and never makes them mine it (Scott's ruling: never Socratically circle on something the learner can't derive). Absent/false = the leaf is derived as usual (today's behavior — the safe default: a leaf is only handed away when the Decomposer/Architect DELIBERATELY marks it, so a forgotten mark degrades to the current 'make them derive it', never to silently handing away a learning target). OPTIONAL + additive: NOT in `required`; existing masters without it stay valid. Emitted by the Master-Architect / Decomposer on the leaf; the runtime hand-it-freely behavior is a prompt-wiring follow-up (no consumer reads this field yet — writeCanonicalFluencyNodes ignores it, so leaf transport is unaffected)."
