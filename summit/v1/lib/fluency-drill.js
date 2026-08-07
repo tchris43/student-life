@@ -71,6 +71,7 @@ const TOOL_NAMES = {
   WRITE_TRACE: 'write_trace',
   SHARPEN: 'sharpen',
   SET_PARTIAL: 'set_partial',
+  GET_CANONICAL: 'get_canonical',
 };
 
 const DRILL_TOOLS = [
@@ -148,6 +149,30 @@ const DRILL_TOOLS = [
       required: ['node_key', 'link_key', 'sharp_sentence'],
     },
   },
+  // #251 follow-up (Taylor 2026-08-07, ruling: "only the node being drilled right
+  // now"). Drill v7.0's cards read the learner's production against the node's
+  // canonical_text and quote it back on a miss — but canonical_text is deliberately
+  // NOT rendered into the queue payload, because the canonical IS the answer and a
+  // queue line carries ~10 of them for nodes the learner hasn't been asked about yet.
+  // Handing it over one node at a time, on request, is the same guarantee enforced in
+  // CODE rather than by prompt discipline: one call = one node, validated against
+  // nodeIndex, and the reveal is a visible event in the tool log instead of an
+  // invisible property of the context window.
+  {
+    name: TOOL_NAMES.GET_CANONICAL,
+    description: "Fetch the source's own form for the ONE node you are cueing right now — "
+      + 'the text you check the learner\'s production against, and quote back if it '
+      + "doesn't come. Call it for the node you are about to cue, never ahead for the "
+      + 'queue. Returns nothing to the learner; showing it is your decision, governed by '
+      + 'the card.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        node_key: { type: 'string', description: 'The node key from the DRILL QUEUE (e.g. p3) — the node you are cueing now.' },
+      },
+      required: ['node_key'],
+    },
+  },
   {
     name: TOOL_NAMES.SET_PARTIAL,
     description: 'Flag a leaf partial when consolidating/originating it reveals it needs '
@@ -205,6 +230,16 @@ function buildDispatch(deps, ctx) {
       sourceDrillSessionId: sid,
     })),
     [TOOL_NAMES.SET_PARTIAL]: (i) => withNode(i, (node) => db.setFluencyNodePartial(node.id)),
+    // Pure read off the code-held node record — no DB round-trip, since nodeIndex
+    // already carries canonicalText from listFluencyNodes. A node with no canonical
+    // returns an explicit {ok:false, no_canonical} rather than an empty string: the
+    // agent must be able to tell "the source has no form for this" from "the form is
+    // blank," or it would quote emptiness back at the learner as the answer.
+    [TOOL_NAMES.GET_CANONICAL]: (i) => withNode(i, (node) => Promise.resolve(
+      node.canonicalText
+        ? { ok: true, node_key: node.nodeKey, canonical_text: node.canonicalText }
+        : { ok: false, error: 'no_canonical' },
+    )),
   };
 }
 

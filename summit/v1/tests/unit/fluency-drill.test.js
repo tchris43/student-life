@@ -215,6 +215,67 @@ test('buildDispatch: unknown node_key → {ok:false, unknown_node}, no db write'
   assert.equal(dbSpy.calls.length, 0);
 });
 
+// ---------------------------------------------------------------------------
+// #251 follow-up — get_canonical. The canonical is deliberately absent from the
+// queue payload (it IS the answer, and the queue carries ~10 nodes the learner
+// hasn't been asked about). This tool is the one-node-at-a-time hand-over,
+// enforced in code rather than by prompt discipline.
+// ---------------------------------------------------------------------------
+
+test('get_canonical: returns the source form for ONE requested node, no db call', async () => {
+  const dbSpy = spyDb();
+  const nodeIndex = new Map([
+    ['p1', { id: 'u1', nodeKey: 'p1', canonicalText: 'the siege breaks' }],
+    ['p2', { id: 'u2', nodeKey: 'p2', canonicalText: 'a different answer' }],
+  ]);
+  const d = buildDispatch({ db: dbSpy }, { sessionId: 's', nodeIndex });
+
+  const r = await d[TOOL_NAMES.GET_CANONICAL]({ node_key: 'p1' });
+  assert.deepEqual(r, { ok: true, node_key: 'p1', canonical_text: 'the siege breaks' });
+  assert.equal(dbSpy.calls.length, 0, 'served off nodeIndex — no extra round-trip mid-turn');
+  // CE: fails if the handler returns the whole node record (which would leak p1's
+  // reasoning and flags too) or if it ever returns more than the one node asked
+  // for — either turns a scoped reveal back into the bulk hand-over Taylor ruled
+  // against on 2026-08-07.
+});
+
+test('get_canonical: a node with no canonical → explicit no_canonical, never an empty answer', async () => {
+  const d = buildDispatch({ db: spyDb() }, {
+    sessionId: 's',
+    nodeIndex: new Map([['p1', { id: 'u1', nodeKey: 'p1', canonicalText: null }]]),
+  });
+  assert.deepEqual(await d[TOOL_NAMES.GET_CANONICAL]({ node_key: 'p1' }), { ok: false, error: 'no_canonical' });
+  // CE: fails if a missing canonical falls through as { ok:true, canonical_text:'' }
+  // — the agent cannot distinguish "the source has no form for this" from "the form
+  // is blank", and v7.0's compare move would quote emptiness back as the answer.
+});
+
+test('get_canonical: an unknown node_key is refused like every other verb', async () => {
+  const d = buildDispatch({ db: spyDb() }, { sessionId: 's', nodeIndex: new Map() });
+  assert.deepEqual(await d[TOOL_NAMES.GET_CANONICAL]({ node_key: 'ghost' }), { ok: false, error: 'unknown_node' });
+  // CE: fails if the reveal skips the nodeIndex binding — an agent could then name
+  // any key and pull a canonical from outside the learner's own drillable scope.
+});
+
+test('DRILL QUEUE payload still carries NO canonical text', async () => {
+  const nodes = [{ id: 1, nodeKey: 'p1', type: 'leaf', parentNodeKey: 'p0', label: 'x', canonicalText: 'THE ANSWER' }];
+  const { contextText } = await buildDrillContext({
+    db: {
+      async listFluencyNodes() { return nodes; },
+      async getFluencyRepsByNodeIds() { return []; },
+      async getFluencySpeedItemsByNodeIds() { return []; },
+      async getSharpSentences() { return []; },
+      async getFluencyTracesByNodeIds() { return { 1: { verbatimSnippet: 'built', reasoningTrace: null } }; },
+    },
+  }, { scope: { projectId: 'p' } });
+
+  assert.ok(!contextText.includes('THE ANSWER'), 'the canonical must reach the agent only through get_canonical');
+  // CE: fails the moment someone "helpfully" renders canonical_text onto the queue
+  // line. That is option 1 (every node's answer in context at once), which Taylor
+  // explicitly ruled against — and it would be a silent change, since the drill
+  // would keep working, just with the answers pre-loaded.
+});
+
 // enum alignment guard — the tool schemas must offer exactly the scorer's keys,
 // and reference nodes by node_key (not a raw UUID the agent would mangle).
 test('DRILL_TOOLS: enums match the scorer + tools key on node_key', () => {
