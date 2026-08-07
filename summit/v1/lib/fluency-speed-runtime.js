@@ -130,6 +130,10 @@ async function handleSpeedRoundSubmit(req, res, deps) {
     const target = entry
       ? entry.sharpSentence
       : (linkKey === CANONICAL_LINK_KEY ? node.canonicalText : null);
+    // Which bar this is held to. Derived the SAME way the target was, so build and
+    // submit can't drift: a bank hit is the learner's own sentence (strict), the
+    // reserved key is authored source prose (looser). See fluency-speed-checker.
+    const source = entry ? 'sharp' : 'canonical';
     // Null target ⇒ this item was never buildable, so scoring it would record an
     // automaticity data point against nothing. 400 instead (unchanged behavior for
     // a bad link_key; a canonical item whose node lost its canonical_text mid-round
@@ -139,7 +143,7 @@ async function handleSpeedRoundSubmit(req, res, deps) {
 
     // Deterministic scoring. Conceptual grading for both sources — see the note in
     // buildSpeedRound: the leaf `kind` is deliberately not wired into the checker here.
-    const { correct } = checkSpeedItem(production || '', target, { kind: 'conceptual' });
+    const { correct } = checkSpeedItem(production || '', target, { kind: 'conceptual', source });
     await deps.db.appendFluencySpeedItem({
       nodeId: node.id,
       // AUDIT: speedRoundId null in v1 — no round-id concept yet; automaticity is

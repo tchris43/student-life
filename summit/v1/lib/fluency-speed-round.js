@@ -77,6 +77,7 @@ function buildSpeedRound(nodes, repsByNodeId = {}, speedByNodeId = {}, sharpByNo
           cue: s.cue,
           target: s.sharpSentence,
           kind: 'conceptual',
+          source: 'sharp', // → the STRICT coverage bar: the target is their own sentence
         });
       }
     } else if (q.node.canonicalText && q.node.label) {
@@ -96,6 +97,10 @@ function buildSpeedRound(nodes, repsByNodeId = {}, speedByNodeId = {}, sharpByNo
         // fall through to the conceptual grader anyway (the collision Scott flagged
         // on #249). #251 asks for the read-path repoint only.
         kind: 'conceptual',
+        // → the LOOSER coverage bar. The target here is authored source prose the
+        // learner never wrote, so the strict "every content word" rule Scott set for
+        // their own crystallized sentence does not transfer (see fluency-speed-checker).
+        source: 'canonical',
       });
     }
   }

@@ -183,6 +183,35 @@ test('build → submit: a canonical item round-trips under the reserved link key
   // while the UI showed the learner a normal, working timed round.
 });
 
+test('submit: a canonical item is scored on the LOOSER bar, a sharp item is not', async () => {
+  const canon = 'Deportations 605–597, Jerusalem destroyed 586, Babylon dominant, Cyrus rising — exiled Judah is the audience';
+  const partial = 'deportations 605 597, jerusalem destroyed 586, babylon dominant and cyrus rising';
+
+  const cdb = canonicalDb({ canonicalText: canon });
+  const r1 = fakeRes();
+  await handleSpeedRoundSubmit(
+    { body: { scope: P, node_key: 'p1', link_key: '__canonical__', production: partial, latency_ms: 900 }, user_id: 'u' },
+    r1, { db: cdb },
+  );
+  assert.equal(cdb.calls[0].arg.correct, true, 'authored prose is graded on the canonical bar');
+
+  // Same text, same production — but reached through the SHARP bank, so it must
+  // still be held to Scott's strict every-content-word rule.
+  const sdb = mockDb();
+  sdb.listFluencyNodes = async () => [{ id: 'n1', nodeKey: 'p1', type: 'leaf', label: 'Exile context' }];
+  sdb.getSharpSentences = async () => [{ linkKey: 'L1', sharpSentence: canon, cue: 'q1' }];
+  const r2 = fakeRes();
+  await handleSpeedRoundSubmit(
+    { body: { scope: P, node_key: 'p1', link_key: 'L1', production: partial, latency_ms: 900 }, user_id: 'u' },
+    r2, { db: sdb },
+  );
+  assert.equal(sdb.calls[0].arg.correct, false, "a sharp target keeps Scott's strict bar");
+  // CE: fails if submit hardcodes one source for both paths. Hardcoding 'canonical'
+  // silently loosens every existing learner's sharp items (overturning #94 B with
+  // no decision); hardcoding 'sharp' puts canonical items back at 1.0, which is the
+  // bug this fix exists to close — and both failures are invisible in the UI.
+});
+
 test('submit: a canonical key on a node with no canonical_text → 400, never a free pass', async () => {
   const r = fakeRes();
   await handleSpeedRoundSubmit(

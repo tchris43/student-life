@@ -2764,17 +2764,21 @@ async function upsertFluencyNode({ userId, scopeId, projectId = null, nodeKey, i
 // Best-effort at the call site: the caller does not block approval on failure.
 //
 // #251 (Scott, 2026-08-07): the leaf-kind vocabulary is 'conceptual'|'recall',
-// aligned with the principle-level `kind` the Decomposer already authors. #249
-// shipped it as 'reasoned'|'recall', so 'reasoned' is a DEPRECATED ALIAS and is
-// folded to 'conceptual' HERE — at the one write boundary — rather than at every
-// reader (CLAUDE.md: convert at the boundary once, not at each call site). The
-// column therefore only ever holds conceptual | recall | NULL, and a Decomposer
-// still emitting the old word keeps working through the coordinated cutover
-// instead of hard-rejecting a whole master. Anything unrecognized → NULL, which
-// reads as the safe default (generate-it), never as hand-the-answer-over.
+// aligned with the principle-level `kind` the Decomposer already authors. #249's
+// 'reasoned' is GONE — not aliased (Taylor 2026-08-07). An alias was considered
+// and rejected: it would have let a Decomposer still emitting the old word keep
+// working silently, which trades a loud failure Scott can see for a stale
+// vocabulary nobody notices. The schema enum rejects 'reasoned' outright, so a
+// stale Decomposer fails at validation with a visible error rather than storing
+// a word no reader recognizes.
+//
+// This is the SECOND gate, behind that enum. Anything unrecognized → NULL, which
+// reads as the safe default (generate-it), never as hand-the-answer-over — so
+// even if a bad value somehow gets past the schema, the failure direction is
+// "make them produce it," never "show them the answer."
 function normalizeLeafKind(kind) {
   if (kind === 'recall') return 'recall';
-  if (kind === 'conceptual' || kind === 'reasoned') return 'conceptual';
+  if (kind === 'conceptual') return 'conceptual';
   return null;
 }
 

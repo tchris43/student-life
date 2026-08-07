@@ -74,3 +74,53 @@ test('checkSpeedItem: reports the score + the threshold it used', () => {
   assert.equal(r.threshold, DEFAULT_SPEED_CONFIG.coverageThreshold);
   assert.equal(typeof r.score, 'number');
 });
+
+// ---------------------------------------------------------------------------
+// #251 — the CANONICAL bar. The two sources hand the checker targets of
+// different kinds, so they can't share one threshold: a sharp target is the
+// learner's own short crystallization (drop a word, lose the link), a canonical
+// target is authored source prose they never wrote.
+// ---------------------------------------------------------------------------
+
+// A real production canonical, verbatim shape: ~15 content tokens.
+const CANON = 'Deportations 605–597, Jerusalem destroyed 586, Babylon dominant, Cyrus rising — exiled Judah is the audience.';
+
+test('checkSpeedItem: a strong-but-incomplete canonical production passes the canonical bar and FAILS the sharp one', () => {
+  // Has the substance, drops a few of the authored words — the normal shape of a
+  // good timed answer against prose the learner didn't write.
+  const production = 'deportations 605 597, jerusalem destroyed 586, babylon dominant and cyrus rising';
+
+  assert.equal(checkSpeedItem(production, CANON, { source: 'canonical' }).correct, true);
+  assert.equal(checkSpeedItem(production, CANON, { source: 'sharp' }).correct, false);
+  // CE: fails if the canonical bar is left at 1.0 (the pre-fix state) — this
+  // production, which clearly demonstrates the learner has the node, would score
+  // incorrect, pin the node in the not-automatic bucket forever, and make the
+  // whole round stop measuring anything. Also fails if the SHARP bar is loosened
+  // as a side effect, which would quietly overturn Scott's #94 decision B.
+});
+
+test('checkSpeedItem: the canonical bar still rejects a gist-only answer', () => {
+  assert.equal(checkSpeedItem('the exile was bad and persia showed up', CANON, { source: 'canonical' }).correct, false);
+  // CE: fails if the canonical threshold is dropped so low it accepts vague
+  // recognition — the round would log free automaticity and report learners as
+  // fluent on nodes they can't actually produce. The looser bar is a different
+  // bar, not an absent one.
+});
+
+test('checkSpeedItem: source defaults to sharp — every pre-#251 call site keeps Scott\'s strict ruling', () => {
+  const r = checkSpeedItem('x y z', TARGET);
+  assert.equal(r.threshold, DEFAULT_SPEED_CONFIG.coverageThreshold);
+  // CE: fails if the default flips to canonical — every existing sharp-bank item
+  // would silently start being graded on the looser bar with no call-site change.
+});
+
+test('checkSpeedItem: a config with no canonical key falls back to the STRICT bar, never a free pass', () => {
+  const legacyConfig = { coverageThreshold: 1.0, terminalThreshold: 0.95 };
+  const r = checkSpeedItem('x', CANON, { source: 'canonical', config: legacyConfig });
+  assert.equal(r.threshold, 1.0);
+  assert.equal(r.correct, false);
+  // CE: fails if the fallback is `|| config.coverageThreshold` and someone sets a
+  // deliberate 0 threshold — 0 is falsy, so it would fall through to strict; and
+  // fails if a missing key resolves to undefined, since `score >= undefined` is
+  // false-y in a way that looks like strictness but isn't reasoned.
+});

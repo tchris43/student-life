@@ -53,7 +53,7 @@ test('buildSpeedRound: draws only the not-yet-automatic node', () => {
 test('buildSpeedRound: only cued links become items; uncued skipped', () => {
   const items = buildSpeedRound(NODES, REPS, SPEED, SHARP, NOW);
   assert.deepEqual(items.map((i) => i.linkKey), ['L1', 'L2']); // L3 has no cue
-  assert.deepEqual(items[0], { nodeId: 'n1', nodeKey: 'p1', linkKey: 'L1', cue: 'q1', target: 's1', kind: 'conceptual' });
+  assert.deepEqual(items[0], { nodeId: 'n1', nodeKey: 'p1', linkKey: 'L1', cue: 'q1', target: 's1', kind: 'conceptual', source: 'sharp' });
 });
 
 test('buildSpeedRound: caps items per node', () => {
@@ -99,6 +99,7 @@ test('buildSpeedRound: a node with no cued sharp link falls back to its canonica
     cue: 'Exile context',
     target: 'Babylon dominant, Cyrus rising.',
     kind: 'conceptual',
+    source: 'canonical',
   }]);
   // CE: fails if the fallback is dropped — the exact silent failure #251 exists to
   // prevent, where a v7.0-built node is never speed-tested and its automaticity

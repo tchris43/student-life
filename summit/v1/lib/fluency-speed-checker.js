@@ -36,7 +36,26 @@ const DEFAULT_SPEED_CONFIG = {
   // Fraction of the TARGET's content tokens that must appear in the production for
   // a conceptual link. 1.0 = every load-bearing word present, no drops (Scott #94
   // decision B). Tunable [SCOTT/#50] — Scott can loosen later without a code change.
+  //
+  // SCOPE OF THAT RULING (#251, 2026-08-07): Scott set 1.0 when the target was the
+  // learner's OWN crystallized sentence — a short phrase they converged on
+  // themselves, where dropping a content word really does mean losing the link.
+  // It stays 1.0 for those.
   coverageThreshold: 1.0,
+  // The target for a CANONICAL-sourced item is different in kind: it is authored
+  // prose from the source (~99 chars / ~15 content tokens in production), not the
+  // learner's own compression. Holding that to 1.0 asks them to reproduce a
+  // sentence they never wrote, verbatim, under a clock — every item would score
+  // incorrect, every node would stay pinned in the not-automatic bucket, and the
+  // round would silently stop measuring anything.
+  //
+  // AUDIT: 0.7 is a PLACEHOLDER chosen to unblock the v7.0 cutover, NOT a tuned
+  // value — nobody has measured it against real productions. It is the same class
+  // of number as coverageThreshold and belongs to Scott [SCOTT/#50]. The honest
+  // gate is an eval over real speed-round submissions (precision on "scored
+  // correct but the learner did not actually have it"); until that runs, treat
+  // this as "clearly better than 1.0," not as right.
+  canonicalCoverageThreshold: 0.7,
   terminalThreshold: 0.95, // near-exact overlap for terminal/recall key-match [SCOTT/#50]
 };
 
@@ -97,16 +116,27 @@ function targetCoverage(production, target) {
 
 // Score one speed item. Returns { correct, score, threshold } — the caller gates
 // automaticity on `correct`.
-//   - kind:'conceptual' (default) → directional full coverage of the target's
-//     content tokens vs coverageThreshold (Scott #94 B: every load-bearing word).
+//   - kind:'conceptual' (default) → directional coverage of the target's content
+//     tokens (Scott #94 B: every load-bearing word).
 //   - kind:'terminal' → strict near-exact key-match vs terminalThreshold (#94 D).
-function checkSpeedItem(production, target, { kind = 'conceptual', config = DEFAULT_SPEED_CONFIG } = {}) {
+//
+// `source` picks WHICH coverage bar a conceptual item is held to, because the two
+// sources hand it targets of different kinds (#251):
+//   - 'sharp' (default) → the learner's own crystallized sentence → coverageThreshold
+//   - 'canonical'       → authored source prose → canonicalCoverageThreshold
+// Defaulting to 'sharp' keeps every pre-#251 call site on Scott's original ruling.
+function checkSpeedItem(production, target, { kind = 'conceptual', source = 'sharp', config = DEFAULT_SPEED_CONFIG } = {}) {
   if (kind === 'terminal') {
     const threshold = config.terminalThreshold;
     const score = tokenOverlap(production, target);
     return { correct: score >= threshold, score, threshold };
   }
-  const threshold = config.coverageThreshold;
+  // ?? not ||: a deliberate 0 threshold (accept anything) must not fall through to
+  // the strict bar. A config that omits the canonical key falls back to the strict
+  // one — the safe direction is "too hard," never "free pass."
+  const threshold = source === 'canonical'
+    ? (config.canonicalCoverageThreshold ?? config.coverageThreshold)
+    : config.coverageThreshold;
   const score = targetCoverage(production, target);
   return { correct: score >= threshold, score, threshold };
 }

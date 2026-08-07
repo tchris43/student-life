@@ -82,11 +82,11 @@ test('store: leaf.kind is written verbatim; unmarked → null; a trunk never car
   // "authored conceptual" and "never authored" indistinguishable in the table).
 });
 
-// #251: the vocabulary moved to conceptual|recall on 2026-08-07, so the #249
-// spelling 'reasoned' is a deprecated alias folded at the WRITE boundary. This is
-// what lets Scott's Decomposer publish either spelling during the coordinated
-// cutover without a stale word reaching the drill payload.
-test('store: the legacy #249 spelling folds to conceptual; an unknown value → null', async () => {
+// #251: the vocabulary moved to conceptual|recall on 2026-08-07. #249's
+// 'reasoned' is REMOVED, not aliased (Taylor 2026-08-07) — the schema enum
+// rejects it outright so a stale Decomposer fails loudly, and normalizeLeafKind
+// is the second gate that keeps an unrecognized value from reaching a reader.
+test('store: the retired #249 spelling is NOT accepted; any unknown value → null', async () => {
   const { client, calls } = makeClient();
   db.__setMockClient(client);
 
@@ -107,13 +107,25 @@ test('store: the legacy #249 spelling folds to conceptual; an unknown value → 
   const call = calls.find((c) => c.table === 'fluency_nodes' && c.op === 'upsert');
   const byKey = Object.fromEntries(call.rows.map((r) => [r.node_key, r]));
 
-  assert.equal(byKey['p2.legacy'].kind, 'conceptual', "the #249 'reasoned' stores as 'conceptual'");
+  assert.equal(byKey['p2.legacy'].kind, null, "the retired 'reasoned' is not silently accepted — it stores NULL");
   assert.equal(byKey['p2.junk'].kind, null, 'an unrecognized value stores NULL → the safe generate-it default');
-  // CE: fails if normalizeLeafKind is dropped and `kind` is stored raw again —
-  // 'reasoned' would then reach renderNodeItem, which now only special-cases
-  // 'recall', and would be rendered to the agent as the retired vocabulary. Also
-  // fails if the fallback flips to 'recall', which would start handing learners
-  // answers on any leaf whose kind was mistyped.
+  // CE: fails if 'reasoned' is re-aliased to 'conceptual' — the retired vocabulary
+  // would then keep working silently, which is exactly what Taylor ruled against on
+  // 2026-08-07 (a loud failure Scott can see beats a stale word nobody notices).
+  // Also fails if normalizeLeafKind is dropped and kind is stored raw, or if the
+  // fallback flips to 'recall' — which would start handing learners answers on any
+  // leaf whose kind was mistyped.
+});
+
+// The schema enum is the FIRST gate and the one that fails loudly. normalizeLeafKind
+// only ever sees a value that got past it (or a legacy row); it must never be the
+// thing that quietly rescues a retired word.
+test('schema: the leaf kind enum is exactly conceptual|recall', () => {
+  const schema = require('../../schemas/master_gameplan.json');
+  const leafKind = schema.properties.decomposition.items.properties.leaves.items.properties.kind;
+  assert.deepEqual(leafKind.enum, ['conceptual', 'recall']);
+  // CE: fails if 'reasoned' is added back to the enum — a stale Decomposer would
+  // then validate clean and the cutover would silently never finish.
 });
 
 // ---------------------------------------------------------------------------
