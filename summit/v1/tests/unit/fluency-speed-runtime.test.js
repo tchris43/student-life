@@ -146,6 +146,56 @@ test('submit: missing node_key/link_key → 400', async () => {
   assert.equal(r.statusCode, 400);
 });
 
+// ---------- #251: the canonical round-trip ----------
+//
+// The round is STATELESS — submit re-resolves the target from (node_key, link_key)
+// — so build and submit must source a canonical item the SAME way or every
+// canonical item 400s at submit and the round silently records nothing.
+
+// A v7.0-shaped node: built, not-yet-automatic, EMPTY sharp bank (`sharpen` retired).
+function canonicalDb({ canonicalText = 'Babylon dominant, Cyrus rising' } = {}) {
+  const db = mockDb();
+  db.listFluencyNodes = async () => [{
+    id: 'n1', nodeKey: 'p1', type: 'leaf', label: 'Exile context', canonicalText,
+  }];
+  db.getSharpSentences = async () => [];
+  return db;
+}
+
+test('build → submit: a canonical item round-trips under the reserved link key', async () => {
+  const db = canonicalDb();
+  const rb = fakeRes();
+  await handleSpeedRoundBuild({ body: { scope: P }, user_id: 'u' }, rb, { db });
+  const item = rb.jsonBody.items[0];
+  assert.equal(item.link_key, '__canonical__');
+  assert.equal(item.cue, 'Exile context', 'the label is the question');
+  assert.ok(!('target' in item), 'the canonical answer must not leak to the client either');
+
+  const rs = fakeRes();
+  await handleSpeedRoundSubmit(
+    { body: { scope: P, node_key: item.node_key, link_key: item.link_key, production: 'babylon dominant and cyrus rising', latency_ms: 700 }, user_id: 'u' },
+    rs, { db },
+  );
+  assert.deepEqual(rs.jsonBody, { recorded: true });
+  assert.equal(db.calls[0].arg.correct, true);
+  // CE: fails if submit only ever looks in the sharp bank (the pre-#251 behavior) —
+  // every canonical item would 400 unknown_link and the round would record nothing
+  // while the UI showed the learner a normal, working timed round.
+});
+
+test('submit: a canonical key on a node with no canonical_text → 400, never a free pass', async () => {
+  const r = fakeRes();
+  await handleSpeedRoundSubmit(
+    { body: { scope: P, node_key: 'p1', link_key: '__canonical__', production: 'anything' }, user_id: 'u' },
+    r, { db: canonicalDb({ canonicalText: null }) },
+  );
+  assert.equal(r.statusCode, 400);
+  assert.equal(r.jsonBody.error, 'unknown_link');
+  // CE: fails if the null target is passed to checkSpeedItem — an empty target has
+  // no content tokens, so targetCoverage returns 1 and ANY production would be
+  // recorded correct, quietly inflating automaticity toward "already fluent".
+});
+
 // CE (IDOR): without the ownership gate an intruder could write against another user's node.
 test('submit: caller does not own the scope → 403', async () => {
   const r = fakeRes();

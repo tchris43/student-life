@@ -1,7 +1,7 @@
 // Contract test for the LEAF KIND surface — fluency_nodes.kind (migration 069,
 // shared-todo #249, Scott 2026-08-05). Pins ONE invariant across every consumer:
 //
-//   the Master Decomposer's per-leaf `kind` ('reasoned'|'recall') survives the
+//   the Master Decomposer's per-leaf `kind` ('conceptual'|'recall') survives the
 //   whole trip — store (writeCanonicalFluencyNodes) → read (listFluencyNodes) →
 //   the DRILL'S RUNTIME PAYLOAD (the rendered queue line the agent actually sees).
 //
@@ -56,7 +56,7 @@ const DECOMP = [{
   label: 'Sennacherib falls',
   canonical_branch: { label: 'Sennacherib falls', canonical_text: 'the siege breaks' },
   leaves: [
-    { leaf_key: 'p1.why', label: 'why the garden image fits', canonical_text: 'besieged, isolated Zion', kind: 'reasoned' },
+    { leaf_key: 'p1.why', label: 'why the garden image fits', canonical_text: 'besieged, isolated Zion', kind: 'conceptual' },
     { leaf_key: 'p1.nisroch', label: 'Nisroch', canonical_text: 'the god in whose house he died', kind: 'recall' },
     { leaf_key: 'p1.old', label: 'legacy leaf', canonical_text: 'unmarked' }, // Decomposer not yet published
   ],
@@ -73,13 +73,47 @@ test('store: leaf.kind is written verbatim; unmarked → null; a trunk never car
   const call = calls.find((c) => c.table === 'fluency_nodes' && c.op === 'upsert');
   const byKey = Object.fromEntries(call.rows.map((r) => [r.node_key, r]));
 
-  assert.equal(byKey['p1.why'].kind, 'reasoned', 'a reasoned leaf stores reasoned');
+  assert.equal(byKey['p1.why'].kind, 'conceptual', 'a conceptual leaf stores conceptual');
   assert.equal(byKey['p1.nisroch'].kind, 'recall', 'a recall leaf stores recall');
   assert.equal(byKey['p1.old'].kind, null, 'an unmarked leaf stores NULL, not a defaulted value — provenance survives');
-  assert.equal(byKey.p1.kind, null, 'branches are reasoned by definition and carry no kind');
+  assert.equal(byKey.p1.kind, null, 'branches are conceptual by definition and carry no kind');
   // CE: fails if writeCanonicalFluencyNodes drops `kind` from the leaf row (the
-  // #249 failure), or defaults NULL → 'reasoned' at write time (which would make
-  // "authored reasoned" and "never authored" indistinguishable in the table).
+  // #249 failure), or defaults NULL → 'conceptual' at write time (which would make
+  // "authored conceptual" and "never authored" indistinguishable in the table).
+});
+
+// #251: the vocabulary moved to conceptual|recall on 2026-08-07, so the #249
+// spelling 'reasoned' is a deprecated alias folded at the WRITE boundary. This is
+// what lets Scott's Decomposer publish either spelling during the coordinated
+// cutover without a stale word reaching the drill payload.
+test('store: the legacy #249 spelling folds to conceptual; an unknown value → null', async () => {
+  const { client, calls } = makeClient();
+  db.__setMockClient(client);
+
+  await db.writeCanonicalFluencyNodes({
+    userId: 'u1',
+    scopeId: 'proj1',
+    projectId: 'proj1',
+    decomposition: [{
+      unit_id: 'p2',
+      label: 'unit',
+      leaves: [
+        { leaf_key: 'p2.legacy', label: 'legacy spelling', kind: 'reasoned' },
+        { leaf_key: 'p2.junk', label: 'typo', kind: 'Recall ' },
+      ],
+    }],
+  });
+
+  const call = calls.find((c) => c.table === 'fluency_nodes' && c.op === 'upsert');
+  const byKey = Object.fromEntries(call.rows.map((r) => [r.node_key, r]));
+
+  assert.equal(byKey['p2.legacy'].kind, 'conceptual', "the #249 'reasoned' stores as 'conceptual'");
+  assert.equal(byKey['p2.junk'].kind, null, 'an unrecognized value stores NULL → the safe generate-it default');
+  // CE: fails if normalizeLeafKind is dropped and `kind` is stored raw again —
+  // 'reasoned' would then reach renderNodeItem, which now only special-cases
+  // 'recall', and would be rendered to the agent as the retired vocabulary. Also
+  // fails if the fallback flips to 'recall', which would start handing learners
+  // answers on any leaf whose kind was mistyped.
 });
 
 // ---------------------------------------------------------------------------
@@ -123,7 +157,7 @@ function ctxDb(nodes) {
 
 const NODES = [
   { id: 1, nodeKey: 'p1', type: 'trunk', parentNodeKey: null, label: 'Sennacherib falls', kind: null },
-  { id: 2, nodeKey: 'p1.why', type: 'leaf', parentNodeKey: 'p1', label: 'why the image fits', kind: 'reasoned' },
+  { id: 2, nodeKey: 'p1.why', type: 'leaf', parentNodeKey: 'p1', label: 'why the image fits', kind: 'conceptual' },
   { id: 3, nodeKey: 'p1.nisroch', type: 'leaf', parentNodeKey: 'p1', label: 'Nisroch', kind: 'recall' },
   { id: 4, nodeKey: 'p1.old', type: 'leaf', parentNodeKey: 'p1', label: 'legacy leaf', kind: null },
 ];
@@ -135,17 +169,17 @@ function lineFor(contextText, nodeKey) {
 test('drill payload: kind reaches the rendered queue line for every leaf', async () => {
   const { contextText } = await buildDrillContext({ db: ctxDb(NODES) }, { scope: { projectId: 'proj1' } });
 
-  assert.match(lineFor(contextText, 'p1.why'), /kind: reasoned/, 'a reasoned leaf is marked reasoned');
+  assert.match(lineFor(contextText, 'p1.why'), /kind: conceptual/, 'a conceptual leaf is marked conceptual');
   assert.match(lineFor(contextText, 'p1.nisroch'), /kind: recall/, 'a recall leaf is marked recall — the whole point of #249');
   // CE: fails if renderNodeItem stops emitting kind — i.e. the column is stored,
   // read, and STILL never reaches the agent. That is the `input: true` failure
   // Scott flagged, and it is invisible to every other test in the suite.
 });
 
-test('drill payload: an unmarked leaf renders the safe default reasoned', async () => {
+test('drill payload: an unmarked leaf renders the safe default conceptual', async () => {
   const { contextText } = await buildDrillContext({ db: ctxDb(NODES) }, { scope: { projectId: 'proj1' } });
 
-  assert.match(lineFor(contextText, 'p1.old'), /kind: reasoned/,
+  assert.match(lineFor(contextText, 'p1.old'), /kind: conceptual/,
     'a leaf the Decomposer never marked degrades to generate-it, never to hand-it-over');
   // CE: fails if the default flips to 'recall' or renders 'null'/'undefined' — a
   // forgotten mark would then start SHOWING learners answers they should generate.
@@ -154,7 +188,7 @@ test('drill payload: an unmarked leaf renders the safe default reasoned', async 
 test('drill payload: a trunk renders no kind at all', async () => {
   const { contextText } = await buildDrillContext({ db: ctxDb(NODES) }, { scope: { projectId: 'proj1' } });
 
-  assert.ok(!/kind:/.test(lineFor(contextText, 'p1')), 'branches are reasoned by definition — no kind on the line');
+  assert.ok(!/kind:/.test(lineFor(contextText, 'p1')), 'branches are conceptual by definition — no kind on the line');
   // CE: fails if the render stops being leaf-gated and starts stamping kind on
   // branches, which would invite the drill to run a branch as a recall item.
 });

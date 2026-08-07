@@ -25,7 +25,7 @@
 // =====================================================================
 'use strict';
 
-const { buildSpeedRound } = require('./fluency-speed-round.js');
+const { buildSpeedRound, CANONICAL_LINK_KEY } = require('./fluency-speed-round.js');
 const { checkSpeedItem } = require('./fluency-speed-checker.js');
 const { ownsScope } = require('./fluency-scope.js');
 
@@ -119,12 +119,27 @@ async function handleSpeedRoundSubmit(req, res, deps) {
     const nodes = (await deps.db.listFluencyNodes({ scopeId })) || [];
     const node = nodes.find((n) => n.nodeKey === nodeKey);
     if (!node) return res.status(400).json({ error: 'unknown_node' });
+    // Re-resolve the target the same two ways buildSpeedRound sourced it, in the
+    // same priority order: a real sharp link first, then #251's canonical fallback
+    // under the reserved key. Bank-first means a (vanishingly unlikely) stored link
+    // actually named `__canonical__` still resolves to itself rather than being
+    // shadowed — build and submit stay in agreement, which is what makes the
+    // stateless round safe.
     const bank = await deps.db.getSharpSentences({ nodeId: node.id });
     const entry = bank.find((s) => s.linkKey === linkKey);
-    if (!entry) return res.status(400).json({ error: 'unknown_link' });
+    const target = entry
+      ? entry.sharpSentence
+      : (linkKey === CANONICAL_LINK_KEY ? node.canonicalText : null);
+    // Null target ⇒ this item was never buildable, so scoring it would record an
+    // automaticity data point against nothing. 400 instead (unchanged behavior for
+    // a bad link_key; a canonical item whose node lost its canonical_text mid-round
+    // now lands here too rather than being silently graded against an empty string,
+    // which the checker's empty-target rule would score CORRECT).
+    if (!target) return res.status(400).json({ error: 'unknown_link' });
 
-    // Deterministic scoring against the learner's OWN stored sharp link.
-    const { correct } = checkSpeedItem(production || '', entry.sharpSentence, { kind: 'conceptual' });
+    // Deterministic scoring. Conceptual grading for both sources — see the note in
+    // buildSpeedRound: the leaf `kind` is deliberately not wired into the checker here.
+    const { correct } = checkSpeedItem(production || '', target, { kind: 'conceptual' });
     await deps.db.appendFluencySpeedItem({
       nodeId: node.id,
       // AUDIT: speedRoundId null in v1 — no round-id concept yet; automaticity is

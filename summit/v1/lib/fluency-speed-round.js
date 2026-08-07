@@ -4,11 +4,23 @@
 // Chooses WHICH items go into a timed round. Draws the nodes where automaticity
 // is the live question — the queue's NOT-automatic bucket (well-retained but not
 // yet automatic; a fading node is a RETENTION problem, handled in the drill
-// queue, not here) — and turns each node's CUED sharp links into conceptual
-// speed items. A link with no stored cue is skipped (no question, no item).
+// queue, not here) — and turns each node into conceptual speed items.
 //
-// The scored target for each item is the learner's own sharp sentence; the
-// checker (lib/fluency-speed-checker.js) decides correctness at run time.
+// TWO SOURCES for an item's (cue, target), in priority order:
+//   1. THE SHARP BANK (legacy). A node's CUED sharp links, one item each. The
+//      target is the learner's own crystallized sentence. A link with no stored
+//      cue is skipped (no question, no item).
+//   2. THE CANONICAL (#251, Scott 2026-08-07). Fluency drill v7.0 retires the
+//      per-learner `sharpen` tool, so `sharp_sentence` stops being written and
+//      source 1 goes dry for every node built from here on. The round now falls
+//      back to the node's RECEIVED CANONICAL — cue = the node's label, target =
+//      canonical_text — which is also what v7.0's drill targets, so the timed
+//      round asks for the same thing the drill trained. One item per node,
+//      under the reserved link key CANONICAL_LINK_KEY.
+// Priority, not merge: a node that HAS cued sharp links keeps them (existing
+// learners lose nothing), and only a node with none falls through to canonical.
+//
+// The checker (lib/fluency-speed-checker.js) decides correctness at run time.
 //
 // v1 scope + deferrals (see the plan):
 //   - CONCEPTUAL items only. Terminal/recall items need their own (cue, answer)
@@ -21,6 +33,12 @@
 'use strict';
 
 const { buildQueue, BUCKET } = require('./fluency-queue.js');
+
+// #251: reserved link_key for a canonical-sourced item. The round is stateless —
+// submit re-resolves the target from (node_key, link_key) — so a canonical item
+// needs a stable key that can never collide with a real sharp link_key. The
+// double-underscore form is not a shape the drill agent emits.
+const CANONICAL_LINK_KEY = '__canonical__';
 
 const DEFAULT_SELECTION = {
   maxNodes: 8, // top-N not-yet-automatic nodes to draw from [SCOTT/#50]
@@ -50,13 +68,33 @@ function buildSpeedRound(nodes, repsByNodeId = {}, speedByNodeId = {}, sharpByNo
   for (const q of candidates) {
     const bank = sharpByNodeId[q.node.id] || [];
     const cued = bank.filter((s) => s.cue); // F10: a link with no cue is not an item
-    for (const s of cued.slice(0, cfg.maxLinksPerNode)) {
+    if (cued.length) {
+      for (const s of cued.slice(0, cfg.maxLinksPerNode)) {
+        items.push({
+          nodeId: q.node.id,
+          nodeKey: q.node.nodeKey,
+          linkKey: s.linkKey,
+          cue: s.cue,
+          target: s.sharpSentence,
+          kind: 'conceptual',
+        });
+      }
+    } else if (q.node.canonicalText && q.node.label) {
+      // #251: no cued sharp link → ask for the canonical. Both parts are required:
+      // canonicalText is what gets SCORED and label is the only question we have,
+      // so a node missing either yields no item rather than an unanswerable one
+      // (same F10 rule as an uncued sharp link — no question, no item).
       items.push({
         nodeId: q.node.id,
         nodeKey: q.node.nodeKey,
-        linkKey: s.linkKey,
-        cue: s.cue,
-        target: s.sharpSentence,
+        linkKey: CANONICAL_LINK_KEY,
+        cue: q.node.label,
+        target: q.node.canonicalText,
+        // Graded as conceptual regardless of the leaf's own kind. NOT an oversight:
+        // wiring node.kind into the checker is a separate pedagogy call — the
+        // checker's vocabulary is conceptual|terminal, so a 'recall' leaf would
+        // fall through to the conceptual grader anyway (the collision Scott flagged
+        // on #249). #251 asks for the read-path repoint only.
         kind: 'conceptual',
       });
     }
@@ -64,4 +102,4 @@ function buildSpeedRound(nodes, repsByNodeId = {}, speedByNodeId = {}, sharpByNo
   return items;
 }
 
-module.exports = { buildSpeedRound, DEFAULT_SELECTION };
+module.exports = { buildSpeedRound, DEFAULT_SELECTION, CANONICAL_LINK_KEY };

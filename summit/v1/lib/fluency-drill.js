@@ -222,7 +222,7 @@ function groupByNodeId(rows) {
 // #249: leaf test for the kind render. Mirrors buildDrillContext's isTrunk
 // (`!n.parentNodeKey`) rather than trusting `type`, which is NULL on an
 // A5-discovered off-map node. An off-map node renders no kind and the drill
-// applies its own 'reasoned' default — same behavior either way.
+// applies its own 'conceptual' default — same behavior either way.
 function isLeafNode(n) {
   return !!n.parentNodeKey || n.type === 'leaf';
 }
@@ -257,9 +257,13 @@ function renderNodeItem(idx, scored, sharp, trace) {
   // `input: true` already has: authored by the Decomposer, never surfaced, so a
   // non-derivable leaf still gets a "take your best guess" cue). Leaf-level only —
   // a branch is 'reasoned' by definition and renders no kind. A leaf the Decomposer
-  // hasn't marked defaults to 'reasoned' (Scott's safe default: a forgotten mark
+  // hasn't marked defaults to 'conceptual' (Scott's safe default: a forgotten mark
   // degrades to today's generate-it behavior, never to handing the answer away).
-  const kind = isLeafNode(n) ? ` | kind: ${n.kind === 'recall' ? 'recall' : 'reasoned'}` : '';
+  // #251: the vocabulary is conceptual|recall as of 2026-08-07 — aligned with the
+  // principle-level `kind` the Decomposer already authors. The legacy 'reasoned'
+  // never reaches here: db.normalizeLeafKind folds it at the write boundary, and
+  // anything unrecognized is NULL, which lands on the same safe default.
+  const kind = isLeafNode(n) ? ` | kind: ${n.kind === 'recall' ? 'recall' : 'conceptual'}` : '';
   return `${idx}. key: ${n.nodeKey} | type: ${n.type || 'untyped'}${kind} | flags: ${flags} | `
     + `retention: ${ret} | automaticity: ${auto}${traceBlock}\n   sharp links:\n${bank}`;
 }

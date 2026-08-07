@@ -2762,6 +2762,22 @@ async function upsertFluencyNode({ userId, scopeId, projectId = null, nodeKey, i
 // canonical_branch/leaves — canonical_text stays null until it does, but the
 // node identity (= unit_id, the same key A5 attaches on) is ready either way.
 // Best-effort at the call site: the caller does not block approval on failure.
+//
+// #251 (Scott, 2026-08-07): the leaf-kind vocabulary is 'conceptual'|'recall',
+// aligned with the principle-level `kind` the Decomposer already authors. #249
+// shipped it as 'reasoned'|'recall', so 'reasoned' is a DEPRECATED ALIAS and is
+// folded to 'conceptual' HERE — at the one write boundary — rather than at every
+// reader (CLAUDE.md: convert at the boundary once, not at each call site). The
+// column therefore only ever holds conceptual | recall | NULL, and a Decomposer
+// still emitting the old word keeps working through the coordinated cutover
+// instead of hard-rejecting a whole master. Anything unrecognized → NULL, which
+// reads as the safe default (generate-it), never as hand-the-answer-over.
+function normalizeLeafKind(kind) {
+  if (kind === 'recall') return 'recall';
+  if (kind === 'conceptual' || kind === 'reasoned') return 'conceptual';
+  return null;
+}
+
 async function writeCanonicalFluencyNodes({ userId, scopeId, projectId = null, decomposition }) {
   const client = getClient();
   if (!client) throw new Error('writeCanonicalFluencyNodes requires Supabase to be configured');
@@ -2784,7 +2800,7 @@ async function writeCanonicalFluencyNodes({ userId, scopeId, projectId = null, d
       canonical_text: branch.canonical_text ?? null,
       canonical_reasoning: branch.reasoning ?? null,
       material_type: branch.material_type ?? null,  // #144: cue direction; branch-level only, NULL until Architect emits
-      kind: null,                                   // #249: leaf-level ONLY — a branch is 'reasoned' by definition, so it carries no kind
+      kind: null,                                   // #249: leaf-level ONLY — a branch is 'conceptual' by definition, so it carries no kind
       is_canonical: true,
       updated_at: now,
     });
@@ -2802,12 +2818,13 @@ async function writeCanonicalFluencyNodes({ userId, scopeId, projectId = null, d
         canonical_text: leaf.canonical_text ?? null,
         canonical_reasoning: null,
         material_type: null,  // #144: cue direction is branch-level; leaves derive it from their parent
-        // #249: the leaf kind ('reasoned'|'recall'), authored by the Master Decomposer.
-        // NULL = not authored (legacy master, or Decomposer not yet published) — the
-        // READ side defaults NULL → 'reasoned' so a missing mark degrades to today's
-        // generate-it behavior. Stored raw so "authored reasoned" stays distinguishable
-        // from "never authored" (that query is what proves the round-trip landed).
-        kind: leaf.kind ?? null,
+        // #249/#251: the leaf kind ('conceptual'|'recall'), authored by the Master
+        // Decomposer. NULL = not authored (legacy master, or Decomposer not yet
+        // published) — the READ side defaults NULL → 'conceptual' so a missing mark
+        // degrades to today's generate-it behavior. Otherwise stored raw, so
+        // "authored conceptual" stays distinguishable from "never authored" (that
+        // query is what proves the round-trip landed).
+        kind: normalizeLeafKind(leaf.kind),
         is_canonical: true,
         updated_at: now,
       });
@@ -2897,8 +2914,8 @@ async function listFluencyNodes({ scopeId, includeIgnored = false }) {
     canonicalText: n.canonical_text,        // word bank: the drill target (null until Scott's Architect emits it)
     canonicalReasoning: n.canonical_reasoning,
     materialType: n.material_type,          // #144: cue direction ('principle'|'narrative'), null until Architect emits
-    // #249: leaf kind ('reasoned'|'recall'), leaf-level only, null on branches and on
-    // any leaf the Decomposer hasn't marked. Passed through RAW — the 'reasoned' safe
+    // #249/#251: leaf kind ('conceptual'|'recall'), leaf-level only, null on branches and on
+    // any leaf the Decomposer hasn't marked. Passed through RAW — the 'conceptual' safe
     // default is applied by the DRILL renderer (lib/fluency-drill.js), the consumer
     // whose behavior it governs, so provenance (authored vs unauthored) survives here.
     kind: n.kind,
@@ -3060,7 +3077,7 @@ async function listFluencyScopesForUser(userId) {
       canonicalText: n.canonical_text,
       canonicalReasoning: n.canonical_reasoning,
       materialType: n.material_type,
-      kind: n.kind,                  // #249: leaf kind ('reasoned'|'recall'); raw, see listFluencyNodes
+      kind: n.kind,                  // #249/#251: leaf kind ('conceptual'|'recall'); raw, see listFluencyNodes
       isCanonical: n.is_canonical,
       isThin: n.is_thin,
       isPartial: n.is_partial,
