@@ -913,6 +913,85 @@
     // indicator. planProposedOnce distinguishes the first build from revisions.
     let inArchitectPhase = false;
     let planProposedOnce = false;
+    // ARCHITECT STRAND NUDGE (#255 watchdog, 2026-08-07). Module-scoped so any new
+    // turn — or the learner touching the composer — can retire a pending nudge that
+    // an earlier turn scheduled. See scheduleArchitectNudge().
+    let architectNudgeTimer = null;
+    // Tracks whether a nudge is armed OR on screen, so the composer's keydown can
+    // skip the DOM query on the overwhelming majority of keystrokes.
+    let architectNudgeActive = false;
+
+    // -------------------------------------------------------------------------
+    // Architect strand nudge — the client half of the #255 watchdog.
+    //
+    // THE PROBLEM IT SOLVES: an Architect turn can end having promised a plan and
+    // never committed one. The server-side re-commit guard catches the case where
+    // the turn labels itself "Approval"; a turn that omits that header still ends
+    // with no plan, no error, and no way forward. From the learner's side the
+    // screen simply stops.
+    //
+    // WHY IT IS A TIMER AND NOT AN IMMEDIATE ERROR (Taylor ruled 2026-08-07): the
+    // client knows nothing the server didn't. "Architect turn ended with no plan"
+    // ALSO describes every healthy Draft turn (the Architect presents the arc in
+    // prose and the tool fires next turn) and every clarifying question. Reacting
+    // immediately would flag the normal flow as a failure and train people to
+    // ignore it. Going quiet is the signal that separates them: if the Architect
+    // asked something real, the learner answers well inside the delay and never
+    // sees this. Grey, never red; an offer, never an auto-fire.
+    // -------------------------------------------------------------------------
+    const ARCHITECT_NUDGE_DELAY_MS = 90000;
+
+    function clearArchitectNudge() {
+      if (architectNudgeTimer) { clearTimeout(architectNudgeTimer); architectNudgeTimer = null; }
+      document.querySelectorAll('[data-architect-nudge]').forEach((n) => n.remove());
+      architectNudgeActive = false;
+    }
+
+    function scheduleArchitectNudge(anchorNode) {
+      // Any pending nudge is stale the moment a new turn resolves — never stack.
+      clearArchitectNudge();
+      architectNudgeActive = true;
+      architectNudgeTimer = setTimeout(() => {
+        architectNudgeTimer = null;
+        // Re-check at fire time, not just at schedule time: a turn may have started
+        // during the wait (auto-continue, or the learner sending while the timer ran).
+        if (isStreaming) { architectNudgeActive = false; return; }
+        const note = document.createElement('div');
+        note.setAttribute('data-architect-nudge', '1');
+        note.style.cssText = 'max-width:100%;margin:8px 0;padding:10px 12px;border:1px solid #e0e0e0;border-radius:8px;background:#fafafa;color:#555;font-size:0.92em;';
+        note.textContent = 'Still waiting on the plan? I can put it in front of you for approval.';
+        const nudgeBtn = document.createElement('button');
+        nudgeBtn.type = 'button';
+        nudgeBtn.style.cssText = 'display:block;margin-top:10px;padding:7px 13px;border:none;border-radius:8px;background:#874d00;color:#fff;font-weight:600;cursor:pointer;font-size:0.95em;';
+        nudgeBtn.textContent = 'Submit the plan';
+        nudgeBtn.addEventListener('click', () => {
+          if (isStreaming) return;
+          nudgeBtn.disabled = true;
+          nudgeBtn.textContent = 'Submitting…';
+          const restore = () => {
+            nudgeBtn.disabled = false;
+            nudgeBtn.textContent = 'Submit the plan';
+          };
+          // Same synthetic nudge as the empty-turn recovery path, and the same COPY
+          // NOTE applies: it must NOT assume an arc was already narrated. This can
+          // fire on a turn where no plan exists yet, and telling the model to "emit
+          // the plan above" would invite it to invent one that then gets a real
+          // Approve button.
+          sendMessage({
+            syntheticUserMessage:
+              '[design system] Your last turn ended without a propose_curriculum tool call, so '
+              + 'nothing was saved and the learner has no way to approve anything. Call '
+              + 'propose_curriculum now with the curriculum for this project. If you already '
+              + 'presented an arc above, emit THAT one — do not redesign it and do not restate '
+              + 'it in prose.',
+          }).then(restore, restore);
+        });
+        note.appendChild(nudgeBtn);
+        const parent = (anchorNode && anchorNode.parentNode) || document.body;
+        parent.appendChild(note);
+        scrollToBottom();
+      }, ARCHITECT_NUDGE_DELAY_MS);
+    }
     let currentSessionId = null; // Tracks which saved session is loaded (null = new unsaved)
     let sessionEnded = false; // Tracks if the current session was ended via Finished button
     let reviewMode = false; // Post-score: session is scored but composer stays open for A3 follow-ups
@@ -1688,6 +1767,15 @@
       // proposal_invalid / done / error below.
       let planLoader = null;
       let planLoaderTimer = null;
+      // #255 watchdog bookkeeping. `wasArchitectTurn` is captured BEFORE the stream
+      // runs because inArchitectPhase is also SET by the proposal handlers — reading
+      // it at 'done' would call an intake turn an architect turn. `proposalOutcome`
+      // records whether this turn resolved into a plan or a loud failure; only a turn
+      // that did NEITHER can be a strand.
+      const wasArchitectTurn = inArchitectPhase;
+      let proposalOutcomeThisTurn = false;
+      // A new turn retires any nudge an earlier turn left pending or on screen.
+      clearArchitectNudge();
       if (inArchitectPhase) {
         // planLoader is now a WRAPPER holding the animated row + an
         // expectation-setting subtext line (so removing planLoader removes both).
@@ -2115,6 +2203,7 @@
                 if (cursorSpan.parentNode) cursorSpan.remove(); clearDots();
                 if (planLoader) { planLoader.remove(); planLoader = null; }
                 inArchitectPhase = true; planProposedOnce = true;
+                proposalOutcomeThisTurn = true; // #255: the plan landed — never nudge
                 const arc = Array.isArray(data.curriculum) ? data.curriculum : [];
                 const bar = document.createElement('div');
                 bar.style.cssText = 'max-width:100%;margin:10px 0;padding:14px;border:1px solid #bcd7ff;border-radius:12px;background:#f4f8ff;';
@@ -2209,6 +2298,7 @@
                 if (cursorSpan.parentNode) cursorSpan.remove(); clearDots();
                 if (planLoader) { planLoader.remove(); planLoader = null; }
                 inArchitectPhase = true;
+                proposalOutcomeThisTurn = true; // #255: loud already — the nudge would be noise
                 const note = document.createElement('div');
                 note.style.cssText = 'max-width:100%;margin:8px 0;padding:10px 12px;border:1px solid #ffd591;border-radius:8px;background:#fff7e6;color:#874d00;font-size:0.92em;';
                 // Show the ACTUAL reasons. The old single generic sentence claimed
@@ -2283,6 +2373,7 @@
                 if (cursorSpan.parentNode) cursorSpan.remove(); clearDots();
                 if (planLoader) { planLoader.remove(); planLoader = null; }
                 inArchitectPhase = true;
+                proposalOutcomeThisTurn = true; // #255: loud already — the nudge would be noise
                 const note = document.createElement('div');
                 note.style.cssText = 'max-width:100%;margin:8px 0;padding:10px 12px;border:1px solid #ffb3b3;border-radius:8px;background:#fff1f0;color:#a8071a;font-size:0.92em;';
                 // RECOVERABLE-vs-BROKEN is the split that decides the copy AND the button
@@ -2372,6 +2463,14 @@
                 // Fallback: clear the plan-building indicator if a turn ends
                 // without emitting a proposal (e.g. the Architect asked a question).
                 if (planLoader) { planLoader.remove(); planLoader = null; }
+                // #255 WATCHDOG (client half). An architect turn that produced neither a
+                // plan nor a loud failure MIGHT be a strand — or might be a perfectly
+                // normal Draft/question turn. Don't decide: arm a quiet timer and let the
+                // learner's own silence settle it. Answering the Architect within the
+                // delay retires this before it is ever seen.
+                if (wasArchitectTurn && !proposalOutcomeThisTurn) {
+                  scheduleArchitectNudge(assistantBubble);
+                }
                 // Slice E: skip renderToBubble when score/session_closed already
                 // handled the close. The bubble may have been removed (no A3
                 // text in the score-path turn), and re-rendering an empty
@@ -4113,6 +4212,15 @@
     // that talked to the old <textarea> keeps working unchanged. It owns Enter
     // (prose Enter → send; Enter inside a code block → newline) and its own height,
     // so the old keydown + auto-resize listeners are gone.
+    // #255 WATCHDOG: the learner typing IS the signal that they are not stranded —
+    // they read the Architect's turn and are answering it. Retire any armed nudge
+    // (and any already on screen) the moment a key lands in the composer. Attached
+    // to the raw element before CodeComposer.attach() wraps it, so it survives the
+    // facade and fires on real input rather than on the facade's .value setter.
+    document.getElementById('userInput').addEventListener('keydown', () => {
+      if (architectNudgeActive) clearArchitectNudge();
+    });
+
     window.CodeComposer.attach(document.getElementById('userInput'), {
       plusButton: document.getElementById('addBtn'),
       placeholder: 'Type your message...',
