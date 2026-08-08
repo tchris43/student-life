@@ -292,6 +292,36 @@ function legalUnitsForRepair(decomposition) {
     }));
 }
 
+// -----------------------------------------------------------------------------
+// isApprovalHeaderTurn — is this the Architect's COMMIT turn? (#255, 2026-08-07)
+//
+// The Architect labels its own design turns with a leading bracketed header:
+// "[Master — Architect — July 17 — Draft]" / "… — Approval]". Only the Approval
+// turn is the commit turn — the learner has already said yes, so that turn OWES a
+// propose_curriculum call and prose alone is a dead stop (Isaiah 42: "Almost —
+// drafting now. One moment", no tool call, session pinned at design_architect
+// forever with projects.master_gameplan NULL).
+//
+// WHY NOT force the tool on every Architect turn (Taylor ruled 2026-08-07): a long
+// narrated proposal with NO tool call is the NORMAL Draft flow — see the empty-turn
+// AUDIT above. Forcing there would commit a plan the learner has not approved yet,
+// which is worse than the strand it fixes.
+//
+// HONEST FLOOR: this reads a MODEL-AUTHORED header. A commit turn that omits the
+// header is invisible to this net and still strands — Scott's prompt half is what
+// keeps the header reliable, and the watchdog is the backstop. Deliberately NOT a
+// content classifier: no length threshold, no "does this prose sound like a
+// promise". Those are the two things this file has already been burned by.
+//
+// AUDIT: anchored to the leading bracketed line only, so the word "approval"
+//        appearing in the body of a Draft turn cannot trigger a premature commit.
+// -----------------------------------------------------------------------------
+const APPROVAL_HEADER_LINE = /^\s*\[[^\]\n]*\bapproval\b[^\]\n]*\]/i;
+function isApprovalHeaderTurn(text) {
+  if (typeof text !== 'string') return false;
+  return APPROVAL_HEADER_LINE.test(text);
+}
+
 function classifyDesignTurn({ toolDetected, toolInputParsed, stopReason, fullResponse }, validateMasterFn, opts = {}) {
   // Guard FIRST — a max_tokens cut-off can land BEFORE the tool_use block even
   // completes, so toolDetected may be false and input null while the turn was
@@ -1190,7 +1220,9 @@ async function handleDesignChat(req, res, deps) {
     // so folding it into a single 'architect' bucket would hide it inside an
     // average dominated by short elicitation turns. Reuses turnStartMs, already
     // stamped above for the empty-turn diagnostics.
-    const result = await streamWithToolDetection(stream, res, expectedToolName, {
+    // `let`, not `const`: the #255 re-commit guard below swaps in the forced
+    // re-fire's result when an Approval turn ends without its tool call.
+    let result = await streamWithToolDetection(stream, res, expectedToolName, {
       endpoint: decomposeMode ? 'architect-decompose' : 'architect',
       sessionId,
       startedAt: turnStartMs,
@@ -1350,7 +1382,86 @@ async function handleDesignChat(req, res, deps) {
       // emptyTurnCheck ON here and ONLY here: this is the turn a learner is waiting
       // on an Approve card from, so a zero-text no-tool turn is a dead stop rather
       // than "still clarifying". The intake and decompose call sites stay opt-out.
-      const decision = classifyDesignTurn(result, proposeValidator, { emptyTurnCheck: true });
+      let decision = classifyDesignTurn(result, proposeValidator, { emptyTurnCheck: true });
+      // ── RE-COMMIT GUARD (#255, 2026-08-07, Taylor ruled) ──
+      // An Approval-header turn that produced prose and NO tool call has told the
+      // learner it is committing and then committed nothing: the draft is never
+      // (re-)persisted, no Approve card renders, and the session sits at
+      // design_architect with projects.master_gameplan NULL until someone notices.
+      // Re-fire the SAME turn ONCE with propose_curriculum forced, exactly the way
+      // the decompose turn is forced (~L1206) — the model is then structurally
+      // unable to answer with prose.
+      //
+      // SCOPE: Approval turns only. Draft turns keep prose-with-no-tool as their
+      // normal flow (Taylor 2026-08-07) — forcing there commits a plan the learner
+      // has not agreed to. `proposal_error` (truncated / unparsed / empty_turn) is
+      // NOT retried either: those are already loud and already surfaced.
+      //
+      // AUDIT: fires at most once per turn — no loop. A turn therefore costs at
+      //        most TWO architect calls, never an unbounded retry chain.
+      if (decision.kind === 'elicit' && isApprovalHeaderTurn(result.fullResponse)) {
+        console.warn(
+          `[curriculum-designer] architect approval turn ended with no tool call — `
+          + `re-firing forced session=${sessionId}`,
+        );
+        try {
+          // CARRY THE PROSE THE LEARNER JUST READ (intent-check 2026-08-07). Replaying
+          // `modelMessages` unchanged would hide the Approval turn from the re-fire, so
+          // the model would re-derive a plan from scratch — and any last commitment made
+          // in that turn ("moved unit 3 after 5 as you asked") would be absent from the
+          // plan that gets persisted. The learner would then approve a plan that is not
+          // the one on their screen. Appending the turn makes the forced call COMMIT what
+          // was just said rather than re-sample it.
+          const recommitMessages = modelMessages.concat([
+            { role: 'assistant', content: result.fullResponse },
+            {
+              role: 'user',
+              content: '[Emit that plan now as a propose_curriculum tool call, exactly as '
+                + 'described above. Do not change it and do not restate it in prose.]',
+            },
+          ]);
+          const forcedStream = await deps.callModel(systemPrompt, recommitMessages, {
+            tools: [tool],
+            tool_choice: { type: 'tool', name: PROPOSE_CURRICULUM_TOOL_NAME },
+            max_tokens: 32000,
+          });
+          const forced = await streamWithToolDetection(forcedStream, res, expectedToolName, {
+            endpoint: 'architect-recommit',
+            sessionId,
+            startedAt: Date.now(),
+          });
+          // Keep the FIRST turn's prose: that is what the learner actually saw and what
+          // persistDesignExchange writes to the transcript. Adopt only the tool call from
+          // the re-fire, whose own fullResponse is empty by construction (forced tool).
+          result = { ...forced, fullResponse: result.fullResponse };
+          // emptyTurnCheck OFF on purpose: the forced turn emits no text BY DESIGN, so
+          // leaving it on would classify every healthy re-commit as 'empty_turn' — the
+          // same trap the decompose call site documents at the guard itself.
+          decision = classifyDesignTurn(result, proposeValidator, { emptyTurnCheck: false });
+          // NO-TOOL AFTER A FORCED CALL IS LOUD (intent-check 2026-08-07). With
+          // emptyTurnCheck off, a re-fire that comes back with no tool block at all
+          // (refusal, stream ending before content_block_start) classifies as 'elicit'
+          // and falls straight out the bottom of this branch — nothing persisted, no SSE:
+          // the EXACT silent strand this guard exists to close, now at double the cost.
+          // tool_choice makes it rare, not impossible, so it gets its own loud reason
+          // rather than an AUDIT comment claiming it cannot happen.
+          if (decision.kind === 'elicit') {
+            console.error(
+              `[curriculum-designer] forced re-commit returned no tool call session=${sessionId}`,
+            );
+            decision = { kind: 'proposal_error', reason: 'recommit_no_tool' };
+          }
+        } catch (e) {
+          // Loud, never a silent fall-back to 'elicit' — that IS the strand.
+          console.error(
+            `[curriculum-designer] forced re-commit failed session=${sessionId}:`, e.message,
+          );
+          // NO writeSse here: the shared `proposal_error` branch (~L1634) emits it from
+          // decision.reason and also writes the empty_turn_diagnostics row. Emitting it
+          // here too would send the learner two identical failures for one turn.
+          decision = { kind: 'proposal_error', reason: 'recommit_failed' };
+        }
+      }
       // PROPOSE-TIME DEPENDENCY GATE (2026-07-31, Taylor ruled). The proposeValidator
       // above is SHAPE-only on the flag-on path, because the draft carries no
       // decomposition to check the curriculum against. That deferred dependency-
@@ -1572,6 +1683,7 @@ module.exports = {
   INTAKE_COMPLETE_TOOL_NAME,
   PROPOSE_CURRICULUM_TOOL_NAME,
   classifyDesignTurn, // exported for unit tests
+  isApprovalHeaderTurn, // exported for unit tests (#255 re-commit guard, 2026-08-07)
   legalUnitsForRepair, // exported for unit tests (repair legal-set projection, 2026-08-05)
   buildDesignContextBlock, // exported for unit tests (source-presence signal, 2026-07-22)
   buildFormIntakeSummary, // form-intake mode (todo #162) — pure, unit-tested

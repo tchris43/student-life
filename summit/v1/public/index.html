@@ -2285,11 +2285,17 @@
                 inArchitectPhase = true;
                 const note = document.createElement('div');
                 note.style.cssText = 'max-width:100%;margin:8px 0;padding:10px 12px;border:1px solid #ffb3b3;border-radius:8px;background:#fff1f0;color:#a8071a;font-size:0.92em;';
+                // RECOVERABLE-vs-BROKEN is the split that decides the copy AND the button
+                // below. 'truncated'/'unparsed' mean the plan itself came back damaged;
+                // the three below mean the plan is fine and simply never got committed.
+                const RECOVERABLE_PROPOSAL_REASONS = ['empty_turn', 'recommit_failed', 'recommit_no_tool'];
                 note.textContent = data.reason === 'truncated'
                   ? 'This source looks too large to plan in one pass, so the plan got cut off before it finished. This is a known limit we’re actively improving. For now, try narrowing the scope (fewer chapters / a smaller passage) and ask me to plan again.'
                   : data.reason === 'empty_turn'
                     ? 'That turn came back empty, so nothing was saved. Click below and I’ll put the plan in front of you for approval.'
-                    : 'Something went wrong building that plan and it came back incomplete. Ask me to try again.';
+                    : (data.reason === 'recommit_failed' || data.reason === 'recommit_no_tool')
+                      ? 'I described the plan but didn’t actually submit it, and my automatic retry didn’t land either. Nothing was saved. Click below and I’ll put the plan in front of you for approval.'
+                      : 'Something went wrong building that plan and it came back incomplete. Ask me to try again.';
                 // EMPTY-TURN RECOVERY (2026-08-03). Unlike 'truncated'/'unparsed',
                 // nothing is actually wrong with the plan here — the Architect wrote
                 // the whole arc into the transcript and then returned an empty turn
@@ -2298,7 +2304,14 @@
                 // in context, so one nudge recovers it. Mirrors the proposal_invalid
                 // 'Ask me to fix it' path above: learner-triggered, never auto-fired,
                 // so a turn that keeps coming back empty can't burn model calls.
-                if (data.reason === 'empty_turn') {
+                //
+                // RE-COMMIT RECOVERY (#255, 2026-08-07). Same shape, same button: on
+                // 'recommit_failed'/'recommit_no_tool' the Architect narrated the plan on
+                // an Approval turn, skipped the tool call, AND the server's one forced
+                // retry didn't land either. The plan is still in context, so the identical
+                // learner-triggered nudge recovers it. Still never auto-fired — the server
+                // already spent its automatic retry, so this is the last resort, not a loop.
+                if (RECOVERABLE_PROPOSAL_REASONS.indexOf(data.reason) !== -1) {
                   // Only ever ONE recovery note on screen. A second empty turn would
                   // otherwise stack a fresh red note under a dead "Submitting…" button,
                   // which reads as two separate failures.

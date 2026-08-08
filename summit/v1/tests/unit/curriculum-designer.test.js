@@ -17,6 +17,7 @@ const db = require('../../db.js');
 const { app } = require('../../server.js');
 const {
   classifyDesignTurn,
+  isApprovalHeaderTurn,
   handleDesignChat,
   DESIGN_ARCHITECT_PHASE,
   INTAKE_COMPLETE_TOOL_NAME,
@@ -185,6 +186,54 @@ test('classifyDesignTurn: empty turn does not mask a truncation (max_tokens stil
     { emptyTurnCheck: true },
   );
   assert.equal(r.reason, 'truncated');
+});
+
+// ---------------------------------------------------------------------
+// 1b. isApprovalHeaderTurn — the #255 re-commit trigger (2026-08-07)
+//
+// Counter-example for the whole block: swap the anchored leading-line regex
+// for a bare `/approval/i.test(text)` and the Draft-turn cases below start
+// force-committing plans the learner never agreed to.
+// ---------------------------------------------------------------------
+
+test('isApprovalHeaderTurn: Approval header → true (the commit turn)', () => {
+  assert.equal(
+    isApprovalHeaderTurn('[Master — Architect — July 17 — Approval]\n\nLocking it in now.'),
+    true,
+  );
+});
+
+test('isApprovalHeaderTurn: Draft header → false (prose-with-no-tool is the NORMAL flow)', () => {
+  // The load-bearing negative. Taylor ruled 2026-08-07: only force after the
+  // learner says yes. A true here would commit an unapproved plan.
+  assert.equal(
+    isApprovalHeaderTurn('[Master — Architect — July 17 — Draft]\n\nHere is the arc I propose…'),
+    false,
+  );
+});
+
+test('isApprovalHeaderTurn: "approval" in the BODY of a Draft turn → false (not a trigger)', () => {
+  // Anchoring is the point — the word shows up in ordinary Draft prose.
+  assert.equal(
+    isApprovalHeaderTurn('[Master — Architect — Draft]\n\nOnce you approve this, approval locks the arc.'),
+    false,
+  );
+});
+
+test('isApprovalHeaderTurn: no header at all → false (honest floor — this turn still strands)', () => {
+  // Documents the known hole rather than pretending it is covered: a commit turn
+  // that omits its header is invisible to this net. Scott's prompt half keeps the
+  // header reliable; the watchdog is the backstop.
+  assert.equal(isApprovalHeaderTurn('Almost — drafting now. One moment.'), false);
+});
+
+test('isApprovalHeaderTurn: non-string input → false (never throws on a null turn)', () => {
+  assert.equal(isApprovalHeaderTurn(null), false);
+  assert.equal(isApprovalHeaderTurn(undefined), false);
+});
+
+test('isApprovalHeaderTurn: case and spacing variance in the header still matches', () => {
+  assert.equal(isApprovalHeaderTurn('  [Master - Architect - approval]  \nCommitting.'), true);
 });
 
 // =====================================================================
