@@ -2108,13 +2108,39 @@ async function getProjectDecomposition(projectId) {
   return data ? data.master_decomposition : null;
 }
 
+// getProjectDecompositionLinks — the Decomposer's build-layer links (#258, migration
+// 070). SAME return contract as getProjectDecomposition: null = genuinely absent (no
+// DB, source-less project, or a project carved before the #258 cutover); THROWS on a
+// genuine query error so approve can tell a transient blip from a real absence.
+// AUDIT: absence is NOT a promotion failure — `links` is optional on the base master
+//        schema precisely so legacy masters still approve. The required-ness lives on
+//        the Decomposer's payload (validateDecomposePayload), one layer upstream.
+async function getProjectDecompositionLinks(projectId) {
+  const client = getClient();
+  if (!client || !projectId) return null;
+  const { data, error } = await client
+    .from('projects')
+    .select('master_decomposition_links')
+    .eq('id', projectId)
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] getProjectDecompositionLinks read error project=${projectId}:`, error.message);
+    throw new Error(`getProjectDecompositionLinks read failed: ${error.message}`);
+  }
+  return data ? data.master_decomposition_links : null;
+}
+
 // setProjectDecomposeOutput — the decompose turn's ATOMIC write (#195 item 5). Writes
 // the prose AND the structured decomposition in ONE UPDATE, so the decompose gate's
 // prose-presence check is a valid proxy for "decomposed" (both land or neither does — no
 // partial-write window where prose is stored but decomposition is missing, which would
 // let the gate skip decompose while approve reads a null decomposition). Throws on
 // error / 0-rows, same discipline as setProjectDecomposedSource.
-async function setProjectDecomposeOutput(projectId, { prose, decomposition }) {
+// #258: `links` joins the SAME atomic write — the build layer is part of one carve,
+// so it must never land in a separate UPDATE that could half-fail. An OMITTED links
+// argument writes nothing to the column (legacy callers + the flag-off path stay
+// byte-identical); an EMPTY array is a real authored value and is written as [].
+async function setProjectDecomposeOutput(projectId, { prose, decomposition, links }) {
   const client = getClient();
   if (!client) throw new Error('setProjectDecomposeOutput requires Supabase to be configured');
   if (!projectId || typeof prose !== 'string' || !prose || !Array.isArray(decomposition) || decomposition.length === 0) {
@@ -2122,7 +2148,11 @@ async function setProjectDecomposeOutput(projectId, { prose, decomposition }) {
   }
   const { data, error } = await client
     .from('projects')
-    .update({ master_decomposed_source: prose, master_decomposition: decomposition })
+    .update({
+      master_decomposed_source: prose,
+      master_decomposition: decomposition,
+      ...(Array.isArray(links) ? { master_decomposition_links: links } : {}),
+    })
     .eq('id', projectId)
     .select('id')
     .maybeSingle();
@@ -2175,7 +2205,12 @@ async function getDecomposeProgress(projectId) {
 // gate then simply re-runs that chunk on the next turn. Cost: one repaid model
 // call, never a corrupt decomposition. Promote to a single-statement jsonb_set
 // UPDATE if prod ever shows real concurrent design sessions on one project.
-async function setDecomposeChunk(projectId, { chunkIndex, units, prose, plan }) {
+// #258: `links` is staged per chunk alongside units + prose. A chunk's links can
+// legitimately point at units minted in a DIFFERENT chunk, so they are only
+// validated (and only become real) at reconcile, on the merged set — the same
+// carry-forward discipline depends_on already gets. Omitted links stage as [] so a
+// legacy/flag-off caller changes nothing.
+async function setDecomposeChunk(projectId, { chunkIndex, units, prose, plan, links }) {
   const client = getClient();
   if (!client) throw new Error('setDecomposeChunk requires Supabase to be configured');
   if (!projectId || !Number.isInteger(chunkIndex) || chunkIndex < 0) {
@@ -2197,7 +2232,7 @@ async function setDecomposeChunk(projectId, { chunkIndex, units, prose, plan }) 
     plan: nextPlan,
     chunks: {
       ...((existing && existing.chunks) || {}),
-      [String(chunkIndex)]: { units, prose },   // keyed ⇒ retry overwrites
+      [String(chunkIndex)]: { units, prose, links: Array.isArray(links) ? links : [] },   // keyed ⇒ retry overwrites
     },
   };
   const { data, error } = await client
@@ -5025,6 +5060,7 @@ module.exports = {
   getProjectDecomposedSource,
   setProjectDecomposedSource,
   getProjectDecomposition,
+  getProjectDecompositionLinks,
   setProjectDecomposeOutput,
   getDecomposeProgress,
   setDecomposeChunk,

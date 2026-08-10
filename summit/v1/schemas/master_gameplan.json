@@ -103,6 +103,20 @@
         }
       }
     },
+    "links": {
+      "type": "array",
+      "description": "BUILD-LAYER LINKS between conceptual nodes (shared-todo #258, Scott 2026-08-07). A link is a connection the learner PRODUCES in session — never a leaf, never drilled, never a fluency_nodes row. Directional: from_unit_id → to_unit_id, with `statement` saying HOW they connect (a link with no statement asserts two nodes are related without teaching the relation, so the statement is required). Authored ONCE by the Master-Decomposer at decompose time, stored on the project, and carried through the Architect's proposal unchanged — the Architect never authors links. Endpoints are validated against the decomposition in checkDependencyCompleteness (link_endpoint_unknown / link_endpoint_is_leaf / link_self_reference). A link is INDEPENDENT of depends_on: two nodes may be linked without either depending on the other (dependency is teaching order; a link is meaning). ⚠ SHAPE ASSUMPTION, Taylor 2026-08-10 — Scott filed #258 naming `links` but never defined the field; {from_unit_id, to_unit_id, statement} is Taylor's read and is the open question on shared-todo #260. OPTIONAL here on purpose: the base schema also promotes legacy masters carved before the cutover. It is REQUIRED in the Decomposer's own payload (validateDecomposePayload).",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["from_unit_id", "to_unit_id", "statement"],
+        "properties": {
+          "from_unit_id": { "type": "string", "minLength": 1 },
+          "to_unit_id": { "type": "string", "minLength": 1 },
+          "statement": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
     "curriculum": {
       "type": "array",
       "minItems": 1,

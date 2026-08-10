@@ -160,6 +160,33 @@ function checkDependencyCompleteness(master) {
     }
   }
 
+  // Build-layer LINKS (#258). A link connects two conceptual NODES and says how.
+  // Three ways it can be wrong, all checked against the same unit/leaf namespaces
+  // built above: an endpoint that names no unit (a dangling edge nothing can
+  // render), an endpoint that names a LEAF (Scott's rule — a link is never a leaf
+  // and is never drilled), and a node linked to itself (a degenerate edge that
+  // carries no connection). `links` is optional here: a legacy master carved before
+  // the cutover has none, and absence is not an error at this layer — the REQUIRED
+  // check lives in validateDecomposePayload, on the Decomposer's own payload.
+  const links = Array.isArray(master && master.links) ? master.links : [];
+  for (const link of links) {
+    if (!link) continue;
+    for (const [side, id] of [['from', link.from_unit_id], ['to', link.to_unit_id]]) {
+      if (typeof id !== 'string') continue; // shape layer owns missing/!string
+      if (seenLeafKeys.has(id)) {
+        errors.push({ code: 'link_endpoint_is_leaf', side, leaf_key: id });
+      } else if (!unitIds.has(id)) {
+        errors.push({ code: 'link_endpoint_unknown', side, unit_id: id });
+      }
+    }
+    if (
+      typeof link.from_unit_id === 'string'
+      && link.from_unit_id === link.to_unit_id
+    ) {
+      errors.push({ code: 'link_self_reference', unit_id: link.from_unit_id });
+    }
+  }
+
   // Walk the curriculum in session_index order, accumulating what's been taught.
   // Sort defensively — never trust the array to be pre-ordered.
   const taughtAnywhere = new Set();
@@ -314,6 +341,12 @@ const _DECOMP_INTERNAL_CODES = new Set([
   'unknown_dependency',
   'leaf_key_collides_with_unit',
   'duplicate_leaf_key',
+  // #258 link invariants — decomposition-INTERNAL by the same test as the rest of
+  // this set: every one is checkable from the decomposition alone, with no
+  // curriculum, and a re-decompose is the fix.
+  'link_endpoint_unknown',
+  'link_endpoint_is_leaf',
+  'link_self_reference',
 ]);
 // SHAPE check for the decomposition array, compiled from the SAME decomposition sub-schema
 // the master uses (single source of truth). The forced decompose tool_choice does NOT
@@ -345,6 +378,77 @@ function validateDecompositionIntegrity(decomposition) {
   return { valid: errors.length === 0, errors };
 }
 
+// =====================================================================
+// validateDecomposePayload(payload) → { valid, errors }
+// =====================================================================
+// shared-todo #258, Taylor ruled REQUIRED (not additive) 2026-08-10.
+//
+// The Master-Decomposer's OWN output contract, and the strictest gate in this
+// module. #258 moves ownership of the whole structure upstream to the Decomposer:
+// it carves the nodes, mints the canonical layer, marks every leaf's kind, and
+// authors the build-layer links — so its payload must be complete at the moment it
+// is stored. A thin carve that stores successfully does not fail here; it fails
+// silently, sessions later, as a word bank with nothing in it.
+//
+// REQUIRED, beyond what the base schema asks:
+//   - every node carries canonical_branch (with label + canonical_text) and leaves;
+//   - every leaf carries leaf_key, label, AND kind (conceptual | recall — the
+//     retired `reasoned` is absent from the enum, so a stale Decomposer fails loudly
+//     rather than being aliased into working);
+//   - the payload carries `links` (the array is required; an EMPTY array is legal —
+//     the key must be authored, but whether a given pair is linked is the
+//     Decomposer's judgment, and Scott has not defined a minimum).
+//
+// DELIBERATELY NOT applied to the base master_gameplan schema: that schema also
+// validates legacy masters at approve-time promotion, and tightening it there would
+// 409 every project carved before the cutover. Strictness sits where Scott's
+// contract sits — on the Decomposer's payload.
+//
+// AUDIT: this is a HARD CUTOVER. Until Scott publishes the Decomposer prompt that
+//        emits this shape (shared-todo #260), every decompose turn fails here with
+//        `decomposition_invalid`. That is the intended behavior — but it means this
+//        code must not deploy ahead of his publish.
+const _strictDecompositionItemsSchema = (() => {
+  const item = JSON.parse(JSON.stringify(_masterSchema.properties.decomposition.items));
+  item.required = ['unit_id', 'label', 'depends_on', 'canonical_branch', 'leaves'];
+  if (item.properties && item.properties.canonical_branch) {
+    item.properties.canonical_branch.required = ['label', 'canonical_text'];
+  }
+  if (item.properties && item.properties.leaves && item.properties.leaves.items) {
+    item.properties.leaves.items.required = ['leaf_key', 'label', 'kind'];
+  }
+  return item;
+})();
+const _decomposePayloadSchema = {
+  type: 'object',
+  additionalProperties: true, // the turn also carries decomposed_source_material
+  required: ['decomposition', 'links'],
+  properties: {
+    decomposition: { type: 'array', minItems: 1, items: _strictDecompositionItemsSchema },
+    links: JSON.parse(JSON.stringify(_masterSchema.properties.links)),
+  },
+};
+const _validateDecomposePayloadFn = _ajv.compile(_decomposePayloadSchema);
+function validateDecomposePayload(payload) {
+  const p = payload && typeof payload === 'object' ? payload : {};
+  if (!_validateDecomposePayloadFn(p)) {
+    return {
+      valid: false,
+      errors: (_validateDecomposePayloadFn.errors || []).map((e) => ({ code: 'decompose_payload_shape', detail: e })),
+    };
+  }
+  // Semantic invariants, from the SAME walk the master uses (empty curriculum →
+  // the curriculum-dependent codes are filtered out, exactly as in
+  // validateDecompositionIntegrity).
+  const r = checkDependencyCompleteness({
+    decomposition: p.decomposition,
+    links: p.links,
+    curriculum: [],
+  });
+  const errors = (r.errors || []).filter((e) => e && _DECOMP_INTERNAL_CODES.has(e.code));
+  return { valid: errors.length === 0, errors };
+}
+
 function validateMasterForPromotion(candidate) {
   const prose = candidate && candidate.decomposed_source_material;
   if (typeof prose !== 'string' || prose.trim().length === 0) {
@@ -365,5 +469,6 @@ module.exports = {
   validateMasterProposal,
   validateMasterProposalNoDecomp,
   validateDecompositionIntegrity,
+  validateDecomposePayload,
   validateMasterForPromotion,
 };

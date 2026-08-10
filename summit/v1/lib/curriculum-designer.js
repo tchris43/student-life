@@ -1276,6 +1276,21 @@ async function handleDesignChat(req, res, deps) {
             .sort((a, b) => Number(a) - Number(b))
             .flatMap((k) => (accumulatedChunks[k] && accumulatedChunks[k].units) || [])
           : [];
+        // #258: the build-layer links the Decomposer authored this turn, plus (on a
+        // multi-chunk run) every chunk's staged links. Merged for the SAME reason
+        // priorUnits is: a link legitimately spans chunks, so validating one chunk's
+        // links against one chunk's units would reject the cross-chunk connections
+        // that are the most valuable ones. Reconcile validates ALONE (its output
+        // replaces the per-chunk work), matching the toValidate rule directly above.
+        const links = (decision.draft && decision.draft.links) || [];
+        const priorLinks = isMultiChunk
+          ? Object.keys(accumulatedChunks)
+            .sort((a, b) => Number(a) - Number(b))
+            .flatMap((k) => (accumulatedChunks[k] && accumulatedChunks[k].links) || [])
+          : [];
+        const linksToValidate = (isMultiChunk && !reconcileMode)
+          ? [...priorLinks, ...(Array.isArray(links) ? links : [])]
+          : links;
         // AUDIT: reconcile is validated ALONE, never merged with priorUnits. Its output
         // REPLACES the per-chunk work (that is the whole point of the stitch), so
         // concatenating would duplicate every unit_id and fail integrity on a correct
@@ -1284,11 +1299,30 @@ async function handleDesignChat(req, res, deps) {
           ? [...priorUnits, ...(decomposition || [])]
           : decomposition;
 
+        // #258 (Taylor ruled REQUIRED 2026-08-10): the Decomposer's payload is now a
+        // HARD contract — every node carries canonical_branch + leaves, every leaf
+        // carries kind, and `links` is present (possibly empty). validateDecomposePayload
+        // is the strict gate; it SUPERSEDES validateDecompositionIntegrity on this path
+        // (it runs the same internal invariants plus the required-shape and link checks),
+        // so the old validator stays wired only as the fallback for a deps object that
+        // predates the cutover. Same fail-CLOSED discipline as before: an unwired
+        // validator must never let an unvalidated carve store.
+        // AUDIT: this is the hard-cutover line. Until Scott's Decomposer prompt emits
+        //        the #258 shape (shared-todo #260), EVERY decompose turn ends here with
+        //        proposal_error/decomposition_invalid. Intended — but it is why this
+        //        must not deploy ahead of his publish.
         let integrity = { valid: true };
         if (proseOk && decompOk) {
-          integrity = deps.validateDecompositionIntegrity
-            ? deps.validateDecompositionIntegrity(toValidate)
-            : { valid: false, errors: [{ code: 'validator_unwired' }] };
+          if (deps.validateDecomposePayload) {
+            integrity = deps.validateDecomposePayload({
+              decomposition: toValidate,
+              links: linksToValidate,
+            });
+          } else if (deps.validateDecompositionIntegrity) {
+            integrity = deps.validateDecompositionIntegrity(toValidate);
+          } else {
+            integrity = { valid: false, errors: [{ code: 'validator_unwired' }] };
+          }
         }
         if (proseOk && decompOk && integrity.valid) {
           try {
@@ -1305,6 +1339,9 @@ async function handleDesignChat(req, res, deps) {
               await deps.db.setProjectDecomposeOutput(projectId, {
                 prose: mergedProse,
                 decomposition,
+                // #258: the reconcile turn's links are the merged, authoritative set —
+                // the same replace-not-append rule the merged decomposition follows.
+                links: Array.isArray(links) ? links : [],
               });
               // Staging is dead the moment the real columns are populated. Fail-soft by
               // design (see db.clearDecomposeProgress) — a failed clear must never turn a
@@ -1323,6 +1360,7 @@ async function handleDesignChat(req, res, deps) {
                 units: decomposition,
                 prose,
                 plan: chunkPlan,
+                links: Array.isArray(links) ? links : [],   // #258: staged, merged at reconcile
               });
               console.log(
                 `[curriculum-designer] decomposed chunk ${chunkIndex + 1}/${chunkPlan.length} `
@@ -1338,7 +1376,11 @@ async function handleDesignChat(req, res, deps) {
                 label: chunkPlan[chunkIndex] ? chunkPlan[chunkIndex].label : null,
               });
             } else {
-              await deps.db.setProjectDecomposeOutput(projectId, { prose, decomposition });
+              await deps.db.setProjectDecomposeOutput(projectId, {
+                prose,
+                decomposition,
+                links: Array.isArray(links) ? links : [],   // #258
+              });
             }
             // Client auto-fires the next architect turn (AC1). On a single-chunk run
             // that turn PROPOSES (both artifacts stored); on a multi-chunk run the gate

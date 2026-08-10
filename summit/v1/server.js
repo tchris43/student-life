@@ -71,15 +71,31 @@ if (MASTER_GAMEPLAN_SCHEMA_NO_PROSE_NO_DECOMP.properties) delete MASTER_GAMEPLAN
 // The decompose_source tool's OUTPUT schema (#195 item 5): the Decomposer emits BOTH the
 // teaching prose AND the structured decomposition (the SAME per-unit shape the master
 // schema defines — one source of truth: the base schema's `decomposition` property).
-const DECOMPOSE_SOURCE_TOOL_SCHEMA = {
-  type: 'object',
-  properties: {
-    decomposed_source_material: { type: 'string' },
-    decomposition: JSON.parse(JSON.stringify(MASTER_GAMEPLAN_SCHEMA.properties.decomposition)),
-  },
-  required: ['decomposed_source_material', 'decomposition'],
-  additionalProperties: false,
-};
+// #258 (Taylor ruled REQUIRED 2026-08-10): the Decomposer now owns the WHOLE structure,
+// so its tool schema is the strict one — every node must carry canonical_branch + leaves,
+// every leaf must carry kind, and `links` (the build layer) rides alongside. Built from
+// the same base sub-schemas (one source of truth), tightened here; the base schema FILE
+// stays permissive so legacy masters still promote at approve.
+const DECOMPOSE_SOURCE_TOOL_SCHEMA = (() => {
+  const items = JSON.parse(JSON.stringify(MASTER_GAMEPLAN_SCHEMA.properties.decomposition.items));
+  items.required = ['unit_id', 'label', 'depends_on', 'canonical_branch', 'leaves'];
+  if (items.properties && items.properties.canonical_branch) {
+    items.properties.canonical_branch.required = ['label', 'canonical_text'];
+  }
+  if (items.properties && items.properties.leaves && items.properties.leaves.items) {
+    items.properties.leaves.items.required = ['leaf_key', 'label', 'kind'];
+  }
+  return {
+    type: 'object',
+    properties: {
+      decomposed_source_material: { type: 'string' },
+      decomposition: { ...JSON.parse(JSON.stringify(MASTER_GAMEPLAN_SCHEMA.properties.decomposition)), items },
+      links: JSON.parse(JSON.stringify(MASTER_GAMEPLAN_SCHEMA.properties.links)),
+    },
+    required: ['decomposed_source_material', 'decomposition', 'links'],
+    additionalProperties: false,
+  };
+})();
 const Ajv = require('ajv');
 const Stripe = require('stripe');
 
@@ -2081,6 +2097,10 @@ function buildDesignerDeps(req) {
     // (internal invariants only) BEFORE storing, so an invalid one routes back to the
     // Decomposer (re-decompose) instead of dead-ending at approve.
     validateDecompositionIntegrity: masterGameplanSchema.validateDecompositionIntegrity,
+    // #258: the strict Decomposer-payload gate. Supersedes validateDecompositionIntegrity
+    // on the decompose turn (it runs those same internal invariants plus the required-shape
+    // and link checks); the older one stays wired as the fallback.
+    validateDecomposePayload: masterGameplanSchema.validateDecomposePayload,
     // PROPOSE-TIME DEPENDENCY GATE (2026-07-31): the propose validator is shape-only on the
     // flag-on path, so orphan/missing-dependency curricula used to reach the learner's
     // Approve button and 409 there with no route back. The architect branch now reassembles
@@ -6754,6 +6774,32 @@ app.post('/api/projects/:id/curriculum/approve', requireProjectOwnership, async 
       }
       if (storedDecomp != null) merged = { ...merged, decomposition: storedDecomp };
       // else: genuinely absent → merged has no decomposition → promotion gate 409s (shape).
+    }
+    // #258: reassemble the Decomposer's BUILD-LAYER LINKS onto the master, same gating
+    // discipline as the decomposition above (only read when the draft lacks them, so a
+    // flag-off draft that carries links inline is never overwritten by a stale read).
+    // Deliberately NOT symmetric with the decomposition on either absence OR error, and
+    // this is the load-bearing choice on this block: `links` is OPTIONAL on the base
+    // schema (legacy projects have none), so neither a genuine absence nor a read blip
+    // may block promotion. Both fail SOFT — loud log, master promotes without the build
+    // layer, and a re-approve reattaches it. Making this a 503 like the decomposition read
+    // would mean an unapplied migration 070 turns EVERY approve into a retry loop, which
+    // is a far worse failure than a master that is briefly missing an unconsumed layer.
+    // AUDIT: revisit when a consumer actually reads master_gameplan.links. Once the
+    //        learner-facing build layer depends on it, silent absence stops being cheap
+    //        and this should escalate to the 503 posture.
+    // The typeof guard is not defensive noise: a db layer without this reader (an older
+    // module, or a test double) means "no links to read", NOT a database blip — turning
+    // that into a 503 would block approve on an OPTIONAL layer's absence.
+    if (DECOMPOSE_SPLIT_ENABLED && !Array.isArray(merged.links)
+        && typeof db.getProjectDecompositionLinks === 'function') {
+      let storedLinks = null;
+      try {
+        storedLinks = await db.getProjectDecompositionLinks(req.params.id);
+      } catch (e) {
+        console.error(`[approve] links read failed (promoting without the build layer) project=${req.params.id}:`, e.message);
+      }
+      if (Array.isArray(storedLinks)) merged = { ...merged, links: storedLinks };
     }
     // Promotion gate (F1/F2) — never promote a broken OR prose-less curriculum. A3
     // breaks on empty teaching text, so this re-requires the prose AFTER reassembly
