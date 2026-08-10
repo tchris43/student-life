@@ -2,7 +2,9 @@
 
 **Scope:** the Day-8 competitive pass for the **bar** sub-segment of Priority 1 (licensure). Desk research only, ~60–90 min cap per [customer_discovery_sprint_2026-07.md](customer_discovery_sprint_2026-07.md). Triggered by the [grandpa expert interview](interviews/2026-07-29_grandpa_law_prof_bar_lsat.md).
 
-**Status:** ⏸ **PARKED pending user evidence.** Landscape is mapped; the thesis is unfalsified but untested. Do not build. The gate is the grandpa questionnaire (below).
+**Status:** ⏸ **PARKED. Two gate responses returned 2026-08-05 — both point at KILL, both on CONFIRMED-LEGACY respondents, so the NextGen gate still has not fired.** See §§ "Gate response #1" and "#2" below. Do not build.
+
+**➡️ Taylor's lean as of 2026-08-05: KILL the track for now** — not formally closed, but treat bar as dead for planning purposes and spend zero further hours here. **What would reopen it:** a **Missouri / NextGen** sitter, or someone who **failed**, saying prep left them unready on the performance-task seam. If the grandpa channel surfaces one for free, log it; don't go chase it.
 
 ---
 
@@ -101,6 +103,52 @@ It **certified mastery on the basis of regurgitating its own hints, and advanced
 **Falsification gate — do not build before this returns:** the grandpa questionnaire to the Creighton trial team. Q3 (*"what surprised you on exam day — anything your prep hadn't gotten you ready for?"*) is the whole test. **If the July 2026 cohort says PT prep was adequate, the track dies.**
 
 ⚠️ Screening caveat: Creighton is Omaha → **Nebraska is July 2027**, so most of that cohort sat the **legacy** exam. Only **Missouri** sitters took NextGen. Ask which state + format; keep legacy and NextGen answers separate in the notes.
+
+---
+
+## 🚪 Gate response #1 — Creighton bar taker, July 2026 sitting (returned 2026-08-05)
+
+Full log: [interviews/2026-08-05_creighton_bar_taker_questionnaire.md](interviews/2026-08-05_creighton_bar_taker_questionnaire.md)
+
+**Q3 came back clean — the answer the gate said would kill the track:**
+> *"I don't feel like there were surprises on exam day. I know people tend to struggle with the MPT but I felt that I was adequately prepared during law school."*
+
+The written/applied performance-task seam — the **entire** surviving thesis above — was a non-issue for this respondent, and the credit went to **law school**, not to any prep product.
+
+**⚠️ But the screening caveat above fired exactly as predicted — now CONFIRMED by Taylor 2026-08-05: this was the *traditional* exam in *Nebraska*.** Legacy UBE, not NextGen (Nebraska switches July 2027), consistent with them naming the **MPT** and the classic MEE subject list. **So this response cannot fire the NextGen gate — the seam the thesis rests on was never on this respondent's exam.** Only a **Missouri / NextGen** sitter can fire it.
+
+**Also confirmed / added by this response:**
+- **The buyer is the school.** Barbri arrived via a **Creighton tuition increase**. Out of pocket was only $280 (books) + $400 (AdaptiBar). Confirms the grandpa read: institutional channel, not fast bottom-up.
+- **AdaptiBar's $400 is real and was a mid-prep panic purchase** — bad practice exam → bought licensed real questions out of their own pocket. Individual buyers exist, but only at the moment of doubt. **And AdaptiBar is Barbri-owned** — even the escape hatch is inside the incumbent.
+- **Barbri's MCQ bank is disliked for a concrete reason:** self-written, not real past questions → *"I found myself overcomplicating"* simple questions.
+- **⭐ New pedagogy finding — "graded before encoded."** Barbri front-loads full-length graded essays; the whole cohort sat at **2/6–3/6 into early July** — *"a waste of time and a mood killer because there was not a good amount of time to practice the material."* **This is the mirror image of the Bear the Bar weakness.** Bear the Bar over-scaffolds and certifies transcription as mastery; Barbri demands performance before construction and just demoralizes. **Both incumbents mis-sequence the encode→perform boundary, in opposite directions** — which is the sharpest statement yet of what Summit's arc is actually for.
+- **Unclaimed morale layer.** Learners go to **TikTok** for *"is my score normal?"* and for 3-minute AI explainers that beat the $2k course on some topics. Nobody in the paid market sells reassurance. Log only — not a reason to enter.
+
+**Honest floor:** n=1, **a passer** (people who pass comfortably systematically under-report where prep failed), retrospective, async with no follow-ups. The informative sample is the cohort's **failures**, and we don't have one.
+
+**Next gate action if the track stays alive:** re-run via grandpa targeting (a) **Missouri / NextGen sitters** and (b) **anyone who failed or found it brutal**.
+
+---
+
+## 🚪 Gate response #2 — second Creighton bar taker, July 2026 sitting (returned 2026-08-05)
+
+Full log: [interviews/2026-08-05_creighton_bar_taker_questionnaire_2.md](interviews/2026-08-05_creighton_bar_taker_questionnaire_2.md) · ⚠️ logged as a **second respondent**; see the assumption note at the top of that file if it turns out to be #1's follow-up.
+
+**Format question answered — and it says LEGACY:** *"It was the traditional UBE bar exam."* **Two consecutive legacy respondents.** The **NextGen gate is still un-fired**; only a **Missouri / NextGen** sitter can fire it. State still not captured.
+
+**Q3 came back clean a second time:**
+> *"The bar exam was pretty much what I'd prepared for and expected… I felt like I was as prepared as I could've been."*
+
+**Also confirmed / added by this response:**
+- **⭐ Passive delivery failed; the learner rebuilt the active layer themselves.** *"passively watching lectures did not work for me. I had to pause the lectures, take notes, and go through my notes later to actually understand the material."* The $2k subsidized course delivers video; the learner had to construct the encoding loop on their own time.
+- **⭐ The self-rescue purchase repeated (n=2), and both were retrieval-shaped.** #1 paid **$400 for AdaptiBar** (real NCBE questions) after a bad practice exam; #2 paid **$300 for CriticalPass flashcards** (active recall, sold through AdaptiBar) and rates them above Barbri alone. **The institution pays for delivery; the individual pays out of pocket for construction/retrieval.** That's purchase behavior, not opinion — the strongest evidence in the bar sample.
+- **Individual budget ceiling ≈ $300–400.** Two independent points. Note #2's Barbri books (~$300) are **refunded after results**, so their true personal spend is the $300 of flashcards.
+- **⚠️ The buyer cannot evaluate the product.** *"I don't really know what worked or didn't work (I guess we'll see once results come out)."* No feedback loop until results → outcome-based differentiation is unsellable pre-results, purchases run on brand/school-default/mid-prep panic. **It also discounts both clean Q3s**: "I was as prepared as I could've been" is a *pre-results feeling*, not evidence. Weak falsification data in both directions — it doesn't revive the track either.
+- **Zero AI in the prep stack, second time.** Neither respondent named ChatGPT or any AI tutor.
+
+**Honest floor:** n=2, **both passers**, both pre-results, both **legacy**, both from **one school with one subsidy structure** ("Barbri is free to me" is a Creighton fact, not a market fact). Still no failure/struggle case — the informative half of the cohort.
+
+**Net effect on the track:** points harder at **KILL for legacy bar as a beachhead** (no desperation, tiny personal wallet, institutional buyer) while **strengthening licensure as a category** — the encode→perform mis-sequencing now shows up in four independent users across two segments. **Taylor's call still open.**
 
 ---
 

@@ -19,7 +19,9 @@ Second signal: **he has a dated next exam (life) and volunteered to use Summit f
 
 **1. Pain acute?** ✅ **Yes, 4/5 — and it's evidenced, not asserted.** 3-hour MCQ exam, **70% pass threshold**, "pretty tough." **Failed the first attempt, barely passed the retake.** Studied a ton. Zero prior background — the vocabulary alone was a wall. Was doing it *during school*, where the workload **felt like carrying an extra 3–4-credit class**.
 
-**2. Already spending time/money?** ✅ Time heavily; **WebCE** was paid for, but **who paid is unknown — Carson isn't sure himself** (possibly him, possibly an employer/agency). Behavior signal: ground through practice quizzes repeatedly, skimped on the reading material.
+**2. Already spending time/money?** ✅ Time heavily. **✅ RESOLVED 2026-08-06 — his COMPANY paid**, for both the **study material and the first attempt**, through **WebCE**. First confirmed payer in the insurance track. Behavior signal: ground through practice quizzes repeatedly, skimped on the reading material.
+
+⭐ **The open question this creates: he FAILED the first attempt — who paid for the RETAKE?** The employer covered one shot. If the retake came out of Carson's pocket, then *failure is personally expensive* even in an employer-paid market — a much stronger pull than a covered course. One text; he's already mid-thread.
 
 **3. Commitment?** ✅ **Verbal-strong, unconverted** — *"if you build it I will use it for life exam."* Treat as a **warm door with a real deadline**, not as validation (see honest floor). No intros asked for yet.
 
@@ -92,7 +94,8 @@ Second signal: **he has a dated next exam (life) and volunteered to use Summit f
 - **"3 credit"?** ✅ **Workload feel, not a credit value** — how heavy it felt alongside school. Same for the "4-credit class" line; both are the same estimate, not two facts.
 - **70%?** ✅ The **pass threshold**, not his score.
 - **"Took twice"?** ✅ **Failed the first attempt, barely passed the second.**
-- **Who paid for WebCE?** ⚠️ **Still open — Carson doesn't know / Taylor didn't confirm.** Keep as an open question; it decides whether this segment is a **self-buyer** or an **employer-buyer**, which changes who we'd sell to. Worth one text.
+- **Who paid for WebCE?** ✅ **RESOLVED 2026-08-06 (Carson, via Taylor): his COMPANY paid** — study material **and the first attempt**. This segment is an **employer-buyer** at the point of first licensure. With Ethan's employer covering his exam fee, that's **2 of 3 insurance/financial interviews confirmed employer-paid**.
+  - ⭐ **New open question, sharper than the old one: who paid for the RETAKE?** He failed attempt one. The employer bought one shot; if attempt two was his own money, failure carries a personal cost the covered course hides.
 
 ---
 

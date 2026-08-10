@@ -406,7 +406,7 @@ function validateDecompositionIntegrity(decomposition) {
 // carve against his real prompt — a schema demanding a field his instructions never
 // mention. The array, the column and the invariants all stay (they cost nothing and
 // are ready if he wants structured links); only the requirement is dropped. Whether
-// prose-only is the intent is the live question on shared-todo #263 — as written,
+// prose-only is the intent is the live question on shared-todo #264 — as written,
 // nothing can validate or render a link that exists only inside a prose blob.
 //
 // DELIBERATELY NOT applied to the base master_gameplan schema: that schema also

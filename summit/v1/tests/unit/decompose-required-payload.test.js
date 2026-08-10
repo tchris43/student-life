@@ -3,10 +3,16 @@
 //
 // #258 makes the Master-Decomposer the single owner of the decomposition, and the
 // payload it emits is now a HARD contract: every conceptual node carries its
-// canonical_branch and its leaves, every leaf carries a leaf_key AND a kind, and the
-// build-layer `links` between nodes ride alongside. A Decomposer that emits the old
-// shape fails LOUDLY at the decompose turn instead of storing a thin carve that only
-// surfaces as a broken word bank sessions later.
+// canonical_branch and its leaves, and every leaf carries a leaf_key and a label. A
+// Decomposer that emits the old shape fails LOUDLY at the decompose turn instead of
+// storing a thin carve that only surfaces as a broken word bank sessions later.
+//
+// REQUIRED MEANS "REQUIRED IN SCOTT'S CONTRACT" (amended 2026-08-10, after his prompts
+// published). Two fields are validated-when-present but NOT required, because his
+// published Decomposer does not emit them that way: `links` (emitted as prose inside
+// decomposed_source_material) and per-leaf `kind` ("unmarked defaults to conceptual").
+// Requiring either rejects a carve his own contract calls correct — which takes project
+// creation down. Read his emission spec before adding anything to a required list.
 //
 // DELIBERATELY scoped to the Decomposer's own payload (validateDecomposePayload), NOT
 // to the shared master_gameplan base schema: the base schema still validates legacy
@@ -97,7 +103,7 @@ test('a node with an empty leaves array is accepted', () => {
 });
 
 // ---------------------------------------------------------------------------
-// REQUIRED leaf kind — #249/#251 vocabulary, now mandatory
+// Leaf kind — #249/#251 vocabulary; offered, not required
 // ---------------------------------------------------------------------------
 // `kind` is offered but NOT required, matching Scott's published prompt: "unmarked
 // defaults to conceptual" (agent_master_decomposer.md:127). An omitted kind degrades to
@@ -120,7 +126,7 @@ test('a leaf with the retired kind "reasoned" is rejected', () => {
 });
 
 // ---------------------------------------------------------------------------
-// links — the one genuinely new field (#258)
+// links — the one genuinely new field (#258); offered, not required
 // ---------------------------------------------------------------------------
 // `links` is NOT required (Taylor ruled 2026-08-10, after Scott published). His
 // Decomposer emits the build-layer links as PROSE inside decomposed_source_material;
@@ -128,7 +134,7 @@ test('a leaf with the retired kind "reasoned" is rejected', () => {
 // every carve against his real prompt.
 // CE: fails if 'links' is ever put back in the strict required list — which is exactly
 // the break that took project creation down before it was caught. Open question on
-// whether structured links are wanted at all: shared-todo #263.
+// whether structured links are wanted at all: shared-todo #264.
 test('a payload with no links key is ACCEPTED (Scott emits links as prose)', () => {
   const p = goodPayload();
   delete p.links;
@@ -146,8 +152,8 @@ test('links are still validated when present', () => {
   assert.ok(r.errors.some((e) => e.code === 'link_endpoint_unknown'));
 });
 
-// An EMPTY links array is legal: the key is required, the content is the
-// Decomposer's judgment (and Scott has not yet defined when a link must exist).
+// An EMPTY links array is legal: an authored "no links here" must stay distinguishable
+// from a Decomposer that does not emit the array at all.
 test('an empty links array is accepted', () => {
   const p = goodPayload();
   p.links = [];

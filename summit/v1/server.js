@@ -100,7 +100,7 @@ const DECOMPOSE_SOURCE_TOOL_SCHEMA = (() => {
     // `links` is offered but NOT required (Taylor ruled 2026-08-10): Scott's published
     // Decomposer emits the build-layer links as PROSE inside decomposed_source_material,
     // not as structured data (agent_master_decomposer.md:143-144). Requiring the array
-    // would demand a field his instructions never mention. Open question: shared-todo #263.
+    // would demand a field his instructions never mention. Open question: shared-todo #264.
     required: ['decomposed_source_material', 'decomposition'],
     additionalProperties: false,
   };
