@@ -33,6 +33,9 @@ const probeOnProject = require('./lib/probe-on-project.js');
 const { decideLanding } = require('./lib/landing.js');
 const encodingRecord = require('./lib/encoding-record.js');
 const curriculumDesigner = require('./lib/curriculum-designer.js');
+// #256: the headless at-creation Decomposer. Runs the carve from the source alone,
+// before any learner conversation — see lib/decompose-runner.js.
+const decomposeRunner = require('./lib/decompose-runner.js');
 const masterGameplanSchema = require('./lib/master-gameplan-schema.js');
 const { truncateSourceAtBoundary, truncationNotice } = require('./lib/source-truncate.js');
 const { makeThinkingStripper } = require('./lib/thinking-stripper.js');
@@ -1157,6 +1160,49 @@ async function callModelWithTool(systemPrompt, messages, tool, options = {}) {
         usage: { input_tokens: 100, output_tokens: 200 },
       };
     }
+    // Tool-aware mock: the headless Decomposer (#256, decompose_source) gets a canned
+    // payload in the #258 REQUIRED shape — canonical_branch + leaves on every node, kind
+    // on every leaf, and a links array. Kept schema-valid on purpose: a mock that skipped
+    // the required fields would make the runner's validator reject in mock mode, which
+    // would look like a runner bug on every smoke test.
+    if (tool.name === 'decompose_source') {
+      return {
+        id: 'mock_msg_id',
+        type: 'message',
+        role: 'assistant',
+        model: process.env.MODEL || 'claude-sonnet-4-6',
+        content: [
+          {
+            type: 'tool_use',
+            id: 'mock_tool_use_id',
+            name: tool.name,
+            input: {
+              decomposed_source_material: '[mock] Teaching material for the source.',
+              decomposition: [
+                {
+                  unit_id: 'u1',
+                  label: 'First unit',
+                  depends_on: [],
+                  canonical_branch: { label: 'First unit', canonical_text: '[mock] the kernel' },
+                  leaves: [{ leaf_key: 'u1.a', label: 'a term', kind: 'conceptual' }],
+                },
+                {
+                  unit_id: 'u2',
+                  label: 'Second unit',
+                  depends_on: ['u1'],
+                  canonical_branch: { label: 'Second unit', canonical_text: '[mock] the second kernel' },
+                  leaves: [{ leaf_key: 'u2.a', label: 'a date', kind: 'recall' }],
+                },
+              ],
+              links: [{ from_unit_id: 'u1', to_unit_id: 'u2', statement: '[mock] one grounds two' }],
+            },
+          },
+        ],
+        stop_reason: 'tool_use',
+        stop_sequence: null,
+        usage: { input_tokens: 100, output_tokens: 200 },
+      };
+    }
     // Tool-aware mock: the encoding-record extractor (A5, record_encoding) gets
     // two canned nodes — one rich (p1) + one thin (p2) — so the close-path +
     // dedup/versioning/thin/metadata plumbing runs without a real model call.
@@ -2078,6 +2124,10 @@ function buildDesignerDeps(req) {
     db,
     isValidSessionId,
     callModel,
+    // #256: the headless at-creation decompose is NOT streamed (there is no client to
+    // stream to), so it needs the non-streaming forced-tool call. The interactive design
+    // turns keep using callModel above.
+    callModelWithTool,
     PROPOSE_CURRICULUM_TOOL_SCHEMA: MASTER_GAMEPLAN_SCHEMA,
     validateMaster: masterGameplanSchema.validateMaster,
     // Decompose-split (todo #158, dark behind DECOMPOSE_SPLIT_ENABLED). When on, the
@@ -7043,6 +7093,17 @@ app.post(
       // Fire-and-forget + fail-soft: a failed clear must never fail the upload.
       db.clearDecomposeProgress(req.params.id).catch((e) => {
         console.error('[decompose-progress] clear after source upload failed:', e.message);
+      });
+
+      // #256 — WARM START. The project now has its source, so the Decomposer can carve
+      // it immediately, from the source alone, before the learner ever opens Intake.
+      // Debounced (a multi-file upload is one burst, not N carves) and fire-and-forget:
+      // it must never delay or fail this upload response, and if it never completes the
+      // Architect-stage gate still carves on demand exactly as it does today.
+      decomposeRunner.scheduleProjectDecompose({
+        projectId: req.params.id,
+        userId: req.user_id,
+        deps: buildDesignerDeps(null),   // published prompts, never a dev draft — no browser here
       });
 
       // Template-sync: if this project is a course-item template, drop

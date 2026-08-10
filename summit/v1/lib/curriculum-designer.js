@@ -1728,6 +1728,12 @@ module.exports = {
   isApprovalHeaderTurn, // exported for unit tests (#255 re-commit guard, 2026-08-07)
   legalUnitsForRepair, // exported for unit tests (repair legal-set projection, 2026-08-05)
   buildDesignContextBlock, // exported for unit tests (source-presence signal, 2026-07-22)
+  // #256: shared with lib/decompose-runner.js, the headless at-creation Decomposer.
+  // Exported rather than duplicated so the two routes can never drift — the reconcile
+  // instruction in particular IS orchestration (it is appended in code, not in Scott's
+  // prompt file), so a second copy of it would be a second thing to keep in sync.
+  RECONCILE_INSTRUCTION,
+  loadDesignPrompt: loadPrompt,
   buildFormIntakeSummary, // form-intake mode (todo #162) — pure, unit-tested
   handleDesignChat,
 };

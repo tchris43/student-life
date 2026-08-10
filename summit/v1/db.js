@@ -2130,6 +2130,33 @@ async function getProjectDecompositionLinks(projectId) {
   return data ? data.master_decomposition_links : null;
 }
 
+// clearProjectDecomposeOutput — drop a stale carve (#256). Fired when a project's SOURCE
+// changes: the decomposition is derived from the source, so a carve made before a new file
+// landed describes material the project no longer has (and, worse, omits the material it
+// just gained). Nulls all three artifacts together — the same all-or-nothing discipline
+// setProjectDecomposeOutput writes them with, so the gate can never see a half-cleared state
+// that reads as "decomposed".
+// AUDIT: the CALLER owns the "is it safe to clear?" judgment (decompose-runner refuses once
+//        a master_gameplan exists — clearing under an approved course would strand it). This
+//        function is deliberately dumb; it is not the place for that policy.
+async function clearProjectDecomposeOutput(projectId) {
+  const client = getClient();
+  if (!client || !projectId) return { cleared: false };
+  const { error } = await client
+    .from('projects')
+    .update({
+      master_decomposed_source: null,
+      master_decomposition: null,
+      master_decomposition_links: null,
+    })
+    .eq('id', projectId);
+  if (error) {
+    console.error(`[db] clearProjectDecomposeOutput failed project=${projectId}:`, error.message);
+    throw new Error(`clearProjectDecomposeOutput failed: ${error.message}`);
+  }
+  return { cleared: true };
+}
+
 // setProjectDecomposeOutput — the decompose turn's ATOMIC write (#195 item 5). Writes
 // the prose AND the structured decomposition in ONE UPDATE, so the decompose gate's
 // prose-presence check is a valid proxy for "decomposed" (both land or neither does — no
@@ -5061,6 +5088,7 @@ module.exports = {
   setProjectDecomposedSource,
   getProjectDecomposition,
   getProjectDecompositionLinks,
+  clearProjectDecomposeOutput,
   setProjectDecomposeOutput,
   getDecomposeProgress,
   setDecomposeChunk,
