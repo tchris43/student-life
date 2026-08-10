@@ -99,14 +99,16 @@ test('a node with an empty leaves array is accepted', () => {
 // ---------------------------------------------------------------------------
 // REQUIRED leaf kind — #249/#251 vocabulary, now mandatory
 // ---------------------------------------------------------------------------
-// CE: fails if `kind` slides back to optional. An absent kind reads as 'conceptual'
-// at runtime, so a forgotten mark would silently drill a bare fact as a generate-it
-// target — the failure this required-cutover exists to make loud.
-test('a leaf without kind is rejected', () => {
+// `kind` is offered but NOT required, matching Scott's published prompt: "unmarked
+// defaults to conceptual" (agent_master_decomposer.md:127). An omitted kind degrades to
+// generate-it, which never hands a learning target away.
+// CE: fails if 'kind' is put back in the strict required list — that would reject carves
+// Scott's own contract calls correct.
+test('a leaf without kind is ACCEPTED (Scott: unmarked defaults to conceptual)', () => {
   const p = goodPayload();
   delete p.decomposition[0].leaves[1].kind;
   const r = validateDecomposePayload(p);
-  assert.equal(r.valid, false);
+  assert.equal(r.valid, true, JSON.stringify(r.errors));
 });
 
 // CE: fails if the retired `reasoned` vocabulary is ever re-aliased into the enum.
@@ -120,13 +122,28 @@ test('a leaf with the retired kind "reasoned" is rejected', () => {
 // ---------------------------------------------------------------------------
 // links — the one genuinely new field (#258)
 // ---------------------------------------------------------------------------
-// CE: fails if `links` is left out of the strict required list, which would let a
-// Decomposer publish with no build layer at all and look healthy.
-test('a payload with no links key is rejected', () => {
+// `links` is NOT required (Taylor ruled 2026-08-10, after Scott published). His
+// Decomposer emits the build-layer links as PROSE inside decomposed_source_material;
+// the structured call carries only the nodes. Requiring the array here would hard-fail
+// every carve against his real prompt.
+// CE: fails if 'links' is ever put back in the strict required list — which is exactly
+// the break that took project creation down before it was caught. Open question on
+// whether structured links are wanted at all: shared-todo #263.
+test('a payload with no links key is ACCEPTED (Scott emits links as prose)', () => {
   const p = goodPayload();
   delete p.links;
   const r = validateDecomposePayload(p);
+  assert.equal(r.valid, true, JSON.stringify(r.errors));
+});
+
+// Not-required is not the same as not-checked: a links array that IS present still has
+// to point at real units. CE: fails if dropping the requirement also dropped the walk.
+test('links are still validated when present', () => {
+  const p = goodPayload();
+  p.links[0].to_unit_id = 'p99';
+  const r = validateDecomposePayload(p);
   assert.equal(r.valid, false);
+  assert.ok(r.errors.some((e) => e.code === 'link_endpoint_unknown'));
 });
 
 // An EMPTY links array is legal: the key is required, the content is the

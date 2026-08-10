@@ -395,9 +395,19 @@ function validateDecompositionIntegrity(decomposition) {
 //   - every leaf carries leaf_key, label, AND kind (conceptual | recall — the
 //     retired `reasoned` is absent from the enum, so a stale Decomposer fails loudly
 //     rather than being aliased into working);
-//   - the payload carries `links` (the array is required; an EMPTY array is legal —
-//     the key must be authored, but whether a given pair is linked is the
-//     Decomposer's judgment, and Scott has not defined a minimum).
+//   - `links` is validated WHEN PRESENT but is NOT required — see below.
+//
+// WHY `links` IS NOT REQUIRED (Taylor ruled 2026-08-10, after Scott published).
+// The required list was written before Scott's Decomposer prompt landed, on the
+// assumption that the build-layer links would be emitted as structured data. His
+// published contract does the opposite: the links go in PROSE, inside
+// decomposed_source_material, and the structured call carries only the nodes
+// (agent_master_decomposer.md:143-144). Requiring the array would hard-fail every
+// carve against his real prompt — a schema demanding a field his instructions never
+// mention. The array, the column and the invariants all stay (they cost nothing and
+// are ready if he wants structured links); only the requirement is dropped. Whether
+// prose-only is the intent is the live question on shared-todo #263 — as written,
+// nothing can validate or render a link that exists only inside a prose blob.
 //
 // DELIBERATELY NOT applied to the base master_gameplan schema: that schema also
 // validates legacy masters at approve-time promotion, and tightening it there would
@@ -415,14 +425,21 @@ const _strictDecompositionItemsSchema = (() => {
     item.properties.canonical_branch.required = ['label', 'canonical_text'];
   }
   if (item.properties && item.properties.leaves && item.properties.leaves.items) {
-    item.properties.leaves.items.required = ['leaf_key', 'label', 'kind'];
+    // `kind` is NOT required, for the same reason `links` is not (Taylor's 2026-08-10
+    // ruling, applied consistently): Scott's published Decomposer states "unmarked
+    // defaults to conceptual" (agent_master_decomposer.md:127), so an omitted kind is
+    // legal in HIS contract and requiring it here would reject carves he considers
+    // correct. The ENUM stays strict — a WRONG value (the retired `reasoned`) still
+    // fails loudly, which is the failure that actually costs something. An omitted one
+    // degrades to 'conceptual' at read time: generate-it, never handing a target away.
+    item.properties.leaves.items.required = ['leaf_key', 'label'];
   }
   return item;
 })();
 const _decomposePayloadSchema = {
   type: 'object',
   additionalProperties: true, // the turn also carries decomposed_source_material
-  required: ['decomposition', 'links'],
+  required: ['decomposition'],   // NOT 'links' — see the note above (Scott emits links as prose)
   properties: {
     decomposition: { type: 'array', minItems: 1, items: _strictDecompositionItemsSchema },
     links: JSON.parse(JSON.stringify(_masterSchema.properties.links)),

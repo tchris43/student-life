@@ -86,7 +86,9 @@ const DECOMPOSE_SOURCE_TOOL_SCHEMA = (() => {
     items.properties.canonical_branch.required = ['label', 'canonical_text'];
   }
   if (items.properties && items.properties.leaves && items.properties.leaves.items) {
-    items.properties.leaves.items.required = ['leaf_key', 'label', 'kind'];
+    // `kind` offered, not required — Scott's prompt says "unmarked defaults to
+    // conceptual" (agent_master_decomposer.md:127). The enum stays strict.
+    items.properties.leaves.items.required = ['leaf_key', 'label'];
   }
   return {
     type: 'object',
@@ -95,7 +97,11 @@ const DECOMPOSE_SOURCE_TOOL_SCHEMA = (() => {
       decomposition: { ...JSON.parse(JSON.stringify(MASTER_GAMEPLAN_SCHEMA.properties.decomposition)), items },
       links: JSON.parse(JSON.stringify(MASTER_GAMEPLAN_SCHEMA.properties.links)),
     },
-    required: ['decomposed_source_material', 'decomposition', 'links'],
+    // `links` is offered but NOT required (Taylor ruled 2026-08-10): Scott's published
+    // Decomposer emits the build-layer links as PROSE inside decomposed_source_material,
+    // not as structured data (agent_master_decomposer.md:143-144). Requiring the array
+    // would demand a field his instructions never mention. Open question: shared-todo #263.
+    required: ['decomposed_source_material', 'decomposition'],
     additionalProperties: false,
   };
 })();
