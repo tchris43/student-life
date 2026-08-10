@@ -607,6 +607,15 @@ The Master-Decomposer now owns the whole structure and its payload is a HARD con
 - **Chunks are SEQUENTIAL on purpose.** Each is handed the skeleton of what earlier chunks produced, which is what lets it write `depends_on` against a chapter it never read. Do not parallelize this loop — the fix for that is a global index pass first (shared-todo #262).
 - **`validator_unwired`** means `deps.validateDecomposePayload` was missing. It fails CLOSED by design; an unvalidated carve that stores is the silent-store → approve-409 dead-end.
 
+## Intake opens with the decomposition (#257 — 2026-08-10)
+
+`decomposition_summary` in the Intake's design context: `conceptual_nodes`, `leaves`, `fluency_deck` (conceptual/recall split), `arcs` (node labels in dependency order), and `links` (a COUNT, only when structured links exist). Scott's Intake prompt already declares this as YOUR INPUT and computes plan options from it at ~1 node / 12 min (`agent_master_intake.md:31`, `:59-66`).
+
+- **If Intake quotes plan lengths that don't match the material**: check that `decomposition_summary` is actually in the context block. It is omitted whenever the project has no stored carve — which, before #256, was the normal state during intake (the carve happened later, at the Architect stage). A project created before the warm-start shipped will have no summary until the Architect carves it.
+- **If Intake tells the learner their material "holds nothing"**: something started sending zeros. Absence is OMITTED on purpose, never `conceptual_nodes: 0` — a zero in the prompt is a negative claim the model can repeat. Same discipline as `diagnostic_present`.
+- **If Intake starts previewing content** (canonical text, leaf names, the connections): the summary is leaking more than counts + labels. It must never carry canonical text, leaf detail, or link statements — Intake authors nothing structural and must not be able to teach from this. Pinned by `tests/unit/design-context-decomposition-summary.test.js`.
+- **If `links` reads 0**: it shouldn't — the key is dropped entirely when there is no structured link layer, because Scott's Decomposer currently emits links as prose (#264). A literal `0` would tell Intake the material has no connections, which is false.
+
 ## Probe — student opt-in for professor visibility (migration 064)
 - If **a professor's report shows a roster but no scores / an all-blank concept map**: expected, not a bug — no student has opted in. Effective visibility = min(material `report_mode`, max(completion, `sessions.student_share_level`)). Check `SELECT student_share_level, disclosed_mode FROM sessions WHERE material_id='…'`; all-null means the ask isn't reaching students.
 - If **the share ask never appears for a learner**: check `shareMode` in the `/api/probe/v2/:id/result` response (and `disclosure.mode` from `/start`). `none` or `completion` renders no control by design — there is nothing above the floor to opt into. A resumed (first-session-probe) session is asked ONLY via `/result`, never `/start`.

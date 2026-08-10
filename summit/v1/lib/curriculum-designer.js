@@ -589,6 +589,9 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName, u
 // doesn't need the full raw source dump (per the transport ruling).
 async function buildDesignContextBlock(deps, {
   userId, projectId, priorDraft, includeSource, includeStoredDecomposition,
+  // #257: INTAKE-only. Counts + node labels from the stored carve, so the depth
+  // conversation is quantified from the real material instead of guessed at.
+  includeDecompositionSummary,
   // MAP-REDUCE (2026-07-29). Both null on every single-chunk / flag-off path, so
   // the context is byte-identical to before unless a source actually needs chunking.
   chunkWindow,        // { index, total, start, end, label } — decompose THIS slice only
@@ -755,7 +758,85 @@ async function buildDesignContextBlock(deps, {
     try {
       const storedDecomp = await deps.db.getProjectDecomposition(projectId);
       if (Array.isArray(storedDecomp) && storedDecomp.length > 0) context.decomposition = storedDecomp;
+      // #257: the Architect receives the WHOLE decomposition, which now includes the
+      // build-layer links when the Decomposer emitted them structurally. Separate read
+      // + separate key: links live in their own column and are OPTIONAL (Scott's
+      // published Decomposer emits them as prose — shared-todo #264), so a missing
+      // array must not look like an empty one.
+      if (typeof deps.db.getProjectDecompositionLinks === 'function') {
+        const storedLinks = await deps.db.getProjectDecompositionLinks(projectId);
+        if (Array.isArray(storedLinks) && storedLinks.length > 0) context.links = storedLinks;
+      }
     } catch (e) { /* fail-soft — approve is the backstop for a bad/missing sequence */ }
+  }
+
+  // #257 — INTAKE OPENS WITH THE DECOMPOSITION IN HAND.
+  // Scott's published Intake prompt already declares this as YOUR INPUT: "the
+  // conceptual-node and leaf counts, and the shape of the material — its arcs, its
+  // links, its fluency deck" (agent_master_intake.md:31), and its depth conversation
+  // computes plan options from the counts at ~1 conceptual node / 12 minutes (:59-66).
+  // Without this block it was doing that arithmetic against nothing.
+  //
+  // COUNTS + LABELS, NEVER THE WHOLE CARVE. The Intake authors nothing structural and
+  // must not be able to read the decomposition back at the learner ("no schema words at
+  // them", :93). It gets what it needs to QUANTIFY and to OFFER — how many principles,
+  // how many drill elements, and what the principles are called, in dependency order —
+  // and not the canonical text, the reasoning, or the leaf-level detail that would let
+  // it start teaching.
+  //
+  // PRESENT-ONLY-WHEN-REAL, same discipline as `diagnostic_present`: on a read error, an
+  // absent carve, or a source-less project, the key is OMITTED entirely rather than sent
+  // as zeros. A `conceptual_nodes: 0` would be a NEGATIVE CLAIM in the prompt of every
+  // not-yet-carved project — and an Intake that reads "0 nodes" can tell the learner
+  // their material holds nothing, which is worse than it simply not mentioning counts.
+  if (includeDecompositionSummary) {
+    try {
+      const storedDecomp = await deps.db.getProjectDecomposition(projectId);
+      if (Array.isArray(storedDecomp) && storedDecomp.length > 0) {
+        let leafCount = 0;
+        let conceptualLeaves = 0;
+        let recallLeaves = 0;
+        for (const u of storedDecomp) {
+          const leaves = (u && Array.isArray(u.leaves)) ? u.leaves : [];
+          leafCount += leaves.length;
+          for (const leaf of leaves) {
+            // An unmarked leaf reads as 'conceptual' (Scott: "unmarked defaults to
+            // conceptual") — the same default the drill applies at read time, so the
+            // deck Intake describes matches the deck the learner will actually get.
+            if (leaf && leaf.kind === 'recall') recallLeaves += 1;
+            else conceptualLeaves += 1;
+          }
+        }
+        const summary = {
+          conceptual_nodes: storedDecomp.length,
+          leaves: leafCount,
+          // "the fluency deck" — what the drill will hold, split the way the drill
+          // routes it.
+          fluency_deck: { conceptual: conceptualLeaves, recall: recallLeaves },
+          // "the arcs" — the principles by name, in the Decomposer's dependency order.
+          // Labels only: enough to offer real options ("we could stop after the
+          // covenant material"), not enough to teach from.
+          arcs: storedDecomp
+            .map((u) => (u && typeof u.label === 'string' ? u.label : null))
+            .filter(Boolean),
+        };
+        // Links are counted, never quoted: Intake offers scope, it does not preview the
+        // connections the build session exists to make the learner produce. Omitted
+        // entirely while the Decomposer emits links as prose (#264), so the absence of
+        // a structural link layer never reads as "this material has no connections."
+        if (typeof deps.db.getProjectDecompositionLinks === 'function') {
+          const storedLinks = await deps.db.getProjectDecompositionLinks(projectId);
+          if (Array.isArray(storedLinks) && storedLinks.length > 0) {
+            summary.links = storedLinks.length;
+          }
+        }
+        context.decomposition_summary = summary;
+      }
+    } catch (e) {
+      // Read failure → omit. The Intake degrades to eliciting depth conversationally,
+      // which is exactly what it did before this field existed.
+      console.error(`[buildDesignContextBlock] decomposition summary read failed project=${projectId}:`, e.message);
+    }
   }
 
   // MAP-REDUCE carry-forward (piece 4, Taylor ruled 2026-07-29). The chunked
@@ -1099,6 +1180,11 @@ async function handleDesignChat(req, res, deps) {
     // OPTION A (#195 item 5): only the flag-on PROPOSE turn (architect, NOT the decompose
     // turn that creates it) gets the stored decomposition injected to sequence from.
     includeStoredDecomposition: isArchitect && !decomposeMode && !!deps.decomposeSplitEnabled,
+    // #257: the INTAKE stage (never the Architect, which gets the whole decomposition
+    // above, and never the decompose turn, which creates it) opens with the counts +
+    // shape. Flag-gated with the rest of the split: with the flag off there is no
+    // pre-carve to summarize, so the intake context stays byte-identical to today.
+    includeDecompositionSummary: !isArchitect && !!deps.decomposeSplitEnabled,
     // MAP-REDUCE: both null unless this is a chunked DECOMPOSE turn (never on
     // reconcile, which reads accumulated units rather than the source, and never on
     // a single-chunk run) → context byte-identical to before on every other path.
