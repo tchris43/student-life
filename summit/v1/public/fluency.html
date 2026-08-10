@@ -51,6 +51,23 @@
       <div class="cards" id="sessions"><div class="loading">Loading…</div></div>
     </section>
 
+    <!-- Uploaded material — material drilled DIRECTLY, without a Summit session
+         first. Hidden by default and revealed only when the backend confirms the
+         feature is live (see loadUploads): the endpoint does not exist yet on
+         main, and a visible button that 404s is worse than no button. -->
+    <section class="group" id="uploads-group" hidden>
+      <h2>Uploaded material</h2>
+      <p class="sub" style="margin: -6px 0 12px;">
+        Material you upload here gets its own drill queue — it stays separate from your projects and sessions.
+      </p>
+      <div style="margin: 0 0 14px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+        <button class="begin-btn" id="upload-btn">⬆ Upload material</button>
+        <span id="upload-note" class="sub" style="margin: 0;"></span>
+      </div>
+      <input type="file" id="upload-input" accept=".txt,.md,.csv,.pdf,.docx,.pptx" style="display: none;" />
+      <div class="cards" id="uploads"></div>
+    </section>
+
     <!-- Card mode is DORMANT (Taylor 2026-07-30): the conversational one-turn
          drill is primary. Kept reachable here for testing, not promoted. -->
     <p style="margin-top:36px; font-size:.8rem; color:var(--muted,#99a);">
@@ -135,6 +152,88 @@
       } catch (e) { el.innerHTML = '<div class="empty">Couldn\'t load sessions.</div>'; }
     }
 
+    // ---- Uploaded material — its own isolated drill scope ----
+    // Feature-DETECTED, not flag-read: the browser has no view of
+    // FLUENCY_UPLOAD_ENABLED, so the listing call is the probe. Anything other
+    // than a 200 (404 = not wired yet, 402 = flag off, 401 = handled by boot)
+    // leaves the whole section hidden. AUDIT: that means a genuine 500 also
+    // hides the section rather than showing an error — deliberate while the
+    // feature is dark; revisit once it ships live.
+    //
+    // ⚠ A 200 IS NOT ENOUGH — the server must also say drillReady. The upload
+    // endpoint and the DRILL's ability to open an 'fu_' scope ship in separate
+    // passes: drill.html parses projectId XOR sessionId only (drill.html:73-76),
+    // so an upload card would be a live link to a dead drill in the window
+    // between them. Gating on the server's own drillReady flag keeps the whole
+    // section hidden until both halves exist, instead of trusting deploy order.
+    const uploadsGroup = document.getElementById('uploads-group');
+    const uploadsEl = document.getElementById('uploads');
+    const uploadBtn = document.getElementById('upload-btn');
+    const uploadInput = document.getElementById('upload-input');
+    const uploadNote = document.getElementById('upload-note');
+
+    function renderUploads(uploads) {
+      if (!uploads.length) {
+        uploadsEl.innerHTML = '<div class="empty">Nothing uploaded yet.</div>';
+        return;
+      }
+      uploadsEl.innerHTML = uploads.map((u) => {
+        const name = u.title || u.filename || 'Uploaded material';
+        scopeLabels[u.scopeId] = name;
+        const parts = [];
+        if (u.charCount) parts.push(Math.round(u.charCount / 1000) + 'k chars');
+        if (u.truncated) parts.push('trimmed to fit');
+        if (u.createdAt) parts.push(formatDate(u.createdAt));
+        return scopeCard(
+          '/fluency/drill.html?scopeId=' + encodeURIComponent(u.scopeId),
+          name,
+          parts.join(' · '),
+        );
+      }).join('');
+    }
+
+    async function loadUploads() {
+      try {
+        const res = await authedFetch('/api/fluency/uploads');
+        if (!res.ok) return;                 // not wired / not entitled → stay hidden
+        const body = await res.json();
+        if (!body.drillReady) return;        // endpoint live but the drill can't open an fu_ scope yet
+        uploadsGroup.hidden = false;
+        renderUploads(body.uploads || []);
+      } catch (e) { /* stay hidden */ }
+    }
+
+    uploadBtn.addEventListener('click', () => uploadInput.click());
+    uploadInput.addEventListener('change', async () => {
+      const file = uploadInput.files && uploadInput.files[0];
+      if (!file) return;
+      uploadBtn.disabled = true;
+      const original = uploadBtn.textContent;
+      uploadBtn.textContent = 'Reading ' + file.name + '…';
+      uploadNote.textContent = '';
+      try {
+        const form = new FormData();
+        form.append('file', file);
+        const res = await authedFetch('/api/fluency/uploads', { method: 'POST', body: form });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          // The server sends a learner-readable reason for every case the
+          // learner caused (scanned PDF, wrong type, empty file). Show it
+          // verbatim — a generic failure here sends people in circles.
+          uploadNote.textContent = body.error || 'That upload didn\'t work — try again.';
+          return;
+        }
+        uploadNote.textContent = 'Added — ready to drill.';
+        await loadUploads();
+      } catch (e) {
+        uploadNote.textContent = 'That upload didn\'t work — try again.';
+      } finally {
+        uploadBtn.disabled = false;
+        uploadBtn.textContent = original;
+        uploadInput.value = '';   // let the same file be re-picked after a failure
+      }
+    });
+
     // ---- "Drill everything" — enter the cross-project priority queue ----
     // Fetch the plan (domains with nodes due today, most-urgent first), stash the
     // walk in sessionStorage, and jump to the first domain's drill. The drill page
@@ -197,7 +296,7 @@
       if (new URLSearchParams(window.location.search).get('walk') === 'done') {
         drillAllNote.textContent = '🎉 Done — all domains reviewed today.';
       }
-      await Promise.all([loadProjects(), loadSessions()]);
+      await Promise.all([loadProjects(), loadSessions(), loadUploads()]);
     })();
   </script>
 </body>
