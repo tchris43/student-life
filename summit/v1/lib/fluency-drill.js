@@ -299,7 +299,20 @@ function renderNodeItem(idx, scored, sharp, trace) {
   // never reaches here: db.normalizeLeafKind folds it at the write boundary, and
   // anything unrecognized is NULL, which lands on the same safe default.
   const kind = isLeafNode(n) ? ` | kind: ${n.kind === 'recall' ? 'recall' : 'conceptual'}` : '';
-  return `${idx}. key: ${n.nodeKey} | type: ${n.type || 'untyped'}${kind} | flags: ${flags} | `
+  // #266 (Scott's mark, Taylor ruled the behavior 2026-08-11): a NON-DERIVABLE GIVEN.
+  // The Decomposer marks a leaf `input: true` when there is nothing for the learner to
+  // reason TO — a fact or material they should simply be told. Such a leaf is still
+  // drilled (it stays in the rotation for retention), but the drill HANDS it rather than
+  // asking the learner to mine it. Without this line the mark is inert: authored,
+  // stored, and never seen by the agent — exactly the failure #266 exists to close.
+  //
+  // Leaf-level only, and the default is "derive as usual": NULL, false and any legacy
+  // row all render nothing. Only an explicit true changes the cue, so a forgotten mark
+  // makes the learner derive something they could have been handed — never the reverse.
+  const given = (isLeafNode(n) && n.isInput === true)
+    ? ' | input: GIVEN (non-derivable — HAND this to the learner, never ask them to produce it; drill it for retention only)'
+    : '';
+  return `${idx}. key: ${n.nodeKey} | type: ${n.type || 'untyped'}${kind}${given} | flags: ${flags} | `
     + `retention: ${ret} | automaticity: ${auto}${traceBlock}\n   sharp links:\n${bank}`;
 }
 
@@ -335,9 +348,33 @@ async function buildDrillContext(deps, { scope }) {
     if (tracesByNodeId[n.id] && n.parentNodeKey) builtTrunkKeys.add(n.parentNodeKey);
   }
   const isTrunk = (n) => !n.parentNodeKey; // top-level: parent_node_key is null
-  const isDrillable = (n) => !!tracesByNodeId[n.id]                    // built directly (own trace)
-    || (isTrunk(n) && builtTrunkKeys.has(n.nodeKey));                  // trunk unlocked by a built leaf (E2)
+  // CANONICAL-GATE (shared-todo #267, Scott ruled 2026-08-11). A drillable node MUST
+  // have canonical text. Fluency does not fire on a node with no canonical — such a
+  // node is simply NOT DRILLABLE, rather than drilled against a no_canonical fallback.
+  //
+  // WHY IT COMES UP: under the pre-course redesign the Decomposer mints a canonical for
+  // every conceptual source-backed node, so those always have one. Two paths still reach
+  // the drill without one, and Scott ruled that NEITHER should fire fluency:
+  //   1. standalone sessions — no source ⇒ no Decomposer ⇒ no authored canonical
+  //      (the #128 Q4 fork). This is the LIVE population: those learners are drilling
+  //      today and will stop. The empty-state line below is what keeps that honest
+  //      rather than silent (Taylor ruled 2026-08-11).
+  //   2. emergent nodes A5 mints for material that was not in the decomposition.
+  //
+  // CONSEQUENCE, deliberate: get_canonical's {ok:false, no_canonical} branch should now
+  // be unreachable from inside a live drill — a node that would hit it never enters the
+  // queue. The branch stays as a guard, not as in-drill handling.
+  const hasCanonical = (n) => typeof n.canonicalText === 'string' && n.canonicalText.trim().length > 0;
+  const isDrillable = (n) => hasCanonical(n)                           // #267: nothing to drill toward ⇒ not drillable
+    && (!!tracesByNodeId[n.id]                                         // built directly (own trace)
+      || (isTrunk(n) && builtTrunkKeys.has(n.nodeKey)));               // trunk unlocked by a built leaf (E2)
   const drillable = nodes.filter(isDrillable);
+  // Which of the two empty-states we are in. A learner whose nodes are BUILT but carry
+  // no canonical is not in the "go run a session" case — running another session will
+  // not mint one (their material has no Decomposer behind it). Telling them to run a
+  // session would be a dead end they could repeat forever.
+  const builtButUncanonical = !drillable.length
+    && nodes.some((n) => (!!tracesByNodeId[n.id] || (isTrunk(n) && builtTrunkKeys.has(n.nodeKey))) && !hasCanonical(n));
 
   // nodeIndex holds ONLY drillable nodes → an unbuilt node_key resolves to
   // unknown_node in dispatch (decision 3: an unbuilt node cannot be selected).
@@ -347,7 +384,24 @@ async function buildDrillContext(deps, { scope }) {
   // empty-nodeIndex guard 409s (empty_scope, reused) → client redirects to run a
   // Summit session first. drillableCount is the explicit signal for tests/callers.
   if (!drillable.length) {
-    return { contextText: '\n\n# DRILL QUEUE\n(No built nodes to consolidate yet — run a Summit session first.)\n', nodeIndex, drillableCount: 0 };
+    // #267 (Taylor ruled 2026-08-11): say WHICH empty this is. "Run a Summit session
+    // first" is right for a learner with nothing built, and actively wrong for one whose
+    // nodes ARE built but carry no canonical — no number of sessions will mint one, so
+    // that advice sends them in a loop. Fluency staying quiet is correct here; looking
+    // broken is not.
+    const emptyReason = builtButUncanonical
+      ? '(Nothing here is drillable yet — this material has no banked canonical to drill toward. '
+        + 'Fluency runs on material a Decomposer has framed; a session without source material '
+        + 'does not produce one.)'
+      : '(No built nodes to consolidate yet — run a Summit session first.)';
+    return {
+      contextText: `\n\n# DRILL QUEUE\n${emptyReason}\n`,
+      nodeIndex,
+      drillableCount: 0,
+      // Machine-readable so the handler/client can render the right empty state rather
+      // than parsing prose out of the context text.
+      emptyReason: builtButUncanonical ? 'no_canonical' : 'nothing_built',
+    };
   }
 
   const queue = buildQueue(drillable, groupByNodeId(repsFlat), groupByNodeId(speedFlat), Date.now());

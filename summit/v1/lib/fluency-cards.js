@@ -79,6 +79,12 @@ function buildCardDeck(nodes, tracesByNodeId, repsByNodeId, speedByNodeId, now) 
       node_key: q.node.nodeKey,
       label: q.node.label || q.node.nodeKey,
       type: q.node.type || 'untyped',
+      // #268: the AUTHORED leaf kind reaches the card UI. It used to be dropped here, so
+      // the client had no way to render a recall card differently from a conceptual one —
+      // and the judge re-inferred it at runtime from the label (#249: decide it once, at
+      // decompose time, never re-judge it live). Branches carry no kind and are conceptual
+      // by definition; an unmarked leaf takes the same safe default.
+      kind: (q.node.parentNodeKey && q.node.kind === 'recall') ? 'recall' : 'conceptual',
       // ALL-mode decks span scopes, so each card carries the scope its node
       // lives in — submit/ignore are per-scope calls. Single-scope decks carry
       // it too (uniform client handling); null only if the caller didn't tag.
@@ -180,14 +186,24 @@ const JUDGE_SYSTEM_PROMPT = 'You judge flashcard answers for a learning app. The
   + 'or completeness — if the load-bearing content is there, pass.\n'
   + '- A plainly WRONG or empty answer never gets pushback — fail it; the app shows the real '
   + 'answer, which teaches faster than a question.\n'
-  + '- Never pushback on recall of a fact, term, ordering, or code line — pass or fail only.\n'
+  + '- CARD KIND is authored upstream and handed to you — do not re-derive it from the '
+  + 'card. kind=recall is a bare fact with nothing to reason to: pass or fail only, NEVER '
+  + 'pushback. kind=conceptual is a meaning the learner built: pushback is available there, '
+  + 'still rarely.\n'
   + '- You must call the judge_card tool. No prose.';
 
 function buildJudgeMessages({
   label, groundTruth, learnerTrace, answer, firstAnswer, pushbackText, pushbackAllowed,
+  kind,
 }) {
   const round2 = !!(firstAnswer != null && pushbackText != null);
-  let text = `CARD: ${label}\n\nGROUND TRUTH (never reveal verbatim):\n${groundTruth}\n`;
+  // #268: the AUTHORED kind, handed to the judge as fact. It used to infer
+  // recall-vs-conceptual from the label and the ground truth on every card, while the
+  // Decomposer's authored mark sat unused two tables away — the exact re-judge-at-runtime
+  // that #249 exists to stop. Absent/unmarked → 'conceptual', the drill renderer's default.
+  const cardKind = kind === 'recall' ? 'recall' : 'conceptual';
+  let text = `CARD: ${label}
+CARD KIND (authored, do NOT second-guess): ${cardKind}\n\nGROUND TRUTH (never reveal verbatim):\n${groundTruth}\n`;
   if (learnerTrace) {
     text += `\nLEARNER'S OWN ENCODING (their words when they built this — context only):\n${learnerTrace}\n`;
   }
@@ -247,6 +263,8 @@ async function handleCardSubmit(req, res, deps) {
       label: node.label || node.nodeKey,
       groundTruth,
       learnerTrace: node.canonicalText ? traceText : '', // trace is context only when canonical is the truth
+      // #268: leaf-level only — a branch is conceptual by definition.
+      kind: (node.parentNodeKey && node.kind === 'recall') ? 'recall' : 'conceptual',
       answer,
       firstAnswer: round2 ? String(firstAnswer) : null,
       pushbackText: round2 ? String(priorPushback) : null,

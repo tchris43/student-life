@@ -167,11 +167,13 @@ function ctxDb(nodes) {
   };
 }
 
+// canonicalText on every node: since #267 a node with none is not drillable at all, so
+// a fixture without it never reaches the rendered queue line these tests read.
 const NODES = [
-  { id: 1, nodeKey: 'p1', type: 'trunk', parentNodeKey: null, label: 'Sennacherib falls', kind: null },
-  { id: 2, nodeKey: 'p1.why', type: 'leaf', parentNodeKey: 'p1', label: 'why the image fits', kind: 'conceptual' },
-  { id: 3, nodeKey: 'p1.nisroch', type: 'leaf', parentNodeKey: 'p1', label: 'Nisroch', kind: 'recall' },
-  { id: 4, nodeKey: 'p1.old', type: 'leaf', parentNodeKey: 'p1', label: 'legacy leaf', kind: null },
+  { id: 1, nodeKey: 'p1', type: 'trunk', parentNodeKey: null, label: 'Sennacherib falls', kind: null, canonicalText: 'the boast becomes the indictment' },
+  { id: 2, nodeKey: 'p1.why', type: 'leaf', parentNodeKey: 'p1', label: 'why the image fits', kind: 'conceptual', canonicalText: 'the image fits because...' },
+  { id: 3, nodeKey: 'p1.nisroch', type: 'leaf', parentNodeKey: 'p1', label: 'Nisroch', kind: 'recall', canonicalText: 'Nisroch — the temple of his god' },
+  { id: 4, nodeKey: 'p1.old', type: 'leaf', parentNodeKey: 'p1', label: 'legacy leaf', kind: null, canonicalText: 'a legacy kernel' },
 ];
 
 function lineFor(contextText, nodeKey) {
@@ -203,4 +205,57 @@ test('drill payload: a trunk renders no kind at all', async () => {
   assert.ok(!/kind:/.test(lineFor(contextText, 'p1')), 'branches are conceptual by definition — no kind on the line');
   // CE: fails if the render stops being leaf-gated and starts stamping kind on
   // branches, which would invite the drill to run a branch as a recall item.
+});
+
+// =================================================================
+// #266 — `input: true`, the NON-DERIVABLE GIVEN
+// =================================================================
+// The Decomposer has authored this mark since #195 item 6, but it was stored nowhere
+// and never reached the drill, so a leaf with nothing to reason TO still got a "take
+// your best guess" cue. Migration 072 gives it a column; the drill renderer is the
+// consumer. Taylor ruled 2026-08-11: the leaf is still DRILLED, but the drill HANDS
+// the given rather than asking the learner to mine it.
+//
+// This is the same end-to-end shape as `kind`: authored → stored raw → rendered with
+// the default applied at the renderer. A column that never lands in the queue line is
+// inert, which is precisely the failure being closed.
+
+const INPUT_NODES = [
+  { id: 1, nodeKey: 'q1', type: 'trunk', parentNodeKey: null, label: 'The siege', canonicalText: 'the trunk kernel', isInput: null },
+  { id: 2, nodeKey: 'q1.given', type: 'leaf', parentNodeKey: 'q1', label: '185,000', kind: 'recall', canonicalText: '185,000 fell in the night', isInput: true },
+  { id: 3, nodeKey: 'q1.derive', type: 'leaf', parentNodeKey: 'q1', label: 'why the boast fails', kind: 'conceptual', canonicalText: 'the boast names the fall', isInput: false },
+  { id: 4, nodeKey: 'q1.legacy', type: 'leaf', parentNodeKey: 'q1', label: 'legacy leaf', kind: null, canonicalText: 'a legacy kernel', isInput: null },
+];
+
+test('#266: an input leaf renders GIVEN — the drill hands it, never asks for it', async () => {
+  const { contextText } = await buildDrillContext({ db: ctxDb(INPUT_NODES) }, { scope: { projectId: 'proj1' } });
+  const line = lineFor(contextText, 'q1.given');
+  assert.match(line, /input: GIVEN/);
+  assert.match(line, /HAND this to the learner/);
+  // CE: fails if the renderer stops emitting the mark — the column would then be
+  // stored, read, and STILL invisible to the agent, which is the exact pre-#266 state.
+});
+
+// The default is "derive as usual" in BOTH the false and the never-authored case. CE:
+// fails if the default flips — a forgotten mark would start handing learners answers
+// they were supposed to build, the silent-loss direction.
+test('#266: false and unmarked leaves render no GIVEN mark', async () => {
+  const { contextText } = await buildDrillContext({ db: ctxDb(INPUT_NODES) }, { scope: { projectId: 'proj1' } });
+  assert.doesNotMatch(lineFor(contextText, 'q1.derive'), /GIVEN/);
+  assert.doesNotMatch(lineFor(contextText, 'q1.legacy'), /GIVEN/);
+});
+
+// A branch is a principle to build, never a handed given — the mark is leaf-level only.
+test('#266: a trunk never renders the GIVEN mark', async () => {
+  const nodes = [{ ...INPUT_NODES[0], isInput: true }, INPUT_NODES[1]];
+  const { contextText } = await buildDrillContext({ db: ctxDb(nodes) }, { scope: { projectId: 'proj1' } });
+  assert.doesNotMatch(lineFor(contextText, 'q1'), /GIVEN/);
+});
+
+// An input leaf STAYS in the queue (Taylor's ruling: handed, not skipped). CE: fails if
+// someone implements #266 as an exclusion — the learner would never revisit a fact they
+// are expected to hold.
+test('#266: an input leaf is still drillable, not excluded', async () => {
+  const { nodeIndex } = await buildDrillContext({ db: ctxDb(INPUT_NODES) }, { scope: { projectId: 'proj1' } });
+  assert.ok(nodeIndex.get('q1.given'), 'a given is drilled for retention, not dropped');
 });

@@ -2867,6 +2867,7 @@ async function writeCanonicalFluencyNodes({ userId, scopeId, projectId = null, d
       canonical_reasoning: branch.reasoning ?? null,
       material_type: branch.material_type ?? null,  // #144: cue direction; branch-level only, NULL until Architect emits
       kind: null,                                   // #249: leaf-level ONLY — a branch is 'conceptual' by definition, so it carries no kind
+      is_input: null,                               // #266: leaf-level ONLY — a branch is a principle to build, never a handed given
       is_canonical: true,
       updated_at: now,
     });
@@ -2891,6 +2892,11 @@ async function writeCanonicalFluencyNodes({ userId, scopeId, projectId = null, d
         // "authored conceptual" stays distinguishable from "never authored" (that
         // query is what proves the round-trip landed).
         kind: normalizeLeafKind(leaf.kind),
+        // #266: the non-derivable-given mark, authored by the Decomposer per leaf
+        // (schemas/master_gameplan.json leaf `input`). Coerced to a strict boolean so a
+        // stray truthy string can never reach the column; absent → null, preserving
+        // "never authored" as distinct from "authored false".
+        is_input: (leaf.input === true) ? true : (leaf.input === false ? false : null),
         is_canonical: true,
         updated_at: now,
       });
@@ -2985,6 +2991,11 @@ async function listFluencyNodes({ scopeId, includeIgnored = false }) {
     // default is applied by the DRILL renderer (lib/fluency-drill.js), the consumer
     // whose behavior it governs, so provenance (authored vs unauthored) survives here.
     kind: n.kind,
+    // #266: the Decomposer's `input: true` mark — a NON-DERIVABLE GIVEN the drill HANDS
+    // rather than asks for. Passed through RAW like `kind`: the "derive as usual" default
+    // for NULL is applied by the drill renderer, so "authored false" stays distinguishable
+    // from "never authored".
+    isInput: n.is_input,
     isCanonical: n.is_canonical,
     isThin: n.is_thin,
     isPartial: n.is_partial,
@@ -3144,6 +3155,7 @@ async function listFluencyScopesForUser(userId) {
       canonicalReasoning: n.canonical_reasoning,
       materialType: n.material_type,
       kind: n.kind,                  // #249/#251: leaf kind ('conceptual'|'recall'); raw, see listFluencyNodes
+      isInput: n.is_input,           // #266: non-derivable given; raw, see listFluencyNodes
       isCanonical: n.is_canonical,
       isThin: n.is_thin,
       isPartial: n.is_partial,

@@ -49,13 +49,19 @@ const DEFAULT_SPEED_CONFIG = {
   // incorrect, every node would stay pinned in the not-automatic bucket, and the
   // round would silently stop measuring anything.
   //
-  // AUDIT: 0.7 is a PLACEHOLDER chosen to unblock the v7.0 cutover, NOT a tuned
-  // value — nobody has measured it against real productions. It is the same class
-  // of number as coverageThreshold and belongs to Scott [SCOTT/#50]. The honest
-  // gate is an eval over real speed-round submissions (precision on "scored
-  // correct but the learner did not actually have it"); until that runs, treat
-  // this as "clearly better than 1.0," not as right.
-  canonicalCoverageThreshold: 0.7,
+  // SCOTT RULED (shared-todo #265, 2026-08-11) — the placeholder is retired.
+  // canonicalCoverageThreshold (0.7) and the COVERAGE grader are gone for canonical
+  // items. The speed round hands the learner a CUE and they WRITE the banked kernel
+  // from memory, so it is graded NEAR-EXACT: ~95-100% of the target, tolerating only
+  // trivial variance (a missing comma, punctuation, casing). Below that is WRONG.
+  // There is no coverage fraction on this path any more.
+  //
+  // WHAT THIS ALSO RESOLVES: recall-vs-conceptual in the speed round. The whole round
+  // is near-exact now, so a recall leaf gets the strict bar automatically — there is no
+  // coverage grader left for it to fall through to. And it removes the tuned-threshold
+  // problem: 0.7 was a number nobody had measured, which is why it needed an eval
+  // before it could be trusted. 0.95 is a tolerance, not a tuned cut-point.
+  canonicalNearExactThreshold: 0.95,
   terminalThreshold: 0.95, // near-exact overlap for terminal/recall key-match [SCOTT/#50]
 };
 
@@ -114,6 +120,50 @@ function targetCoverage(production, target) {
   return covered / T.size;
 }
 
+// -----------------------------------------------------------------------------
+// nearExactMatch(production, target) → 0..1   (#265, Scott 2026-08-11)
+// -----------------------------------------------------------------------------
+// "Did they write THIS sentence?" — the grader for a banked canonical recalled from
+// memory. Deliberately NOT built on normalizeTokens: that pipeline drops stopwords and
+// stems, which is right for coverage ("did the load-bearing ideas appear?") and wrong
+// here. Near-exact means the actual words, in the actual order — dropping "the" or
+// accepting "stands" for "standing" is not the trivial variance Scott named. His list is
+// exactly punctuation, casing and commas, so those are exactly what gets normalized away.
+//
+// Score = 1 − (token edit distance ÷ target length), so a 20-token kernel tolerates one
+// slip at 0.95 and a short one tolerates none. Word-level rather than character-level on
+// purpose: a single wrong WORD should cost the same whether the word is long or short.
+//
+// AUDIT: O(n·m). Targets are ~15 tokens (the production canonical_text length), so this
+// is trivial. It is not a general-purpose diff — do not point it at prose.
+function normalizeNearExact(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[‘’]/g, "'")      // curly → straight, so a smart-quote keyboard isn't a miss
+    .replace(/[“”]/g, '"')
+    .replace(/[^\p{L}\p{N}'\s]/gu, ' ')   // punctuation → space (commas, dashes, periods)
+    .split(/\s+/)
+    .filter(Boolean);
+}
+function nearExactMatch(production, target) {
+  const P = normalizeNearExact(production);
+  const T = normalizeNearExact(target);
+  if (T.length === 0) return 1;           // nothing banked to match ⇒ vacuously satisfied
+  if (P.length === 0) return 0;
+  // Word-level Levenshtein, single-row DP.
+  let prev = Array.from({ length: P.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= T.length; i += 1) {
+    const cur = [i];
+    for (let j = 1; j <= P.length; j += 1) {
+      cur[j] = T[i - 1] === P[j - 1]
+        ? prev[j - 1]
+        : 1 + Math.min(prev[j - 1], prev[j], cur[j - 1]);
+    }
+    prev = cur;
+  }
+  return Math.max(0, 1 - prev[P.length] / T.length);
+}
+
 // Score one speed item. Returns { correct, score, threshold } — the caller gates
 // automaticity on `correct`.
 //   - kind:'conceptual' (default) → directional coverage of the target's content
@@ -123,7 +173,7 @@ function targetCoverage(production, target) {
 // `source` picks WHICH coverage bar a conceptual item is held to, because the two
 // sources hand it targets of different kinds (#251):
 //   - 'sharp' (default) → the learner's own crystallized sentence → coverageThreshold
-//   - 'canonical'       → authored source prose → canonicalCoverageThreshold
+//   - 'canonical'       → the banked kernel, written from memory → NEAR-EXACT (#265)
 // Defaulting to 'sharp' keeps every pre-#251 call site on Scott's original ruling.
 function checkSpeedItem(production, target, { kind = 'conceptual', source = 'sharp', config = DEFAULT_SPEED_CONFIG } = {}) {
   if (kind === 'terminal') {
@@ -134,15 +184,23 @@ function checkSpeedItem(production, target, { kind = 'conceptual', source = 'sha
   // ?? not ||: a deliberate 0 threshold (accept anything) must not fall through to
   // the strict bar. A config that omits the canonical key falls back to the strict
   // one — the safe direction is "too hard," never "free pass."
-  const threshold = source === 'canonical'
-    ? (config.canonicalCoverageThreshold ?? config.coverageThreshold)
-    : config.coverageThreshold;
+  // #265: a CANONICAL target is graded near-exact, not by coverage. Different grader,
+  // not just a different number — coverage asks "did every content word appear
+  // somewhere?", which a learner can satisfy by writing the words in any order, padded
+  // with anything. Writing the banked kernel from memory means writing THAT SENTENCE.
+  if (source === 'canonical') {
+    const threshold = config.canonicalNearExactThreshold ?? 0.95;
+    const score = nearExactMatch(production, target);
+    return { correct: score >= threshold, score, threshold };
+  }
+  const threshold = config.coverageThreshold;
   const score = targetCoverage(production, target);
   return { correct: score >= threshold, score, threshold };
 }
 
 module.exports = {
   checkSpeedItem,
+  nearExactMatch,
   tokenOverlap,
   targetCoverage,
   normalizeTokens,

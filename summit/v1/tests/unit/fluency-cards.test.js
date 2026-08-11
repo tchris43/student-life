@@ -10,7 +10,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const {
-  handleCardDeck, handleCardSubmit, buildCardDeck, parseJudgeResponse, JUDGE_TOOL,
+  handleCardDeck, handleCardSubmit, buildCardDeck, parseJudgeResponse, JUDGE_TOOL, buildJudgeMessages,
 } = require('../../lib/fluency-cards.js');
 
 const FLAG = 'FLUENCY_ENCODING_ENABLED';
@@ -344,4 +344,54 @@ test('parseJudgeResponse: missing/garbled input → null (drives the 502 path)',
   assert.equal(parseJudgeResponse({ content: [] }), null);
   assert.equal(parseJudgeResponse({ content: [{ type: 'tool_use', name: 'judge_card', input: {} }] }), null);
   assert.equal(parseJudgeResponse(null), null);
+});
+
+// =================================================================
+// #268 — the card judge reads the AUTHORED kind, never re-infers it
+// =================================================================
+// #249's principle: decide recall-vs-conceptual ONCE, at decompose time. The card
+// judge was doing the opposite — inferring it from the label and the ground truth on
+// every card while the authored mark sat unused — and the deck payload dropped `kind`
+// before it reached the UI, so the client could not render a recall card differently.
+
+test('#268: the deck payload carries the authored kind to the UI', () => {
+  const nodes = [
+    { id: 1, nodeKey: 'n.recall', parentNodeKey: 't1', type: 'leaf', label: 'Nisroch', kind: 'recall', canonicalText: 'a temple' },
+    { id: 2, nodeKey: 'n.concept', parentNodeKey: 't1', type: 'leaf', label: 'why it fits', kind: 'conceptual', canonicalText: 'because' },
+    { id: 3, nodeKey: 'n.legacy', parentNodeKey: 't1', type: 'leaf', label: 'legacy', kind: null, canonicalText: 'old' },
+  ];
+  const traces = { 1: { reasoningTrace: 'built' }, 2: { reasoningTrace: 'built' }, 3: { reasoningTrace: 'built' } };
+  const deck = buildCardDeck(nodes, traces, {}, {}, Date.now());
+  const byKey = Object.fromEntries(deck.map((c) => [c.node_key, c]));
+  assert.equal(byKey['n.recall'].kind, 'recall');
+  assert.equal(byKey['n.concept'].kind, 'conceptual');
+  // An unmarked leaf takes the safe default rather than null/undefined reaching the UI.
+  assert.equal(byKey['n.legacy'].kind, 'conceptual');
+  // CE: fails if `kind` is dropped from the payload again — the client then cannot tell
+  // a bare fact from a built meaning, which is the pre-#268 state.
+});
+
+test('#268: a branch never reports recall — conceptual by definition', () => {
+  const nodes = [{ id: 1, nodeKey: 't1', parentNodeKey: null, type: 'trunk', label: 'Trunk', kind: 'recall', canonicalText: 'k' }];
+  const deck = buildCardDeck(nodes, { 1: { reasoningTrace: 'built' } }, {}, {}, Date.now());
+  assert.equal(deck[0].kind, 'conceptual');
+});
+
+test('#268: the judge is TOLD the kind rather than inferring it', () => {
+  const msgs = buildJudgeMessages({
+    label: 'Nisroch', groundTruth: 'the temple of his god', answer: 'a temple',
+    pushbackAllowed: true, kind: 'recall',
+  });
+  const text = JSON.stringify(msgs);
+  assert.match(text, /CARD KIND \(authored, do NOT second-guess\): recall/);
+  // CE: fails if the kind stops reaching the message — the judge would go back to
+  // deriving it from the label, which is what #249 forbids and #268 removes.
+});
+
+test('#268: an absent kind resolves to conceptual in the judge message', () => {
+  const msgs = buildJudgeMessages({
+    label: 'why it fits', groundTruth: 'because the boast names the fall', answer: 'dunno',
+    pushbackAllowed: true,
+  });
+  assert.match(JSON.stringify(msgs), /CARD KIND \(authored, do NOT second-guess\): conceptual/);
 });

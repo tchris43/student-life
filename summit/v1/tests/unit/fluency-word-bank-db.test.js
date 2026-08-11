@@ -108,3 +108,57 @@ test('requires userId, scopeId, decomposition[]', async () => {
     'missing userId must throw, not silently no-op',
   );
 });
+
+// #266 — the `input: true` WRITE path. The Decomposer authors the mark per leaf; this
+// is where it lands in the column (migration 072). Round-trip proof, same shape as the
+// `kind` contract: authored true → stored true; authored false → stored false; absent →
+// NULL, so "never authored" stays distinguishable from "authored false".
+test('#266: writeCanonicalFluencyNodes stores is_input true/false/null distinctly', async () => {
+  const captured = [];
+  db.__setMockClient({
+    from() { return this; },
+    upsert(rows) { captured.push(...rows); return { error: null }; },
+  });
+  await db.writeCanonicalFluencyNodes({
+    userId: 'u1',
+    scopeId: 's1',
+    decomposition: [{
+      unit_id: 'u1',
+      label: 'Unit',
+      canonical_branch: { label: 'Unit', canonical_text: 'kernel' },
+      leaves: [
+        { leaf_key: 'u1.given', label: '185,000', kind: 'recall', input: true },
+        { leaf_key: 'u1.derive', label: 'why', kind: 'conceptual', input: false },
+        { leaf_key: 'u1.legacy', label: 'legacy', kind: 'conceptual' },
+      ],
+    }],
+  });
+  const byKey = Object.fromEntries(captured.map((r) => [r.node_key, r]));
+  assert.equal(byKey['u1.given'].is_input, true);
+  assert.equal(byKey['u1.derive'].is_input, false);
+  assert.equal(byKey['u1.legacy'].is_input, null);
+  // A branch is a principle to build, never a handed given.
+  assert.equal(byKey.u1.is_input, null);
+  // CE: fails if the write coerces with `!!leaf.input` — absent would become false,
+  // erasing the provenance that proves the Decomposer actually authored the mark.
+});
+
+// CE: fails if a truthy non-boolean reaches the column. The schema gates it at
+// master-write time, but the write boundary must not depend on that.
+test('#266: a stray truthy value never becomes true in the column', async () => {
+  const captured = [];
+  db.__setMockClient({
+    from() { return this; },
+    upsert(rows) { captured.push(...rows); return { error: null }; },
+  });
+  await db.writeCanonicalFluencyNodes({
+    userId: 'u1',
+    scopeId: 's1',
+    decomposition: [{
+      unit_id: 'u1',
+      label: 'Unit',
+      leaves: [{ leaf_key: 'u1.odd', label: 'odd', input: 'yes' }],
+    }],
+  });
+  assert.equal(captured.find((r) => r.node_key === 'u1.odd').is_input, null);
+});

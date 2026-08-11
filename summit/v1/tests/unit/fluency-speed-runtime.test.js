@@ -173,7 +173,7 @@ test('build → submit: a canonical item round-trips under the reserved link key
 
   const rs = fakeRes();
   await handleSpeedRoundSubmit(
-    { body: { scope: P, node_key: item.node_key, link_key: item.link_key, production: 'babylon dominant and cyrus rising', latency_ms: 700 }, user_id: 'u' },
+    { body: { scope: P, node_key: item.node_key, link_key: item.link_key, production: 'Babylon dominant, Cyrus rising', latency_ms: 700 }, user_id: 'u' },
     rs, { db },
   );
   assert.deepEqual(rs.jsonBody, { recorded: true });
@@ -183,33 +183,46 @@ test('build → submit: a canonical item round-trips under the reserved link key
   // while the UI showed the learner a normal, working timed round.
 });
 
-test('submit: a canonical item is scored on the LOOSER bar, a sharp item is not', async () => {
+// #265 (Scott 2026-08-11): the canonical path is graded NEAR-EXACT, not by coverage —
+// it is now the STRICTER of the two, not the looser one. The previous version of this
+// test asserted the opposite and is replaced, not repaired.
+test('#265: submit grades a canonical item near-exact and a sharp item by coverage', async () => {
   const canon = 'Deportations 605–597, Jerusalem destroyed 586, Babylon dominant, Cyrus rising — exiled Judah is the audience';
   const partial = 'deportations 605 597, jerusalem destroyed 586, babylon dominant and cyrus rising';
 
+  // Drops the whole back half of the sentence → WRONG on the near-exact bar.
   const cdb = canonicalDb({ canonicalText: canon });
   const r1 = fakeRes();
   await handleSpeedRoundSubmit(
     { body: { scope: P, node_key: 'p1', link_key: '__canonical__', production: partial, latency_ms: 900 }, user_id: 'u' },
     r1, { db: cdb },
   );
-  assert.equal(cdb.calls[0].arg.correct, true, 'authored prose is graded on the canonical bar');
+  assert.equal(cdb.calls[0].arg.correct, false, 'a canonical target is written from memory, near-exact');
 
-  // Same text, same production — but reached through the SHARP bank, so it must
-  // still be held to Scott's strict every-content-word rule.
+  // Reproduced exactly (bar the punctuation and casing Scott allows) → CORRECT.
+  const cdb2 = canonicalDb({ canonicalText: canon });
+  const r2 = fakeRes();
+  await handleSpeedRoundSubmit(
+    { body: { scope: P, node_key: 'p1', link_key: '__canonical__', production: canon.toLowerCase().replace(/[—,–]/g, ' '), latency_ms: 900 }, user_id: 'u' },
+    r2, { db: cdb2 },
+  );
+  assert.equal(cdb2.calls[0].arg.correct, true, 'punctuation + casing variance is not a miss');
+
+  // Same partial text through the SHARP bank — still Scott's strict every-content-word
+  // coverage rule (#94 B), which this fix must not disturb.
   const sdb = mockDb();
   sdb.listFluencyNodes = async () => [{ id: 'n1', nodeKey: 'p1', type: 'leaf', label: 'Exile context' }];
   sdb.getSharpSentences = async () => [{ linkKey: 'L1', sharpSentence: canon, cue: 'q1' }];
-  const r2 = fakeRes();
+  const r3 = fakeRes();
   await handleSpeedRoundSubmit(
     { body: { scope: P, node_key: 'p1', link_key: 'L1', production: partial, latency_ms: 900 }, user_id: 'u' },
-    r2, { db: sdb },
+    r3, { db: sdb },
   );
   assert.equal(sdb.calls[0].arg.correct, false, "a sharp target keeps Scott's strict bar");
   // CE: fails if submit hardcodes one source for both paths. Hardcoding 'canonical'
-  // silently loosens every existing learner's sharp items (overturning #94 B with
-  // no decision); hardcoding 'sharp' puts canonical items back at 1.0, which is the
-  // bug this fix exists to close — and both failures are invisible in the UI.
+  // puts every existing learner's sharp items on a grader built for authored prose;
+  // hardcoding 'sharp' puts canonical items back on coverage, which #265 retired.
+  // Both failures are invisible in the UI.
 });
 
 test('submit: a canonical key on a node with no canonical_text → 400, never a free pass', async () => {

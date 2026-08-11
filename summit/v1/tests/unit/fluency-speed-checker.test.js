@@ -85,18 +85,40 @@ test('checkSpeedItem: reports the score + the threshold it used', () => {
 // A real production canonical, verbatim shape: ~15 content tokens.
 const CANON = 'Deportations 605–597, Jerusalem destroyed 586, Babylon dominant, Cyrus rising — exiled Judah is the audience.';
 
-test('checkSpeedItem: a strong-but-incomplete canonical production passes the canonical bar and FAILS the sharp one', () => {
-  // Has the substance, drops a few of the authored words — the normal shape of a
-  // good timed answer against prose the learner didn't write.
+// SCOTT RULED (#265, 2026-08-11): a canonical item is graded NEAR-EXACT, not by
+// coverage. The learner is handed a CUE and writes the banked kernel from memory, so
+// "had the substance, dropped a few authored words" is now WRONG — the previous test
+// here asserted the opposite and is deliberately replaced, not repaired.
+test('#265: a strong-but-incomplete canonical production is WRONG (near-exact, not coverage)', () => {
   const production = 'deportations 605 597, jerusalem destroyed 586, babylon dominant and cyrus rising';
+  assert.equal(checkSpeedItem(production, CANON, { source: 'canonical' }).correct, false);
+  // CE: fails if the coverage grader is put back on the canonical path — this
+  // production covers nearly every content word and would pass a 0.7 coverage bar
+  // while missing the whole back half of the sentence.
+});
 
-  assert.equal(checkSpeedItem(production, CANON, { source: 'canonical' }).correct, true);
-  assert.equal(checkSpeedItem(production, CANON, { source: 'sharp' }).correct, false);
-  // CE: fails if the canonical bar is left at 1.0 (the pre-fix state) — this
-  // production, which clearly demonstrates the learner has the node, would score
-  // incorrect, pin the node in the not-automatic bucket forever, and make the
-  // whole round stop measuring anything. Also fails if the SHARP bar is loosened
-  // as a side effect, which would quietly overturn Scott's #94 decision B.
+// The trivial variance Scott named — a missing comma, punctuation, casing — must NOT
+// cost the learner the item. CE: fails if the grader compares raw strings.
+test('#265: punctuation, casing and comma variance still count as CORRECT', () => {
+  const production = 'Deportations 605-597 Jerusalem destroyed 586 Babylon dominant Cyrus rising exiled Judah is the audience';
+  const r = checkSpeedItem(production, CANON, { source: 'canonical' });
+  assert.equal(r.correct, true, `score was ${r.score}`);
+});
+
+// CE: fails if the near-exact grader is built on normalizeTokens (which drops
+// stopwords and stems). Near-exact means the actual words in the actual order.
+test('#265: dropping real words fails even when every idea is present', () => {
+  const production = 'deportations 605 597 jerusalem destroyed 586 babylon dominant cyrus rising';
+  assert.equal(checkSpeedItem(production, CANON, { source: 'canonical' }).correct, false);
+});
+
+// An exact reproduction is 1.0, and the SHARP path is untouched (Scott: "SHARP items
+// are unaffected — they already keep 1.0").
+test('#265: an exact reproduction scores 1.0; the sharp path is unchanged', () => {
+  const exact = checkSpeedItem(CANON, CANON, { source: 'canonical' });
+  assert.equal(exact.correct, true);
+  assert.equal(exact.score, 1);
+  assert.equal(checkSpeedItem('x y z', TARGET).threshold, DEFAULT_SPEED_CONFIG.coverageThreshold);
 });
 
 test('checkSpeedItem: the canonical bar still rejects a gist-only answer', () => {
@@ -114,13 +136,11 @@ test('checkSpeedItem: source defaults to sharp — every pre-#251 call site keep
   // would silently start being graded on the looser bar with no call-site change.
 });
 
-test('checkSpeedItem: a config with no canonical key falls back to the STRICT bar, never a free pass', () => {
+test('#265: a config with no near-exact key falls back to 0.95, never a free pass', () => {
   const legacyConfig = { coverageThreshold: 1.0, terminalThreshold: 0.95 };
   const r = checkSpeedItem('x', CANON, { source: 'canonical', config: legacyConfig });
-  assert.equal(r.threshold, 1.0);
+  assert.equal(r.threshold, 0.95);
   assert.equal(r.correct, false);
-  // CE: fails if the fallback is `|| config.coverageThreshold` and someone sets a
-  // deliberate 0 threshold — 0 is falsy, so it would fall through to strict; and
-  // fails if a missing key resolves to undefined, since `score >= undefined` is
-  // false-y in a way that looks like strictness but isn't reasoned.
+  // CE: fails if a missing key resolves to undefined — `score >= undefined` is false
+  // in a way that LOOKS like strictness but is not reasoned.
 });
