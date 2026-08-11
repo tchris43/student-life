@@ -525,7 +525,22 @@ async function runOneTurn({
       },
       {
         tool_choice: { type: 'tool', name: DECOMPOSE_SOURCE_TOOL_NAME },
-        max_tokens: 32000,
+        // ⚠ HARD CEILING 21,333 — DO NOT RAISE. This is a NON-STREAMING call
+        // (callModelWithTool → messages.create, no stream), and the SDK refuses a
+        // non-streaming request whose projected duration exceeds its 10-minute default
+        // timeout: it throws client-side, before any network request, when
+        // 3600 * max_tokens / 128000 > 600  (node_modules/@anthropic-ai/sdk/client.js,
+        // _calculateNonstreamingTimeout). This shipped at 32000 in #256 and therefore
+        // NEVER made a single successful call — 15 straight throws on Scott's Isaiah 42
+        // projects (2026-08-11), all logged as the generic reason 'model_failed', with
+        // zero token_usage rows for endpoint='decompose-runner' ever written. It stayed
+        // invisible until #263 made the carve a gate instead of a warm start.
+        // 21000 (not 16000) because real whole-source carves on the Architect's
+        // streaming path ran 14.5k–20.4k output tokens (token_usage,
+        // endpoint='architect-decompose'), so a 16k cap would truncate most of them.
+        // Headroom here is ~600 tokens; the real fix for a source that needs more is to
+        // stream this call or chunk harder, NOT to raise this number.
+        max_tokens: 21000,
         endpoint: 'decompose-runner',
       },
     );
