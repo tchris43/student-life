@@ -2691,6 +2691,24 @@
           // onboarding/project.html) and re-enables the start on its own once the
           // probe publishes. Duplicating that poll in the chat page would be a second
           // implementation of the same state to keep in sync.
+          // 409 decompose_pending (#263) = the background Master-Decompose hasn't
+          // landed, so the Curriculum Designer has nothing to design from. Same shape
+          // and same treatment as probe_preparing directly below: bounce to the
+          // project page, which owns the banner, the per-bucket failure message and
+          // the retry button. Must sit above the silent retry for the same reason —
+          // retrying here would re-hit the identical gate and print a raw code.
+          if (err.status === 409 && err.message === 'decompose_pending') {
+            const gatedProjectId = window.__projectIdFromUrl;
+            if (gatedProjectId) {
+              window.location.href = '/onboarding/project.html?id=' + encodeURIComponent(gatedProjectId);
+              return;
+            }
+            hideProbeCover();
+            if (cursorSpan.parentNode) cursorSpan.remove(); clearDots();
+            assistantBubble.textContent = 'We’re still breaking your material down into the ideas it’s built from — this takes a few minutes on a long document. Refresh this page to try again.';
+            assistantBubble.style.color = '#c0392b';
+            return;
+          }
           if (err.status === 409 && err.message === 'probe_preparing') {
             const gatedProjectId = window.__projectIdFromUrl;
             if (gatedProjectId) {

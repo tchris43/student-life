@@ -1808,7 +1808,9 @@ async function getProject(userId, projectId) {
 
   const { data: project, error: projError } = await client
     .from('projects')
-    .select('id, name, scope_description, master_gameplan, is_template, course_id, stage, probe_opt_in, probe_material_id, created_at')
+    // decompose_* (migration 075, #263): the gate reads these on the SAME row read the
+    // ownership middleware already does, so gating a session start costs no extra query.
+    .select('id, name, scope_description, master_gameplan, is_template, course_id, stage, probe_opt_in, probe_material_id, created_at, decompose_status, decompose_reason, decompose_attempts, decompose_updated_at')
     .eq('id', projectId)
     .eq('user_id', userId)        // LOAD-BEARING: ownership check
     .maybeSingle();
@@ -1850,6 +1852,13 @@ async function getProject(userId, projectId) {
     probeOptIn: !!project.probe_opt_in,          // migration 040 — creator opted this project into a probe
     probeMaterialId: project.probe_material_id,  // migration 040 — the project's own probe material (null = none)
     createdAt: project.created_at,
+    // migration 075 / #263 — the raw status row, NOT the derived state. Bucketing
+    // (retryable / actionable / internal) happens in lib/decompose-runner.js so there
+    // is exactly one place that decides what a reason means.
+    decomposeStatus: project.decompose_status,
+    decomposeReason: project.decompose_reason,
+    decomposeAttempts: project.decompose_attempts || 0,
+    decomposeUpdatedAt: project.decompose_updated_at,
     sourceFiles: (files || []).map((f) => ({
       id: f.id,
       filename: f.filename,
@@ -2191,6 +2200,89 @@ async function setProjectDecomposeOutput(projectId, { prose, decomposition, link
     throw new Error(`setProjectDecomposeOutput: project ${projectId} not found (0 rows updated)`);
   }
   return { updated: true };
+}
+
+// ----- decompose STATUS (migration 075, shared-todo #263) -----
+//
+// The gate's memory. Separate from the decompose OUTPUT writes above on purpose: the
+// output is the artifact, this is the record of the attempt, and a failed attempt has
+// a status but no output. Before #263 a failure wrote nothing at all, which is what
+// made "still working" and "dead" indistinguishable.
+
+// setProjectDecomposeStatus — record one terminal (or starting) state transition.
+//
+// NEVER THROWS. This is called from lib/decompose-runner.js, which runs detached from
+// any request and is contractually not allowed to throw into its caller. A status
+// write that fails must degrade to the pre-#263 behavior (no record) rather than take
+// down the carve that may still be succeeding. Returns { updated: bool }.
+//
+// AUDIT: because it swallows, a persistently broken status write is INVISIBLE except
+// in logs — and with the #263 gate live that presents to the learner as a project
+// that never leaves "still working". The stale-'running' sweep in the read path is
+// what keeps that from being permanent: an un-updated row ages into retryable.
+async function setProjectDecomposeStatus(projectId, { status, reason = null, incrementAttempt = false }) {
+  const client = getClient();
+  if (!client || !projectId || !status) return { updated: false };
+  try {
+    const fields = {
+      decompose_status: status,
+      decompose_reason: reason,
+      decompose_updated_at: new Date().toISOString(),
+    };
+    // The attempt counter is what caps the server auto-retry at two, so it increments
+    // on the RUN START ('running'), not on the outcome — a run that dies without ever
+    // reporting an outcome must still have cost itself an attempt, or process loss
+    // would give a project infinite free auto-retries.
+    if (incrementAttempt) {
+      const { data: cur } = await client
+        .from('projects')
+        .select('decompose_attempts')
+        .eq('id', projectId)
+        .maybeSingle();
+      // AUDIT: read-modify-write, not atomic. Two instances starting a run for the
+      // same project could both read N and write N+1, undercounting by one. Bounded
+      // and acceptable: _inFlight already makes the same-process case impossible, the
+      // cross-instance case costs at most one extra auto-retry, and the alternative
+      // (an RPC for an increment) is more moving parts than the risk warrants.
+      fields.decompose_attempts = ((cur && cur.decompose_attempts) || 0) + 1;
+    }
+    const { error } = await client.from('projects').update(fields).eq('id', projectId);
+    if (error) {
+      console.error(`[db] setProjectDecomposeStatus failed project=${projectId}:`, error.message);
+      return { updated: false };
+    }
+    return { updated: true };
+  } catch (e) {
+    console.error(`[db] setProjectDecomposeStatus threw project=${projectId}:`, e && e.message);
+    return { updated: false };
+  }
+}
+
+// getProjectDecomposeStatus — read the raw status row.
+//
+// THROWS on a real query error, matching the other decompose reads (#187): the gate
+// must be able to tell "no status" from "couldn't read", because those get opposite
+// treatment — the first may need a kick, the second must never be reported to the
+// learner as a failure of their material.
+async function getProjectDecomposeStatus(projectId) {
+  const client = getClient();
+  if (!client || !projectId) return null;
+  const { data, error } = await client
+    .from('projects')
+    .select('decompose_status, decompose_reason, decompose_attempts, decompose_updated_at')
+    .eq('id', projectId)
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] getProjectDecomposeStatus read error project=${projectId}:`, error.message);
+    throw new Error(`getProjectDecomposeStatus read failed: ${error.message}`);
+  }
+  if (!data) return null;
+  return {
+    status: data.decompose_status,
+    reason: data.decompose_reason,
+    attempts: data.decompose_attempts || 0,
+    updatedAt: data.decompose_updated_at,
+  };
 }
 
 // ----- map-reduce decompose progress (migration 062) -----
@@ -5102,6 +5194,8 @@ module.exports = {
   getProjectDecompositionLinks,
   clearProjectDecomposeOutput,
   setProjectDecomposeOutput,
+  setProjectDecomposeStatus,   // migration 075 / #263
+  getProjectDecomposeStatus,   // migration 075 / #263
   getDecomposeProgress,
   setDecomposeChunk,
   clearDecomposeProgress,

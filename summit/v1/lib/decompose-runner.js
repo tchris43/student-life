@@ -53,6 +53,125 @@ const DECOMPOSE_USER_MESSAGE = 'Decompose the source material in your context no
 const _inFlight = new Set();
 
 // -----------------------------------------------------------------------------
+// FAILURE BUCKETS (#263) — the single source of truth for what a reason MEANS.
+// -----------------------------------------------------------------------------
+// Taylor ruled these 2026-08-11. Deliberately in JS and not in the database (see
+// migration 075's header): the sort is a product ruling about what a learner is shown,
+// and it should be movable without a migration and a backfill.
+//
+//   transient  — retry. The server auto-retries twice before the learner sees anything;
+//                after that they get a button.
+//   actionable — the learner must change their material. NEVER auto-retried, and never
+//                given a retry button, because retrying cannot help.
+//   internal   — our config bug. NEVER given a retry button: retrying loops forever.
+//                Taylor called this the bucket he most wanted right — it is the
+//                difference between a learner clicking retry twice and thirty times.
+const TRANSIENT_REASONS = new Set([
+  'model_failed',          // Anthropic 429 / overloaded / network
+  'process_lost',          // a deploy took the process mid-carve (synthesized, not returned)
+  'precheck_read_error',
+  'source_read_error',
+  'store_failed',
+  'no_tool_call',
+  'empty_decompose',
+]);
+const ACTIONABLE_REASONS = new Set([
+  'truncated',             // blew the 32k cap
+  'decomposition_invalid', // the #258 payload gate rejected it
+]);
+const INTERNAL_REASONS = new Set([
+  'no_prompt',
+  'validator_unwired',
+  'flag_off',
+  'context_failed',
+  'bad_arguments',
+  'no_model_dep',
+]);
+
+// Reasons that are NOT failures and must never write a 'failed' status.
+const NON_FAILURE_REASONS = new Set([
+  'already_decomposed',    // someone else already stored a carve — that is success
+  'no_source',             // a source-less project is a legitimate shape (AC2 design)
+  'already_in_flight',     // another run owns it; that run writes the status
+  'precheck_read_error_skip', // reserved; see AUDIT below
+]);
+
+// bucketForReason — 'transient' | 'actionable' | 'internal'.
+//
+// AUDIT: an UNKNOWN reason falls to 'internal', not 'transient'. An unenumerated
+// reason means a code path nobody classified — that is our bug, and the safe failure
+// is "tell the learner it's on us" rather than handing them a retry button that may
+// loop forever on something retrying cannot fix. The cost of being wrong this way is a
+// recoverable support ticket; the other way is a learner clicking retry thirty times.
+function bucketForReason(reason) {
+  if (TRANSIENT_REASONS.has(reason)) return 'transient';
+  if (ACTIONABLE_REASONS.has(reason)) return 'actionable';
+  return 'internal';
+}
+
+// How long a 'running' row may sit un-updated before we call it process loss. The carve
+// is a sequence of forced 32k Opus calls and a long source can legitimately run for
+// several minutes with no write between chunks, so this is deliberately generous — a
+// too-short value would report a HEALTHY run as dead and let a learner start a second
+// one on top of it.
+const STALE_RUNNING_MS = 15 * 60 * 1000;
+
+// Total attempts the SERVER will make on its own: the initial run plus two retries.
+const MAX_AUTO_ATTEMPTS = 3;
+
+// -----------------------------------------------------------------------------
+// deriveDecomposeState — the raw status row → the state the frontend codes against.
+// -----------------------------------------------------------------------------
+// Called by the project read path. Pure, so it is unit-testable without a database.
+//
+//   { status, reason, attempts, updatedAt }  +  { hasSource, hasMasterGameplan }
+//     → { state, reason, attempts, canRetry }
+//
+// `now` is injectable for the stale-'running' test.
+function deriveDecomposeState(row, { hasSource, hasMasterGameplan }, now = Date.now()) {
+  const attempts = (row && row.attempts) || 0;
+  const reason = (row && row.reason) || null;
+  const base = { reason, attempts, canRetry: false };
+
+  // A designed project is out of scope entirely (AC2). Every project created before
+  // #256 has a master_gameplan and no carve; gating those would lock out every
+  // existing learner on the deploy that ships this.
+  if (hasMasterGameplan) return { ...base, state: 'ready', reason: null };
+  // No source = nothing to carve. Source-less design is a legitimate shape, so this
+  // is 'ready' (i.e. not gated), not 'not_started'.
+  if (!hasSource) return { ...base, state: 'ready', reason: null };
+
+  const status = row && row.status;
+  if (status === 'ready') return { ...base, state: 'ready', reason: null };
+
+  if (status === 'running') {
+    const age = row.updatedAt ? now - new Date(row.updatedAt).getTime() : 0;
+    // AC7 — process loss. A 'running' row nobody will ever finish must present as
+    // retryable, not as a spinner that never resolves. This is the ONLY detector for
+    // a deploy that landed mid-carve; the run left no other trace.
+    if (age > STALE_RUNNING_MS) {
+      return { ...base, state: 'failed_retryable', reason: 'process_lost', canRetry: true };
+    }
+    return { ...base, state: 'running' };
+  }
+
+  if (status === 'failed') {
+    const bucket = bucketForReason(reason);
+    if (bucket === 'transient') return { ...base, state: 'failed_retryable', canRetry: true };
+    if (bucket === 'actionable') return { ...base, state: 'failed_actionable' };
+    return { ...base, state: 'failed_internal' };
+  }
+
+  // No status at all, but there IS a source and no design yet. Either the debounce
+  // timer has not fired, or a deploy unref'd it away before the run ever started
+  // (scheduleProjectDecompose calls handle.unref()) — in which case there is no
+  // row-level trace whatsoever. Both present as 'not_started'; the read path is what
+  // decides whether to kick one off. Retryable so the learner is never dead-ended by
+  // the second case.
+  return { ...base, state: 'not_started', canRetry: true };
+}
+
+// -----------------------------------------------------------------------------
 // extractToolInput — pull the forced tool call's input out of an Anthropic message.
 // -----------------------------------------------------------------------------
 // Returns null on anything unexpected (no tool block, wrong tool, truncation). A null
@@ -72,7 +191,77 @@ function extractToolInput(message, toolName) {
 // -----------------------------------------------------------------------------
 // NEVER throws. Every failure path returns { ran: false, reason } and logs; the design
 // handler's gate is the backstop for all of them.
-async function runProjectDecompose({ projectId, userId, deps, logger = console }) {
+// Reasons that must NOT persist a status. Either no attempt actually happened (the
+// flag is off, another run owns it, there is nothing to carve) or the call itself was
+// malformed — none of which is a fact about the learner's project, and all of which
+// would show up as a failure on their screen if written.
+// INTENT-CHECK FIX (2026-08-11): bad_arguments / no_model_dep are in INTERNAL_REASONS
+// but were also listed here, so the one bucket Taylor most wanted to reach the screen
+// could never reach it for those two — the learner got an indefinitely re-kicked
+// spinner instead of "something is wrong on our end". They persist now.
+const STATUS_WRITE_SKIP = new Set([
+  'flag_off', 'already_in_flight',
+]);
+
+// writeStatus — fire-and-forget status write. Never throws, never blocks the carve.
+// Tolerates a deps.db without the method so existing test doubles keep working.
+async function writeStatus(deps, projectId, payload, logger) {
+  if (!deps || !deps.db || typeof deps.db.setProjectDecomposeStatus !== 'function') return;
+  try {
+    await deps.db.setProjectDecomposeStatus(projectId, payload);
+  } catch (e) {
+    logger.error(`[decompose-runner] status write failed project=${projectId}:`, e && e.message);
+  }
+}
+
+// -----------------------------------------------------------------------------
+// runProjectDecompose — the core run, wrapped in the #263 status bookkeeping.
+// -----------------------------------------------------------------------------
+// The wrapper exists so that EVERY early return in the core lands a status. The core
+// has a dozen bail-out paths and before #263 all of them wrote nothing, which is
+// exactly what made a dead carve indistinguishable from a live one.
+// `suppressFailedStatus` is set by the auto-retry wrapper while it still has attempts
+// left. INTENT-CHECK FIX (2026-08-11): without it the wrapper wrote 'failed' on every
+// attempt, so during the 30s/60s backoffs the project read as failed_retryable and the
+// learner got a retry button MID-AUTO-RETRY — a direct contradiction of AC3 ("the
+// learner sees only still working"), and a press stacked a second 3-attempt run on the
+// pending one, up to 6 forced 32k calls where the spec caps it at 3.
+async function runProjectDecompose({ projectId, userId, deps, logger = console, suppressFailedStatus = false }) {
+  const result = await runDecomposeCore({ projectId, userId, deps, logger });
+
+  if (result.ran) {
+    await writeStatus(deps, projectId, { status: 'ready', reason: null }, logger);
+    return result;
+  }
+  // INTENT-CHECK FIX (2026-08-11): a project with source ROWS but no extractable TEXT
+  // (or a source read that errored to '') bailed 'no_source', wrote nothing, and left
+  // the row NULL — which the gate reads as not_started, 409s, and re-kicks forever.
+  // A permanent silent lockout behind a spinner that can never resolve.
+  //
+  // 'ready' is the correct terminal state, not a failure: deriveDecomposeState already
+  // treats a source-less project as ungated, so this makes the two agree.
+  // AUDIT: getProjectSourceText returns '' on a READ ERROR too (db.js:2019-2021), so a
+  // transient blip can mark a project with real source as 'ready' and open the gate.
+  // That degrades to the PRE-#263 behavior — the Architect carves on demand — which is
+  // the safe direction. A lockout is not.
+  if (result.reason === 'no_source') {
+    await writeStatus(deps, projectId, { status: 'ready', reason: null }, logger);
+    return result;
+  }
+  // A carve that is already stored is a SUCCESS from the gate's point of view, not a
+  // no-op — this is the path a double-fire takes, and leaving it unwritten would gate
+  // a project whose material is sitting right there.
+  if (result.reason === 'already_decomposed') {
+    await writeStatus(deps, projectId, { status: 'ready', reason: null }, logger);
+    return result;
+  }
+  if (!STATUS_WRITE_SKIP.has(result.reason) && !suppressFailedStatus) {
+    await writeStatus(deps, projectId, { status: 'failed', reason: result.reason }, logger);
+  }
+  return result;
+}
+
+async function runDecomposeCore({ projectId, userId, deps, logger = console }) {
   if (!projectId || !userId || !deps || !deps.db) {
     return { ran: false, reason: 'bad_arguments' };
   }
@@ -125,6 +314,15 @@ async function runProjectDecompose({ projectId, userId, deps, logger = console }
     //        change he has only drafted will NOT be exercised by this background run
     //        until he publishes.
     if (!basePrompt) return { ran: false, reason: 'no_prompt' };
+
+    // #263: mark the run STARTED, and spend an attempt. This is the last point before
+    // any billable model call, and everything above it is a cheap precondition check
+    // that must not cost the project an attempt.
+    //
+    // The attempt increments HERE rather than on the outcome on purpose: a run that
+    // dies without ever reporting an outcome (a deploy mid-carve) must still have cost
+    // itself an attempt, or process loss would hand a project infinite free retries.
+    await writeStatus(deps, projectId, { status: 'running', reason: null, incrementAttempt: true }, logger);
 
     const chunkPlan = planChunks(sourceText);
     const multi = Array.isArray(chunkPlan) && chunkPlan.length > 1;
@@ -213,6 +411,77 @@ async function runProjectDecompose({ projectId, userId, deps, logger = console }
   } finally {
     _inFlight.delete(projectId);
   }
+}
+
+// -----------------------------------------------------------------------------
+// runProjectDecomposeWithRetry — the #263 server-side auto-retry.
+// -----------------------------------------------------------------------------
+// Taylor ruled 2026-08-11: the server retries the TRANSIENT bucket twice with backoff
+// before the learner ever sees a failure. A 429 retried at ~30s almost always clears,
+// and with the gate live an un-retried 429 is a paying learner's first impression of
+// the product.
+//
+// ⚠ EVERY RETRY IS A FULL RESTART FROM CHUNK 0. There is no mid-run persistence in
+// this module — `accumulated` is an in-memory array — so on a long source each attempt
+// repays the entire Opus cost. That is the reason the cap is two and not five.
+// (`master_decompose_progress` / db.setDecomposeChunk from migration 062 is the
+// existing staging mechanism the IN-HANDLER path uses; adopting it here would make a
+// retry resume instead of restart. Out of scope for #263 — noted, not done.)
+//
+// Actionable and internal failures return immediately: retrying cannot help, and
+// burning two more forced 32k calls to prove it is pure cost.
+async function runProjectDecomposeWithRetry({
+  projectId, userId, deps, logger = console, maxAttempts = MAX_AUTO_ATTEMPTS, sleep = defaultSleep,
+}) {
+  let last = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    // While attempts remain, a failure must stay INVISIBLE to the learner (AC3) — the
+    // row keeps reading 'running' through the backoff instead of flickering to a retry
+    // button the server is about to make unnecessary.
+    last = await runProjectDecompose({
+      projectId, userId, deps, logger, suppressFailedStatus: attempt < maxAttempts,
+    });
+    if (last.ran) return last;
+    // Not a failure at all — nothing to retry.
+    if (STATUS_WRITE_SKIP.has(last.reason) || last.reason === 'already_decomposed') return last;
+    if (bucketForReason(last.reason) !== 'transient') {
+      logger.log(
+        `[decompose-runner] not retrying project=${projectId} reason=${last.reason} `
+        + `bucket=${bucketForReason(last.reason)}`,
+      );
+      // The suppression above assumed a retry was coming; it isn't, so land the status
+      // here. Without this the actionable/internal buckets would be swallowed on any
+      // attempt before the last and the project would hang at 'running' until it aged
+      // into a false process-loss.
+      if (!STATUS_WRITE_SKIP.has(last.reason)) {
+        await writeStatus(deps, projectId, { status: 'failed', reason: last.reason }, logger);
+      }
+      return last;
+    }
+    if (attempt < maxAttempts) {
+      const backoffMs = 30000 * attempt;   // 30s, then 60s
+      logger.log(
+        `[decompose-runner] transient failure project=${projectId} reason=${last.reason} — `
+        + `retry ${attempt + 1}/${maxAttempts} in ${backoffMs}ms`,
+      );
+      await sleep(backoffMs);
+    }
+  }
+  logger.error(
+    `[decompose-runner] exhausted ${maxAttempts} attempts project=${projectId} reason=${last && last.reason}`,
+  );
+  return last;
+}
+
+function defaultSleep(ms) {
+  return new Promise((resolve) => {
+    const t = setTimeout(resolve, ms);
+    // Same posture as the debounce timer: never hold the process open for a carve.
+    // AUDIT: this means a backoff in flight at shutdown is dropped and the run never
+    // resumes — which lands as a stale 'running' row and is reported as retryable by
+    // deriveDecomposeState. That is the intended degradation, not a leak.
+    if (typeof t.unref === 'function') t.unref();
+  });
 }
 
 // -----------------------------------------------------------------------------
@@ -330,6 +599,31 @@ async function runOneTurn({
 const DEBOUNCE_MS = 15000;
 const _timers = new Map();   // projectId -> timeout handle
 
+// Projects whose source changed WHILE a carve was running (Taylor ruled 2026-08-11).
+//
+// The debounce coalesces a burst of uploads, but only until the carve starts. A file
+// that lands after that hits the _inFlight guard and returns 'already_in_flight' — and
+// before this, that was the end of it: the running carve finished, wrote 'ready' for
+// the OLD source alone, and the #263 gate opened on a course silently built from half
+// the learner's material. Nothing re-carved, because the on-demand Architect fallback
+// the module was designed around is exactly what the gate replaced.
+//
+// So the finishing run checks this set and goes again. Taylor's framing: uploading
+// everything up front is the intended flow, and this is the safety net for when it
+// isn't — not a workflow to encourage.
+//
+// AUDIT: in-process, like _inFlight, and deliberately not a distributed lock. On a
+// multi-instance deploy the instance running the carve may not be the one that took
+// the upload, in which case the re-carve is missed and the learner is back to the
+// silent-omission behavior. The bound below is what keeps the cost finite.
+const _pendingRecarve = new Set();
+
+// A re-carve is a FULL re-run at full cost, so the loop is bounded rather than
+// draining the set. Two passes covers the realistic case (a straggler file or two
+// after the carve began); a learner still uploading after that gets the next
+// debounce cycle rather than an unbounded chain of forced 32k runs.
+const MAX_RECARVE_PASSES = 2;
+
 function scheduleProjectDecompose({ projectId, userId, deps, logger = console, delayMs = DEBOUNCE_MS }) {
   if (!projectId || !userId || !deps) return { scheduled: false, reason: 'bad_arguments' };
   if (!deps.decomposeSplitEnabled) return { scheduled: false, reason: 'flag_off' };
@@ -356,20 +650,54 @@ function scheduleProjectDecompose({ projectId, userId, deps, logger = console, d
         );
         return;
       }
-      // Clear the stale carve so the re-run derives from the CURRENT full source.
-      // Fail-soft: if the clear fails, runProjectDecompose's already-decomposed check
-      // makes the run a no-op rather than storing a mixed carve.
-      if (typeof deps.db.clearProjectDecomposeOutput === 'function') {
-        try {
-          await deps.db.clearProjectDecomposeOutput(projectId);
-        } catch (e) {
-          logger.error(`[decompose-runner] stale-carve clear failed project=${projectId}:`, e.message);
+      // A carve is ALREADY RUNNING for this project, so this upload's material is not
+      // in it. Mark the project for a re-carve and let the running pass pick it up when
+      // it finishes — see _pendingRecarve. Returning silently here is what used to
+      // strand the new file.
+      if (_inFlight.has(projectId)) {
+        _pendingRecarve.add(projectId);
+        logger.log(
+          `[decompose-runner] source landed mid-carve project=${projectId} — `
+          + 'queued a re-carve so the new material is not silently omitted',
+        );
+        return;
+      }
+
+      for (let pass = 0; pass <= MAX_RECARVE_PASSES; pass += 1) {
+        // Consume the marker BEFORE the run: anything that arrives during this pass
+        // must re-set it and earn its own pass, rather than being cleared by ours.
+        _pendingRecarve.delete(projectId);
+
+        // Clear the stale carve so the re-run derives from the CURRENT full source.
+        // Fail-soft: if the clear fails, runProjectDecompose's already-decomposed check
+        // makes the run a no-op rather than storing a mixed carve.
+        if (typeof deps.db.clearProjectDecomposeOutput === 'function') {
+          try {
+            await deps.db.clearProjectDecomposeOutput(projectId);
+          } catch (e) {
+            logger.error(`[decompose-runner] stale-carve clear failed project=${projectId}:`, e.message);
+            return;
+          }
+        }
+        // #263: the scheduled run auto-retries the transient bucket. Before the gate a
+        // failure here cost latency; now it costs access, so it is worth the retry.
+        const r = await runProjectDecomposeWithRetry({ projectId, userId, deps, logger });
+        if (!r.ran && r.reason !== 'already_decomposed' && r.reason !== 'no_source') {
+          logger.error(`[decompose-runner] background run did not complete project=${projectId} reason=${r.reason}`);
+          return;   // a failed carve keeps its failure status; re-running would mask it
+        }
+        if (!_pendingRecarve.has(projectId)) return;
+        if (pass === MAX_RECARVE_PASSES) {
+          // Bounded on purpose. The next upload's debounce starts a fresh cycle, so the
+          // material is not lost — it just waits rather than chaining runs here.
+          logger.log(
+            `[decompose-runner] re-carve cap reached project=${projectId} — `
+            + 'later uploads will be picked up by the next debounce cycle',
+          );
+          _pendingRecarve.delete(projectId);
           return;
         }
-      }
-      const r = await runProjectDecompose({ projectId, userId, deps, logger });
-      if (!r.ran && r.reason !== 'already_decomposed' && r.reason !== 'no_source') {
-        logger.error(`[decompose-runner] background run did not complete project=${projectId} reason=${r.reason}`);
+        logger.log(`[decompose-runner] re-carving project=${projectId} (pass ${pass + 2}) — source changed mid-run`);
       }
     } catch (e) {
       // Detached from any request — an escaped throw here is an unhandled rejection.
@@ -384,8 +712,16 @@ function scheduleProjectDecompose({ projectId, userId, deps, logger = console, d
 
 module.exports = {
   runProjectDecompose,
+  runProjectDecomposeWithRetry,   // #263 — the auto-retry entry point
   scheduleProjectDecompose,
   extractToolInput,      // exported for unit tests
+  // #263 — the gate's vocabulary. deriveDecomposeState is the ONE place a raw status
+  // row becomes the state the frontend renders; server.js and the tests both use it
+  // rather than re-deriving, so a bucket ruling can only be changed in one place.
+  deriveDecomposeState,
+  bucketForReason,
+  STALE_RUNNING_MS,
+  MAX_AUTO_ATTEMPTS,
   DECOMPOSE_USER_MESSAGE,
   DEBOUNCE_MS,
 };

@@ -1110,6 +1110,33 @@
     // runDecomposeJob marks it 'failed'. At 3 min the poll was quitting DURING the
     // server's normal retry window, so a single failed first attempt was enough to
     // trigger the false "couldn't finish".
+    // #263 — wait for the background Master-Decompose the same way we wait for a
+    // probe. Returns 'ready' | 'failed' | 'timeout' | 'absent'.
+    //
+    // 'absent' = the server did not send project.decompose at all, which means the
+    // split flag is off and there is no carve to wait for. It is NOT a failure and
+    // must fall straight through to the session (AC8).
+    //
+    // A 'timeout' is explicitly NOT a failure: we stopped watching, the SERVER did not
+    // stop working. Same discipline as pollProbeReady — the caller hands off to the
+    // project page rather than claiming anything went wrong.
+    async function pollDecomposeReady(projectId) {
+      for (let i = 0; i < 100; i++) { // ~5 min at 3s intervals
+        try {
+          const r = await authedFetch('/api/projects/' + encodeURIComponent(projectId));
+          if (r.ok) {
+            const { project } = await r.json();
+            const d = project && project.decompose;
+            if (!d) return 'absent';
+            if (d.state === 'ready') return 'ready';
+            if (d.state && d.state.indexOf('failed') === 0) return 'failed';
+          }
+        } catch (_) { /* transient — keep polling */ }
+        await new Promise((r) => setTimeout(r, 3000));
+      }
+      return 'timeout';
+    }
+
     async function pollProbeReady(materialId) {
       for (let i = 0; i < 160; i++) { // ~8 min at 3s intervals
         await new Promise((r) => setTimeout(r, 3000));
@@ -1225,6 +1252,36 @@
             }
           } finally {
             stopAnim();
+          }
+        }
+        // #263 — the decompose gate. With source attached, the Curriculum Designer
+        // cannot start until the background carve lands (/api/chat 409s
+        // decompose_pending), so redirecting into the session here would drop the
+        // learner on an error. Wait for it, with the same animated indicator the probe
+        // uses so the wait reads as work rather than a hang.
+        //
+        // Skipped entirely when no file was uploaded: a source-less project is a
+        // legitimate design shape with nothing to carve, and it is not gated.
+        if (files.length > skipped.length) {
+          const stopDecompAnim = startProbeBuildingAnimation(progressEl);
+          let decompOutcome;
+          try {
+            decompOutcome = await pollDecomposeReady(projectId);
+          } finally {
+            stopDecompAnim();
+          }
+          // Anything other than a clean 'ready' (or an 'absent' field, meaning the flag
+          // is off and there is nothing to wait for) hands off to the project page,
+          // which owns the banner, the retry button and the auto-refresh. Do NOT try to
+          // explain a failure here — that page renders the right message per bucket,
+          // and duplicating it would be a second place to keep in step.
+          if (decompOutcome === 'failed' || decompOutcome === 'timeout') {
+            progressEl.textContent = decompOutcome === 'failed'
+              ? 'We hit a snag preparing your material — opening your project.'
+              : 'Still preparing your material — opening your project, where it finishes on its own.';
+            await new Promise((r) => setTimeout(r, 2000));
+            window.location.href = '/onboarding/project.html?id=' + encodeURIComponent(projectId);
+            return;
           }
         }
         progressEl.textContent = 'Project created. Redirecting...';

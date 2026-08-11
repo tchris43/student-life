@@ -2419,6 +2419,70 @@ app.post('/api/chat', async (req, res) => {
               // else: degraded (probeSid null) → fall through to designer/normal ↓
             }
 
+            // (2b) DECOMPOSE GATE (#263, Taylor 2026-08-11). The Architect designs
+            // FROM the carve, so a project whose background decompose has not landed
+            // is not designable yet. Before #263 the handler carved on demand and a
+            // dead background run cost only latency; Taylor ruled the session should
+            // wait for a real carve instead, which makes a silent failure a lockout —
+            // hence the status row, the auto-retry and the retry endpoint.
+            //
+            // PLACED AFTER THE PROBE BRANCH ON PURPOSE: the diagnostic is a separate
+            // pipeline (probe_materials) that does not read the carve, so a learner
+            // can still take their probe while the decompose is running. Only the
+            // DESIGN step actually depends on it.
+            //
+            // Scope, all three required (AC2):
+            //   - the split flag is ON. With it off the Architect emits the
+            //     decomposition inline and no background carve ever runs, so gating
+            //     would lock out every project on the flag-off path.
+            //   - this project has no master_gameplan (guaranteed by !startMaster).
+            //   - this project HAS source. A source-less project is a legitimate
+            //     design shape and there is nothing to carve.
+            if (DECOMPOSE_SPLIT_ENABLED) {
+              const dstate = decomposeRunner.deriveDecomposeState(
+                {
+                  status: startProj.decomposeStatus,
+                  reason: startProj.decomposeReason,
+                  attempts: startProj.decomposeAttempts,
+                  updatedAt: startProj.decomposeUpdatedAt,
+                },
+                {
+                  hasSource: Array.isArray(startProj.sourceFiles) && startProj.sourceFiles.length > 0,
+                  // INTENT-CHECK FIX (2026-08-11): this was hardcoded false on the
+                  // reasoning that !startMaster guarantees it. It does not —
+                  // getProjectMasterGameplan collapses a QUERY ERROR to null
+                  // (db.js:2037-2040), so a read blip on a DESIGNED pre-#256 project
+                  // fell into the gate and 409'd a live learner out of their own
+                  // course (the AC2 hole). startProj carries the real value.
+                  hasMasterGameplan: !!startProj.masterGameplan,
+                },
+              );
+              if (dstate.state !== 'ready') {
+                // A 'not_started' project with a source means the debounce never fired
+                // or a deploy unref'd it away before the run began — there is no
+                // row-level trace of either. Kick one off so the learner's wait is
+                // actually progressing rather than waiting on nothing.
+                if (dstate.state === 'not_started') {
+                  // INTENT-CHECK FIX (2026-08-11): this used to call
+                  // scheduleProjectDecompose, which CLEARS the stored carve before
+                  // running (it is built for the source-changed case). Since the status
+                  // write swallows its own failures, a project whose carve stored fine
+                  // but whose 'ready' write failed reads as not_started — and the kick
+                  // would have deleted good work and repaid the whole forced-32k run,
+                  // invisibly. The retry wrapper has an already-decomposed pre-check and
+                  // clears nothing, and !startMaster already covers the designed-project
+                  // guard that scheduleProjectDecompose was adding.
+                  const kickDeps = buildDesignerDeps(req);
+                  decomposeRunner.runProjectDecomposeWithRetry({
+                    projectId: req.body.projectId,
+                    userId: req.user_id,
+                    deps: kickDeps,
+                  }).catch((e) => console.error('[decompose-gate] kick failed:', e && e.message));
+                }
+                return res.status(409).json({ error: 'decompose_pending', decompose: dstate });
+              }
+            }
+
             // (3) No pending probe (none opted in, a failed probe, or it already
             // ran and stage flipped to 'normal') → hand to the Curriculum Designer
             // to author the arc (informed by the probe findings when one ran).
@@ -6674,7 +6738,89 @@ app.get('/api/projects/:id', requireProjectOwnership, async (req, res) => {
     console.error(`[GET /api/projects/:id] completion check failed project=${req.params.id}:`, e.message);
     project.projectComplete = false;
   }
+  // #263 — the decompose state the UI codes against. Derived from the status columns
+  // getProject already selected (migration 075), so this costs no extra query.
+  //
+  // The field is OMITTED ENTIRELY when the split flag is off. That is load-bearing for
+  // deploy ordering: the public/ half ships against "absent field → render nothing", so
+  // it can go out before the flag is flipped without ever showing a learner a state
+  // that does not apply to them.
+  if (DECOMPOSE_SPLIT_ENABLED) {
+    project.decompose = decomposeRunner.deriveDecomposeState(
+      {
+        status: project.decomposeStatus,
+        reason: project.decomposeReason,
+        attempts: project.decomposeAttempts,
+        updatedAt: project.decomposeUpdatedAt,
+      },
+      {
+        hasSource: Array.isArray(project.sourceFiles) && project.sourceFiles.length > 0,
+        hasMasterGameplan: !!project.masterGameplan,
+      },
+    );
+  }
   res.json({ project });
+});
+
+// POST /api/projects/:id/decompose/retry — the learner's "try again" (#263).
+//
+// Reached only after the server has already spent its auto-retries (the transient
+// bucket retries twice on its own, so a learner who sees this button has hit either a
+// third transient failure or process loss).
+//
+// AUDIT: this is a LEARNER-TRIGGERED forced-Opus path — the one thing the #187 cost
+// loop discipline exists to prevent. Three guards, all load-bearing:
+//   1. canRetry — derived server-side, never trusted from the client. The actionable
+//      and internal buckets return false, so a crafted POST cannot burn a 32k call on
+//      a failure retrying provably cannot fix.
+//   2. a 'running' state is refused. Otherwise a learner mashing the button starts N
+//      concurrent full carves of the same source, each repaying the whole cost.
+//   3. a 'ready' project is refused — there is nothing to retry.
+// There is still NO ceiling on total spend across repeated presses over time; that is
+// an open fork on the spec, not something decided here.
+app.post('/api/projects/:id/decompose/retry', requireProjectOwnership, async (req, res) => {
+  if (!DECOMPOSE_SPLIT_ENABLED) {
+    return res.status(409).json({ error: 'decompose_split_disabled' });
+  }
+  const project = req.project;
+  const dstate = decomposeRunner.deriveDecomposeState(
+    {
+      status: project.decomposeStatus,
+      reason: project.decomposeReason,
+      attempts: project.decomposeAttempts,
+      updatedAt: project.decomposeUpdatedAt,
+    },
+    {
+      hasSource: Array.isArray(project.sourceFiles) && project.sourceFiles.length > 0,
+      hasMasterGameplan: !!project.masterGameplan,
+    },
+  );
+  if (!dstate.canRetry) {
+    return res.status(409).json({ error: 'decompose_not_retryable', decompose: dstate });
+  }
+  // INTENT-CHECK FIX (2026-08-11): mark 'running' SYNCHRONOUSLY, before firing. The
+  // runner only writes 'running' after its own pre-checks, so without this the page's
+  // immediate re-read still saw failed_retryable — the button came straight back, no
+  // poll was scheduled (the page polls only while working), and the learner's natural
+  // response was to press again. Writing it here also makes canRetry false for a
+  // concurrent press, so a second tab 409s instead of starting a parallel full carve.
+  await db.setProjectDecomposeStatus(req.params.id, { status: 'running', reason: null });
+
+  // Fire and forget: the carve is minutes long and must not ride a request. The client
+  // polls GET /api/projects/:id for the state transition, the same way it polls a
+  // decomposing probe.
+  //
+  // runProjectDecomposeWithRetry, not scheduleProjectDecompose: the latter clears the
+  // stored carve first (it exists for the source-changed case) and would throw away a
+  // good carve whose status write had failed.
+  const retryDeps = buildDesignerDeps(req);
+  decomposeRunner.runProjectDecomposeWithRetry({
+    projectId: req.params.id,
+    userId: req.user_id,
+    deps: retryDeps,
+  }).catch((e) => console.error('[decompose-retry] run failed:', e && e.message));
+
+  res.json({ ok: true, decompose: { ...dstate, state: 'running', canRetry: false } });
 });
 
 // GET /api/projects/:id/fluency-status — the course map's "which terms has the

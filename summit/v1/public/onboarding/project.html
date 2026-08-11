@@ -604,6 +604,53 @@
           + '</div>'
         : '';
 
+      // DECOMPOSE GATE (#263, Taylor 2026-08-11). The background Master-Decomposer
+      // carves the uploaded source before the curriculum can be designed; until it
+      // lands, /api/chat 409s decompose_pending, so this page is where the learner
+      // waits — and, when it fails, where they get themselves unstuck.
+      //
+      // AC8 — an ABSENT project.decompose renders NOTHING. The server omits the field
+      // entirely when the split flag is off, which is what lets this page ship before
+      // the flag is flipped without showing a state that doesn't apply.
+      //
+      // Deliberately NOT a percentage: the carve is a sequence of model calls whose
+      // count depends on the source length, and nothing here can honestly estimate it.
+      // Same no-fabricated-progress posture as the probe banner above.
+      const dec = project.decompose || null;
+      const decomposeBlocking = !!dec && dec.state !== 'ready';
+      const decomposeWorking = !!dec && (dec.state === 'running' || dec.state === 'not_started');
+      let decomposeBanner = '';
+      if (dec && decomposeWorking) {
+        decomposeBanner = '<div class="error-banner" style="background:#fff7e6; border-color:#ffd591; color:#874d00;">'
+          + '⛏ We’re breaking your material down into the ideas it’s built from. '
+          + 'On a long document this takes a few minutes — this page updates on its own, '
+          + 'and you can safely leave and come back.'
+          + '</div>';
+      } else if (dec && dec.state === 'failed_retryable') {
+        // Transient. The SERVER already retried twice before the learner ever saw
+        // this, so don't imply a quick fix — but nothing is lost and a press is cheap
+        // to describe, even though it re-runs the whole carve underneath.
+        decomposeBanner = '<div class="error-banner" style="background:#fff1f0; border-color:#ffa39e; color:#a8071a;">'
+          + 'Something interrupted us while breaking down your material. '
+          + 'Your files are safe — this just needs another run. '
+          + '<button id="retry-decompose-btn" style="margin-left:8px;">Try again</button>'
+          + '</div>';
+      } else if (dec && dec.state === 'failed_actionable') {
+        // The one bucket the learner can actually act on. Say what to change; do NOT
+        // render a retry button — retrying the same material cannot succeed, and a
+        // button here is how a learner ends up pressing it thirty times.
+        decomposeBanner = '<div class="error-banner" style="background:#fff1f0; border-color:#ffa39e; color:#a8071a;">'
+          + 'Your material was too large or too tangled to break down in one pass. '
+          + 'Try splitting it into smaller files, or removing one, and upload again below.'
+          + '</div>';
+      } else if (dec && dec.state === 'failed_internal') {
+        // Our bug. No button, and don't blame their material.
+        decomposeBanner = '<div class="error-banner" style="background:#fff1f0; border-color:#ffa39e; color:#a8071a;">'
+          + 'Something went wrong on our end while preparing this project — it isn’t your material. '
+          + 'We’ve been notified. Nothing you can do differently right now.'
+          + '</div>';
+      }
+
       // Master Builder Phase 0: the curriculum arc is fully taught. The server
       // returns projectComplete + would 409 project_complete on a start attempt,
       // so disable the start button here. Resume of an in-progress session still
@@ -616,7 +663,7 @@
         : '';
 
       const container = document.getElementById('container');
-      container.innerHTML = probeBanner + completeBanner
+      container.innerHTML = probeBanner + decomposeBanner + completeBanner
         + '<section class="project-hero">'
         +   '<div class="mountain">' + mountainSVG({ fillPercent, flagColor: tint, size: 'large' }) + '</div>'
         +   '<div class="info">'
@@ -635,6 +682,14 @@
         +     '<div class="actions">'
         +       (probeGated
                 ? '<button class="primary" disabled style="opacity:.6; cursor:default;">⏳ Probe building…</button>'
+                // #263 — the server 409s decompose_pending on a start, so don't offer
+                // one. A RESUMABLE in-progress session still wins: the gate only fires
+                // on a first turn with no master gameplan, so a live session must not
+                // be stranded by a later failed re-carve.
+                : (decomposeBlocking && !inProgress)
+                ? '<button class="primary" disabled style="opacity:.6; cursor:default;">'
+                  + (decomposeWorking ? '⛏ Preparing your material…' : '⛏ Material not ready')
+                  + '</button>'
                 : projectComplete
                 ? '<button class="primary" disabled style="opacity:.6; cursor:default;">✓ Curriculum complete</button>'
                   + additionalSessionBlock(project)
@@ -677,6 +732,41 @@
       // the banner clears and the start buttons enable on their own.
       if (probeGated) {
         setTimeout(loadProject, 4000);
+      }
+
+      // #263 — poll while the carve runs, so the banner clears and Start enables on
+      // its own. 6s rather than the probe's 4s: a carve is minutes long, not seconds,
+      // so a tighter poll buys nothing and just adds project reads. Only polls while
+      // WORKING — a failed state is terminal until the learner acts, and polling it
+      // would re-render the same banner forever.
+      if (decomposeWorking) {
+        setTimeout(loadProject, 6000);
+      }
+      const retryDecomposeBtn = document.getElementById('retry-decompose-btn');
+      if (retryDecomposeBtn) {
+        retryDecomposeBtn.addEventListener('click', async () => {
+          retryDecomposeBtn.disabled = true;
+          retryDecomposeBtn.textContent = 'Starting…';
+          try {
+            const res = await authedFetch('/api/projects/' + encodeURIComponent(project.id) + '/decompose/retry', {
+              method: 'POST',
+            });
+            if (!res.ok) {
+              const err = await res.json().catch(() => ({}));
+              // 409 decompose_not_retryable means the server's view moved on since
+              // this page rendered (another tab retried, or it finished). Re-render
+              // against the truth rather than arguing with a stale button.
+              if (res.status === 409) { await loadProject(); return; }
+              throw new Error(err.error || 'retry_failed');
+            }
+            await loadProject();   // re-render into the working state + restart polling
+          } catch (err) {
+            console.error('[project] decompose retry failed:', err);
+            retryDecomposeBtn.disabled = false;
+            retryDecomposeBtn.textContent = 'Try again';
+            alert('Couldn’t start another run. Please try again in a moment.');
+          }
+        });
       }
 
       // Wire up edit/delete handlers (re-bound on every render)
