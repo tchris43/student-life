@@ -4135,8 +4135,14 @@
     // matched: shared-todo #242 renames those tokens (Open / Develop / Bridge Forward
     // / Close), and this strip must survive that cutover untouched.
     // The date segment is likewise unmatched — it version-stamps and will drift.
+    // TEMPORARILY DISABLED 2026-08-10 (Taylor): the A3 tag is left VISIBLE to
+    // everyone, learners included, while he watches the loop live. Flip
+    // STRIP_CORE_LOOP_TAG back to true to restore the strip — that one line is
+    // the whole toggle; the call sites are untouched.
+    const STRIP_CORE_LOOP_TAG = false;
     function stripCoreLoopTag(text) {
       if (typeof text !== 'string') return text;
+      if (!STRIP_CORE_LOOP_TAG) return text;
       return text.replace(/\[\s*Agent\s*\d+\s*[—–-][^\]]*Core Loop[^\]]*\]\s*/gi, '');
     }
 
