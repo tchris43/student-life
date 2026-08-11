@@ -358,6 +358,87 @@ test('CONTRACT #229: readAllUsage excludes is_test rows by default, includes the
   }
 });
 
+// #229 / migration 073. CONTRACT ON THE TRAFFIC SPLIT — the invariant every
+// consumer of aggregate().traffic relies on, pinned at creation time.
+//
+// The whole point of the split is that "how many outside users" and "what did we
+// spend" are DIFFERENT numbers off DIFFERENT buckets. Three rules make that true,
+// and each has its own counter-example:
+//   1. is_internal NULL is `unknown`, NEVER `real`. Counter-example: map it with
+//      `=== true` (so null becomes false) in readAllUsage, or fold unknown into
+//      real in trafficBucketOf → realBucket.rowCount becomes 2 → fails.
+//   2. Synthetic WINS over the internal axis. Counter-example: reorder
+//      trafficBucketOf to test isInternal before isTest → the synthetic row
+//      lands in `internal` → fails.
+//   3. totals stay ALL-IN over the rows read, so pre-073 consumers are unmoved.
+//      Counter-example: "fix" totals to count only traffic.real → 45332-style
+//      undercount → the totals assertion fails.
+test('CONTRACT #229: aggregate splits traffic and never counts unknown as real', async () => {
+  const originalIsEnabled = db.isEnabled;
+  const originalList = db.listTokenUsage;
+
+  const base = {
+    endpoint: 'chat', model: 'claude-sonnet-4-6',
+    input_tokens: 1000, output_tokens: 100,
+    cache_creation_input_tokens: 0, cache_read_input_tokens: 0,
+    created_at: '2026-08-01T00:00:00Z',
+  };
+
+  db.isEnabled = () => true;
+  db.listTokenUsage = async () => ([
+    { ...base, session_id: 'outside-1', is_test: false, is_internal: false },
+    { ...base, session_id: 'ours-1', is_test: false, is_internal: true },
+    // Unattributable — a pre-auth session. The row that #229 must not launder.
+    { ...base, session_id: 'may-legacy-1', is_test: false, is_internal: null },
+    // Migration 074 — signed-out Demo Mode. Its own bucket, NOT real: Taylor's
+    // own demo runs take the same path, so folding it into real re-creates #227.
+    { ...base, session_id: 'demo-anon-1', is_test: false, is_internal: null, is_anonymous: true },
+    // Synthetic AND flagged internal: rule 2 says synthetic wins anyway.
+    { ...base, session_id: 'rs-1', is_test: true, is_internal: true },
+  ]);
+
+  try {
+    const prices = tokenUsage.loadPrices();
+
+    const rows = await tokenUsage.readAllUsage();
+    assert.strictEqual(rows.length, 4, 'default read still drops synthetic (063 contract)');
+
+    const agg = tokenUsage.aggregate(rows, prices);
+
+    // Rule 1 — unknown and anonymous are each their own bucket.
+    assert.strictEqual(agg.traffic.real.rowCount, 1, 'only the confirmed outside row is real');
+    assert.strictEqual(agg.traffic.real.sessionCount, 1);
+    assert.strictEqual(agg.traffic.internal.rowCount, 1);
+    assert.strictEqual(agg.traffic.unknown.rowCount, 1, 'null is_internal must stay unknown');
+    // Migration 074. Counter-example: drop the isAnonymous branch from
+    // trafficBucketOf → the demo row falls through to unknown → this fails.
+    assert.strictEqual(agg.traffic.anonymous.rowCount, 1, 'signed-out Demo Mode is its own bucket');
+    assert.strictEqual(agg.traffic.anonymous.sessionCount, 1);
+
+    // Rule 3 — the spend number covers every counted row, not just the real one.
+    assert.strictEqual(agg.totals.rowCount, 4, 'totals stay all-in over the rows read');
+    assert.strictEqual(agg.totals.inputTokens, 4000);
+    assert.ok(
+      agg.totals.totalCostUsd > agg.traffic.real.costUsd,
+      'spend must exceed the outside-user slice — that gap IS the #227 finding'
+    );
+
+    // Rule 2 — synthetic wins, and only shows up on the opt-in read.
+    assert.strictEqual(agg.traffic.synthetic.rowCount, 0, 'no synthetic row in a default read');
+    const allAgg = tokenUsage.aggregate(
+      await tokenUsage.readAllUsage({ includeTest: true }), prices
+    );
+    assert.strictEqual(allAgg.traffic.synthetic.rowCount, 1, 'is_test beats is_internal=true');
+    assert.strictEqual(allAgg.traffic.internal.rowCount, 1, 'the synthetic row must not double-count');
+
+    // The raw Set must never survive into the JSON response.
+    assert.strictEqual(agg.traffic.real._sessionIds, undefined, 'session Set must be stripped');
+  } finally {
+    db.isEnabled = originalIsEnabled;
+    db.listTokenUsage = originalList;
+  }
+});
+
 // =====================================================================
 // readAllUsage — round-trip via CSV
 // =====================================================================

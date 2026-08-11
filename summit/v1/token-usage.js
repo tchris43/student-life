@@ -337,13 +337,26 @@ async function readAllUsage({ includeTest = false } = {}) {
       ttftMs: typeof r.ttft_ms === 'number' ? r.ttft_ms : null,
       effort: typeof r.effort === 'string' && r.effort ? r.effort : null,
       isTest: r.is_test === true,
+      // THREE-STATE, migration 073 — true (a bypass account: us, Scott, testers),
+      // false (a confirmed outside user), null (unattributable).
+      // AUDIT: mapped with an explicit typeof check rather than `=== true`,
+      // because unlike isTest above, collapsing null to false here would move
+      // 1,281 unattributable rows into the outside-user figure — the exact
+      // laundering #229 exists to stop. null must survive to aggregate().
+      isInternal: typeof r.is_internal === 'boolean' ? r.is_internal : null,
+      // Migration 074 — true when the session had no user_id (signed-out Demo
+      // Mode). Same three-state discipline and the same reason: null must stay
+      // null so an undetermined row cannot drift into a counted bucket.
+      isAnonymous: typeof r.is_anonymous === 'boolean' ? r.is_anonymous : null,
       createdAt: r.created_at,
     }));
   }
 
   // CSV path — local dev + mock-mode tests. No is_test column here and no
   // filtering: the CSV is never the production cost record, and under mock mode
-  // every row in it is synthetic by definition.
+  // every row in it is synthetic by definition. No is_internal column either,
+  // so parseCsv leaves it null and every CSV row aggregates as `unknown` —
+  // correct, since a local CSV has no profile to attribute against.
   if (!fs.existsSync(TOKEN_USAGE_CSV)) return [];
   try {
     return parseCsv(fs.readFileSync(TOKEN_USAGE_CSV, 'utf-8'));
@@ -457,6 +470,46 @@ function finalizeLatency(bucket) {
   bucket.latencyMsP95 = percentile(samples, 0.95);
 }
 
+// Which traffic bucket a row belongs to (migrations 063 + 073 + 074). Exactly
+// one of five. THIS FUNCTION IS THE ONLY PLACE THE PRECEDENCE LIVES — the DB
+// deliberately carries no CHECK constraint expressing it, so a second copy of
+// this ordering anywhere else is a drift waiting to happen.
+//
+// AUDIT: `unknown` and `anonymous` are their own buckets and must never fold
+// into `real`. The numbers Taylor quotes come from different buckets on purpose:
+//   "how many signed-in outside users" -> traffic.real
+//   "how many strangers tried it"      -> traffic.anonymous (signed-out Demo Mode)
+//   "what did we spend"                -> totals (every counted row; the money
+//                                         was billed regardless of attribution)
+// #227 and #229 were both caused by answering one of those questions with
+// another one's number. Collapsing buckets here re-creates that bug.
+function trafficBucketOf(row) {
+  if (row.isTest === true) return 'synthetic';
+  if (row.isInternal === true) return 'internal';
+  if (row.isInternal === false) return 'real';
+  // Checked AFTER is_internal: a signed-out session has no bypass status, so in
+  // practice these never both resolve — but if a future writer ever set both,
+  // the attributed answer is the more specific one and should win.
+  if (row.isAnonymous === true) return 'anonymous';
+  return 'unknown';
+}
+
+function newTrafficBucket() {
+  return {
+    rowCount: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheCreationInputTokens: 0,
+    cacheReadInputTokens: 0,
+    costUsd: 0,
+    // SESSIONS, NOT PEOPLE. token_usage carries no user_id, so this is distinct
+    // session ids — one prof running six sessions reads as six. Do not label it
+    // "users" in any UI or pitch number without joining sessions.user_id first.
+    sessionCount: 0,
+    _sessionIds: new Set(),
+  };
+}
+
 function aggregate(rows, prices) {
   const totals = {
     rowCount: rows.length,
@@ -471,9 +524,28 @@ function aggregate(rows, prices) {
   const sessionIds = new Set();
   const sessionCosts = {};
   const allLatencySamples = [];
+  // Migration 073. Always all four keys, even when a bucket is empty — the
+  // dashboard reads traffic.real.sessionCount unconditionally, and an absent
+  // key would render as blank rather than as the zero it actually is.
+  const traffic = {
+    real: newTrafficBucket(),
+    anonymous: newTrafficBucket(),
+    internal: newTrafficBucket(),
+    unknown: newTrafficBucket(),
+    synthetic: newTrafficBucket(),
+  };
 
   for (const row of rows) {
     const cost = calcCost(row, prices);
+
+    const bucket = traffic[trafficBucketOf(row)];
+    bucket.rowCount++;
+    bucket.inputTokens += row.inputTokens;
+    bucket.outputTokens += row.outputTokens;
+    bucket.cacheCreationInputTokens += row.cacheCreationInputTokens;
+    bucket.cacheReadInputTokens += row.cacheReadInputTokens;
+    bucket.costUsd += cost;
+    if (row.sessionId) bucket._sessionIds.add(row.sessionId);
     totals.inputTokens += row.inputTokens;
     totals.outputTokens += row.outputTokens;
     totals.cacheCreationInputTokens += row.cacheCreationInputTokens;
@@ -536,6 +608,13 @@ function aggregate(rows, prices) {
   for (const bucket of Object.values(byModel)) finalizeLatency(bucket);
   finalizeLatency(Object.assign(totals, { _latencySamples: allLatencySamples }));
 
+  // Fold each traffic bucket's session set into a count and drop the raw Set —
+  // a Set serializes to {} in JSON and would silently render as empty.
+  for (const bucket of Object.values(traffic)) {
+    bucket.sessionCount = bucket._sessionIds.size;
+    delete bucket._sessionIds;
+  }
+
   return {
     totals,
     byModel,
@@ -543,6 +622,10 @@ function aggregate(rows, prices) {
     sessionCount,
     avgTokensPerSession,
     avgCostPerSession,
+    // Migration 073 / #229. `totals` and `sessionCount` above are unchanged —
+    // they remain the all-in figures over whatever rows were read, so every
+    // existing consumer keeps its current meaning. This is the additive split.
+    traffic,
   };
 }
 
