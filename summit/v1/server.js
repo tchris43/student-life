@@ -9454,6 +9454,23 @@ if (require.main === module) {
       // 033/047). Non-fatal — fail-softs so a Supabase hiccup never bricks boot.
       db.checkAgentLabelDrift()
         .catch((err) => console.warn('[boot] agent-label drift check errored (skipped):', err.message));
+
+      // Replay worker: polls the shared-todos queue for prompt-variant replays
+      // Scott or Taylor queued from Claude Desktop, runs them against recorded
+      // transcripts, writes scores + cost back. Off unless explicitly enabled.
+      //
+      // AUDIT: this rides inside the web service rather than as its own Render
+      // service, so it costs nothing extra — but it also means a crash in the
+      // worker must never take the server with it. Every failure path here is
+      // caught and logged; the worker going dark delays a replay, while an
+      // uncaught throw would drop live learner sessions.
+      if (process.env.REPLAY_WORKER_ENABLED === 'true') {
+        try {
+          require('./lib/replay-worker.js').start();
+        } catch (err) {
+          console.error('[boot] replay worker did not start (replays queue but do not run):', err.message);
+        }
+      }
     }
   });
 }

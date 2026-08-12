@@ -119,6 +119,23 @@ function exampleSpans(promptText) {
   return out;
 }
 
+// Does this replay's payload keep bridge_value? Every case in this directory is a
+// Gap-Finder case, so probeMode is 'gapfinder' — the only real input is the
+// fixture's probeConfig, which decides answer-focused vs process-focused.
+//
+// BUG FIXED 2026-08-12: this used to call the predicate as
+// `_shouldKeepBridgeValue(fx.probeConfig, 'gapfinder')` — arguments SWAPPED
+// against the `(probeMode, probeConfig)` signature. probeMode received an object,
+// `object !== 'gapfinder'` was always true, so the gate always returned false and
+// EVERY Gap-Finder replay ran against a payload with bridge_value stripped. The
+// harness's byte-for-byte-fidelity claim was false for exactly the premise the
+// 2026-08-07 bridge/connective sweep was measuring. Wrapped in a named, exported
+// function so the argument order is pinned by a test instead of by eyesight.
+function keepBridgeForReplay(probeConfig) {
+  if (!probeV2._shouldKeepBridgeValue) return false;
+  return probeV2._shouldKeepBridgeValue('gapfinder', probeConfig);
+}
+
 function autoChecks(text, spans) {
   const firstClause = (text || '').trim().slice(0, 40).toLowerCase();
   const bannedOpener = BANNED_WORDS.filter((w) => {
@@ -169,9 +186,7 @@ async function main() {
   if (!cases.length) throw new Error('no cases selected');
 
   // Same gate production uses to decide whether the bridge premise survives the seal.
-  const keepBridge = probeV2._shouldKeepBridgeValue
-    ? probeV2._shouldKeepBridgeValue(fx.probeConfig, 'gapfinder')
-    : false;
+  const keepBridge = keepBridgeForReplay(fx.probeConfig);
 
   const client = args.dryRun ? null : new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -434,4 +449,4 @@ cost: $${money.total.toFixed(4)} over ${money.calls} calls`
 if (require.main === module) {
   main().catch((e) => { console.error(e.stack || e.message); process.exit(1); });
 }
-module.exports = { autoChecks, longestSharedSpan, exampleSpans };
+module.exports = { autoChecks, longestSharedSpan, exampleSpans, keepBridgeForReplay };

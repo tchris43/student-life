@@ -12,18 +12,38 @@ const PRICES = {
   'claude-haiku-4-5': { in: 1, out: 5 },
   'claude-sonnet-4-6': { in: 3, out: 15 },
   'claude-sonnet-5': { in: 3, out: 15 },
+  // Agent 1 and Agent 3 run on Opus 4.6 (agent_models, verified 2026-08-12).
+  // It was missing here, so every A1/A3 replay priced at exactly $0.00 — the
+  // two most expensive agents billed as free against the spend ceiling.
+  'claude-opus-4-6': { in: 5, out: 25 },
   'claude-opus-4-8': { in: 5, out: 25 },
 };
 
+// AUDIT: an unknown model MUST throw, never price at zero. Returning 0 for a
+// model we don't have a rate for is silent under-reporting in the one direction
+// that matters: it makes the ledger — and any budget built on it — believe an
+// expensive run was free. A loud failure at the moment a model is added is the
+// whole point; a stale rate is a bug, a missing rate must not be survivable.
+function priceFor(model) {
+  const p = PRICES[model];
+  if (!p) {
+    throw new Error(
+      `cost.js: no price for model "${model}". Add it to PRICES — do not let it bill as $0. `
+      + `Known: ${Object.keys(PRICES).join(', ')}`,
+    );
+  }
+  return p;
+}
+
 function rowCost(row) {
-  const p = PRICES[row.model];
   const u = row.usage;
-  if (!p || !u) return 0;
+  if (!u) return 0; // no call was made — genuinely free, unlike an unknown model
+  const p = priceFor(row.model);
   // Chained variants pay for a second, tiny classifier call. Bill it, or the
   // ledger under-reports exactly the variant whose cost question was asked.
   let extra = 0;
   if (row.chainUsage) {
-    const cp = PRICES[row.chainModel] || p;
+    const cp = row.chainModel ? priceFor(row.chainModel) : p;
     const cu = row.chainUsage;
     extra = ((cu.input_tokens || 0) * cp.in
       + (cu.cache_creation_input_tokens || 0) * cp.in * 1.25
