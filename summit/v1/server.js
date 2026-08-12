@@ -8314,6 +8314,12 @@ function buildProberDeps(req) {
     // a broken counter must never cost a learner their scan.
     getProbeState: (sessionId) => db.getProbeState(sessionId),
     saveProbeState: (sessionId, state) => db.saveProbeState(sessionId, state),
+    // AUDIT: the post-turn classifier needs this. Without it _classifyProbeTurn
+    // returns null on its FIRST line and the counter never writes — silently,
+    // with no log line, which is exactly how it shipped dead through two real
+    // sessions (probe_state null in both). Fail-soft is right here; failing
+    // soft with no signal was not.
+    callModelWithTool,
     // Learner-chosen probe MODE (gapfinder / pretest) selects a Prober variant;
     // sent per /api/chat turn in req.body.probeMode. Falls back to the base Prober
     // (placeholder variants + unknown/absent mode). See resolveProberPrompt.

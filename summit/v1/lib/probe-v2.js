@@ -530,8 +530,8 @@ const PROBE_META_TOOL = {
       principle_id: { type: 'string', description: 'The id of the principle this turn probes, from the decomposition you were given.' },
       probe_type: {
         type: 'string',
-        enum: ['reasoning', 'new_aspect'],
-        description: 'reasoning = probing the reasoning behind something the learner just said. new_aspect = opening a new aspect of the principle. A question that is neither is not a legitimate question.',
+        enum: ['reasoning', 'new_aspect', 'neither'],
+        description: 'reasoning = digs into reasoning the learner just offered. new_aspect = opens a different aspect of the principle. neither = does none of that: it asks them to compute, to confirm something the scanner already stated, to guess a term, or it re-asks something they already answered.',
       },
     },
   },
@@ -734,6 +734,50 @@ function buildProberMessages(payload, clientMessages, probeConfig, keepBridgeVal
 //         callModel, streamTokens(stream,res,toolName)→{fullResponse,toolDetected},
 //         persist({sessionId,messages,fullResponse,systemPromptChars}),
 //         runScoringTrigger, scoringDeps, newEndId? }
+// ── AFTER-THE-TURN CLASSIFIER (feedback 47) ─────────────────────────────────
+// Why not have the Prober declare its own principle inline? Because it will not:
+// given probe_meta in its tool list, the model returns a tool_use block and NO
+// text (verified against the API 2026-08-12, deterministically), so the learner
+// gets a blank screen. Metadata cannot ride alongside the prose on this model.
+//
+// So the classification happens AFTER the response has already streamed. The
+// learner waits for nothing, and the model cannot eat a turn that is already over.
+// One small forced-tool call per turn on the cheapest model.
+//
+// AUDIT: fire-and-forget by design. The counter is a diagnostic aid; a failure
+// here must never surface to the learner or delay their next turn. The cost of
+// that choice is that a persistently failing classifier leaves the count frozen
+// and the cap unenforced, with only console.error as the signal — the same
+// fail-soft trade already documented on migration 076.
+const EOL_LIST = String.fromCharCode(10);  // newline for the principle list
+const CLASSIFY_PROMPT = `You are labelling one turn of a diagnostic scan for bookkeeping. You are not talking to anyone.
+
+Given the principle list, the learner's last message, and the scanner's reply, say which principle the reply was probing and what kind of question it asked.
+
+probe_type is 'reasoning' if the question digs into reasoning the learner just offered, and 'new_aspect' if it opens a different aspect of the principle. Use 'neither' when the question does none of that — when it asks the learner to compute, to confirm something the scanner already stated, to guess a term, or to re-answer something they already answered. Do not force a fit: 'neither' is a real answer and labelling it honestly is the point.`;
+
+async function _classifyProbeTurn(deps, { sessionId, principleList, learnerTurn, agentTurn }) {
+  if (!deps.callModelWithTool) {
+    // Wiring bug, not a runtime condition — say so. Returning a bare null here
+    // is how the counter ran dead for two sessions with an empty server log.
+    console.error('[probe-v2] probe classify skipped: deps.callModelWithTool is not wired');
+    return null;
+  }
+  if (!agentTurn) return null;
+  const res = await deps.callModelWithTool(
+    CLASSIFY_PROMPT,
+    [{ role: 'user', content: `<principles>${principleList}</principles>
+
+<learner>${learnerTurn || ''}</learner>
+
+<scanner_reply>${agentTurn}</scanner_reply>` }],
+    PROBE_META_TOOL,
+    { model: process.env.PROBE_CLASSIFIER_MODEL || 'claude-haiku-4-5', max_tokens: 200, tool_choice: { type: 'tool', name: PROBE_META_TOOL.name } },
+  );
+  const block = (res && res.content || []).find((b) => b.type === 'tool_use' && b.name === PROBE_META_TOOL.name);
+  return block && block.input && typeof block.input.principle_id === 'string' ? block.input : null;
+}
+
 async function handleProbeV2Chat(req, res, deps) {
   const { isValidSessionId, getSessionMeta, getPayload, getProbeConfig, loadProberPrompt, callModel,
     streamTokens, persist, runScoringTrigger: trigger, scoringDeps, newEndId } = deps;
@@ -789,7 +833,22 @@ async function handleProbeV2Chat(req, res, deps) {
 
     const systemPrompt = loadProberPrompt(effectiveMode);
     // FIREWALL: payload prepended to the MODEL messages only.
-    const modelMessages = buildProberMessages(payload, messages, probeConfig, keepBridge);
+    // DEFENSIVE: drop any empty-content turn the CLIENT sends. Anthropic rejects
+    // an empty assistant message, and the client holds its own in-memory copy of
+    // the transcript — so one blank response poisons that tab until it reloads,
+    // and clearing the DB row does not fix it. Session probe-v2-aff5e753 died this
+    // way. Filtering here means a bad turn can never brick a conversation again,
+    // whatever produced it.
+    // AUDIT: this silently drops turns. That is right for EMPTY content (nothing
+    // is lost) and would be wrong for anything else — do not widen this filter.
+    const cleanMessages = (messages || []).filter((m) => {
+      if (typeof m.content === 'string') return m.content.trim().length > 0;
+      return Array.isArray(m.content) ? m.content.length > 0 : !!m.content;
+    });
+    if (cleanMessages.length !== (messages || []).length) {
+      console.warn(`[probe-v2] dropped ${(messages || []).length - cleanMessages.length} empty turn(s) from the client transcript for ${sessionId}`);
+    }
+    const modelMessages = buildProberMessages(payload, cleanMessages, probeConfig, keepBridge);
 
     // ── Probe counter (feedback 47, migration 076) ────────────────────────
     // The model cannot reliably count its own questions across a 90-message
@@ -813,6 +872,7 @@ async function handleProbeV2Chat(req, res, deps) {
             : 'Close it as soon as the read is clear.'),
       });
     }
+    const proberModel = process.env.PROBER_MODEL || 'claude-sonnet-4-6';
     const proberStartedAt = Date.now();
     const stream = await callModel(systemPrompt, modelMessages, {
       // AUDIT: was 'claude-haiku-4-5' until 2026-08-12, but callModel IGNORED
@@ -824,18 +884,44 @@ async function handleProbeV2Chat(req, res, deps) {
       // held-out cases), so the default is set to what it has always been.
       // Taylor ruled 2026-08-12: stay on Sonnet until the compute tool exists
       // and is measured, then test Haiku against that baseline.
-      model: process.env.PROBER_MODEL || 'claude-sonnet-4-6',
-      tools: [END_PROBE_TOOL, PROBE_META_TOOL],
+      model: proberModel,
+      // probe_meta rides alongside the prose so the runtime can count probes per
+      // principle. It ended the turn on first ship (empty assistant message, blank
+      // screen — session probe-v2-aff5e753 msg 14680), so it is now backed by the
+      // empty-turn guard below AND an explicit prompt rule. Belt and braces: the
+      // prompt asks for prose, the guard guarantees it.
+      // probe_meta is OFF. Direct API test 2026-08-12: given both tools, the model
+      // returns stop_reason='tool_use' with a tool_use block and NO text block at
+      // all -- deterministically, even with an explicit 'always write your message'
+      // rule in the prompt. The retry guard below rescues the turn but would fire on
+      // EVERY turn, doubling cost and latency. The 'metadata rides alongside the
+      // prose' design does not hold on this model. Next attempt: a separate cheap
+      // classify call fired AFTER the response has streamed, so the learner waits for
+      // nothing. Counter code, column and injection stay in place, dormant.
+      tools: [END_PROBE_TOOL],
       max_tokens: 2048,
     });
     // ── Update the counter from this turn's probe_meta ────────────────────
     // ABSENT metadata is treated as the SAME principle, so the count RISES and
     // the cap arrives sooner. Never written as {} — that would read as a fresh
     // principle and reset the counter, silently restoring unlimited probing.
-    async function _updateProbeCounter(result) {
+    // Update the counter from a classification made AFTER the turn streams.
+    // ABSENT or failed classification is treated as the SAME principle, so the
+    // count RISES and the cap arrives sooner. Never written as {} — that would
+    // read as a fresh principle and silently restore unlimited probing.
+    async function _updateProbeCounter(agentTurn) {
       if (!deps.saveProbeState) return;
-      const meta = result && result.toolCalls && result.toolCalls.probe_meta;
-      const declared = meta && typeof meta.principle_id === 'string' ? meta.principle_id : null;
+      let declared = null;
+      try {
+        const principleList = (payload && Array.isArray(payload.principle_hierarchy)
+          ? payload.principle_hierarchy.map((p) => `${p.id}: ${p.name || p.principle || ''}`).join(EOL_LIST)
+          : '');
+        const learnerTurn = (messages && messages.length) ? messages[messages.length - 1].content : '';
+        const meta = await _classifyProbeTurn(deps, { sessionId, principleList, learnerTurn, agentTurn });
+        declared = meta && typeof meta.principle_id === 'string' ? meta.principle_id : null;
+      } catch (err) {
+        console.error(`[probe-v2] probe classify failed ${sessionId}: ${err.message}`);
+      }
       const prev = probeState || null;
       let next;
       if (declared && (!prev || prev.principle_id !== declared)) {
@@ -843,7 +929,7 @@ async function handleProbeV2Chat(req, res, deps) {
       } else if (prev && prev.principle_id) {
         next = { principle_id: prev.principle_id, probes: (prev.probes || 0) + 1, updated_at: new Date().toISOString() };
       } else {
-        return; // nothing declared and nothing prior — no count can be asserted
+        return; // nothing classified and nothing prior — no count can be asserted
       }
       try { await deps.saveProbeState(sessionId, next); } catch (_) { /* fail-soft */ }
     }
@@ -854,7 +940,7 @@ async function handleProbeV2Chat(req, res, deps) {
     // turn of a probe session) record nothing while runScorer below DOES, which
     // would make per-session probe cost look instrumented while showing only
     // the scoring call.
-    const result = await streamTokens(stream, res, END_PROBE_TOOL.name, {
+    const firstResult = await streamTokens(stream, res, END_PROBE_TOOL.name, {
       endpoint: 'probe-prober',
       sessionId,
       startedAt: proberStartedAt,
@@ -862,13 +948,51 @@ async function handleProbeV2Chat(req, res, deps) {
 
     // Count this turn BEFORE persisting, so a persist failure cannot leave the
     // counter behind. Fail-soft inside; never blocks the learner's turn.
-    await _updateProbeCounter(result);
+    let result = firstResult;
+
+
+    // ── EMPTY-TURN GUARD ──────────────────────────────────────────────────
+    // A turn that produced no prose is a BLANK SCREEN for the learner. That is
+    // what probe_meta caused on first ship: the model called the tool and ended
+    // the turn, exactly as end_probe is designed to do in this same agent.
+    // Retry ONCE with probe_meta removed, so there is no metadata tool to stop on.
+    // Cost: one extra call on the failure path only. The counter already recorded
+    // the first attempt's declaration, so the retry does not double-count.
+    // AUDIT: end_probe firing with no prose is NOT empty — that is a legitimate
+    // silent close, and retrying it would re-open a scan the model just ended.
+    if (!String(result.fullResponse || '').trim() && !result.toolDetected) {
+      console.warn(`[probe-v2] empty prober turn for ${sessionId} — retrying without probe_meta`);
+      const retryStream = await callModel(systemPrompt, modelMessages, {
+        model: proberModel,
+        tools: [END_PROBE_TOOL],
+        max_tokens: 2048,
+      });
+      result = await streamTokens(retryStream, res, END_PROBE_TOOL.name, {
+        endpoint: 'probe-prober-retry',
+        sessionId,
+        startedAt: Date.now(),
+      });
+    }
 
     // FIREWALL: persist the CLIENT messages (learner turn) + prober response —
     // NOT the injected payload. countProbeExchanges stays honest.
     // probeMode: the EFFECTIVE (config-resolved) mode, so the persist label
     // (#185 per-mode analytics) matches the prompt that actually ran.
-    await persist({ sessionId, messages, fullResponse: result.fullResponse, systemPromptChars: systemPrompt.length, probeMode: effectiveMode });
+    // AUDIT: NEVER persist an empty assistant turn. An empty assistant message in
+    // the transcript is re-sent on every later turn and Anthropic rejects it, so
+    // one blank response permanently bricks the session ('Something went wrong'
+    // forever after). That is exactly what happened in probe-v2-aff5e753 msg 14680.
+    // The empty-turn guard above should make this unreachable; this is the
+    // backstop, because the cost of being wrong is a dead session, not a bad turn.
+    if (String(result.fullResponse || '').trim()) {
+      await persist({ sessionId, messages, fullResponse: result.fullResponse, systemPromptChars: systemPrompt.length, probeMode: effectiveMode });
+    } else {
+      console.error(`[probe-v2] refusing to persist an empty turn for ${sessionId}`);
+    }
+
+    // Counter runs AFTER the learner already has their answer. Fire-and-forget:
+    // never awaited, so it cannot delay or fail the turn.
+    _updateProbeCounter(result.fullResponse).catch((e) => console.error(`[probe-v2] counter: ${e.message}`));
 
     // ✅ COLD-READ VERIFIED 2026-07-13 — end_probe→scoring handoff + emit-before-trigger ordering
     if (result.toolDetected) {
