@@ -124,7 +124,12 @@ You author the deck here, once, for the whole project: each conceptual node's cu
 - `narrative` — canonical_text names the arc; reasoning carries its position and transition; the arc structure is preserved, never stripped to an isolated universal.
 - `principle` — canonical_text is the lifted universal kernel: domain-general, decodable by a stranger to the world.
 
-**The leaves — the bare facts the node's build rests on.** Every leaf is **load-bearing** — but so is every node and every link, so that is the precondition, not the test. Calibrate it hard: load-bearing enough that a principle keeps, **on average, one or two leaves** — the few facts it genuinely cannot be operated without. A load-bearing element is a **leaf** only when *both* hold:
+**The leaves — the bare facts the node's build rests on.** Every leaf is **load-bearing** — but so is every node and every link, so that is the precondition, not the test. Calibrate it hard: load-bearing enough that a principle keeps, **on average, one or two leaves** — the few facts it genuinely cannot be operated without. Do not eyeball "load-bearing" — run each candidate through this check:
+
+- **Keep it** if *yes to either*: would the principle be **wrong or unfollowable** if the learner did not know this exact fact? · would a careful learner **plausibly get it wrong**, and would that misreading distort the text?
+- **Cut it — or fold it into the node** — if *yes to any*: is it just **one example** of a pattern the node already makes? · is its point **already carried** by another node, leaf, or link? · is it **illustration, application, or a cross-reference** — color around the node, not a fact its logic runs on?
+
+A load-bearing element is a **leaf** only when *both* hold:
 
 - it is a **bare fact you memorize, not a meaning you build** — if the learner can reason to it in the session, it is not a leaf; it folds up into the node it serves;
 - it has **one clear, quizzable answer** — a single term, name, or date with one right answer, not a word or image lifted from the verse ("fire," "darkness," "heareth not").
