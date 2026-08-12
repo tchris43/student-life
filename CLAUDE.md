@@ -133,6 +133,19 @@ Claude states the tag explicitly when it hands you a step — if a hand-off arri
 
   Never fix a symptom with no intent statement — that's where a patch to X silently breaks adjacent behavior nobody restated.
 
+### Prompt edits — technique first, replay-tested, then edited (Origin: Taylor 2026-08-07)
+
+**Applies to every edit of an agent prompt** (`summit/v1/prompts/*.md` and the `prompt_drafts` equivalents). Prompts are the IP; a prompt edit is a Drive-tier change to product behavior, and "it reads better now" is not evidence it works. Four steps, in order:
+
+1. **Name the technique BEFORE proposing wording.** Read `summit/v1/prompt_engineering_source.md` and say which technique the fix calls for — few-shot, chaining, self-consistency, structured output, precondition-bound exceptions, whatever fits — and *why that one rather than the obvious alternative*. Ground it in the source, not in instinct. The default reflex is "rewrite the prose more carefully," and that reflex is usually wrong: **if a rule is already stated in the prompt and the model ignored it, more prose is the one technique known not to work.** See also `reference_prompt_engineering_techniques.md` in memory.
+2. **Think the edit through WITH Taylor — where and how.** Which section, what it replaces, what it must not disturb elsewhere in the prompt. Surface the fork; Taylor rules. Do not write the edit yet.
+2b. **`→ YOU: rule` — SHOW TAYLOR THE ACTUAL EDIT TEXT AND GET APPROVAL BEFORE ANY REPLAY RUNS.** Every edit, every variant, every time. Present it as before → after with the exact wording, one edit at a time, and wait. **Do not run the harness on an unapproved edit** — a replay result for wording Taylor never saw is worthless: he can't tell whether a number means the technique failed or the wording did, and he ends up reverse-engineering the edit from its score. This is the same surfaced-decision posture as the rest of the protocol: Claude proposes the wording, Taylor rules on it, *then* it gets measured. **Origin: Taylor 2026-08-07** — during the Gap-Finder bridge/connective fix, variant A's four edits were written and swept in one pass without Taylor seeing the wording first.
+3. **Test it in the replay harness before it touches anything real.** Run the candidate as a *variant* against recorded real transcripts, scored on the failure cases that motivated it, with the current live prompt run as the baseline for a real before-number.
+   **Batch or isolate — the test is DISJOINT MEASUREMENT, not edit count.** Several edits may ride in one variant *when each has its own measurement that no other edit in the batch touches* (edit A is judged only by cases 1–5, edit B only by cases 6–8, edit C by a deterministic check). Such a batch is self-attributing: a bad number already names its edit. **Split into single-edit variants when two edits could both explain the same number** — that's when a batch buys you a result you can't act on. Also split **after the fact** on a surprise or a regression: an unexpectedly good result usually has a second explanation (a terser-output edit can suppress a behavior for reasons unrelated to the rule you were testing), and a regression against the `keep` row needs to name its cause. Isolating is cheap — one variant file per edit, one flag — so isolate on the signal rather than pre-emptively. **State explicitly which edits the run does NOT cover** (a fix whose failure case isn't in the recorded cases is unproven no matter how green the sweep is) and carry that on its `agent_fix_attempts` row. **Origin: Taylor 2026-08-07.** **Nothing writes to `summit/v1/prompts/` or to `prompt_drafts` during this step** — the harness reads variant files, calls the API directly, and never creates a session or writes to `messages`. Log the result whether it worked or not; a variant that failed is the more useful record.
+4. **Only then make the real edit — and log what changed and why.** The `agent_fix_attempts` row carries `prompt_hash`, `verification_method`, the before/after excerpts, and the replay evidence. Per the agent-feedback rules, never mark `outcome='worked'` without that evidence in the row.
+
+**Exempt: logging observations.** Capturing a failure, a suggestion, or a `keep` into `agent_feedback` is *not* a prompt edit and does not run this process. Write the row and move on. The process fires when prompt text is about to change.
+
 ### Feature-creep filter — six questions (borrowed from gstack /office-hours)
 
 When a new feature is proposed mid-week that isn't in the Tier 1 work list, run these six questions before any code gets written. The framing is Garry Tan's gstack `/office-hours` skill (https://github.com/garrytan/gstack/blob/main/office-hours/SKILL.md) — well-honed YC pedigree, worth the friction. Lightly adapted for Summit + the Reynolds end-of-July deadline.
@@ -187,6 +200,30 @@ The single canonical home for session-derived feedback on Summit is `summit/v1/n
 **Surfacing rule:** when Taylor mentions a Scott interaction (text, meeting, voice convo, prompt-editor review) OR opens a Summit component file for edit (`prompts/agent[1|2|3].md`, onboarding flow, scoring code), proactively pull the relevant registry rows and present them inline. Don't wait to be asked. The registry exists so the surfacing burden lives on Claude, not Taylor.
 
 **Origin: Taylor 2026-05-14.** Feedback was getting scattered across `session_feedback_*.md` docs, `demo1_for_scott.md`, gameplan sections, and conversation memory. Taylor was the integration layer, which doesn't scale. The registry + this rule moves the integration to Claude.
+
+### Agent-feedback tables — verbatim discipline + field checklist (Origin: Taylor 2026-08-04)
+
+Per-agent prompt critique lives in `agent_feedback` + `agent_fix_attempts` in the **shared-todos** Supabase project (`nxolktahsuodbeyzkjbq`), with a `<agent>_feedback` view per agent. Scott reads it through his existing MCP connection — this is the source of truth for what each agent gets wrong and whether a fix actually worked.
+
+**`felt`, `suggestion`, and `systemic` are VERBATIM Taylor. Never paraphrase, tighten, or clean them up — not even to fix grammar.** These are the fields Scott reads to understand what Taylor actually experienced, and Claude's phrasing launders out exactly the signal that makes them useful. If Taylor hasn't said the words, the field stays EMPTY and Claude asks — never fill a verbatim field with a plausible reconstruction. Where a prior shared-todo already quotes Taylor directly, lift the quote unchanged and show him the lift to confirm; that counts as verbatim, a Claude summary of the same todo does not.
+
+**Claude fills:** `agent`, `transcript` (the before-excerpt), `culprit` (the suspected prompt section — cite `file:line`), `model_at_capture` (from `agent_models`), `session_id`, and all metadata.
+
+**Before writing any row, run the checklist and name any field that is empty** so Taylor decides whether to fill it or leave it: agent · transcript · felt · culprit · suggestion · systemic · session_id · model_at_capture · status. Silently writing a half-filled row is the failure mode — an incomplete row looks identical to a complete one once it's in the table.
+
+**Never mark a fix attempt `outcome='worked'` without evidence in the row.** `verification_method` must be non-empty and `prompt_hash` set, or the ✅ is a claim rather than a result. Model and prompt are both staleness axes — a fix verified on one of each proves nothing about the other.
+
+#### Fixed turn shape when working the feedback queue (Origin: Taylor 2026-08-05)
+
+When surfacing a queued item for Taylor, the turn has **exactly three parts, in this order, and nothing else**:
+
+1. **The problem** — one or two plain sentences a non-engineer could follow. What went wrong, from the learner's side of the screen.
+2. **The evidence** — the transcript, quoted, with message ids. Pulled from the database, never from the todo's paraphrase.
+3. **What's needed from Taylor** — either "nothing, this one's complete" or the named fields, in plain words: *"how it felt"* and *"what you'd change."* **Never more than two asks, and never a menu of open questions.**
+
+**Everything else goes IN THE ROW, not in the turn.** Culprit line numbers, `defect_type`, cross-references to other rows, provenance caveats, Scott's open questions, recurrence counts, tensions with other fixes — all of it belongs in the stored row where Scott and Taylor read it later. Claude may surface **at most one line** of that in the turn, and only when it changes what Taylor should answer.
+
+**The tell it was violated:** Taylor says *"what am I supposed to do?"* — which means the ask was there but buried under correct, well-organized analysis. Analysis is not the deliverable; the ask is.
 
 ### Testing Discipline (TDD)
 - **Test before fix.** Write the test, run it, watch it fail for the RIGHT reason, then write the fix to make it pass. A test that passes before the fix is testing nothing.

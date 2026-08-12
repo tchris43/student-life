@@ -1,0 +1,85 @@
+// cost.js — price a run from its recorded `usage`, and keep a spend ledger.
+//
+// Every replay run prints its own cost and appends to results/_ledger.json, so
+// spend against a budget is visible without anyone reconstructing it later.
+// Prices are per MTok. Cache writes bill at 1.25x input, cache reads at 0.1x.
+// AUDIT: these rates are hardcoded. If Anthropic repricing lands, update here —
+// a stale rate silently under-reports the ledger rather than erroring.
+const fs = require('fs');
+const path = require('path');
+
+const PRICES = {
+  'claude-haiku-4-5': { in: 1, out: 5 },
+  'claude-sonnet-4-6': { in: 3, out: 15 },
+  'claude-sonnet-5': { in: 3, out: 15 },
+  'claude-opus-4-8': { in: 5, out: 25 },
+};
+
+function rowCost(row) {
+  const p = PRICES[row.model];
+  const u = row.usage;
+  if (!p || !u) return 0;
+  // Chained variants pay for a second, tiny classifier call. Bill it, or the
+  // ledger under-reports exactly the variant whose cost question was asked.
+  let extra = 0;
+  if (row.chainUsage) {
+    const cp = PRICES[row.chainModel] || p;
+    const cu = row.chainUsage;
+    extra = ((cu.input_tokens || 0) * cp.in
+      + (cu.cache_creation_input_tokens || 0) * cp.in * 1.25
+      + (cu.cache_read_input_tokens || 0) * cp.in * 0.1
+      + (cu.output_tokens || 0) * cp.out) / 1e6;
+  }
+  // Batch API bills at 50% of standard rates.
+  const discount = row.viaBatch ? 0.5 : 1;
+  return extra + discount * (
+    (u.input_tokens || 0) * p.in
+    + (u.cache_creation_input_tokens || 0) * p.in * 1.25
+    + (u.cache_read_input_tokens || 0) * p.in * 0.1
+    + (u.output_tokens || 0) * p.out
+  ) / 1e6;
+}
+
+function summarize(run) {
+  let total = 0;
+  let calls = 0;
+  let cacheRead = 0;
+  let cacheWrite = 0;
+  const perVariant = {};
+  for (const row of run.results) {
+    if (!row.usage) continue;
+    const c = rowCost(row);
+    total += c;
+    calls += 1;
+    cacheRead += row.usage.cache_read_input_tokens || 0;
+    cacheWrite += row.usage.cache_creation_input_tokens || 0;
+    perVariant[row.variant] = (perVariant[row.variant] || 0) + c;
+  }
+  const hitRate = (cacheRead + cacheWrite) ? cacheRead / (cacheRead + cacheWrite) : 0;
+  return { total, calls, perVariant, cacheHitRate: hitRate, viaBatch: run.viaBatch };
+}
+
+// Append to the ledger and report spend inside the trailing budget window.
+function record(resultsDir, run, budget = { dollars: 3, days: 14 }) {
+  const s = summarize(run);
+  const file = path.join(resultsDir, '_ledger.json');
+  const ledger = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : { budget, entries: [] };
+  ledger.budget = budget;
+  ledger.entries.push({
+    runId: run.runId,
+    at: run.finishedAt || run.startedAt,
+    label: run.label || null,
+    calls: s.calls,
+    cost: Number(s.total.toFixed(4)),
+    viaBatch: !!run.viaBatch,
+    cacheHitRate: Number(s.cacheHitRate.toFixed(3)),
+  });
+  fs.writeFileSync(file, JSON.stringify(ledger, null, 2));
+
+  const cutoff = Date.now() - budget.days * 86400000;
+  const window = ledger.entries.filter((e) => Date.parse(e.at) >= cutoff);
+  const spent = window.reduce((a, e) => a + e.cost, 0);
+  return { ...s, windowSpent: spent, windowRuns: window.length, budget };
+}
+
+module.exports = { PRICES, rowCost, summarize, record };

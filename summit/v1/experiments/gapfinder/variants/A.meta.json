@@ -1,0 +1,4 @@
+{
+  "note": "Technique #4 (source doc §12 — tool descriptions are prompts). The close constraint belongs where the model reads when deciding to fire, not in a prompt section it is told to 'see'. Overrides END_PROBE_TOOL.description for this variant only; production probe-v2.js is untouched.",
+  "endProbeDescription": "Signal that the diagnostic is complete — the learner topology is mapped, or a natural stop is reached. Fires the handoff to the scoring agent. The turn that fires this tool must NOT contain a question: if the scan has reached its target, do not ask one more probe and then close — close cleanly instead. See agent_prober.md THE CLOSE for end conditions."
+}

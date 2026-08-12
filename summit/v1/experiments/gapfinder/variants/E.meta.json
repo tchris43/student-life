@@ -1,0 +1,4 @@
+{
+  "note": "E = B2 (few-shot, right-side only) run on Sonnet 4.6. Tests whether demonstration and model tier compound, since B2 and D each solved 1/3 alone. E.md is a byte copy of B2.md.",
+  "model": "claude-sonnet-4-6"
+}

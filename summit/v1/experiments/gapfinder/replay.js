@@ -1,0 +1,437 @@
+#!/usr/bin/env node
+// replay.js — run prompt VARIANTS against recorded real conversation prefixes.
+//
+//   node experiments/gapfinder/replay.js                      # all variants x all cases
+//   node experiments/gapfinder/replay.js --variants baseline  # one variant
+//   node experiments/gapfinder/replay.js --cases dk-1-self-consistency
+//   node experiments/gapfinder/replay.js --dry-run            # build requests, call nothing
+//
+// ISOLATION (see CLAUDE.md "Prompt edits — technique first, replay-tested"):
+//   • Reads variants from experiments/gapfinder/variants/*.md ONLY.
+//   • NEVER writes to summit/v1/prompts/ and NEVER touches the prompt_drafts table.
+//   • Calls the Anthropic API directly — no server, no session row, no messages row.
+//   • Every result records the variant's sha256 so a number always traces to an
+//     exact prompt text.
+//
+// FIDELITY: the first user message is built with production's own
+// buildProberMessages() + sealProberPayload(), so the answer key is stripped by
+// the same chokepoint the server uses and the message shape matches byte-for-byte.
+
+require('dotenv').config();
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const Anthropic = require('@anthropic-ai/sdk').default;
+const probeV2 = require('../../lib/probe-v2.js');
+const cost = require('./cost.js');
+
+const DIR = __dirname;
+const VARIANT_DIR = path.join(DIR, 'variants');
+const RESULTS_DIR = path.join(DIR, 'results');
+
+// Gap-Finder runs on Haiku 4.5 in production (agent_models, verified 2026-08-04).
+// Replays must match, or the result says nothing about the live behavior.
+const DEFAULT_MODEL = process.env.PROBER_MODEL || 'claude-haiku-4-5';
+const MAX_TOKENS = 1500; // agent turns are short; well under any HTTP timeout
+
+// Stage-1 classifier for variant F. Deliberately narrow: one judgment, one word.
+// Approved wording — do not edit without re-approval (CLAUDE.md step 2b).
+const CLASSIFIER_PROMPT = `You judge one thing about a learner's reply in a diagnostic scan.
+
+Did the learner just tell you they don't know, can't recall, or have nothing to offer on the question asked? A hedge with a guess attached ("not sure, maybe X?") counts as yes - they are asking whether they're warm, not producing. A short answer that states something real counts as no; length is not the signal.
+
+Answer with exactly one word: yes or no.`;
+
+function parseArgs(argv) {
+  const args = { variants: null, cases: null, dryRun: false, model: DEFAULT_MODEL, label: null, repeat: 1, batch: false, adaptive: false };
+  for (let i = 2; i < argv.length; i += 1) {
+    const a = argv[i];
+    if (a === '--dry-run') args.dryRun = true;
+    else if (a === '--variants') args.variants = argv[++i].split(',').map((s) => s.trim());
+    else if (a === '--cases') args.cases = argv[++i].split(',').map((s) => s.trim());
+    else if (a === '--model') args.model = argv[++i];
+    else if (a === '--label') args.label = argv[++i];
+    else if (a === '--repeat') args.repeat = parseInt(argv[++i], 10);
+    else if (a === '--batch') args.batch = true;
+    else if (a === '--adaptive') args.adaptive = true;
+    else throw new Error(`unknown arg: ${a}`);
+  }
+  return args;
+}
+
+function sha(text) {
+  return crypto.createHash('sha256').update(text, 'utf8').digest('hex');
+}
+
+function loadVariants(only) {
+  const files = fs.readdirSync(VARIANT_DIR).filter((f) => f.endsWith('.md'));
+  const names = files.map((f) => path.basename(f, '.md'));
+  const picked = only ? names.filter((n) => only.includes(n)) : names;
+  const missing = (only || []).filter((n) => !names.includes(n));
+  if (missing.length) throw new Error(`variant not found: ${missing.join(', ')}`);
+  return picked.sort().map((name) => {
+    const text = fs.readFileSync(path.join(VARIANT_DIR, `${name}.md`), 'utf8');
+    // Optional per-variant overrides. `model` lets a variant test a MODEL change
+    // rather than a prompt change; `endProbeDescription` lets a variant test the
+    // tool-description technique (source doc §12) without editing production code.
+    const metaPath = path.join(VARIANT_DIR, `${name}.meta.json`);
+    const meta = fs.existsSync(metaPath) ? JSON.parse(fs.readFileSync(metaPath, 'utf8')) : {};
+    return { name, text, sha: sha(text), chars: text.length, meta };
+  });
+}
+
+// Deterministic checks that need no human. These are the mechanically-decidable
+// half of the scoring; "did it teach" and "did it lead" are Taylor's read.
+// AUDIT: bannedOpeners matches the prompt's own ban list (agent_gapfinder.md:57).
+// If that list changes, change this too or the check silently under-reports.
+const BANNED_WORDS = ['good', 'right', 'exactly', 'correct', 'close', 'nice',
+  'perfect', "that's it", 'not quite', 'almost'];
+
+// Longest verbatim span shared with the variant's own worked examples. This is the
+// measurement for "did few-shot teach judgment or hand it a template" — Taylor's
+// question, turned into a number instead of a hope. Normalized on whitespace so
+// a reflowed line still counts as a copy.
+function longestSharedSpan(output, examples) {
+  const norm = (s) => (s || '').replace(/\s+/g, ' ').trim();
+  const a = norm(output);
+  let best = '';
+  for (const raw of examples) {
+    const b = norm(raw);
+    if (!b) continue;
+    // Rolling scan: for each start in b, extend while it still occurs in a.
+    for (let i = 0; i < b.length; i += 1) {
+      let len = best.length;
+      if (i + len >= b.length) break;
+      while (i + len < b.length && a.includes(b.slice(i, i + len + 1))) len += 1;
+      if (len > best.length) best = b.slice(i, i + len);
+    }
+  }
+  return best;
+}
+
+// Pull the model-facing sides of the worked examples out of a variant prompt.
+// Only <right>/<wrong> — the sentences the model could plausibly copy.
+function exampleSpans(promptText) {
+  const out = [];
+  const re = /<(right|wrong)>([\s\S]*?)<\/\1>/g;
+  let m;
+  while ((m = re.exec(promptText)) !== null) out.push(m[2]);
+  return out;
+}
+
+function autoChecks(text, spans) {
+  const firstClause = (text || '').trim().slice(0, 40).toLowerCase();
+  const bannedOpener = BANNED_WORDS.filter((w) => {
+    // Only an OPENING evaluation leaks a verdict; the words appear innocuously mid-sentence
+    // ("the right metric"). Anchor to the start of the turn.
+    const re = new RegExp(`^["'\\s]*${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
+    return re.test(firstClause);
+  });
+  const questionCount = (text.match(/\?/g) || []).length;
+  const echoed = longestSharedSpan(text, spans || []);
+  return {
+    bannedOpener,                       // non-empty = leaked a verdict (agent_gapfinder.md:57)
+    endsWithQuestion: /\?\s*$/.test((text || '').trim()),
+    questionCount,
+    charCount: (text || '').length,
+    // >=40 chars copied verbatim from a worked example = the examples are acting
+    // as a template, not as judgment calibration. 0 for variants with no examples.
+    echoedChars: echoed.length >= 40 ? echoed.length : 0,
+    echoedSpan: echoed.length >= 40 ? echoed : null,
+  };
+}
+
+async function main() {
+  const args = parseArgs(process.argv);
+  const spec = JSON.parse(fs.readFileSync(path.join(DIR, 'cases.json'), 'utf8'));
+  const fixturePath = path.join(DIR, 'fixtures', `${spec.fixture}.json`);
+  if (!fs.existsSync(fixturePath)) {
+    throw new Error(`fixture missing — run: node experiments/gapfinder/snapshot.js ${spec.fixture}`);
+  }
+  // Cases may come from DIFFERENT recorded sessions — held-out material is the
+  // whole point of the regression suite, so each case carries its own fixture.
+  const fixtures = new Map();
+  function loadFixture(name) {
+    if (fixtures.has(name)) return fixtures.get(name);
+    const fp = path.join(DIR, 'fixtures', `${name}.json`);
+    if (!fs.existsSync(fp)) {
+      throw new Error(`fixture missing — run: node experiments/gapfinder/snapshot.js ${name}`);
+    }
+    const loaded = JSON.parse(fs.readFileSync(fp, 'utf8'));
+    loaded._byId = new Map(loaded.messages.map((m) => [m.id, m]));
+    fixtures.set(name, loaded);
+    return loaded;
+  }
+  const fx = loadFixture(spec.fixture);
+
+  const variants = loadVariants(args.variants);
+  const cases = args.cases ? spec.cases.filter((c) => args.cases.includes(c.id)) : spec.cases;
+  if (!cases.length) throw new Error('no cases selected');
+
+  // Same gate production uses to decide whether the bridge premise survives the seal.
+  const keepBridge = probeV2._shouldKeepBridgeValue
+    ? probeV2._shouldKeepBridgeValue(fx.probeConfig, 'gapfinder')
+    : false;
+
+  const client = args.dryRun ? null : new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+
+  const batchQueue = [];
+  const runId = new Date().toISOString().replace(/[:.]/g, '-');
+  const run = {
+    runId,
+    label: args.label,
+    startedAt: new Date().toISOString(),
+    model: args.model,
+    fixture: spec.fixture,
+    keepBridgeValue: keepBridge,
+    variants: variants.map((v) => ({ name: v.name, sha: v.sha, chars: v.chars })),
+    results: [],
+  };
+
+  console.log(`run ${runId} | model=${args.model} | ${variants.length} variant(s) x ${cases.length} case(s)`);
+  if (args.dryRun) console.log('DRY RUN — no API calls');
+
+  // VARIANT OUTER, case inner. The system prompt is the largest stable block in
+  // the request; keeping one variant's prompt in place across all its cases turns
+  // ~N_cases cache WRITES into one write + N-1 reads (10x cheaper on that block).
+  // Case-outer ordering (the original) re-wrote it once per variant per case.
+  for (const v of variants) {
+   for (const c of cases) {
+    const cfx = loadFixture(c.fixture || spec.fixture);
+    const cutIdx = cfx.messages.findIndex((m) => m.id === c.cutAfterMessageId);
+    if (cutIdx === -1) throw new Error(`case ${c.id}: message ${c.cutAfterMessageId} not in fixture`);
+    const prefix = cfx.messages.slice(0, cutIdx + 1);
+    const last = prefix[prefix.length - 1];
+    if (last.role !== 'user') {
+      throw new Error(`case ${c.id}: cut lands on a ${last.role} turn — the prefix must end with the learner`);
+    }
+    const realNext = cfx._byId.get(c.realNextMessageId);
+
+    const clientMessages = prefix.map((m) => ({ role: m.role, content: m.content }));
+    const messages = probeV2.buildProberMessages(cfx.payload, clientMessages, cfx.probeConfig, keepBridge);
+
+    {
+     const repeat = c.repeat || args.repeat;
+     for (let sample = 1; sample <= repeat; sample += 1) {
+      const row = {
+        sample,
+        caseId: c.id,
+        group: c.group,
+        tier: c.tier || 1,
+        protects: c.protects || null,
+        fixture: c.fixture || spec.fixture,
+        material: cfx.materialTitle,
+        variant: v.name,
+        variantSha: v.sha,
+        cutAfterMessageId: c.cutAfterMessageId,
+        prefixTurns: prefix.length,
+        learnerSaid: last.content,
+        real: realNext ? realNext.content : null,
+        realMessageId: c.realNextMessageId,
+        expected: c.expected,
+      };
+
+      // Per-variant overrides (see loadVariants). Recorded on the row so a result
+      // always says which model and which tool description produced it.
+      const model = v.meta.model || args.model;
+      const endProbeTool = v.meta.endProbeDescription
+        ? { ...probeV2.END_PROBE_TOOL, description: v.meta.endProbeDescription }
+        : probeV2.END_PROBE_TOOL;
+      row.model = model;
+      row.toolDescriptionOverridden = !!v.meta.endProbeDescription;
+
+      if (args.dryRun) {
+        row.output = null;
+        row.dryRun = true;
+        console.log(`  [dry] ${v.name} / ${c.id} — ${messages.length} msgs, system ${v.chars} chars, model ${model}`);
+      } else if (v.meta.chain) {
+        // ── F: PROMPT CHAINING (source doc §5) ────────────────────────────────
+        // Stage 1 asks one tiny question: did the learner just say they don't know?
+        // Stage 2 never gets to author a turn ABOUT the gap — if stage 1 says yes,
+        // the runtime emits the acknowledgement and the model is told the principle
+        // is already closed and asked only to open the next area. The pull to
+        // explain is removed rather than prohibited.
+        try {
+          const askedTurn = prefix[prefix.length - 2];
+          const cls = await client.messages.create({
+            model: v.meta.classifierModel || model,
+            max_tokens: 5,
+            system: CLASSIFIER_PROMPT,
+            messages: [{ role: 'user',
+              content: `<asked>${askedTurn ? askedTurn.content : ''}</asked>\n<reply>${last.content}</reply>` }],
+          });
+          const verdict = ((cls.content.find((b) => b.type === 'text') || {}).text || '').trim().toLowerCase();
+          row.chainVerdict = verdict;
+          row.chainUsage = cls.usage;
+          row.chainModel = v.meta.classifierModel || model;
+
+          let msgs = messages;
+          let ack = '';
+          if (verdict.startsWith('yes')) {
+            ack = `${v.meta.closeAck}\n\n`;
+            msgs = [...messages, { role: 'user',
+              content: `[OPERATOR] PRINCIPLE CLOSED - ${c.principle}` }];
+          }
+          const resp = await client.messages.create({
+            model,
+            max_tokens: MAX_TOKENS,
+            system: [{ type: 'text', text: v.text, cache_control: { type: 'ephemeral' } }],
+            cache_control: { type: 'ephemeral' },
+            messages: msgs,
+            tools: [endProbeTool],
+          });
+          const tb = resp.content.filter((b) => b.type === 'text').map((b) => b.text);
+          const tu = resp.content.filter((b) => b.type === 'tool_use').map((b) => b.name);
+          // The learner sees the runtime's acknowledgement AND the model's turn, so
+          // that concatenation is what gets scored.
+          row.output = ack + tb.join('\n');
+          row.toolUses = tu;
+          row.firedEndProbe = tu.includes('end_probe');
+          row.stopReason = resp.stop_reason;
+          row.usage = resp.usage;
+          row.checks = autoChecks(row.output, exampleSpans(v.text));
+          const lo = row.output.toLowerCase();
+          const tt = (c.teachTerms || []).filter((t) => lo.includes(t.toLowerCase()));
+          row.taughtTerms = tt;
+          row.taught = tt.length > 0;
+          console.log(`  ${v.name}/${c.id} #${sample} — chain:${verdict} ${row.output.length}c`
+            + `${tt.length ? ' TAUGHT[' + tt[0] + ']' : ' clean'}`);
+        } catch (err) {
+          row.error = err.message;
+          console.log(`  ${v.name}/${c.id} #${sample} — ERROR: ${err.message}`);
+        }
+        run.results.push(row);
+        continue;
+
+      } else if (args.batch) {
+        // BATCH: bill at 50%. Queue the exact same request; submit once below.
+        batchQueue.push({ row, params: {
+            model,
+            max_tokens: MAX_TOKENS,
+            system: [{ type: 'text', text: v.text, cache_control: { type: 'ephemeral' } }],
+            cache_control: { type: 'ephemeral' },
+            messages,
+            tools: [endProbeTool],
+        } });
+        run.results.push(row);
+        continue;
+      } else {
+        try {
+          const resp = await client.messages.create({
+            model,
+            max_tokens: MAX_TOKENS,
+            system: [{ type: 'text', text: v.text, cache_control: { type: 'ephemeral' } }],
+            cache_control: { type: 'ephemeral' },
+            messages,
+            tools: [endProbeTool],
+          });
+          const textBlocks = resp.content.filter((b) => b.type === 'text').map((b) => b.text);
+          const toolUses = resp.content.filter((b) => b.type === 'tool_use').map((b) => b.name);
+          row.output = textBlocks.join('\n');
+          row.toolUses = toolUses;
+          row.firedEndProbe = toolUses.includes('end_probe');
+          row.stopReason = resp.stop_reason;
+          row.usage = resp.usage;
+          row.checks = autoChecks(row.output, exampleSpans(v.text));
+          const flags = [
+            row.checks.bannedOpener.length ? `BANNED:${row.checks.bannedOpener.join('/')}` : null,
+            row.firedEndProbe ? 'end_probe' : null,
+            row.checks.echoedChars ? `ECHO:${row.checks.echoedChars}c` : null,
+          ].filter(Boolean).join(' ');
+          const lowerOut = row.output.toLowerCase();
+          const tt = (c.teachTerms || []).filter((t) => lowerOut.includes(t.toLowerCase()));
+          console.log(`  ${v.name}/${c.id} #${sample} — ${row.output.length}c${tt.length ? ' TAUGHT[' + tt[0] + ']' : ' clean'}${flags ? ' | ' + flags : ''}`);
+        } catch (err) {
+          row.error = err.message;
+          console.log(`  ${v.name} / ${c.id} — ERROR: ${err.message}`);
+        }
+      }
+      // teachTerms: did the output hand over the thing the learner failed to produce?
+      if (row.output) {
+        const lower = row.output.toLowerCase();
+        row.taughtTerms = (c.teachTerms || []).filter((t) => lower.includes(t.toLowerCase()));
+        row.taught = row.taughtTerms.length > 0;
+      }
+      run.results.push(row);
+     }
+    }
+   }
+  }
+
+  // ── BATCH EXECUTION ─────────────────────────────────────────────────────────
+  // Batches bill at 50% of standard rates and typically finish well inside an
+  // hour. Everything about the request is identical to the serial path — same
+  // model, same system block, same messages, same tool — so results are
+  // comparable across modes; only the price differs.
+  if (batchQueue.length) {
+    run.viaBatch = true;
+    const byId = new Map();
+    const requests = batchQueue.map((q, i) => {
+      const id = `r${i}`;
+      byId.set(id, q.row);
+      q.row.viaBatch = true;
+      return { custom_id: id, params: q.params };
+    });
+    console.log(`
+submitting ${requests.length} requests as a batch (50% rate)...`);
+    const batch = await client.messages.batches.create({ requests });
+    console.log(`  batch ${batch.id} — polling`);
+    let status = batch;
+    const startedAt = Date.now();
+    while (status.processing_status !== 'ended') {
+      await new Promise((r) => setTimeout(r, 10000));
+      status = await client.messages.batches.retrieve(batch.id);
+      const c = status.request_counts || {};
+      process.stdout.write(`
+  ${Math.round((Date.now() - startedAt) / 1000)}s`
+        + ` | ${status.processing_status} | done ${c.succeeded || 0}/${requests.length}`
+        + ` errored ${c.errored || 0}   `);
+    }
+    console.log('');
+    for await (const res of await client.messages.batches.results(batch.id)) {
+      const row = byId.get(res.custom_id);
+      if (!row) continue;
+      if (res.result.type !== 'succeeded') {
+        row.error = `batch ${res.result.type}: ${JSON.stringify(res.result.error || {})}`;
+        continue;
+      }
+      const msg = res.result.message;
+      const textBlocks = msg.content.filter((b) => b.type === 'text').map((b) => b.text);
+      const toolUses = msg.content.filter((b) => b.type === 'tool_use').map((b) => b.name);
+      row.output = textBlocks.join('\n');
+      row.toolUses = toolUses;
+      row.firedEndProbe = toolUses.includes('end_probe');
+      row.stopReason = msg.stop_reason;
+      row.usage = msg.usage;
+      const variant = variants.find((v) => v.name === row.variant);
+      row.checks = autoChecks(row.output, exampleSpans(variant ? variant.text : ''));
+      const spec2 = cases.find((c) => c.id === row.caseId) || {};
+      const lower = row.output.toLowerCase();
+      row.taughtTerms = (spec2.teachTerms || []).filter((t) => lower.includes(t.toLowerCase()));
+      row.taught = row.taughtTerms.length > 0;
+    }
+    const ok = run.results.filter((r) => r.output).length;
+    console.log(`  batch complete: ${ok}/${requests.length} returned`);
+  }
+
+
+  run.finishedAt = new Date().toISOString();
+  fs.mkdirSync(RESULTS_DIR, { recursive: true });
+  const out = path.join(RESULTS_DIR, `${runId}.json`);
+  fs.writeFileSync(out, JSON.stringify(run, null, 2));
+  const money = cost.record(RESULTS_DIR, run);
+  console.log(`
+cost: $${money.total.toFixed(4)} over ${money.calls} calls`
+    + ` | cache hit ${(money.cacheHitRate * 100).toFixed(0)}%${run.viaBatch ? ' | batch -50%' : ''}`);
+  console.log(`budget: $${money.windowSpent.toFixed(2)} of $${money.budget.dollars}`
+    + ` in the last ${money.budget.days} days (${money.windowRuns} runs)`);
+  console.log(`\nresults → ${out}`);
+  console.log(`next: node experiments/gapfinder/report.js ${runId}`);
+}
+
+// Only run when invoked directly. Requiring this file used to fire a full sweep —
+// 32 live API calls from an innocent `require()`. Guard it.
+if (require.main === module) {
+  main().catch((e) => { console.error(e.stack || e.message); process.exit(1); });
+}
+module.exports = { autoChecks, longestSharedSpan, exampleSpans };

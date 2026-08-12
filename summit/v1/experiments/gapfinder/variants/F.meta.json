@@ -1,0 +1,6 @@
+{
+  "note": "F = prompt chaining (source doc section 5). A tiny Haiku classifier decides whether the learner just said they don't know. If yes, the runtime emits the acknowledgement and the main model is called only to open the NEXT area. The model never authors a turn about the gap, so it cannot teach it. F.md = baseline + CLOSED-PRINCIPLE HANDOFF; Laws 2 and 3 untouched.",
+  "chain": true,
+  "classifierModel": "claude-haiku-4-5",
+  "closeAck": "Okay - marking that as a gap."
+}

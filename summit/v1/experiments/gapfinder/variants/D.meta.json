@@ -1,0 +1,4 @@
+{
+  "note": "Variant D changes NOTHING but the model. D.md is a byte copy of baseline.md — any difference from baseline is the model tier alone. Sonnet 4.6 chosen over Sonnet 5 because it is what Summit already runs for agent4/scorer/decomposer: known cost, already vetted. If D wins, re-test on Sonnet 5 before shipping.",
+  "model": "claude-sonnet-4-6"
+}
