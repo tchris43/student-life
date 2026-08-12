@@ -214,6 +214,23 @@ function persistProbeExchange(deps, { sessionId, messages, fullResponse, systemP
 
 // usageMeta (migration 066, optional): { endpoint, sessionId, startedAt }. When
 // supplied, this helper writes the token_usage row itself at stream end.
+// NEUTRAL-OPENER ENFORCEMENT (feedback id 48, Taylor ruled 2026-08-07).
+// The prompt's banned-word list was REMOVED from agent_gapfinder.md and lives in
+// code, because prose could not hold it: the ban was stated by name and the model
+// opened with "Good —", "Close —", "Right —", "Exactly that" in one real session,
+// and a rewritten closed allow-list scored no better than baseline at n=25.
+//
+// The opener is the only part that leaks a verdict, so only the first
+// OPENER_WINDOW characters are inspected. We buffer that much before emitting so
+// a verdict never reaches the learner's screen — post-hoc stripping would be too
+// late. Cost: first-token latency delayed by roughly one short sentence.
+// AUDIT: a turn SHORTER than OPENER_WINDOW that is nothing but a verdict
+// ("Exactly.") cannot be repaired mid-stream — enforce() returns 'regenerate'
+// and we pass the original through rather than emit an empty turn. Rare, and
+// logged; a regenerate path would need the caller to re-issue the request.
+const neutralOpener = require('./neutral-opener.js');
+const OPENER_WINDOW = 60;
+
 async function streamWithToolDetection(anthropicStream, res, expectedToolName, usageMeta = null) {
 
   // AUDIT: callModel returns the Anthropic SDK Stream (messages.create
@@ -230,6 +247,33 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName, u
 
   let fullResponse = '';
   let toolDetected = false;
+  // Opener buffer: hold the first OPENER_WINDOW chars, enforce, then stream through.
+  let openerBuf = '';
+  let openerFlushed = false;
+  let openerStripped = null;
+  function flushOpener() {
+    if (openerFlushed) return;
+    openerFlushed = true;
+    if (!openerBuf) return;
+    const verdict = neutralOpener.enforce(openerBuf);
+    // 'regenerate' means stripping would leave nothing usable; emit as-is.
+    const out = verdict.action === 'stripped' ? verdict.text : openerBuf;
+    if (verdict.stripped) {
+      openerStripped = verdict.stripped;
+      console.log(`[neutral-opener] ${verdict.action} "${verdict.stripped}"`);
+    }
+    fullResponse += out;
+    if (out) writeSse(res, { type: 'token', content: out });
+  }
+  function pushText(text) {
+    if (openerFlushed) {
+      fullResponse += text;
+      writeSse(res, { type: 'token', content: text });
+      return;
+    }
+    openerBuf += text;
+    if (openerBuf.length >= OPENER_WINDOW) flushOpener();
+  }
   let toolInputRaw = '';
   let toolInputParsed = null;
   let stopReason = null;
@@ -265,8 +309,7 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName, u
     // Text deltas → forward to client as 'token' SSE
     if (evt.type === 'content_block_delta' && evt.delta?.type === 'text_delta') {
       stampTtft();
-      fullResponse += evt.delta.text;
-      writeSse(res, { type: 'token', content: evt.delta.text });
+      pushText(evt.delta.text);
     }
     // Tool-use start → mark detection
     else if (evt.type === 'content_block_start'
@@ -310,7 +353,11 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName, u
   }
 
 
-  return { fullResponse, toolDetected, toolInputRaw, toolInputParsed, stopReason };
+  // A turn shorter than OPENER_WINDOW never hit the flush threshold; flush it now
+  // so the learner sees it (and so fullResponse is what they actually saw).
+  flushOpener();
+
+  return { fullResponse, toolDetected, toolInputRaw, toolInputParsed, stopReason, openerStripped };
 
   // AUDIT: fire-and-forget after the stream drains — telemetry must never delay
   // or break the learner's turn. Resolves the long-standing
