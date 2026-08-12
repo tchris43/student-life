@@ -30,15 +30,37 @@ function assertPlanCovers(plan, text) {
 // The no-regression property
 // ---------------------------------------------------------------------------
 
-test('a source at the proven size (94k) plans to ONE chunk', () => {
-  const text = sized(94013);
-  const plan = planChunks(text);
-  assert.equal(plan.length, 1);
-  assert.equal(plan[0].start, 0);
-  assert.equal(plan[0].end, text.length);
-  // Counter-example: fails if CHUNK_MAX drops below the size we have PROVEN
-  // works end-to-end — which would push today's working sources onto the new
-  // multi-chunk path for no reason.
+// SUPERSEDED 2026-08-12. This used to assert that the proven 94,013-char source plans
+// to ONE chunk, guarding against a CHUNK_MAX drop below a size proven end-to-end. That
+// guard was anchored on ONE source's density: the proven run emitted 55,079 chars of
+// decomposition from 94k chars in, far below the 595–740 tokens per 1k chars measured
+// across all prod carves (scripts/measure_chunk_output_headroom.js). At the top of that
+// band a 94k chunk emits ~70k tokens — past the decompose call's 64k budget, failing as
+// 'truncated'. So 94k is proven for THAT source, not safe in general, and the binding
+// invariant is the output budget rather than any proven input size. The assertion is
+// re-pointed accordingly; it is not disabled.
+test('every chunk fits the decompose output budget at worst-case density', () => {
+  // The runner's max_tokens (lib/decompose-runner.js) and the worst density measured
+  // across real carves. Deliberately duplicated rather than imported: this test is the
+  // tripwire for the two constants drifting apart.
+  const DECOMPOSE_MAX_TOKENS = 64000;
+  const WORST_TOKENS_PER_1K_CHARS = 740;
+
+  const projected = (CHUNK_MAX / 1000) * WORST_TOKENS_PER_1K_CHARS;
+  assert.ok(
+    projected <= DECOMPOSE_MAX_TOKENS,
+    `a full-size chunk (${CHUNK_MAX} chars) projects to ~${Math.round(projected)} output `
+    + `tokens, over the ${DECOMPOSE_MAX_TOKENS} budget — a dense source at this size `
+    + 'would truncate. Lower CHUNK_MAX or raise the runner\'s max_tokens.',
+  );
+  assert.ok(CHUNK_TARGET < CHUNK_MAX, 'the aim must sit below the hard cap');
+});
+
+test('the previously-proven 94k source now splits rather than truncating', () => {
+  const plan = planChunks(sized(94013));
+  assert.ok(plan.length > 1, 'a 94k source must no longer be handed over as one chunk');
+  // Counter-example: fails if CHUNK_MAX creeps back above 94k, which would re-expose
+  // the two prod sources at 94,013 and 99,031 chars to a truncated carve.
 });
 
 test('a typical prod source (30k avg) plans to ONE chunk', () => {
@@ -141,10 +163,15 @@ test('a single unbroken paragraph larger than the cap still advances (no infinit
 // ---------------------------------------------------------------------------
 
 test('a runt final chunk is folded into the previous one when there is room', () => {
-  // Two big sections plus a tiny trailing one.
+  // Two big sections plus a tiny trailing one. Sized RELATIVE to CHUNK_MAX so the
+  // fixture keeps testing what it means to: the big sections must each stand alone
+  // while still leaving room for the runt to merge. Hardcoded sizes silently stopped
+  // doing that when CHUNK_MAX dropped 120000 → 85000 (the sections landed exactly on
+  // the cap, so no room remained and the runt had nowhere to go).
+  const big = CHUNK_MAX - 10000;
   const text =
-    '# A\n' + sized(85000) + '\n\n' +
-    '# B\n' + sized(85000) + '\n\n' +
+    '# A\n' + sized(big) + '\n\n' +
+    '# B\n' + sized(big) + '\n\n' +
     '# C\n' + sized(2000);
   const plan = planChunks(text);
   assertPlanCovers(plan, text);

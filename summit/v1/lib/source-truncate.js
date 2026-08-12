@@ -221,15 +221,29 @@ function truncationNotice(result, filename) {
 // 7h38m in design_architect). The fix is to decompose a chunk at a time and
 // reconcile at the end — this function decides where the chunks are.
 //
-// SIZE BAND — anchored on the one run PROVEN end-to-end, not a guess:
-// `Isaiah_36_39_CHUNK1_Historical_Bridge.md` was 94,013 chars in → 55,079 chars
-// of decomposition out, 20 units, approved. The binding constraint is OUTPUT,
-// so a proven input→output ratio is the right anchor.
-// AUDIT: do NOT raise CHUNK_TARGET without re-measuring that ratio on a real
-// source. Raising it is exactly how the output-cap truncation comes back.
-const CHUNK_TARGET = 90000;  // aim here
+// SIZE BAND — re-anchored 2026-08-12 on the OUTPUT BUDGET, not on a proven input size.
+//
+// The original band was anchored on the one run proven end-to-end:
+// `Isaiah_36_39_CHUNK1_Historical_Bridge.md`, 94,013 chars in → 55,079 chars of
+// decomposition out, 20 units, approved. That run is still real — but it anchored on a
+// SINGLE source's density, and density is exactly what varies. Measured across all
+// prod carves, output runs 595–740 tokens per 1k source chars
+// (scripts/measure_chunk_output_headroom.js). The proven 94k run sits far below that
+// band because that particular source was unusually sparse; a dense 94k chunk at
+// 740 tok/1k would emit ~70k tokens.
+//
+// The binding constraint is the decompose call's max_tokens — now 64,000 (streamed;
+// see lib/decompose-runner.js). At the WORST measured density that budget covers
+// ~86k chars, so the old CHUNK_MAX of 120,000 could hand the model a chunk it
+// physically could not finish, failing as 'truncated'.
+//
+// AUDIT: these three numbers and the runner's max_tokens are ONE system — raising a
+// chunk size without raising max_tokens (or vice versa) is how output truncation comes
+// back. CHUNK_TARGET must stay below CHUNK_MAX or the aim exceeds the hard cap.
+// Re-run scripts/measure_chunk_output_headroom.js before touching any of them.
+const CHUNK_TARGET = 75000;  // aim here (~55k tokens at worst-case density)
 const CHUNK_MIN = 40000;     // below this, merge into a neighbour
-const CHUNK_MAX = 120000;    // above this, must split (proven at 94k, headroom to 120k)
+const CHUNK_MAX = 85000;     // hard cap: ~63k tokens at worst-case density, under the 64k budget
 
 // Snap a candidate cut back to the nearest paragraph break within a window, so
 // a size-driven cut still lands somewhere clean. Returns the original index when

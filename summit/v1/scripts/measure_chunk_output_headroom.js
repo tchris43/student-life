@@ -23,8 +23,10 @@ require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') }
 const { createClient } = require('@supabase/supabase-js');
 const { planChunks } = require('../lib/source-truncate.js');
 
-const CEILING = 21000;          // what we now send as max_tokens
-const HARD_CEILING = 21333;     // where the SDK starts throwing
+// Updated 2026-08-12: the decompose call now STREAMS, which removes the SDK's
+// non-streaming ceiling (21,333) entirely. The budget is the model's output cap.
+const CEILING = 64000;          // what the runner sends as max_tokens
+const HARD_CEILING = 64000;     // Haiku 4.5's output ceiling — the model this runs on
 
 function pct(n, d) { return d ? ((100 * n) / d).toFixed(1) + '%' : 'n/a'; }
 
