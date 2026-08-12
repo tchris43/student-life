@@ -763,7 +763,16 @@ async function handleProbeV2Chat(req, res, deps) {
     const modelMessages = buildProberMessages(payload, messages, probeConfig, keepBridge);
     const proberStartedAt = Date.now();
     const stream = await callModel(systemPrompt, modelMessages, {
-      model: process.env.PROBER_MODEL || 'claude-haiku-4-5',
+      // AUDIT: was 'claude-haiku-4-5' until 2026-08-12, but callModel IGNORED
+      // options.model, so every Prober/Gap-Finder session actually ran on
+      // process.env.MODEL — token_usage records claude-sonnet-4-6 for every
+      // instrumented session. Fixing callModel would therefore have SILENTLY
+      // moved the agent onto a model it had never run on. Replay at n=8 says
+      // that would cost ~3x the defect rate (Sonnet 13% vs Haiku 40% on the
+      // held-out cases), so the default is set to what it has always been.
+      // Taylor ruled 2026-08-12: stay on Sonnet until the compute tool exists
+      // and is measured, then test Haiku against that baseline.
+      model: process.env.PROBER_MODEL || 'claude-sonnet-4-6',
       tools: [END_PROBE_TOOL],
       max_tokens: 2048,
     });

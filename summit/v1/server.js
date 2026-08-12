@@ -845,7 +845,18 @@ async function callModel(systemPrompt, messages, options = {}) {
       && options.tools.some((t) => t && t.name === 'end_probe')) {
     return _mockProberStream(messages);
   }
-  const model = process.env.MODEL || 'claude-opus-4-6';
+  // AUDIT: options.model was IGNORED here until 2026-08-12, so every caller that
+  // passed one silently ran on process.env.MODEL instead. callModelWithTool has
+  // always honored it (see its resolution order), so half the codebase's model
+  // config worked and half was dead — and the dead half included the Prober /
+  // Gap-Finder, which recorded claude-sonnet-4-6 in token_usage for every session
+  // while agent_models claimed (verified: true) it ran claude-haiku-4-5.
+  // Resolution order matches callModelWithTool: explicit call-site override first,
+  // then env, then the default.
+  // AUDIT: only lib/probe-v2.js passes options.model into THIS function today
+  // (fluency-drill, curriculum-designer and both probe-chat phases pass tools /
+  // max_tokens only), so this fix changes exactly one agent's model.
+  const model = options.model || process.env.MODEL || 'claude-opus-4-6';
 
   // AUDIT: max_tokens controls the maximum response length.
   // Default 4096 is generous for a single conversational response.
