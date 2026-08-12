@@ -525,22 +525,28 @@ async function runOneTurn({
       },
       {
         tool_choice: { type: 'tool', name: DECOMPOSE_SOURCE_TOOL_NAME },
-        // ⚠ HARD CEILING 21,333 — DO NOT RAISE. This is a NON-STREAMING call
-        // (callModelWithTool → messages.create, no stream), and the SDK refuses a
-        // non-streaming request whose projected duration exceeds its 10-minute default
-        // timeout: it throws client-side, before any network request, when
-        // 3600 * max_tokens / 128000 > 600  (node_modules/@anthropic-ai/sdk/client.js,
-        // _calculateNonstreamingTimeout). This shipped at 32000 in #256 and therefore
-        // NEVER made a single successful call — 15 straight throws on Scott's Isaiah 42
-        // projects (2026-08-11), all logged as the generic reason 'model_failed', with
-        // zero token_usage rows for endpoint='decompose-runner' ever written. It stayed
-        // invisible until #263 made the carve a gate instead of a warm start.
-        // 21000 (not 16000) because real whole-source carves on the Architect's
-        // streaming path ran 14.5k–20.4k output tokens (token_usage,
-        // endpoint='architect-decompose'), so a 16k cap would truncate most of them.
-        // Headroom here is ~600 tokens; the real fix for a source that needs more is to
-        // stream this call or chunk harder, NOT to raise this number.
-        max_tokens: 21000,
+        // ⚠ `stream: true` IS LOAD-BEARING — DO NOT REMOVE IT TO "SIMPLIFY".
+        // Without it this is a non-streaming call, and the SDK hard-caps those at
+        // 21,333 max_tokens: above that it throws client-side, before the network
+        // request, because the projected duration exceeds its 10-minute default
+        // timeout (node_modules/@anthropic-ai/sdk/client.js,
+        // _calculateNonstreamingTimeout). That is exactly what shipped in #256 at
+        // 32000 — the headless carve threw on EVERY run for two weeks and reported
+        // the generic reason 'model_failed', with zero token_usage rows for
+        // endpoint='decompose-runner' ever written. It stayed invisible until #263
+        // made the carve a session gate instead of a warm start; then it became a
+        // lockout (15 straight failures on Scott's Isaiah 42 projects, 2026-08-11).
+        // Dropping the flag silently reinstates that bug at this max_tokens.
+        //
+        // 64000 is Haiku 4.5's output ceiling (the model this actually runs on —
+        // AGENT_CONFIG.synthesis; Sonnet allows 128k, so this is safe under an
+        // A2_MODEL override too). Sized from measured density, not guessed: real
+        // carves ran 595–740 output tokens per 1k source chars
+        // (scripts/measure_chunk_output_headroom.js), so 64000 covers a chunk of
+        // roughly 86k chars — just above the 90k CHUNK_TARGET, which is why the
+        // chunk sizes in lib/source-truncate.js still want a look.
+        stream: true,
+        max_tokens: 64000,
         endpoint: 'decompose-runner',
       },
     );

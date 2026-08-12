@@ -1362,7 +1362,7 @@ async function callModelWithTool(systemPrompt, messages, tool, options = {}) {
   // AUDIT: the timer wraps ONLY the network call. It is started after model
   // resolution so config work doesn't inflate the measurement.
   const startedAt = Date.now();
-  const response = await anthropicClient.messages.create({
+  const params = {
     model,
     max_tokens,
     temperature,
@@ -1376,7 +1376,34 @@ async function callModelWithTool(systemPrompt, messages, tool, options = {}) {
     messages,
     tools: [tool],
     tool_choice: { type: 'tool', name: tool.name },
-  });
+  };
+
+  // AUDIT: opt-in streaming, for ONE reason — the non-streaming ceiling.
+  //   The SDK refuses a non-streaming request whose projected duration exceeds its
+  //   10-minute default timeout: it throws client-side, before the network call,
+  //   when 3600 * max_tokens / 128000 > 600 — i.e. above 21,333 max_tokens
+  //   (node_modules/@anthropic-ai/sdk/client.js, _calculateNonstreamingTimeout).
+  //   The headless Decomposer shipped at 32000 and therefore NEVER completed a
+  //   single call (#256 → fixed 2026-08-12). Streaming has no such guard, so a
+  //   caller that genuinely needs a big carve opts in here instead of shrinking it.
+  //
+  //   The response shape is IDENTICAL either way — finalMessage() returns the same
+  //   assembled Message, so every consumer (extractToolInput, the token-usage
+  //   wrapper below, stop_reason checks) is untouched. That is what makes this safe
+  //   to add to a wrapper with seven other call sites: nobody who doesn't pass
+  //   `stream: true` sees any change at all.
+  //
+  //   AUDIT: this is NOT SSE-to-the-browser. The stream is consumed entirely here
+  //   and only the finished message is returned — the caller never sees a chunk.
+  //   Forced tool_choice streams fine; the tool_use block is assembled from
+  //   input_json_delta events by the SDK, not by us.
+  let response;
+  if (options.stream === true) {
+    const stream = anthropicClient.messages.stream(params);
+    response = await stream.finalMessage();
+  } else {
+    response = await anthropicClient.messages.create(params);
+  }
 
   // AUDIT: fault-isolated and fire-and-forget. recordFromResponse never throws,
   // but the try is belt-and-braces: a telemetry failure must never turn a
@@ -4851,6 +4878,21 @@ app.get('/api/admin/sessions', async (req, res) => {
 //
 // ?include_test=1: also count synthetic/eval rows (is_test), which are excluded
 // by default so a harness run can't read as a user surge. See migration 063.
+//
+// SEPARATE NUMBERS, NOT ONE (migrations 073 + 074 / #229). The response carries
+// a `traffic` object splitting every counted row into five buckets —
+// real / anonymous / internal / unknown / synthetic:
+//   - signed-in outside usage   -> traffic.real.sessionCount
+//   - signed-out taste path     -> traffic.anonymous.sessionCount (Demo Mode)
+//   - what did we spend         -> totals.totalCostUsd (every counted row —
+//                                  billed regardless of attribution)
+// AUDIT: every sessionCount here is DISTINCT SESSIONS, not people. token_usage
+// has no user_id, so one prof running six sessions reads as six. Never quote one
+// of these as a user count without joining sessions.user_id first.
+// `totals` and `sessionCount` are UNCHANGED all-in figures, so nothing that read
+// this endpoint before means something different now. Read the wrong one and you
+// reproduce #227/#229: as of 2026-08-11 the all-in count is ~5,800 rows while the
+// confirmed-outside-user count is 60.
 //
 // AUDIT: Cost is calculated at READ time from model-prices.json — historical
 // rows aren't pinned to whatever prices were in effect when the row was written.

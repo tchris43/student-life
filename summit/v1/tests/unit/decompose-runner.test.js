@@ -105,25 +105,31 @@ test('the decompose turn is labelled separately for cost tracking', async () => 
   const { deps } = makeDeps({ calls });
   await runProjectDecompose({ projectId: 'p1', userId: 'u1', deps, logger: silent });
   assert.equal(calls[0].options.endpoint, 'decompose-runner');
-  assert.equal(calls[0].options.max_tokens, 21000);
+  assert.equal(calls[0].options.max_tokens, 64000);
 });
 
-// CE: fails if anyone raises max_tokens back over the SDK's non-streaming ceiling.
-// callModelWithTool does NOT stream, and the Anthropic SDK throws client-side —
-// before any network call — when 3600 * max_tokens / 128000 > 600, i.e. above 21,333
-// (node_modules/@anthropic-ai/sdk/client.js, _calculateNonstreamingTimeout). Shipped at
-// 32000 in #256, so the headless carve threw on every single run for two weeks and
-// reported the generic 'model_failed'. This assertion is the only thing standing
-// between that and a repeat; the old test PINNED the broken value instead.
-test('max_tokens stays under the SDK non-streaming ceiling (else every call throws)', async () => {
+// CE: fails if anyone drops `stream: true` while max_tokens stays high, or raises
+// max_tokens on a non-streaming call. The Anthropic SDK throws client-side — before
+// any network request — when a NON-streaming call projects past its 10-minute default
+// timeout: 3600 * max_tokens / 128000 > 600, i.e. above 21,333
+// (node_modules/@anthropic-ai/sdk/client.js, _calculateNonstreamingTimeout). #256
+// shipped 32000 without streaming, so the headless carve threw on every single run for
+// two weeks and reported the generic 'model_failed'.
+//
+// The invariant is the PAIR, not either value alone — asserting only max_tokens would
+// pass the moment someone removed the streaming flag, which is the exact regression
+// that costs another two silent weeks.
+test('a high max_tokens is always paired with streaming (else every call throws)', async () => {
   const calls = [];
   const { deps } = makeDeps({ calls });
   await runProjectDecompose({ projectId: 'p1', userId: 'u1', deps, logger: silent });
-  const maxTokens = calls[0].options.max_tokens;
+  const { max_tokens: maxTokens, stream } = calls[0].options;
+  const withinNonStreamingCeiling = (3600 * maxTokens) / 128000 <= 600;
   assert.ok(
-    (3600 * maxTokens) / 128000 <= 600,
-    `max_tokens=${maxTokens} exceeds the 21,333 non-streaming ceiling — the SDK will `
-    + 'throw before the request is sent. Stream the call or chunk harder instead.',
+    stream === true || withinNonStreamingCeiling,
+    `max_tokens=${maxTokens} exceeds the 21,333 non-streaming ceiling and stream is `
+    + `${stream} — the SDK will throw before the request is sent. Keep stream: true, `
+    + 'or drop max_tokens to 21000.',
   );
 });
 
