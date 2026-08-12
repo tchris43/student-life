@@ -20,9 +20,35 @@ const assert = require('node:assert/strict');
 const db = require('../../db.js');
 const { app } = require('../../server.js');
 
+// ---------------------------------------------------------------------------
+// HERMETIC GUARD — this test must never touch the real database.
+// ---------------------------------------------------------------------------
+// The stub list below covers the db functions this funnel *intends* to use, but it
+// is a denylist by omission: any db call on the path that nobody remembered to stub
+// fell through to the LIVE Supabase project. That is how this file came to make real
+// network calls mid-test (visible as `[db] getProbeConfig failed material=m1` in its
+// own output), and why it failed 3 runs in a row and then passed 7 with no code
+// change — a false red on the deploy gate, which blocks a good push for reasons that
+// have nothing to do with the diff.
+//
+// Clearing the credentials makes db.js's lazy getClient() return null, so every
+// unstubbed function takes its no-database branch instantly instead of going out to
+// the network. This must run AFTER the requires above: server.js loads dotenv on
+// require, which would put the real values straight back.
+//
+// AUDIT: this closes the escape hatch for THIS file only. Any unit test that loads
+// db.js without either stubbing every call or clearing these vars can still reach
+// production data. The general fix is a shared harness; this is the local one.
+const REAL_DB_ENV = { url: process.env.SUPABASE_URL, key: process.env.SUPABASE_SERVICE_KEY };
+delete process.env.SUPABASE_URL;
+delete process.env.SUPABASE_SERVICE_KEY;
+
 const KEYS = ['isEnabled', 'getSessionMeta', 'getSession', 'getProfile', 'getProbePayload',
   'mintProbeV2Session', 'countProbeExchanges', 'beginScoring', 'persistProbeReports',
-  'getProbeResult', 'recordChatExchange'];
+  'getProbeResult', 'recordChatExchange',
+  // Read on the Prober path (lib/probe-v2.js) and previously left unstubbed — the
+  // one call that was demonstrably hitting the live project on every run.
+  'getProbeConfig'];
 const ORIGINAL = {};
 for (const k of KEYS) ORIGINAL[k] = db[k];
 function restoreDb() { Object.assign(db, ORIGINAL); }
@@ -32,7 +58,13 @@ let baseUrl;
 test.before(async () => {
   await new Promise((r) => { server = app.listen(0, () => { baseUrl = `http://localhost:${server.address().port}`; r(); }); });
 });
-test.after(() => { restoreDb(); return new Promise((r) => server.close(r)); });
+test.after(() => {
+  restoreDb();
+  // Put the real credentials back for anything sharing this process.
+  if (REAL_DB_ENV.url) process.env.SUPABASE_URL = REAL_DB_ENV.url;
+  if (REAL_DB_ENV.key) process.env.SUPABASE_SERVICE_KEY = REAL_DB_ENV.key;
+  return new Promise((r) => server.close(r));
+});
 
 const AUTH = { 'X-Test-User-Id': 'u1' };
 function post(p, body) {
@@ -55,6 +87,7 @@ test('funnel: start → probe turn → end_probe → scoring → firewall result
   db.beginScoring = async () => true;
   db.persistProbeReports = async (sid, reports) => { persistedReports.push(reports); };
   db.recordChatExchange = () => true;
+  db.getProbeConfig = async () => null;  // no per-material config in this funnel
   db.getProbeResult = async () => ({ userId: 'u1', phase: 'probe_v2_report', completion: 'complete', studentReport: '[mock] you hit a wall at the revenue link' });
 
   // 1. START — mint a probe_v2_active session for the material
@@ -95,6 +128,7 @@ test('funnel: probe turn that does NOT end → streams, no scoring', async (t) =
   db.getProbePayload = async () => ({ payload: { seeds: [{ answer: 'A' }] }, status: 'published' });
   db.getProfile = async () => ({ consentResearch: false });
   db.recordChatExchange = () => true;
+  db.getProbeConfig = async () => null;
   db.persistProbeReports = async (sid, r) => { persistedReports.push(r); };
 
   const chatRes = await post('/api/chat', { sessionId: 'probe-v2-session-abc', messages: [{ role: 'user', content: 'my answer to the surplus problem' }] });
