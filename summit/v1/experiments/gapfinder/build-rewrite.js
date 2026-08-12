@@ -148,6 +148,58 @@ step('FIX: three laws -> two', (src) => {
   return src.replace(find, "Two laws, in order:");
 });
 
+// -- 7. Over-probing (feedback 47). Two edits, both Taylor's rulings:
+//   (a) the probe cap gets an INTEGER. "A few exchanges at most" is the soft
+//       quantifier from feedback 47's systemic note. Taylor 2026-08-07:
+//       "maybe we can say 2 exchanges instead of a few" -- never shipped until now.
+//   (b) restore the anti-escalation line deleted with SURFACE FLUENCY. It was the
+//       only rule naming escalation itself as the failure.
+step('SCAN: integer probe cap (2)', (src) => {
+  const find = "A few exchanges per principle at most — tighter than the Prober.";
+  if (!src.includes(find)) throw new Error("probe-cap sentence not found");
+  return src.replace(find, "At most TWO exchanges per principle — one to pose it, "
+    + "at most two follow-ups, then mark and move. Two is a ceiling, not a target: "
+    + "close earlier the moment the read is clear.");
+});
+step('ANSWER POLICY: restore anti-escalation line', (src) => {
+  const anchor = "Never re-ask a flagged term";
+  if (!src.includes(anchor)) throw new Error("anti-escalation anchor not found");
+  return src.replace(anchor, "You do not hunt a hollow answer by escalating harder and "
+    + "harder questions — that is the battle the scan must never become. One push, "
+    + "then mark what it produced." + EOL + EOL + anchor);
+});
+
+// -- 8. Declare-your-turn (feedback 47). The counter is useless unless the model
+// says which principle it is on, and the two-purpose rule is unenforceable while
+// it lives only in prose. Both become schema via the probe_meta tool.
+step('SCAN: declare-your-turn section', (src) => {
+  const anchor = "# ============================================================" + EOL
+    + "# THE ANSWER POLICY";
+  if (!src.includes(anchor)) throw new Error("answer-policy anchor not found");
+  const block = [
+    "# ============================================================",
+    "# EVERY TURN DECLARES ITSELF",
+    "# ============================================================",
+    "",
+    "Alongside the message you send the learner, call `probe_meta` with the principle",
+    "you are probing and the kind of question you are asking:",
+    "",
+    "- `reasoning` — probing the reasoning behind something the learner just said",
+    "- `new_aspect` — opening a new aspect of the principle",
+    "",
+    "Those are the only two legitimate questions. If what you are about to ask is",
+    "neither — if it asks them to compute, to confirm, or to guess a word — it is not",
+    "a question you should be asking. The learner never sees this call.",
+    "",
+    "Some turns arrive with a `[SCAN STATE]` line telling you how many questions you",
+    "have already asked about the current principle. That is a fact from the runtime,",
+    "not from the learner, and it is more reliable than your own sense of how long you",
+    "have been here. Trust it.",
+    "",
+    ""].join(EOL);
+  return src.replace(anchor, block + anchor);
+});
+
 fs.writeFileSync(VD + 'rewrite.md', t);
 console.log('step'.padEnd(42) + 'delta');
 log.forEach((l) => console.log(l.name.padEnd(42) + (l.delta > 0 ? '+' : '') + l.delta));

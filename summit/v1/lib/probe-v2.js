@@ -507,6 +507,35 @@ const PROBE_V2_PHASES = new Set(Object.values(PHASES));
 // end_probe — the Prober's session-end signal (analog of Agent 3's end_loop).
 // Minimal: Scott's prompt defines the end CONDITIONS; the tool just signals
 // "diagnostic complete". Optional free-form note for the record.
+// PROBE_META_TOOL (feedback 47) — emitted ALONGSIDE the prose on every probe turn.
+// Tool blocks and text blocks stream separately, so the learner never sees this;
+// the runtime reads it to count probes per principle (sessions.probe_state, 076).
+//
+// probe_type is the prompt's own two-purpose rule turned into a SCHEMA. The prompt
+// has always said a question either probes the reasoning behind something the
+// learner said, or opens a new aspect — and the model has always been able to ask
+// things that are neither ("What's 1 + 2 + 4?" reveals nothing about reasoning).
+// An enum makes the rule declarable and checkable instead of merely stated.
+// AUDIT: NOT forced via tool_choice. Forcing a tool suppresses the prose the
+// learner is waiting on. A missing call is handled as absence, never as {} — see
+// migration 076: absence counts as the SAME principle, so the cap arrives sooner.
+const PROBE_META_TOOL = {
+  name: 'probe_meta',
+  description: 'Declare, for THIS turn, which principle you are probing and what kind of question you are asking. Emit it on every turn alongside your message to the learner. The learner never sees it.',
+  input_schema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['principle_id', 'probe_type'],
+    properties: {
+      principle_id: { type: 'string', description: 'The id of the principle this turn probes, from the decomposition you were given.' },
+      probe_type: {
+        type: 'string',
+        enum: ['reasoning', 'new_aspect'],
+        description: 'reasoning = probing the reasoning behind something the learner just said. new_aspect = opening a new aspect of the principle. A question that is neither is not a legitimate question.',
+      },
+    },
+  },
+};
 const END_PROBE_TOOL = {
   name: 'end_probe',
   description: 'Signal that the diagnostic is complete — the learner topology is mapped, or a natural stop is reached. Fires the handoff to the scoring agent. See agent_prober.md THE CLOSE for end conditions.',
@@ -761,6 +790,29 @@ async function handleProbeV2Chat(req, res, deps) {
     const systemPrompt = loadProberPrompt(effectiveMode);
     // FIREWALL: payload prepended to the MODEL messages only.
     const modelMessages = buildProberMessages(payload, messages, probeConfig, keepBridge);
+
+    // ── Probe counter (feedback 47, migration 076) ────────────────────────
+    // The model cannot reliably count its own questions across a 90-message
+    // transcript — that is bookkeeping, not judgment. So the runtime counts and
+    // TELLS it. This turn only informs; it does not force a close (Taylor ruled
+    // 2026-08-12 that forcing is a separate, separately-measured step).
+    // AUDIT: appended as a transient operator message. It is NOT persisted and
+    // NOT part of the cached prefix, so it never pollutes the transcript the
+    // Scorer reads or the learner can resume.
+    let probeState = null;
+    if (deps.getProbeState) {
+      try { probeState = await deps.getProbeState(sessionId); } catch (_) { probeState = null; }
+    }
+    if (probeState && probeState.principle_id) {
+      modelMessages.push({
+        role: 'user',
+        content: `[SCAN STATE] You have already asked ${probeState.probes} question(s) about principle `
+          + `${probeState.principle_id}. The cap is TWO. `
+          + (probeState.probes >= 2
+            ? 'You are AT the cap: mark it with what you have and open a different principle now.'
+            : 'Close it as soon as the read is clear.'),
+      });
+    }
     const proberStartedAt = Date.now();
     const stream = await callModel(systemPrompt, modelMessages, {
       // AUDIT: was 'claude-haiku-4-5' until 2026-08-12, but callModel IGNORED
@@ -773,9 +825,29 @@ async function handleProbeV2Chat(req, res, deps) {
       // Taylor ruled 2026-08-12: stay on Sonnet until the compute tool exists
       // and is measured, then test Haiku against that baseline.
       model: process.env.PROBER_MODEL || 'claude-sonnet-4-6',
-      tools: [END_PROBE_TOOL],
+      tools: [END_PROBE_TOOL, PROBE_META_TOOL],
       max_tokens: 2048,
     });
+    // ── Update the counter from this turn's probe_meta ────────────────────
+    // ABSENT metadata is treated as the SAME principle, so the count RISES and
+    // the cap arrives sooner. Never written as {} — that would read as a fresh
+    // principle and reset the counter, silently restoring unlimited probing.
+    async function _updateProbeCounter(result) {
+      if (!deps.saveProbeState) return;
+      const meta = result && result.toolCalls && result.toolCalls.probe_meta;
+      const declared = meta && typeof meta.principle_id === 'string' ? meta.principle_id : null;
+      const prev = probeState || null;
+      let next;
+      if (declared && (!prev || prev.principle_id !== declared)) {
+        next = { principle_id: declared, probes: 1, updated_at: new Date().toISOString() };
+      } else if (prev && prev.principle_id) {
+        next = { principle_id: prev.principle_id, probes: (prev.probes || 0) + 1, updated_at: new Date().toISOString() };
+      } else {
+        return; // nothing declared and nothing prior — no count can be asserted
+      }
+      try { await deps.saveProbeState(sessionId, next); } catch (_) { /* fail-soft */ }
+    }
+
     // Cost/latency capture (migration 066). streamTokens IS probe-chat's
     // streamWithToolDetection, wired in from server.js — so it takes the same
     // optional usageMeta. Without this the Prober's conversational turns (every
@@ -787,6 +859,10 @@ async function handleProbeV2Chat(req, res, deps) {
       sessionId,
       startedAt: proberStartedAt,
     });
+
+    // Count this turn BEFORE persisting, so a persist failure cannot leave the
+    // counter behind. Fail-soft inside; never blocks the learner's turn.
+    await _updateProbeCounter(result);
 
     // FIREWALL: persist the CLIENT messages (learner turn) + prober response —
     // NOT the injected payload. countProbeExchanges stays honest.
@@ -971,6 +1047,7 @@ module.exports = {
   GAPFINDER_SCAN_MAX,
   _shouldKeepBridgeValue,
   END_PROBE_TOOL,
+  PROBE_META_TOOL,
   PHASES,
   PROBE_V2_PHASES,
   SCORER_MAX_ATTEMPTS,

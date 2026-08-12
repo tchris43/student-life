@@ -4420,6 +4420,32 @@ async function setExperimentCohort(userId, cohort) {
 
 // Claim scoring for a session (idempotent, owner-scoped, lease-recoverable —
 // all enforced in the RPC's WHERE). Returns TRUE iff THIS call won the claim.
+// ── Per-principle probe counter (migration 076, feedback 47) ──────────────
+// Read/write sessions.probe_state. Shape: {principle_id, probes, updated_at}.
+// FAIL-SOFT BOTH WAYS: a read error returns null and a write error is swallowed.
+// The counter exists to make the scan stop over-probing; if it breaks, the scan
+// must still run — a learner never loses a session because a counter failed.
+// AUDIT: that fail-soft is also the risk. A persistently failing write means the
+// count never rises and the cap never arrives, silently restoring today's
+// behaviour with no error anywhere. The console.error is the only signal.
+async function getProbeState(sessionId) {
+  const client = getClient();
+  if (!client) return null;
+  const { data, error } = await client
+    .from('sessions').select('probe_state').eq('session_id', sessionId).single();
+  if (error) { console.error(`[db] getProbeState failed ${sessionId}: ${error.message}`); return null; }
+  return (data && data.probe_state) || null;
+}
+
+async function saveProbeState(sessionId, state) {
+  const client = getClient();
+  if (!client) return false;
+  const { error } = await client
+    .from('sessions').update({ probe_state: state }).eq('session_id', sessionId);
+  if (error) { console.error(`[db] saveProbeState failed ${sessionId}: ${error.message}`); return false; }
+  return true;
+}
+
 async function beginScoring(sessionId, userId, endId) {
   const client = getClient();
   if (!client) throw new Error('beginScoring requires Supabase to be configured');
@@ -5092,6 +5118,8 @@ module.exports = {
   deleteDraft,
   // Probe v2 bridge (migration 028)
   beginScoring,
+  getProbeState,
+  saveProbeState,
   persistProbeReports,
   countProbeExchanges,
   getProbePayload,

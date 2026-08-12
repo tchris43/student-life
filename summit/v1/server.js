@@ -8310,6 +8310,10 @@ function buildProberDeps(req) {
     // #185: the material's prof-set probe-mode config, injected into the mode's
     // context (dark). Fail-soft null on DB miss.
     getProbeConfig: (materialId) => db.getProbeConfig(materialId),
+    // Per-principle probe counter (migration 076, feedback 47). Both fail-soft:
+    // a broken counter must never cost a learner their scan.
+    getProbeState: (sessionId) => db.getProbeState(sessionId),
+    saveProbeState: (sessionId, state) => db.saveProbeState(sessionId, state),
     // Learner-chosen probe MODE (gapfinder / pretest) selects a Prober variant;
     // sent per /api/chat turn in req.body.probeMode. Falls back to the base Prober
     // (placeholder variants + unknown/absent mode). See resolveProberPrompt.

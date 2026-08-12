@@ -276,6 +276,10 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName, u
   }
   let toolInputRaw = '';
   let toolInputParsed = null;
+  // Every tool block emitted this turn, keyed by name (probe_meta, end_probe).
+  const toolCalls = {};
+  let openToolName = null;
+  let openToolRaw = '';
   let stopReason = null;
   // Billing buckets (migration 066) — default 0 so a missing cache field never
   // writes a null into a cost column.
@@ -313,25 +317,42 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName, u
     }
     // Tool-use start → mark detection
     else if (evt.type === 'content_block_start'
-             && evt.content_block?.type === 'tool_use'
-             && evt.content_block?.name === expectedToolName) {
-      toolDetected = true;
-      toolInputRaw = '';
+             && evt.content_block?.type === 'tool_use') {
+      // Capture EVERY tool block, not just the expected one. The Gap-Finder now
+      // emits probe_meta (principle_id + probe_type) alongside its prose so the
+      // runtime can count probes per principle; end_probe still drives the close.
+      openToolName = evt.content_block.name || null;
+      openToolRaw = '';
+      if (openToolName === expectedToolName) {
+        toolDetected = true;
+        toolInputRaw = '';
+      }
     }
     // Tool-use input streaming
     else if (evt.type === 'content_block_delta'
              && evt.delta?.type === 'input_json_delta'
-             && toolDetected && toolInputParsed === null) {
+             && openToolName) {
       stampTtft();
-      toolInputRaw += evt.delta.partial_json || '';
+      openToolRaw += evt.delta.partial_json || '';
+      if (openToolName === expectedToolName && toolInputParsed === null) {
+        toolInputRaw += evt.delta.partial_json || '';
+      }
     }
     // Tool-use input complete → parse
-    else if (evt.type === 'content_block_stop' && toolDetected && toolInputParsed === null) {
+    else if (evt.type === 'content_block_stop' && openToolName) {
+      // AUDIT: a malformed payload is recorded as ABSENT, never as {} — a silent
+      // empty object would read as "the model declared a principle" and quietly
+      // reset the probe counter, which is the failure this whole change exists to fix.
       try {
-        toolInputParsed = JSON.parse(toolInputRaw || '{}');
+        toolCalls[openToolName] = JSON.parse(openToolRaw || '{}');
       } catch (e) {
-        console.error(`[probe-chat] tool input parse failed: ${e.message} raw=${toolInputRaw}`);
+        console.error(`[probe-chat] tool input parse failed (${openToolName}): ${e.message}`);
       }
+      if (openToolName === expectedToolName && toolInputParsed === null) {
+        toolInputParsed = toolCalls[openToolName] ?? null;
+      }
+      openToolName = null;
+      openToolRaw = '';
     }
     // Final stop reason (+ cumulative output tokens, migration 066)
     else if (evt.type === 'message_delta') {
@@ -357,7 +378,7 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName, u
   // so the learner sees it (and so fullResponse is what they actually saw).
   flushOpener();
 
-  return { fullResponse, toolDetected, toolInputRaw, toolInputParsed, stopReason, openerStripped };
+  return { fullResponse, toolDetected, toolInputRaw, toolInputParsed, stopReason, openerStripped, toolCalls };
 
   // AUDIT: fire-and-forget after the stream drains — telemetry must never delay
   // or break the learner's turn. Resolves the long-standing
