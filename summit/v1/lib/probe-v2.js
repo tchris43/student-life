@@ -542,6 +542,39 @@ const PROBE_META_TOOL = {
   },
 };
 
+// Build the transient [SCAN STATE] line injected before the Prober's turn.
+// EXPORTED so the replay harness injects the IDENTICAL text. AUDIT: this was
+// inline in handleProbeV2Chat, so replay.js silently omitted it — the harness
+// then reported a case CLEAN that had failed in production on the same prefix,
+// because the model was never shown a message production had shown it. A
+// harness that does not reproduce production conditions reports a number about
+// nothing. Any future per-turn injection belongs here for the same reason.
+function buildScanStateLine(probeState) {
+  if (!probeState || !probeState.principle_id) return null;
+  const claims = Array.isArray(probeState.established) ? probeState.established : [];
+  // AUDIT: FACTS ONLY — no instruction about what to do with them. The line used
+  // to end with "Close it as soon as the read is clear" (or, at the cap, "mark it
+  // and open a different principle now"), and that directive MANUFACTURED a defect:
+  // measured on case term-1, the same prompt on the same prefix asked the learner
+  // to NAME a concept they had already described in 4 of 8 runs with the directive
+  // present and 0 of 8 with it absent. Under closure pressure the fastest way to
+  // call a principle done is to demand the word for it. The cap itself is already
+  // stated in the prompt as a rule; the runtime's job is to supply the count the
+  // model cannot keep, not to re-issue the rule as an order.
+  return `[SCAN STATE] You have already asked ${probeState.probes} question(s) about principle `
+    + `${probeState.principle_id}. The cap is TWO.`
+    + (claims.length
+      // AUDIT: the anti-parrot clause is load-bearing, not politeness. Handing the
+      // model a list of the learner's own claims invites it to recite them back
+      // ("You said the dot is erased when…"), which reads as a verdict and trips
+      // the NEVER EVALUATE ban this prompt spends a whole section on. The list is
+      // a suppression record, not conversational material.
+      ? `${EOL_LIST}They have already established the following. Do not ask for any of it again, `
+        + `and do not repeat it back to them — this is a record for you, not something to discuss:`
+        + `${EOL_LIST}- ${claims.join(`${EOL_LIST}- `)}`
+      : '');
+}
+
 // How many learner claims ride forward on one principle. A ceiling, not a target:
 // the list is injected into every subsequent turn, so an unbounded one would grow
 // the context on a long principle and bury the rule it exists to serve.
@@ -957,27 +990,8 @@ async function handleProbeV2Chat(req, res, deps) {
     if (deps.getProbeState) {
       try { probeState = await deps.getProbeState(sessionId); } catch (_) { probeState = null; }
     }
-    if (probeState && probeState.principle_id) {
-      const claims = Array.isArray(probeState.established) ? probeState.established : [];
-      modelMessages.push({
-        role: 'user',
-        content: `[SCAN STATE] You have already asked ${probeState.probes} question(s) about principle `
-          + `${probeState.principle_id}. The cap is TWO. `
-          + (probeState.probes >= 2
-            ? 'You are AT the cap: mark it with what you have and open a different principle now.'
-            : 'Close it as soon as the read is clear.')
-          + (claims.length
-            // AUDIT: the anti-parrot clause is load-bearing, not politeness. Handing
-            // the model a list of the learner's own claims invites it to recite them
-            // back ("You said the dot is erased when…"), which reads as a verdict and
-            // trips the NEVER EVALUATE ban this prompt spends a whole section on.
-            // The list is a suppression record, not conversational material.
-            ? `${EOL_LIST}They have already established the following. Do not ask for any of it again, `
-              + `and do not repeat it back to them — this is a record for you, not something to discuss:`
-              + `${EOL_LIST}- ${claims.join(`${EOL_LIST}- `)}`
-            : ''),
-      });
-    }
+    const scanStateLine = buildScanStateLine(probeState);
+    if (scanStateLine) modelMessages.push({ role: 'user', content: scanStateLine });
     const proberModel = process.env.PROBER_MODEL || 'claude-sonnet-4-6';
     const proberStartedAt = Date.now();
     const stream = await callModel(systemPrompt, modelMessages, {
@@ -1280,6 +1294,8 @@ module.exports = {
   END_PROBE_TOOL,
   PROBE_META_TOOL,
   _mergeProbeState,
+  buildScanStateLine,
+  _classifyProbeTurn,
   PHASES,
   PROBE_V2_PHASES,
   SCORER_MAX_ATTEMPTS,

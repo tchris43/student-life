@@ -42,6 +42,64 @@ Did the learner just tell you they don't know, can't recall, or have nothing to 
 
 Answer with exactly one word: yes or no.`;
 
+
+// Rebuild what sessions.probe_state would have held just before the cut, by
+// running the SAME classifier production runs over each prior exchange. Cached
+// per (fixture, cut) because every variant of a case shares one prefix — the
+// derivation must not vary between the arms being compared, and paying for it
+// once per arm would both cost more and risk exactly that.
+const _probeStateCache = new Map();
+async function deriveProbeState(cfx, prefix) {
+  const key = `${cfx.sessionId || 'fx'}:${prefix[prefix.length - 1].id}`;
+  if (_probeStateCache.has(key)) return _probeStateCache.get(key);
+
+  const hierarchy = (cfx.payload && Array.isArray(cfx.payload.principle_hierarchy))
+    ? cfx.payload.principle_hierarchy : [];
+  const principleList = hierarchy.map((p) => `${p.id}: ${p.label || p.name || p.principle || ''}`).join(String.fromCharCode(10));
+  const validIds = hierarchy.map((p) => p && p.id).filter(Boolean);
+  // Mirrors server.js's callModelWithTool signature so _classifyProbeTurn runs
+  // unmodified. Haiku by default, same as production's PROBE_CLASSIFIER_MODEL.
+  const cw = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+  const deps = {
+    callModelWithTool: (systemPrompt, msgs, tool, opts) => cw.messages.create({
+      model: (opts && opts.model) || process.env.PROBE_CLASSIFIER_MODEL || 'claude-haiku-4-5',
+      max_tokens: (opts && opts.max_tokens) || 400,
+      system: systemPrompt,
+      tools: [tool],
+      tool_choice: (opts && opts.tool_choice) || { type: 'tool', name: tool.name },
+      messages: msgs,
+    }),
+  };
+
+  let state = null;
+  // Walk every COMPLETED exchange before the cut. The final learner turn has no
+  // agent reply yet, so it contributes nothing — matching production, where the
+  // counter updates only after a turn streams.
+  for (let i = 1; i < prefix.length - 1; i += 1) {
+    if (prefix[i].role !== 'assistant' || prefix[i - 1].role !== 'user') continue;
+    let meta = null;
+    try {
+      meta = await probeV2._classifyProbeTurn(deps, {
+        sessionId: 'replay',
+        principleList,
+        learnerTurn: prefix[i - 1].content,
+        agentTurn: prefix[i].content,
+      });
+    } catch (e) {
+      console.error(`  [scan-state] classify failed at msg ${prefix[i].id}: ${e.message}`);
+    }
+    state = probeV2._mergeProbeState(
+      state,
+      meta && typeof meta.principle_id === 'string' ? meta.principle_id : null,
+      meta && Array.isArray(meta.established) ? meta.established : [],
+      validIds,
+    );
+  }
+  _probeStateCache.set(key, state);
+  if (state) console.log(`  [scan-state] ${state.principle_id} x${state.probes}, ${state.established.length} claim(s)`);
+  return state;
+}
+
 function parseArgs(argv) {
   const args = { variants: null, cases: null, dryRun: false, model: DEFAULT_MODEL, label: null, repeat: 1, batch: false, adaptive: false };
   for (let i = 2; i < argv.length; i += 1) {
@@ -224,6 +282,16 @@ async function main() {
 
     const clientMessages = prefix.map((m) => ({ role: m.role, content: m.content }));
     const messages = probeV2.buildProberMessages(cfx.payload, clientMessages, cfx.probeConfig, keepBridge);
+
+    // [SCAN STATE] — production injects a per-turn counter line before the Prober
+    // sees the learner. Omitting it made this harness replay a DIFFERENT context
+    // than the one the defect occurred in: term-1 came back 8/8 clean here while
+    // the real turn on the same prefix asked for a label. Derived by replaying the
+    // real classifier over the prefix, then rendered with production's own
+    // buildScanStateLine so the two can never drift apart again.
+    const scanState = await deriveProbeState(cfx, prefix);
+    const scanLine = probeV2.buildScanStateLine(scanState);
+    if (scanLine) messages.push({ role: 'user', content: scanLine });
 
     {
      const repeat = c.repeat || args.repeat;

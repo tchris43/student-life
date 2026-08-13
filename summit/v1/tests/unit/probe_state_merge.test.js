@@ -140,3 +140,42 @@ test('no valid-id list supplied → validation is skipped, not failed closed', (
   // Callers without a principle list must keep working; failing closed here would
   // silently disable the counter for any session whose payload did not load.
 });
+
+// ── buildScanStateLine — the [SCAN STATE] text injected before the Prober's turn.
+// CONTRACT TEST. Two consumers: handleProbeV2Chat (production) and the replay
+// harness. They diverged once already — replay omitted the line entirely and
+// reported case term-1 CLEAN when production had failed on the same prefix.
+const { buildScanStateLine } = require('../../lib/probe-v2');
+
+test('the line states FACTS and issues no instruction', () => {
+  const line = buildScanStateLine({ principle_id: 'P8', probes: 1, established: [] });
+  assert.match(line, /already asked 1 question\(s\) about principle P8/);
+  assert.match(line, /The cap is TWO/);
+  // Counter-example, and it is measured: with "Close it as soon as the read is
+  // clear" appended, the same prompt on the same prefix demanded the learner NAME
+  // a concept they had already described in 4 of 8 runs; without it, 0 of 8.
+  assert.doesNotMatch(line, /Close it as soon as/i);
+  assert.doesNotMatch(line, /open a different principle now/i);
+});
+
+test('at the cap the line still only reports the count', () => {
+  const line = buildScanStateLine({ principle_id: 'P8', probes: 2, established: [] });
+  assert.match(line, /already asked 2 question\(s\)/);
+  assert.doesNotMatch(line, /AT the cap/i);
+  // The cap is enforced by the count plus the prompt's own rule. Measured on case
+  // cap-1: 12/12 runs opened a new principle with no directive present.
+});
+
+test('established claims carry the anti-parrot instruction', () => {
+  const line = buildScanStateLine({ principle_id: 'P4', probes: 1, established: ['the dot is erased on a dead end'] });
+  assert.match(line, /- the dot is erased on a dead end/);
+  assert.match(line, /do not repeat it back to them/);
+  // Reciting a learner's own claims reads as a verdict and trips NEVER EVALUATE.
+});
+
+test('no state, or a state with no principle, injects nothing', () => {
+  assert.strictEqual(buildScanStateLine(null), null);
+  assert.strictEqual(buildScanStateLine({}), null);
+  assert.strictEqual(buildScanStateLine({ probes: 3 }), null);
+  // A session before the first classification must not receive an empty header.
+});
