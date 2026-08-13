@@ -655,3 +655,31 @@ Four of Scott's rulings, shipped together. All four share one principle: **decid
 - **Why it hid for so long:** the sibling surfaces (`student.html`,
   `onboarding/dashboard.html`) wrap the same control in a `<div hidden>`, which has no
   author `display` rule and therefore works. Only `professor.html` used a `<label>`.
+
+## Local Ollama provider (`LLM_PROVIDER=ollama`) — 2026-08-13
+
+Opt-in free local path (`npm run start:ollama`). Inert unless the flag is set
+exactly to `ollama`; Render never sets it. Seam is `lib/llm-provider.js`, swapped
+in ONCE where `anthropicClient` is constructed in `server.js` — every call site
+inherits it, so never add per-call-site provider branches.
+
+- If **prod messages stop persisting after a deploy**: check that `_writeExchange`
+  in `db.js` still OMITS the `provider` key when not on Ollama. Sending
+  `provider: null` to a database without migration 077 makes PostgREST reject the
+  whole insert, and the write is fire-and-forget — so it is SILENT transcript
+  loss, not an error. Same shape as migrations 033/047.
+- If **a local run 503s with "API not configured"**: the `anthropicClient`
+  construction is gated on `hasApiKey()` again. The Ollama branch must come
+  BEFORE that check — a free run has no `ANTHROPIC_API_KEY` at all.
+- If **a local session forgets the gameplan / early transcript mid-way**: `num_ctx`
+  is too small. Ollama's default window silently truncates from the FRONT with no
+  error. Raise `OLLAMA_NUM_CTX` (default 32768). It reads as "the local model is
+  dumb"; it is not.
+- If **intake never ends locally** (`end_intake` never fires): Ollama has no
+  `tool_choice`, so a forced tool call is a request, not a guarantee. Check the
+  model is tool-capable (`qwen3:8b` or similar) before suspecting the prompt.
+- If **local turns show up in Scott's research data**: migration 077 has not been
+  applied. The `consenting_sessions` / `consenting_scores` views exclude any
+  session with a non-NULL `messages.provider`.
+- If **local scores look like garbage**: expected. A local model against Agent 4's
+  schema degrades; the degradation guard fires. Local scoring proves WIRING only.
