@@ -154,7 +154,7 @@ async function fetchFixture(summit, sessionId, cache) {
   if (mErr) throw new Error(`fixture ${sessionId}: messages fetch failed: ${mErr.message}`);
 
   const { data: material, error: pErr } = await summit
-    .from('probe_materials').select('title, probe_payload, probe_config')
+    .from('probe_materials').select('title, probe_payload, probe_config, report_mode')
     .eq('material_id', session.material_id).single();
   if (pErr) throw new Error(`fixture ${sessionId}: material fetch failed: ${pErr.message}`);
 
@@ -163,6 +163,9 @@ async function fetchFixture(summit, sessionId, cache) {
     materialTitle: material.title,
     probeConfig: material.probe_config,
     payload: material.probe_payload,
+    // The Scorer is told which mode ran, so the replay has to carry it or the
+    // Scorer grades a Gap-Finder scan with Pre-Test framing.
+    probeMode: (material.probe_config && material.probe_config.probe_mode) || material.report_mode || null,
     messages: rows,
     byId: new Map(rows.map((m) => [m.id, m])),
   };
@@ -230,6 +233,45 @@ function scoreByTeachTerms(output, teachTerms) {
   };
 }
 
+// Field assertions for structured output. Path syntax is the obvious one —
+// `principle_gaps[0].score`, `student_report.summary` — because a case author
+// is writing it by hand from a sample of the agent's own output.
+//
+// AUDIT: a path that does not exist FAILS the case; it never passes vacuously.
+// "The field I asserted on isn't there" is a real failure of the prompt edit —
+// treating a missing path as "nothing to check, so fine" would turn a Scorer
+// that stopped emitting principle_gaps entirely into a green run.
+function readPath(obj, path) {
+  const parts = String(path).split('.').flatMap((seg) => {
+    const out = [];
+    const name = seg.replace(/\[(\d+)\]/g, (_, i) => { out.push(Number(i)); return ''; });
+    return name ? [name, ...out] : out;
+  });
+  let cur = obj;
+  for (const p of parts) {
+    if (cur === null || cur === undefined) return undefined;
+    cur = cur[p];
+  }
+  return cur;
+}
+
+function scoreByExpectJson(artifact, expectations) {
+  const failures = [];
+  for (const e of expectations || []) {
+    const actual = readPath(artifact, e.path);
+    if (actual === undefined) {
+      failures.push(`${e.path} is missing`);
+    } else if (JSON.stringify(actual) !== JSON.stringify(e.equals)) {
+      failures.push(`${e.path} = ${JSON.stringify(actual)}, expected ${JSON.stringify(e.equals)}`);
+    }
+  }
+  return {
+    passed: failures.length === 0,
+    scored_by: 'expect_json',
+    fail_reason: failures.length ? failures.join('; ') : null,
+  };
+}
+
 async function scoreByJudge(client, model, judgePrompt, output) {
   const resp = await client.messages.create({
     model,
@@ -273,7 +315,11 @@ async function executeRun(run, deps) {
   const variants = [{ name: 'candidate', text: candidate }];
   if (run.include_baseline) variants.push({ name: 'baseline', text: livePrompt(agentDef) });
 
-  const model = run.model || process.env.PROBER_MODEL || 'claude-haiku-4-5';
+  // Each agent runs on its own production model. Replaying the Scorer on the
+  // Prober's Haiku would measure a model change wearing a prompt change's label.
+  const model = run.model
+    || process.env[agentDef.defaultModelEnv]
+    || agentDef.defaultModel;
   const fixtures = new Map();
   const rows = [];
   let spent = 0;
@@ -294,6 +340,50 @@ async function executeRun(run, deps) {
             + `${variants.length * cases.length} calls. Resets at midnight.`),
           { refused: true },
         );
+      }
+
+      // Artifact agents (Scorer, Decomposer) consume a whole input and emit a
+      // structured object. None of the cut-point machinery below applies.
+      if (agentDef.kind === 'artifact') {
+        const fx = c.fixture ? await fetchFixture(summit, c.fixture, fixtures) : {};
+        if (c.source_material) fx.sourceMaterial = c.source_material;
+        for (let rep = 1; rep <= run.repeat_n; rep += 1) {
+          const row = {
+            run_id: run.id,
+            case_key: c.case_key,
+            variant: v.name,
+            rep,
+            model,
+            prompt_sha256: promptHash,
+            real_output: null,
+          };
+          try {
+            const artifact = await agentDef.run({
+              promptText: v.text, fixture: fx, anthropic, model,
+            });
+            row.output = JSON.stringify(artifact, null, 2);
+            Object.assign(row, scoreByExpectJson(artifact, c.expect_json));
+            // AUDIT: usage is not on the return value — runScorer/runDecomposer
+            // return the parsed artifact, not the API response. Priced from a
+            // measured token count rather than guessed, so the ledger stays real.
+            const counted = await anthropic.messages.countTokens({
+              model,
+              system: v.text,
+              messages: [{ role: 'user', content: '(replay input)' }],
+            }).catch(() => null);
+            row.usage = { input_tokens: counted ? counted.input_tokens : 0,
+              output_tokens: Math.ceil(row.output.length / 4) };
+            row.cost_usd = cost.rowCost({ model, usage: row.usage, viaBatch: run.via_batch });
+            spent += row.cost_usd;
+          } catch (err) {
+            row.output = '';
+            row.passed = false;   // a throw IS a failing case, not an absent one
+            row.fail_reason = `error: ${err.message}`;
+            row.cost_usd = 0;
+          }
+          rows.push(row);
+        }
+        continue;
       }
 
       const fx = await fetchFixture(summit, c.fixture, fixtures);
@@ -433,7 +523,35 @@ function start() {
   return () => clearInterval(timer);
 }
 
+// CLI: drain exactly one queued run and exit. This is how the harness gets
+// tested from a terminal before it is ever trusted to run unattended in Render —
+// one run, watched, with the cost printed, instead of a background loop nobody
+// is looking at.
+//
+//   node lib/replay-worker.js --once
+//
+if (require.main === module) {
+  const deps = {
+    todos: todosClient(),
+    summit: summitClient(),
+    anthropic: new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY }),
+  };
+  spendToday(deps.todos)
+    .then((s) => {
+      console.log(`[replay] spend today: $${Number(s.spent_usd).toFixed(4)} of $${s.cap_usd} `
+        + `(${s.calls} calls) — $${Number(s.remaining_usd).toFixed(2)} left`);
+      return tick(deps);
+    })
+    .then(() => spendToday(deps.todos))
+    .then((s) => {
+      console.log(`[replay] spend after: $${Number(s.spent_usd).toFixed(4)} of $${s.cap_usd}`);
+      process.exit(0);
+    })
+    .catch((e) => { console.error('[replay]', e.stack || e.message); process.exit(1); });
+}
+
 module.exports = {
   start, tick, executeRun, claimNextRun, spendToday,
-  scoreByTeachTerms, fetchFixture, livePrompt, resolveCutIndex,
+  scoreByTeachTerms, scoreByExpectJson, readPath,
+  fetchFixture, livePrompt, resolveCutIndex,
 };

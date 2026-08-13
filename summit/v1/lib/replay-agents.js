@@ -28,7 +28,11 @@ const probeV2 = require('./probe-v2.js');
 // the swapped-argument bug fixed 2026-08-12 in experiments/gapfinder/replay.js.
 function proberFamily(probeMode) {
   return {
+    kind: 'turn',
     probeMode,
+    defaultModelEnv: 'PROBER_MODEL',
+    defaultModel: 'claude-haiku-4-5',
+    maxTokens: 1500,
     promptFile: `agent_${probeMode}.md`,
     // The draft the prompt editor writes for this agent (prompt_drafts.agent).
     draftKey: probeMode,
@@ -50,10 +54,100 @@ function proberFamily(probeMode) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Artifact agents — Scorer and Decomposer.
+// ---------------------------------------------------------------------------
+// These do not take a conversational turn, so almost none of the turn machinery
+// applies: there is no cut point, no "what did it say next", no learner reading
+// the output. They consume a whole recorded input and emit a structured object.
+//
+// They are also EASIER to replay than the prober family, because production
+// already injects their prompt: runScorer / runDecomposer take `systemPrompt` as
+// a dependency. The harness passes the candidate prompt in through that same
+// seam, so the replayed call is production's call with one substituted argument
+// — a narrower difference than the prober path can claim.
+//
+// AUDIT: `callModelWithTool` is re-implemented here rather than imported from
+// server.js. Importing it would boot the Express app (routes, timers, the
+// replay worker itself) as a side effect of scoring a case. The contract is
+// narrow — send a forced-tool request, return the raw Anthropic response — and
+// it is pinned by a test. If server.js's version grows behavior the scorer
+// depends on, this diverges silently; that is the cost of not booting a server
+// inside a test harness, and it is the right trade at this size.
+function toolCaller(anthropic, model, maxTokens) {
+  return async function callModelWithTool(systemPrompt, messages, tool) {
+    return anthropic.messages.create({
+      model,
+      max_tokens: maxTokens,
+      system: [{ type: 'text', text: systemPrompt, cache_control: { type: 'ephemeral' } }],
+      messages,
+      tools: [tool],
+      tool_choice: { type: 'tool', name: tool.name },
+    });
+  };
+}
+
+const scorer = {
+  kind: 'artifact',
+  promptFile: 'agent_scorer.md',
+  draftKey: 'scorer',
+  defaultModelEnv: 'SCORER_MODEL',
+  defaultModel: 'claude-sonnet-4-6',
+  maxTokens: 8192,
+  // The recorded session IS the input. No cut point: the Scorer grades the whole
+  // thing, so replaying half of it would grade a conversation that never happened.
+  async run({ promptText, fixture, anthropic, model }) {
+    const out = await probeV2.runScorer(
+      {
+        transcript: fixture.messages.map((m) => ({ role: m.role, content: m.content })),
+        payload: fixture.payload,
+        probeMode: fixture.probeMode,
+        sessionId: fixture.sessionId,
+      },
+      {
+        callModelWithTool: toolCaller(anthropic, model, 8192),
+        systemPrompt: promptText,
+        // No schema validation here ON PURPOSE. Production rejects a malformed
+        // score so a learner never sees one; the harness must SHOW it, because
+        // "this prompt edit makes the Scorer emit an invalid shape" is exactly
+        // the finding a replay exists to surface. Swallowing it as a throw would
+        // report the edit as an error instead of as a failing case.
+        validateReports: null,
+      },
+    );
+    return out;
+  },
+};
+
+const decomposer = {
+  kind: 'artifact',
+  promptFile: 'agent_decomposer.md',
+  draftKey: 'decomposer',
+  defaultModelEnv: 'DECOMPOSER_MODEL',
+  defaultModel: 'claude-sonnet-4-6',
+  maxTokens: 16000,
+  // Input is the professor's source material, not a transcript. The recorded
+  // session is only how we find WHICH material to re-decompose.
+  async run({ promptText, fixture, anthropic, model }) {
+    if (!fixture.sourceMaterial) {
+      throw new Error('decomposer replay needs the source material — the recorded '
+        + 'session\'s probe_materials row has no source_text to re-decompose');
+    }
+    return probeV2.runDecomposer(fixture.sourceMaterial, {
+      callModelWithTool: toolCaller(anthropic, model, 16000),
+      systemPrompt: promptText,
+      validatePayload: null,   // same reasoning as the Scorer above
+      assessmentFormat: fixture.assessmentFormat || null,
+    });
+  },
+};
+
 const AGENTS = {
   gapfinder: proberFamily('gapfinder'),
   prober: proberFamily('prober'),
   pretest: proberFamily('pretest'),
+  scorer,
+  decomposer,
 };
 
 function getAgent(name) {
