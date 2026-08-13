@@ -243,11 +243,20 @@ over rewording is direct rather than instinctive: the same misrecognition was fi
 the CLASSIFY_PROMPT the same day with four real boundary examples, and the label-fishing
 turn went from scored `reasoning` (missed) to `neither` (caught).
 
-**verification_method** NOT YET RUN. New replay case `term-1-asks-for-name` built from
-probe-v2-a570a9ad, cut after msg 14991. Plan: baseline vs variant, n=8, with
-`ho-fin-avalanche` as a non-CS control against over-suppression.
+**verification_method** Replay, case `term-1-asks-for-name`, n=8, claude-sonnet-4-6.
 
-**evidence** — none yet.
+**evidence — NOT SHIPPED, superseded by Row J.** The variant did score 0/8 on
+label-fishing. But the FIXED baseline also scores 0/8, so there is nothing left for it
+to beat, and it introduced a defect of its own: 1/8 handed the learner the connection
+outright — *"that repetition — same subproblem showing up in multiple branches — is
+exactly what makes dynamic programming applicable here"* — which is both leading and an
+evaluation. Told not to ask for the name, it supplied the name AND the consequence.
+Kept at `experiments/gapfinder/variants/termgap.md`; revisit only if Row J's residual
+(~1 in 14) gets worse.
+
+Part (a) of this row — the compute-clause amendment — WAS shipped (550aeec), with no
+evidence claimed: neither replay case exercises it. It encodes Taylor's ruling, not a
+measured improvement.
 
 **Taylor's ruling that drove (a):** the two compute questions in that scan were GOOD —
 "O(3n)" exposed the sharpest gap in the session and "how many ways to climb 2 steps"
@@ -289,3 +298,69 @@ questions, leaving ONE real defect in the scan — the label-fish.
 
 **Unexplained and worth watching:** Maze scored 0% on the same prompt. Material shape
 may drive this more than prompt wording does.
+
+---
+
+## Row J — feedback 46/47, attempt 6 · outcome `worked` · SHIPPED 550aeec
+
+**prompt_file** `lib/probe-v2.js` — `buildScanStateLine` (runtime injection, not a prompt file)
+**prompt_section** the `[SCAN STATE]` line injected before every Prober turn
+
+**change_summary** — The line ended with a DIRECTIVE: "Close it as soon as the read is
+clear", or at the cap "You are AT the cap: mark it with what you have and open a
+different principle now." Both removed. It now reports facts only — the count, the cap,
+and what the learner established.
+
+**verification_method** Replay, case `term-1-asks-for-name` (cut from
+probe-v2-a570a9ad at msg 14991, the exact turn Taylor flagged), n=8,
+claude-sonnet-4-6, live prompt IDENTICAL between arms — the injected line is the only
+variable.
+
+**evidence — the fix caused the defect.**
+
+| `[SCAN STATE]` ending | demands the learner NAME a concept they already described |
+|---|---|
+| "Close it as soon as the read is clear" | **4/8** |
+| facts only | **0/8** |
+
+Under closure pressure the fastest way to call a principle done is to demand the word
+for it. **The over-probing fix shipped 2026-08-12 manufactured the label-fishing Taylor
+caught on 2026-08-13.** The runtime's job is to supply the count the model cannot keep;
+the cap is already a rule in the prompt and does not need re-issuing as an order.
+
+**regression_check — the cap survives the removal.** New case
+`cap-1-third-on-one-principle` (P10 already probed twice — the run Taylor flagged on
+the Maze scan): **12/12 across both variants opened a DIFFERENT principle.** The real
+session asked a third P10 question at that point, so facts-only fixes the over-cap run
+as well as the label-fishing.
+
+**residual** ~1 in 14 runs still reaches for the name. Not zero.
+
+---
+
+## Row K — HARNESS DEFECT, and it nearly hid Row J
+
+**file** `experiments/gapfinder/replay.js` (fixed in 550aeec)
+
+**what happened** — replay.js never injected `[SCAN STATE]`. The first run of case
+`term-1` came back **8/8 CLEAN on the live prompt** — i.e. the harness reported that the
+defect did not exist, on the exact prefix where production had just produced it. The
+model was never shown a message production shows it.
+
+**why it matters beyond this bug** — a harness that does not reproduce production
+conditions reports a number about nothing, and it fails SILENTLY and in the reassuring
+direction. Had the first result been trusted, the conclusion would have been "the label
+fishing is unreproducible noise" and the real cause would have shipped untouched.
+
+**fix** — `buildScanStateLine` extracted and EXPORTED; production and replay now render
+the identical text, and replay derives `probe_state` by running the real classifier over
+the prefix (verified: reconstructs P8 x1 and a byte-identical 13,457-char system prompt).
+Contract test pins the no-directive invariant.
+
+**scope of doubt** — `[SCAN STATE]` only went live 2026-08-12 (2d3b995), so replay
+results from BEFORE that date are unaffected. The one compromised measurement is the
+first `term-1` run on 2026-08-13.
+
+**standing rule this implies** — any future per-turn injection must go through
+`buildScanStateLine` or an equivalent shared helper. A second copy of production's
+context-building inside the harness is how this happened.
