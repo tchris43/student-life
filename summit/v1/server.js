@@ -1354,6 +1354,21 @@ async function callModelWithTool(systemPrompt, messages, tool, options = {}) {
   const max_tokens = options.max_tokens ?? AGENT_CONFIG.synthesis.max_tokens;
   const temperature = options.temperature ?? AGENT_CONFIG.synthesis.temperature;
 
+  // AUDIT: `temperature` is REMOVED from the API on Opus 4.7 and every model after
+  // it (Opus 4.8 / Opus 5 / Sonnet 5 / Fable 5) — sending it is a hard 400 before
+  // the request is even attempted, not a warning. This wrapper had always attached
+  // AGENT_CONFIG.synthesis.temperature unconditionally, which was correct for the
+  // whole 4.6-family era and becomes a call-breaker the moment any call site points
+  // at a newer model. The gate is an ALLOW-list, not a deny-list, and that direction
+  // is the load-bearing part: omitting temperature is always safe (the SDK default
+  // applies), while sending it to an unrecognized future model 400s the whole call.
+  // So an unknown model silently loses temperature rather than silently breaking.
+  // Consequence worth knowing: on a sampling-free model the synthesis temperature of
+  // 0.1 stops applying, so structured-output reproducibility now rests on the forced
+  // tool_choice + schema alone, not on low-temperature sampling.
+  const MODELS_ACCEPTING_TEMPERATURE = /^claude-(opus-4-[56]|sonnet-4-[56]|haiku-4-5|3)/;
+  const acceptsTemperature = MODELS_ACCEPTING_TEMPERATURE.test(model);
+
   // AUDIT: Token usage + latency are captured HERE, inside the wrapper, rather
   // than at each call site. That is deliberate and load-bearing: when recording
   // was every caller's job, seven call sites forgot — close-detector, the
@@ -1376,7 +1391,7 @@ async function callModelWithTool(systemPrompt, messages, tool, options = {}) {
   const params = {
     model,
     max_tokens,
-    temperature,
+    ...(acceptsTemperature ? { temperature } : {}),
     system: [
       {
         type: 'text',
@@ -1388,6 +1403,27 @@ async function callModelWithTool(systemPrompt, messages, tool, options = {}) {
     tools: [tool],
     tool_choice: { type: 'tool', name: tool.name },
   };
+
+  // AUDIT: thinking + output_config pass-through (2026-08-13). callModel has carried
+  // both since the A1/A3 chat path needed them; this wrapper never did, so a tool
+  // call site had no way to ask for a reasoning channel or an effort level. Both stay
+  // OPT-IN — omitted unless the caller passes them — so the seven existing call sites
+  // send a byte-identical request and are untouched.
+  //   `effort` lives INSIDE output_config, not top-level: {effort:'medium'} sent at the
+  //   top level is ignored silently, which is the failure that looks like "the knob did
+  //   nothing" rather than an error.
+  //   On Opus 5 thinking is ON by default, so a caller wanting it need not pass
+  //   `thinking` at all — but thinking tokens and response tokens share ONE max_tokens
+  //   budget, so any call site that turns this on must re-check its cap.
+  //   Forced tool_choice (which every caller of this wrapper uses) is compatible with
+  //   thinking on the first-party API; it is Bedrock that requires thinking disabled
+  //   alongside a forced tool, and Summit does not call through Bedrock.
+  if (options.thinking !== undefined) {
+    params.thinking = options.thinking;
+  }
+  if (options.output_config !== undefined) {
+    params.output_config = options.output_config;
+  }
 
   // AUDIT: opt-in streaming, for ONE reason — the non-streaming ceiling.
   //   The SDK refuses a non-streaming request whose projected duration exceeds its

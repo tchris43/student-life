@@ -105,7 +105,21 @@ test('the decompose turn is labelled separately for cost tracking', async () => 
   const { deps } = makeDeps({ calls });
   await runProjectDecompose({ projectId: 'p1', userId: 'u1', deps, logger: silent });
   assert.equal(calls[0].options.endpoint, 'decompose-runner');
-  assert.equal(calls[0].options.max_tokens, 64000);
+  assert.equal(calls[0].options.max_tokens, 128000);
+});
+
+// CE: fails if anyone reverts the carve to AGENT_CONFIG.synthesis (claude-haiku-4-5) by
+// dropping the per-call-site model override, or moves `effort` to the top level where the
+// API ignores it silently. Both are silent regressions — the carve still succeeds, just
+// on a weaker model or at default effort, and nothing surfaces until the pedagogy is worse
+// downstream. Pinned 2026-08-13 when Taylor moved the Master Decomposer to Opus 5.
+test('the decompose turn runs on Opus 5 at medium effort', async () => {
+  const calls = [];
+  const { deps } = makeDeps({ calls });
+  await runProjectDecompose({ projectId: 'p1', userId: 'u1', deps, logger: silent });
+  assert.equal(calls[0].options.model, 'claude-opus-5');
+  assert.deepEqual(calls[0].options.output_config, { effort: 'medium' });
+  assert.equal(calls[0].options.effort, undefined, 'effort must live inside output_config');
 });
 
 // CE: fails if anyone drops `stream: true` while max_tokens stays high, or raises

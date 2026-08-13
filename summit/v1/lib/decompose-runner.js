@@ -538,15 +538,29 @@ async function runOneTurn({
         // lockout (15 straight failures on Scott's Isaiah 42 projects, 2026-08-11).
         // Dropping the flag silently reinstates that bug at this max_tokens.
         //
-        // 64000 is Haiku 4.5's output ceiling (the model this actually runs on —
-        // AGENT_CONFIG.synthesis; Sonnet allows 128k, so this is safe under an
-        // A2_MODEL override too). Sized from measured density, not guessed: real
-        // carves ran 595–740 output tokens per 1k source chars
-        // (scripts/measure_chunk_output_headroom.js), so 64000 covers a chunk of
-        // roughly 86k chars — just above the 90k CHUNK_TARGET, which is why the
-        // chunk sizes in lib/source-truncate.js still want a look.
+        // 128000 is Opus 5's output ceiling. It was 64000 (Haiku 4.5's ceiling) while
+        // this ran on AGENT_CONFIG.synthesis; the raise is NOT extra headroom for prose
+        // — it is because max_tokens now caps thinking AND response text together, and
+        // thinking is on by default on Opus 5. Leaving it at 64000 would have spent an
+        // unknown share of the old budget on reasoning and truncated the carve mid-unit
+        // on exactly the large sources this path exists for. Sized from measured
+        // density: real carves ran 595–740 output tokens per 1k source chars
+        // (scripts/measure_chunk_output_headroom.js), so the prose alone needs ~64000
+        // for a chunk at the 90k CHUNK_TARGET — the rest is the thinking channel.
+        // max_tokens is a CAP, not a spend: raising it costs nothing on a carve that
+        // finishes early.
         stream: true,
-        max_tokens: 64000,
+        max_tokens: 128000,
+        // Opus 5 at medium effort (Taylor 2026-08-13), overriding AGENT_CONFIG.synthesis
+        // (claude-haiku-4-5) for this call site only — the Master Decomposer's carve is
+        // the pedagogy artifact every downstream agent builds on, and a weak carve
+        // degrades silently rather than failing. `effort` must sit inside output_config;
+        // top-level is ignored without error. Thinking needs no flag here: it is on by
+        // default on Opus 5, and effort is what sets its depth.
+        // COST: ~5x Haiku per token ($5/$25 vs $1/$5 per Mtok). Watch
+        // token_usage WHERE endpoint='decompose-runner'.
+        model: 'claude-opus-5',
+        output_config: { effort: 'medium' },
         endpoint: 'decompose-runner',
       },
     );

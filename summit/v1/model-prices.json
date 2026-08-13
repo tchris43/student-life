@@ -11,6 +11,13 @@
   "_default_model": "claude-opus-4-6",
   "_fallback_model": "claude-opus-4-6",
   "models": {
+    "claude-opus-5": {
+      "input": 5.00,
+      "output": 25.00,
+      "cache_creation": 6.25,
+      "cache_read": 0.50,
+      "_comment": "Opus 5 — the Master Decomposer's carve model (lib/decompose-runner.js + the curriculum-designer decompose turn), added 2026-08-13. Without this entry cost tracking falls back to _fallback_model (opus-4-6) and overstates the carve ~3x. Verify against current Anthropic pricing."
+    },
     "claude-opus-4-6": {
       "input": 15.00,
       "output": 75.00,

@@ -1291,6 +1291,19 @@ async function handleDesignChat(req, res, deps) {
       // mirrors the Scorer / probe-report forced-tool calls. Propose/intake stay
       // unforced (the model decides when it's ready to call the tool).
       ...(decomposeMode ? { tool_choice: { type: 'tool', name: DECOMPOSE_SOURCE_TOOL_NAME } } : {}),
+      // Opus 5 at medium effort for the DECOMPOSE turn only (Taylor 2026-08-13), matching
+      // lib/decompose-runner.js — same prompt, same job, so the two paths must not carve
+      // at different quality depending on which one a project happened to take.
+      // Scoped to decomposeMode deliberately: this params object is shared with the
+      // intake and propose turns, and moving the whole design CONVERSATION to Opus 5 is
+      // a different (and much more expensive) decision than moving the carve.
+      // Thinking is on by default on Opus 5 and needs no flag; effort sets its depth and
+      // must live inside output_config (top-level `effort` is ignored without error).
+      // The SSE loop (~L499) forwards only text_delta and input_json_delta, so the
+      // thinking blocks this turns on are dropped before the browser — no client change.
+      ...(decomposeMode
+        ? { model: 'claude-opus-5', output_config: { effort: 'medium' } }
+        : {}),
       // AUDIT (2026-07-18): the loud-truncation guard (classifyDesignTurn reads
       // stop_reason) covers BOTH the decompose turn and the propose turn. With the
       // decompose split ON, propose_curriculum no longer carries the prose, so the
@@ -1298,7 +1311,13 @@ async function handleDesignChat(req, res, deps) {
       // it's the only thing in its own turn (32000 headroom) and a truncation there
       // surfaces loudly as proposal_error instead of a silent 'elicit'. Whole-book
       // chunking (if even 32000 is too small) is the deferred next lever (plan §chunking).
-      max_tokens: 32000,
+      // 32000 stays for intake/propose (unchanged path). The decompose turn goes to
+      // 128000 — Opus 5's ceiling — because max_tokens now caps thinking AND response
+      // text together, so the old 32000 would be split between the two and truncate the
+      // carve. Truncation here is loud (classifyDesignTurn reads stop_reason →
+      // proposal_error), not silent, but a loud failure on every large source is still
+      // a broken feature. max_tokens is a cap, not a spend.
+      max_tokens: decomposeMode ? 128000 : 32000,
     });
     // Cost/latency capture (migration 066). The decompose turn is labeled
     // separately from the design conversation on purpose: it runs once per

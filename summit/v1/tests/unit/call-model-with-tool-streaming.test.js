@@ -124,3 +124,75 @@ test('the streaming branch still forces the tool', async () => {
     __setMockAnthropicClient(null);
   }
 });
+
+// ---------------------------------------------------------------------------
+// Sampling-parameter gate (2026-08-13, added when the Master Decomposer moved to
+// Opus 5). `temperature` is REMOVED from the API on Opus 4.7 and everything after
+// it — sending it is a hard 400, not a warning. This wrapper attached
+// AGENT_CONFIG.synthesis.temperature unconditionally, so the model swap would have
+// broken the carve on its first call.
+//
+// Both directions are pinned because both regress silently in one direction and
+// loudly in the other, and the quiet one is the expensive one:
+//   - Sending temperature to a new model  → 400 on every call (loud, but total).
+//   - Dropping it for a 4.6-family model  → structured output gets less
+//     reproducible with nothing in the logs to say why.
+//
+// HONEST FLOOR: these are mock-level assertions on the request body. They prove
+// which params we build, not that the live API accepts or rejects them.
+
+// CE: fails if anyone re-adds an unconditional `temperature` to the params object.
+test('temperature is omitted for models that reject sampling params', async () => {
+  const seen = [];
+  __setMockAnthropicClient(makeMockClient(seen));
+  try {
+    await callModelWithTool('system', [{ role: 'user', content: 'go' }], TOOL, {
+      model: 'claude-opus-5',
+      stream: true,
+      max_tokens: 128000,
+    });
+    assert.equal(seen[0].params.temperature, undefined);
+    assert.equal(seen[0].params.model, 'claude-opus-5');
+  } finally {
+    __setMockAnthropicClient(null);
+  }
+});
+
+// CE: fails if the allow-list regex is tightened so far that the 4.6-family call
+// sites (A2 synthesis on claude-haiku-4-5, and the process.env.MODEL default) stop
+// receiving the low temperature they rely on for reproducible structured output.
+test('temperature is still sent for the 4.6-family models', async () => {
+  const seen = [];
+  __setMockAnthropicClient(makeMockClient(seen));
+  try {
+    for (const model of ['claude-haiku-4-5', 'claude-sonnet-4-6', 'claude-opus-4-6']) {
+      await callModelWithTool('system', [{ role: 'user', content: 'go' }], TOOL, { model });
+    }
+    for (const call of seen) {
+      assert.equal(typeof call.params.temperature, 'number', `${call.params.model} lost temperature`);
+    }
+  } finally {
+    __setMockAnthropicClient(null);
+  }
+});
+
+// CE: fails if thinking/output_config stop being opt-in — a default-on `thinking`
+// would change the request for all seven existing call sites, and on a model where
+// thinking shares the max_tokens budget that silently truncates their output.
+test('thinking and output_config stay opt-in', async () => {
+  const seen = [];
+  __setMockAnthropicClient(makeMockClient(seen));
+  try {
+    await callModelWithTool('system', [{ role: 'user', content: 'go' }], TOOL, {});
+    assert.equal(seen[0].params.thinking, undefined);
+    assert.equal(seen[0].params.output_config, undefined);
+
+    await callModelWithTool('system', [{ role: 'user', content: 'go' }], TOOL, {
+      output_config: { effort: 'medium' },
+    });
+    assert.deepEqual(seen[1].params.output_config, { effort: 'medium' });
+    assert.equal(seen[1].params.effort, undefined, 'effort must not be hoisted top-level');
+  } finally {
+    __setMockAnthropicClient(null);
+  }
+});
