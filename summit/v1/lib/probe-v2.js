@@ -533,9 +533,57 @@ const PROBE_META_TOOL = {
         enum: ['reasoning', 'new_aspect', 'neither'],
         description: 'reasoning = digs into reasoning the learner just offered. new_aspect = opens a different aspect of the principle. neither = does none of that: it asks them to compute, to confirm something the scanner already stated, to guess a term, or it re-asks something they already answered.',
       },
+      established: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'What the LEARNER established in their own message this turn — each item a short clause in their own terms, e.g. "the dot is erased when the branch dead-ends". Only what they actually said; never what the scanner said, never what they should have said, never an inference beyond their words. Empty array when they produced nothing (a refusal, an "I don\'t know", a question back).',
+      },
     },
   },
 };
+
+// How many learner claims ride forward on one principle. A ceiling, not a target:
+// the list is injected into every subsequent turn, so an unbounded one would grow
+// the context on a long principle and bury the rule it exists to serve.
+const ESTABLISHED_MAX = 8;
+
+// Merge one classified turn into the stored counter. Pure and exported so the
+// counter has tests — it previously had none, which is how it ran dead through
+// two real scans without anything going red.
+//
+// AUDIT: a DECLARED principle different from the stored one resets BOTH the count
+// and the established list. The claims belong to the principle just closed;
+// carrying them into a new principle would suppress legitimate first questions
+// there. Absent/failed classification (declared = null) is treated as the SAME
+// principle so the count still rises and the cap arrives sooner.
+function _mergeProbeState(prev, declared, established) {
+  const fresh = (Array.isArray(established) ? established : [])
+    .map((s) => String(s == null ? '' : s).trim())
+    .filter(Boolean);
+  const updated_at = new Date().toISOString();
+  if (declared && (!prev || prev.principle_id !== declared)) {
+    return { principle_id: declared, probes: 1, established: fresh.slice(-ESTABLISHED_MAX), updated_at };
+  }
+  if (prev && prev.principle_id) {
+    const seen = new Set();
+    const merged = [...(Array.isArray(prev.established) ? prev.established : []), ...fresh]
+      .filter((c) => {
+        const k = c.trim().toLowerCase();
+        if (!k || seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
+    return {
+      principle_id: prev.principle_id,
+      probes: (prev.probes || 0) + 1,
+      established: merged.slice(-ESTABLISHED_MAX),
+      updated_at,
+    };
+  }
+  // Nothing classified and nothing prior — no count can be asserted. Never write
+  // {}: that would read as a fresh principle and silently restore unlimited probing.
+  return null;
+}
 const END_PROBE_TOOL = {
   name: 'end_probe',
   description: 'Signal that the diagnostic is complete — the learner topology is mapped, or a natural stop is reached. Fires the handoff to the scoring agent. See agent_prober.md THE CLOSE for end conditions.',
@@ -754,7 +802,9 @@ const CLASSIFY_PROMPT = `You are labelling one turn of a diagnostic scan for boo
 
 Given the principle list, the learner's last message, and the scanner's reply, say which principle the reply was probing and what kind of question it asked.
 
-probe_type is 'reasoning' if the question digs into reasoning the learner just offered, and 'new_aspect' if it opens a different aspect of the principle. Use 'neither' when the question does none of that — when it asks the learner to compute, to confirm something the scanner already stated, to guess a term, or to re-answer something they already answered. Do not force a fit: 'neither' is a real answer and labelling it honestly is the point.`;
+probe_type is 'reasoning' if the question digs into reasoning the learner just offered, and 'new_aspect' if it opens a different aspect of the principle. Use 'neither' when the question does none of that — when it asks the learner to compute, to confirm something the scanner already stated, to guess a term, or to re-answer something they already answered. Do not force a fit: 'neither' is a real answer and labelling it honestly is the point.
+
+Also list what the LEARNER established in their message, as short clauses in their own terms. This list is fed back to the scanner so it stops asking for things the learner already said, so err toward listing a claim rather than omitting it — but only claims the learner actually made. Never list something the scanner said. Never list what the learner should have said, or a conclusion their words merely point toward. A message that produces nothing — a refusal, an "I don't know", a question back — gets an empty list.`;
 
 async function _classifyProbeTurn(deps, { sessionId, principleList, learnerTurn, agentTurn }) {
   if (!deps.callModelWithTool) {
@@ -863,13 +913,24 @@ async function handleProbeV2Chat(req, res, deps) {
       try { probeState = await deps.getProbeState(sessionId); } catch (_) { probeState = null; }
     }
     if (probeState && probeState.principle_id) {
+      const claims = Array.isArray(probeState.established) ? probeState.established : [];
       modelMessages.push({
         role: 'user',
         content: `[SCAN STATE] You have already asked ${probeState.probes} question(s) about principle `
           + `${probeState.principle_id}. The cap is TWO. `
           + (probeState.probes >= 2
             ? 'You are AT the cap: mark it with what you have and open a different principle now.'
-            : 'Close it as soon as the read is clear.'),
+            : 'Close it as soon as the read is clear.')
+          + (claims.length
+            // AUDIT: the anti-parrot clause is load-bearing, not politeness. Handing
+            // the model a list of the learner's own claims invites it to recite them
+            // back ("You said the dot is erased when…"), which reads as a verdict and
+            // trips the NEVER EVALUATE ban this prompt spends a whole section on.
+            // The list is a suppression record, not conversational material.
+            ? `${EOL_LIST}They have already established the following. Do not ask for any of it again, `
+              + `and do not repeat it back to them — this is a record for you, not something to discuss:`
+              + `${EOL_LIST}- ${claims.join(`${EOL_LIST}- `)}`
+            : ''),
       });
     }
     const proberModel = process.env.PROBER_MODEL || 'claude-sonnet-4-6';
@@ -912,6 +973,7 @@ async function handleProbeV2Chat(req, res, deps) {
     async function _updateProbeCounter(agentTurn) {
       if (!deps.saveProbeState) return;
       let declared = null;
+      let established = [];
       try {
         const principleList = (payload && Array.isArray(payload.principle_hierarchy)
           ? payload.principle_hierarchy.map((p) => `${p.id}: ${p.name || p.principle || ''}`).join(EOL_LIST)
@@ -919,18 +981,12 @@ async function handleProbeV2Chat(req, res, deps) {
         const learnerTurn = (messages && messages.length) ? messages[messages.length - 1].content : '';
         const meta = await _classifyProbeTurn(deps, { sessionId, principleList, learnerTurn, agentTurn });
         declared = meta && typeof meta.principle_id === 'string' ? meta.principle_id : null;
+        established = meta && Array.isArray(meta.established) ? meta.established : [];
       } catch (err) {
         console.error(`[probe-v2] probe classify failed ${sessionId}: ${err.message}`);
       }
-      const prev = probeState || null;
-      let next;
-      if (declared && (!prev || prev.principle_id !== declared)) {
-        next = { principle_id: declared, probes: 1, updated_at: new Date().toISOString() };
-      } else if (prev && prev.principle_id) {
-        next = { principle_id: prev.principle_id, probes: (prev.probes || 0) + 1, updated_at: new Date().toISOString() };
-      } else {
-        return; // nothing classified and nothing prior — no count can be asserted
-      }
+      const next = _mergeProbeState(probeState || null, declared, established);
+      if (!next) return;
       try { await deps.saveProbeState(sessionId, next); } catch (_) { /* fail-soft */ }
     }
 
@@ -1172,6 +1228,7 @@ module.exports = {
   _shouldKeepBridgeValue,
   END_PROBE_TOOL,
   PROBE_META_TOOL,
+  _mergeProbeState,
   PHASES,
   PROBE_V2_PHASES,
   SCORER_MAX_ATTEMPTS,
