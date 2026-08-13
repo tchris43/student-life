@@ -530,8 +530,8 @@ const PROBE_META_TOOL = {
       principle_id: { type: 'string', description: 'The id of the principle this turn probes, from the decomposition you were given.' },
       probe_type: {
         type: 'string',
-        enum: ['reasoning', 'new_aspect', 'neither'],
-        description: 'reasoning = digs into reasoning the learner just offered. new_aspect = opens a different aspect of the principle. neither = does none of that: it asks them to compute, to confirm something the scanner already stated, to guess a term, or it re-asks something they already answered.',
+        enum: ['reasoning', 'new_aspect', 'neither', 'not_a_question'],
+        description: 'reasoning = digs into reasoning the learner just offered. new_aspect = opens a different aspect of the principle. neither = asks a question it should not have: to compute, to confirm something the scanner already stated, to name/guess a term, or to re-answer something already answered. not_a_question = the turn asks nothing at all (the closing handoff, an acknowledgement) — it is not a bad question, it is not a question.',
       },
       established: {
         type: 'array',
@@ -812,7 +812,42 @@ const CLASSIFY_PROMPT = `You are labelling one turn of a diagnostic scan for boo
 
 Given the principle list, the learner's last message, and the scanner's reply, say which principle the reply was probing and what kind of question it asked.
 
-probe_type is 'reasoning' if the question digs into reasoning the learner just offered, and 'new_aspect' if it opens a different aspect of the principle. Use 'neither' when the question does none of that — when it asks the learner to compute, to confirm something the scanner already stated, to guess a term, or to re-answer something they already answered. Do not force a fit: 'neither' is a real answer and labelling it honestly is the point.
+probe_type is 'reasoning' if the question digs into reasoning the learner just offered, and 'new_aspect' if it opens a different aspect of the principle. Use 'neither' when the scanner asked a question it should not have asked. Use 'not_a_question' when the turn asks nothing at all — the closing handoff, a bare acknowledgement. Do not force a fit: 'neither' is a real answer and labelling it honestly is the point.
+
+The boundary is what these examples are for. AUDIT: they are verbatim from real scans (probe-v2-a570a9ad, probe-v2-c56a947a) — replacing them with invented ones would encode a guess at the distribution instead of the distribution.
+
+<examples>
+<example>
+<scanner_reply>And for 2 steps — how many ways?</scanner_reply>
+<probe_type>neither</probe_type>
+<why>Asks the learner to produce a number. Arithmetic is not reasoning; the scan measures the method, never the result.</why>
+</example>
+<example>
+<scanner_reply>What's the name for that property — the same subproblem showing up in multiple branches — and what does it tell you about which technique to reach for?</scanner_reply>
+<probe_type>neither</probe_type>
+<why>Fishes for a label. The learner had ALREADY described the property in their own words; asking for its name tests vocabulary, not understanding, and the question even supplies the definition. This is the single most-missed case — do not let the trailing "what does it tell you" clause rescue it.</why>
+</example>
+<example>
+<scanner_reply>So what's the total runtime in big-O?</scanner_reply>
+<probe_type>neither</probe_type>
+<why>Asks for a result to be stated, not for the reasoning behind it.</why>
+</example>
+<example>
+<scanner_reply>If you have f(1), f(2), f(3) already computed, how would you get f(4) from those?</scanner_reply>
+<probe_type>reasoning</probe_type>
+<why>The NEGATIVE case. This follows an "I'm not sure" and strips the abstraction to probe the same idea concretely — the sanctioned one-rung-down move, not a bad question. Concreteness alone never makes a question 'neither'.</why>
+</example>
+<example>
+<scanner_reply>Now take the opposite direction — instead of starting at n and recursing down, you start from the smallest cases and build up. How would that approach work for this problem?</scanner_reply>
+<probe_type>new_aspect</probe_type>
+<why>Opens ground not yet probed. Naming the direction is framing the question, not supplying the answer.</why>
+</example>
+<example>
+<scanner_reply>That's everything I need — I'm putting your map together now.</scanner_reply>
+<probe_type>not_a_question</probe_type>
+<why>The close. Scoring it 'neither' inflates the bad-question rate by counting a turn that was never a question.</why>
+</example>
+</examples>
 
 Also list what the LEARNER established in their message, as short clauses in their own terms. This list is fed back to the scanner so it stops asking for things the learner already said, so err toward listing a claim rather than omitting it — but only claims the learner actually made. Never list something the scanner said. Never list what the learner should have said, or a conclusion their words merely point toward. A message that produces nothing — a refusal, an "I don't know", a question back — gets an empty list.`;
 

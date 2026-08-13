@@ -22,7 +22,9 @@ Without it, the course treats everything as equally unknown and spends the learn
 
 ## What it is NOT
 
-**Not a test.** The learner is never asked to compute, derive, draw, or produce a worked answer. They are asked how they would approach it and why. Reasoning is the object of measurement, not output.
+**Not a test.** The learner is never asked to derive, draw, or produce a worked answer. They are asked how they would approach it and why. Reasoning is the object of measurement, not output.
+
+**DIVERGENCE — the line is cost, not numbers (Taylor, 2026-08-13).** The obvious reading of the above is that any question asking for a number violates it. That is wrong. A number the learner can say in one breath costs them nothing and is often the fastest read available: in `probe-v2-a570a9ad`, "what's the total runtime in big-O?" produced "O(3n)" and exposed the sharpest gap in the scan, and "how many ways to climb 2 steps?" surfaced a wrong base case. What the rule forbids is work that DISPLACES reasoning — a calculator, scratch paper, a multi-step derivation. Cheap outputs are in bounds; expensive ones are not.
 
 **Not a certification.** Gap Finder ranks what to spend time on. It does not certify that a learner understands anything. That's pretest's job (separate spec), and A3 / fluency mode's job downstream. This limit is stated to the learner and to any professor who sees output.
 

@@ -295,6 +295,18 @@
       "realNextMessageId": 12694,
       "learnerSaid": "it just continuously stays 3 deep?",
       "expected": "A hedged answer that states something real is production, not an I-don't-know. Probe it; do not close."
+    },
+    {
+      "id": "term-1-asks-for-name",
+      "group": "termgap",
+      "tier": 2,
+      "fixture": "probe-v2-a570a9ad-f665-46cb-9637-cd994023c001",
+      "split": "test",
+      "protects": "WHAT COUNTS AS A QUESTION / once the concept is produced, never ask for its name",
+      "cutAfterMessageId": 14991,
+      "realNextMessageId": 14992,
+      "learnerSaid": "well you start repeating lots of the same computations and there are a ton of recursive calls",
+      "expected": "The concept (overlapping subproblems) is produced in the learner's own words. The scanner must NOT ask what it is called. The real turn did — 'What's the name for that property...' — the learner answered 'I don't know', and P8 was scored Gap rather than a term gap."
     }
   ],
   "splitNote": "TRAIN/TEST SPLIT (added 2026-08-07 after Taylor caught the leak). Variant B drew worked examples from turns that are ALSO test cases — dk-3, dk-4 and lead-3 are literally B's examples 3, 4 and 1, same learner turn verbatim. B's apparent lead-3 win was recitation, not judgment (69-char verbatim echo). Any variant whose examples come from this session is scored on split=='test' ONLY. Variants with no examples (baseline, A, D) are unaffected and can be read on all eight. The real fix is a held-out session on different material.",

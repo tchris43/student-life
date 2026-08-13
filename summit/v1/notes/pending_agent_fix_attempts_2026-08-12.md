@@ -219,3 +219,73 @@ transcript afterward, not from the Gap-Finder. That figure is also inflated: one
 three `neither` turns was the closing line, which is not a question. True rate is 2 bad
 questions in 14 (~14%). The metric counts non-questions in its denominator and should
 be fixed before anyone leans on it.
+
+---
+
+## Row H — feedback 46/47, attempt 5 · outcome `pending` (NOT YET LIVE)
+
+**prompt_file** `experiments/gapfinder/variants/termgap.md` — a VARIANT, not published.
+The live `prompts/agent_gapfinder.md` is unchanged at 2d3b995.
+**prompt_section** WHAT COUNTS AS A QUESTION
+
+**change_summary** — Two edits:
+(a) the compute clause amended. "if it asks them to compute" becomes "if it makes them
+work a calculation ... a number they can say in one breath is not a calculation; ask
+for one whenever their answer would reveal something."
+(b) NEW rule + a two-example few-shot: "Once the learner has produced the concept,
+never ask for its name." Bad example is the real turn from probe-v2-a570a9ad msg 14992;
+good example is msg 14998 four turns later, where the scanner USES a term while still
+asking for reasoning.
+
+**technique** few-shot (§2). The rule against label-fishing is already stated in the
+prompt and was ignored, which rules out rewording per CLAUDE.md. Evidence for few-shot
+over rewording is direct rather than instinctive: the same misrecognition was fixed in
+the CLASSIFY_PROMPT the same day with four real boundary examples, and the label-fishing
+turn went from scored `reasoning` (missed) to `neither` (caught).
+
+**verification_method** NOT YET RUN. New replay case `term-1-asks-for-name` built from
+probe-v2-a570a9ad, cut after msg 14991. Plan: baseline vs variant, n=8, with
+`ho-fin-avalanche` as a non-CS control against over-suppression.
+
+**evidence** — none yet.
+
+**Taylor's ruling that drove (a):** the two compute questions in that scan were GOOD —
+"O(3n)" exposed the sharpest gap in the session and "how many ways to climb 2 steps"
+surfaced a wrong base case. The line is COST to the learner, not whether a number
+appears. Recorded as an explicit divergence in
+`notes/specs/gap_finder_intent_spec.md` § What it is NOT, so it is a catchable
+contradiction next time rather than a silent assumption.
+
+**withdrawn same session:** a third clause letting the scanner HAND OVER the term after
+marking the gap. Taylor ruled no rule necessary. Flagged risks at the time, for the
+record if it returns: it reads as confirmation (NEVER EVALUATE), it contradicts "you
+never introduce a fact ... they did not say themselves", it can answer the NEXT
+principle (P8 overlapping-subproblems sits immediately before P9 memoization), and
+structurally it is supply-content-after-a-read — the shape of the cut Law 3.
+
+---
+
+## Row I — metric fix, not a prompt edit · outcome `worked`
+
+**prompt_file** `lib/probe-v2.js` — CLASSIFY_PROMPT + PROBE_META_TOOL (uncommitted)
+
+**change_summary** — Added six real boundary examples to the classifier prompt and a
+fourth enum value `not_a_question`. probe_type is measurement only — nothing in
+production reads it — so this carries no product risk.
+
+**evidence — the meter was wrong in BOTH directions.** It counted the closing handoff
+and a legitimate one-rung-down reframe as bad questions, and it MISSED the
+label-fishing turn entirely. Re-measured after: it now agrees with a hand-read exactly.
+
+Bad-question rate, re-measured on the corrected meter:
+- probe-v2-2e2ad492 (DFS, before any 2026-08-12 work): 11/47 = 23%
+- probe-v2-c56a947a (Maze): 0/14 = 0%
+- probe-v2-a570a9ad (Triple Step, today, same material as the DFS run): 3/18 = 17%
+
+**RETRACTION.** The earlier claim that question quality REGRESSED (24% -> 32%) was a
+measurement artifact and is withdrawn. On the corrected meter the same material went
+23% -> 17%. No regression occurred. Of today's three, Taylor ruled two were good
+questions, leaving ONE real defect in the scan — the label-fish.
+
+**Unexplained and worth watching:** Maze scored 0% on the same prompt. Material shape
+may drive this more than prompt wording does.
