@@ -5,6 +5,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node server.js",
+    "start:ollama": "cross-env LLM_PROVIDER=ollama node server.js",
     "test:mock-start": "cross-env TEST_MOCK_ANTHROPIC=1 node server.js",
     "test": "node tests/run-gate.js",
     "test:manual": "bash tests/run-all.sh",

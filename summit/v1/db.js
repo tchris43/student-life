@@ -14,6 +14,7 @@
 // memory file for the full design rationale.
 
 const { createClient } = require('@supabase/supabase-js');
+const { providerTag } = require('./lib/llm-provider.js');
 
 let _client = null;
 
@@ -126,6 +127,26 @@ async function _writeExchange({
   // so they share the agent column. Admin viewer queries can group by agent
   // to show "intake transcript" vs "loop transcript" cleanly. NULL is valid
   // (pre-3-agent legacy rows AND any caller that doesn't pass an agent).
+  // AUDIT: provider is read from the environment HERE rather than threaded
+  // through recordChatExchange's signature on purpose. It is a property of the
+  // running process, not of any individual exchange, and reading it at the write
+  // point means none of the four persist wrappers (probe-chat, curriculum-
+  // designer, fluency-drill, and the /api/chat path) need a signature change —
+  // so there is no caller that can forget to pass it and silently write an
+  // untagged local turn. NULL = Anthropic; see migration 077.
+  // AUDIT: Tagged on BOTH rows, matching how `agent` is handled above — the
+  // user turn and the assistant turn are one exchange handled by one provider.
+  // AUDIT: The key is OMITTED entirely on the Anthropic path rather than sent as
+  // null. This removes any deploy-ordering dependency between this code and
+  // migration 077: on a database where the column does not exist yet, the insert
+  // payload is byte-identical to what it was before, so production cannot break
+  // if the code ships before the migration is applied. Sending `provider: null`
+  // would make PostgREST reject the whole insert with "column does not exist" —
+  // and because this write is fire-and-forget, that rejection would be SILENT
+  // transcript loss, the same failure that migrations 033 and 047 had to repair.
+  // NULL-by-absence and NULL-by-value mean the same thing once 077 is applied.
+  const provider = providerTag();
+  const providerField = provider ? { provider } : {};
   const { error: msgErr } = await client.from('messages').insert([
     {
       session_id: sessionId,
@@ -134,6 +155,7 @@ async function _writeExchange({
       system_prompt_chars: systemPromptChars,
       timestamp: now,
       agent: agent ?? null,
+      ...providerField,
     },
     {
       session_id: sessionId,
@@ -142,6 +164,7 @@ async function _writeExchange({
       system_prompt_chars: systemPromptChars,
       timestamp: now,
       agent: agent ?? null,
+      ...providerField,
     },
   ]);
   if (msgErr) throw new Error(`insert messages: ${msgErr.message}`);
