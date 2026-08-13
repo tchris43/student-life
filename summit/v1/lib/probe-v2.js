@@ -556,7 +556,17 @@ const ESTABLISHED_MAX = 8;
 // carrying them into a new principle would suppress legitimate first questions
 // there. Absent/failed classification (declared = null) is treated as the SAME
 // principle so the count still rises and the cap arrives sooner.
-function _mergeProbeState(prev, declared, established) {
+// AUDIT: `declared` is untrusted model output. An id that is NOT a real principle
+// (<UNKNOWN>, a hallucinated P99, a paraphrase) must never be accepted, because a
+// junk id is usually a STABLE junk id — the same string every turn — which reads
+// as "still on the same principle" and makes the count climb forever, pinning the
+// agent at the cap for the rest of the session. Unrecognised ⇒ treated as no
+// declaration at all, which is the existing safe path. Pass validIds empty/absent
+// to skip validation (callers without a principle list).
+function _mergeProbeState(prev, declared, established, validIds) {
+  if (declared && Array.isArray(validIds) && validIds.length && !validIds.includes(declared)) {
+    declared = null;
+  }
   const fresh = (Array.isArray(established) ? established : [])
     .map((s) => String(s == null ? '' : s).trim())
     .filter(Boolean);
@@ -962,11 +972,7 @@ async function handleProbeV2Chat(req, res, deps) {
       tools: [END_PROBE_TOOL],
       max_tokens: 2048,
     });
-    // ── Update the counter from this turn's probe_meta ────────────────────
-    // ABSENT metadata is treated as the SAME principle, so the count RISES and
-    // the cap arrives sooner. Never written as {} — that would read as a fresh
-    // principle and reset the counter, silently restoring unlimited probing.
-    // Update the counter from a classification made AFTER the turn streams.
+    // ── Update the counter from a classification made AFTER the turn streams ──
     // ABSENT or failed classification is treated as the SAME principle, so the
     // count RISES and the cap arrives sooner. Never written as {} — that would
     // read as a fresh principle and silently restore unlimited probing.
@@ -976,7 +982,14 @@ async function handleProbeV2Chat(req, res, deps) {
       let established = [];
       try {
         const principleList = (payload && Array.isArray(payload.principle_hierarchy)
-          ? payload.principle_hierarchy.map((p) => `${p.id}: ${p.name || p.principle || ''}`).join(EOL_LIST)
+          // AUDIT: the field is `label` — see DECOMPOSE_TOOL's schema. It was read
+          // as `name || principle`, neither of which exists, so every principle
+          // went to the classifier as a bare id with a blank description and it
+          // answered <UNKNOWN> every turn. Because that string is STABLE, the
+          // counter then read it as one endless principle: probes climbed
+          // monotonically and the agent would have been told "you are AT the cap,
+          // move on" from turn three to the end of the session.
+          ? payload.principle_hierarchy.map((p) => `${p.id}: ${p.label || p.name || p.principle || ''}`).join(EOL_LIST)
           : '');
         const learnerTurn = (messages && messages.length) ? messages[messages.length - 1].content : '';
         const meta = await _classifyProbeTurn(deps, { sessionId, principleList, learnerTurn, agentTurn });
@@ -985,7 +998,10 @@ async function handleProbeV2Chat(req, res, deps) {
       } catch (err) {
         console.error(`[probe-v2] probe classify failed ${sessionId}: ${err.message}`);
       }
-      const next = _mergeProbeState(probeState || null, declared, established);
+      const validIds = (payload && Array.isArray(payload.principle_hierarchy))
+        ? payload.principle_hierarchy.map((p) => p && p.id).filter(Boolean)
+        : [];
+      const next = _mergeProbeState(probeState || null, declared, established, validIds);
       if (!next) return;
       try { await deps.saveProbeState(sessionId, next); } catch (_) { /* fail-soft */ }
     }

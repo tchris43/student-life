@@ -102,3 +102,41 @@ test('updated_at is always stamped', () => {
   const next = _mergeProbeState(null, 'P1', []);
   assert.ok(!Number.isNaN(Date.parse(next.updated_at)));
 });
+
+test('an UNRECOGNISED principle id is never accepted as a new principle', () => {
+  const valid = ['P1', 'P2', 'P3'];
+  const prev = { principle_id: 'P2', probes: 1, established: ['a'] };
+  // <UNKNOWN> is what the classifier actually returned for every turn of the
+  // 2026-08-12 Maze scan, because the principle list was built from a field that
+  // does not exist and arrived blank.
+  const next = _mergeProbeState(prev, '<UNKNOWN>', ['b'], valid);
+  assert.strictEqual(next.principle_id, 'P2', 'junk id must not become the principle');
+  assert.strictEqual(next.probes, 2);
+  // Counter-example: accepting it would pin principle_id to a STABLE junk string,
+  // so the count would climb every turn and never reset — the agent gets told
+  // "you are AT the cap, move on" from turn three to the end of the session.
+});
+
+test('a hallucinated principle id is rejected the same way', () => {
+  const next = _mergeProbeState({ principle_id: 'P1', probes: 1, established: [] }, 'P99', [], ['P1', 'P2']);
+  assert.strictEqual(next.principle_id, 'P1');
+  assert.strictEqual(next.probes, 2);
+});
+
+test('a real principle id still switches when it is in the list', () => {
+  const next = _mergeProbeState({ principle_id: 'P1', probes: 2, established: ['a'] }, 'P2', ['b'], ['P1', 'P2']);
+  assert.strictEqual(next.principle_id, 'P2');
+  assert.strictEqual(next.probes, 1);
+  assert.deepStrictEqual(next.established, ['b']);
+  // The negative case for the two tests above: validation must not block a
+  // legitimate move to the next principle.
+});
+
+test('no valid-id list supplied → validation is skipped, not failed closed', () => {
+  const next = _mergeProbeState(null, 'P4', ['a']);
+  assert.strictEqual(next.principle_id, 'P4');
+  const alsoFine = _mergeProbeState(null, 'P4', ['a'], []);
+  assert.strictEqual(alsoFine.principle_id, 'P4');
+  // Callers without a principle list must keep working; failing closed here would
+  // silently disable the counter for any session whose payload did not load.
+});
