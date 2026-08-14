@@ -1,5 +1,24 @@
 # Gap-Finder session feedback — 2026-08-11 (first run on the shipped rewrite)
 
+> ## ⚠️ CORRECTION (2026-08-14) — READ FIRST
+>
+> **This session ran the base PROBER, not the Gap-Finder.** The system prompt logged
+> for it is 34,395 chars with `probe_config: null`; the Gap-Finder's is ~13.5k. So the
+> conclusions below do NOT describe the rewrite, and the header's claim of "first run on
+> the shipped rewrite" is wrong.
+>
+> The observations are still real observations of a Summit probe — the re-asking, the
+> over-probing and the leading are all genuine — but do not attribute any of them to
+> `agent_gapfinder.md`, and do not use this file as before/after evidence for any
+> Gap-Finder change. The Gap-Finder measurements live in `agent_fix_attempts`
+> (feedback 45–48) and in `experiments/gapfinder/results/`.
+>
+> Superseded by real Gap-Finder scans: `probe-v2-c56a947a` (Maze), `probe-v2-a570a9ad`
+> (DFS/Triple Step) and `probe-v2-439b8672` (patterns).
+
+**Status: ROWS NOW WRITTEN (2026-08-14).** The MCP reconnected; see `agent_feedback`
+ids 57–60 and `agent_fix_attempts` for feedback 45/46/47/48. Original note follows.
+
 **Status: NOT YET IN `agent_feedback`.** The Supabase MCP connection dropped mid-session,
 so these are captured here verbatim and must be copied into the table when it reconnects.
 Material: Maze. Prompt: `agent_gapfinder.md` @ sha256 `dcbf3d9949b8` (the 12,124-char rewrite).
