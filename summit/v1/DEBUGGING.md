@@ -712,3 +712,11 @@ inherits it, so never add per-call-site provider branches.
 - If the baseline never seems to cache: the published prompt changed (the key hashes
   the prompt text), or `--no-cache` is set, or `.decompose-cache/` isn't writable.
   The noise-floor rerun is NEVER cached — that is deliberate, not a cache miss.
+- If a project's decompose fails and the learner is told to change their material:
+  only `truncated` should do that now. `decomposition_invalid` moved to the TRANSIENT
+  bucket 2026-08-14 (measured: same prompt, same source, nothing returned twice then a
+  clean carve on the third draw) so it retries twice before the learner sees anything.
+  Pinned by tests/unit/decompose-reliability-contract.test.js.
+- If input cost on the carve looks 25% high: check `cache: false` is still on the
+  decompose-runner call site. The wrapper caches by DEFAULT (8 other call sites rely on
+  it); the carve opts out because it writes the ephemeral cache and never reads it back.

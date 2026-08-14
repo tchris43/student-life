@@ -1384,7 +1384,19 @@ async function callModelWithTool(systemPrompt, messages, tool, options = {}) {
       {
         type: 'text',
         text: systemPrompt,
-        cache_control: { type: 'ephemeral' },
+        // AUDIT: caching is OPT-OUT (2026-08-14). Every caller keeps it unless it
+        // passes `cache: false`, so the eight existing call sites send a
+        // byte-identical request. The opt-out exists because a cache WRITE costs
+        // 1.25x normal input and only pays for itself on a read inside the 5-minute
+        // ephemeral TTL. A call site that fires once and then not again for minutes
+        // — the headless carve is the clear case — pays the premium every single
+        // time and never once reads it back. Measured on a real carve: 10,534
+        // cache_creation tokens, 0 cache_read, on every run. That is a pure 25%
+        // surcharge on input for nothing.
+        //   Do NOT flip the default. Most callers here are conversational and DO
+        // hit the TTL; turning caching off globally would raise cost on all of them
+        // to fix one.
+        ...(options.cache === false ? {} : { cache_control: { type: 'ephemeral' } }),
       },
     ],
     messages,

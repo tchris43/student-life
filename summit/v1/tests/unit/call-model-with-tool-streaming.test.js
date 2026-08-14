@@ -196,3 +196,42 @@ test('thinking and output_config stay opt-in', async () => {
     __setMockAnthropicClient(null);
   }
 });
+
+// ---------------------------------------------------------------------------
+// cache opt-out (2026-08-14)
+// ---------------------------------------------------------------------------
+// A cache WRITE costs 1.25x normal input and only pays for itself on a read inside
+// the 5-minute ephemeral TTL. The headless carve runs once per project, minutes or
+// hours apart, so it wrote the cache on every run and never read it back — measured
+// 10,534 cache_creation / 0 cache_read on a real carve. That is a 25% surcharge on
+// input for a benefit that cannot arrive.
+//
+// The DIRECTION is the load-bearing half: opt-OUT, not opt-in. Eight call sites share
+// this wrapper and most are conversational and do hit the TTL, so a default flip
+// would raise cost everywhere to fix one caller.
+
+test('cache: false omits cache_control from the system block', async () => {
+  const seen = [];
+  __setMockAnthropicClient(makeMockClient(seen));
+  await callModelWithTool('system', [{ role: 'user', content: 'go' }], TOOL, { cache: false });
+  assert.equal(seen[0].params.system[0].cache_control, undefined,
+    'cache: false must send no cache_control — otherwise the carve keeps paying the write premium');
+  assert.equal(seen[0].params.system[0].text, 'system');
+});
+
+test('the default still caches — the other seven call sites must be untouched', async () => {
+  // COUNTER-EXAMPLE: this fails if anyone "simplifies" the opt-out by deleting
+  // cache_control outright, which would silently raise input cost on every
+  // conversational caller that currently benefits from the TTL.
+  const seen = [];
+  __setMockAnthropicClient(makeMockClient(seen));
+  await callModelWithTool('system', [{ role: 'user', content: 'go' }], TOOL, {});
+  assert.deepEqual(seen[0].params.system[0].cache_control, { type: 'ephemeral' });
+});
+
+test('cache: true is explicit and also caches', async () => {
+  const seen = [];
+  __setMockAnthropicClient(makeMockClient(seen));
+  await callModelWithTool('system', [{ role: 'user', content: 'go' }], TOOL, { cache: true });
+  assert.deepEqual(seen[0].params.system[0].cache_control, { type: 'ephemeral' });
+});

@@ -81,10 +81,31 @@ const TRANSIENT_REASONS = new Set([
   'store_failed',
   'no_tool_call',
   'empty_decompose',
+  // MOVED FROM actionable → transient, Taylor ruled 2026-08-14, on measurement.
+  //
+  // The bucket encodes one claim: "retrying cannot help." That was believed of an
+  // invalid payload because the gate rejecting it looked like a statement about the
+  // learner's material. It is not — it is usually a statement about the Decomposer's
+  // sampling. Measured the same day on project de4deae2 (econ v7, 5,619 chars): the
+  // SAME published prompt on the SAME bytes returned nothing twice and then produced
+  // a clean 8-unit carve on the third draw. Production that day: 5 ready, 2 failed,
+  // 1 succeeded only on its third attempt.
+  //
+  // While this sat in `actionable`, econ v6 and V3 both died on attempt ONE and their
+  // learner was told to change a file that was fine, with no retry offered — the exact
+  // outcome the actionable bucket exists to produce, aimed at the wrong cause.
+  //
+  // COST OF BEING WRONG THIS WAY: up to two extra Opus carves on material that really
+  // is malformed. COST OF THE OLD SETTING: a paying learner blocked at upload and told
+  // it was their fault. Taylor took the first.
+  //
+  // AUDIT: this makes a genuinely-malformed source cost 3 full carves before failing.
+  // 'truncated' deliberately stays ACTIONABLE — that one IS a statement about the
+  // material (it is too big), and retrying it really cannot help.
+  'decomposition_invalid',
 ]);
 const ACTIONABLE_REASONS = new Set([
-  'truncated',             // blew the 32k cap
-  'decomposition_invalid', // the #258 payload gate rejected it
+  'truncated',             // blew the output cap — genuinely about the material's size
 ]);
 const INTERNAL_REASONS = new Set([
   'no_prompt',
@@ -564,6 +585,14 @@ async function runOneTurn({
         // token_usage WHERE endpoint='decompose-runner'.
         model: 'claude-opus-5',
         output_config: { effort: 'medium' },
+        // NO PROMPT CACHE on this call site (2026-08-14). A carve runs once per
+        // project and the next one is minutes or hours away, so the ephemeral cache
+        // (5-minute TTL) is never read — measured 10,534 cache_creation / 0
+        // cache_read on a real run. Writing it costs 1.25x input for a benefit that
+        // by construction cannot arrive. The retry path does re-send within the TTL,
+        // but a retry only happens on a failure and paying a 25% surcharge on EVERY
+        // carve to discount the ~1-in-3 that retries is a losing trade.
+        cache: false,
         endpoint: 'decompose-runner',
       },
     );
@@ -585,7 +614,25 @@ async function runOneTurn({
   const units = input.decomposition;
   const links = input.links;
   if (typeof prose !== 'string' || !prose.trim() || !Array.isArray(units) || units.length === 0) {
-    return { ok: false, reason: 'empty_decompose' };
+    // ADDITIVE (2026-08-14, same posture as the decomposition_invalid branch below):
+    // carry out WHICH half was empty and what the model actually sent. `ok:false` is
+    // unchanged, so no production caller behaves differently — none of them read past
+    // `reason`. This exists because "empty_decompose" on its own is the least
+    // actionable failure in the whole module: it collapses "emitted units but no
+    // prose", "emitted prose but no units" and "emitted an empty tool call" into one
+    // word, and the three have nothing to do with each other. Diagnosing it used to
+    // require re-running a paid Opus carve with a hand-patched build.
+    return {
+      ok: false,
+      reason: 'empty_decompose',
+      emptiness: {
+        proseType: typeof prose,
+        proseChars: typeof prose === 'string' ? prose.length : 0,
+        unitsIsArray: Array.isArray(units),
+        unitCount: Array.isArray(units) ? units.length : 0,
+        toolInputKeys: Object.keys(input || {}),
+      },
+    };
   }
 
   // #258: the REQUIRED payload gate. Validated against the MERGED unit set on a chunked

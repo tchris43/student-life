@@ -115,7 +115,14 @@ test('the stale threshold is generous enough not to kill a healthy long carve', 
 
 test('the transient bucket is the ONLY one that offers a retry', () => {
   for (const reason of ['model_failed', 'store_failed', 'no_tool_call', 'empty_decompose',
-    'precheck_read_error', 'source_read_error']) {
+    'precheck_read_error', 'source_read_error',
+    // MOVED HERE 2026-08-14 (Taylor, on measurement). An invalid payload looked like a
+    // statement about the learner's material; it is usually a statement about the
+    // Decomposer's sampling. The same published prompt on the same 5,619-char source
+    // returned nothing twice and then carved cleanly on the third draw. Two real
+    // projects had already died on attempt one with the learner told to fix a file
+    // that was fine. See tests/unit/decompose-reliability-contract.test.js.
+    'decomposition_invalid']) {
     const s = deriveDecomposeState({ status: 'failed', reason, attempts: 3 }, WITH_SOURCE, NOW);
     assert.equal(s.state, 'failed_retryable', `${reason} should be retryable`);
     assert.equal(s.canRetry, true, `${reason} should offer the button`);
@@ -123,7 +130,9 @@ test('the transient bucket is the ONLY one that offers a retry', () => {
 });
 
 test('the actionable bucket tells the learner to change their material, with NO button', () => {
-  for (const reason of ['truncated', 'decomposition_invalid']) {
+  // 'truncated' is now the ONLY member: it means the source is too big, which really
+  // is the learner's to fix and really cannot be retried into success.
+  for (const reason of ['truncated']) {
     const s = deriveDecomposeState({ status: 'failed', reason, attempts: 1 }, WITH_SOURCE, NOW);
     assert.equal(s.state, 'failed_actionable', `${reason} is the learner's to fix`);
     assert.equal(s.canRetry, false, `${reason} must NOT offer a retry — retrying cannot succeed`);
