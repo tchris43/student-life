@@ -229,9 +229,15 @@ function persistProbeExchange(deps, { sessionId, messages, fullResponse, systemP
 // and we pass the original through rather than emit an empty turn. Rare, and
 // logged; a regenerate path would need the caller to re-issue the request.
 const neutralOpener = require('./neutral-opener.js');
+// Second opener guard. neutral-opener strips a VERDICT and lets the turn through;
+// this one cannot repair — the supplied answer IS the turn — so it suppresses the
+// whole turn and asks the caller to regenerate. Detects inside the same 60-char
+// buffer (measured: every real violation's stem lands well inside it), so it adds
+// no latency and no second buffering stage.
+const suppliedContent = require('./supplied-content.js');
 const OPENER_WINDOW = 60;
 
-async function streamWithToolDetection(anthropicStream, res, expectedToolName, usageMeta = null) {
+async function streamWithToolDetection(anthropicStream, res, expectedToolName, usageMeta = null, detectSupplied = false) {
 
   // AUDIT: callModel returns the Anthropic SDK Stream (messages.create
   // {stream:true}), NOT a fetch Response — it has no `.body`. On Node 24,
@@ -251,10 +257,29 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName, u
   let openerBuf = '';
   let openerFlushed = false;
   let openerStripped = null;
+  // Set when the turn hands over content the learner never produced. The caller
+  // retries ONCE with suppliedContent.regenerateNote appended; see
+  // handleProbeV2Chat. Gap-Finder only — opts.detectSupplied gates it.
+  let suppliedTurn = null;
+  let suppressTurn = false;
   function flushOpener() {
     if (openerFlushed) return;
+    if (!openerBuf) { openerFlushed = true; return; }
+    // SUPPLIED-CONTENT GATE — runs BEFORE anything reaches the socket. Once a
+    // token is written we cannot take it back, so this is the only place the
+    // check can live. `suppressTurn` stops every later pushText as well: the
+    // opener is discarded AND the rest of the turn with it, because the sentence
+    // after "The technique is shadow mode" is still built on the giveaway.
+    if (detectSupplied && !suppressTurn) {
+      const matched = suppliedContent.detect(openerBuf);
+      if (matched) {
+        suppliedTurn = { matched, discarded: openerBuf };
+        suppressTurn = true;
+        console.log(`[supplied-content] turn suppressed, matched "${matched}"`);
+        return; // openerFlushed stays false; nothing is ever emitted
+      }
+    }
     openerFlushed = true;
-    if (!openerBuf) return;
     const verdict = neutralOpener.enforce(openerBuf);
     // 'regenerate' means stripping would leave nothing usable; emit as-is.
     const out = verdict.action === 'stripped' ? verdict.text : openerBuf;
@@ -266,6 +291,7 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName, u
     if (out) writeSse(res, { type: 'token', content: out });
   }
   function pushText(text) {
+    if (suppressTurn) return;   // turn already condemned; emit nothing further
     if (openerFlushed) {
       fullResponse += text;
       writeSse(res, { type: 'token', content: text });
@@ -378,7 +404,7 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName, u
   // so the learner sees it (and so fullResponse is what they actually saw).
   flushOpener();
 
-  return { fullResponse, toolDetected, toolInputRaw, toolInputParsed, stopReason, openerStripped, toolCalls };
+  return { fullResponse, toolDetected, toolInputRaw, toolInputParsed, stopReason, openerStripped, toolCalls, suppliedTurn };
 
   // AUDIT: fire-and-forget after the stream drains — telemetry must never delay
   // or break the learner's turn. Resolves the long-standing

@@ -29,9 +29,13 @@ const DIR = __dirname;
 const VARIANT_DIR = path.join(DIR, 'variants');
 const RESULTS_DIR = path.join(DIR, 'results');
 
-// Gap-Finder runs on Haiku 4.5 in production (agent_models, verified 2026-08-04).
-// Replays must match, or the result says nothing about the live behavior.
-const DEFAULT_MODEL = process.env.PROBER_MODEL || 'claude-haiku-4-5';
+// Gap-Finder runs on claude-sonnet-4-6 in production — PROBER_MODEL's own default
+// in lib/probe-v2.js. Replays must match or the result says nothing about live
+// behavior. CORRECTED 2026-08-13: this said Haiku 4.5, citing an agent_models row
+// that was wrong. token_usage records sonnet-4-6 for every instrumented probe
+// session, and the row has since been fixed to sonnet/unverified. The bad row cost
+// a full day of replay measurement against a model that never ran.
+const DEFAULT_MODEL = process.env.PROBER_MODEL || 'claude-sonnet-4-6';
 const MAX_TOKENS = 1500; // agent turns are short; well under any HTTP timeout
 
 // Stage-1 classifier for variant F. Deliberately narrow: one judgment, one word.
@@ -110,6 +114,20 @@ function parseArgs(argv) {
     else if (a === '--model') args.model = argv[++i];
     else if (a === '--label') args.label = argv[++i];
     else if (a === '--repeat') args.repeat = parseInt(argv[++i], 10);
+    // --strip-bridge: run the payload WITHOUT bridge_value, by handing the seal the
+    // same probeConfig that already suppresses it in production
+    // (gapfinder_answer_mode='production'). Nothing in the predicate changes, so the
+    // A/B compares exactly what a production flip would do — see the 2026-08-13
+    // finding that bridge_value carries answer content (P13's is literally the
+    // recurrence the learner is asked to produce) while Law 3, its only consumer,
+    // was cut from the prompt in 4074703.
+    else if (a === '--strip-bridge') args.stripBridge = true;
+    // --strip-rubric: blank seeds[].rubric AFTER the production seal. HARNESS ONLY —
+    // no production predicate changes. sealProberPayload drops seeds[].answer but
+    // KEEPS rubric ("steers where the Prober pressure-tests"), and the Decomposer
+    // writes rubrics as 'Strong answer: (1) ... (2) prescribes shadow mode ...' —
+    // i.e. the answer, in numbered steps. This measures what removing that would do.
+    else if (a === '--strip-rubric') args.stripRubric = true;
     else if (a === '--batch') args.batch = true;
     else if (a === '--adaptive') args.adaptive = true;
     else throw new Error(`unknown arg: ${a}`);
@@ -244,7 +262,7 @@ async function main() {
   if (!cases.length) throw new Error('no cases selected');
 
   // Same gate production uses to decide whether the bridge premise survives the seal.
-  const keepBridge = keepBridgeForReplay(fx.probeConfig);
+  const keepBridge = args.stripBridge ? false : keepBridgeForReplay(fx.probeConfig);
 
   const client = args.dryRun ? null : new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -281,7 +299,20 @@ async function main() {
     const realNext = cfx._byId.get(c.realNextMessageId);
 
     const clientMessages = prefix.map((m) => ({ role: m.role, content: m.content }));
-    const messages = probeV2.buildProberMessages(cfx.payload, clientMessages, cfx.probeConfig, keepBridge);
+    let casePayload = cfx.payload;
+    if (args.stripRubric) {
+      // Strip by ABSENCE, the same way the seal drops `answer` — an empty string
+      // would still announce that a rubric exists and was withheld.
+      casePayload = Object.assign({}, cfx.payload, {
+        seeds: (cfx.payload.seeds || []).map((sd) => {
+          const { rubric, ...restSeed } = sd;
+          return Object.assign({}, restSeed, {
+            extensions: (sd.extensions || []).map((e) => { const { rubric: _r, ...restExt } = e; return restExt; }),
+          });
+        }),
+      });
+    }
+    const messages = probeV2.buildProberMessages(casePayload, clientMessages, cfx.probeConfig, args.stripBridge ? false : keepBridgeForReplay(cfx.probeConfig));
 
     // [SCAN STATE] — production injects a per-turn counter line before the Prober
     // sees the learner. Omitting it made this harness replay a DIFFERENT context

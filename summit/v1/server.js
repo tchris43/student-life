@@ -72,40 +72,12 @@ const MASTER_GAMEPLAN_SCHEMA_NO_PROSE_NO_DECOMP = JSON.parse(JSON.stringify(requ
 MASTER_GAMEPLAN_SCHEMA_NO_PROSE_NO_DECOMP.required = (MASTER_GAMEPLAN_SCHEMA_NO_PROSE_NO_DECOMP.required || [])
   .filter((k) => k !== 'decomposed_source_material' && k !== 'decomposition');
 if (MASTER_GAMEPLAN_SCHEMA_NO_PROSE_NO_DECOMP.properties) delete MASTER_GAMEPLAN_SCHEMA_NO_PROSE_NO_DECOMP.properties.decomposition;
-// The decompose_source tool's OUTPUT schema (#195 item 5): the Decomposer emits BOTH the
-// teaching prose AND the structured decomposition (the SAME per-unit shape the master
-// schema defines — one source of truth: the base schema's `decomposition` property).
-// #258 (Taylor ruled REQUIRED 2026-08-10): the Decomposer now owns the WHOLE structure,
-// so its tool schema is the strict one — every node must carry canonical_branch + leaves,
-// every leaf must carry kind, and `links` (the build layer) rides alongside. Built from
-// the same base sub-schemas (one source of truth), tightened here; the base schema FILE
-// stays permissive so legacy masters still promote at approve.
-const DECOMPOSE_SOURCE_TOOL_SCHEMA = (() => {
-  const items = JSON.parse(JSON.stringify(MASTER_GAMEPLAN_SCHEMA.properties.decomposition.items));
-  items.required = ['unit_id', 'label', 'depends_on', 'canonical_branch', 'leaves'];
-  if (items.properties && items.properties.canonical_branch) {
-    items.properties.canonical_branch.required = ['label', 'canonical_text'];
-  }
-  if (items.properties && items.properties.leaves && items.properties.leaves.items) {
-    // `kind` offered, not required — Scott's prompt says "unmarked defaults to
-    // conceptual" (agent_master_decomposer.md:127). The enum stays strict.
-    items.properties.leaves.items.required = ['leaf_key', 'label'];
-  }
-  return {
-    type: 'object',
-    properties: {
-      decomposed_source_material: { type: 'string' },
-      decomposition: { ...JSON.parse(JSON.stringify(MASTER_GAMEPLAN_SCHEMA.properties.decomposition)), items },
-      links: JSON.parse(JSON.stringify(MASTER_GAMEPLAN_SCHEMA.properties.links)),
-    },
-    // `links` is offered but NOT required (Taylor ruled 2026-08-10): Scott's published
-    // Decomposer emits the build-layer links as PROSE inside decomposed_source_material,
-    // not as structured data (agent_master_decomposer.md:143-144). Requiring the array
-    // would demand a field his instructions never mention. Open question: shared-todo #264.
-    required: ['decomposed_source_material', 'decomposition'],
-    additionalProperties: false,
-  };
-})();
+// The decompose_source tool's OUTPUT schema (#195 item 5) MOVED to
+// lib/decompose-tool-schema.js on 2026-08-14 — unchanged, just relocated so a
+// non-server caller (the Master-Decomposer diff rig) can send production's exact
+// schema instead of a copy that drifts. The #258 required-shape ruling and the
+// links-not-required ruling both live there now, in the same words.
+const { DECOMPOSE_SOURCE_TOOL_SCHEMA } = require('./lib/decompose-tool-schema.js');
 const Ajv = require('ajv');
 const Stripe = require('stripe');
 

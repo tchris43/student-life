@@ -689,7 +689,7 @@ function _formatProberPayload(sealedPayload) {
 // value it isn't allowed to hand over, so it only survives for a process-focused
 // Gap-Finder run (see _shouldKeepBridgeValue). Stripped by ABSENCE, like the seeds'
 // answers. The Scorer is unaffected — it reads the ORIGINAL full payload, never this.
-function sealProberPayload(payload, keepBridgeValue = false) {
+function sealProberPayload(payload, keepBridgeValue = false, stripRubric = false) {
   if (!payload || typeof payload !== 'object') return payload;
   return {
     principle_hierarchy: keepBridgeValue || !Array.isArray(payload.principle_hierarchy)
@@ -703,10 +703,18 @@ function sealProberPayload(payload, keepBridgeValue = false) {
         }),
     seeds: (payload.seeds || []).map((s) => ({
       problem: s.problem,
-      rubric: s.rubric, // KEPT — steers where the Prober pressure-tests (spec AC2)
+      // rubric: KEPT for the deep Prober (it steers where to pressure-test, spec
+      // AC2) and DROPPED for the Gap-Finder. MEASURED 2026-08-13: the Decomposer
+      // writes rubrics as "Strong answer: (1) ... (2) prescribes shadow mode ...",
+      // so the field the seal was keeping IS the answer, in numbered steps. On case
+      // lead-2 the Gap-Finder recited it back — "the specific risk the material
+      // flags is..." — in 6 of 6 runs with the rubric present and 0 of 6 without.
+      // Stripped by ABSENCE, like the answers: an empty string still announces that
+      // a rubric exists and was withheld.
+      ...(stripRubric ? {} : { rubric: s.rubric }),
       extensions: (s.extensions || []).map((e) => ({
         condition: e.condition,
-        rubric: e.rubric, // KEPT
+        ...(stripRubric ? {} : { rubric: e.rubric }),
         // answer: DROPPED
       })),
       // answer: DROPPED
@@ -796,17 +804,29 @@ function _formatProbeConfig(probeConfig) {
 // process-focused run — the Gap-Finder mode NOT set to exact-answer ('production').
 // Pre-Test, the base Prober, and a Gap-Finder set to 'production' are answer-focused
 // and never bridge, so they never receive it. Pure predicate for testing.
-function _shouldKeepBridgeValue(probeMode, probeConfig) {
-  if (probeMode !== 'gapfinder') return false;
-  return !(probeConfig && probeConfig.gapfinder_answer_mode === 'production');
+function _shouldKeepBridgeValue() {
+  // ALWAYS FALSE since 2026-08-13. bridge_value existed to feed Law 3, the
+  // Gap-Finder's hand-over premise — and Law 3 was CUT from the prompt in 4074703
+  // ("cut the bridge"). Nothing has consumed the field since; grep the live prompt
+  // for "bridge" and it returns nothing. It kept shipping answer content anyway:
+  // P13's on the DFS material is literally "recurrence f(n) = f(n-1) + f(n-2) +
+  // f(n-3)", the thing the learner is asked to produce.
+  //
+  // Honest note: stripping it did NOT measurably reduce leading (lead-2/lead-3 both
+  // 6/6 before and after, n=6). It goes because it is orphaned content carrying
+  // answers, not because it was the cause. The rubric was.
+  //
+  // Kept as a named predicate rather than deleted so the seal's call site still
+  // reads as a decision and re-enabling means changing one function.
+  return false;
 }
 
-function buildProberMessages(payload, clientMessages, probeConfig, keepBridgeValue) {
+function buildProberMessages(payload, clientMessages, probeConfig, keepBridgeValue, stripRubric = false) {
   // ANSWER-SEAL: strip the answer key before it can reach the model. This is the
   // single chokepoint — every caller is sealed by construction, so no call site
   // can forget. The cache prefix changes once vs. the pre-seal payload (cost only).
   // keepBridgeValue gates the #185 bridge_value premise (see _shouldKeepBridgeValue).
-  const sealed = sealProberPayload(payload, keepBridgeValue);
+  const sealed = sealProberPayload(payload, keepBridgeValue, stripRubric);
   const firstBlocks = [];
   // Config block goes BEFORE the payload's cache_control breakpoint so [config +
   // payload] cache together as one per-session prefix (config is set once per
@@ -846,6 +866,7 @@ function buildProberMessages(payload, clientMessages, probeConfig, keepBridgeVal
 // that choice is that a persistently failing classifier leaves the count frozen
 // and the cap unenforced, with only console.error as the signal — the same
 // fail-soft trade already documented on migration 076.
+const suppliedContent = require('./supplied-content.js');
 const EOL_LIST = String.fromCharCode(10);  // newline for the principle list
 const CLASSIFY_PROMPT = `You are labelling one turn of a diagnostic scan for bookkeeping. You are not talking to anyone.
 
@@ -982,7 +1003,10 @@ async function handleProbeV2Chat(req, res, deps) {
     if (cleanMessages.length !== (messages || []).length) {
       console.warn(`[probe-v2] dropped ${(messages || []).length - cleanMessages.length} empty turn(s) from the client transcript for ${sessionId}`);
     }
-    const modelMessages = buildProberMessages(payload, cleanMessages, probeConfig, keepBridge);
+    // The Gap-Finder PLACES; it does not pressure-test depth, which is what the
+    // rubric exists to steer. The deep Prober and Pre-Test keep it.
+    const stripRubric = effectiveMode === 'gapfinder';
+    const modelMessages = buildProberMessages(payload, cleanMessages, probeConfig, keepBridge, stripRubric);
 
     // ── Probe counter (feedback 47, migration 076) ────────────────────────
     // The model cannot reliably count its own questions across a 90-message
@@ -1067,16 +1091,62 @@ async function handleProbeV2Chat(req, res, deps) {
     // turn of a probe session) record nothing while runScorer below DOES, which
     // would make per-session probe cost look instrumented while showing only
     // the scoring call.
+    // detectSupplied: Gap-Finder ONLY. The deep Prober and Pre-Test pressure-test
+    // a single mandate and legitimately reference the scenario; this gate is
+    // calibrated on Gap-Finder turns and would misfire there.
     const firstResult = await streamTokens(stream, res, END_PROBE_TOOL.name, {
       endpoint: 'probe-prober',
       sessionId,
       startedAt: proberStartedAt,
-    });
+    }, effectiveMode === 'gapfinder');
 
     // Count this turn BEFORE persisting, so a persist failure cannot leave the
     // counter behind. Fail-soft inside; never blocks the learner's turn.
     let result = firstResult;
 
+
+    // ── SUPPLIED-CONTENT GUARD (feedback 46 — leading) ────────────────────
+    // The turn handed over content the learner never produced — it named the
+    // technique, or announced what the source material says. Nothing reached the
+    // socket (the check runs inside the 60-char opener buffer, before the first
+    // token is written), so the learner sees only the replacement.
+    //
+    // Retry ONCE. If the second attempt trips too, the ORIGINAL is emitted rather
+    // than leaving the learner with nothing — same posture as neutral-opener's
+    // unrepairable case. A bad turn beats a dead turn, and the log says which.
+    //
+    // Why this is code and not a prompt rule: "never introduce a fact they did not
+    // say themselves" is already IN the prompt and three separate prompt attempts
+    // at leading failed against it (agent_fix_attempts, feedback 46). The one
+    // intervention that ever reached 100% enforcement was moving the banned-opener
+    // list into code.
+    if (result.suppliedTurn) {
+      console.warn(`[probe-v2] supplied-content retry for ${sessionId} — matched "${result.suppliedTurn.matched}"`);
+      const retryMessages = modelMessages.concat([
+        { role: 'assistant', content: result.suppliedTurn.discarded },
+        { role: 'user', content: suppliedContent.regenerateNote(result.suppliedTurn.matched) },
+      ]);
+      const retryStream = await callModel(systemPrompt, retryMessages, {
+        model: proberModel,
+        tools: [END_PROBE_TOOL],
+        max_tokens: 2048,
+      });
+      const retried = await streamTokens(retryStream, res, END_PROBE_TOOL.name, {
+        endpoint: 'probe-prober-supplied-retry',
+        sessionId,
+        startedAt: Date.now(),
+      }, false); // second pass is NOT gated — it must be allowed to emit something
+      result = retried;
+      // The retry runs UNGATED, so retried.suppliedTurn is always null — check the
+      // emitted text directly instead. This only logs: the turn is already on the
+      // learner's screen and cannot be recalled. It is the signal that says the
+      // detector is catching a case the regenerate note cannot talk the model out
+      // of, which is when the fix belongs in the prompt or the payload instead.
+      const stillSupplied = suppliedContent.detect(retried.fullResponse);
+      if (stillSupplied) {
+        console.error(`[probe-v2] supplied-content retry ALSO tripped for ${sessionId} — matched "${stillSupplied}", emitted anyway`);
+      }
+    }
 
     // ── EMPTY-TURN GUARD ──────────────────────────────────────────────────
     // A turn that produced no prose is a BLANK SCREEN for the learner. That is

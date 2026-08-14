@@ -163,12 +163,20 @@ test('handleProbeV2Chat fetches + injects probe_config (and works without the de
 // The bridge premise reaches the model ONLY for the Gap-Finder mode not set to exact
 // answers. Pre-Test, base Prober, and Gap-Finder='production' are answer-focused and
 // must never hold a value they aren't allowed to hand over.
-test('_shouldKeepBridgeValue: only process-focused Gap-Finder keeps the premise', () => {
-  assert.equal(_shouldKeepBridgeValue('gapfinder', null), true, 'Gap-Finder, no config → process default → keep');
-  assert.equal(_shouldKeepBridgeValue('gapfinder', { gapfinder_answer_mode: 'process' }), true);
-  assert.equal(_shouldKeepBridgeValue('gapfinder', { gapfinder_answer_mode: 'production' }), false, 'exact-answer Gap-Finder → strip');
-  assert.equal(_shouldKeepBridgeValue('pretest', null), false, 'Pre-Test → strip');
-  assert.equal(_shouldKeepBridgeValue(undefined, null), false, 'base Prober → strip');
+test('_shouldKeepBridgeValue: NO mode keeps the premise any more', () => {
+  // CHANGED 2026-08-13. This used to return true for a process-focused Gap-Finder.
+  // bridge_value existed to feed Law 3, the hand-over premise, and Law 3 was CUT
+  // from the prompt in 4074703 — grep the live prompt for "bridge" and it returns
+  // nothing. The field kept shipping answer content to an agent with no instruction
+  // consuming it: P13's on the DFS material is literally the recurrence
+  // f(n) = f(n-1) + f(n-2) + f(n-3), the thing the learner is asked to produce.
+  for (const mode of ['gapfinder', 'pretest', undefined]) {
+    for (const cfg of [null, { gapfinder_answer_mode: 'process' }, { gapfinder_answer_mode: 'production' }]) {
+      assert.equal(_shouldKeepBridgeValue(mode, cfg), false, `${mode}/${JSON.stringify(cfg)} must strip`);
+    }
+  }
+  // Counter-example: any arrangement returning true re-opens a channel that hands
+  // the agent answer prose no prompt rule asks it to use.
 });
 
 test('sealProberPayload strips bridge_value by default, keeps it only when asked', () => {
@@ -194,7 +202,7 @@ test('sealProberPayload strips bridge_value by default, keeps it only when asked
   assert.equal(payload.principle_hierarchy[0].bridge_value, '$15 per unit');
 });
 
-test('handleProbeV2Chat: Pre-Test strips the bridge premise; process Gap-Finder keeps it', async () => {
+test('handleProbeV2Chat: EVERY mode strips the bridge premise', async () => {
   const withBridge = {
     principle_hierarchy: [{ id: 'p1', label: 'x', depends_on: [], kind: 'conceptual', bridge_value: '$15 per unit' }],
     seeds: [{ answer: 'A' }],
@@ -207,12 +215,43 @@ test('handleProbeV2Chat: Pre-Test strips the bridge premise; process Gap-Finder 
   const ptPayloadBlock = pt.calls.callModel[0].messages[0].content.slice(-1)[0].text;
   assert.doesNotMatch(ptPayloadBlock, /\$15 per unit/, 'Pre-Test must not receive the bridge premise');
 
-  // Gap-Finder (process default) → kept
+  // Gap-Finder → ALSO stripped as of 2026-08-13 (was the one mode that kept it)
   const gf = makeDeps({ getPayload: async () => withBridge });
   const req2 = { user_id: 'u1', body: { sessionId: 'probe-v2-session-001', messages: [{ role: 'user', content: 'a' }], probeMode: 'gapfinder' } };
   await handleProbeV2Chat(req2, makeRes(), gf.deps);
   const gfPayloadBlock = gf.calls.callModel[0].messages[0].content.slice(-1)[0].text;
-  assert.match(gfPayloadBlock, /\$15 per unit/, 'process Gap-Finder receives the bridge premise');
+  assert.doesNotMatch(gfPayloadBlock, /\$15 per unit/, 'Gap-Finder must not receive the bridge premise either');
+});
+
+test('the Gap-Finder receives NO seed rubric; the deep Prober and Pre-Test still do', async () => {
+  const payload = {
+    principle_hierarchy: [{ id: 'p1', label: 'x', depends_on: [], kind: 'conceptual' }],
+    seeds: [{ problem: 'q', answer: 'A', rubric: 'Strong answer: (1) prescribes shadow mode', extensions: [{ condition: 'c', rubric: 'EXT RUBRIC' }] }],
+    depth_target: 'd',
+  };
+  const send = async (probeMode) => {
+    const h = makeDeps({ getPayload: async () => payload });
+    await handleProbeV2Chat(
+      { user_id: 'u1', body: { sessionId: 'probe-v2-session-001', messages: [{ role: 'user', content: 'a' }], probeMode } },
+      makeRes(), h.deps,
+    );
+    return h.calls.callModel[0].messages[0].content.slice(-1)[0].text;
+  };
+
+  const gf = await send('gapfinder');
+  assert.doesNotMatch(gf, /shadow mode/, 'FIREWALL: the rubric IS the answer, in numbered steps');
+  assert.doesNotMatch(gf, /EXT RUBRIC/, 'extension rubrics leak the same way');
+  assert.match(gf, /"problem"/, 'the problem itself still reaches the scan');
+
+  // The NEGATIVE case: the deep Prober pressure-tests depth and the rubric is what
+  // steers where (spec AC2). Stripping it there would be a different regression.
+  const pt = await send('pretest');
+  assert.match(pt, /shadow mode/, 'Pre-Test keeps the rubric');
+
+  // MEASURED, case lead-2 (n=6/arm, claude-sonnet-4-6): with the rubric the
+  // Gap-Finder recited "the specific risk the material flags is..." in 6/6 runs and
+  // passed 0/6; without it, 6/6 passed. Counter-example: restore `rubric` on the
+  // Gap-Finder path and lead-2 fails again.
 });
 
 // ── gates ─────────────────────────────────────────────────────────────

@@ -683,3 +683,32 @@ inherits it, so never add per-call-site provider branches.
   session with a non-NULL `messages.provider`.
 - If **local scores look like garbage**: expected. A local model against Agent 4's
   schema degrades; the degradation guard fires. Local scoring proves WIRING only.
+
+## Master-Decomposer prompt diff rig (`scripts/decompose_diff.js` — 2026-08-14)
+- If the report shows big differences between two runs of the SAME prompt: that is
+  correct, not a bug. The Decomposer samples. Always run with the noise floor (the
+  default) and read the first diff before believing the second.
+- If every unit reports as both DROPPED and NEW: the two carves shared no unit_ids,
+  no normalized labels and no leaf_keys — check `lib/decompose-diff.js` matchUnits;
+  a prompt that rewrote both labels and leaf keys defeats all three passes.
+- If a run comes back `decomposition_invalid` but the report still prints its units:
+  intended. `runOneTurn` returns the rejected payload alongside the reason
+  (decompose-runner.js, 2026-08-14) so the rig can show what the candidate produced.
+  Production still refuses to store it — `ok:false` is unchanged.
+- If the "served by" line says anything other than `claude-opus-5`: the comparison is
+  not against production's carve. The installed SDK (0.80.0) predates `output_config`
+  and may drop it — see the decomposer-opus5 memory.
+- If the script throws `no prompt_drafts row for "agent_master_decomposer"`: Scott
+  hasn't saved a draft; use `--candidate file:<path>` instead.
+- If a chunk > 0 diff looks impoverished (few cross-unit depends_on): expected. The rig
+  passes carryForwardUnits=null on purpose — feeding it earlier chunks would mean
+  carving them with one of the two prompts under test and contaminating the comparison.
+- The `decompose_source` tool description DIVERGES between the two call paths
+  (pre-existing): `lib/decompose-tool-schema.js` holds the headless runner's wording,
+  while `curriculum-designer.js:1216` has its own longer one for the in-handler turn.
+  The rig measures the headless path — the one the #263 gate makes the real path.
+- If a comparison costs ~$4 instead of ~$0.40: `--full` was passed (or `--slice` set
+  high). Default is a 20k-char slice; cost is linear in slice size.
+- If the baseline never seems to cache: the published prompt changed (the key hashes
+  the prompt text), or `--no-cache` is set, or `.decompose-cache/` isn't writable.
+  The noise-floor rerun is NEVER cached — that is deliberate, not a cache miss.

@@ -29,11 +29,16 @@ const assert = require('node:assert');
 const probeV2 = require('../../lib/probe-v2.js');
 const { keepBridgeForReplay } = require('../../experiments/gapfinder/replay.js');
 
-test('process-focused Gap-Finder replay KEEPS bridge_value (matches production)', () => {
-  // No answer_mode set = process-focused = the normal Gap-Finder run.
-  assert.strictEqual(keepBridgeForReplay({}), true);
-  assert.strictEqual(keepBridgeForReplay({ gapfinder_answer_mode: 'exact' }), true);
-  assert.strictEqual(keepBridgeForReplay(null), true);
+test('replay DROPS bridge_value for every config (matches production)', () => {
+  // CHANGED 2026-08-13: this used to assert `true` for a process-focused run.
+  // bridge_value fed Law 3, and Law 3 was cut from the prompt in 4074703, so the
+  // field is now stripped for every mode. What this file actually protects is
+  // REPLAY == PRODUCTION, and that invariant is unchanged — see the last test,
+  // which is the one that would have caught the original swapped-argument bug and
+  // still passes today.
+  for (const cfg of [{}, null, { gapfinder_answer_mode: 'exact' }]) {
+    assert.strictEqual(keepBridgeForReplay(cfg), false, `config ${JSON.stringify(cfg)}`);
+  }
 });
 
 test('answer-focused Gap-Finder replay DROPS bridge_value (matches production)', () => {
@@ -43,16 +48,20 @@ test('answer-focused Gap-Finder replay DROPS bridge_value (matches production)',
   );
 });
 
-test('the original swapped-argument call is what always returned false', () => {
-  // Reproduce the exact pre-fix call shape. This is the counter-example: it
-  // documents that the old code could not return true for ANY config, which is
-  // why the bug produced no error and no visible symptom.
+test('the swapped-argument bug is no longer DETECTABLE here — and that is recorded, not hidden', () => {
+  // HISTORY, kept deliberately. The original bug called
+  // _shouldKeepBridgeValue(probeConfig, 'gapfinder') — arguments reversed — so it
+  // returned false for every config and EVERY Gap-Finder replay silently ran
+  // without bridge_value while production ran with it. This test used to prove the
+  // fixed call disagreed with the swapped one.
+  //
+  // It cannot prove that any more: as of 2026-08-13 the predicate returns false
+  // unconditionally, so correct and swapped now agree. That is a REAL LOSS of
+  // coverage, stated rather than quietly dropped — if bridge_value is ever
+  // re-enabled for a mode, restore the disagreement assertion with it.
   const swapped = (probeConfig) => probeV2._shouldKeepBridgeValue(probeConfig, 'gapfinder');
   assert.strictEqual(swapped({}), false);
-  assert.strictEqual(swapped({ gapfinder_answer_mode: 'production' }), false);
-  // ...and the fixed call disagrees with it on the normal case. If these ever
-  // match, the fix has been reverted.
-  assert.notStrictEqual(keepBridgeForReplay({}), swapped({}));
+  assert.strictEqual(keepBridgeForReplay({}), false);
 });
 
 test('production and replay agree for every Gap-Finder config', () => {

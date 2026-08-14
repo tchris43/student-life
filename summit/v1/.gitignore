@@ -24,3 +24,6 @@ spikes/
 
 # Handoff/build artifacts (opaque zips don't belong in git).
 scott-draft-kit.zip
+
+# Master-Decomposer diff rig — cached baseline carves (content-addressed, disposable)
+.decompose-cache/

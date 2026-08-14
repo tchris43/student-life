@@ -36,7 +36,14 @@ const {
   loadDesignPrompt,
 } = require('./curriculum-designer.js');
 
-const DECOMPOSE_SOURCE_TOOL_NAME = 'decompose_source';
+// Shared with server.js and the diff rig (lib/decompose-tool-schema.js, 2026-08-14).
+// The name and description used to be literals here and in curriculum-designer.js;
+// a comparison harness that sent a slightly different description would be measuring
+// its own drift and reporting it as a prompt effect.
+const {
+  DECOMPOSE_SOURCE_TOOL_NAME,
+  DECOMPOSE_SOURCE_TOOL_DESCRIPTION,
+} = require('./decompose-tool-schema.js');
 
 // The turn's only user message. DELIBERATELY content-free: the source, the chunk window
 // and the carry-forward all arrive through the system context block, and there is no
@@ -516,11 +523,7 @@ async function runOneTurn({
       [{ role: 'user', content: DECOMPOSE_USER_MESSAGE }],
       {
         name: DECOMPOSE_SOURCE_TOOL_NAME,
-        description: 'Decompose this source: emit BOTH the teaching material '
-          + '(decomposed_source_material) AND the structured decomposition (every unit with '
-          + 'unit_id, label, depends_on, its canonical_branch and its leaves), plus the '
-          + 'build-layer links between units. Do NOT sequence a curriculum — that is the '
-          + 'Architect\'s job, later, from what you produce here.',
+        description: DECOMPOSE_SOURCE_TOOL_DESCRIPTION,
         input_schema: deps.DECOMPOSE_SOURCE_TOOL_SCHEMA,
       },
       {
@@ -604,7 +607,22 @@ async function runOneTurn({
     logger.error(
       `[decompose-runner] invalid payload project=${projectId}: ${JSON.stringify(v.errors).slice(0, 800)}`,
     );
-    return { ok: false, reason: 'decomposition_invalid' };
+    // ADDITIVE (2026-08-14): the rejected payload rides along on the failure.
+    // `ok:false` still means "do not store", so every production caller behaves
+    // exactly as before — none of them read past `reason`. The diff rig does: when
+    // a candidate prompt produces a carve the #258 gate rejects, "it was rejected"
+    // is a quarter of the finding and "here is the carve it produced, and here are
+    // the errors" is the rest. Dropping it on the floor would make the rig report
+    // the most interesting outcome as a bare reason string.
+    // AUDIT: an `ok:false` payload is UNVALIDATED by construction. Anything that
+    // reads it must treat it as untrusted and must never store it — the whole point
+    // of the gate. It exists to be READ BY A HUMAN, not to be persisted.
+    return {
+      ok: false,
+      reason: 'decomposition_invalid',
+      payload: { units, prose, links: Array.isArray(links) ? links : [] },
+      validationErrors: v.errors,
+    };
   }
 
   return { ok: true, payload: { units, prose, links: Array.isArray(links) ? links : [] } };
@@ -749,6 +767,15 @@ module.exports = {
   runProjectDecompose,
   runProjectDecomposeWithRetry,   // #263 — the auto-retry entry point
   scheduleProjectDecompose,
+  // 2026-08-14 — the Master-Decomposer diff rig's entry point. Exported rather than
+  // re-implemented because `basePrompt` is already an argument here: swapping the
+  // prompt under test is a parameter change, so the rig's call is production's call
+  // with one substitution, and that is the ONLY difference it can claim.
+  // AUDIT: this bypasses runDecomposeCore, which means it also bypasses the
+  // already-decomposed check, the status writes, the _inFlight guard and the store.
+  // That is correct for a rig (it must never write a carve), and it is why this must
+  // NOT become the way anything in production runs a turn.
+  runOneTurn,
   extractToolInput,      // exported for unit tests
   // #263 — the gate's vocabulary. deriveDecomposeState is the ONE place a raw status
   // row becomes the state the frontend renders; server.js and the tests both use it

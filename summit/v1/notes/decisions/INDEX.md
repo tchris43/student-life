@@ -45,5 +45,14 @@ Pruned 2026-05-11 after honest IP assessment. These are still real engineering d
 
 ## New decisions (logged as they happen)
 
+### Probe gaps — accumulate into one growing course, or spawn one per probe?
+- **Date raised:** 2026-08-13 (Taylor) — **⬜ UNRULED**
+- **File:** `2026-08-13-probe-gaps-accumulate-vs-spawn.md`
+- **Files/surfaces:** `server.js` (`onScored`), `lib/probe-v2.js`, `lib/first-session-probe.js`, `migrations/078_sessions_probe_gap_classes.sql`
+- **Related memory:** `project_summit_fluency_mode_built.md`, `project_summit_curriculum_designer_flag.md`, `project_summit_summer_2026_gameplan.md` § FALL PILOT
+- **Why it clears the "skip unless pedagogy" bar:** the load-bearing sub-question — *when has a gap been hardened enough to stop re-testing it?* — is pedagogy encoded as a rule, and it depends on Scott's term-vs-concept distinction. Storage mechanics are explicitly out of scope.
+- **Status:** ⬜ 6 forks surfaced with recommendations; WHY / ALTERNATIVES / TRADEOFFS await Taylor. Fork 4 (the retire rule) is flagged Scott's lane. Deferred until after Taylor's dogfood run of the "Interview Prep" probe.
+
+
 <add entries here as new IP-defining decisions get made — see README.md scope rules. Default is "skip unless it's pedagogy-operationalization or prompt-content.">
 

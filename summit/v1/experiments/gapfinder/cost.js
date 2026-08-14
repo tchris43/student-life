@@ -17,6 +17,12 @@ const PRICES = {
   // two most expensive agents billed as free against the spend ceiling.
   'claude-opus-4-6': { in: 5, out: 25 },
   'claude-opus-4-8': { in: 5, out: 25 },
+  // The Master Decomposer moved here 2026-08-13 (ecd5dc0). Added when the
+  // decompose-diff rig started routing through this ledger — without it every
+  // decompose comparison would have thrown at pricing time, which is the loud
+  // failure priceFor is designed for, but it would have thrown AFTER the Opus
+  // call was already paid for.
+  'claude-opus-5': { in: 5, out: 25 },
 };
 
 // AUDIT: an unknown model MUST throw, never price at zero. Returning 0 for a

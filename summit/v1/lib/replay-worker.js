@@ -34,6 +34,7 @@ const Anthropic = require('@anthropic-ai/sdk').default;
 const { createClient } = require('@supabase/supabase-js');
 
 const replayAgents = require('./replay-agents.js');
+const replayDecomposeDiff = require('./replay-decompose-diff.js');
 const cost = require('../experiments/gapfinder/cost.js');
 
 const PROMPTS_DIR = path.join(__dirname, '..', 'prompts');
@@ -296,6 +297,14 @@ async function scoreByJudge(client, model, judgePrompt, output) {
 // ---------------------------------------------------------------------------
 async function executeRun(run, deps) {
   const { todos, summit, anthropic } = deps;
+
+  // The Master-Decomposer diff is not a case sweep — one source, two prompts, a
+  // report nobody scores — so it takes its own path rather than being threaded
+  // through the case machinery below. See lib/replay-decompose-diff.js.
+  if (run.agent === 'master_decomposer') {
+    return replayDecomposeDiff.executeDecomposeDiffRun(run, deps);
+  }
+
   const agentDef = replayAgents.getAgent(run.agent);   // throws for unsupported agents
 
   // Cases: whatever the run named, else every active case for this agent.
@@ -490,9 +499,14 @@ async function tick(deps) {
       finished_at: new Date().toISOString(),
       cost_usd: Number(out.spent.toFixed(4)),
       error: null,
+      // The decompose-diff path returns prose meant for a human. It lands on the RUN
+      // row rather than in replay_results because that is the row Scott's Claude is
+      // already polling for status — one read, not a join it has to know to make.
+      ...(out.report ? { report: out.report } : {}),
     });
-    console.log(`[replay] run ${run.id} done — ${out.passed}/${out.scored} passed, `
-      + `$${out.spent.toFixed(4)}`);
+    console.log(out.report
+      ? `[replay] run ${run.id} done — decompose diff, $${out.spent.toFixed(4)}`
+      : `[replay] run ${run.id} done — ${out.passed}/${out.scored} passed, $${out.spent.toFixed(4)}`);
   } catch (err) {
     await finishRun(todos, run.id, {
       status: err.refused ? 'refused' : 'failed',
