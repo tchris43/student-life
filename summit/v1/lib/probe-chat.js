@@ -264,6 +264,16 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName, u
   let suppressTurn = false;
   function flushOpener() {
     if (openerFlushed) return;
+    // AUDIT: a condemned turn must stay condemned. The gate below returns WITHOUT
+    // setting openerFlushed (nothing was emitted, so the buffer is not "flushed"),
+    // which means the end-of-stream flush calls this again — and on that second
+    // pass `suppressTurn` is already true, so the detection branch is skipped and
+    // execution would fall straight through to writeSse. That leaked the full
+    // suppressed opener to the learner on the very first stream-level test. Caught
+    // by tests/unit/probe_chat_supplied_gate.test.js; neither the detector's unit
+    // tests nor the handler's integration tests could see it, because both mock
+    // this function away.
+    if (suppressTurn) return;
     if (!openerBuf) { openerFlushed = true; return; }
     // SUPPLIED-CONTENT GATE — runs BEFORE anything reaches the socket. Once a
     // token is written we cannot take it back, so this is the only place the

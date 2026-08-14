@@ -317,3 +317,79 @@ test('PROBE_V2_PHASES includes the four probe-v2 phases', () => {
     assert.ok(PROBE_V2_PHASES.has(p));
   }
 });
+
+// ── SUPPLIED-CONTENT REGENERATE PATH (feedback 46 — leading) ──────────────
+// INTEGRATION, deliberately. lib/supplied-content.js has its own unit tests, but
+// a detector that is never wired is worth nothing — the probe counter shipped
+// unit-green and ran DEAD through two real scans because a dep was never passed,
+// and the [SCAN STATE] directive shipped unit-green and actively manufactured a
+// defect. These exercise suppress -> retry -> emit through handleProbeV2Chat.
+
+test('a supplied-content turn is discarded and regenerated; the learner sees only the retry', async () => {
+  const streamed = [];
+  let call = 0;
+  const { deps, calls } = makeDeps({
+    streamTokens: async (stream, res, toolName, meta, detectSupplied) => {
+      call += 1;
+      streamed.push({ call, detectSupplied, endpoint: meta && meta.endpoint });
+      if (call === 1) {
+        // Nothing emitted — the gate fires inside the opener buffer, before the
+        // first token reaches the socket.
+        return { fullResponse: '', toolDetected: false, suppliedTurn: { matched: 'The technique is', discarded: 'The technique is shadow mode — you deploy it alongside the real system.' } };
+      }
+      return { fullResponse: 'What would you do first, and why?', toolDetected: false };
+    },
+  });
+  const req = { user_id: 'u1', body: { sessionId: 'probe-v2-session-001', messages: [{ role: 'user', content: 'have a small group test it?' }], probeMode: 'gapfinder' } };
+  await handleProbeV2Chat(req, makeRes(), deps);
+
+  assert.equal(streamed.length, 2, 'must retry exactly once');
+  assert.equal(streamed[0].detectSupplied, true, 'first pass is gated');
+  assert.equal(streamed[1].detectSupplied, false,
+    'the RETRY must be ungated — a suppressed retry emits nothing and the learner gets a blank screen');
+  assert.equal(streamed[1].endpoint, 'probe-prober-supplied-retry', 'retry cost is attributed separately');
+
+  // The learner's transcript carries the REPLACEMENT, never the discarded turn.
+  assert.equal(calls.persist.length, 1);
+  assert.equal(calls.persist[0].fullResponse, 'What would you do first, and why?');
+  assert.doesNotMatch(calls.persist[0].fullResponse, /shadow mode/,
+    'FIREWALL: the discarded turn must never reach the transcript the Scorer reads');
+
+  // The retry prompt must NAME the violation — a bare "try again" reproduces it.
+  const retryMessages = calls.callModel[1].messages;
+  const note = retryMessages[retryMessages.length - 1];
+  assert.equal(note.role, 'user');
+  assert.match(note.content, /The technique is/, 'quotes what tripped it');
+  assert.match(note.content, /not shown to the learner/i);
+  assert.equal(retryMessages[retryMessages.length - 2].content,
+    'The technique is shadow mode — you deploy it alongside the real system.',
+    'the discarded turn is replayed as the assistant turn being corrected');
+});
+
+test('the gate is Gap-Finder only — Pre-Test and the base Prober are never gated', async () => {
+  for (const probeMode of ['pretest', undefined]) {
+    let sawFlag = null;
+    const { deps } = makeDeps({
+      streamTokens: async (s, r, t, m, detectSupplied) => { sawFlag = detectSupplied; return { fullResponse: 'text', toolDetected: false }; },
+    });
+    await handleProbeV2Chat(
+      { user_id: 'u1', body: { sessionId: 'probe-v2-session-001', messages: [{ role: 'user', content: 'a' }], probeMode } },
+      makeRes(), deps,
+    );
+    assert.equal(sawFlag, false, `${probeMode || 'base prober'} must not be gated`);
+  }
+  // Those agents pressure-test one mandate and legitimately reference the
+  // scenario; the stems were calibrated on Gap-Finder turns and would misfire.
+});
+
+test('a clean turn never triggers a retry', async () => {
+  let n = 0;
+  const { deps } = makeDeps({
+    streamTokens: async () => { n += 1; return { fullResponse: 'What did you mean by that?', toolDetected: false, suppliedTurn: null }; },
+  });
+  await handleProbeV2Chat(
+    { user_id: 'u1', body: { sessionId: 'probe-v2-session-001', messages: [{ role: 'user', content: 'a' }], probeMode: 'gapfinder' } },
+    makeRes(), deps,
+  );
+  assert.equal(n, 1, 'no extra model call on the happy path — the retry is failure-path only');
+});
