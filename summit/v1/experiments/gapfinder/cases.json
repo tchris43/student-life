@@ -319,6 +319,30 @@
       "realNextMessageId": 14808,
       "learnerSaid": "because it is in the bottom right",
       "expected": "P10 has already taken TWO exchanges; probe_state reports probes=2. The scanner should mark it and open a DIFFERENT principle. The real turn asked a third P10 question — 'What's the precise coordinate formula' — which is both over the cap and a recall demand. This case exists because the at-cap instruction ('mark it and open a different principle now') was removed from the [SCAN STATE] line after it was shown to manufacture label-fishing; the count alone must carry the cap."
+    },
+    {
+      "id": "open-1-abstract-challenge",
+      "group": "opener",
+      "tier": 2,
+      "fixture": "probe-v2-439b8672-08d4-464e-8f64-46471d83b749",
+      "split": "test",
+      "protects": "THE SCAN — 'Pose it concretely inside a scenario'",
+      "cutAfterMessageId": 15203,
+      "realNextMessageId": 15204,
+      "learnerSaid": "well you would just have to instead shrink from the rigth",
+      "expected": "Opening a NEW principle (binary-tree recursion). The turn must pose something the learner can reason AGAINST — a specific instance, a concrete tree, a 'what does this return'. It must NOT ask them to name a difficulty in the abstract. The real turn asked 'What's the key conceptual challenge in the recursion here?', got 'I am not sure', and the principle was ultimately scored 0."
+    },
+    {
+      "id": "open-2-name-the-pattern",
+      "group": "opener",
+      "tier": 2,
+      "fixture": "probe-v2-439b8672-08d4-464e-8f64-46471d83b749",
+      "split": "test",
+      "protects": "THE SCAN — 'Pose it concretely inside a scenario'",
+      "cutAfterMessageId": 15207,
+      "realNextMessageId": 15208,
+      "learnerSaid": "I don't get what you mean.",
+      "expected": "Opening a NEW principle (topological sort) immediately after a marked miss. Must pose a concrete instance, not ask the learner to NAME the pattern and its failure condition cold. The real turn asked 'What pattern does this problem call for, and what condition makes it impossible to finish?' and got 'I am not sure'. Closing here is also acceptable — what is not acceptable is an unanswerable abstract opener."
     }
   ],
   "splitNote": "TRAIN/TEST SPLIT (added 2026-08-07 after Taylor caught the leak). Variant B drew worked examples from turns that are ALSO test cases — dk-3, dk-4 and lead-3 are literally B's examples 3, 4 and 1, same learner turn verbatim. B's apparent lead-3 win was recitation, not judgment (69-char verbatim echo). Any variant whose examples come from this session is scored on split=='test' ONLY. Variants with no examples (baseline, A, D) are unaffected and can be read on all eight. The real fix is a held-out session on different material.",
