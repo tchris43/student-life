@@ -4483,7 +4483,7 @@ async function beginScoring(sessionId, userId, endId) {
 
 // FIREWALL: persist the two reports to SEPARATE columns and complete the
 // session. One UPDATE writes reports + phase + completion + scored_at.
-async function persistProbeReports(sessionId, { student, prof, principleGaps, lectureScore }) {
+async function persistProbeReports(sessionId, { student, prof, principleGaps, lectureScore, gapClasses }) {
   const client = getClient();
   if (!client) throw new Error('persistProbeReports requires Supabase to be configured');
   const { error } = await client
@@ -4493,6 +4493,13 @@ async function persistProbeReports(sessionId, { student, prof, principleGaps, le
       probe_prof_report: prof,
       probe_principle_gaps: principleGaps ?? null,    // [{principle_id, score}] → class mean-score map
       probe_lecture_score: lectureScore ?? null,      // rollup 0-100; NULL until shared-todo #51 lands
+      // Migration 078. The Scorer has been emitting these all along off the tool
+      // schema alone (agent_scorer.md never mentions the field) and they were
+      // reaching a durable home ONLY for project-bound probes, via the onScored
+      // hook's memory line. A standalone scan dropped them. NULL when the Scorer
+      // emitted none — never [], so "no classification" and "classified nothing"
+      // stay distinguishable.
+      probe_gap_classes: (Array.isArray(gapClasses) && gapClasses.length) ? gapClasses : null,
       phase: 'probe_v2_report',
       probe_completion: 'complete',
       probe_scored_at: new Date().toISOString(),
@@ -4702,7 +4709,7 @@ async function getProbeResult(sessionId) {
     // chose (so the control shows their real state after a reload). Both are the
     // learner's OWN consent state, not prof content — the prof_report firewall is
     // untouched and stays structurally absent from this select.
-    .select('user_id, phase, probe_completion, probe_student_report, probe_principle_gaps, project_id, disclosed_mode, student_share_level')
+    .select('user_id, phase, probe_completion, probe_student_report, probe_principle_gaps, probe_gap_classes, project_id, disclosed_mode, student_share_level')
     .eq('session_id', sessionId)
     .maybeSingle();
   if (error) throw new Error(`getProbeResult failed: ${error.message}`);
@@ -4713,6 +4720,10 @@ async function getProbeResult(sessionId) {
     completion: data.probe_completion,
     studentReport: data.probe_student_report,
     principleGaps: data.probe_principle_gaps ?? null,   // [{principle_id, score}] — scores only, never gap-fill
+    // Migration 078. FIREWALL-SAFE: a class is routing ('you own the reasoning,
+    // you are missing the word') and carries no gap-fill — no answer, no
+    // mechanism, no explanation. The prof_report stays structurally absent.
+    gapClasses: data.probe_gap_classes ?? null,         // [{principle_id, class}] — concept|term|polish
     projectId: data.project_id ?? null,   // non-null → a project probe (offer "next session", not the free-Summit CTA)
     shareMode: data.disclosed_mode ?? null,        // the ceiling this probe can ever share
     shareLevel: data.student_share_level ?? null,  // the learner's own current choice; null = completion only

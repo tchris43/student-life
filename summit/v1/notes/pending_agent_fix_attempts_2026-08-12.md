@@ -1,4 +1,13 @@
-# PENDING — rows to write into `agent_fix_attempts` when Supabase MCP reconnects
+# ~~PENDING~~ — WRITTEN TO `agent_fix_attempts` 2026-08-13
+
+**All rows below are now in the table** (feedback 45 attempt 5, 46 attempts 2–4,
+47 attempts 1–3, 48 attempt 2), and the wrong `agent_models` row is corrected
+(`gapfinder` → `claude-sonnet-4-6`, `verified=false`). Kept as the long-form
+narrative; the table is the source of truth.
+
+---
+
+# Original note — rows to write into `agent_fix_attempts` when Supabase MCP reconnects
 
 The MCP connection to the **shared-todos** project (`nxolktahsuodbeyzkjbq`) dropped
 mid-session. Summit's own Supabase is reachable (service key is in `.env`), but

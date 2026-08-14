@@ -355,7 +355,7 @@ test('getProbePayload throws on error', async () => {
 test('getProbeResult selects student_report + principle scores (+status) and NEVER prof_report', async () => {
   const { client, calls } = buildFakeClient({
     selectSingleReturn: {
-      data: { user_id: 'u1', phase: 'probe_v2_report', probe_completion: 'complete', probe_student_report: { s: 1 }, probe_principle_gaps: [{ principle_id: 'P1', score: 68 }], project_id: 'proj-x', disclosed_mode: 'named_gaps', student_share_level: 'completion' },
+      data: { user_id: 'u1', phase: 'probe_v2_report', probe_completion: 'complete', probe_student_report: { s: 1 }, probe_principle_gaps: [{ principle_id: 'P1', score: 68 }], probe_gap_classes: [{ principle_id: 'P1', class: 'term' }], project_id: 'proj-x', disclosed_mode: 'named_gaps', student_share_level: 'completion' },
       error: null,
     },
   });
@@ -365,12 +365,16 @@ test('getProbeResult selects student_report + principle scores (+status) and NEV
   // client-side to render the share ask on a resumed session and to show their real
   // stored choice after a reload. They are not prof content; the firewall assertion
   // below is unchanged and still the load-bearing one.
-  assert.deepEqual(r, { userId: 'u1', phase: 'probe_v2_report', completion: 'complete', studentReport: { s: 1 }, principleGaps: [{ principle_id: 'P1', score: 68 }], projectId: 'proj-x', shareMode: 'named_gaps', shareLevel: 'completion' });
+  assert.deepEqual(r, { userId: 'u1', phase: 'probe_v2_report', completion: 'complete', studentReport: { s: 1 }, principleGaps: [{ principle_id: 'P1', score: 68 }], gapClasses: [{ principle_id: 'P1', class: 'term' }], projectId: 'proj-x', shareMode: 'named_gaps', shareLevel: 'completion' });
   const sel = calls.selects.find((c) => c.table === 'sessions');
   assert.equal(sel.where.session_id, 's1');
   assert.ok(sel.fields.includes('probe_student_report'), 'must select student report');
   assert.ok(sel.fields.includes('probe_principle_gaps'), 'must select per-principle scores for the gap view');
+  assert.ok(sel.fields.includes('probe_gap_classes'), 'must select gap classes (078) so a term gap renders as one');
   assert.ok(!sel.fields.includes('probe_prof_report'), 'FIREWALL: must NOT select prof report');
+  // FIREWALL, extended for 078: a gap CLASS is routing — 'the reasoning is there,
+  // the word is not'. It names no answer and no mechanism, so it is student-safe.
+  // What would NOT be is the blurb text from the prof report; that stays absent.
 });
 
 test('getProbeResult returns principleGaps: null when the column is empty', async () => {
@@ -383,6 +387,7 @@ test('getProbeResult returns principleGaps: null when the column is empty', asyn
   db.__setMockClient(client);
   const r = await db.getProbeResult('s1');
   assert.equal(r.principleGaps, null);   // client falls back to the plain markdown render
+  assert.equal(r.gapClasses, null);      // 078: absent column / pre-migration session → no class asserted
 });
 
 test('getProbeResult returns null when not found', async () => {
@@ -888,4 +893,37 @@ test('setProjectStage throws on error', async () => {
   const { client } = buildFakeClient({ updateReturn: { error: { message: 'boom' } } });
   db.__setMockClient(client);
   await assert.rejects(() => db.setProjectStage('p1', 'normal'), /setProjectStage failed/);
+});
+
+// ── persistProbeReports: gap classes (migration 078) ──────────────────────
+// The Scorer has been emitting gap_classes off the tool schema alone since July
+// while agent_scorer.md never mentioned the field. They reached a durable home
+// ONLY for project-bound probes (via the onScored memory line); a standalone
+// scan dropped them. These pin the write.
+test('persistProbeReports writes gap classes when the Scorer emitted them', async () => {
+  const { client, calls } = buildFakeClient({});
+  db.__setMockClient(client);
+  await db.persistProbeReports('s1', {
+    student: { s: 1 }, prof: { p: 1 },
+    principleGaps: [{ principle_id: 'P8', score: 42 }],
+    lectureScore: 47,
+    gapClasses: [{ principle_id: 'P8', class: 'term' }],
+  });
+  const upd = calls.updates.find((c) => c.table === 'sessions');
+  assert.deepEqual(upd.args.probe_gap_classes, [{ principle_id: 'P8', class: 'term' }]);
+  // Counter-example: dropping the field here is exactly today's bug — a learner who
+  // explained overlapping subproblems in their own words gets taught the concept.
+});
+
+test('an absent or empty gap_classes is stored as NULL, never []', async () => {
+  for (const emitted of [undefined, null, []]) {
+    const { client, calls } = buildFakeClient({});
+    db.__setMockClient(client);
+    await db.persistProbeReports('s1', { student: {}, prof: {}, principleGaps: [], lectureScore: 1, gapClasses: emitted });
+    const upd = calls.updates.find((c) => c.table === 'sessions');
+    assert.strictEqual(upd.args.probe_gap_classes, null, `failed for ${JSON.stringify(emitted)}`);
+  }
+  // NULL means "the Scorer asserted no classification". [] would read as "it
+  // classified and found none", which is a different claim and would make a
+  // Scorer that silently stopped emitting look like a deliberate empty result.
 });

@@ -99,14 +99,18 @@ async function runScoringTrigger(deps, { sessionId, userId, endId }) {
     prof: reports.prof_report,
     principleGaps: reports.principle_gaps, // now carries [{principle_id, score}]
     lectureScore: reports.lecture_score,
+    // Migration 078 — persisted for EVERY probe, not just project-bound ones.
+    // Passed unenriched: the label-joining below is for the memory line, and
+    // freezing labels here would go stale if the material is re-decomposed.
+    gapClasses: reports.gap_classes,
   });
   // Optional post-score hook (first-session-probe bridge — Mechanism B). Injected
   // ONLY for project-bound probes via buildProbeScoringDeps; standalone probes pass
   // no onScored, so the core is unchanged for them. Errors are isolated by the hook
   // itself, but guard here too so a hook bug can never turn a real score into a throw.
   if (deps.onScored) {
-    // #195 item 7a: pass the gap classes in-memory (they aren't persisted — the
-    // learner_diagnostic memory the hook writes IS their durable carrier). null
+    // #195 item 7a: pass the gap classes in-memory, ENRICHED WITH LABELS for the
+    // memory line (the raw values are persisted separately — migration 078). null
     // when Scott's scorer prompt doesn't emit them → the hook writes today's memory.
     // Each class is enriched with the principle's human LABEL from the payload —
     // the Architect never receives the probe's id→label map, so a bare id like
@@ -486,10 +490,12 @@ async function handleProbeV2Result(req, res, deps) {
       // FIREWALL: only the student report + per-principle SCORES are in this
       // payload — never prof_report, never gap-fill. principleGaps is [{principle_id,
       // score}] (id+number only); the client renders the scored gap view from it +
-      // names/explanations parsed out of the student report. projectId (the learner's
+      // names/explanations parsed out of the student report. gapClasses (078) is
+      // [{principle_id, class}] — routing, not gap-fill: it says the learner owns
+      // the reasoning and lacks the word, never what the word means. projectId (the learner's
       // own project, not sensitive) lets the client offer "continue to your next
       // session" for a project probe instead of the free-Summit CTA.
-      return res.status(200).json({ status: 'ready', studentReport: result.studentReport, principleGaps: result.principleGaps, projectId: result.projectId, ...share });
+      return res.status(200).json({ status: 'ready', studentReport: result.studentReport, principleGaps: result.principleGaps, gapClasses: result.gapClasses, projectId: result.projectId, ...share });
     case PHASES.INCOMPLETE:
       return res.status(200).json({ status: 'incomplete', ...share });
     case PHASES.SCORING:

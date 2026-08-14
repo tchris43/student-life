@@ -139,6 +139,7 @@
        pill needs their colors. Green = held, neutral grey = never probed (deliberately
        NOT a warm color — an unprobed concept is a coverage fact, not a result). */
     .gv-pill.holding { --pc:var(--gv-good); --pb:var(--gv-good-bg); --pl:var(--gv-good-line); }
+    .gv-pill.term { --pc:#2b4a8b; --pb:#e8eefc; --pl:#c3d3f2; margin-left:6px; }
     .gv-pill.none { --pc:var(--gv-neutral); --pb:var(--gv-neutral-bg); --pl:var(--gv-line); }
 
     /* ── Concept list (2026-07-29 redesign) ────────────────────────────────────
@@ -754,14 +755,19 @@
         advice: adviceM ? adviceM[1].trim().replace(/\s*-{3,}\s*$/, '').trim() : '',
       };
     }
-    function renderGapView(parsed, principleGaps) {
+    function renderGapView(parsed, principleGaps, gapClasses) {
       // DATA-FIRST (2026-08-03). This used to map over `parsed.principles` — the prose
       // blocks scraped out of student_report — which made the whole card contingent on
       // the Scorer wording its headings as `**P1 — Name**`. buildConceptRows inverts it:
       // rows come from principle_gaps (structured, always present when scored), and
       // prose only enriches them. See public/probe-report-rows.js for the precedence.
+      // Migration 078: the Scorer's term-vs-concept call, keyed by principle id.
+      // A TERM gap means the learner produced the reasoning in their own words and
+      // was missing only the vocabulary — badged separately so a low score does not
+      // read as "you don't understand this" when the Scorer said the opposite.
+      const gvClassById = Object.fromEntries((gapClasses || []).map(c => [String(c.principle_id).toLowerCase(), c.class]));
       const rows = buildConceptRows(parsed, principleGaps)
-        .map(r => Object.assign({}, r, { status: gvStatus(r.score) }));
+        .map(r => Object.assign({}, r, { status: gvStatus(r.score), gapClass: gvClassById[String(r.id).toLowerCase()] || null }));
       const gaps = rows.filter(r => r.status === 'gap' || r.status === 'fragile').sort((a, b) => a.score - b.score);
       const holding = rows.filter(r => r.status === 'holding');
       const notProbed = rows.filter(r => r.status === 'none');
@@ -796,7 +802,10 @@
       const conceptRow = (r) => `
         <details class="gv-concept ${r.status}">
           <summary class="gv-csum">
-            <span class="gv-pill ${r.status}">${STATUS_LABEL[r.status] || r.status}</span>
+            <span class="gv-pill ${r.status}">${STATUS_LABEL[r.status] || r.status}</span>${
+              r.gapClass === 'term' || r.gapClass === 'polish'
+                ? `<span class="gv-pill term" title="You produced the reasoning here — what is missing is the vocabulary, not the understanding.">${r.gapClass === 'term' ? 'Term only' : 'Wording'}</span>`
+                : ''}
             <span class="gv-gname">${/^p\d+$/i.test(r.id) ? `<span class="gv-pid">${gvEsc(r.id)}</span>` : ''}${gvEsc(r.name)}</span>
             <span class="gv-caret" aria-hidden="true"></span>
           </summary>
@@ -833,7 +842,7 @@
 
     // Render a ready report. Shared by fresh-finish polling AND re-view of an
     // already-scored session (#2) so both paths look identical.
-    function renderReport(studentReport, projectId, principleGaps) {
+    function renderReport(studentReport, projectId, principleGaps, gapClasses) {
       clearScoring(); $('resultState').textContent = '';
       const md = studentReport || '';
       const h1 = document.querySelector('#resultScreen h1');
@@ -858,7 +867,7 @@
                 + `<div>${window.marked && typeof window.marked.parse === 'function'
                   ? window.marked.parse(md) : gvEsc(md)}</div></details>`
               : '';
-            $('report').innerHTML = renderGapView(parsed, principleGaps) + proseFallback;
+            $('report').innerHTML = renderGapView(parsed, principleGaps, gapClasses) + proseFallback;
             if (h1) h1.style.display = 'none';   // the gap view carries its own title
             rendered = true;
           }
@@ -936,7 +945,7 @@
         const res = await window.authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/result');
         const j = await res.json().catch(() => ({}));
         adoptShareState(j);
-        if (j.status === 'ready') { renderReport(j.studentReport, j.projectId, j.principleGaps); renderShareAsk('result'); return; }
+        if (j.status === 'ready') { renderReport(j.studentReport, j.projectId, j.principleGaps, j.gapClasses); renderShareAsk('result'); return; }
         if (j.status === 'incomplete') { renderIncomplete(); return; }
         // 'results_delayed' (scoring in flight) or 'in_progress' → keep polling.
       } catch (e) { /* transient — keep trying */ }
@@ -1124,7 +1133,7 @@
         if (res.ok) {
           const j = await res.json().catch(() => ({}));
           adoptShareState(j);
-          if (j.status === 'ready') { hide($('startScreen')); show($('resultScreen')); renderReport(j.studentReport, j.projectId, j.principleGaps); renderShareAsk('result'); return; }
+          if (j.status === 'ready') { hide($('startScreen')); show($('resultScreen')); renderReport(j.studentReport, j.projectId, j.principleGaps, j.gapClasses); renderShareAsk('result'); return; }
           if (j.status === 'incomplete') { hide($('startScreen')); show($('resultScreen')); renderIncomplete(); return; }
           if (j.status === 'results_delayed') { toScoring(); return; }   // scoring in flight → poll
           // 'in_progress' → fall through to resume() (the active first-session probe)
