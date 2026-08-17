@@ -30,6 +30,8 @@ const fluencyCards = require('./lib/fluency-cards.js');
 const { ownsScope: fluencyOwnsScope } = require('./lib/fluency-scope.js');
 const probeV2 = require('./lib/probe-v2.js');
 const firstSessionProbe = require('./lib/first-session-probe.js');
+const misconceptionCards = require('./lib/misconception-cards.js');
+const transferClose = require('./lib/transfer-close.js');
 const probeOnProject = require('./lib/probe-on-project.js');
 const { decideLanding } = require('./lib/landing.js');
 const encodingRecord = require('./lib/encoding-record.js');
@@ -8307,6 +8309,33 @@ function buildProbeScoringDeps(req) {
     setIncomplete: db.setProbeIncomplete,
     markResultsDelayed: db.markProbeResultsDelayed,
     persistReports: db.persistProbeReports,
+    // Transfer close (081). Read-only here: the Scorer receives the posed problem
+    // and the learner's unaided answer as separate tagged inputs. Absent column /
+    // no close run → null → the Scorer sees exactly today's inputs.
+    getTransfer: db.getProbeTransfer,
+    // Misconception cards (2026-08-17). DARK by default: without
+    // MISCONCEPTION_CARDS_ENABLED=true these deps are undefined and
+    // runScoringTrigger skips the whole block, so scoring is byte-identical to
+    // today. The matcher only ever CHOOSES from the authored catalog — see
+    // lib/misconception-catalog.js for why the problems are human-owned.
+    ...(process.env.MISCONCEPTION_CARDS_ENABLED === 'true' ? {
+      buildCards: async ({ gaps, sessionId }) => {
+        // materialId decides which catalog applies; a lookup failure degrades to
+        // belief-only cards rather than costing the learner their cards entirely.
+        let materialId = null;
+        try {
+          const meta = await db.getSessionMeta(sessionId);
+          materialId = (meta && meta.materialId) || null;
+        } catch (_) { materialId = null; }
+        return misconceptionCards.buildMisconceptionCards({
+          gaps,
+          materialId,
+          callModelWithTool,
+          sessionId,
+        });
+      },
+      persistCards: db.persistProbeCards,
+    } : {}),
     // Mechanism B — first-session-probe bridge. Fires after a successful score.
     // No-op for standalone probes (projectId=null). Carries the student_report into
     // a project-scoped memory (so session 2's A2 starts the learner at level) and
@@ -8392,6 +8421,46 @@ function resolveProberPrompt(mode, load = (agent) => loadActivePromptFor(false, 
   return load('agent_prober');
 }
 
+// Transfer close (2026-08-17, migration 081). Returns the pose function, or null
+// when the flag is off — callers spread it in, so a disabled flag means the dep
+// does not exist and both close paths behave exactly as they did before.
+//
+// Used by BOTH the finish button and the natural end_probe path; a close that
+// fired on only one of them would collect different evidence depending on how the
+// learner happened to end their scan.
+function makePoseTransfer() {
+  if (process.env.TRANSFER_CLOSE_ENABLED !== 'true') return null;
+  return async (sessionId) => {
+    try {
+      const meta = await db.getSessionMeta(sessionId);
+      if (!meta || !meta.materialId) return null;
+      // Idempotent: a double-finish (button + end_probe, or a reload) must re-show
+      // the SAME problem, never pose a second one. Once answered, it returns null
+      // so the caller proceeds to scoring instead of asking again.
+      const existing = await db.getProbeTransfer(sessionId);
+      if (existing && existing.problem) {
+        return existing.learner_answer ? null : { problem: existing.problem };
+      }
+      const row = await db.getProbePayload(meta.materialId);
+      const pick = transferClose.pickClosingProblem(row && row.payload ? row.payload : row, 0);
+      if (!pick) return null;   // one-seed, no-extension material → score as before
+      const stored = await db.setProbeTransfer(sessionId, {
+        problem: pick.problem,
+        rubric: pick.rubric,
+        answer_key: pick.answer,        // server-side only — never returned to a client
+        source: pick.source,
+        seed_index: pick.seedIndex,
+        posed_at: new Date().toISOString(),
+      });
+      if (!stored) return null;         // column missing → fall through to scoring
+      return { problem: pick.problem };
+    } catch (err) {
+      console.error(`[poseTransfer] session=${sessionId} failed:`, err && err.message);
+      return null;
+    }
+  };
+}
+
 // Assembles handleProbeV2Chat's deps (per-request — the persist closure needs
 // req.user_id for the consent read). Streaming + persistence reuse probe-chat.js;
 // scoring reuses runScoringTrigger via buildProbeScoringDeps.
@@ -8409,6 +8478,9 @@ function buildProberDeps(req) {
   // only cover older callers that don't pass the resolved value.
   const labelForMode = (m) => (m === 'gapfinder' ? 'gapfinder' : m === 'pretest' ? 'pretest' : m === 'lecture' ? 'lecture' : 'prober');
   return {
+    // Transfer close (081): the natural end_probe path poses the same closing
+    // problem the finish button does. Absent dep when the flag is off.
+    ...(makePoseTransfer() ? { poseTransfer: makePoseTransfer() } : {}),
     isValidSessionId,
     getSessionMeta: db.getSessionMeta,
     getPayload: async (materialId) => {
@@ -8466,6 +8538,21 @@ app.post('/api/probe/v2/finish', async (req, res) => {
   return probeV2.handleProbeV2Close(req, res, {
     isValidSessionId,
     getSessionMeta: db.getSessionMeta,
+    runScoringTrigger: probeV2.runScoringTrigger,
+    scoringDeps: buildProbeScoringDeps(req),
+    // Transfer close: absent dep when the flag is off (see makePoseTransfer).
+    ...(makePoseTransfer() ? { poseTransfer: makePoseTransfer() } : {}),
+  });
+});
+
+// POST /api/probe/v2/transfer — the learner's ONE unaided answer to the closing
+// problem. Stores it, then scores. There is deliberately no reply: the seal is
+// structural, not a prompt rule the model could break.
+app.post('/api/probe/v2/transfer', async (req, res) => {
+  return probeV2.handleProbeV2TransferAnswer(req, res, {
+    isValidSessionId,
+    getSessionMeta: db.getSessionMeta,
+    setTransfer: db.setProbeTransfer,
     runScoringTrigger: probeV2.runScoringTrigger,
     scoringDeps: buildProbeScoringDeps(req),
   });

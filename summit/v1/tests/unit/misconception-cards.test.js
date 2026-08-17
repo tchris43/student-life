@@ -1,0 +1,248 @@
+const test = require('node:test');
+const assert = require('node:assert');
+
+const {
+  buildMisconceptionCards,
+  looksLikeAbsence,
+} = require('../../lib/misconception-cards');
+const { lookupProblems, DFS_WITH_MEMOIZATION } = require('../../lib/misconception-catalog');
+
+const MATERIAL = DFS_WITH_MEMOIZATION;
+
+function gap(overrides = {}) {
+  return {
+    principle_id: 'P10',
+    name: 'Bottom-up DP (tabulation)',
+    blurb: 'Stated that the two loops can be nested in either order without changing the result.',
+    score: 25,
+    ...overrides,
+  };
+}
+
+// A stub standing in for callModelWithTool. Returns whatever tool input it is
+// told to, and records the calls so "did we even ask the model" is assertable.
+function fakeModel(toolInput, { throws = false } = {}) {
+  const calls = [];
+  const fn = async (system, messages, tool, opts) => {
+    calls.push({ system, messages, tool, opts });
+    if (throws) throw new Error('boom');
+    return { content: [{ type: 'tool_use', input: toolInput }] };
+  };
+  fn.calls = calls;
+  return fn;
+}
+
+test('matched: a valid pick from the closed set becomes a card with its problem', async () => {
+  const model = fakeModel({
+    problem_id: 'LC518',
+    connection: 'Nesting the loops the way you described will count 9 here instead of 4.',
+    explanation: 'You said the loops can be nested either way. Coins-outside counts combinations; amount-outside counts orderings.',
+  });
+  const cards = await buildMisconceptionCards({
+    gaps: [gap()], materialId: MATERIAL, callModelWithTool: model, sessionId: 's1',
+  });
+  assert.strictEqual(cards.length, 1);
+  assert.strictEqual(cards[0].match_status, 'matched');
+  assert.strictEqual(cards[0].problem.id, 'LC518');
+  assert.match(cards[0].connection, /9 here instead of 4/);
+  // The belief is the Scorer's text, passed through untouched.
+  assert.strictEqual(cards[0].belief, gap().blurb);
+});
+
+// Counter-example: this test fails if the matcher is ever allowed to name a
+// problem outside the authored list — the fabrication this design exists to stop.
+test('invented id: a problem the catalog does not contain is DROPPED, not trusted', async () => {
+  const model = fakeModel({ problem_id: 'LC9999', connection: 'made up' });
+  const cards = await buildMisconceptionCards({
+    gaps: [gap()], materialId: MATERIAL, callModelWithTool: model, sessionId: 's1',
+  });
+  assert.strictEqual(cards[0].problem, null);
+  assert.strictEqual(cards[0].connection, null);
+  assert.strictEqual(cards[0].match_status, 'invented_id');
+  assert.strictEqual(cards[0].belief, gap().blurb); // belief half survives
+});
+
+test('no match: an empty problem_id ships a belief-only card', async () => {
+  const model = fakeModel({ problem_id: '', connection: '' });
+  const cards = await buildMisconceptionCards({
+    gaps: [gap()], materialId: MATERIAL, callModelWithTool: model, sessionId: 's1',
+  });
+  assert.strictEqual(cards[0].match_status, 'no_match');
+  assert.strictEqual(cards[0].problem, null);
+});
+
+test('matcher error: a throwing model still yields the belief half', async () => {
+  const model = fakeModel(null, { throws: true });
+  const cards = await buildMisconceptionCards({
+    gaps: [gap()], materialId: MATERIAL, callModelWithTool: model, sessionId: 's1',
+  });
+  assert.strictEqual(cards.length, 1);
+  assert.strictEqual(cards[0].match_status, 'matcher_error');
+  assert.strictEqual(cards[0].belief, gap().blurb);
+});
+
+test('absence is not a misconception: a blank gap produces NO card and no model call', async () => {
+  const model = fakeModel({ problem_id: 'LC518', connection: 'x', explanation: 'x' });
+  const cards = await buildMisconceptionCards({
+    gaps: [gap({ blurb: 'No production. The distinction did not land even with direct scaffolding.' })],
+    materialId: MATERIAL,
+    callModelWithTool: model,
+    sessionId: 's1',
+  });
+  assert.deepStrictEqual(cards, []);
+  assert.strictEqual(model.calls.length, 0);
+});
+
+// CHANGED 2026-08-17 (Taylor): an explanation is wanted on EVERY misconception,
+// so the matcher now runs even where nothing is authored. The problem half still
+// degrades to null; only the explanation survives.
+test('uncovered principle: no problem, but the explanation is still produced', async () => {
+  const model = fakeModel({ problem_id: '', connection: '', explanation: 'You said X; here is why that breaks.' });
+  const cards = await buildMisconceptionCards({
+    gaps: [gap({ principle_id: 'P7', name: 'Naive Fibonacci runtime' })],
+    materialId: MATERIAL,
+    callModelWithTool: model,
+    sessionId: 's1',
+  });
+  assert.strictEqual(cards[0].match_status, 'no_coverage');
+  assert.strictEqual(cards[0].problem, null);
+  assert.match(cards[0].explanation, /why that breaks/);
+  assert.strictEqual(model.calls.length, 1);
+  // The model must be TOLD the list is empty rather than handed a blank section.
+  assert.match(model.calls[0].messages[0].content, /none authored/);
+});
+
+test('uncovered material: explanations still produced, problems still null', async () => {
+  const model = fakeModel({ problem_id: '', connection: '', explanation: 'Because you said Y.' });
+  const cards = await buildMisconceptionCards({
+    gaps: [gap(), gap({ principle_id: 'P2' })],
+    materialId: 'not-a-material',
+    callModelWithTool: model,
+    sessionId: 's1',
+  });
+  assert.strictEqual(cards.length, 2);
+  assert.ok(cards.every((c) => c.match_status === 'no_coverage' && c.problem === null));
+  assert.ok(cards.every((c) => c.explanation === 'Because you said Y.'));
+});
+
+test('the explanation is capped harder than a lesson would be', async () => {
+  const model = fakeModel({ problem_id: '', connection: '', explanation: 'z'.repeat(9000) });
+  const cards = await buildMisconceptionCards({
+    gaps: [gap()], materialId: MATERIAL, callModelWithTool: model, sessionId: 's1',
+  });
+  assert.ok(cards[0].explanation.length <= 700);
+});
+
+test('matcher error: no explanation, but the belief still survives', async () => {
+  const model = fakeModel(null, { throws: true });
+  const cards = await buildMisconceptionCards({
+    gaps: [gap()], materialId: MATERIAL, callModelWithTool: model, sessionId: 's1',
+  });
+  assert.strictEqual(cards[0].explanation, null);
+  assert.strictEqual(cards[0].belief, gap().blurb);
+});
+
+test('the connection sentence is capped', async () => {
+  const model = fakeModel({ problem_id: 'LC518', connection: 'x'.repeat(5000) });
+  const cards = await buildMisconceptionCards({
+    gaps: [gap()], materialId: MATERIAL, callModelWithTool: model, sessionId: 's1',
+  });
+  assert.ok(cards[0].connection.length <= 300);
+});
+
+test('empty input is not an error', async () => {
+  const model = fakeModel({ problem_id: '', connection: '' });
+  assert.deepStrictEqual(
+    await buildMisconceptionCards({ gaps: [], materialId: MATERIAL, callModelWithTool: model }),
+    [],
+  );
+  assert.deepStrictEqual(
+    await buildMisconceptionCards({ gaps: null, materialId: MATERIAL, callModelWithTool: model }),
+    [],
+  );
+});
+
+test('the closed list handed to the model contains ONLY authored problems', async () => {
+  const model = fakeModel({ problem_id: 'LC518', connection: 'ok', explanation: 'ok' });
+  await buildMisconceptionCards({
+    gaps: [gap()], materialId: MATERIAL, callModelWithTool: model, sessionId: 's1',
+  });
+  const sent = model.calls[0].messages[0].content;
+  for (const p of lookupProblems(MATERIAL, 'P10')) assert.ok(sent.includes(p.id));
+  // A problem authored for a DIFFERENT principle must not leak into this list.
+  assert.ok(!sent.includes('LC494'));
+});
+
+// ── Replay of the first live run — session probe-v2-f67dd65b, 2026-08-17 ──────
+// These are the Scorer's ACTUAL blurbs from Taylor's DFS scan. The run produced
+// cards for two principles the learner demonstrably OWNED and asked the matcher
+// to find a problem for a blank. Both are fixed here, and this case is what
+// stops them regressing.
+const LIVE_RUN_GAPS = [
+  { principle_id: 'P1', name: 'Recognizing recursive problem structure', score: 72,
+    blurb: 'Produced cold: learner immediately identified that f(n) depends on the three prior steps without scaffolding.' },
+  { principle_id: 'P2', name: 'Base cases and recursive case definition', score: 68,
+    blurb: 'Recursive case produced correctly. Base case error: f(0) stated as 0 ways (correct is 1). Steps 1 and 2 correct with justification.' },
+  { principle_id: 'P9', name: 'Memoization (top-down DP)', score: 70,
+    blurb: 'Named memoization as the fix, described caching correctly, identified O(n) unique subproblems. Functional ownership.' },
+  { principle_id: 'P10', name: 'Bottom-up DP (tabulation)', score: 25,
+    blurb: "Clear gap. 'I am not sure.' Could follow step-by-step prompting but did not produce the iterative approach independently." },
+  { principle_id: 'P11', name: 'Space optimization: rolling variables', score: 35,
+    blurb: "Initially said all values needed. Recognized 'just 3 back' when prompted, but the insight was entirely led — not generated cold." },
+];
+
+test('live run: strengths and blanks produce no card; the real belief still does', async () => {
+  const model = fakeModel({ problem_id: 'LC70', connection: 'Your f(0) will undercount here.', explanation: 'You said f(0)=0.' });
+  const cards = await buildMisconceptionCards({
+    gaps: LIVE_RUN_GAPS, materialId: MATERIAL, callModelWithTool: model, sessionId: 'live',
+  });
+  const byId = Object.fromEntries(cards.map((c) => [c.principle_id, c]));
+
+  // P1 (72, "produced cold") and P9 (70, "functional ownership") are strengths.
+  assert.ok(!byId.P1, 'a strength must not become a card');
+  assert.ok(!byId.P9, 'functional ownership must not become a card');
+  // P10 records the learner saying "I am not sure" — an absence, not a belief.
+  assert.ok(!byId.P10, 'a quoted blank must not become a card');
+
+  // P2 survives despite a high-ish score, because the blurb records an ERROR.
+  assert.ok(byId.P2, 'the base-case error must still card');
+  assert.strictEqual(byId.P2.problem.id, 'LC70');
+  // P11 is a real asserted belief ("said all values needed") at a low score, so
+  // it cards — but belief-only, because nothing is authored for P11 yet. That is
+  // the intended degradation and the signal that the catalog is thin there.
+  assert.ok(byId.P11, 'a stated wrong belief must card');
+  assert.strictEqual(byId.P11.problem, null);
+  // The stub answers 'LC70' to every call. On P11 the authored list is EMPTY, so
+  // that id is outside the closed set and is dropped — invented_id, not a silent
+  // attach. Exactly the enforcement this design exists for, observed here by
+  // accident of the stub.
+  assert.strictEqual(byId.P11.match_status, 'invented_id');
+
+  // Two model calls: the two surviving beliefs (P2 and P11). The strengths and
+  // the blank cost nothing — screening before matching is still what keeps the
+  // spend proportional to real misconceptions.
+  assert.strictEqual(model.calls.length, 2);
+});
+
+// Counter-example: this fails if the score floor is ever allowed to override the
+// prose — P2 scores 68 today, but a Scorer that graded it 75 must still card it.
+test('error language beats a high score', () => {
+  const { looksLikeStrength } = require('../../lib/misconception-cards');
+  assert.strictEqual(
+    looksLikeStrength({ score: 95, blurb: 'Base case error: f(0) stated as 0 ways.' }),
+    false,
+  );
+  assert.strictEqual(
+    looksLikeStrength({ score: 95, blurb: 'Produced cold, unscaffolded, complete.' }),
+    true,
+  );
+  // A missing score never suppresses a card — absence of evidence is not strength.
+  assert.strictEqual(looksLikeStrength({ score: null, blurb: 'Produced cold.' }), false);
+});
+
+test('looksLikeAbsence screens blanks but keeps real beliefs', () => {
+  assert.ok(looksLikeAbsence(''));
+  assert.ok(looksLikeAbsence('No production.'));
+  assert.ok(looksLikeAbsence("Could not name the pattern."));
+  assert.ok(!looksLikeAbsence('Said the left pointer advances by one when a repeat appears.'));
+});

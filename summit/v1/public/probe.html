@@ -183,6 +183,28 @@
     .gv-fullread > summary::-webkit-details-marker { display:none; }
     .gv-fullread > summary::after { content:' ▾'; }
     .gv-fullread[open] > summary::after { content:' ▴'; }
+
+    /* Misconception cards (2026-08-17). Deliberately quiet: the belief is the
+       loudest thing on the card, because it is the learner's own sentence coming
+       back at them. The problem link sits under it as the next move. */
+    .mc-wrap { margin:0 0 22px; }
+    .mc-title { font-size:1.05rem; margin:0 0 4px; }
+    .mc-sub { margin:0 0 14px; color:#555; font-size:.9rem; line-height:1.45; }
+    .mc-card { border:1px solid var(--gv-line); border-left:3px solid var(--gv-accent);
+               border-radius:11px; background:#fff; padding:12px 16px; margin-bottom:10px; }
+    .mc-principle { font-size:.78rem; letter-spacing:.03em; text-transform:uppercase; color:#777; }
+    .mc-belief { margin-top:4px; line-height:1.5; }
+    .mc-where { margin-top:10px; padding-top:9px; border-top:1px dashed var(--gv-line); font-size:.93rem; }
+    .mc-where a { color:var(--gv-accent); font-weight:600; }
+    .mc-conn { margin-top:4px; color:#555; line-height:1.45; }
+    .mc-raw { white-space:pre-wrap; font-family:inherit; }
+    .mc-why { margin-top:10px; }
+    .mc-why > summary { cursor:pointer; font-size:.88rem; color:var(--gv-accent); font-weight:600;
+                        list-style:none; }
+    .mc-why > summary::-webkit-details-marker { display:none; }
+    .mc-why > summary::after { content:' ▾'; }
+    .mc-why[open] > summary::after { content:' ▴'; }
+    .mc-why > div { margin-top:6px; color:#444; line-height:1.5; font-size:.93rem; }
     .gv-advice { margin-top:16px; background:#fff; border:1px solid var(--gv-line); border-left:4px solid var(--gv-accent); border-radius:11px; padding:12px 16px; box-shadow:0 1px 2px rgba(27,27,43,.04); }
     .gv-advice b { color:var(--gv-accent); font-size:14px; }
     .gv-advice p { margin:4px 0 0; color:var(--gv-soft); font-size:14px; }
@@ -549,6 +571,12 @@
             bumpIdle();
             scrollToBottom();
           }
+          else if (evt.type === 'transfer_problem') {
+            // Natural end + transfer close on: no scoring transition happens yet.
+            outcome = 'transfer';
+            stopIdle(); clearThinking();
+            poseTransferProblem(evt.problem);
+          }
           else if (evt.type === 'phase_transition' && evt.to === 'scoring') {
             outcome = 'scoring';
             stopIdle(); clearThinking();   // the scoring screen has its own loader
@@ -595,6 +623,7 @@
 
     async function sendTurn(text) {
       if (busy || !text.trim()) return;
+      if (transferPending) { await sendTransferAnswer(text); return; }
       busy = true; $('sendBtn').disabled = true; $('input').value = '';
       addMsg('user', text);
       messages.push({ role: 'user', content: text });
@@ -603,6 +632,50 @@
         if (outcome === 'scoring') { toScoring(); return; }
       } catch (e) { addMsg('bot', '(Connection lost. Please try again.)'); }
       busy = false; $('sendBtn').disabled = false; $('input').focus();
+    }
+
+    // ── Transfer close (081) ──────────────────────────────────────────────
+    // The scan ends with ONE problem the learner answers unaided. While
+    // transferPending is true the composer posts to /transfer instead of the chat
+    // stream, so there is no way for the model to see — or react to — the answer.
+    // That is the hard seal made structural rather than instructed.
+    let transferPending = false;
+
+    // The fixed presentation line. Deliberately NOT model-generated: a model asked
+    // to "present" the problem could reword it, simplify it, or hint, and an unled
+    // commitment is the entire value of the close.
+    const TRANSFER_LEAD = "Last thing. Here's a problem you haven't seen. Take a shot at how you'd attack it — rough is fine, and I won't tell you if you're right.";
+
+    function poseTransferProblem(problem) {
+      transferPending = true;
+      // A finish click may already have flipped to the scoring screen; come back.
+      scoringStarted = false;
+      stopScoringCycle();
+      hide($('resultScreen')); hide($('startScreen')); show($('chatScreen'));
+      addMsg('bot', TRANSFER_LEAD);
+      addMsg('bot', problem);
+      const fb = $('finishBtn'); if (fb) fb.disabled = true;   // no second close
+      busy = false; $('sendBtn').disabled = false; $('input').focus();
+      scrollToBottom();
+    }
+
+    // The learner's one answer. No reply is rendered and none exists server-side:
+    // "Got it — that's everything" is the whole of Summit's last turn.
+    async function sendTransferAnswer(text) {
+      busy = true; $('sendBtn').disabled = true; $('input').value = '';
+      addMsg('user', text);
+      transferPending = false;
+      addMsg('bot', "Got it — that's everything.");
+      toScoring();
+      try {
+        const res = await window.authedFetch('/api/probe/v2/transfer', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sessionId, answer: text }),
+        });
+        const j = await res.json().catch(() => ({}));
+        if (res.ok || j.error === 'wrong_phase') return;   // pollResult drives the rest
+        setScoring('Couldn’t finish just yet — retrying…');
+      } catch (e) { /* the poll keeps trying */ }
     }
 
     // Finish button → /finish (idempotent close → scoring), same as end_probe.
@@ -618,6 +691,7 @@
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId }),
         });
         const j = await res.json().catch(() => ({}));
+        if (res.ok && j.status === 'transfer' && j.problem) { poseTransferProblem(j.problem); return; }
         if (res.ok || j.error === 'wrong_phase') return;   // scoring underway → pollResult handles it
         setScoring('Couldn’t finish just yet — retrying…');   // hard error: keep polling, don't hang silently
       } catch (e) { /* leave the scoring screen up; pollResult keeps trying */ }
@@ -842,7 +916,42 @@
 
     // Render a ready report. Shared by fresh-finish polling AND re-view of an
     // already-scored session (#2) so both paths look identical.
-    function renderReport(studentReport, projectId, principleGaps, gapClasses) {
+    // Misconception cards (migration 080). Rendered ABOVE the map, because the
+    // card is the actionable half: the belief in the learner's own words plus one
+    // problem to take it to. Cards with no problem attached still render — the
+    // belief alone is the read, and hiding it would lose the Scorer's sharpest
+    // output whenever the catalog happens to be thin.
+    function renderCards(cards) {
+      const list = (cards || []).filter(c => c && c.belief);
+      if (!list.length) return '';
+      const items = list.map(c => {
+        const where = c.problem
+          ? `<div class="mc-where"><a href="${gvEsc(c.problem.url)}" target="_blank" rel="noopener">`
+            + `${gvEsc(c.problem.title)}</a>`
+            + (c.connection ? `<div class="mc-conn">${gvEsc(c.connection)}</div>` : '')
+            + `</div>`
+          : '';
+        // The correction is COLLAPSED by default. Summit never explains during a
+        // probe; the report is a different surface, but the ordering still holds —
+        // attempt first, correction second. One tap for anyone who wants it now.
+        const why = c.explanation
+          ? `<details class="mc-why"><summary>Show me why</summary>`
+            + `<div>${gvEsc(c.explanation)}</div></details>`
+          : '';
+        return `<div class="mc-card">`
+          + `<div class="mc-principle">${gvEsc(c.principle || c.principle_id || '')}</div>`
+          + `<div class="mc-belief">${gvEsc(c.belief)}</div>`
+          + where
+          + why
+          + `</div>`;
+      }).join('');
+      return `<section class="mc-wrap"><h2 class="mc-title">Your misconceptions</h2>`
+        + `<p class="mc-sub">Each of these is something you said, and where it will show up. `
+        + `Attempt it and find out — nothing here tells you the answer.</p>`
+        + items + `</section>`;
+    }
+
+    function renderReport(studentReport, projectId, principleGaps, gapClasses, cards) {
       clearScoring(); $('resultState').textContent = '';
       const md = studentReport || '';
       const h1 = document.querySelector('#resultScreen h1');
@@ -867,7 +976,7 @@
                 + `<div>${window.marked && typeof window.marked.parse === 'function'
                   ? window.marked.parse(md) : gvEsc(md)}</div></details>`
               : '';
-            $('report').innerHTML = renderGapView(parsed, principleGaps, gapClasses) + proseFallback;
+            $('report').innerHTML = renderCards(cards) + renderGapView(parsed, principleGaps, gapClasses) + proseFallback;
             if (h1) h1.style.display = 'none';   // the gap view carries its own title
             rendered = true;
           }
@@ -884,10 +993,14 @@
         if (h1) h1.style.display = '';
         // Render the report as markdown (same as the main chat). Falls back to plain
         // text if marked didn't load. Self-content (the learner's own report).
+        // Cards ride the fallback path too — a parse failure in the prose must not
+        // also cost the learner the cards, which never depended on that parse.
         if (window.marked && typeof window.marked.parse === 'function') {
-          $('report').innerHTML = window.marked.parse(md);
+          $('report').innerHTML = renderCards(cards) + window.marked.parse(md);
         } else {
-          $('report').textContent = md;
+          $('report').innerHTML = renderCards(cards) + `<pre class="mc-raw"></pre>`;
+          const pre = $('report').querySelector('.mc-raw');
+          if (pre) pre.textContent = md;
         }
       }
       if (projectId) {
@@ -945,7 +1058,7 @@
         const res = await window.authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/result');
         const j = await res.json().catch(() => ({}));
         adoptShareState(j);
-        if (j.status === 'ready') { renderReport(j.studentReport, j.projectId, j.principleGaps, j.gapClasses); renderShareAsk('result'); return; }
+        if (j.status === 'ready') { renderReport(j.studentReport, j.projectId, j.principleGaps, j.gapClasses, j.cards); renderShareAsk('result'); return; }
         if (j.status === 'incomplete') { renderIncomplete(); return; }
         // 'results_delayed' (scoring in flight) or 'in_progress' → keep polling.
       } catch (e) { /* transient — keep trying */ }
@@ -1133,7 +1246,7 @@
         if (res.ok) {
           const j = await res.json().catch(() => ({}));
           adoptShareState(j);
-          if (j.status === 'ready') { hide($('startScreen')); show($('resultScreen')); renderReport(j.studentReport, j.projectId, j.principleGaps, j.gapClasses); renderShareAsk('result'); return; }
+          if (j.status === 'ready') { hide($('startScreen')); show($('resultScreen')); renderReport(j.studentReport, j.projectId, j.principleGaps, j.gapClasses, j.cards); renderShareAsk('result'); return; }
           if (j.status === 'incomplete') { hide($('startScreen')); show($('resultScreen')); renderIncomplete(); return; }
           if (j.status === 'results_delayed') { toScoring(); return; }   // scoring in flight → poll
           // 'in_progress' → fall through to resume() (the active first-session probe)

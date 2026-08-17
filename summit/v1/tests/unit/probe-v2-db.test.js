@@ -365,7 +365,10 @@ test('getProbeResult selects student_report + principle scores (+status) and NEV
   // client-side to render the share ask on a resumed session and to show their real
   // stored choice after a reload. They are not prof content; the firewall assertion
   // below is unchanged and still the load-bearing one.
-  assert.deepEqual(r, { userId: 'u1', phase: 'probe_v2_report', completion: 'complete', studentReport: { s: 1 }, principleGaps: [{ principle_id: 'P1', score: 68 }], gapClasses: [{ principle_id: 'P1', class: 'term' }], projectId: 'proj-x', shareMode: 'named_gaps', shareLevel: 'completion' });
+  // cards (migration 080) is null here because the fake row has no probe_cards —
+  // i.e. every probe scored before cards shipped. The client renders null as "no
+  // cards", never as an error.
+  assert.deepEqual(r, { userId: 'u1', phase: 'probe_v2_report', completion: 'complete', studentReport: { s: 1 }, principleGaps: [{ principle_id: 'P1', score: 68 }], gapClasses: [{ principle_id: 'P1', class: 'term' }], cards: null, projectId: 'proj-x', shareMode: 'named_gaps', shareLevel: 'completion' });
   const sel = calls.selects.find((c) => c.table === 'sessions');
   assert.equal(sel.where.session_id, 's1');
   assert.ok(sel.fields.includes('probe_student_report'), 'must select student report');

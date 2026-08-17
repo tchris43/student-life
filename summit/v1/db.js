@@ -4568,6 +4568,89 @@ async function persistProbeReports(sessionId, { student, prof, principleGaps, le
   if (error) throw new Error(`persistProbeReports failed: ${error.message}`);
 }
 
+// Migration 081. The scan's closing transfer problem + the learner's answer.
+// NEVER throws: a failure to pose falls back to scoring immediately, which is
+// exactly today's probe. Returns false so the caller can take that path.
+//
+// AUDIT: the stored object carries the Decomposer's ANSWER KEY. It is read
+// server-side by the Scorer and must never be handed to a client — the transfer
+// endpoint returns only the `problem` string.
+async function setProbeTransfer(sessionId, patch) {
+  try {
+    const client = getClient();
+    if (!client) return false;
+    // Read-modify-write: the pose writes the problem, the answer write adds the
+    // learner's text. Two separate calls, seconds to minutes apart, so a blind
+    // overwrite would drop the problem when the answer lands.
+    const { data, error: readErr } = await client
+      .from('sessions').select('probe_transfer').eq('session_id', sessionId).maybeSingle();
+    if (readErr) {
+      console.error(`[setProbeTransfer] read session=${sessionId} failed:`, readErr.message);
+      return false;
+    }
+    const merged = { ...(data && data.probe_transfer ? data.probe_transfer : {}), ...patch };
+    const { error } = await client
+      .from('sessions').update({ probe_transfer: merged }).eq('session_id', sessionId);
+    if (error) {
+      console.error(`[setProbeTransfer] write session=${sessionId} failed:`, error.message);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error(`[setProbeTransfer] session=${sessionId} threw:`, err && err.message);
+    return false;
+  }
+}
+
+// Server-side read of the transfer block (problem + key + answer). Never exposed
+// through the student result endpoint. Fail-soft: null reads as "no close ran".
+async function getProbeTransfer(sessionId) {
+  try {
+    const client = getClient();
+    if (!client) return null;
+    const { data, error } = await client
+      .from('sessions').select('probe_transfer').eq('session_id', sessionId).maybeSingle();
+    if (error) {
+      console.error(`[getProbeTransfer] session=${sessionId} failed:`, error.message);
+      return null;
+    }
+    return (data && data.probe_transfer) || null;
+  } catch (err) {
+    console.error(`[getProbeTransfer] session=${sessionId} threw:`, err && err.message);
+    return null;
+  }
+}
+
+// Migration 080. Misconception cards, written in a SEPARATE update AFTER the
+// reports are already committed, and NEVER throwing by contract.
+//
+// The separation is the whole point: cards are an enhancement to a report the
+// learner has already earned. A missing column (migration not yet applied), a
+// matcher failure, or any transport error must cost them the cards and nothing
+// else. Contrast persistProbeReports above, which throws — there, a failed write
+// means the report itself is lost and "results delayed" is the honest answer.
+async function persistProbeCards(sessionId, cards) {
+  try {
+    const client = getClient();
+    if (!client) return false;
+    // [] is stored as NULL so "no cards" and "cards not computed" stay the same
+    // thing to a reader — neither asserts anything about the learner.
+    const value = Array.isArray(cards) && cards.length ? cards : null;
+    const { error } = await client
+      .from('sessions')
+      .update({ probe_cards: value })
+      .eq('session_id', sessionId);
+    if (error) {
+      console.error(`[persistProbeCards] session=${sessionId} failed:`, error.message);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error(`[persistProbeCards] session=${sessionId} threw:`, err && err.message);
+    return false;
+  }
+}
+
 // Read the cached Decomposer payload + publish status by material_id. The
 // payload includes the SERVER-ONLY answer key/rubric — callers (Scorer, entry
 // gate) use it server-side; it must NEVER be returned to a client.
@@ -4769,7 +4852,11 @@ async function getProbeResult(sessionId) {
     // chose (so the control shows their real state after a reload). Both are the
     // learner's OWN consent state, not prof content — the prof_report firewall is
     // untouched and stays structurally absent from this select.
-    .select('user_id, phase, probe_completion, probe_student_report, probe_principle_gaps, probe_gap_classes, project_id, disclosed_mode, student_share_level')
+    // probe_cards added 2026-08-17 (migration 080). FIREWALL-SAFE: a card carries
+    // the learner's OWN belief as the Scorer read it, plus a problem POINTER and
+    // one sentence about what will go wrong — no answer, no mechanism, no
+    // gap-fill. The prof_report stays structurally absent from this select.
+    .select('user_id, phase, probe_completion, probe_student_report, probe_principle_gaps, probe_gap_classes, probe_cards, project_id, disclosed_mode, student_share_level')
     .eq('session_id', sessionId)
     .maybeSingle();
   if (error) throw new Error(`getProbeResult failed: ${error.message}`);
@@ -4784,6 +4871,7 @@ async function getProbeResult(sessionId) {
     // you are missing the word') and carries no gap-fill — no answer, no
     // mechanism, no explanation. The prof_report stays structurally absent.
     gapClasses: data.probe_gap_classes ?? null,         // [{principle_id, class}] — concept|term|polish
+    cards: data.probe_cards ?? null,                    // migration 080 — [{belief, problem, connection, match_status}]
     projectId: data.project_id ?? null,   // non-null → a project probe (offer "next session", not the free-Summit CTA)
     shareMode: data.disclosed_mode ?? null,        // the ceiling this probe can ever share
     shareLevel: data.student_share_level ?? null,  // the learner's own current choice; null = completion only
@@ -5215,6 +5303,9 @@ module.exports = {
   getProbeState,
   saveProbeState,
   persistProbeReports,
+  persistProbeCards,
+  setProbeTransfer,
+  getProbeTransfer,
   countProbeExchanges,
   getProbePayload,
   getProbeConfig,
