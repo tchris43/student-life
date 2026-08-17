@@ -451,7 +451,13 @@
           <select id="pProbeMode">
             <option value="">Choose one…</option>
             <option value="gapfinder">Quick scope — a fast read on where they're solid and where they're thin</option>
-            <option value="pretest">Full practice test — closer to the real thing, they show their work</option>
+            <!-- Pre-Test HIDDEN, not removed (Taylor 2026-08-17). Nothing new can be
+                 created in that mode, but the server branch, agent_pretest.md, and the
+                 one already-published Pre-Test material all still work. Deleting the
+                 branch would break that material and put the mode:null default path —
+                 which 22 of 28 materials ride — at risk for no gain.
+                 <option value="pretest">Full practice test …</option> -->
+
           </select>
         </label>
         <!-- Scan size (Taylor 2026-07-31). This box existed only on the student
