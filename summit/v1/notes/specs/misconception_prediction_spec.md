@@ -204,6 +204,14 @@ protocol this is a technique-first, replay-tested change, and Scott sees it befo
 
 ## Open, unruled
 
+- **The Gap-Finder announces the map before the close happens.** It ends the scan with
+  "that's everything — putting your map together now", then a transfer problem appears, which
+  reads as a false ending (Taylor, first run, 2026-08-17). Patched in the runtime by wording the
+  lead as a bridge ("Before I put that together — one last problem"). The durable fix is telling
+  the Gap-Finder to hold the announcement when a close will follow — it cannot know that today,
+  so the runtime would have to say so in the system prompt. That is a prompt edit: technique
+  first, replay-tested, and Scott sees it.
+
 - Price point for the pre-interview SKU. Claude's anchor: $29–49 against the $179 mock. Unruled.
 - **The Gap-Finder stop rule needs re-ruling.** Taylor ruled on 2026-08-14 that a principle ends as
   soon as it can be marked — which optimizes breadth. A misconception card needs enough depth to

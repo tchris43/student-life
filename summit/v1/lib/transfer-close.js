@@ -21,15 +21,36 @@
 // than N incomparable problems. This is the same closed-set posture as the
 // misconception catalog: the model never invents the artifact, it only reads it.
 //
+const { lookupClosingProblem } = require('./misconception-catalog');
+
 // AUDIT: `openingSeedIndex` is whichever seed the scan opened with. If the caller
 // cannot determine it, 0 is assumed — which is right today (the Gap-Finder opens
 // on the first seed) and would silently pick wrong if that ever changes. The
 // selection is returned with its index so a caller can assert the two differ.
 
-// Returns { problem, rubric, answer, source, seedIndex } or null when the payload
-// carries nothing usable. null is a legitimate outcome: the caller closes the
-// scan the way it does today, with no transfer step.
-function pickClosingProblem(payload, openingSeedIndex = 0) {
+// Returns { problem, rubric, answer, source, seedIndex } or null when nothing
+// usable exists. null is a legitimate outcome: the caller closes the scan the way
+// it does today, with no transfer step.
+//
+// PRECEDENCE: an authored closing problem for this material wins over any seed.
+// Seeds are the material's own comprehension questions ("derive the runtime, name
+// the property"); an authored close can be a coding problem with constraints,
+// which is what an interview actually asks for (Taylor, 2026-08-17, after the
+// first close returned an essay question). Materials with nothing authored are
+// untouched — that absence IS the switch, per material, rather than a global flag
+// that would reshape the close for topics nobody checked.
+function pickClosingProblem(payload, openingSeedIndex = 0, materialId = null) {
+  const authored = lookupClosingProblem(materialId);
+  if (authored && authored.problem) {
+    return {
+      problem: authored.problem,
+      rubric: authored.rubric || null,
+      answer: null,              // authored closes carry a rubric, not an answer key
+      source: authored.style === 'coding' ? 'authored_coding' : 'authored',
+      seedIndex: null,
+    };
+  }
+
   const seeds = payload && Array.isArray(payload.seeds) ? payload.seeds : [];
   if (seeds.length === 0) return null;
 

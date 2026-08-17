@@ -246,3 +246,50 @@ test('looksLikeAbsence screens blanks but keeps real beliefs', () => {
   assert.ok(looksLikeAbsence("Could not name the pattern."));
   assert.ok(!looksLikeAbsence('Said the left pointer advances by one when a repeat appears.'));
 });
+
+// ── Regression: the empty-explanation bug, session probe-v2-98d2824f ──────────
+// First live run of the card layer WITH a transfer close: every card came back
+// explanation:null. The model had read "empty string when problem_id is empty" on
+// the connection field and generalised it to the correction, so a card with no
+// matching problem silently lost the only half Taylor asked for.
+test('empty explanation is retried once, and the retry is used', async () => {
+  const calls = [];
+  const model = async (system, messages, tool, opts) => {
+    calls.push(messages);
+    if (calls.length === 1) return { content: [{ type: 'tool_use', input: { explanation: '', problem_id: '', connection: '' } }] };
+    return { content: [{ type: 'tool_use', input: { explanation: 'You said exponential growth is the trigger; permutations are exponential and gain nothing from a cache.', problem_id: 'LC46', connection: 'No subproblem repeats here.' } }] };
+  };
+  const cards = await buildMisconceptionCards({
+    gaps: [{ principle_id: 'P8', name: 'Overlapping subproblems', score: 30,
+             blurb: 'Named wrong concept twice unprompted (branching factor, exponential growth).' }],
+    materialId: MATERIAL, callModelWithTool: model, sessionId: 'retry',
+  });
+  assert.strictEqual(calls.length, 2, 'an empty explanation must be retried exactly once');
+  assert.match(cards[0].explanation, /permutations are exponential/);
+  assert.strictEqual(cards[0].problem.id, 'LC46');
+  // The retry states the failure plainly rather than re-sending the same prompt.
+  assert.match(JSON.stringify(calls[1]), /explanation is required and was empty/i);
+});
+
+test('a second empty explanation is accepted as null, not retried forever', async () => {
+  let n = 0;
+  const model = async () => { n += 1; return { content: [{ type: 'tool_use', input: { explanation: '', problem_id: '', connection: '' } }] }; };
+  const cards = await buildMisconceptionCards({
+    gaps: [gap()], materialId: MATERIAL, callModelWithTool: model, sessionId: 'give-up',
+  });
+  assert.strictEqual(n, 2);
+  assert.strictEqual(cards[0].explanation, null);
+  assert.ok(cards[0].belief);
+});
+
+// P8 was added to the catalog the night the transfer close first ran, because the
+// learner's sharpest misconception had nowhere to go.
+test('P8 is covered, and its pair is the discriminator', () => {
+  const probs = lookupProblems(MATERIAL, 'P8');
+  assert.strictEqual(probs.length, 2);
+  const ids = probs.map((p) => p.id).sort();
+  assert.deepStrictEqual(ids, ['LC46', 'LC91']);
+  // LC46 must say WHY it is memo-proof, or the matcher cannot use it against the
+  // "exponential growth is the trigger" belief.
+  assert.match(probs.find((p) => p.id === 'LC46').discriminates, /never repeats|no subproblem/i);
+});

@@ -35,56 +35,64 @@ const MAX_CONNECTION_CHARS = 300;
 const MAX_EXPLANATION_CHARS = 700;
 
 const PICK_PROBLEM_TOOL = {
-  name: 'pick_problem',
+  name: 'explain_misconception',
   description:
-    'Choose which ONE of the supplied problems will expose this learner\'s stated belief, or '
-    + 'report that none of them does. You may not name a problem that is not in the list.',
+    "Correct the learner's stated belief, and route them to a problem that will expose it if one "
+    + 'is supplied. The correction is REQUIRED and never depends on whether a problem fits.',
   input_schema: {
     type: 'object',
     properties: {
+      // ORDER MATTERS: the explanation is declared first because it is the job.
+      // In the first live run (2026-08-17) every explanation came back empty —
+      // the model read "empty string when problem_id is empty" on the connection
+      // field and generalised it to the correction too, so a card with no
+      // matching problem silently lost the only part the learner asked for.
+      explanation: {
+        type: 'string',
+        description:
+          'REQUIRED, ALWAYS. Never empty, and never conditional on problem_id. 2-4 sentences '
+          + "correcting THIS learner's stated belief: quote what they said, name why that specific "
+          + 'claim fails, and give the smallest concrete case where it breaks. Do NOT lecture the '
+          + 'topic and do NOT restate the syllabus — a correction aimed at a belief the learner '
+          + 'does not hold is worse than silence.',
+      },
       problem_id: {
         type: 'string',
         description:
-          'The id of the chosen problem, copied exactly from the supplied list. Use the empty '
-          + 'string when no supplied problem discriminates on this belief.',
+          'The id of a problem from the supplied list that will expose this belief, copied exactly. '
+          + 'Empty string when the list is empty or when nothing in it discriminates on this belief. '
+          + 'Never name a problem that is not in the list.',
       },
       connection: {
         type: 'string',
         description:
-          'ONE sentence, addressed to the learner, naming what will go wrong for them on that '
-          + 'problem BECAUSE of the belief they stated. Never explain the correct approach and '
-          + 'never give the answer. Empty string when problem_id is empty.',
-      },
-      explanation: {
-        type: 'string',
-        description:
-          'The correction, 2-4 sentences, shown ONLY behind a "show me why" toggle after the '
-          + 'learner has had the chance to attempt the problem. QUOTE what the learner actually '
-          + 'said, say why that specific claim fails, and give the smallest concrete case where '
-          + 'it breaks. Do NOT lecture the topic generally and do NOT restate the syllabus — a '
-          + 'correction aimed at a belief the learner does not hold is worse than silence.',
+          'ONE sentence, addressed to the learner, naming what will go wrong for them ON THAT '
+          + 'PROBLEM because of the belief they stated. It hints at nothing and gives no answer — '
+          + 'they find out by attempting it. Empty string when problem_id is empty.',
       },
     },
-    required: ['problem_id', 'connection', 'explanation'],
+    required: ['explanation', 'problem_id', 'connection'],
   },
 };
 
 function buildMatcherPrompt() {
   return [
-    'You match a learner\'s stated misconception to a practice problem that will expose it.',
+    "You do TWO things with a learner's stated misconception, and the first one is not optional.",
     '',
-    'You are given: one principle, the belief this learner produced (in their own words, as read',
-    'by the scorer), and a CLOSED LIST of problems. Each problem carries a "discriminates" note',
-    'saying which wrong belief it punishes.',
+    '1. EXPLAIN. Correct the belief they actually stated. Quote their words, say why that specific',
+    '   claim fails, and give the smallest concrete case where it breaks. Two to four sentences.',
+    '   You write this EVERY time — whether or not a problem fits, whether or not the list below',
+    '   has anything in it. An empty explanation is a failed response.',
+    '   Never lecture the topic at large: if you are explaining the principle rather than their',
+    '   sentence, stop. Correcting a belief the learner does not hold is worse than saying nothing.',
     '',
-    'Rules:',
-    '- Choose at most one problem, by its exact id from the list.',
-    '- If no problem in the list punishes THIS belief, return an empty problem_id. Saying "none"',
-    '  is correct and expected; forcing the closest match is a failure, not a save.',
-    '- Never name a problem that is not in the list. Never invent an id.',
-    '- The connection sentence addresses the learner directly and says what will go wrong for',
-    '  them, because of what they believe. It never states the correct approach, never gives the',
-    '  answer, and never teaches. The learner finds out by attempting it.',
+    '2. ROUTE, if you can. From the CLOSED LIST below, choose at most one problem that will expose',
+    '   this belief, by its exact id. Each carries a "discriminates" note naming the wrong belief it',
+    '   punishes. The list may be EMPTY — that is normal, and it changes nothing about step 1.',
+    '   If nothing in the list punishes THIS belief, return an empty problem_id. Saying "none" is',
+    '   correct and expected; forcing the closest match is a failure, not a save. Never invent an id.',
+    '   The connection sentence says what will go wrong for them on that problem because of what',
+    '   they believe — it never states the approach, never gives the answer, and never teaches.',
   ].join('\n');
 }
 
@@ -199,14 +207,40 @@ async function buildMisconceptionCards({ gaps, materialId, callModelWithTool, se
         PICK_PROBLEM_TOOL,
         {
           model: process.env.MISCONCEPTION_MATCHER_MODEL || 'claude-sonnet-4-6',
-          max_tokens: 500,
+          max_tokens: 800,
           endpoint: 'misconception-match',
           sessionId,
         },
       );
-      const block = resp && resp.content && resp.content.find((b) => b.type === 'tool_use');
-      const out = (block && block.input) || {};
+      let block = resp && resp.content && resp.content.find((b) => b.type === 'tool_use');
+      let out = (block && block.input) || {};
       explanation = String(out.explanation || '').slice(0, MAX_EXPLANATION_CHARS);
+
+      // ONE retry when the correction comes back empty. The explanation is the
+      // half Taylor asked for, and an empty one is indistinguishable from a
+      // matcher that never ran. The retry says so plainly rather than rewording
+      // the whole prompt — the schema already declares it required.
+      if (!explanation.trim()) {
+        const retry = await callModelWithTool(
+          buildMatcherPrompt(),
+          [
+            { role: 'user', content: buildMatcherInput(gap, problems) },
+            { role: 'assistant', content: 'I returned no explanation.' },
+            { role: 'user', content: 'The explanation is required and was empty. Write it now: quote what the learner said, name why that claim fails, and give the smallest case where it breaks. Two to four sentences.' },
+          ],
+          PICK_PROBLEM_TOOL,
+          {
+            model: process.env.MISCONCEPTION_MATCHER_MODEL || 'claude-sonnet-4-6',
+            max_tokens: 800,
+            endpoint: 'misconception-match',
+            sessionId,
+          },
+        );
+        const rBlock = retry && retry.content && retry.content.find((b) => b.type === 'tool_use');
+        const rOut = (rBlock && rBlock.input) || {};
+        const rExplanation = String(rOut.explanation || '').slice(0, MAX_EXPLANATION_CHARS);
+        if (rExplanation.trim()) { explanation = rExplanation; out = rOut; block = rBlock; }
+      }
       const chosenId = typeof out.problem_id === 'string' ? out.problem_id.trim() : '';
       if (chosenId) {
         // CLOSED SET ENFORCEMENT. An id outside the authored list is exactly the

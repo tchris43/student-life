@@ -12,8 +12,14 @@ what it is testing.
 
 Say only this, then the problem, verbatim:
 
-> Last thing. Here's a problem you haven't seen. Take a shot at how you'd attack it —
-> rough is fine, and I won't tell you if you're right.
+> Before I put that together — one last problem, and this one you haven't seen.
+> Take a shot at how you'd attack it. Rough is fine, and I won't tell you if you're right.
+
+*(The lead BRIDGES rather than ignores what came before. The Gap-Finder ends its scan
+by announcing that it is assembling the map, because it does not know a transfer
+problem follows — the runtime decides that. Taylor, 2026-08-17: "it said it was going
+to put together my map and then gave me the problem." Until the Gap-Finder is told to
+hold that announcement, the lead has to absorb it.)*
 
 ## THE HARD SEAL — non-negotiable
 

@@ -8442,7 +8442,11 @@ function makePoseTransfer() {
         return existing.learner_answer ? null : { problem: existing.problem };
       }
       const row = await db.getProbePayload(meta.materialId);
-      const pick = transferClose.pickClosingProblem(row && row.payload ? row.payload : row, 0);
+      const pick = transferClose.pickClosingProblem(
+        row && row.payload ? row.payload : row,
+        0,
+        meta.materialId,   // an authored coding close wins over the seeds
+      );
       if (!pick) return null;   // one-seed, no-extension material → score as before
       const stored = await db.setProbeTransfer(sessionId, {
         problem: pick.problem,

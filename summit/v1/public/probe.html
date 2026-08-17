@@ -644,7 +644,14 @@
     // The fixed presentation line. Deliberately NOT model-generated: a model asked
     // to "present" the problem could reword it, simplify it, or hint, and an unled
     // commitment is the entire value of the close.
-    const TRANSFER_LEAD = "Last thing. Here's a problem you haven't seen. Take a shot at how you'd attack it — rough is fine, and I won't tell you if you're right.";
+    // Worded to arrive AFTER the Gap-Finder has already said it is putting the map
+    // together (Taylor, 2026-08-17: "it said it was going to put together my map and
+    // then gave me the problem"). The scanner announces the close because it does not
+    // know a transfer problem follows — the runtime decides that, not the prompt. So
+    // the lead bridges instead of ignoring it. The durable fix is telling the
+    // Gap-Finder not to announce the map when a close is coming; that is a prompt
+    // edit and goes through the prompt-edit protocol.
+    const TRANSFER_LEAD = "Before I put that together — one last problem, and this one you haven't seen. Take a shot at how you'd attack it. Rough is fine, and I won't tell you if you're right.";
 
     function poseTransferProblem(problem) {
       transferPending = true;

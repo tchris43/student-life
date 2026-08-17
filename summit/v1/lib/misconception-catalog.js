@@ -57,6 +57,31 @@ const CATALOG = {
       },
     ],
 
+    // P8 — Overlapping subproblems as the DP trigger. Added 2026-08-17 after the
+    // first transfer close: the learner asserted, twice and unprompted, that
+    // EXPONENTIAL GROWTH is what makes DP apply. It is not — plenty of exponential
+    // recursions gain nothing from a cache. The pair below is the discriminator,
+    // and it only works as a pair.
+    P8: [
+      {
+        id: 'LC91',
+        title: 'Decode Ways',
+        url: 'https://leetcode.com/problems/decode-ways/',
+        discriminates:
+          'the same subproblem recurs across branches, so memoisation collapses the tree — this is '
+          + 'what "overlapping subproblems" means and where DP earns its keep.',
+      },
+      {
+        id: 'LC46',
+        title: 'Permutations',
+        url: 'https://leetcode.com/problems/permutations/',
+        discriminates:
+          'exponential AND memo-proof: every branch builds a DIFFERENT partial permutation, so no '
+          + 'subproblem ever repeats and a cache buys nothing. Punishes the belief that exponential '
+          + 'growth (or a high branching factor) is the DP trigger.',
+      },
+    ],
+
     // P9 — Memoization (top-down DP): what the cache is keyed on
     P9: [
       {
@@ -109,6 +134,72 @@ const CATALOG = {
   },
 };
 
+// ── Authored closing problems — the coding-shaped transfer close ────────────
+//
+// Taylor, after the first transfer close (2026-08-17): "I wish the transfer
+// problem would have been more like a leetcode problem where I write the function
+// according to some constraints."
+//
+// He is right, and the seeds cannot give him that. A Decomposer seed is the
+// MATERIAL'S comprehension question ("derive the runtime, name the property") —
+// an essay. An interview asks for a function under constraints.
+//
+// THIS TABLE IS THE SWITCH. A material listed here closes on its authored coding
+// problem; every other material falls back to the seed rule and behaves exactly as
+// it does today. That keeps the change scoped to topics somebody actually authored
+// for, rather than a global flag that would silently reshape the close for an
+// economics or finance material nobody checked.
+//
+// The Decomposer is deliberately NOT changed (Taylor's call): emitting coding
+// problems for every material would alter every carve, including the many that
+// have nothing to do with code.
+const CLOSING_PROBLEMS = {
+  [DFS_WITH_MEMOIZATION]: {
+    style: 'coding',
+    problem: [
+      'Write the function `uniquePaths(grid)`.',
+      '',
+      'A robot starts at the top-left corner of an m x n grid and wants to reach the',
+      'bottom-right corner. It can only move RIGHT or DOWN. Some cells contain obstacles',
+      'and cannot be entered.',
+      '',
+      'Input: `grid`, a 2D array where grid[r][c] is 1 for an obstacle and 0 for an open cell.',
+      'Return: the number of distinct paths from top-left to bottom-right, or 0 if none exists.',
+      '',
+      'Constraints:',
+      '- 1 <= m, n <= 100, so an exponential solution will not pass.',
+      '- The start or the end cell may itself be an obstacle.',
+      '',
+      'Write it the way you would in an interview — real code, or a precise description of the',
+      'code you would write. State your base cases explicitly, and give your time and space',
+      'complexity.',
+    ].join('\n'),
+    // The rubric maps onto THIS material's principles, so the Scorer folds the
+    // closing evidence into the same per-principle reads instead of scoring it as
+    // a separate thing.
+    rubric: [
+      'Strong answer must:',
+      '(1) BASE CASES (P2) — the start cell counts 1, not 0, and an obstacle contributes 0.',
+      '    A learner who seeds the start at 0 returns 0 everywhere.',
+      '(2) RECURRENCE (P1/P4) — paths(r,c) = paths(r-1,c) + paths(r,c-1), obstacles contributing 0.',
+      '(3) OVERLAPPING SUBPROBLEMS (P8) — the same cell is reachable by many route prefixes, which',
+      '    is WHY the cache is valid. Naming "it is exponential" as the reason is the common wrong',
+      '    answer and should be scored as such.',
+      '(4) MEMO KEY / STATE (P9) — the key is the (row, column) pair, not a single index.',
+      '(5) COMPLEXITY (P6) — O(m*n) time, O(m*n) space, or O(n) with a rolling row (P11).',
+      'A learner who produces working logic but cannot say why the cache is valid has the',
+      'mechanism without the trigger.',
+    ].join('\n'),
+  },
+};
+
+// The authored closing problem for a material, or null when none is authored.
+// null means "fall back to the seed rule" — every other material.
+function lookupClosingProblem(materialId) {
+  if (!materialId) return null;
+  return CLOSING_PROBLEMS[materialId] || null;
+}
+
 // Returns the authored problems for one principle, or [] when nothing is
 // authored. [] is a first-class outcome: the card degrades to belief-only.
 function lookupProblems(materialId, principleId) {
@@ -125,4 +216,7 @@ function hasCoverage(materialId) {
   return Boolean(materialId && CATALOG[materialId]);
 }
 
-module.exports = { CATALOG, lookupProblems, hasCoverage, DFS_WITH_MEMOIZATION };
+module.exports = {
+  CATALOG, lookupProblems, hasCoverage, DFS_WITH_MEMOIZATION,
+  CLOSING_PROBLEMS, lookupClosingProblem,
+};

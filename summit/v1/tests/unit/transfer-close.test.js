@@ -62,3 +62,47 @@ test('deterministic: same payload and opener always give the same problem', () =
   const b = pickClosingProblem(twoSeeds, 0);
   assert.deepStrictEqual(a, b);
 });
+
+// ── Authored coding close (2026-08-17) ───────────────────────────────────────
+// Taylor: the seed close read as an essay ("derive the runtime"), not an
+// interview ("write the function under these constraints"). A material with an
+// authored closing problem uses it; every other material is untouched, which is
+// what keeps this from reshaping the close for non-coding topics.
+const { DFS_WITH_MEMOIZATION, lookupClosingProblem } = require('../../lib/misconception-catalog');
+
+test('authored closing problem WINS over the seeds', () => {
+  const pick = pickClosingProblem(twoSeeds, 0, DFS_WITH_MEMOIZATION);
+  assert.strictEqual(pick.source, 'authored_coding');
+  assert.match(pick.problem, /uniquePaths/);
+  assert.match(pick.problem, /Constraints:/);
+  assert.ok(pick.rubric && pick.rubric.length > 50, 'an authored close must carry its rubric');
+  assert.strictEqual(pick.seedIndex, null);
+});
+
+// Counter-example: this fails if the authored table is ever consulted for a
+// material nobody authored — which would silently change the close for economics,
+// finance, or any other non-coding material.
+test('a material with nothing authored still uses the seed rule', () => {
+  const pick = pickClosingProblem(twoSeeds, 0, 'some-other-material');
+  assert.strictEqual(pick.source, 'seed');
+  assert.match(pick.problem, /naive Fibonacci/);
+});
+
+test('no materialId at all → seed rule, unchanged', () => {
+  assert.strictEqual(pickClosingProblem(twoSeeds, 0).source, 'seed');
+});
+
+test('the authored DFS close asks for a function under constraints', () => {
+  const c = lookupClosingProblem(DFS_WITH_MEMOIZATION);
+  assert.strictEqual(c.style, 'coding');
+  assert.match(c.problem, /Write the function/);
+  // Size bound is what forces the DP: an exponential answer must not pass.
+  assert.match(c.problem, /exponential solution will not pass/);
+  // The rubric has to name the principles, or the Scorer cannot fold the closing
+  // evidence into the same per-principle reads.
+  for (const p of ['P2', 'P8', 'P9']) assert.ok(c.rubric.includes(p), `rubric must map ${p}`);
+});
+
+test('an authored close carries no answer key (rubric only)', () => {
+  assert.strictEqual(pickClosingProblem(twoSeeds, 0, DFS_WITH_MEMOIZATION).answer, null);
+});
