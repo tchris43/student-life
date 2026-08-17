@@ -1681,6 +1681,13 @@
 
       if (!text || isStreaming) return;
 
+      // Remember whether THIS send was the unaided transfer answer, before the
+      // line below disarms the mode. The post-stream reconciliation needs it: a
+      // `score` event alone is not enough to identify the capstone turn, because
+      // the end_loop incomplete_session path (server.js) also emits `score` on a
+      // session that never had a transfer problem at all.
+      const wasCloseAnswerTurn = awaitingCloseAnswer;
+
       // The answer is on its way and cannot be recalled — drop the mode now so the
       // button and notice don't linger through scoring. Placed AFTER the empty/
       // in-flight guard above so a no-op send can't silently disarm the guard.
@@ -1821,6 +1828,15 @@
 
       const startTime = Date.now();
       let fullResponse = '';
+      // FUNCTION SCOPE, deliberately — the post-stream history reconciliation
+      // below reads this, and that code lives OUTSIDE the retry-attempt block
+      // where closeHandledThisStream is declared. Reset per attempt alongside it.
+      // Set by the 'score' handler: distinguishes "A3 produced no text because
+      // this turn was the SCORED transfer answer" from "A3 produced no text
+      // because the call failed" — the two are indistinguishable at the 'done'
+      // handler, and conflating them is what silently deleted the learner's
+      // capstone answer from conversationHistory.
+      let scoredThisStream = false;
       // Design-intake progress: once this turn's phase tag is captured, stop
       // re-parsing every token (the tag rides at the very start of the turn).
       let intakeTagFoundThisTurn = false;
@@ -1956,6 +1972,10 @@
           // path doesn't produce A3 text) and rendering would either crash or
           // create an empty bubble. Cleared per attempt.
           let closeHandledThisStream = false;
+          // Declared at function scope (next to fullResponse) because the
+          // post-stream reconciliation reads it; cleared HERE so a retried
+          // attempt can't inherit the previous attempt's score flag.
+          scoredThisStream = false;
 
           while (true) {
             const { done, value } = await reader.read();
@@ -2587,6 +2607,7 @@
                 // (was lockSessionEndedUI — the score is no longer terminal).
                 enterScoreReviewUI();
                 closeHandledThisStream = true;
+                scoredThisStream = true;
               } else if (data.type === 'session_closed') {
                 // Slice E: user tried to chat on a closed session. Server short-
                 // circuited with this signal. Show a friendly notice + lock UI.
@@ -2807,6 +2828,33 @@
       if (fullResponse) {
         conversationHistory.push({ role: 'assistant', content: fullResponse });
         saveCurrentSession(); // Auto-save to localStorage after each exchange
+      } else if (scoredThisStream && wasCloseAnswerTurn) {
+        // THE CAPSTONE ANSWER IS NOT A FAILED TURN (2026-08-17).
+        // On the awaiting_close_response turn the server fires A4 directly and A3
+        // never speaks, so fullResponse is legitimately empty — the result arrived
+        // as a 'score' event instead of tokens. Without this branch the rollback
+        // below fired and POPPED the learner's transfer answer out of
+        // conversationHistory. The DB kept it (server.js#recordChatExchange,
+        // agent:'agent4'), but conversationHistory is what later turns actually
+        // SEND, so A3 could not see it and told the learner they never answered.
+        //   Live: session 6d64d77f, 17:00 answered → 17:02 "how did I do on the
+        //   transfer problem?" → "I don't see your answer in our conversation."
+        // The 2026-08-03 server-side persist fix closed the reload/next-session
+        // half of this hole; this closes the live-turn half.
+        //
+        // AUDIT: this string must stay byte-identical to the assistantContent in
+        // the recordChatExchange at server.js (the awaiting_close success branch).
+        // They are two records of the SAME exchange — the DB copy is what A3 reads
+        // after a reload, this one is what it reads before. If they drift, A3 sees
+        // different history depending on whether the learner refreshed.
+        // Deliberately NOT the score payload: this row is replayed as conversation
+        // context, and a scoring JSON pasted in as if the tutor had said it would
+        // corrupt that context (same reasoning as the server-side comment).
+        conversationHistory.push({
+          role: 'assistant',
+          content: 'Session closed — your transfer answer was scored. See your report card for the full read.',
+        });
+        saveCurrentSession();
       } else {
         // AUDIT: If the API call failed, the user message was already pushed
         // to history but no assistant response followed. Remove the
