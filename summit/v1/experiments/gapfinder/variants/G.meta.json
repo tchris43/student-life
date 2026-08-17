@@ -1,0 +1,8 @@
+{
+  "note": "G = delimiting (source doc s7: instructions-vs-data) + few-shot (s2). agent_feedback 60, abstract opener. The seed problem's \"Before coding: identify the pattern\" tail was being read out as the opening question; the prompt never said what a seed IS. Additive: one bullet + one real example pair (positive msg 15156, negative msg 15204) after THE SCAN's one-touch bullet. Nothing removed.",
+  "technique": [
+    "delimiting",
+    "few-shot"
+  ],
+  "feedback_id": 60
+}

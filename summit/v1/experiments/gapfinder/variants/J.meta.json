@@ -1,0 +1,8 @@
+{
+  "stripSeedTail": true,
+  "note": "J = live prompt text BYTE-IDENTICAL to live.md. The ONLY difference is that each seed problem loses its trailing \"Before coding: ...\" directive before the model sees it (probeV2.stripSeedInstructionTail). Removal, not instruction — attempts 60/1, 60/2, 60/3 all tried to instruct around the tail and all failed.",
+  "technique": [
+    "remove-the-text"
+  ],
+  "feedback_id": 60
+}

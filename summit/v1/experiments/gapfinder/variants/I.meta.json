@@ -1,0 +1,8 @@
+{
+  "seedNotScript": true,
+  "note": "I = live prompt text BYTE-IDENTICAL to live.md. The ONLY difference between the live and I arms is one sentence appended AFTER the payload JSON by _formatProberPayload(seedNotScript=true) — source-doc s7 delimiting stated at the data. agent_feedback 60, after two failed system-prompt attempts (60/1 contaminated, 60/2 didnt_work).",
+  "technique": [
+    "delimiting"
+  ],
+  "feedback_id": 60
+}

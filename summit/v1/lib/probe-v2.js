@@ -689,7 +689,43 @@ function _formatProberPayload(sealedPayload) {
 // value it isn't allowed to hand over, so it only survives for a process-focused
 // Gap-Finder run (see _shouldKeepBridgeValue). Stripped by ABSENCE, like the seeds'
 // answers. The Scorer is unaffected — it reads the ORIGINAL full payload, never this.
-function sealProberPayload(payload, keepBridgeValue = false, stripRubric = false) {
+// stripSeedInstructionTail — remove a seed problem's TRAILING instruction paragraph
+// (agent_feedback 60). The Decomposer writes seeds in the source material's exam
+// voice, and interview-prep material ends its problems with a directive aimed at
+// the test-taker: "Before coding: explain the key conceptual distinction...". The
+// Gap-Finder poses the seed and reads that tail out as its opening question, which
+// nobody can answer cold, so the principle scores 0 on a blank.
+//
+// WHY A STRIP AND NOT AN INSTRUCTION: three measured attempts to instruct around it
+// all failed (agent_fix_attempts 60/1, 60/2, 60/3) — a system-prompt rule, a
+// few-shot example, and a §7 boundary line placed directly against the data. A model
+// posing from a problem reproduces the directive inside that problem. Removing the
+// text is the only thing that can work, so this removes it.
+//
+// DELIBERATELY NARROW. Only the LAST paragraph, only when it OPENS with a
+// "Before <...>:" directive. It does not touch a trailing paragraph that poses more
+// problem — seed 1 of the interview-prep material ends with "Now consider a second
+// version: the array IS sorted... Which algorithm do you use for each version?",
+// which is a legitimate second scenario and MUST survive. A false positive here
+// silently deletes part of what the learner is asked, so the predicate errs toward
+// leaving text alone.
+//
+// AUDIT: pattern-matching LLM prose. A tail phrased "First, identify the pattern."
+// or "Explain the pattern before coding." is NOT caught. This raises the floor; the
+// root fix is the Decomposer not writing the tail at all (Scott's prompt).
+// Pure + exported so the predicate is testable independently of the seal.
+const SEED_INSTRUCTION_TAIL = /^before\b[^:\n]{0,60}:/i;
+function stripSeedInstructionTail(problem) {
+  if (typeof problem !== 'string') return problem;
+  const paras = problem.split(/\n\s*\n/);
+  if (paras.length < 2) return problem; // never strip a one-paragraph seed to nothing
+  if (!SEED_INSTRUCTION_TAIL.test(paras[paras.length - 1].trim())) return problem;
+  return paras.slice(0, -1).join('\n\n').trimEnd();
+}
+
+// stripSeedTail: gates the above at the seal, per-mode, the same way stripRubric
+// does. DEFAULT FALSE — no production call site passes it yet.
+function sealProberPayload(payload, keepBridgeValue = false, stripRubric = false, stripSeedTail = false) {
   if (!payload || typeof payload !== 'object') return payload;
   return {
     principle_hierarchy: keepBridgeValue || !Array.isArray(payload.principle_hierarchy)
@@ -702,7 +738,7 @@ function sealProberPayload(payload, keepBridgeValue = false, stripRubric = false
           return p;
         }),
     seeds: (payload.seeds || []).map((s) => ({
-      problem: s.problem,
+      problem: stripSeedTail ? stripSeedInstructionTail(s.problem) : s.problem,
       // rubric: KEPT for the deep Prober (it steers where to pressure-test, spec
       // AC2) and DROPPED for the Gap-Finder. MEASURED 2026-08-13: the Decomposer
       // writes rubrics as "Strong answer: (1) ... (2) prescribes shadow mode ...",
@@ -1363,6 +1399,7 @@ module.exports = {
   handleProbeV2Chat,
   buildProberMessages,
   sealProberPayload,
+  stripSeedInstructionTail,
   deriveGapfinderTargetAreas,
   GAPFINDER_SCAN_MIN,
   GAPFINDER_SCAN_MAX,

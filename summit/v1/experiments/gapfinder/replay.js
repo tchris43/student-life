@@ -105,7 +105,10 @@ async function deriveProbeState(cfx, prefix) {
 }
 
 function parseArgs(argv) {
-  const args = { variants: null, cases: null, dryRun: false, model: DEFAULT_MODEL, label: null, repeat: 1, batch: false, adaptive: false };
+  // stripRubric defaults TRUE — production strips the rubric for every Gap-Finder
+  // run (probe-v2.js:1075) and this harness only ever replays the Gap-Finder. See
+  // the --keep-rubric note below.
+  const args = { variants: null, cases: null, dryRun: false, model: DEFAULT_MODEL, label: null, repeat: 1, batch: false, adaptive: false, stripRubric: true };
   for (let i = 2; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--dry-run') args.dryRun = true;
@@ -127,7 +130,18 @@ function parseArgs(argv) {
     // KEEPS rubric ("steers where the Prober pressure-tests"), and the Decomposer
     // writes rubrics as 'Strong answer: (1) ... (2) prescribes shadow mode ...' —
     // i.e. the answer, in numbered steps. This measures what removing that would do.
-    else if (a === '--strip-rubric') args.stripRubric = true;
+    // CORRECTED 2026-08-17: --strip-rubric was an OPT-IN, so the default replay ran
+    // with a rubric that PRODUCTION DOES NOT SEND — probe-v2.js:1075 is
+    // `stripRubric = effectiveMode === 'gapfinder'`, i.e. always true for the mode
+    // this whole harness measures. That is a production divergence of the same class
+    // as the omitted [SCAN STATE] line and the swapped bridge_value args, and it was
+    // not cosmetic: seed 4's rubric reads "articulate the two-value distinction
+    // BEFORE writing code", a SECOND copy of the abstract framing under measurement,
+    // so a seed-tail fix could not possibly show its true effect against it. The
+    // default is now production's; --keep-rubric restores the old behaviour for a
+    // deliberate Prober-shaped comparison.
+    else if (a === '--strip-rubric') args.stripRubric = true; // no-op, now the default
+    else if (a === '--keep-rubric') args.stripRubric = false;
     else if (a === '--batch') args.batch = true;
     else if (a === '--adaptive') args.adaptive = true;
     else throw new Error(`unknown arg: ${a}`);
@@ -312,7 +326,25 @@ async function main() {
         }),
       });
     }
-    const messages = probeV2.buildProberMessages(casePayload, clientMessages, cfx.probeConfig, args.stripBridge ? false : keepBridgeForReplay(cfx.probeConfig));
+    // stripSeedTail (agent_feedback 60): remove each seed's trailing "Before
+    // coding: ..." directive, using production's own predicate so the arm cannot
+    // drift from what would ship. Applied to the payload here, mirroring
+    // --strip-rubric above, rather than threaded through buildProberMessages.
+    if (v.meta.stripSeedTail) {
+      casePayload = Object.assign({}, casePayload, {
+        seeds: (casePayload.seeds || []).map((sd) => Object.assign({}, sd, {
+          problem: probeV2.stripSeedInstructionTail(sd.problem),
+        })),
+      });
+    }
+
+    // seedNotScript (agent_feedback 60): a variant may move the fix OUT of the
+    // system prompt and into the payload message, where source-doc §7 says an
+    // instructions-vs-data boundary belongs — next to the data, after it. Such a
+    // variant's .md is byte-identical to live.md, so the arms differ by that one
+    // sentence and nothing else. Built inside the variant loop, so the flag can
+    // vary per arm.
+    const messages = probeV2.buildProberMessages(casePayload, clientMessages, cfx.probeConfig, args.stripBridge ? false : keepBridgeForReplay(cfx.probeConfig), false, !!v.meta.seedNotScript);
 
     // [SCAN STATE] — production injects a per-turn counter line before the Prober
     // sees the learner. Omitting it made this harness replay a DIFFERENT context

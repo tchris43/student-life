@@ -1,0 +1,8 @@
+{
+  "note": "H = G with the <examples> block swapped to the meeting-rooms seed, which appears in NEITHER test case. G's open-1 win was contamination (the model recited the example verbatim). H makes open-1 and open-2 both uncontaminated tests of whether the rule generalises. Bullet prose identical to G. Positive opener is authored (intervals was never probed, so no real opener exists to lift); the negative is the seed's own tail quoted.",
+  "technique": [
+    "delimiting",
+    "few-shot"
+  ],
+  "feedback_id": 60
+}
