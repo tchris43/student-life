@@ -4856,7 +4856,7 @@ async function getProbeResult(sessionId) {
     // the learner's OWN belief as the Scorer read it, plus a problem POINTER and
     // one sentence about what will go wrong — no answer, no mechanism, no
     // gap-fill. The prof_report stays structurally absent from this select.
-    .select('user_id, phase, probe_completion, probe_student_report, probe_principle_gaps, probe_gap_classes, probe_cards, project_id, disclosed_mode, student_share_level')
+    .select('user_id, phase, probe_completion, probe_student_report, probe_principle_gaps, probe_gap_classes, probe_cards, probe_transfer, probe_lecture_score, project_id, disclosed_mode, student_share_level')
     .eq('session_id', sessionId)
     .maybeSingle();
   if (error) throw new Error(`getProbeResult failed: ${error.message}`);
@@ -4872,6 +4872,24 @@ async function getProbeResult(sessionId) {
     // mechanism, no explanation. The prof_report stays structurally absent.
     gapClasses: data.probe_gap_classes ?? null,         // [{principle_id, class}] — concept|term|polish
     cards: data.probe_cards ?? null,                    // migration 080 — [{belief, problem, connection, match_status}]
+    // Migration 081, learner-facing SUBSET. The stored block also holds the
+    // material's rubric and answer key; both are stripped here. The key is the
+    // solution and the rubric is its skeleton — handing either back would give the
+    // learner the answer to the problem they were just graded on, and would leak
+    // the grading standard for every future learner on this material.
+    transfer: data.probe_transfer && data.probe_transfer.problem
+      ? {
+        problem: data.probe_transfer.problem,
+        answer: data.probe_transfer.learner_answer ?? null,
+        // The rubric-by-rubric read. Derived feedback, safe to return: it says what
+        // the answer did and did not do, and is instructed never to supply the
+        // answer the learner failed to give. The rubric ITSELF still never ships.
+        read: (data.probe_transfer.read && Array.isArray(data.probe_transfer.read.items))
+          ? data.probe_transfer.read.items
+          : null,
+      }
+      : null,
+    lectureScore: data.probe_lecture_score ?? null,     // 0-100 rollup; null until the Scorer emits it
     projectId: data.project_id ?? null,   // non-null → a project probe (offer "next session", not the free-Summit CTA)
     shareMode: data.disclosed_mode ?? null,        // the ceiling this probe can ever share
     shareLevel: data.student_share_level ?? null,  // the learner's own current choice; null = completion only

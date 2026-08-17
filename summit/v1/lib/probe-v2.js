@@ -131,6 +131,24 @@ async function runScoringTrigger(deps, { sessionId, userId, endId }) {
     }
   }
 
+  // Closing-answer read (2026-08-17). Walks the closing problem's rubric against
+  // the learner's unaided answer so the report can say what the answer did and did
+  // not do, instead of a bare number. Optional dep, fail-soft, and runs only when a
+  // close actually happened.
+  if (deps.buildClosingRead && deps.setTransfer && transferClose && transferClose.problem) {
+    try {
+      const read = await deps.buildClosingRead({
+        problem: transferClose.problem,
+        rubric: transferClose.rubric,
+        answer: transferClose.learner_answer,
+        sessionId,
+      });
+      if (read) await deps.setTransfer(sessionId, { read });
+    } catch (err) {
+      console.error(`[runScoringTrigger] closing read failed session=${sessionId}:`, err && err.message);
+    }
+  }
+
   // Optional post-score hook (first-session-probe bridge — Mechanism B). Injected
   // ONLY for project-bound probes via buildProbeScoringDeps; standalone probes pass
   // no onScored, so the core is unchanged for them. Errors are isolated by the hook
@@ -460,6 +478,15 @@ const PHASES = {
   INCOMPLETE: 'probe_v2_incomplete',
 };
 
+// Appended to the Gap-Finder's system prompt ONLY when a closing problem will be
+// posed after it ends (see the injection site in handleProbeV2Chat).
+const CLOSING_PROBLEM_NOTICE = [
+  'CLOSING PROBLEM ARMED. When you end this scan, one more problem will be posed to',
+  'the learner before any report exists. So do NOT announce the map, the report, the',
+  'results, or what happens next — there is a step you cannot see between your last',
+  'turn and any of that. End with exactly: "That\'s everything I need." Nothing after it.',
+].join('\n');
+
 // handleProbeV2Close — the end_probe / finish-button HTTP handler. Guards the
 // entry into scoring with auth/owner/phase gates, then fires runScoringTrigger.
 //
@@ -604,7 +631,7 @@ async function handleProbeV2Result(req, res, deps) {
       // firewall posture as gapClasses — no answer, no mechanism, no gap-fill.
       // Absent/NULL for every probe scored before cards shipped, which the client
       // renders as "no cards" rather than as an error.
-      return res.status(200).json({ status: 'ready', studentReport: result.studentReport, principleGaps: result.principleGaps, gapClasses: result.gapClasses, cards: result.cards ?? null, projectId: result.projectId, ...share });
+      return res.status(200).json({ status: 'ready', studentReport: result.studentReport, principleGaps: result.principleGaps, gapClasses: result.gapClasses, cards: result.cards ?? null, transfer: result.transfer ?? null, lectureScore: result.lectureScore ?? null, projectId: result.projectId, ...share });
     case PHASES.INCOMPLETE:
       return res.status(200).json({ status: 'incomplete', ...share });
     case PHASES.SCORING:
@@ -1133,7 +1160,26 @@ async function handleProbeV2Chat(req, res, deps) {
     // strip it for Pre-Test / base Prober / exact-answer Gap-Finder (secure default).
     const keepBridge = _shouldKeepBridgeValue(effectiveMode, probeConfig);
 
-    const systemPrompt = loadProberPrompt(effectiveMode);
+    let systemPrompt = loadProberPrompt(effectiveMode);
+    // CLOSING-PROBLEM NOTICE (2026-08-17). The Gap-Finder ends its scan by
+    // announcing that it is assembling the map — correctly, because nothing tells
+    // it otherwise. When a transfer close is armed there IS a step between its last
+    // turn and any report, and the announcement reads as a false ending: Taylor,
+    // twice, "it said it was going to put together my map and then gave me the
+    // problem."
+    //
+    // PRECONDITION-BOUND, injected at runtime, never written into the prompt file:
+    // a material with no closing problem never sees this line and behaves exactly as
+    // today. Same shape as the depth cap at agent_gapfinder.md:34, which is the one
+    // form of rule that has actually held in both live runs — not more prose asking
+    // the model to be careful.
+    if (deps.isCloseArmed) {
+      let armed = false;
+      try { armed = await deps.isCloseArmed(sessionId); } catch (_) { armed = false; }
+      if (armed) systemPrompt += `
+
+${CLOSING_PROBLEM_NOTICE}`;
+    }
     // FIREWALL: payload prepended to the MODEL messages only.
     // DEFENSIVE: drop any empty-content turn the CLIENT sends. Anthropic rejects
     // an empty assistant message, and the client holds its own in-memory copy of
@@ -1531,6 +1577,7 @@ module.exports = {
   DECOMPOSE_TOOL,
   handleProbeV2Close,
   handleProbeV2TransferAnswer,
+  CLOSING_PROBLEM_NOTICE,
   handleProbeV2Result,
   handleProbeV2Chat,
   buildProberMessages,

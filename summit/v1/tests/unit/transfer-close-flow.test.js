@@ -149,3 +149,20 @@ test('answer: an absurdly long answer is capped, not rejected', async () => {
   assert.strictEqual(writes[0].learner_answer.length, 20000);
   assert.strictEqual(res.out.code, 200);
 });
+
+// ── The closing-problem notice (2026-08-17) ──────────────────────────────────
+// The Gap-Finder ended its scan with "I'm putting your map together now", and a
+// problem then appeared — a false ending, reported twice by Taylor. It says that
+// because nothing tells it a step exists after its last turn. The notice is
+// PRECONDITION-BOUND: injected only when a close is actually armed, so materials
+// without a closing problem are untouched.
+const { CLOSING_PROBLEM_NOTICE } = require('../../lib/probe-v2.js');
+
+test('the notice exists, bans the announcement, and fixes the final line', () => {
+  assert.ok(CLOSING_PROBLEM_NOTICE, 'the notice must be exported to be testable');
+  assert.match(CLOSING_PROBLEM_NOTICE, /do NOT announce the map/);
+  assert.match(CLOSING_PROBLEM_NOTICE, /That's everything I need\./);
+  // It must state the REASON (a step it cannot see), not just forbid a phrase —
+  // a bare ban gets pattern-matched around; the precondition is what holds.
+  assert.match(CLOSING_PROBLEM_NOTICE, /step you cannot see/);
+});

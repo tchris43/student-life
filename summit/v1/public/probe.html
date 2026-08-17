@@ -205,6 +205,24 @@
     .mc-why > summary::after { content:' ▾'; }
     .mc-why[open] > summary::after { content:' ▴'; }
     .mc-why > div { margin-top:6px; color:#444; line-height:1.5; font-size:.93rem; }
+    /* The closing turn's send button. Wider and darker than "Send" because it is a
+       one-way door: the answer posts, scoring runs, the session closes. */
+    .send-btn-final { background:#1f2937; font-weight:700; letter-spacing:.01em; }
+    .tc-wrap { margin:22px 0 0; border-top:1px solid var(--gv-line); padding-top:16px; }
+    .tc-problem { white-space:pre-wrap; background:#fafafa; border:1px solid var(--gv-line);
+                  border-radius:11px; padding:12px 16px; font-size:.93rem; line-height:1.5; }
+    .tc-label { margin-top:12px; font-size:.78rem; letter-spacing:.03em; text-transform:uppercase; color:#777; }
+    .tc-answer { white-space:pre-wrap; margin-top:4px; line-height:1.5; }
+    .tc-note { margin-top:10px; color:#555; font-size:.88rem; line-height:1.45; }
+    .tc-score { margin-top:16px; font-size:1.05rem; }
+    .tr-list { list-style:none; margin:8px 0 0; padding:0; }
+    .tr-item { display:grid; grid-template-columns:20px 1fr; gap:2px 8px; margin-bottom:10px; }
+    .tr-mark { font-weight:700; line-height:1.4; }
+    .tr-req { font-weight:600; }
+    .tr-note { grid-column:2; color:#555; font-size:.9rem; line-height:1.45; }
+    .tr-met .tr-mark { color:#15803d; }
+    .tr-partial .tr-mark { color:#b45309; }
+    .tr-missing .tr-mark { color:#b91c1c; }
     .gv-advice { margin-top:16px; background:#fff; border:1px solid var(--gv-line); border-left:4px solid var(--gv-accent); border-radius:11px; padding:12px 16px; box-shadow:0 1px 2px rgba(27,27,43,.04); }
     .gv-advice b { color:var(--gv-accent); font-size:14px; }
     .gv-advice p { margin:4px 0 0; color:var(--gv-soft); font-size:14px; }
@@ -644,14 +662,11 @@
     // The fixed presentation line. Deliberately NOT model-generated: a model asked
     // to "present" the problem could reword it, simplify it, or hint, and an unled
     // commitment is the entire value of the close.
-    // Worded to arrive AFTER the Gap-Finder has already said it is putting the map
-    // together (Taylor, 2026-08-17: "it said it was going to put together my map and
-    // then gave me the problem"). The scanner announces the close because it does not
-    // know a transfer problem follows — the runtime decides that, not the prompt. So
-    // the lead bridges instead of ignoring it. The durable fix is telling the
-    // Gap-Finder not to announce the map when a close is coming; that is a prompt
-    // edit and goes through the prompt-edit protocol.
-    const TRANSFER_LEAD = "Before I put that together — one last problem, and this one you haven't seen. Take a shot at how you'd attack it. Rough is fine, and I won't tell you if you're right.";
+    // Back to the clean lead now that the Gap-Finder is TOLD a close is coming
+    // (CLOSING_PROBLEM_NOTICE in lib/probe-v2.js). The earlier bridge wording
+    // ("Before I put that together...") was a patch on the symptom: the scanner
+    // still announced the map first, and two apologies in a row read worse than one.
+    const TRANSFER_LEAD = "Last thing. Here's a problem you haven't seen. Take a shot at how you'd attack it — rough is fine, and I won't tell you if you're right.";
 
     function poseTransferProblem(problem) {
       transferPending = true;
@@ -662,6 +677,13 @@
       addMsg('bot', TRANSFER_LEAD);
       addMsg('bot', problem);
       const fb = $('finishBtn'); if (fb) fb.disabled = true;   // no second close
+      // Same composer treatment as a session's close: the button says what it does,
+      // and the placeholder says Enter is now a newline. Costs the learner nothing —
+      // they press once either way — and removes the accidental path entirely.
+      const sb = $('sendBtn');
+      if (sb) { sb.textContent = 'Submit my answer'; sb.classList.add('send-btn-final'); }
+      const inp = $('input');
+      if (inp) inp.placeholder = 'Take your time — Enter adds a new line';
       busy = false; $('sendBtn').disabled = false; $('input').focus();
       scrollToBottom();
     }
@@ -958,7 +980,50 @@
         + items + `</section>`;
     }
 
-    function renderReport(studentReport, projectId, principleGaps, gapClasses, cards) {
+    // The closing problem, the learner's own answer, and the score. Taylor asked
+    // to see all three (2026-08-17). NOTE: the overall number was deliberately
+    // hidden from the gap view on 2026-07-29 — showing it again is his call, and
+    // it sits at the BOTTOM, after the beliefs, so the report still reads as a map
+    // first and a grade second.
+    function renderTransfer(transfer, lectureScore) {   // eslint-disable-line no-unused-vars
+      if (!transfer) return '';
+      let html = '<section class="tc-wrap">';
+      if (transfer && transfer.problem) {
+        html += '<h2 class="mc-title">Your closing problem</h2>'
+          + `<div class="tc-problem">${gvEsc(transfer.problem)}</div>`;
+        if (transfer.answer && transfer.answer.trim()) {
+          html += '<div class="tc-label">What you answered</div>'
+            + `<div class="tc-answer">${gvEsc(transfer.answer)}</div>`;
+        } else {
+          html += '<div class="tc-label">You didn’t answer this one — that’s recorded as-is.</div>';
+        }
+        // The rubric-by-rubric read. This is the part that was missing when the
+        // section shipped as problem + answer + number, and Taylor's complaint was
+        // exact: "all I got was a number for my answer."
+        if (Array.isArray(transfer.read) && transfer.read.length) {
+          const rows = transfer.read.map(r => {
+            const v = r.verdict === 'met' ? 'met' : (r.verdict === 'missing' ? 'missing' : 'partial');
+            const mark = v === 'met' ? '✓' : (v === 'missing' ? '✗' : '~');
+            return `<li class="tr-item tr-${v}"><span class="tr-mark">${mark}</span>`
+              + `<span class="tr-req">${gvEsc(r.requirement)}</span>`
+              + `<div class="tr-note">${gvEsc(r.note)}</div></li>`;
+          }).join('');
+          html += '<div class="tc-label">What your answer did</div>'
+            + `<ul class="tr-list">${rows}</ul>`;
+        }
+        html += '<div class="tc-note">This answer was unaided, so it carries more weight in the '
+          + 'reads above than anything you said while we were talking.</div>';
+      }
+      // The overall number is deliberately NOT rendered (Taylor, 2026-08-17:
+      // "honestly I don't really even care about the number. I just care about the
+      // info on the gaps and misconceptions"). It is still scored and still stored —
+      // it drives card filtering and the prof view — it just is not the thing the
+      // learner is handed. This restores the 2026-07-29 posture after a one-evening
+      // detour, and `lectureScore` stays in the payload for whatever renders next.
+      return html + '</section>';
+    }
+
+    function renderReport(studentReport, projectId, principleGaps, gapClasses, cards, transfer, lectureScore) {
       clearScoring(); $('resultState').textContent = '';
       const md = studentReport || '';
       const h1 = document.querySelector('#resultScreen h1');
@@ -983,7 +1048,8 @@
                 + `<div>${window.marked && typeof window.marked.parse === 'function'
                   ? window.marked.parse(md) : gvEsc(md)}</div></details>`
               : '';
-            $('report').innerHTML = renderCards(cards) + renderGapView(parsed, principleGaps, gapClasses) + proseFallback;
+            $('report').innerHTML = renderCards(cards) + renderGapView(parsed, principleGaps, gapClasses)
+              + renderTransfer(transfer, lectureScore) + proseFallback;
             if (h1) h1.style.display = 'none';   // the gap view carries its own title
             rendered = true;
           }
@@ -1003,9 +1069,9 @@
         // Cards ride the fallback path too — a parse failure in the prose must not
         // also cost the learner the cards, which never depended on that parse.
         if (window.marked && typeof window.marked.parse === 'function') {
-          $('report').innerHTML = renderCards(cards) + window.marked.parse(md);
+          $('report').innerHTML = renderCards(cards) + window.marked.parse(md) + renderTransfer(transfer, lectureScore);
         } else {
-          $('report').innerHTML = renderCards(cards) + `<pre class="mc-raw"></pre>`;
+          $('report').innerHTML = renderCards(cards) + `<pre class="mc-raw"></pre>` + renderTransfer(transfer, lectureScore);
           const pre = $('report').querySelector('.mc-raw');
           if (pre) pre.textContent = md;
         }
@@ -1065,7 +1131,7 @@
         const res = await window.authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/result');
         const j = await res.json().catch(() => ({}));
         adoptShareState(j);
-        if (j.status === 'ready') { renderReport(j.studentReport, j.projectId, j.principleGaps, j.gapClasses, j.cards); renderShareAsk('result'); return; }
+        if (j.status === 'ready') { renderReport(j.studentReport, j.projectId, j.principleGaps, j.gapClasses, j.cards, j.transfer, j.lectureScore); renderShareAsk('result'); return; }
         if (j.status === 'incomplete') { renderIncomplete(); return; }
         // 'results_delayed' (scoring in flight) or 'in_progress' → keep polling.
       } catch (e) { /* transient — keep trying */ }
@@ -1253,7 +1319,7 @@
         if (res.ok) {
           const j = await res.json().catch(() => ({}));
           adoptShareState(j);
-          if (j.status === 'ready') { hide($('startScreen')); show($('resultScreen')); renderReport(j.studentReport, j.projectId, j.principleGaps, j.gapClasses, j.cards); renderShareAsk('result'); return; }
+          if (j.status === 'ready') { hide($('startScreen')); show($('resultScreen')); renderReport(j.studentReport, j.projectId, j.principleGaps, j.gapClasses, j.cards, j.transfer, j.lectureScore); renderShareAsk('result'); return; }
           if (j.status === 'incomplete') { hide($('startScreen')); show($('resultScreen')); renderIncomplete(); return; }
           if (j.status === 'results_delayed') { toScoring(); return; }   // scoring in flight → poll
           // 'in_progress' → fall through to resume() (the active first-session probe)
@@ -1315,6 +1381,13 @@
       plusButton: $('addBtn'),
       placeholder: 'Type your response…',
       onEnterSend: () => sendTurn($('input').value),
+      // CLOSE-TURN GUARD — mirrors index.html's transfer-answer rule (Taylor
+      // 2026-07-29, and asked for here 2026-08-17). On the closing problem ONLY,
+      // Enter makes a newline instead of sending. It has to be PRE-send: once the
+      // answer posts, scoring runs and the session is closed — there is nothing to
+      // cancel and no rollback but a manual SQL UPDATE. A reflex Enter mid-thought
+      // would ship half an answer as the learner's final unaided response.
+      enterSends: () => !transferPending,
     });
     $('sendBtn').addEventListener('click', () => sendTurn($('input').value));
   </script>

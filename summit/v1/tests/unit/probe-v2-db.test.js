@@ -355,7 +355,7 @@ test('getProbePayload throws on error', async () => {
 test('getProbeResult selects student_report + principle scores (+status) and NEVER prof_report', async () => {
   const { client, calls } = buildFakeClient({
     selectSingleReturn: {
-      data: { user_id: 'u1', phase: 'probe_v2_report', probe_completion: 'complete', probe_student_report: { s: 1 }, probe_principle_gaps: [{ principle_id: 'P1', score: 68 }], probe_gap_classes: [{ principle_id: 'P1', class: 'term' }], project_id: 'proj-x', disclosed_mode: 'named_gaps', student_share_level: 'completion' },
+      data: { user_id: 'u1', phase: 'probe_v2_report', probe_completion: 'complete', probe_student_report: { s: 1 }, probe_principle_gaps: [{ principle_id: 'P1', score: 68 }], probe_gap_classes: [{ principle_id: 'P1', class: 'term' }], probe_transfer: { problem: 'Write uniquePaths(grid).', learner_answer: 'memoise on (r,c)', rubric: 'RUBRIC-SECRET', answer_key: 'KEY-SECRET' }, probe_lecture_score: 55, project_id: 'proj-x', disclosed_mode: 'named_gaps', student_share_level: 'completion' },
       error: null,
     },
   });
@@ -368,7 +368,14 @@ test('getProbeResult selects student_report + principle scores (+status) and NEV
   // cards (migration 080) is null here because the fake row has no probe_cards —
   // i.e. every probe scored before cards shipped. The client renders null as "no
   // cards", never as an error.
-  assert.deepEqual(r, { userId: 'u1', phase: 'probe_v2_report', completion: 'complete', studentReport: { s: 1 }, principleGaps: [{ principle_id: 'P1', score: 68 }], gapClasses: [{ principle_id: 'P1', class: 'term' }], cards: null, projectId: 'proj-x', shareMode: 'named_gaps', shareLevel: 'completion' });
+  assert.deepEqual(r, { userId: 'u1', phase: 'probe_v2_report', completion: 'complete', studentReport: { s: 1 }, principleGaps: [{ principle_id: 'P1', score: 68 }], gapClasses: [{ principle_id: 'P1', class: 'term' }], cards: null, transfer: { problem: 'Write uniquePaths(grid).', answer: 'memoise on (r,c)', read: null }, lectureScore: 55, projectId: 'proj-x', shareMode: 'named_gaps', shareLevel: 'completion' });
+  // FIREWALL (081): the stored transfer block holds the material's rubric AND its
+  // answer key. Returning either would hand the learner the solution to the problem
+  // they were just graded on, and leak the grading standard for every future learner
+  // on this material. Counter-example: spreading probe_transfer wholesale breaks this.
+  const asText = JSON.stringify(r);
+  assert.ok(!asText.includes('KEY-SECRET'), 'answer key must never reach the client');
+  assert.ok(!asText.includes('RUBRIC-SECRET'), 'rubric must never reach the client');
   const sel = calls.selects.find((c) => c.table === 'sessions');
   assert.equal(sel.where.session_id, 's1');
   assert.ok(sel.fields.includes('probe_student_report'), 'must select student report');

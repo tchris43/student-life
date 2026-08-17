@@ -32,6 +32,7 @@ const probeV2 = require('./lib/probe-v2.js');
 const firstSessionProbe = require('./lib/first-session-probe.js');
 const misconceptionCards = require('./lib/misconception-cards.js');
 const transferClose = require('./lib/transfer-close.js');
+const transferRead = require('./lib/transfer-read.js');
 const probeOnProject = require('./lib/probe-on-project.js');
 const { decideLanding } = require('./lib/landing.js');
 const encodingRecord = require('./lib/encoding-record.js');
@@ -8313,6 +8314,11 @@ function buildProbeScoringDeps(req) {
     // and the learner's unaided answer as separate tagged inputs. Absent column /
     // no close run → null → the Scorer sees exactly today's inputs.
     getTransfer: db.getProbeTransfer,
+    setTransfer: db.setProbeTransfer,
+    // Reads the learner's unaided closing answer against the closing problem's
+    // rubric, so the report says what the answer did and did not do rather than
+    // only a score. Fail-soft: a null read renders exactly today's section.
+    buildClosingRead: (args) => transferRead.buildClosingRead({ ...args, callModelWithTool }),
     // Misconception cards (2026-08-17). DARK by default: without
     // MISCONCEPTION_CARDS_ENABLED=true these deps are undefined and
     // runScoringTrigger skips the whole block, so scoring is byte-identical to
@@ -8485,6 +8491,25 @@ function buildProberDeps(req) {
     // Transfer close (081): the natural end_probe path poses the same closing
     // problem the finish button does. Absent dep when the flag is off.
     ...(makePoseTransfer() ? { poseTransfer: makePoseTransfer() } : {}),
+    // READ-ONLY twin of the pose: is a closing problem going to exist for this
+    // material? Used to append the closing-problem notice to the Gap-Finder's
+    // system prompt so it stops announcing the map. Never writes, so asking the
+    // question cannot pose the problem early.
+    ...(process.env.TRANSFER_CLOSE_ENABLED === 'true' ? {
+      isCloseArmed: async (sessionId) => {
+        try {
+          const meta = await db.getSessionMeta(sessionId);
+          if (!meta || !meta.materialId) return false;
+          const existing = await db.getProbeTransfer(sessionId);
+          if (existing && existing.learner_answer) return false;   // already answered
+          if (existing && existing.problem) return true;
+          const row = await db.getProbePayload(meta.materialId);
+          return Boolean(transferClose.pickClosingProblem(
+            row && row.payload ? row.payload : row, 0, meta.materialId,
+          ));
+        } catch (_) { return false; }
+      },
+    } : {}),
     isValidSessionId,
     getSessionMeta: db.getSessionMeta,
     getPayload: async (materialId) => {
