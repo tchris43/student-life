@@ -857,12 +857,14 @@ function _shouldKeepBridgeValue() {
   return false;
 }
 
-function buildProberMessages(payload, clientMessages, probeConfig, keepBridgeValue, stripRubric = false) {
+// stripSeedTail: forwarded to the seal. Default false so every existing caller
+// (and every test) keeps today's behaviour; only the Gap-Finder path opts in.
+function buildProberMessages(payload, clientMessages, probeConfig, keepBridgeValue, stripRubric = false, stripSeedTail = false) {
   // ANSWER-SEAL: strip the answer key before it can reach the model. This is the
   // single chokepoint — every caller is sealed by construction, so no call site
   // can forget. The cache prefix changes once vs. the pre-seal payload (cost only).
   // keepBridgeValue gates the #185 bridge_value premise (see _shouldKeepBridgeValue).
-  const sealed = sealProberPayload(payload, keepBridgeValue, stripRubric);
+  const sealed = sealProberPayload(payload, keepBridgeValue, stripRubric, stripSeedTail);
   const firstBlocks = [];
   // Config block goes BEFORE the payload's cache_control breakpoint so [config +
   // payload] cache together as one per-session prefix (config is set once per
@@ -1042,7 +1044,16 @@ async function handleProbeV2Chat(req, res, deps) {
     // The Gap-Finder PLACES; it does not pressure-test depth, which is what the
     // rubric exists to steer. The deep Prober and Pre-Test keep it.
     const stripRubric = effectiveMode === 'gapfinder';
-    const modelMessages = buildProberMessages(payload, cleanMessages, probeConfig, keepBridge, stripRubric);
+    // GAP-FINDER ONLY, same scoping as stripRubric above (agent_feedback 60).
+    // The Gap-Finder POSES the seed, so a "Before coding: identify the pattern"
+    // tail inside it becomes the opening question and scores the learner on a
+    // blank. The deep Prober and Pre-Test work the seed rather than reading it
+    // out as an opener, and Pre-Test in particular may legitimately want "state
+    // the complexity" — so they keep the seed whole. Measured 6/6 -> 0/6 on the
+    // tree case (agent_fix_attempts 60/4); three attempts to fix it with an
+    // instruction instead all failed (60/1-3).
+    const stripSeedTail = effectiveMode === 'gapfinder';
+    const modelMessages = buildProberMessages(payload, cleanMessages, probeConfig, keepBridge, stripRubric, stripSeedTail);
 
     // ── Probe counter (feedback 47, migration 076) ────────────────────────
     // The model cannot reliably count its own questions across a 90-message

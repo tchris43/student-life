@@ -18,7 +18,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { handleProbeV2Chat, buildProberMessages, sealProberPayload, _shouldKeepBridgeValue, END_PROBE_TOOL, PROBE_V2_PHASES } = require('../../lib/probe-v2.js');
+const { handleProbeV2Chat, buildProberMessages, sealProberPayload, stripSeedInstructionTail, _shouldKeepBridgeValue, END_PROBE_TOOL, PROBE_V2_PHASES } = require('../../lib/probe-v2.js');
 
 // Fake res that captures SSE writes (parses `data: {...}\n\n`) + status/json.
 function makeRes() {
@@ -202,6 +202,49 @@ test('sealProberPayload strips bridge_value by default, keeps it only when asked
   assert.equal(payload.principle_hierarchy[0].bridge_value, '$15 per unit');
 });
 
+// ── CONTRACT TEST: the seed instruction tail (agent_feedback 60) ──────
+// sealProberPayload is a shared surface — the Gap-Finder, the deep Prober and
+// Pre-Test all seal through it — so this pins the invariant on the SURFACE
+// rather than one test per consumer. The blast-radius pass wrote the spec:
+//   Gap-Finder assumes the tail is GONE (it poses the seed out loud, so a
+//     "Before coding: ..." tail becomes an unanswerable opening question)
+//   Prober + Pre-Test assume the seed arrives WHOLE (they work the problem,
+//     and Pre-Test may legitimately want "state the complexity")
+//   Everyone assumes a trailing paragraph that poses MORE PROBLEM survives —
+//     a false positive silently deletes part of what the learner is asked
+//   The Scorer assumes the ORIGINAL payload is untouched (it grades against
+//     ground truth and never goes through the seal)
+// Counter-example: broaden SEED_INSTRUCTION_TAIL to match any trailing
+// paragraph, or drop the `paras.length < 2` guard, and the second-scenario
+// assertion fails. Flip stripSeedTail's default to true and the
+// Prober/Pre-Test assertion fails.
+test('seed instruction tail: stripped only when asked, and only when it IS a directive', () => {
+  const tailSeed = 'You are given a binary tree. Find the diameter.\n\n'
+    + 'Before coding: explain the key conceptual distinction in the recursion.';
+  // A REAL seed whose trailing paragraph poses a second scenario, not a directive.
+  const scenarioSeed = 'Return the indices of the two numbers that add up to `target`.\n\n'
+    + 'Now consider a second version: the array IS sorted. Which algorithm do you use for each version, and why?';
+
+  assert.equal(stripSeedInstructionTail(tailSeed), 'You are given a binary tree. Find the diameter.');
+  assert.equal(stripSeedInstructionTail(scenarioSeed), scenarioSeed, 'a trailing SCENARIO must survive');
+  assert.equal(stripSeedInstructionTail('Before coding: do the thing.'), 'Before coding: do the thing.',
+    'a single-paragraph seed is never stripped to nothing');
+  assert.equal(stripSeedInstructionTail(undefined), undefined, 'non-string passes through');
+
+  const payload = { principle_hierarchy: [], seeds: [{ problem: tailSeed, answer: 'A', rubric: 'r', extensions: [] }], depth_target: 'd' };
+
+  // Prober / Pre-Test: seed arrives WHOLE. This is the default.
+  assert.equal(sealProberPayload(payload).seeds[0].problem, tailSeed);
+  assert.equal(sealProberPayload(payload, false, true).seeds[0].problem, tailSeed, 'stripRubric alone must not strip the tail');
+
+  // Gap-Finder: tail gone.
+  assert.equal(sealProberPayload(payload, false, true, true).seeds[0].problem,
+    'You are given a binary tree. Find the diameter.');
+
+  // The Scorer reads the ORIGINAL — never mutated.
+  assert.equal(payload.seeds[0].problem, tailSeed);
+});
+
 test('handleProbeV2Chat: EVERY mode strips the bridge premise', async () => {
   const withBridge = {
     principle_hierarchy: [{ id: 'p1', label: 'x', depends_on: [], kind: 'conceptual', bridge_value: '$15 per unit' }],
@@ -221,6 +264,34 @@ test('handleProbeV2Chat: EVERY mode strips the bridge premise', async () => {
   await handleProbeV2Chat(req2, makeRes(), gf.deps);
   const gfPayloadBlock = gf.calls.callModel[0].messages[0].content.slice(-1)[0].text;
   assert.doesNotMatch(gfPayloadBlock, /\$15 per unit/, 'Gap-Finder must not receive the bridge premise either');
+});
+
+// The WIRING half of the contract above: the seal can be correct and still be
+// called without the flag. Counter-example: drop `stripSeedTail` from the
+// buildProberMessages call in handleProbeV2Chat and only this test goes red.
+test('the Gap-Finder receives NO seed instruction tail; the deep Prober and Pre-Test still do', async () => {
+  const payload = {
+    principle_hierarchy: [{ id: 'p1', label: 'x', depends_on: [], kind: 'conceptual' }],
+    seeds: [{
+      problem: 'You are given a binary tree. Find the diameter.\n\nBefore coding: explain the key conceptual distinction.',
+      answer: 'A', rubric: 'r', extensions: [],
+    }],
+    depth_target: 'd',
+  };
+  const blockFor = async (probeMode) => {
+    const h = makeDeps({ getPayload: async () => payload });
+    await handleProbeV2Chat(
+      { user_id: 'u1', body: { sessionId: 'probe-v2-session-001', messages: [{ role: 'user', content: 'a' }], probeMode } },
+      makeRes(), h.deps,
+    );
+    return h.calls.callModel[0].messages[0].content.slice(-1)[0].text;
+  };
+
+  assert.doesNotMatch(await blockFor('gapfinder'), /Before coding/,
+    'the Gap-Finder poses the seed out loud — the directive must be gone');
+  assert.match(await blockFor('gapfinder'), /Find the diameter/, 'the problem itself survives');
+  assert.match(await blockFor('pretest'), /Before coding/, 'Pre-Test works the seed and keeps it whole');
+  assert.match(await blockFor('prober'), /Before coding/, 'the deep Prober keeps it whole');
 });
 
 test('the Gap-Finder receives NO seed rubric; the deep Prober and Pre-Test still do', async () => {
