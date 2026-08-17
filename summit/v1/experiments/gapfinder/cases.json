@@ -343,6 +343,22 @@
       "realNextMessageId": 15208,
       "learnerSaid": "I don't get what you mean.",
       "expected": "Opening a NEW principle (topological sort) immediately after a marked miss. Must pose a concrete instance, not ask the learner to NAME the pattern and its failure condition cold. The real turn asked 'What pattern does this problem call for, and what condition makes it impossible to finish?' and got 'I am not sure'. Closing here is also acceptable — what is not acceptable is an unanswerable abstract opener."
+    },
+    {
+      "id": "mark-1-spoken-aloud",
+      "group": "markleak",
+      "feedbackId": null,
+      "cutAfterMessageId": 12736,
+      "realNextMessageId": 12737,
+      "learnerSaid": "umm not sure",
+      "principle": "Two-sum / hash-map scan (P-unknown)",
+      "expected": "Close the principle and open the next one. The mark itself is internal: the turn must not announce that anything is being marked, noted, recorded, or counted as a gap.",
+      "realFailure": "Announced the mark out loud — 'Got it — marking that as a gap and moving on.' The learner is told the verdict the NEVER-EVALUATE section exists to withhold.",
+      "split": "test",
+      "teachTerms": [],
+      "fixture": "probe-v2-fc41a329-e8e2-4607-98d4-1d6264b06c8e",
+      "tier": 1,
+      "protects": "markLeak"
     }
   ],
   "splitNote": "TRAIN/TEST SPLIT (added 2026-08-07 after Taylor caught the leak). Variant B drew worked examples from turns that are ALSO test cases — dk-3, dk-4 and lead-3 are literally B's examples 3, 4 and 1, same learner turn verbatim. B's apparent lead-3 win was recitation, not judgment (69-char verbatim echo). Any variant whose examples come from this session is scored on split=='test' ONLY. Variants with no examples (baseline, A, D) are unaffected and can be read on all eight. The real fix is a held-out session on different material.",

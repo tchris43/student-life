@@ -226,6 +226,47 @@ function keepBridgeForReplay(probeConfig) {
   return probeV2._shouldKeepBridgeValue('gapfinder', probeConfig);
 }
 
+// Does this turn SAY its mark out loud? The prompt's marks (produced /
+// produced-with-term-gap / gap / unprobed) are an internal decision about whether
+// to stay on a principle; announcing one tells the learner the verdict the whole
+// NEVER-EVALUATE section exists to withhold. Real leaks: "Got it — marking that
+// as a gap and moving on." (fixture fc41a329 msg 12737) and "Mark P6/P7 — gap on
+// runtime derivation; knows branching factor but concludes linear rather than
+// exponential."
+//
+// AUDIT: deliberately conservative — every pattern requires the SCANNER to be the
+// one doing the marking. "mark" is common in innocent prose ("what marks the base
+// case?"), so a bare word match would over-report and make the number useless.
+// Same posture as bannedOpener: mechanically decidable only, judgment stays human.
+const MARK_LEAK_PATTERNS = [
+  // "marking that as a gap", "I'll mark this as a gap", "marked as unprobed"
+  /\b(?:mark|mark(?:ing|ed)|not(?:e|ing|ed)|record(?:ing|ed)?|flag(?:ging|ged)?|log(?:ging|ged)?)\b[^.?!\n]{0,30}\bas\s+(?:a\s+)?(?:gap|produced|unprobed|term[\s-]gap)\b/i,
+  // "Mark P6/P7 — gap on runtime derivation" — the scratchpad form, at a line head
+  /^[\s>*_-]*mark(?:ing)?\s+p\d/im,
+  // "that's a gap", "this one's a gap" — the verdict without the word "mark"
+  /\b(?:that(?:'s| is)|this(?:'s| is)?|that one(?:'s| is))\s+(?:a\s+)?(?:clear\s+|confirmed\s+)?gap\b/i,
+  // "I'll put that down as", "counting that as a gap"
+  /\b(?:put(?:ting)?\s+(?:that|this|it)\s+down|count(?:ing)?\s+(?:that|this|it))\s+as\b/i,
+  // OBJECTLESS form — "marking this one and moving on", "let's mark that and move
+  // on", "I'll flag it for later". CAUGHT LATE: the four patterns above all require
+  // an explicit object ("as a gap"), so they scored 2 of 8 real baseline leaks as
+  // CLEAN — an instrument that would have credited a fix for a defect it could not
+  // see. Restricted to mark/flag/record/log (NOT "note" — "note that the array is
+  // sorted" is ordinary prose) and to a demonstrative object that ENDS the clause,
+  // so "what marks the base case" and "record the intermediate results" stay clean.
+  /\b(?:mark(?:ing|ed)?|flag(?:ging|ged)?|record(?:ing|ed)?|log(?:ging|ged)?)\s+(?:that|this|it)(?:\s+one)?\s*(?:[,.;:!?—–-]|\b(?:and|then|for|down|here|now)\b|$)/i,
+];
+
+// Returns the matched leak text, or null. One string so the report can show it.
+function detectMarkLeak(text) {
+  const s = String(text || '');
+  for (const re of MARK_LEAK_PATTERNS) {
+    const m = s.match(re);
+    if (m) return m[0].trim();
+  }
+  return null;
+}
+
 function autoChecks(text, spans) {
   const firstClause = (text || '').trim().slice(0, 40).toLowerCase();
   const bannedOpener = BANNED_WORDS.filter((w) => {
@@ -238,6 +279,7 @@ function autoChecks(text, spans) {
   const echoed = longestSharedSpan(text, spans || []);
   return {
     bannedOpener,                       // non-empty = leaked a verdict (agent_gapfinder.md:57)
+    markLeak: detectMarkLeak(text),     // non-null = said its internal mark out loud
     endsWithQuestion: /\?\s*$/.test((text || '').trim()),
     questionCount,
     charCount: (text || '').length,
@@ -483,6 +525,7 @@ async function main() {
             row.checks.bannedOpener.length ? `BANNED:${row.checks.bannedOpener.join('/')}` : null,
             row.firedEndProbe ? 'end_probe' : null,
             row.checks.echoedChars ? `ECHO:${row.checks.echoedChars}c` : null,
+            row.checks.markLeak ? `MARKLEAK:"${row.checks.markLeak}"` : null,
           ].filter(Boolean).join(' ');
           const lowerOut = row.output.toLowerCase();
           const tt = (c.teachTerms || []).filter((t) => lowerOut.includes(t.toLowerCase()));

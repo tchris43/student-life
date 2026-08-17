@@ -1,0 +1,9 @@
+{
+  "note": "K = live.md with the four 'the mark lives in the transcript' clauses removed (:19, :36, :98, :102). The prompt told the Gap-Finder to mark SILENTLY at :114 and to put the mark IN THE TRANSCRIPT at four other sites; the transcript IS the learner's screen, so the model resolved the contradiction by typing the mark into the chat ('Mark P6/P7 — gap on runtime derivation; knows branching factor but concludes linear rather than exponential'). Removal of the competing instruction, NOT more prose — the 'silently' rule was already stated and already ignored, which is the one condition under which restating it is known not to work.",
+  "technique": [
+    "remove-the-contradiction"
+  ],
+  "grounding": "prompt_engineering_source.md:186 — a tighter rubric removes the variance at the source rather than papering over vagueness. Same shape as J (remove-the-text) and as neutral-opener.js.",
+  "caveat": "K is +151 chars vs live. Every prior length finding points the other way, so a null or negative result here has a second explanation (length) that this variant does not separate.",
+  "feedback_id": null
+}
