@@ -99,6 +99,50 @@
                 }
               }
             }
+          },
+          "scoring_n": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "ELEMENT SUBSTRATE (shared-todo #276 item 1, Scott 2026-08-14; spec pasted in full on #277). The DENOMINATOR of the k/n signal the whole teaching loop now runs on: the count of this node's kind:'derivable' steps in scoring_path. Scoring moves from a holistic read of the node to an element engine — A3 descends against the same fixed step set A4 grades over (substrate spec R7: authored once, re-grained by no one). MUST equal count(scoring_path[kind='derivable']); a mismatch is rejected as scoring_n_mismatch in checkDependencyCompleteness (Taylor ruled 2026-08-17: follow Scott's spec, reject rather than warn). kind:'input' steps are GIVENS handed to the learner and never count toward n — counting them would inflate the denominator and leave every learner permanently short. OPTIONAL + additive: NOT in `required`. The currently-published Decomposer emits no substrate at all and its carves stay valid; the checks fire only on a node that has scoring_path."
+          },
+          "scoring_path": {
+            "type": "array",
+            "description": "ELEMENT SUBSTRATE (shared-todo #276 item 1, Scott 2026-08-14). The node's ORDERED list of authored elements — what the learner must produce to own this principle, broken into steps instead of judged whole. Minted by the Master-Decomposer (prompt v13c), persisted on the node, forwarded verbatim into the session brief (item 3, forward-copy never re-derive), read by A3 as its element set and by A4 as its k/n scoring keys. The Architect consumes the decomposition whole and re-emits nothing — the path rides with the persisted node. ⚠ MEASURED 2026-08-17: nodes are additionalProperties:true, so these fields ALREADY persisted untouched before this definition existed. Describing them here is not what makes them survive — it is what makes the Decomposer reliably EMIT them (a field named in its tool contract, not only in prose) and what gives the semantic checks something to validate. OPTIONAL + additive, same posture as `links` and leaf `kind`.",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "required": ["step_key", "kind"],
+              "properties": {
+                "step_key": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Stable identifier for this element, and A4's scoring key. UNIQUE WITHIN ITS OWN NODE (Taylor ruled 2026-08-17), enforced as duplicate_step_key — Scott's spec says 'unique + stable' without naming a scope, and a document-wide reading rejects the entire carve if v13c names steps simply (s1, s2 per node), which is a carve his own contract calls correct. Deliberate asymmetry: DISJOINT from every unit_id and every leaf_key DOCUMENT-WIDE (step_key_collides_with_unit / step_key_collides_with_leaf), because those two already share one node_key space under a (scope_id, node_key) UNIQUE in fluency_nodes and a clash there corrupts a table. OPEN (Taylor, #277): whether step_keys themselves ever enter that table — if A5 element-grain attachment lands they do, and the per-node scope has to be revisited alongside it."
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": ["derivable", "input"],
+                  "description": "'derivable' = the learner produces this element; it counts toward scoring_n and MUST carry a canonical to grade against. 'input' = a GIVEN handed to the learner (it points at a leaf via leaf_ref), never mined Socratically, never counted. NOTE the field-name overload, flagged by Scott and unresolved: leaf `kind` is (conceptual|recall), step `kind` is (derivable|input) — same key, different enums, different objects. Scott's #276 note miscalls the leaf enum 'reasoned|recall'; `reasoned` was retired in the v7.0 drill cutover and is rejected."
+                },
+                "prompt": {
+                  "type": "string",
+                  "description": "What A3 puts to the learner at this element."
+                },
+                "canonical": {
+                  "type": "string",
+                  "description": "The correctness-gate answer key for this element. REQUIRED on kind:'derivable' (enforced semantically as derivable_step_missing_canonical, NOT as JSON-Schema if/then — Anthropic rejects composition keywords in a tool input_schema and a rejected schema takes the whole decompose turn down). ABSENT on kind:'input' — requiring it there would reject a carve Scott's contract calls correct. A derivable step with no canonical cannot be graded, so A4 would pass or fail everything at that step with nothing to explain the score."
+                },
+                "builds_on": {
+                  "type": "array",
+                  "items": { "type": "string" },
+                  "description": "Prior step_keys / leaf_keys this element depends on. Carried on derivable steps; the descent order A3 reads.",
+                  "$comment": "NOT validated for existence yet — deliberately out of scope for item 1, which pins the substrate's shape and internal count. Revisit if A3's descent starts trusting it."
+                },
+                "leaf_ref": {
+                  "type": "string",
+                  "description": "The leaf_key this GIVEN hands over. On kind:'input' only."
+                }
+              }
+            }
           }
         }
       }

@@ -160,6 +160,84 @@ function checkDependencyCompleteness(master) {
     }
   }
 
+  // ELEMENT SUBSTRATE integrity (#276 item 1, Scott 2026-08-14; Taylor ruled
+  // 2026-08-17 "follow Scott's spec, reject on mismatch"). Runs AFTER the leaf walk
+  // above because it checks step_keys against the leaf namespace that walk built.
+  //
+  // ADDITIVE: every check below fires only on a node that HAS a scoring_path. A node
+  // without one is the currently-published Decomposer's normal output and stays valid —
+  // which is why this can deploy ahead of Scott's v13c publish.
+  //
+  // AUDIT: `scoring_n` is compared against the DERIVABLE count only. If Scott ever
+  // rules that inputs enter k/n (his §4 open question on inter-node links is the
+  // adjacent one), this comparison is the single line that changes — but every learner
+  // score computed under the old rule keeps the old denominator, so a change here is
+  // not retroactive and old sessions will not line up with new ones.
+  for (const u of decomposition) {
+    if (!u) continue;
+    // PER-PRINCIPLE uniqueness (Taylor ruled 2026-08-17), NOT document-wide. Scott's
+    // spec says step_key is "unique + stable" without naming a scope, and the two
+    // readings fail in opposite directions: document-wide rejects the WHOLE carve if
+    // his Decomposer names steps simply (s1, s2 inside each node) — a carve his own
+    // contract calls correct, dead-ending the learner in the #272 shape. Per-principle
+    // cannot do that. The cost if he meant document-wide is a genuine duplicate slipping
+    // through to A4; tightening is this one line, and it is reversible.
+    // NOTE the deliberate asymmetry: the two collisions Scott DID state explicitly —
+    // against unit_id and leaf_key — stay document-wide, because those two share one
+    // (scope_id, node_key) namespace in fluency_nodes and a clash there corrupts a table.
+    const seenStepKeys = new Set();
+    const hasPath = Array.isArray(u.scoring_path);
+    // EITHER half of the substrate triggers the check, not just the path. The mirror
+    // of the missing-scoring_n case is just as silent and worse: scoring_n = 5 with no
+    // scoring_path gives A4 a denominator of 5 over an empty element set, so k/n is
+    // 0/5 for every learner forever and nothing anywhere is malformed enough to notice.
+    // A node with NEITHER field is the currently-published Decomposer's normal output
+    // and skips untouched — that is the additive posture, and it is the only skip.
+    if (!hasPath && u.scoring_n === undefined) continue;
+    let derivableCount = 0;
+    for (const step of hasPath ? u.scoring_path : []) {
+      if (!step || typeof step !== 'object') continue;
+      if (step.kind === 'derivable') {
+        derivableCount += 1;
+        // The correctness gate. Expressed here rather than in the tool schema on
+        // purpose: "required when kind is derivable" is if/then in JSON Schema, and
+        // Anthropic rejects composition keywords in a tool input_schema — a rejected
+        // schema fails the decompose turn outright, which is a far worse failure than
+        // the one it would be guarding.
+        if (typeof step.canonical !== 'string' || step.canonical.trim().length === 0) {
+          errors.push({
+            code: 'derivable_step_missing_canonical',
+            unit_id: u.unit_id,
+            step_key: step.step_key,
+          });
+        }
+      }
+      if (typeof step.step_key !== 'string') continue;
+      if (unitIds.has(step.step_key)) {
+        errors.push({ code: 'step_key_collides_with_unit', step_key: step.step_key });
+      }
+      if (seenLeafKeys.has(step.step_key)) {
+        errors.push({ code: 'step_key_collides_with_leaf', step_key: step.step_key });
+      }
+      if (seenStepKeys.has(step.step_key)) {
+        errors.push({ code: 'duplicate_step_key', step_key: step.step_key });
+      }
+      seenStepKeys.add(step.step_key);
+    }
+    // The spec's one named validator. A MISSING scoring_n beside a present path fails
+    // here too, and deliberately: a half-authored substrate is worse than none, because
+    // A4 reads n as undefined and the k/n signal the whole loop runs on becomes NaN
+    // silently, with no bad value anywhere for anyone to notice.
+    if (u.scoring_n !== derivableCount) {
+      errors.push({
+        code: 'scoring_n_mismatch',
+        unit_id: u.unit_id,
+        declared: u.scoring_n,
+        derivable: derivableCount,
+      });
+    }
+  }
+
   // Build-layer LINKS (#258). A link connects two conceptual NODES and says how.
   // Three ways it can be wrong, all checked against the same unit/leaf namespaces
   // built above: an endpoint that names no unit (a dangling edge nothing can
@@ -347,6 +425,14 @@ const _DECOMP_INTERNAL_CODES = new Set([
   'link_endpoint_unknown',
   'link_endpoint_is_leaf',
   'link_self_reference',
+  // #276 element-substrate invariants — decomposition-INTERNAL by the same test as
+  // every code above: each is checkable from the decomposition alone with no
+  // curriculum, and a re-decompose is the fix.
+  'scoring_n_mismatch',
+  'derivable_step_missing_canonical',
+  'step_key_collides_with_unit',
+  'step_key_collides_with_leaf',
+  'duplicate_step_key',
 ]);
 // SHAPE check for the decomposition array, compiled from the SAME decomposition sub-schema
 // the master uses (single source of truth). The forced decompose tool_choice does NOT
