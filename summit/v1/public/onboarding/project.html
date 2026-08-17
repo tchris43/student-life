@@ -643,6 +643,19 @@
           + 'Your material was too large or too tangled to break down in one pass. '
           + 'Try splitting it into smaller files, or removing one, and upload again below.'
           + '</div>';
+      } else if (dec && dec.state === 'failed_exhausted') {
+        // #273 residue — the lifetime spend ceiling. NO retry button: the server refuses
+        // the endpoint at this point anyway, so rendering one would be a button that
+        // 409s, which reads as the site being broken rather than as a limit.
+        //
+        // The copy points at re-uploading because that is the ONE action that actually
+        // clears the ceiling — a source upload resets the counter. Saying "try again
+        // later" would be a lie: waiting changes nothing here.
+        decomposeBanner = '<div class="error-banner" style="background:#fff1f0; border-color:#ffa39e; color:#a8071a;">'
+          + 'We’ve tried breaking this material down several times and it hasn’t come together. '
+          + 'Uploading a different or smaller file below gives it a fresh start — '
+          + 'trying the same one again won’t get further.'
+          + '</div>';
       } else if (dec && dec.state === 'failed_internal') {
         // Our bug. No button, and don't blame their material.
         decomposeBanner = '<div class="error-banner" style="background:#fff1f0; border-color:#ffa39e; color:#a8071a;">'

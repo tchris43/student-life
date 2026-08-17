@@ -29,6 +29,7 @@
 // (shared-todo #262), not removing the carry-forward.
 'use strict';
 
+const crypto = require('node:crypto');   // #273 — hashing the source the attempt budget was reset for
 const { planChunks } = require('./source-truncate.js');
 const {
   buildDesignContextBlock,
@@ -147,6 +148,33 @@ const STALE_RUNNING_MS = 15 * 60 * 1000;
 // Total attempts the SERVER will make on its own: the initial run plus two retries.
 const MAX_AUTO_ATTEMPTS = 3;
 
+// Total attempts a PROJECT gets across every entry point, learner presses included
+// (shared-todo #273 residue, Taylor ruled 2026-08-17). MAX_AUTO_ATTEMPTS bounds ONE
+// scheduled run; nothing bounded the learner pressing retry, and each press starts a
+// fresh 3-attempt run of forced 32k Opus calls. That is where Scott's measured 6-12
+// attempts came from — 2-4 presses, not a runaway auto-retry — and server.js named the
+// gap out loud rather than closing it ("NO ceiling on total spend across repeated
+// presses over time").
+//
+// Nine is three presses' worth: enough for a genuine rate-limit blip to clear, not
+// enough to bleed money. It is a LIFETIME figure, which is only survivable because
+// scheduleProjectDecompose resets the counter when new source lands — see the reset
+// there. Without that reset this constant bricks a project on one bad PDF.
+//
+// AUDIT — KNOWN LIMIT, ruled acceptable rather than missed (Taylor 2026-08-17). The cap
+// counts ATTEMPTS, not calls or tokens, and those diverge: one attempt on a chunked
+// source is a model call PER CHUNK plus a reconcile turn, each at max_tokens 128000. So
+// nine attempts is ~nine calls on a short document and several times that on a long one,
+// which means the ceiling is loosest exactly where each attempt costs the most.
+//
+// Kept in attempts deliberately: it is the unit the learner experiences (a press is a
+// press) and the unit Scott reported in, and re-denominating it in calls or tokens means
+// threading a spend counter through the run — real work on a boundary nobody has measured
+// yet. THE HONEST NEXT STEP is to read what a carve actually costs
+// (token_usage WHERE endpoint='decompose-runner') and pick the number from data, rather
+// than lowering 9 on a guess and making it too tight for the common small-source case.
+const MAX_TOTAL_ATTEMPTS = 9;
+
 // -----------------------------------------------------------------------------
 // deriveDecomposeState — the raw status row → the state the frontend codes against.
 // -----------------------------------------------------------------------------
@@ -172,12 +200,35 @@ function deriveDecomposeState(row, { hasSource, hasMasterGameplan }, now = Date.
   const status = row && row.status;
   if (status === 'ready') return { ...base, state: 'ready', reason: null };
 
+  // The lifetime spend ceiling (#273 residue, Taylor 2026-08-17). Applied ONLY where a
+  // state would otherwise hand back a retry button, because the button is the thing that
+  // spends: every press is a fresh run of forced 32k calls.
+  //
+  // `>=`, never `===`. The counter is a non-atomic read-modify-write (db.js:2265-2269)
+  // and the two 'running' writers disagree on whether they increment, so it can step past
+  // the exact boundary; an equality check would let a project sail through the ceiling it
+  // overshot.
+  //
+  // AUDIT: deliberately NOT applied to 'not_started', to the actionable/internal buckets,
+  // or to an out-of-scope project. not_started's canRetry is the only thing that rescues a
+  // learner whose debounce timer was unref'd away by a deploy — capping it turns a lost
+  // timer into a permanent lockout, which is the failure this ceiling exists to prevent,
+  // arriving from the other side. The other two buckets already refuse retries for a
+  // better reason than "out of tries", and saying "exhausted" would misdescribe a problem
+  // the learner can actually fix by changing their material.
+  const exhausted = attempts >= MAX_TOTAL_ATTEMPTS;
+
   if (status === 'running') {
     const age = row.updatedAt ? now - new Date(row.updatedAt).getTime() : 0;
     // AC7 — process loss. A 'running' row nobody will ever finish must present as
     // retryable, not as a spinner that never resolves. This is the ONLY detector for
     // a deploy that landed mid-carve; the run left no other trace.
+    //
+    // Freshness is checked BEFORE the ceiling on purpose: a HEALTHY carve that has spent
+    // its attempts is still running, and reporting it as exhausted would show a retry-less
+    // dead end over work that is actually in progress.
     if (age > STALE_RUNNING_MS) {
+      if (exhausted) return { ...base, state: 'failed_exhausted', reason: 'process_lost' };
       return { ...base, state: 'failed_retryable', reason: 'process_lost', canRetry: true };
     }
     return { ...base, state: 'running' };
@@ -185,7 +236,10 @@ function deriveDecomposeState(row, { hasSource, hasMasterGameplan }, now = Date.
 
   if (status === 'failed') {
     const bucket = bucketForReason(reason);
-    if (bucket === 'transient') return { ...base, state: 'failed_retryable', canRetry: true };
+    if (bucket === 'transient') {
+      if (exhausted) return { ...base, state: 'failed_exhausted' };
+      return { ...base, state: 'failed_retryable', canRetry: true };
+    }
     if (bucket === 'actionable') return { ...base, state: 'failed_actionable' };
     return { ...base, state: 'failed_internal' };
   }
@@ -763,6 +817,58 @@ function scheduleProjectDecompose({ projectId, userId, deps, logger = console, d
         return;
       }
 
+      // NEW MATERIAL = A FRESH BUDGET (#273 residue, Taylor ruled 2026-08-17). The
+      // lifetime ceiling is only survivable because of this. decompose_attempts otherwise
+      // only ever increments — nothing anywhere resets it — so without a reset the cap is
+      // permanent, and a learner whose first PDF was unparseable stays locked out after
+      // swapping in clean material, with no path back that does not involve editing the
+      // database by hand.
+      //
+      // KEYED ON THE MATERIAL, NOT ON THE UPLOAD EVENT. The first cut reset on any call
+      // here, which fires on upload — so re-uploading the SAME file bought another 9
+      // attempts and the ceiling degraded to "9 per upload press". Worse, the exhausted
+      // banner tells the learner to upload a file to get a fresh start, so our own copy
+      // pointed at the loophole. Caught by intent-check before it shipped (2026-08-17).
+      // The hash of the source we last reset for is the memory that makes "different
+      // material" checkable instead of assumed; migration 079 holds it.
+      //
+      // Placed BEFORE the run: the run's own first attempt must count against the fresh
+      // budget. Resetting afterwards would wipe that increment and quietly hand the
+      // project an extra attempt every time.
+      //
+      // Fail-soft throughout, matching every other write on this path.
+      // setProjectDecomposeStatus never throws by contract (db.js), so a failed reset —
+      // including one against a database where migration 079 has not landed — leaves the
+      // old counter in place. The learner keeps a ceiling that is too TIGHT rather than
+      // the carve failing outright, and this deploys in either order.
+      let budgetSourceText = '';
+      try {
+        budgetSourceText = await deps.db.getProjectSourceText(projectId);
+      } catch (e) {
+        logger.error(`[decompose-runner] budget source read failed project=${projectId}:`, e && e.message);
+      }
+      // AUDIT: getProjectSourceText returns '' on a READ ERROR as well as on genuine
+      // emptiness (db.js), and the two are indistinguishable here. Granting a reset on ''
+      // would let a transient database blip hand out a free budget — a money boundary
+      // moved by an error nobody sees — so an empty read grants nothing. A project with
+      // genuinely no source has nothing to carve anyway.
+      if (budgetSourceText) {
+        const budgetSourceHash = crypto.createHash('sha256').update(budgetSourceText).digest('hex');
+        // `project` was read at the top of this handler for the designed-project guard.
+        // NULL (every project predating migration 079) compares unequal to any real hash,
+        // so the first upload after deploy grants exactly one reset and the column starts
+        // working from there — the migration's failure direction is one free budget, never
+        // a lockout.
+        if (!project || project.decomposeBudgetSourceHash !== budgetSourceHash) {
+          await writeStatus(deps, projectId, { resetAttempts: true, budgetSourceHash }, logger);
+        } else {
+          logger.log(
+            `[decompose-runner] same material re-uploaded project=${projectId} — `
+            + 'attempt budget NOT reset',
+          );
+        }
+      }
+
       for (let pass = 0; pass <= MAX_RECARVE_PASSES; pass += 1) {
         // Consume the marker BEFORE the run: anything that arrives during this pass
         // must re-set it and earn its own pass, rather than being cleared by ours.
@@ -831,6 +937,7 @@ module.exports = {
   bucketForReason,
   STALE_RUNNING_MS,
   MAX_AUTO_ATTEMPTS,
+  MAX_TOTAL_ATTEMPTS,   // #273 residue — the lifetime learner-retry spend ceiling
   DECOMPOSE_USER_MESSAGE,
   DEBOUNCE_MS,
 };

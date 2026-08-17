@@ -1833,7 +1833,7 @@ async function getProject(userId, projectId) {
     .from('projects')
     // decompose_* (migration 075, #263): the gate reads these on the SAME row read the
     // ownership middleware already does, so gating a session start costs no extra query.
-    .select('id, name, scope_description, master_gameplan, is_template, course_id, stage, probe_opt_in, probe_material_id, created_at, decompose_status, decompose_reason, decompose_attempts, decompose_updated_at')
+    .select('id, name, scope_description, master_gameplan, is_template, course_id, stage, probe_opt_in, probe_material_id, created_at, decompose_status, decompose_reason, decompose_attempts, decompose_updated_at, decompose_budget_source_hash')
     .eq('id', projectId)
     .eq('user_id', userId)        // LOAD-BEARING: ownership check
     .maybeSingle();
@@ -1882,6 +1882,10 @@ async function getProject(userId, projectId) {
     decomposeReason: project.decompose_reason,
     decomposeAttempts: project.decompose_attempts || 0,
     decomposeUpdatedAt: project.decompose_updated_at,
+    // migration 079 / #273 — sha256 of the source the attempt budget was last reset for.
+    // Read ONLY by scheduleProjectDecompose, to tell new material from the same file
+    // uploaded twice. Never surfaced to the client.
+    decomposeBudgetSourceHash: project.decompose_budget_source_hash || null,
     sourceFiles: (files || []).map((f) => ({
       id: f.id,
       filename: f.filename,
@@ -2243,20 +2247,43 @@ async function setProjectDecomposeOutput(projectId, { prose, decomposition, link
 // in logs — and with the #263 gate live that presents to the learner as a project
 // that never leaves "still working". The stale-'running' sweep in the read path is
 // what keeps that from being permanent: an un-updated row ages into retryable.
-async function setProjectDecomposeStatus(projectId, { status, reason = null, incrementAttempt = false }) {
+// `resetAttempts` (#273 residue, 2026-08-17) is the ONE call shape that may omit `status`:
+// a source upload zeroes the lifetime spend counter without asserting anything about the
+// state of the carve. It deliberately touches NEITHER decompose_updated_at NOR the
+// status/reason pair — see the field block below for why that matters.
+async function setProjectDecomposeStatus(
+  projectId,
+  { status, reason = null, incrementAttempt = false, resetAttempts = false, budgetSourceHash = null },
+) {
   const client = getClient();
-  if (!client || !projectId || !status) return { updated: false };
+  if (!client || !projectId || (!status && !resetAttempts)) return { updated: false };
   try {
-    const fields = {
-      decompose_status: status,
-      decompose_reason: reason,
-      decompose_updated_at: new Date().toISOString(),
-    };
+    // A status-less reset writes the counter and NOTHING else. Bumping
+    // decompose_updated_at here would be a real bug: that column is what
+    // deriveDecomposeState measures staleness against, so refreshing it on an upload
+    // would make an abandoned 'running' row look alive again and push process-loss
+    // detection out another 15 minutes on every file the learner adds.
+    const fields = status
+      ? {
+        decompose_status: status,
+        decompose_reason: reason,
+        decompose_updated_at: new Date().toISOString(),
+      }
+      : {};
+    // New source material earns a fresh budget (Taylor ruled 2026-08-17). Set rather
+    // than decremented, and checked before the increment below so the two can never
+    // both fire on one call. The hash is written in the SAME update as the zero, so the
+    // counter and the material it was reset for can never disagree — a zero with no hash
+    // recorded would let the very next upload of the same file reset it again.
+    if (resetAttempts) {
+      fields.decompose_attempts = 0;
+      if (budgetSourceHash) fields.decompose_budget_source_hash = budgetSourceHash;
+    }
     // The attempt counter is what caps the server auto-retry at two, so it increments
     // on the RUN START ('running'), not on the outcome — a run that dies without ever
     // reporting an outcome must still have cost itself an attempt, or process loss
     // would give a project infinite free auto-retries.
-    if (incrementAttempt) {
+    if (incrementAttempt && !resetAttempts) {
       const { data: cur } = await client
         .from('projects')
         .select('decompose_attempts')
