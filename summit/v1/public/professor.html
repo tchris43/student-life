@@ -853,7 +853,19 @@
         const res = await authedFetch('/api/probe/v2/materials');
         if (res.status === 401) { setProbeState('Please sign in to see your probes.', true); return; }
         if (!res.ok) { setProbeState('Could not load your probes (error ' + res.status + ').', true); return; }
-        const { materials } = await res.json();
+        const { materials, availableModes } = await res.json();
+        // Lecture Mode (2026-08-17). The option is CREATED here rather than sitting
+        // hidden in the markup, so with the flag off there is no stray <option> in the
+        // DOM at all — nothing to un-hide by accident, and the page is byte-identical
+        // to before (spec A8). Runs before the no-materials early-return below, or a
+        // professor with zero probes would never get the option.
+        if (Array.isArray(availableModes) && availableModes.includes('lecture')
+            && $('pProbeMode') && !$('pProbeMode').querySelector('option[value="lecture"]')) {
+          const opt = document.createElement('option');
+          opt.value = 'lecture';
+          opt.textContent = 'One lecture — a 2-minute check on what this lecture assumes they already know';
+          $('pProbeMode').appendChild(opt);
+        }
         if (!materials || !materials.length) {
           setProbeState('You haven’t created any probes yet. Click “+ Create a probe” to build one from a lecture or reading.', false);
           return;
@@ -934,7 +946,10 @@
       $('pScanBlock').hidden = true;
       $('pTitle').focus();
     }
-    // Scan size only means something for Quick scope — Pre-Test has no scan target.
+    // Scan size only means something for Quick scope. Lecture Mode deliberately has no
+    // configured length — the probe covers the material's assumed_knowledge set and
+    // nothing else (spec A6), so a second number here could only drift against it.
+    // (Pre-Test also had none; its option is hidden as of 2026-08-17.)
     $('pProbeMode').addEventListener('change', () => {
       $('pScanBlock').hidden = $('pProbeMode').value !== 'gapfinder';
     });

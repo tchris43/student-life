@@ -8926,7 +8926,15 @@ app.get('/api/probe/v2/materials', async (req, res) => {
   try {
     if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
     const materials = await db.listProbeMaterials(req.user_id);
-    return res.status(200).json({ materials });
+    // Which probe modes this caller may CREATE. The server owns the answer so the UI
+    // never renders an option the configure endpoint would 400 (2026-08-17).
+    // 'pretest' is deliberately absent: hidden from the UI, still runs for the one
+    // material that already uses it. 'lecture' appears only while its flag is on, so
+    // with the flag off the professor page looks exactly as it did before (spec A8).
+    // ADDITIVE: an older cached page ignores this field and behaves as it does today.
+    const availableModes = ['gapfinder'];
+    if (LECTURE_MODE_ENABLED) availableModes.push('lecture');
+    return res.status(200).json({ materials, availableModes });
   } catch (err) {
     console.error('[probe-v2/materials] failed:', err.message);
     return res.status(500).json({ error: 'internal' });
