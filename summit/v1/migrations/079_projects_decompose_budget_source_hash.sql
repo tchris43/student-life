@@ -1,56 +1,89 @@
 -- =====================================================================
 -- 079 — projects.decompose_budget_source_hash: make the retry ceiling real
 -- =====================================================================
--- Context (2026-08-17, shared-todo #273 residue). The decompose gate now carries a
--- LIFETIME spend ceiling: MAX_TOTAL_ATTEMPTS = 9 attempts per project, after which the
--- learner's retry button disappears. Each press starts a fresh 3-attempt run of forced
--- Opus calls at max_tokens 128000, so the button is a real money boundary — Scott's
--- #273 observation of 6-12 attempts was 2-4 presses, not a runaway auto-retry.
+-- IN ONE LINE
+--   Remembers WHICH source material a project's retry budget was last reset for, so
+--   uploading the same file twice can't buy a fresh budget.
 --
--- A lifetime cap is only survivable if something clears it, because decompose_attempts
--- otherwise ONLY ever increments — nothing anywhere resets it. Taylor's ruling: new
--- source material earns a fresh budget ("new material is a new problem"). Without that,
--- one unparseable PDF bricks the project permanently and the learner's only path back is
--- Taylor editing the database by hand.
+-- 2026-08-17. shared-todo #273 residue.
 --
--- WHY A HASH, AND NOT JUST "AN UPLOAD HAPPENED" (the bug this column exists to fix).
--- The first cut reset the counter on any call to scheduleProjectDecompose, which fires
--- on upload. Nothing compared the material. So re-uploading the SAME file reset the
--- counter, the ceiling degraded to "9 per upload press", and the exhausted banner
--- ("uploading a different or smaller file gives it a fresh start") pointed straight at
--- the loophole. Caught by the intent-check pass before it shipped. This column is the
--- memory that makes "different material" checkable rather than assumed.
 --
--- Schema-choice notes:
---   - text, NULLABLE, no default, no backfill. NULL = no budget reset has ever been
---     recorded for this project, which is every project existing before this ships.
---     A NULL compares unequal to any real hash, so the FIRST upload after deploy grants
---     one reset and then the column starts doing its job. That is the additive-safe
---     direction: the failure mode of the migration is one free budget, not a lockout.
---   - Holds a sha256 hex digest of the concatenated source text, exactly what
---     getProjectSourceText returns. NOT a per-file hash: the carve is derived from the
---     whole concatenation, so adding a fourth file to three must read as a change.
---   - No CHECK, no length constraint. Same reasoning as 075's status column: a wrong
---     value here should be visibly wrong, never a failed write on a fire-and-forget path
---     that would cost the learner their carve to protect a budget tag.
---   - No index. It is only ever read by primary key alongside the rest of the project row.
---   - No new GRANT: service_role already holds the projects grants and a new column
---     inherits the table's.
+-- THE PROBLEM
 --
--- FAIL-SOFT, so this can deploy in either order relative to the code. The reset write
--- goes through setProjectDecomposeStatus, which never throws by contract (db.js) — if
--- the column is missing, the reset fails, is logged, and the learner keeps a ceiling
--- that is too TIGHT rather than the carve failing. The opposite of 078: nothing here is
--- in the single-update path that would take a whole report down.
+-- The decompose gate has a LIFETIME retry ceiling: 9 attempts per project
+-- (MAX_TOTAL_ATTEMPTS), then the learner's retry button disappears. That button is a
+-- real money boundary — each press starts a fresh 3-attempt run of forced Opus calls at
+-- max_tokens 128000. (Scott's #273 sighting of 6-12 attempts was 2-4 presses, not a
+-- runaway auto-retry.)
+--
+-- But decompose_attempts only ever counts UP. Nothing resets it. So a lifetime ceiling
+-- with no way to clear it means one unparseable PDF bricks the project forever, and the
+-- learner's only way out is Taylor editing the database by hand.
+--
+-- Taylor's ruling: new source material earns a fresh budget. "New material is a new
+-- problem."
+--
+--
+-- WHY A HASH INSTEAD OF JUST "AN UPLOAD HAPPENED"
+--
+-- This column exists because the first version of that rule had a hole.
+--
+--   It reset the counter on any call to scheduleProjectDecompose, which fires on every
+--   upload. Nothing ever compared the material. So re-uploading the SAME file reset the
+--   counter — the "lifetime" ceiling silently degraded into "9 per upload press." The
+--   exhausted banner even advertised the loophole: "uploading a different or smaller
+--   file gives it a fresh start."
+--
+--   (Caught by the intent-check pass before it shipped.)
+--
+-- Storing the hash is what makes "is this DIFFERENT material?" a question the code can
+-- actually answer, instead of one it assumes the answer to.
+--
+--
+-- SCHEMA CHOICES
+--
+--   WHAT IT HOLDS — a sha256 hex digest of the concatenated source text, exactly as
+--   getProjectSourceText returns it. Deliberately NOT a per-file hash: the carve is
+--   derived from the whole concatenation, so adding a 4th file to 3 must read as a
+--   change.
+--
+--   NULLABLE, no default, no backfill — NULL means "no reset has ever been recorded,"
+--   which is true of every project that exists before this ships. Since NULL compares
+--   unequal to any real hash, the first upload after deploy grants one reset and the
+--   column starts working from there. Chosen so the migration's worst case is ONE FREE
+--   BUDGET, never a lockout.
+--
+--   NO CHECK / NO LENGTH CONSTRAINT — same call as 075's status column. A bad value
+--   here should be visibly wrong, not a failed write. This sits on a fire-and-forget
+--   path, and rejecting a row would cost the learner their carve just to protect a
+--   budget tag.
+--
+--   NO INDEX — only ever read by primary key, alongside the rest of the project row.
+--
+--   NO NEW GRANT — service_role already holds the projects grants, and a new column
+--   inherits the table's.
+--
+--
+-- DEPLOY ORDER: EITHER WAY IS SAFE
+--
+-- The reset write goes through setProjectDecomposeStatus, which never throws by
+-- contract (db.js). If the column isn't there yet, the reset just fails and logs, and
+-- the learner is left with a ceiling that's too TIGHT — the carve itself still works.
+--
+-- Note the contrast with 078, which had to be applied BEFORE its code: that one rode in
+-- a single combined update that would have taken a whole report down. This one doesn't.
 -- =====================================================================
 
 ALTER TABLE public.projects
   ADD COLUMN IF NOT EXISTS decompose_budget_source_hash text;  -- sha256 of the source the budget was last reset for (079)
 
 COMMENT ON COLUMN public.projects.decompose_budget_source_hash IS
-  'sha256 hex of the concatenated project source text as of the last decompose '
-  'attempt-budget reset (#273 residue, 2026-08-17). The retry ceiling '
-  '(MAX_TOTAL_ATTEMPTS) is lifetime, and only genuinely NEW material clears it; this '
-  'column is what distinguishes new material from the same file uploaded twice. '
-  'NULL = no reset recorded yet, which grants exactly one — a NULL compares unequal '
-  'to every real hash.';
+  'Which source material this project''s decompose retry budget was last reset for: '
+  'a sha256 hex digest of the concatenated project source text (#273 residue, '
+  '2026-08-17). '
+  'WHY: the retry ceiling (MAX_TOTAL_ATTEMPTS) is LIFETIME, and only genuinely NEW '
+  'material clears it. Comparing this hash is what stops re-uploading the same file '
+  'from buying a fresh budget. '
+  'NULL = no reset recorded yet. NULL compares unequal to every real hash, so a NULL '
+  'grants exactly one reset — deliberately, so the migration''s worst case is one free '
+  'budget rather than a locked-out project.';

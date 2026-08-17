@@ -57,6 +57,17 @@ const CURRICULUM_DESIGNER_ENABLED = process.env.CURRICULUM_DESIGNER_ENABLED === 
 // (shared-todos #186). With the flag ON but the old architect prompt, the propose turn
 // still emits prose inline and a big source still truncates. Flip only when both land.
 const DECOMPOSE_SPLIT_ENABLED = process.env.DECOMPOSE_SPLIT_ENABLED === '1';
+// Lecture Mode dark-ship flag (2026-08-17). OFF → the mode is unreachable and every
+// existing path behaves exactly as before (spec A8). ON → a professor can configure a
+// material as one LECTURE: a copied decomposer names what the material ASSUMES the
+// reader already knows, the probe covers only that assumed set, and the learner gets a
+// bullet-per-topic outline with learning objectives only where a gap was found.
+// Spec + plan: notes/specs/lecture_mode_spec.md · lecture_mode_plan.md (Taylor ruled
+// every WHAT decision 2026-08-17).
+// PREREQUISITE before flipping: the assumed-knowledge extraction is a load-bearing LLM
+// judgment — silent when wrong — and has NO eval. Per CLAUDE.md that is a ship gate, not
+// an afterthought. Do not flip on a real class until it has one.
+const LECTURE_MODE_ENABLED = process.env.LECTURE_MODE_ENABLED === '1';
 // Proposal tool schema for the flag-on propose turn: the master schema MINUS the
 // decomposed_source_material requirement (the prose comes from the decompose turn, not
 // this tool call). Built once; the base require()'d schema object is left untouched.
@@ -382,7 +393,9 @@ const VALID_AGENTS = new Set([
   // Added 2026-07-22 — two probe MODES the learner picks before the probe (Taylor).
   // Both are Prober variants; Scott authors the real pedagogy (placeholders for now).
   'agent_gapfinder',       // Gap-Finder: quick scope, rough estimates OK, explain-the-process
-  'agent_pretest',         // Pre-Test: full practice-test, show-your-work, test/licensure prep
+  'agent_pretest',         // Pre-Test: full practice-test, show-your-work, test/licensure prep (UI hidden 2026-08-17, mode still runs)
+  // Added 2026-08-17 — Lecture Mode (dark behind LECTURE_MODE_ENABLED).
+  'agent_lecture',         // Lecture Probe: probes ONLY the lecture's assumed_knowledge, never what it teaches
   // Added 2026-06-15 — Probe v2 pipeline prompts (Scott's pedagogy: handoff doc)
   'agent_decomposer',      // Probe v2 Agent 2 — material → diagnostic ground truth
   'agent_prober',          // Probe v2 Agent 3 — the diagnostic conversation
@@ -3303,6 +3316,61 @@ app.post('/api/chat', async (req, res) => {
     // refusal/error; long = thinking-token exhaustion). Cheap; recorded only on
     // an empty turn.
     const turnStartMs = Date.now();
+
+    // PERCEIVED-LATENCY: speculatively resolve the first-session-probe fork
+    // CONCURRENTLY with A1's stream instead of after it. These reads used to run
+    // between A1's last token and the `synthesizing` event, so on a project
+    // session the learner watched a dead screen for a Supabase round-trip or two
+    // before any loading state appeared. Nothing here writes; the worst case is
+    // 1-2 wasted reads on a turn where A1 never calls end_intake.
+    // AUDIT: started AFTER the TEST_MOCK_ANTHROPIC early-return above so the mock
+    // path never leaves a dangling promise. The IIFE swallows its own errors (it
+    // is never awaited on the non-synthesis paths) — an unhandled rejection here
+    // would take down the process, so it must not be able to reject.
+    // AUDIT: reads are now ~one A1 stream stale (10-30s). The only writer that
+    // can land inside that window is a learner re-minting a failed probe from the
+    // project tab (POST /api/projects/:id/probe) DURING their own intake stream.
+    // That loses them the diagnostic for this session only — `stage` stays
+    // 'first_session', so the next session routes to the probe correctly.
+    // AUDIT: getProjectProbeRouting, NOT getProject — getProject additionally
+    // pulls `parsed_text` for every uploaded source file, which this decision
+    // never reads and which would now be fetched on every intake turn.
+    const probeForkPromise = (phase === 'intake' && existingSessionMeta?.projectId)
+      ? (async () => {
+        try {
+          const proj = await db.getProjectProbeRouting(sessionUserId, existingSessionMeta.projectId);
+          if (proj?.stage !== 'first_session') return null;
+          // NEW (migration 040) — the project's OWN probe takes precedence: a
+          // learner self-probe, a professor template, or an inherited student copy.
+          // getProbeMaterialStatusById is NON-owner-scoped so a student copy (whose
+          // material is owned by the prof) resolves too. Only a PUBLISHED material
+          // routes — the session-start gate already blocked unpublished ones, so by
+          // here it's published in the normal flow; this re-check is defense-in-depth.
+          if (proj.probeOptIn && proj.probeMaterialId) {
+            const st = await db.getProbeMaterialStatusById(proj.probeMaterialId);
+            if (st && st.status === 'published') {
+              return { materialId: proj.probeMaterialId, reportMode: st.reportMode };
+            }
+          }
+          // LEGACY fallback (pre-040 projects only — they carry no probe_material_id):
+          // the course-wide published material by courseId.
+          if (proj.courseId) {
+            return await db.getPublishedProbeMaterialByCourse(proj.courseId);
+          }
+          return null;
+        } catch (err) {
+          // AUDIT: any failure resolving the fork → fall through to normal A2
+          // (safe degrade — learner gets a normal session, never a hang/dead-end).
+          // AUDIT: err?.message, not err.message — this promise is NOT awaited on
+          // the common path (A1 never calls end_intake), so a TypeError thrown
+          // from inside this catch would surface as a process-level unhandled
+          // rejection with no request context. The catch must be total.
+          console.error(`[end_intake] probe-fork check failed session=${sessionId}:`, err?.message);
+          return null;
+        }
+      })()
+      : Promise.resolve(null);
+
     const stream = await callModel(systemPrompt, processedMessages, callOptions);
 
     // AUDIT: Node 24 has a bug where for-await on the Anthropic SDK's Stream
@@ -3993,38 +4061,13 @@ app.post('/api/chat', async (req, res) => {
       // (the intake turn must still be recorded — that lives outside this block).
       // See notes/plans/first_session_probe_plan.md.
       // ============================================================
-      let isFirstSessionProbe = false;
-      let probeMaterial = null;   // shape: { materialId, reportMode }
-      if (existingSessionMeta?.projectId) {
-        try {
-          const proj = await db.getProject(sessionUserId, existingSessionMeta.projectId);
-          if (proj?.stage === 'first_session') {
-            // NEW (migration 040) — the project's OWN probe takes precedence: a
-            // learner self-probe, a professor template, or an inherited student copy.
-            // getProbeMaterialStatusById is NON-owner-scoped so a student copy (whose
-            // material is owned by the prof) resolves too. Only a PUBLISHED material
-            // routes — the session-start gate already blocked unpublished ones, so by
-            // here it's published in the normal flow; this re-check is defense-in-depth.
-            if (proj.probeOptIn && proj.probeMaterialId) {
-              const st = await db.getProbeMaterialStatusById(proj.probeMaterialId);
-              if (st && st.status === 'published') {
-                probeMaterial = { materialId: proj.probeMaterialId, reportMode: st.reportMode };
-              }
-            }
-            // LEGACY fallback (pre-040 projects only — they carry no probe_material_id):
-            // the course-wide published material by courseId.
-            if (!probeMaterial && proj.courseId) {
-              probeMaterial = await db.getPublishedProbeMaterialByCourse(proj.courseId);
-            }
-          }
-          isFirstSessionProbe = !!probeMaterial;
-        } catch (err) {
-          // AUDIT: any failure resolving the fork → fall through to normal A2
-          // (safe degrade — learner gets a normal session, never a hang/dead-end).
-          console.error(`[end_intake] probe-fork check failed session=${sessionId}:`, err.message);
-          isFirstSessionProbe = false;
-        }
-      }
+      // Already in flight since before A1's stream (see probeForkPromise above) —
+      // on a warm result this await is free, so the `synthesizing` loader now
+      // reaches the browser immediately after A1's last token instead of a
+      // round-trip later. Resolution logic and its safe-degrade are unchanged;
+      // only WHEN it runs moved.
+      const probeMaterial = await probeForkPromise;   // shape: { materialId, reportMode } | null
+      const isFirstSessionProbe = !!probeMaterial;
 
       if (isFirstSessionProbe) {
         // Probe fork: convert this in-intake session to a probe-v2 session and
@@ -6870,8 +6913,11 @@ app.get('/api/projects/:id', requireProjectOwnership, async (req, res) => {
 //   2. a 'running' state is refused. Otherwise a learner mashing the button starts N
 //      concurrent full carves of the same source, each repaying the whole cost.
 //   3. a 'ready' project is refused — there is nothing to retry.
-// There is still NO ceiling on total spend across repeated presses over time; that is
-// an open fork on the spec, not something decided here.
+//   4. the lifetime ceiling (#273 residue, Taylor ruled 2026-08-17). Once a project has
+//      spent MAX_TOTAL_ATTEMPTS, deriveDecomposeState returns 'failed_exhausted' with
+//      canRetry false, so guard 1 refuses the press. This closes what was an open fork
+//      here until 2026-08-17 ("NO ceiling on total spend across repeated presses").
+//      The counter resets when new source lands — see scheduleProjectDecompose.
 app.post('/api/projects/:id/decompose/retry', requireProjectOwnership, async (req, res) => {
   if (!DECOMPOSE_SPLIT_ENABLED) {
     return res.status(409).json({ error: 'decompose_split_disabled' });
@@ -7482,7 +7528,11 @@ app.post('/api/projects/:id/probe', requireProjectOwnership, async (req, res) =>
     // clients → base Prober, today's behavior); a PRESENT-but-junk mode is a 400
     // so a typo can't silently downgrade the probe to base.
     const { mode, gapfinderTargetAreas } = req.body || {};
-    if (mode !== undefined && mode !== null && mode !== 'gapfinder' && mode !== 'pretest') {
+    // 'lecture' is accepted ONLY while LECTURE_MODE_ENABLED is on (spec A8). With the
+    // flag off it falls through to the same 400 as any junk value, so a client that
+    // knows the literal still cannot create a lecture material in production.
+    const modeIsLecture = mode === 'lecture' && LECTURE_MODE_ENABLED;
+    if (mode !== undefined && mode !== null && mode !== 'gapfinder' && mode !== 'pretest' && !modeIsLecture) {
       return res.status(400).json({ error: 'invalid_probe_mode' });
     }
     // Default to the failed material's config on a retry (null on a first mint), so
@@ -8250,7 +8300,9 @@ function buildProbeScoringDeps(req) {
       if (!meta || !meta.materialId) return null;
       const cfg = await db.getProbeConfig(meta.materialId);
       const m = cfg && cfg.mode;
-      return m === 'gapfinder' || m === 'pretest' ? m : null;
+      // 'lecture' joins the whitelist so the Scorer is TOLD the mode rather than
+      // inferring it — a lecture probe's report is an outline, not a placement map.
+      return m === 'gapfinder' || m === 'pretest' || m === 'lecture' ? m : null;
     },
     setIncomplete: db.setProbeIncomplete,
     markResultsDelayed: db.markProbeResultsDelayed,
@@ -8316,6 +8368,21 @@ function buildProbeScoringDeps(req) {
 // cookie-gated loader explicitly (buildProberDeps does); forgetting to now degrades
 // to "learner gets the published prompt", which is the safe direction.
 function resolveProberPrompt(mode, load = (agent) => loadActivePromptFor(false, agent)) {
+  // LECTURE MODE (2026-08-17, spec A7/A8). Deliberately its OWN branch rather than a
+  // third literal in the whitelist below, for two reasons:
+  //   1. The gapfinder/pretest branch is left byte-identical, so their behavior cannot
+  //      shift as a side effect of this feature (spec A7).
+  //   2. Their scaffold-fallback ("no real variant yet → base Prober", Taylor
+  //      2026-07-22) is WRONG here. Falling back would run a wide interview-style scan
+  //      on a lecture material — different pedagogy, no error, nobody notices. That is
+  //      the silent-and-expensive shape, so a missing lecture prompt throws instead.
+  // The AUDIT note below still holds: `mode` is untrusted client input and only fixed
+  // literals can select a file, so there is no traversal surface.
+  if (mode === 'lecture') {
+    const text = load('agent_lecture');
+    if (!text) throw new Error('lecture_prompt_missing');
+    return text;
+  }
   if (mode === 'gapfinder' || mode === 'pretest') {
     try {
       const text = load('agent_' + mode);
@@ -8340,7 +8407,7 @@ function buildProberDeps(req) {
   // server-side (probe_config.mode wins over client input) and hands it back via
   // persist({probeMode}) / loadProberPrompt(mode). The req.body fallbacks below
   // only cover older callers that don't pass the resolved value.
-  const labelForMode = (m) => (m === 'gapfinder' ? 'gapfinder' : m === 'pretest' ? 'pretest' : 'prober');
+  const labelForMode = (m) => (m === 'gapfinder' ? 'gapfinder' : m === 'pretest' ? 'pretest' : m === 'lecture' ? 'lecture' : 'prober');
   return {
     isValidSessionId,
     getSessionMeta: db.getSessionMeta,
@@ -8785,8 +8852,11 @@ app.post('/api/probe/v2/configure', handleUpload, async (req, res) => {
       }
       // Validate the one field the UI sets. Absent mode stays allowed (existing
       // mode-less probes keep running base Prober — Taylor ruled: leave them).
+      // Same flag gate as the project path above: 'lecture' is only a legal value
+      // while LECTURE_MODE_ENABLED is on (spec A8).
       if (parsed.mode !== undefined && parsed.mode !== null
-          && parsed.mode !== 'gapfinder' && parsed.mode !== 'pretest') {
+          && parsed.mode !== 'gapfinder' && parsed.mode !== 'pretest'
+          && !(parsed.mode === 'lecture' && LECTURE_MODE_ENABLED)) {
         return res.status(400).json({ error: 'invalid_probe_mode' });
       }
       // Gap-Finder scan size: same 1-10 integer contract as the project path

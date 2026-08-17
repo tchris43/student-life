@@ -1821,6 +1821,39 @@ async function listProjects(userId) {
   }));
 }
 
+// Routing-only slice of a project: the four columns the first-session-probe
+// fork in /api/chat needs, and nothing else. Exists so that fork does NOT call
+// getProject(), which additionally pulls `parsed_text` for EVERY uploaded source
+// file (db.js#getProject below) — a multi-megabyte payload the routing decision
+// never looks at. Same .eq('user_id') ownership boundary as getProject; same
+// null-on-error / null-on-not-found contract, so callers degrade identically.
+// AUDIT: if a new column ever joins the routing decision, add it HERE too — a
+// fork that reads a column this select omits silently routes on `undefined`.
+async function getProjectProbeRouting(userId, projectId) {
+  const client = getClient();
+  if (!client || !userId || !projectId) return null;
+
+  const { data, error } = await client
+    .from('projects')
+    .select('stage, probe_opt_in, probe_material_id, course_id')
+    .eq('id', projectId)
+    .eq('user_id', userId)        // LOAD-BEARING: ownership check
+    .maybeSingle();
+
+  if (error) {
+    console.error(`[db] getProjectProbeRouting failed user=${userId} project=${projectId}:`, error.message);
+    return null;
+  }
+  if (!data) return null;
+
+  return {
+    stage: data.stage,
+    probeOptIn: !!data.probe_opt_in,
+    probeMaterialId: data.probe_material_id,
+    courseId: data.course_id,
+  };
+}
+
 // Returns { id, name, ..., sourceFiles[], sessions[] } for one project ONLY
 // IF user_id matches. CRITICAL: the .eq('user_id', userId) filter is the
 // security boundary. Returns null if project not found OR belongs to a
@@ -5269,6 +5302,7 @@ module.exports = {
   setProjectProbe,
   listProjects,
   getProject,
+  getProjectProbeRouting,
   updateProject,
   deleteProject,
   createProjectSourceFile,
