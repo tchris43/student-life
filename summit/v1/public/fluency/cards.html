@@ -134,8 +134,14 @@
     // each card then carries its own scope for submit/ignore. ----
     const params = new URLSearchParams(location.search);
     const allMode = params.get('all') === '1';
+    // Scope from the URL — exactly one of projectId / sessionId / uploadId.
+    // uploadId is an uploaded flashcard deck ('fu_<uuid>', 2026-08-19); it is a
+    // first-class scope, not a session, and MUST NOT be passed as sessionId —
+    // the server resolves ownership through a different table for each kind.
     const scope = params.get('projectId') ? { projectId: params.get('projectId') }
-      : params.get('sessionId') ? { sessionId: params.get('sessionId') } : null;
+      : params.get('sessionId') ? { sessionId: params.get('sessionId') }
+        : params.get('uploadId') ? { uploadId: params.get('uploadId') }
+          : null;
     function scopeFor(card) { return (card && card.scope) || scope; }
 
     const els = {};
@@ -189,12 +195,13 @@
       try {
         const walk = JSON.parse(sessionStorage.getItem('fluencyWalk') || 'null');
         if (!walk || !Array.isArray(walk.plan)) return null;
-        const here = walk.plan.findIndex((p) => p.scopeId === (scope.projectId || scope.sessionId));
+        const here = walk.plan.findIndex((p) => p.scopeId === (scope.projectId || scope.sessionId || scope.uploadId));
         const next = walk.plan[(here >= 0 ? here : walk.index) + 1];
         if (!next) { sessionStorage.removeItem('fluencyWalk'); return null; }
         walk.index = (here >= 0 ? here : walk.index) + 1;
         sessionStorage.setItem('fluencyWalk', JSON.stringify(walk));
-        const key = next.scopeType === 'project' ? 'projectId=' : 'sessionId=';
+        const key = next.scopeType === 'project' ? 'projectId='
+          : next.scopeType === 'upload' ? 'uploadId=' : 'sessionId=';
         return { href: '/fluency/cards.html?' + key + encodeURIComponent(next.scopeId), label: next.label };
       } catch (e) { return null; }
     }
@@ -349,7 +356,8 @@
         els.scopeName.textContent = '· everything due';
       } else {
         const qs = scope.projectId ? 'projectId=' + encodeURIComponent(scope.projectId)
-          : 'sessionId=' + encodeURIComponent(scope.sessionId);
+          : scope.uploadId ? 'uploadId=' + encodeURIComponent(scope.uploadId)
+            : 'sessionId=' + encodeURIComponent(scope.sessionId);
         els.conversationLink.href = '/fluency/drill.html?' + qs;
       }
 

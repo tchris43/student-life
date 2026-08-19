@@ -77,11 +77,16 @@
       return fetch(url, Object.assign({}, opts, { headers }));
     }
 
-    // ---- scope from the URL (project XOR session) ----
+    // ---- scope from the URL ----
     const params = new URLSearchParams(window.location.search);
+    // Scope from the URL — exactly one of projectId / sessionId / uploadId.
+    // uploadId is an uploaded flashcard deck ('fu_<uuid>', 2026-08-19); it is a
+    // first-class scope, not a session, and MUST NOT be passed as sessionId —
+    // the server resolves ownership through a different table for each kind.
     const scope = params.get('projectId') ? { projectId: params.get('projectId') }
       : params.get('sessionId') ? { sessionId: params.get('sessionId') }
-        : null;
+        : params.get('uploadId') ? { uploadId: params.get('uploadId') }
+          : null;
     // The drill conversation's OWN id (distinct from scope.sessionId, the scope being reviewed).
     const drillSessionId = crypto.randomUUID();
     const conversationHistory = [];
@@ -100,13 +105,14 @@
     let walk = null;
     try { walk = JSON.parse(sessionStorage.getItem('fluencyWalk') || 'null'); } catch (e) { walk = null; }
     function walkDrillUrl(p) {
-      const key = p.scopeType === 'project' ? 'projectId=' : 'sessionId=';
+      const key = p.scopeType === 'project' ? 'projectId='
+        : p.scopeType === 'upload' ? 'uploadId=' : 'sessionId=';
       return '/fluency/drill.html?' + key + encodeURIComponent(p.scopeId);
     }
     function walkIsActiveHere() {
       if (!walk || !Array.isArray(walk.plan) || !walk.plan.length) return false;
       const cur = walk.plan[walk.index];
-      const curScopeId = scope && (scope.projectId || scope.sessionId);
+      const curScopeId = scope && (scope.projectId || scope.sessionId || scope.uploadId);
       return !!(cur && cur.scopeId === curScopeId);
     }
     function advanceWalk() {

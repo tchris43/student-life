@@ -54,8 +54,14 @@
     const fmt = (ms) => (ms / 1000).toFixed(1) + 's';
 
     const params = new URLSearchParams(window.location.search);
+    // Scope from the URL — exactly one of projectId / sessionId / uploadId.
+    // uploadId is an uploaded flashcard deck ('fu_<uuid>', 2026-08-19); it is a
+    // first-class scope, not a session, and MUST NOT be passed as sessionId —
+    // the server resolves ownership through a different table for each kind.
     const scope = params.get('projectId') ? { projectId: params.get('projectId') }
-      : params.get('sessionId') ? { sessionId: params.get('sessionId') } : null;
+      : params.get('sessionId') ? { sessionId: params.get('sessionId') }
+        : params.get('uploadId') ? { uploadId: params.get('uploadId') }
+          : null;
 
     const stage = document.getElementById('stage');
     let items = [], idx = 0, startTime = 0, timerInterval = null;

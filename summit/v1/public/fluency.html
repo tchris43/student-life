@@ -115,7 +115,8 @@
     // what the picker already fetched (no extra backend lookup).
     const scopeLabels = {};
     function drillUrl(p) {
-      const key = p.scopeType === 'project' ? 'projectId=' : 'sessionId=';
+      const key = p.scopeType === 'project' ? 'projectId='
+        : p.scopeType === 'upload' ? 'uploadId=' : 'sessionId=';
       return '/fluency/drill.html?' + key + encodeURIComponent(p.scopeId);
     }
 
@@ -185,7 +186,7 @@
         if (u.truncated) parts.push('trimmed to fit');
         if (u.createdAt) parts.push(formatDate(u.createdAt));
         return scopeCard(
-          '/fluency/drill.html?scopeId=' + encodeURIComponent(u.scopeId),
+          '/fluency/drill.html?uploadId=' + encodeURIComponent(u.scopeId),
           name,
           parts.join(' · '),
         );
@@ -223,7 +224,20 @@
           uploadNote.textContent = body.error || 'That upload didn\'t work — try again.';
           return;
         }
-        uploadNote.textContent = 'Added — ready to drill.';
+        // A DROPPED CARD MUST NEVER BE SILENT. The server reports every line it
+        // could not read (wrong separator, half-empty, duplicate question) — if
+        // this said only "Added", the learner would study a deck missing cards
+        // they believe are in it, and never find out.
+        const skipped = Array.isArray(body.skipped) ? body.skipped : [];
+        let note = 'Added ' + body.cardCount + ' card' + (body.cardCount === 1 ? '' : 's') + ' — ready to drill.';
+        if (body.truncated) note += ' (The file was long, so it was trimmed to fit.)';
+        if (skipped.length) {
+          const lines = skipped.slice(0, 5).map(function (s2) { return s2.line; }).join(', ');
+          note += ' ' + skipped.length + ' line' + (skipped.length === 1 ? '' : 's')
+            + ' could not be read as a card (line' + (skipped.length === 1 ? ' ' : 's ') + lines
+            + (skipped.length > 5 ? ', …' : '') + ') — each card needs "question :: answer".';
+        }
+        uploadNote.textContent = note;
         await loadUploads();
       } catch (e) {
         uploadNote.textContent = 'That upload didn\'t work — try again.';
@@ -257,7 +271,9 @@
         }
         const walk = {
           plan: plan.map((p) => Object.assign({}, p, {
-            label: scopeLabels[p.scopeId] || (p.scopeType === 'project' ? 'A project' : 'A session'),
+            label: scopeLabels[p.scopeId]
+              || (p.scopeType === 'project' ? 'A project'
+                : p.scopeType === 'upload' ? 'An uploaded deck' : 'A session'),
           })),
           index: 0,
         };
