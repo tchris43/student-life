@@ -8,9 +8,16 @@
 
 const { spawn, spawnSync } = require('child_process');
 const http = require('http');
+const net = require('net');
 
-const PORT = process.env.PORT || 3000;
-const SERVER_URL = `http://localhost:${PORT}`;
+// The gate runs its OWN mock server and must never share a port with anything
+// else. `let`, not `const`: when the default port is busy and the caller did not
+// pin one, main() moves the whole gate to a free port rather than refusing.
+// Origin: Taylor 2026-08-19 — a local dev server on 3000 blocked every gate run,
+// including the pre-push hook, which is the one place a hard stop is most costly.
+const PORT_WAS_PINNED = !!process.env.PORT;
+let PORT = process.env.PORT || 3000;
+let SERVER_URL = `http://localhost:${PORT}`;
 const READY_TIMEOUT_MS = 15000;
 const POLL_INTERVAL_MS = 250;
 
@@ -57,14 +64,42 @@ async function waitForReady(deadline) {
   throw new Error('server did not become ready within ' + READY_TIMEOUT_MS + 'ms');
 }
 
+// Ask the OS for an unused port by binding :0 and reading back what it gave us.
+// Racy in principle (it is released before the server binds it); main() re-probes
+// after moving, which closes the realistic window.
+function findFreePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.once('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const { port } = srv.address();
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
 async function main() {
   // AUDIT: refuse to run if something's already on the port. Otherwise the
   // gate would silently test against whatever non-mock server is there and
   // either pass-by-luck or fail-for-wrong-reason. Both poison the gate's signal.
   if (await probeOnce(500)) {
-    console.error(`ERROR: something is already responding on ${SERVER_URL}`);
-    console.error('  Stop the existing server before running the deploy gate.');
-    process.exit(2);
+    if (PORT_WAS_PINNED) {
+      // An explicit PORT is an instruction, not a preference — honor it and stop,
+      // so a CI config that pins a port never silently drifts to another one.
+      console.error(`ERROR: something is already responding on ${SERVER_URL}`);
+      console.error('  PORT was set explicitly, so the gate will not move. Stop that server.');
+      process.exit(2);
+    }
+    const free = await findFreePort();
+    console.log(`Port ${PORT} is busy (a dev server?) — running the gate on ${free} instead.`);
+    PORT = free;
+    SERVER_URL = `http://localhost:${PORT}`;
+    if (await probeOnce(500)) {
+      // Something grabbed it between the probe and now. Rare, but a gate that
+      // tests an unknown server is worse than a gate that stops.
+      console.error(`ERROR: ${SERVER_URL} became busy while starting. Re-run the gate.`);
+      process.exit(2);
+    }
   }
 
   console.log('Starting mock-mode server...');
@@ -82,6 +117,9 @@ async function main() {
     env: {
       ...process.env,
       TEST_MOCK_ANTHROPIC: '1',
+      // Explicit: PORT may have been MOVED off process.env.PORT just above, and
+      // the server would otherwise bind the original busy port and never be ready.
+      PORT: String(PORT),
       SUPABASE_URL: '',
       SUPABASE_SERVICE_KEY: '',
     },
