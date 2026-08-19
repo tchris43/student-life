@@ -4651,6 +4651,60 @@ async function persistProbeCards(sessionId, cards) {
   }
 }
 
+// -----------------------------------------------------------------------------
+// Deterministic Fluency drill turn state (shared-todo #283, migration 082).
+//
+// The rebuilt drill is a state machine, so "which node is pinned and what is
+// owed" has to survive between requests. It lives in one jsonb blob on the drill's
+// own sessions row (minted by mintFluencyDrillSession).
+//
+// BOTH helpers are FAIL-SOFT by contract — they log and return rather than throw.
+// The blob is scratch: fluency_reps is the durable ledger, and the machine's
+// hydrate() folds null / partial / corrupt to the same fresh start. A drill must
+// never 500 because its bookmark could not be read. (The 080 posture, not 078's.)
+// -----------------------------------------------------------------------------
+async function getFluencyDrillState(sessionId) {
+  try {
+    const client = getClient();
+    if (!client) return null;
+    const { data, error } = await client
+      .from('sessions')
+      .select('fluency_drill_state')
+      .eq('session_id', sessionId)
+      .maybeSingle();
+    if (error) {
+      console.error(`[getFluencyDrillState] session=${sessionId} failed:`, error.message);
+      return null;
+    }
+    return (data && data.fluency_drill_state) || null;
+  } catch (err) {
+    console.error(`[getFluencyDrillState] session=${sessionId} threw:`, err && err.message);
+    return null;
+  }
+}
+
+async function setFluencyDrillState(sessionId, state) {
+  try {
+    const client = getClient();
+    if (!client) return false;
+    const { error } = await client
+      .from('sessions')
+      .update({ fluency_drill_state: state || null })
+      .eq('session_id', sessionId);
+    if (error) {
+      // AUDIT: the most likely cause is migration 082 not applied. The drill keeps
+      // working but loses its place every turn (re-asks node 1 forever), so this
+      // line is the ONLY signal that the column is missing — do not downgrade it.
+      console.error(`[setFluencyDrillState] session=${sessionId} failed:`, error.message);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error(`[setFluencyDrillState] session=${sessionId} threw:`, err && err.message);
+    return false;
+  }
+}
+
 // Read the cached Decomposer payload + publish status by material_id. The
 // payload includes the SERVER-ONLY answer key/rubric — callers (Scorer, entry
 // gate) use it server-side; it must NEVER be returned to a client.
@@ -5322,6 +5376,8 @@ module.exports = {
   saveProbeState,
   persistProbeReports,
   persistProbeCards,
+  getFluencyDrillState,
+  setFluencyDrillState,
   setProbeTransfer,
   getProbeTransfer,
   countProbeExchanges,

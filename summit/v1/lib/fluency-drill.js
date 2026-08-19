@@ -21,6 +21,9 @@ const fs = require('fs');
 const path = require('path');
 const { buildQueue } = require('./fluency-queue.js');
 const { ownsScope } = require('./fluency-scope.js');
+// #283 — the deterministic drill loop. Required unconditionally (it is cheap and
+// pure at load); whether it RUNS is the FLUENCY_DETERMINISTIC_DRILL flag below.
+const { runDeterministicDrill } = require('./fluency-drill-deterministic.js');
 // Cost/latency capture only (migration 066) — fire-and-forget telemetry with no
 // bearing on drill behavior, so it's required directly rather than deps-injected.
 const tokenUsage = require('../token-usage.js');
@@ -419,7 +422,13 @@ async function buildDrillContext(deps, { scope }) {
     + `${items.join('\n')}\n`
     + '<!-- v1: source-material pre-inject (T11) + originate-cold-leaf surface '
     + '(slice-2 half) DEFERRED. Consolidate-only; queue is built-nodes-only. -->\n';
-  return { contextText, nodeIndex, drillableCount: drillable.length };
+  // #283: the deterministic drill picks from a PRIORITY-ORDERED list, so the
+  // ordering computed here has to leave this function. nodeIndex is a Map built
+  // from `drillable` in DB order — it answers "is this key valid?", never "what
+  // is due first?". Returning the queue's own order is what keeps the rebuilt
+  // drill on the same strength scheduler the LLM drill reads from its context.
+  const orderedNodes = queue.map((scored) => scored.node);
+  return { contextText, nodeIndex, orderedNodes, drillableCount: drillable.length };
 }
 
 // -----------------------------------------------------------------------------
@@ -637,6 +646,14 @@ function isFluencyEntitled(/* req, deps */) {
   return process.env.FLUENCY_ENCODING_ENABLED === '1';
 }
 
+// #283 — is the rebuilt deterministic loop live for this process? Read PER CALL,
+// never cached at module load, so the flag can be flipped on Render without a
+// code change and so tests can toggle it without re-requiring the module.
+// DEFAULT OFF: absent env var = the existing LLM drill, unchanged.
+function isDeterministicDrill() {
+  return process.env.FLUENCY_DETERMINISTIC_DRILL === '1';
+}
+
 // -----------------------------------------------------------------------------
 // handleFluencyDrill — entry point (mirror handleProbeChat). The caller is a
 // thin app.post that injects { db, callModel, isValidSessionId }.
@@ -674,6 +691,7 @@ async function handleFluencyDrill(req, res, deps) {
   // -- assemble context BEFORE opening SSE, so a context error is a clean JSON 500 --
   let systemPrompt;
   let nodeIndex;
+  let orderedNodes;
   try {
     const ctx = await buildDrillContext(deps, { scope });
     // deps.draftPrompt = the admin dev-draft for this agent when the caller's
@@ -682,6 +700,7 @@ async function handleFluencyDrill(req, res, deps) {
     // drill-prompt edit live from his own browser without publishing.
     systemPrompt = (deps.draftPrompt || loadDrillPrompt()) + ctx.contextText;
     nodeIndex = ctx.nodeIndex;
+    orderedNodes = ctx.orderedNodes || [];
   } catch (err) {
     console.error(`[fluency-drill] context assembly failed session=${sessionId}: ${err.message}`);
     return res.status(500).json({ error: 'handler_failed' });
@@ -715,6 +734,33 @@ async function handleFluencyDrill(req, res, deps) {
   // -- stream the drill; any mid-loop throw becomes an SSE error + clean end --
   openSse(res);
   try {
+    // #283 — the DETERMINISTIC path. Ships DARK: default off, so deploying this
+    // does not change a single live drill until the flag is flipped. The LLM path
+    // below stays intact and is what runs otherwise; this is a fork, not a
+    // replacement, until the rebuilt loop has been watched through a real session.
+    //
+    // The branch sits INSIDE the SSE block, after every gate above (entitlement,
+    // ownership, scope, built-gate) — so the deterministic drill inherits all of
+    // them rather than re-implementing a second, drifting copy.
+    if (isDeterministicDrill()) {
+      const learnerMsg = messages[messages.length - 1];
+      const learnerText = (learnerMsg && learnerMsg.role === 'user' && typeof learnerMsg.content === 'string')
+        ? learnerMsg.content : '';
+      // The SAME drillable set the gates above computed, in the SAME strength
+      // priority order the LLM path renders into its context — reused rather
+      // than re-derived, so the two paths cannot drift on who is due next.
+      // (Deliberately NOT Array.from(nodeIndex.values()): that Map is built in
+      // DB order and would silently drop the scheduler on the floor.)
+      const detQueue = orderedNodes;
+      const fullResponse = await runDeterministicDrill(deps, res, {
+        sessionId, learnerText, queue: detQueue,
+      });
+      persistDrillExchange(deps, {
+        sessionId, messages, fullResponse, systemPromptChars: 0, consent: false,
+      });
+      return undefined;
+    }
+
     const fullResponse = await runDrill(deps, res, { sessionId, systemPrompt, messages, nodeIndex });
     persistDrillExchange(deps, {
       sessionId, messages, fullResponse, systemPromptChars: systemPrompt.length, consent: false,
@@ -736,6 +782,7 @@ module.exports = {
   streamDrillTurn,
   runDrill,
   isFluencyEntitled,
+  isDeterministicDrill,
   DRILL_TOOLS,
   TOOL_NAMES,
   MAX_TOOL_HOPS,

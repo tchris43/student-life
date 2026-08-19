@@ -26,6 +26,14 @@
     .inputrow textarea { flex: 1 1 auto; resize: none; border: 1px solid var(--border, #dcdfe4); border-radius: 12px; padding: 10px 12px; font: inherit; min-height: 44px; max-height: 160px; }
     .inputrow button { flex: 0 0 auto; }
     @media (max-width: 520px) { #turn { font-size: 1.02rem; } }
+
+    /* #283 — the ephemeral reveal panel (ruling 4). Visually distinct from the
+       turn so the learner reads it as "the source's own form", not as the drill
+       talking, and removed entirely on the next send. */
+    .reveal { border-left: 3px solid #b8b8b8; background: #f6f6f4;
+              padding: .7rem .9rem; margin: 0 0 1rem; border-radius: 3px; }
+    .reveal-label { font-size: .75rem; letter-spacing: .04em; text-transform: uppercase;
+                    color: #777; margin-bottom: .3rem; }
   </style>
 </head>
 <body>
@@ -144,10 +152,40 @@
       catch (e) { el.textContent = content; }
     }
 
+    // ---- #283 ruling 4: the ephemeral reveal ----
+    // The banked answer appears in its own panel above the turn, and is REMOVED
+    // the moment the learner sends again. That removal is the load-bearing half:
+    // the delayed scoring pull is only a real retrieval if the answer is off the
+    // screen by the time it lands. It is never written into the transcript, so a
+    // reload does not bring it back either.
+    let revealEl = null;
+    function clearReveal() {
+      if (revealEl && revealEl.parentNode) revealEl.parentNode.removeChild(revealEl);
+      revealEl = null;
+    }
+    function showReveal(data) {
+      clearReveal();
+      revealEl = document.createElement('div');
+      revealEl.className = 'reveal';
+      // textContent, never innerHTML — canonical_text is authored content that
+      // reaches here unescaped, and this panel is not a markdown surface.
+      const label = document.createElement('div');
+      label.className = 'reveal-label';
+      label.textContent = data.label || 'the source’s own form';
+      const body = document.createElement('div');
+      body.textContent = data.text || '';
+      revealEl.appendChild(label);
+      revealEl.appendChild(body);
+      stageEl.insertBefore(revealEl, stageEl.firstChild);
+      stageEl.scrollTop = 0;
+    }
+
     // ---- send one turn + stream the drill response ----
     // (No hidden/visible distinction anymore — NO user message is ever rendered.)
     async function sendTurn(text) {
       if (busy || !scope) return;
+      // #283 ruling 4 — the answer comes OFF the screen before the next ask lands.
+      clearReveal();
       busy = true; sendBtn.disabled = true;
       conversationHistory.push({ role: 'user', content: text });
 
@@ -188,8 +226,16 @@
               bubble.textContent = fullResponse;
               bubble.appendChild(cursor);
               stageEl.scrollTop = stageEl.scrollHeight; // follow a long turn while it streams
+            } else if (data.type === 'reveal') {
+              // #283 ruling 4 — the banked answer, shown as its OWN EPHEMERAL panel
+              // so the learner can compare theirs against it, and CLEARED before the
+              // next ask lands. It is deliberately NOT appended to fullResponse: if
+              // it entered the transcript it would sit in the scrollback the learner
+              // re-reads, and the delayed pull would stop being a real retrieval.
+              showReveal(data);
             } else if (data.type === 'tool') {
               // side-effect logs (log_rep / sharpen / …) — silent to the learner.
+              // Only the LLM drill path emits these; the deterministic path has no tools.
               // eslint-disable-next-line no-console
               console.debug('[fluency] tool', data.names);
             } else if (data.type === 'done') {
