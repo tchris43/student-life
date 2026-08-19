@@ -24,19 +24,16 @@
 // =====================================================================
 'use strict';
 
-const { buildQueue, BUCKET } = require('./fluency-queue.js');
-const { ownsScope } = require('./fluency-scope.js');
+const { isFlagOn } = require('./feature-flags.js');  // one flag reader: 1/true/yes/on all mean on
 
-// scope must be exactly one of projectId / sessionId (XOR) — same shape as the drill.
-function validScope(scope) {
-  const hasProject = !!(scope && scope.projectId);
-  const hasSession = !!(scope && scope.sessionId);
-  return hasProject !== hasSession;
-}
+const { buildQueue, BUCKET } = require('./fluency-queue.js');
+// scope must be exactly one of projectId / sessionId / uploadId — the single
+// definition lives in fluency-scope.js so all three modes agree (2026-08-19).
+const { ownsScope, validScope, scopeIdOf } = require('./fluency-scope.js');
 
 // v1 entitlement gate — mirrors the drill's stub (Spec D replaces it).
 function entitled() {
-  return process.env.FLUENCY_ENCODING_ENABLED === '1';
+  return isFlagOn('FLUENCY_ENCODING_ENABLED');
 }
 
 function groupByNodeId(rows) {
@@ -59,7 +56,26 @@ function drillableNodes(nodes, tracesByNodeId) {
     if (tracesByNodeId[n.id] && n.parentNodeKey) builtTrunkKeys.add(n.parentNodeKey);
   }
   const isTrunk = (n) => !n.parentNodeKey;
-  return nodes.filter((n) => !!tracesByNodeId[n.id]
+  // UPLOADED FLASHCARD DECK (#261, 2026-08-19) — the same exemption the drill
+  // makes, for the same reason: the learner AUTHORED these cards, so "have they
+  // built it?" has no meaning here and the gate would empty the deck entirely.
+  // Card Mode is the most natural home for an uploaded deck, so leaving it gated
+  // would have shipped a deck the learner can see on the picker and never open.
+  //
+  // Read off the node's OWN cardScope, not a handler-level flag: the GO path
+  // mixes scopes into one global deck, so the exemption has to be per-node or it
+  // would leak to the project nodes sitting beside them in the same array.
+  // The deck TRUNK (the container node carrying the deck's title) has no
+  // canonical, and Card Mode has no canonical gate of its own — without this
+  // clause the learner's first card would be "produce: Bio 101".
+  const isUploadNode = (n) => !!(n.cardScope && n.cardScope.uploadId)
+    && typeof n.canonicalText === 'string' && n.canonicalText.trim().length > 0;
+  // AUDIT: a card with no canonical_text still passes here, unlike the drill's
+  // #267 gate. That is pre-existing Card Mode behavior (handleCardSubmit falls
+  // back to the encoding trace as ground truth), and an uploaded card always has
+  // a back — the parser refuses a card without one.
+  return nodes.filter((n) => isUploadNode(n)
+    || !!tracesByNodeId[n.id]
     || (isTrunk(n) && builtTrunkKeys.has(n.nodeKey)));
 }
 
@@ -112,11 +128,16 @@ async function handleCardDeck(req, res, deps) {
     if (allMode) {
       const scopes = (await deps.db.listFluencyScopesForUser(req.user_id)) || [];
       for (const s of scopes) {
-        const cardScope = s.scopeType === 'project' ? { projectId: s.scopeId } : { sessionId: s.scopeId };
+        // The scope kind decides which table proves ownership on submit, so an
+        // upload MUST NOT be handed over as a sessionId — ownsScope would deny
+        // the learner their own deck.
+        const cardScope = s.scopeType === 'project' ? { projectId: s.scopeId }
+          : s.scopeType === 'upload' ? { uploadId: s.scopeId }
+            : { sessionId: s.scopeId };
         for (const n of s.nodes) nodes.push({ ...n, cardScope });
       }
     } else {
-      const scopeId = scope.projectId || scope.sessionId;
+      const scopeId = scopeIdOf(scope);
       const raw = (await deps.db.listFluencyNodes({ scopeId })) || [];
       nodes = raw.map((n) => ({ ...n, cardScope: scope }));
     }
@@ -242,7 +263,7 @@ async function handleCardSubmit(req, res, deps) {
   if (!(await ownsScope(deps, req.user_id, scope))) return res.status(403).json({ error: 'forbidden' });
 
   try {
-    const scopeId = scope.projectId || scope.sessionId;
+    const scopeId = scopeIdOf(scope);
     // Default read excludes ignored → an ignored node resolves to unknown_node.
     const nodes = (await deps.db.listFluencyNodes({ scopeId })) || [];
     const node = nodes.find((n) => n.nodeKey === nodeKey.trim());

@@ -37,6 +37,8 @@
 // =====================================================================
 'use strict';
 
+const { isFlagOn } = require('./feature-flags.js');  // one flag reader: 1/true/yes/on all mean on
+
 const fs = require('fs');
 const path = require('path');
 
@@ -87,7 +89,7 @@ const TRIAGE_TOOL = {
 
 // Flag + mode. Read PER CALL so Render can flip them without a code change.
 function isEnabled() {
-  return process.env.LEAF_TRIAGE_ENABLED === '1';
+  return isFlagOn('LEAF_TRIAGE_ENABLED');
 }
 
 // Scott's open decision, with his stated lean as the default.
@@ -97,7 +99,10 @@ function isEnabled() {
 // He explicitly offered "start flag, move to auto once the criteria prove out", so
 // both exist and the switch is one env var, not a rebuild.
 function triageMode() {
-  return process.env.LEAF_TRIAGE_MODE === 'flag' ? 'flag' : 'auto';
+  // Same forgiveness as the on/off flags: case and whitespace must not decide
+  // whether Scott's rejects are applied.
+  const raw = (process.env.LEAF_TRIAGE_MODE || '').trim().toLowerCase();
+  return raw === 'flag' ? 'flag' : 'auto';
 }
 
 let _promptMissingLogged = false;

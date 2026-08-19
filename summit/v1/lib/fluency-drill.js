@@ -17,10 +17,13 @@
 // =====================================================================
 'use strict';
 
+const { isFlagOn } = require('./feature-flags.js');  // one flag reader: 1/true/yes/on all mean on
+
 const fs = require('fs');
 const path = require('path');
 const { buildQueue } = require('./fluency-queue.js');
-const { ownsScope } = require('./fluency-scope.js');
+const { ownsScope, validScope, scopeIdOf } = require('./fluency-scope.js');
+const { isUploadScopeId } = require('./fluency-upload.js');
 // #283 — the deterministic drill loop. Required unconditionally (it is cheap and
 // pure at load); whether it RUNS is the FLUENCY_DETERMINISTIC_DRILL flag below.
 const { runDeterministicDrill } = require('./fluency-drill-deterministic.js');
@@ -315,7 +318,13 @@ function renderNodeItem(idx, scored, sharp, trace) {
   const given = (isLeafNode(n) && n.isInput === true)
     ? ' | input: GIVEN (non-derivable — HAND this to the learner, never ask them to produce it; drill it for retention only)'
     : '';
-  return `${idx}. key: ${n.nodeKey} | type: ${n.type || 'untyped'}${kind}${given} | flags: ${flags} | `
+  // #261: FIRST CONTACT on an uploaded flashcard. Conditional, so every project and
+  // session queue renders byte-identically to before — only an upload scope can set it.
+  const neverBuilt = n.isNeverBuilt
+    ? ' | first contact: NEVER BUILT (an uploaded flashcard — the learner wrote this card '
+      + 'but has never produced this answer in a Summit session, so there is no encoding to nudge from)'
+    : '';
+  return `${idx}. key: ${n.nodeKey} | type: ${n.type || 'untyped'}${kind}${given}${neverBuilt} | flags: ${flags} | `
     + `retention: ${ret} | automaticity: ${auto}${traceBlock}\n   sharp links:\n${bank}`;
 }
 
@@ -324,7 +333,7 @@ function renderNodeItem(idx, scored, sharp, trace) {
 // nodeIndex covers ALL nodes in scope (not just the top-N shown), so free
 // selection works: the learner may drill any node, and its key still resolves.
 async function buildDrillContext(deps, { scope }) {
-  const scopeId = scope.projectId || scope.sessionId;
+  const scopeId = scopeIdOf(scope);
   const nodes = (await deps.db.listFluencyNodes({ scopeId })) || [];
   if (!nodes.length) {
     return { contextText: '\n\n# DRILL QUEUE\n(No consolidated nodes in this scope yet.)\n', nodeIndex: new Map(), drillableCount: 0 };
@@ -368,10 +377,35 @@ async function buildDrillContext(deps, { scope }) {
   // be unreachable from inside a live drill — a node that would hit it never enters the
   // queue. The branch stays as a guard, not as in-drill handling.
   const hasCanonical = (n) => typeof n.canonicalText === 'string' && n.canonicalText.trim().length > 0;
+  // UPLOAD-SCOPE RELAXATION (shared-todo #261, Scott ruled 2026-08-11; built
+  // 2026-08-19). An uploaded FLASHCARD DECK is unbuilt BY DEFINITION — the learner
+  // wrote the cards, they never produced the answers in a Summit session — so the
+  // built-gate would refuse the entire deck and the feature could not exist. Scott's
+  // ruling: open the gate for uploaded, isolated-scope never-built nodes, and leave
+  // it exactly as-is everywhere else.
+  //
+  // WHAT KEEPS #124 SAFE: this branch is reachable ONLY for an 'fu_' scope, a
+  // namespace neither the project minter nor the session minter can produce
+  // (lib/fluency-upload.js). A project or session queue cannot enter it, so the
+  // generation→exposure fix still holds everywhere it was written to hold.
+  //
+  // AUDIT: the relaxation is scope-shaped, not node-shaped. Any node that lands in
+  // an upload scope is drillable-if-canonical, including one an A5 encoding attach
+  // later adds. That is intended (a deck's nodes are all cards), but it means the
+  // gate cannot be re-tightened per-node later without a real never-built column.
+  const isUploadScope = isUploadScopeId(scopeId);
   const isDrillable = (n) => hasCanonical(n)                           // #267: nothing to drill toward ⇒ not drillable
-    && (!!tracesByNodeId[n.id]                                         // built directly (own trace)
+    && (isUploadScope                                                  // #261: uploaded deck — unbuilt by definition
+      || !!tracesByNodeId[n.id]                                        // built directly (own trace)
       || (isTrunk(n) && builtTrunkKeys.has(n.nodeKey)));               // trunk unlocked by a built leaf (E2)
   const drillable = nodes.filter(isDrillable);
+  // The NEVER-BUILT MARKER — the other half of Scott's #261 code contract. Derived,
+  // not stored: "in an upload scope AND carries no trace" is exactly never-built, so
+  // a column would only duplicate what the join already knows. renderNodeItem surfaces
+  // it so the drill prompt can branch on first contact; Scott owns what it then does.
+  // A card the learner HAS since produced (a trace attached by a later session) stops
+  // being marked automatically, which is the behavior we want.
+  for (const n of drillable) n.isNeverBuilt = isUploadScope && !tracesByNodeId[n.id];
   // Which of the two empty-states we are in. A learner whose nodes are BUILT but carry
   // no canonical is not in the "go run a session" case — running another session will
   // not mint one (their material has no Decomposer behind it). Telling them to run a
@@ -643,7 +677,7 @@ function persistDrillExchange(deps, { sessionId, messages, fullResponse, systemP
 // or any side effect — the security boundary.
 // -----------------------------------------------------------------------------
 function isFluencyEntitled(/* req, deps */) {
-  return process.env.FLUENCY_ENCODING_ENABLED === '1';
+  return isFlagOn('FLUENCY_ENCODING_ENABLED');
 }
 
 // #283 — is the rebuilt deterministic loop live for this process? Read PER CALL,
@@ -651,7 +685,7 @@ function isFluencyEntitled(/* req, deps */) {
 // code change and so tests can toggle it without re-requiring the module.
 // DEFAULT OFF: absent env var = the existing LLM drill, unchanged.
 function isDeterministicDrill() {
-  return process.env.FLUENCY_DETERMINISTIC_DRILL === '1';
+  return isFlagOn('FLUENCY_DETERMINISTIC_DRILL');
 }
 
 // -----------------------------------------------------------------------------
@@ -671,10 +705,12 @@ async function handleFluencyDrill(req, res, deps) {
   if (!req.user_id) {
     return res.status(401).json({ error: 'sign_in_required' });
   }
-  // scope must be exactly one of projectId / sessionId (XOR)
-  const hasProject = !!(scope && scope.projectId);
-  const hasSession = !!(scope && scope.sessionId);
-  if (hasProject === hasSession) {
+  // scope must be EXACTLY ONE of projectId / sessionId / uploadId.
+  // Counting beats the old two-way `hasProject === hasSession` XOR: with a third
+  // kind that comparison would wave through {projectId, uploadId} (both set, so
+  // not equal), silently letting a caller name two scopes and letting the first
+  // one win. Counting refuses it.
+  if (!validScope(scope)) {
     return res.status(400).json({ error: 'invalid_request' });
   }
 

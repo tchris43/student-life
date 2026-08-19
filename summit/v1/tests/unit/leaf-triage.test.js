@@ -110,8 +110,13 @@ test('triageMode defaults to auto (Scott\'s stated lean) and flag is opt-in', ()
 
 test('the feature is OFF unless explicitly enabled', () => {
   assert.strictEqual(isEnabled(), false);
+  // Both spellings work (lib/feature-flags.js). This assertion was originally
+  // '1'-only and FAILED when the shared flag reader landed — which is the test
+  // doing its job: the contract genuinely changed, so the expectation moved with it.
   env({ LEAF_TRIAGE_ENABLED: '1' }, () => assert.strictEqual(isEnabled(), true));
-  env({ LEAF_TRIAGE_ENABLED: 'true' }, () => assert.strictEqual(isEnabled(), false, 'only "1" counts'));
+  env({ LEAF_TRIAGE_ENABLED: 'true' }, () => assert.strictEqual(isEnabled(), true));
+  env({ LEAF_TRIAGE_ENABLED: '0' }, () => assert.strictEqual(isEnabled(), false));
+  env({ LEAF_TRIAGE_ENABLED: '' }, () => assert.strictEqual(isEnabled(), false, 'blank is not on'));
 });
 
 // --- triageDecomposition: every failure path keeps the leaves -------------------------

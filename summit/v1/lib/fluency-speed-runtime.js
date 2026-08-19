@@ -25,21 +25,18 @@
 // =====================================================================
 'use strict';
 
+const { isFlagOn } = require('./feature-flags.js');  // one flag reader: 1/true/yes/on all mean on
+
 const { buildSpeedRound, CANONICAL_LINK_KEY } = require('./fluency-speed-round.js');
 const { checkSpeedItem } = require('./fluency-speed-checker.js');
-const { ownsScope } = require('./fluency-scope.js');
-
-// scope must be exactly one of projectId / sessionId (XOR) — same shape as the drill.
-function validScope(scope) {
-  const hasProject = !!(scope && scope.projectId);
-  const hasSession = !!(scope && scope.sessionId);
-  return hasProject !== hasSession;
-}
+// scope must be exactly one of projectId / sessionId / uploadId — the single
+// definition lives in fluency-scope.js so all three modes agree (2026-08-19).
+const { ownsScope, validScope, scopeIdOf } = require('./fluency-scope.js');
 
 // v1 entitlement gate — mirrors the drill's stub (Spec D replaces it). Refuses at
 // the head, before any read/write.
 function entitled() {
-  return process.env.FLUENCY_ENCODING_ENABLED === '1';
+  return isFlagOn('FLUENCY_ENCODING_ENABLED');
 }
 
 // ✅ IDOR closed (2026-07-03): each handler verifies scope ownership via
@@ -58,7 +55,7 @@ function groupByNodeId(rows) {
 // Assemble a round for a scope: fetch nodes + logs + each node's sharp bank, then
 // run the pure selection. Returns the FULL items (targets included — server-side).
 async function assembleSpeedRound(deps, scope, now = Date.now()) {
-  const scopeId = scope.projectId || scope.sessionId;
+  const scopeId = scopeIdOf(scope);
   const nodes = (await deps.db.listFluencyNodes({ scopeId })) || [];
   if (!nodes.length) return { items: [] };
   const nodeIds = nodes.map((n) => n.id);
@@ -115,7 +112,7 @@ async function handleSpeedRoundSubmit(req, res, deps) {
   if (!entitled()) return res.status(402).json({ error: 'not_entitled' });
   if (!(await ownsScope(deps, req.user_id, scope))) return res.status(403).json({ error: 'forbidden' });
   try {
-    const scopeId = scope.projectId || scope.sessionId;
+    const scopeId = scopeIdOf(scope);
     const nodes = (await deps.db.listFluencyNodes({ scopeId })) || [];
     const node = nodes.find((n) => n.nodeKey === nodeKey);
     if (!node) return res.status(400).json({ error: 'unknown_node' });

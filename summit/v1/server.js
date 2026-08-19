@@ -1,3 +1,4 @@
+const { isFlagOn } = require('./lib/feature-flags.js');  // one flag reader: 1/true/yes/on all mean on
 // Load environment variables from .env FIRST — before any require or constant
 // reads process.env. (Bug 2026-07-21: CURRICULUM_DESIGNER_ENABLED was read at
 // module-eval below, but dotenv.config() ran after it, so the .env value was
@@ -27,7 +28,12 @@ const fluencyDrill = require('./lib/fluency-drill.js');
 const fluencySpeed = require('./lib/fluency-speed-runtime.js');
 const fluencyPlan = require('./lib/fluency-plan.js');
 const fluencyCards = require('./lib/fluency-cards.js');
-const { ownsScope: fluencyOwnsScope } = require('./lib/fluency-scope.js');
+const {
+  ownsScope: fluencyOwnsScope,
+  validScope: fluencyValidScope,
+  scopeIdOf: fluencyScopeIdOf,
+} = require('./lib/fluency-scope.js');
+const fluencyUpload = require('./lib/fluency-upload.js');
 const probeV2 = require('./lib/probe-v2.js');
 const firstSessionProbe = require('./lib/first-session-probe.js');
 const misconceptionCards = require('./lib/misconception-cards.js');
@@ -49,7 +55,7 @@ const MASTER_GAMEPLAN_SCHEMA = require('./schemas/master_gameplan.json');
 // current A1→A2 silent master build; ON → the first turn on a null-master
 // project routes to the Curriculum Designer (design session). Flip when Scott's
 // #89 prompts are live-tested + E2E smoke passes (shared-todos #92).
-const CURRICULUM_DESIGNER_ENABLED = process.env.CURRICULUM_DESIGNER_ENABLED === '1';
+const CURRICULUM_DESIGNER_ENABLED = isFlagOn('CURRICULUM_DESIGNER_ENABLED');
 // Decompose-split dark-ship flag (todo #158). OFF → the Architect emits the whole
 // decomposed_source_material INLINE in propose_curriculum (today's behavior; big
 // sources truncate — the loud guard makes that visible). ON → the Architect runs a
@@ -59,7 +65,7 @@ const CURRICULUM_DESIGNER_ENABLED = process.env.CURRICULUM_DESIGNER_ENABLED === 
 // AND agent_master_architect.md stops emitting decomposed_source_material inline
 // (shared-todos #186). With the flag ON but the old architect prompt, the propose turn
 // still emits prose inline and a big source still truncates. Flip only when both land.
-const DECOMPOSE_SPLIT_ENABLED = process.env.DECOMPOSE_SPLIT_ENABLED === '1';
+const DECOMPOSE_SPLIT_ENABLED = isFlagOn('DECOMPOSE_SPLIT_ENABLED');
 // Lecture Mode dark-ship flag (2026-08-17). OFF → the mode is unreachable and every
 // existing path behaves exactly as before (spec A8). ON → a professor can configure a
 // material as one LECTURE: a copied decomposer names what the material ASSUMES the
@@ -70,7 +76,7 @@ const DECOMPOSE_SPLIT_ENABLED = process.env.DECOMPOSE_SPLIT_ENABLED === '1';
 // PREREQUISITE before flipping: the assumed-knowledge extraction is a load-bearing LLM
 // judgment — silent when wrong — and has NO eval. Per CLAUDE.md that is a ship gate, not
 // an afterthought. Do not flip on a real class until it has one.
-const LECTURE_MODE_ENABLED = process.env.LECTURE_MODE_ENABLED === '1';
+const LECTURE_MODE_ENABLED = isFlagOn('LECTURE_MODE_ENABLED');
 // Proposal tool schema for the flag-on propose turn: the master schema MINUS the
 // decomposed_source_material requirement (the prose comes from the decompose turn, not
 // this tool call). Built once; the base require()'d schema object is left untouched.
@@ -1547,7 +1553,7 @@ app.get('/api/session/:id/encoding-status', async (req, res) => {
   // Option B retry: closed + (failed OR never-ran) → re-fire, return 'pending'.
   // Feature-flagged like the close-path fire. The atomic claim inside
   // runEncodingRecord dedups against a close-path fire still in flight.
-  if (process.env.FLUENCY_ENCODING_ENABLED === '1'
+  if (isFlagOn('FLUENCY_ENCODING_ENABLED')
       && meta.phase === 'closed' && (status === 'failed' || status == null)) {
     encodingRecord.runEncodingRecord(sessionId, {
       db, callModelWithTool, a5Prompt: getDraftPromptForAgent(req, 'agent5'),
@@ -4498,7 +4504,7 @@ app.post('/api/chat', async (req, res) => {
       // real transcripts. Flag off = current behavior, byte-for-byte (this whole
       // block is skipped, so no classifier calls and no arming).
       if (shouldRunCloseNet({
-        enabled: process.env.CLOSE_DETECTOR_ENABLED === '1',
+        enabled: isFlagOn('CLOSE_DETECTOR_ENABLED'),
         phase,
         a3EmptyTurn,
         closeArmedOrScored,
@@ -6019,7 +6025,7 @@ async function scoreSession({
   // FEATURE FLAG (FLUENCY_ENCODING_ENABLED): off in prod until Scott's real
   // prompts/agent5.md + A2 type-tagging land — otherwise every real close would
   // run A5 with the engineering stub prompt. Flip to '1' to go live.
-  if (process.env.FLUENCY_ENCODING_ENABLED === '1' && persisted && session.meta.userId && db.isEnabled()) {
+  if (isFlagOn('FLUENCY_ENCODING_ENABLED') && persisted && session.meta.userId && db.isEnabled()) {
     // AUDIT: NOT awaited (Plan A D3). runEncodingRecord never throws — it catches
     // internally and ends in a status write. The atomic claim inside it
     // (db.claimEncodingJob) flips status to 'pending' and dedups against the
@@ -8324,7 +8330,7 @@ function buildProbeScoringDeps(req) {
     // runScoringTrigger skips the whole block, so scoring is byte-identical to
     // today. The matcher only ever CHOOSES from the authored catalog — see
     // lib/misconception-catalog.js for why the problems are human-owned.
-    ...(process.env.MISCONCEPTION_CARDS_ENABLED === 'true' ? {
+    ...(isFlagOn('MISCONCEPTION_CARDS_ENABLED') ? {
       buildCards: async ({ gaps, sessionId }) => {
         // materialId decides which catalog applies; a lookup failure degrades to
         // belief-only cards rather than costing the learner their cards entirely.
@@ -8435,7 +8441,7 @@ function resolveProberPrompt(mode, load = (agent) => loadActivePromptFor(false, 
 // fired on only one of them would collect different evidence depending on how the
 // learner happened to end their scan.
 function makePoseTransfer() {
-  if (process.env.TRANSFER_CLOSE_ENABLED !== 'true') return null;
+  if (!isFlagOn('TRANSFER_CLOSE_ENABLED')) return null;
   return async (sessionId) => {
     try {
       const meta = await db.getSessionMeta(sessionId);
@@ -8495,7 +8501,7 @@ function buildProberDeps(req) {
     // material? Used to append the closing-problem notice to the Gap-Finder's
     // system prompt so it stops announcing the map. Never writes, so asking the
     // question cannot pose the problem early.
-    ...(process.env.TRANSFER_CLOSE_ENABLED === 'true' ? {
+    ...(isFlagOn('TRANSFER_CLOSE_ENABLED') ? {
       isCloseArmed: async (sessionId) => {
         try {
           const meta = await db.getSessionMeta(sessionId);
@@ -8640,12 +8646,13 @@ app.post('/api/fluency/cards/submit', async (req, res) => {
 app.post('/api/fluency/node/ignore', async (req, res) => {
   const { scope, node_key: nodeKey } = req.body || {};
   if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
-  const hasProject = !!(scope && scope.projectId);
-  const hasSession = !!(scope && scope.sessionId);
-  if (hasProject === hasSession || typeof nodeKey !== 'string' || !nodeKey.trim()) {
+  // Shared 3-way contract (fluency-scope.js): exactly one of projectId /
+  // sessionId / uploadId. The old two-way XOR here would have waved through a
+  // request naming BOTH a project and an upload.
+  if (!fluencyValidScope(scope) || typeof nodeKey !== 'string' || !nodeKey.trim()) {
     return res.status(400).json({ error: 'invalid_request' });
   }
-  if (process.env.FLUENCY_ENCODING_ENABLED !== '1') {
+  if (!isFlagOn('FLUENCY_ENCODING_ENABLED')) {
     return res.status(402).json({ error: 'not_entitled' });
   }
   if (!(await fluencyOwnsScope({ db }, req.user_id, scope))) {
@@ -8653,13 +8660,150 @@ app.post('/api/fluency/node/ignore', async (req, res) => {
   }
   try {
     const out = await db.setFluencyNodeIgnored({
-      scopeId: scope.projectId || scope.sessionId,
+      scopeId: fluencyScopeIdOf(scope),
       nodeKey: nodeKey.trim(),
       ignored: true,
     });
     return res.json(out); // {updated:true|false} — false = bad key or transient miss
   } catch (err) {
     console.error(`[POST /api/fluency/node/ignore] failed node=${nodeKey}:`, err.message);
+    return res.status(500).json({ error: 'handler_failed' });
+  }
+});
+
+// =====================================================================
+// FLASHCARD DECKS UPLOADED STRAIGHT INTO FLUENCY MODE (shared-todo #261)
+// =====================================================================
+// IN ONE LINE: a plain-text file of `front :: back` lines becomes its own
+// isolated fluency scope ('fu_<uuid>') the learner can drill immediately.
+//
+// WHY IT EXISTS: everything drillable used to require a Summit session first —
+// the built-gate refuses nodes with no encoding trace (the #124 fix). Scott ruled
+// 2026-08-11 that an uploaded deck is the ONE exception: the learner authored the
+// cards, so there is nothing to build first. The relaxation is confined to the
+// 'fu_' namespace (lib/fluency-drill.js buildDrillContext), which no project or
+// session can produce.
+//
+// GATE ORDER, same as every other Fluency route: auth → entitlement → shape →
+// side effects. The entitlement is TWO flags (FLUENCY_ENCODING_ENABLED +
+// FLUENCY_UPLOAD_ENABLED), so this ships dark independently of Fluency itself.
+
+// GET /api/fluency/uploads — the picker's "Uploaded decks" section.
+//
+// `drillReady` is a CONTRACT WITH THE FRONTEND, not decoration: public/fluency.html
+// hides the whole section unless the server says true. It exists because the endpoint
+// and the drill's ability to OPEN an 'fu_' scope originally shipped in separate
+// passes, and a live card linking to a dead drill is worse than no card. Both halves
+// are now in this same commit, so it is a constant — keep it, and flip it to false if
+// a future change ever splits them again.
+app.get('/api/fluency/uploads', async (req, res) => {
+  if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+  if (!fluencyUpload.isFluencyUploadEnabled()) {
+    return res.status(402).json({ error: 'not_entitled' });
+  }
+  try {
+    const uploads = await db.listFluencyUploads(req.user_id);
+    return res.json({ drillReady: true, uploads });
+  } catch (err) {
+    console.error('[GET /api/fluency/uploads] failed:', err.message);
+    return res.status(500).json({ error: 'handler_failed' });
+  }
+});
+
+// POST /api/fluency/uploads — parse a deck, persist it, mint its nodes.
+//
+// ORDERING IS DELIBERATE: the upload row is written BEFORE the nodes. If the node
+// write then fails, the deck exists but is empty — the drill 409s empty_scope, which
+// is a visible, recoverable state (delete it and re-upload). The reverse order would
+// leave nodes under a scope_id with no owner row, which ownsScope denies forever: an
+// invisible deck nobody can drill or delete.
+//
+// AUDIT: not transactional (supabase-js has no cross-table transaction here). The
+// failure window is real but one-sided by construction, per the above.
+app.post('/api/fluency/uploads', upload.single('file'), async (req, res) => {
+  if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+  if (!fluencyUpload.isFluencyUploadEnabled()) {
+    return res.status(402).json({ error: 'not_entitled' });
+  }
+  if (!req.file || !req.file.buffer) {
+    return res.status(400).json({ error: 'No file received — pick a file and try again.' });
+  }
+
+  let deck;
+  try {
+    deck = await fluencyUpload.prepareUpload(
+      { buffer: req.file.buffer, filename: req.file.originalname },
+      { extractText },
+      { maxChars: MAX_TEXT_LENGTH },
+    );
+  } catch (err) {
+    // .userMessage marks a refusal the LEARNER caused (wrong file type, no
+    // delimiter anywhere, empty file) — surfaced verbatim, because a generic
+    // "upload failed" on a delimiter mistake sends people in circles. Anything
+    // without it is a genuine server fault.
+    if (err.userMessage) return res.status(400).json({ error: err.userMessage });
+    console.error('[POST /api/fluency/uploads] parse failed:', err.message);
+    return res.status(500).json({ error: 'handler_failed' });
+  }
+
+  try {
+    await db.createFluencyUpload({
+      userId: req.user_id,
+      scopeId: deck.scopeId,
+      title: deck.title,
+      filename: deck.filename,
+      mimeType: req.file.mimetype || null,
+      parsedText: deck.parsedText,
+      charCount: deck.charCount,
+      truncated: deck.truncated,
+    });
+    await db.writeFlashcardFluencyNodes({
+      userId: req.user_id,
+      scopeId: deck.scopeId,
+      nodes: fluencyUpload.cardsToNodes({ deckTitle: deck.title, cards: deck.cards }),
+    });
+  } catch (err) {
+    console.error(`[POST /api/fluency/uploads] persist failed scope=${deck.scopeId}:`, err.message);
+    return res.status(500).json({ error: 'handler_failed' });
+  }
+
+  console.log(
+    `[fluency-upload] deck scope=${deck.scopeId} cards=${deck.cards.length} `
+    + `skipped=${deck.skipped.length} truncated=${deck.truncated}`,
+  );
+  // skipped[] is returned so the UI can say WHICH lines were dropped and why —
+  // a card that silently vanishes is a card the learner thinks they are studying.
+  return res.json({
+    scopeId: deck.scopeId,
+    title: deck.title,
+    cardCount: deck.cards.length,
+    truncated: deck.truncated,
+    skipped: deck.skipped,
+  });
+});
+
+// DELETE /api/fluency/uploads/:scopeId — remove a deck AND its nodes.
+// Migration 071 flagged this path as owed: nothing links fluency_nodes to
+// fluency_uploads (scope_id is polymorphic free text and cannot carry an FK), so
+// deleting the deck row alone would strand its nodes in an unownable scope.
+app.delete('/api/fluency/uploads/:scopeId', async (req, res) => {
+  const { scopeId } = req.params;
+  if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+  if (!fluencyUpload.isFluencyUploadEnabled()) {
+    return res.status(402).json({ error: 'not_entitled' });
+  }
+  if (!fluencyUpload.isUploadScopeId(scopeId)) {
+    return res.status(400).json({ error: 'invalid_request' });
+  }
+  // Ownership BEFORE the delete, through the same gate the drill uses.
+  if (!(await fluencyOwnsScope({ db }, req.user_id, { uploadId: scopeId }))) {
+    return res.status(403).json({ error: 'forbidden' });
+  }
+  try {
+    await db.deleteFluencyUpload({ userId: req.user_id, scopeId });
+    return res.json({ deleted: true });
+  } catch (err) {
+    console.error(`[DELETE /api/fluency/uploads] failed scope=${scopeId}:`, err.message);
     return res.status(500).json({ error: 'handler_failed' });
   }
 });
@@ -9705,7 +9849,7 @@ if (require.main === module) {
       // worker must never take the server with it. Every failure path here is
       // caught and logged; the worker going dark delays a replay, while an
       // uncaught throw would drop live learner sessions.
-      if (process.env.REPLAY_WORKER_ENABLED === 'true') {
+      if (isFlagOn('REPLAY_WORKER_ENABLED')) {
         try {
           require('./lib/replay-worker.js').start();
         } catch (err) {

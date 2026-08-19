@@ -1,3 +1,4 @@
+const { isFlagOn } = require('./feature-flags.js');  // one flag reader: 1/true/yes/on all mean on
 // =====================================================================
 // Fluency Mode — Encoding Record emitter ("A5"), Spec A / Plan A.
 // =====================================================================
@@ -122,7 +123,7 @@ const A5_TOOL = {
 // prompt while you believe v2 is live — exactly the go-live failure #171 exists
 // to prevent.
 function loadA5Prompt() {
-  const file = process.env.FLUENCY_ENCODING_ENABLED === '1'
+  const file = isFlagOn('FLUENCY_ENCODING_ENABLED')
     ? 'agent5_v2.md'
     : 'agent5.md';
   return fs.readFileSync(path.join(__dirname, '..', 'prompts', file), 'utf8');
