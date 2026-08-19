@@ -342,6 +342,26 @@
           "reason"
         ]
       }
+    },
+    "recarve_flags": {
+      "type": "array",
+      "description": "SCOPED RE-CARVE FLAGS (#288 item 4, Scott 2026-08-19). Gaps the learner named at the confirm loop that the carve never held. The Architect NAMES the missing thing; it never authors the node — the flag is a REQUEST for material, routed to the Decomposer's scoped-recall mode, which generates it FROM THE SOURCE or returns out_of_scope. Nothing is ever fabricated to satisfy a flag. Extends the banked-reach channel (#276 item 6) to fire at design time rather than only mid-session from A3. OPTIONAL and not in `required`: most gameplans have no flags, and a flag is transient — it is resolved (grafted) or returned unmet and surfaced, never left pending silently.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "missing": {
+            "type": "string",
+            "description": "The gap, named plainly enough that the Decomposer can look for it in the source."
+          },
+          "why": {
+            "type": "string",
+            "description": "What the learner said that produced this flag."
+          }
+        },
+        "required": [
+          "missing"
+        ]
+      }
     }
   }
 }
