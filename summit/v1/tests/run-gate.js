@@ -117,10 +117,15 @@ async function main() {
   // AUDIT: Node-based runner — replaced the previous `bash tests/regression.sh`
   // call so the gate doesn't depend on bash/WSL being installed. Same tests,
   // same assertions, same exit semantics.
+  // The gate STARTS its own server on PORT (above), so the server tier must be
+  // pointed at THAT one. Without this it fell back to its own localhost:3000
+  // default and silently tested whatever else was listening there — a running dev
+  // server — which fails on sign_in_required and reads as a code regression.
+  // Origin: Taylor 2026-08-19, gate blocked by his own local server.
   const serverResult = spawnSync(
     process.execPath,
     ['tests/server-tier.js'],
-    { stdio: 'inherit' }
+    { stdio: 'inherit', env: { ...process.env, SERVER: SERVER_URL } }
   );
   if (serverResult.status !== 0) failed = 1;
 

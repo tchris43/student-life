@@ -31,6 +31,9 @@
 
 const crypto = require('node:crypto');   // #273 — hashing the source the attempt budget was reset for
 const { planChunks } = require('./source-truncate.js');
+// #285 — the standing leaf keep/reject pass. Inert unless LEAF_TRIAGE_ENABLED=1
+// AND prompts/agent_leaf_triage.md exists (Scott authors it).
+const { triageDecomposition } = require('./leaf-triage.js');
 const {
   buildDesignContextBlock,
   RECONCILE_INSTRUCTION,
@@ -466,11 +469,35 @@ async function runDecomposeCore({ projectId, userId, deps, logger = console }) {
       finalProse = accumulated[0].prose;
     }
 
+    // ---- #285 LEAF TRIAGE — the standing keep/reject pass, BEFORE the store ----
+    // Placed here on purpose: the verdicts ride the SAME atomic UPDATE as the carve
+    // they judge, so there is no window where a stored decomposition disagrees with
+    // its own triage. Fail-open by contract — triageDecomposition returns the input
+    // units unchanged on any failure, so a judge outage costs surplus leaves, never
+    // the carve. Disabled (flag off) or prompt-absent are both just no-ops here.
+    let triagedUnits = finalUnits;
+    try {
+      const triage = await triageDecomposition(deps, { projectId, units: finalUnits, logger });
+      triagedUnits = triage.units;
+      if (triage.ran && triage.stats.flagged.length) {
+        // Item 4 — the approval-time QA signal. Logged, never enforced.
+        logger.warn(
+          `[leaf-triage] project=${projectId} ${triage.stats.flagged.length} unit(s) worth a look: `
+          + triage.stats.flagged.map((f) => `${f.unit_id}(kept ${f.kept}/${f.total})`).join(', '),
+        );
+      }
+    } catch (e) {
+      // Belt-and-suspenders: triageDecomposition catches its own failures, so this
+      // only fires on a programming error. It must still not cost the carve.
+      logger.error(`[decompose-runner] leaf triage threw project=${projectId}:`, e && e.message);
+      triagedUnits = finalUnits;
+    }
+
     // ---- Store (atomic — prose + decomposition + links in one UPDATE) --------
     try {
       await deps.db.setProjectDecomposeOutput(projectId, {
         prose: finalProse,
-        decomposition: finalUnits,
+        decomposition: triagedUnits,
         links: Array.isArray(finalLinks) ? finalLinks : [],
       });
     } catch (e) {

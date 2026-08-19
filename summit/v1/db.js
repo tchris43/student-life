@@ -3019,6 +3019,9 @@ function normalizeLeafKind(kind) {
   return null;
 }
 
+// #285: the single definition of "kept" — see lib/leaf-triage.js.
+const { isLeafKept } = require('./lib/leaf-triage.js');
+
 async function writeCanonicalFluencyNodes({ userId, scopeId, projectId = null, decomposition }) {
   const client = getClient();
   if (!client) throw new Error('writeCanonicalFluencyNodes requires Supabase to be configured');
@@ -3046,7 +3049,14 @@ async function writeCanonicalFluencyNodes({ userId, scopeId, projectId = null, d
       is_canonical: true,
       updated_at: now,
     });
-    const leaves = Array.isArray(unit.leaves) ? unit.leaves : [];
+    // #285 LEAF TRIAGE — only KEPT leaves populate the word bank. Rejects stay in
+    // master_decomposition (auditable, un-rejectable by flipping a status); they
+    // simply never become a fluency_node. isLeafKept is FAIL-OPEN by design: an
+    // untriaged / unjudged / flag-mode leaf is kept, so a triage outage can never
+    // silently empty a learner's bank. See lib/leaf-triage.js for why that
+    // direction is not a toss-up.
+    const allLeaves = Array.isArray(unit.leaves) ? unit.leaves : [];
+    const leaves = allLeaves.filter((l) => isLeafKept(l));
     for (const leaf of leaves) {
       if (!leaf || typeof leaf.leaf_key !== 'string') continue;
       rows.push({
