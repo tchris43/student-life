@@ -3022,13 +3022,37 @@ function normalizeLeafKind(kind) {
 // #285: the single definition of "kept" — see lib/leaf-triage.js.
 const { isLeafKept } = require('./lib/leaf-triage.js');
 
-async function writeCanonicalFluencyNodes({ userId, scopeId, projectId = null, decomposition }) {
+// #288 item 2 — `droppedLeafKeys` is the Architect's per-learner CURATION list
+// ([{leaf_key, unit_id, reason}], from the gameplan). A leaf named there does not
+// become a drillable node for this project.
+//
+// Scott's framing: the Decomposer generates the ceiling and never drops; the
+// Architect curates down to THIS learner. Without this filter the curation would
+// land in the curriculum while the drill kept serving the dropped cards — the
+// learner would be told "skipping Z, you showed you know it" and then get drilled
+// on Z, which reads as the product not listening.
+//
+// DEFAULTS TO [] and is purely subtractive: a caller that passes nothing behaves
+// exactly as before. Distinct from #285 leaf triage, which asks "is this leaf worth
+// drilling at all" — this asks "does THIS learner still need it". A leaf can be
+// perfectly good and still dropped here.
+async function writeCanonicalFluencyNodes({
+  userId, scopeId, projectId = null, decomposition, droppedLeafKeys = [],
+}) {
   const client = getClient();
   if (!client) throw new Error('writeCanonicalFluencyNodes requires Supabase to be configured');
   if (!userId || !scopeId || !Array.isArray(decomposition)) {
     throw new Error('writeCanonicalFluencyNodes: userId, scopeId, decomposition[] required');
   }
   const now = new Date().toISOString();
+  // Tolerant of shape: Scott's emission is [{leaf_key, unit_id, reason}], but a
+  // bare string array is the obvious thing a future caller reaches for, and
+  // silently ignoring it would drop the curation without a word.
+  const droppedKeys = new Set(
+    (Array.isArray(droppedLeafKeys) ? droppedLeafKeys : [])
+      .map((d) => (typeof d === 'string' ? d : (d && d.leaf_key)))
+      .filter((k) => typeof k === 'string' && k),
+  );
   const rows = [];
   for (const unit of decomposition) {
     if (!unit || typeof unit.unit_id !== 'string') continue;
@@ -3056,7 +3080,7 @@ async function writeCanonicalFluencyNodes({ userId, scopeId, projectId = null, d
     // silently empty a learner's bank. See lib/leaf-triage.js for why that
     // direction is not a toss-up.
     const allLeaves = Array.isArray(unit.leaves) ? unit.leaves : [];
-    const leaves = allLeaves.filter((l) => isLeafKept(l));
+    const leaves = allLeaves.filter((l) => isLeafKept(l) && !droppedKeys.has(l && l.leaf_key));
     for (const leaf of leaves) {
       if (!leaf || typeof leaf.leaf_key !== 'string') continue;
       rows.push({
@@ -3096,6 +3120,185 @@ async function writeCanonicalFluencyNodes({ userId, scopeId, projectId = null, d
     throw new Error(`writeCanonicalFluencyNodes failed: ${error.message}`);
   }
   return { written: rows.length };
+}
+
+// =====================================================================
+// FLASHCARD UPLOADS (migration 071) — a deck the learner uploaded straight
+// into Fluency Mode, as its OWN isolated scope ('fu_<uuid>').
+// =====================================================================
+// IN ONE LINE: one uploaded text file = one fluency_uploads row + one trunk +
+// one leaf per card, all under a scope_id no project or session can produce.
+//
+// The parse lives in lib/fluency-upload.js; these functions only persist what it
+// produced. Ownership is enforced by the caller (lib/fluency-scope.js routes an
+// 'fu_' scope to getFluencyUpload and compares user_id), exactly like projects
+// and sessions.
+
+// Creates the upload row. The caller has already minted scopeId, so a failure
+// here leaves NO nodes behind — the node write happens after this returns.
+async function createFluencyUpload({
+  userId, scopeId, title, filename, mimeType = null,
+  parsedText, charCount = null, truncated = false,
+}) {
+  const client = getClient();
+  if (!client) throw new Error('createFluencyUpload requires Supabase to be configured');
+  if (!userId || !scopeId || !filename || typeof parsedText !== 'string') {
+    throw new Error('createFluencyUpload: userId, scopeId, filename, parsedText required');
+  }
+  const { data, error } = await client
+    .from('fluency_uploads')
+    .insert({
+      user_id: userId,
+      scope_id: scopeId,
+      title: title || null,
+      filename,
+      mime_type: mimeType,
+      parsed_text: parsedText,
+      char_count: charCount,
+      truncated: !!truncated,
+    })
+    .select('id, scope_id, title, filename, char_count, truncated, created_at')
+    .single();
+  if (error) {
+    console.error(`[db] createFluencyUpload failed scope=${scopeId}:`, error.message);
+    throw new Error(`createFluencyUpload failed: ${error.message}`);
+  }
+  return mapFluencyUpload(data);
+}
+
+function mapFluencyUpload(u) {
+  if (!u) return null;
+  return {
+    id: u.id,
+    userId: u.user_id,          // undefined on the picker SELECT — only getFluencyUpload asks for it
+    scopeId: u.scope_id,
+    title: u.title,
+    filename: u.filename,
+    charCount: u.char_count,
+    truncated: u.truncated,
+    createdAt: u.created_at,
+  };
+}
+
+// The Fluency picker's "Uploaded decks" list, newest first.
+// Fail-soft: [] on error, so a read hiccup shows an empty section rather than
+// breaking the whole picker (the other two sections read independently).
+async function listFluencyUploads(userId) {
+  const client = getClient();
+  if (!client || !userId) return [];
+  const { data, error } = await client
+    .from('fluency_uploads')
+    .select('id, scope_id, title, filename, char_count, truncated, created_at')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false });
+  if (error) {
+    console.error(`[db] listFluencyUploads failed user=${userId}:`, error.message);
+    return [];
+  }
+  return (data || []).map(mapFluencyUpload);
+}
+
+// The OWNERSHIP read (the IDOR boundary for upload scopes).
+// AUDIT: returns null on a DB ERROR as well as on not-found, and ownsScope reads
+// null as "not owned". That is the safe direction — a read blip denies access
+// rather than granting it — but it means a transient error looks like a 403 to
+// a legitimate owner. Same posture getSessionMeta already has.
+async function getFluencyUpload(scopeId) {
+  const client = getClient();
+  if (!client || !scopeId) return null;
+  const { data, error } = await client
+    .from('fluency_uploads')
+    .select('id, user_id, scope_id, title, filename, char_count, truncated, created_at')
+    .eq('scope_id', scopeId)
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] getFluencyUpload failed scope=${scopeId}:`, error.message);
+    return null;
+  }
+  return mapFluencyUpload(data);
+}
+
+// Mints the deck's nodes: one trunk + one leaf per card.
+//
+// WHY NOT writeCanonicalFluencyNodes: that one takes a Master-Decomposer
+// decomposition (units with canonical_branch + leaves) and is shaped by that
+// contract. A deck has no decomposition — the cards ARE the leaves — so feeding
+// it a fake decomposition would mean inventing branch objects just to satisfy a
+// reader that would then throw the shape away.
+//
+// project_id is NULL: an upload belongs to no project, which is what keeps it out
+// of every project-scoped read.
+//
+// is_canonical = true: the learner authored these fronts and backs, so the back
+// IS the canonical answer. This is also what satisfies the #267 canonical-gate —
+// a card with no back never gets here (the parser drops it).
+async function writeFlashcardFluencyNodes({ userId, scopeId, nodes }) {
+  const client = getClient();
+  if (!client) throw new Error('writeFlashcardFluencyNodes requires Supabase to be configured');
+  if (!userId || !scopeId || !Array.isArray(nodes) || !nodes.length) {
+    throw new Error('writeFlashcardFluencyNodes: userId, scopeId, nodes[] required');
+  }
+  const now = new Date().toISOString();
+  const rows = nodes.map((n) => ({
+    user_id: userId,
+    project_id: null,
+    scope_id: scopeId,
+    node_key: n.nodeKey,
+    parent_node_key: n.parentNodeKey || null,
+    type: n.type || 'leaf',
+    label: n.label ?? null,
+    canonical_text: n.canonicalText ?? null,
+    canonical_reasoning: null,
+    material_type: null,
+    // Passes through normalizeLeafKind like every other write, so an unrecognized
+    // kind lands on NULL (the generate-it safe default) rather than in the column.
+    kind: normalizeLeafKind(n.kind),
+    is_input: null,
+    is_canonical: true,
+    updated_at: now,
+  }));
+  const { error } = await client
+    .from('fluency_nodes')
+    .upsert(rows, { onConflict: 'scope_id,node_key' });
+  if (error) {
+    console.error(`[db] writeFlashcardFluencyNodes failed scope=${scopeId}:`, error.message);
+    throw new Error(`writeFlashcardFluencyNodes failed: ${error.message}`);
+  }
+  return { written: rows.length };
+}
+
+// Deletes a deck AND its nodes — the delete path migration 071 flagged as owed.
+// AUDIT: ON DELETE CASCADE from auth.users takes the upload row with an account,
+// but nothing links fluency_nodes to fluency_uploads (scope_id is polymorphic
+// free text, so it cannot carry an FK). Deleting one without the other would
+// leave orphan nodes in a scope with no owner row — which ownsScope would then
+// deny forever, an invisible ghost deck. Nodes go FIRST: if the second delete
+// fails the deck row survives and the delete can be retried, whereas the reverse
+// order would strand the nodes with no way to find them again.
+async function deleteFluencyUpload({ userId, scopeId }) {
+  const client = getClient();
+  if (!client) throw new Error('deleteFluencyUpload requires Supabase to be configured');
+  if (!userId || !scopeId) throw new Error('deleteFluencyUpload: userId, scopeId required');
+
+  const { error: nodeErr } = await client
+    .from('fluency_nodes')
+    .delete()
+    .eq('scope_id', scopeId)
+    .eq('user_id', userId);      // belt-and-suspenders: the caller already proved ownership
+  if (nodeErr) {
+    console.error(`[db] deleteFluencyUpload nodes failed scope=${scopeId}:`, nodeErr.message);
+    throw new Error(`deleteFluencyUpload failed: ${nodeErr.message}`);
+  }
+  const { error } = await client
+    .from('fluency_uploads')
+    .delete()
+    .eq('scope_id', scopeId)
+    .eq('user_id', userId);
+  if (error) {
+    console.error(`[db] deleteFluencyUpload row failed scope=${scopeId}:`, error.message);
+    throw new Error(`deleteFluencyUpload failed: ${error.message}`);
+  }
+  return { deleted: true };
 }
 
 // Appends a new trace version for a node. version_index = max+1 (1 on first
@@ -3325,8 +3528,19 @@ async function listFluencyScopesForUser(userId) {
     if (!byScope.has(n.scope_id)) {
       byScope.set(n.scope_id, {
         scopeId: n.scope_id,
-        // project_id === scope_id → project; else standalone session
-        scopeType: (n.project_id && n.project_id === n.scope_id) ? 'project' : 'session',
+        // project_id === scope_id → project; 'fu_' prefix → uploaded flashcard
+        // deck; else standalone session.
+        //
+        // ⚠ THE UPLOAD BRANCH IS LOAD-BEARING, NOT COSMETIC (migration 071 flagged
+        // this exact hazard). This read enumerates by USER_ID, so it picks up upload
+        // scopes automatically the moment their nodes exist. Without the branch an
+        // upload falls through to 'session' — because its project_id is NULL — and
+        // the GO planner then emits a card linking to ?sessionId=fu_..., which
+        // ownsScope rejects (getSessionMeta finds nothing). The learner's own deck
+        // would 403 from their own queue.
+        scopeType: (n.project_id && n.project_id === n.scope_id) ? 'project'
+          : (typeof n.scope_id === 'string' && n.scope_id.startsWith('fu_')) ? 'upload'
+            : 'session',
         nodes: [],
       });
     }
@@ -5506,6 +5720,11 @@ module.exports = {
   recordMemory,
   upsertFluencyNode,
   writeCanonicalFluencyNodes,
+  createFluencyUpload,
+  listFluencyUploads,
+  getFluencyUpload,
+  writeFlashcardFluencyNodes,
+  deleteFluencyUpload,
   appendFluencyTrace,
   listFluencyNodes,
   listEncodedNodeKeys,

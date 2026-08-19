@@ -4,7 +4,13 @@
   "description": "Master Builder curriculum contract (Scott's master_builder_technical_scope_2026-06-30.md §3). Locked with Taylor 2026-07-03: this is the shape the Master-Architect emits and the persistence tool-call writes. `standard_of_mastery` + `completion` inner fields are intentionally LOOSE (additionalProperties, no required inner keys) pending Scott's open decisions D3 (standard_of_mastery fields) and D4 (completion model). `decomposition` + `curriculum` item shapes ARE strict — they are the load-bearing wiring contract the per-session Agent 2 reads and the Phase-0 past-last-rung gate depends on.",
   "type": "object",
   "additionalProperties": true,
-  "required": ["scope", "standard_of_mastery", "decomposition", "curriculum", "decomposed_source_material"],
+  "required": [
+    "scope",
+    "standard_of_mastery",
+    "decomposition",
+    "curriculum",
+    "decomposed_source_material"
+  ],
   "properties": {
     "scope": {
       "type": "string",
@@ -20,18 +26,32 @@
       "additionalProperties": true,
       "description": "The committed world (or lens) the project's episodes live inside (Scott's July-8 rework, todo #121 W1/W2). Formerly 'bridging_world' on the per-session gameplan (renamed to 'spine' 2026-07-17 to match the spec + live prompts). SHAPE IS LOOSE FOR NOW (additionalProperties:true, no required inner keys): the July-8 A2 draft describes spine as 'the committed world OR lens, with its current state' — richer than the original 5-field world; a strict shape would reject live synthesis. OPTIONAL — not in `required`; the Architect does not emit it yet (only mastery_archetype), so this box is currently inert-but-ready.",
       "properties": {
-        "opening": { "type": "string" },
-        "setting": { "type": "string" },
-        "role": { "type": "string" },
-        "tension": { "type": "string" },
-        "stakes": { "type": "string" }
+        "opening": {
+          "type": "string"
+        },
+        "setting": {
+          "type": "string"
+        },
+        "role": {
+          "type": "string"
+        },
+        "tension": {
+          "type": "string"
+        },
+        "stakes": {
+          "type": "string"
+        }
       }
     },
     "session_length_target_minutes": {
       "description": "Target length of ONE learner sitting, in minutes — a TARGET, not a cap (no runtime enforcement). Captured at intake (an explicit question, distinct from the timeline/cadence ask); the Master-Architect folds it into the depth budget so each curriculum session's `units` aim NEAR it. Null/absent = no target → size by dependency-completeness only (fail-soft). Additive optional (2026-07-17, todo #150); NOT in `required`. Functionally optional here regardless (this object is additionalProperties:true) — declared for contract clarity, like mastery_archetype. anyOf null/integer mirrors the per-session gameplan field.",
       "anyOf": [
-        { "type": "null" },
-        { "type": "integer" }
+        {
+          "type": "null"
+        },
+        {
+          "type": "integer"
+        }
       ]
     },
     "standard_of_mastery": {
@@ -39,10 +59,18 @@
       "additionalProperties": true,
       "description": "LOOSE pending Scott D3. Suggested inner fields below are validated only when present.",
       "properties": {
-        "target": { "type": "string" },
-        "mastery_unit": { "type": "string" },
-        "done_looks_like": { "type": "string" },
-        "depth": { "type": "string" }
+        "target": {
+          "type": "string"
+        },
+        "mastery_unit": {
+          "type": "string"
+        },
+        "done_looks_like": {
+          "type": "string"
+        },
+        "depth": {
+          "type": "string"
+        }
       }
     },
     "decomposition": {
@@ -52,29 +80,56 @@
       "items": {
         "type": "object",
         "additionalProperties": true,
-        "required": ["unit_id", "label", "depends_on"],
+        "required": [
+          "unit_id",
+          "label",
+          "depends_on"
+        ],
         "properties": {
-          "unit_id": { "type": "string", "minLength": 1 },
-          "label": { "type": "string", "minLength": 1 },
+          "unit_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
           "status": {
             "type": "string",
-            "enum": ["verified", "skipped"],
+            "enum": [
+              "verified",
+              "skipped"
+            ],
             "description": "Elected-skip mark (2026-07-24, notes/specs/elected_skip_ruling_2026-07-24.md). A unit the diagnostic proved the learner already owns: its foundation is built ELSEWHERE (in the learner), so it may be taught in NO curriculum session and still counts as satisfied for its dependents. 'verified'/'skipped' behave identically to checkDependencyCompleteness (orphan-exempt + dependency-satisfying). OPTIONAL + additive: a unit with no status is a normal to-be-taught unit and MUST be taught (skip-by-neglect stays banned — the exemption never fires on absence). ⚠ THIS FILE IS THE LIVE propose_curriculum input_schema — adding this optional enum lets the Architect emit the mark, but only Scott's queued prompt splice actually does so; additive-safe meanwhile.",
             "$comment": "Scott's full semantic set is completed/verified/skipped; 'completed' is a session-runtime/progress state (marked-off UI), NOT a proposal-time decomposition mark, so only the two proposal-time marks are enumerated here."
           },
           "depends_on": {
             "type": "array",
-            "items": { "type": "string" }
+            "items": {
+              "type": "string"
+            }
           },
           "canonical_branch": {
             "type": "object",
             "additionalProperties": true,
             "description": "Fluency word bank (2026-07-17). The canonical, source-derived drill target for this unit. label = the principle name; canonical_text = the sharp statement to drill toward (e.g. 'reversal of reputation'); reasoning = the low-varying reasoning. material_type (shared-todo #144) sets the drill cue direction — 'narrative' drills span→arc-name, 'principle' drills novel-case→lifted kernel; enum-validated when present, NOT required (a bad value is rejected, a missing one defaults to 'principle' at drill read-time). Emitted by the Master-Architect, pre-written into fluency_nodes at approve-time (branch node_key = unit_id, type='trunk'). Additive + optional: masters without it still validate.",
             "properties": {
-              "label": { "type": "string" },
-              "canonical_text": { "type": "string" },
-              "reasoning": { "type": "string" },
-              "material_type": { "type": "string", "enum": ["principle", "narrative"] }
+              "label": {
+                "type": "string"
+              },
+              "canonical_text": {
+                "type": "string"
+              },
+              "reasoning": {
+                "type": "string"
+              },
+              "material_type": {
+                "type": "string",
+                "enum": [
+                  "principle",
+                  "narrative"
+                ]
+              }
             }
           },
           "leaves": {
@@ -83,14 +138,28 @@
             "items": {
               "type": "object",
               "additionalProperties": true,
-              "required": ["leaf_key", "label"],
+              "required": [
+                "leaf_key",
+                "label"
+              ],
               "properties": {
-                "leaf_key": { "type": "string", "minLength": 1 },
-                "label": { "type": "string", "minLength": 1 },
-                "canonical_text": { "type": "string" },
+                "leaf_key": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "canonical_text": {
+                  "type": "string"
+                },
                 "kind": {
                   "type": "string",
-                  "enum": ["conceptual", "recall"],
+                  "enum": [
+                    "conceptual",
+                    "recall"
+                  ],
                   "description": "The LEAF KIND (shared-todo #249, Scott 2026-08-05; vocabulary aligned to conceptual|recall on #251, Scott 2026-08-07). 'conceptual' = the leaf carries a conclusion/mechanism/load-bearing why the learner can GENERATE from the material; the drill gates on the substance they produce. 'recall' = an arbitrary label, name, date or bare fact with nothing to reason to (Nisroch; 185,000); the drill asks for it and shows it if it doesn't come. #249's 'reasoned' is REMOVED, not aliased (Taylor 2026-08-07): a Decomposer still emitting it now fails validation loudly here, which is the point — an alias would have kept a retired vocabulary working silently. db.js normalizeLeafKind is the second gate, folding anything unrecognized to NULL. Branches NEVER carry kind — a branch is conceptual by definition. Decided once at decompose time so the drill never judges it at runtime. Independent of `input`. OPTIONAL + additive: NOT in `required`; existing masters stay valid, and an absent kind is read as 'conceptual' at runtime (the safe default — a forgotten mark degrades to today's generate-it behavior, never to silently handing a learning target away). This enum is the ONLY value gate: fluency_nodes.kind (migration 069) deliberately carries no CHECK, matching material_type."
                 },
                 "input": {
@@ -111,7 +180,10 @@
             "items": {
               "type": "object",
               "additionalProperties": true,
-              "required": ["step_key", "kind"],
+              "required": [
+                "step_key",
+                "kind"
+              ],
               "properties": {
                 "step_key": {
                   "type": "string",
@@ -120,7 +192,10 @@
                 },
                 "kind": {
                   "type": "string",
-                  "enum": ["derivable", "input"],
+                  "enum": [
+                    "derivable",
+                    "input"
+                  ],
                   "description": "'derivable' = the learner produces this element; it counts toward scoring_n and MUST carry a canonical to grade against. 'input' = a GIVEN handed to the learner (it points at a leaf via leaf_ref), never mined Socratically, never counted. NOTE the field-name overload, flagged by Scott and unresolved: leaf `kind` is (conceptual|recall), step `kind` is (derivable|input) — same key, different enums, different objects. Scott's #276 note miscalls the leaf enum 'reasoned|recall'; `reasoned` was retired in the v7.0 drill cutover and is rejected."
                 },
                 "prompt": {
@@ -133,7 +208,9 @@
                 },
                 "builds_on": {
                   "type": "array",
-                  "items": { "type": "string" },
+                  "items": {
+                    "type": "string"
+                  },
                   "description": "Prior step_keys / leaf_keys this element depends on. Carried on derivable steps; the descent order A3 reads.",
                   "$comment": "NOT validated for existence yet — deliberately out of scope for item 1, which pins the substrate's shape and internal count. Revisit if A3's descent starts trusting it."
                 },
@@ -153,11 +230,24 @@
       "items": {
         "type": "object",
         "additionalProperties": true,
-        "required": ["from_unit_id", "to_unit_id", "statement"],
+        "required": [
+          "from_unit_id",
+          "to_unit_id",
+          "statement"
+        ],
         "properties": {
-          "from_unit_id": { "type": "string", "minLength": 1 },
-          "to_unit_id": { "type": "string", "minLength": 1 },
-          "statement": { "type": "string", "minLength": 1 }
+          "from_unit_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "to_unit_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "statement": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       }
     },
@@ -168,16 +258,28 @@
       "items": {
         "type": "object",
         "additionalProperties": true,
-        "required": ["session_index", "units"],
+        "required": [
+          "session_index",
+          "units"
+        ],
         "properties": {
-          "session_index": { "type": "integer", "minimum": 1 },
+          "session_index": {
+            "type": "integer",
+            "minimum": 1
+          },
           "units": {
             "type": "array",
             "minItems": 1,
-            "items": { "type": "string" }
+            "items": {
+              "type": "string"
+            }
           },
-          "focus": { "type": "string" },
-          "rationale": { "type": "string" }
+          "focus": {
+            "type": "string"
+          },
+          "rationale": {
+            "type": "string"
+          }
         }
       }
     },
@@ -191,8 +293,54 @@
       "additionalProperties": true,
       "description": "LOOSE pending Scott D4 (fixed-arc | mastery-gated | hybrid).",
       "properties": {
-        "model": { "type": "string" },
-        "criteria": { "type": "string" }
+        "model": {
+          "type": "string"
+        },
+        "criteria": {
+          "type": "string"
+        }
+      }
+    },
+    "dropped_units": {
+      "type": "array",
+      "description": "CURATION (#288, Scott 2026-08-19). Units the Architect DROPPED because the learner's diagnostic gap-map shows they already command them. The Architect curates DOWN to this learner; the Decomposer still generates the full ceiling and never drops. OPTIONAL and NOT in `required` on purpose: no diagnostic means no drops, and a master with no diagnostic behind it must stay valid. A dropped unit needs no downstream wiring — it is simply absent from `curriculum`; this array exists so the DROP stays auditable and renderable (the learner's confirm loop and the professor gap-map both read it) rather than being inferable only by diffing decomposition against curriculum. `reason` is required: a drop with no stated reason cannot be reviewed, confirmed, or overridden.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "unit_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why this learner does not need it — the evidence, not a restatement of the node."
+          }
+        },
+        "required": [
+          "unit_id",
+          "reason"
+        ]
+      }
+    },
+    "dropped_leaf_keys": {
+      "type": "array",
+      "description": "CURATION (#288, Scott 2026-08-19). Individual LEAVES dropped for this learner, independent of whether their parent unit survived. UNLIKE dropped_units this DOES need wiring: at approval every leaf otherwise becomes a drillable fluency_node, so without honoring this list the curation would land in the curriculum while the Fluency drill kept serving the dropped cards. OPTIONAL, same reasoning as dropped_units. `unit_id` is carried alongside `leaf_key` so a reader can attribute a drop without walking the whole decomposition.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "leaf_key": {
+            "type": "string"
+          },
+          "unit_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "leaf_key",
+          "reason"
+        ]
       }
     }
   }

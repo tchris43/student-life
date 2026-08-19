@@ -7175,6 +7175,11 @@ app.post('/api/projects/:id/curriculum/approve', requireProjectOwnership, async 
         scopeId: req.params.id,
         projectId: req.params.id,
         decomposition: merged.decomposition, // flag-off: draft's inline; flag-on (#195 item 5): the Decomposer's reassembled decomposition — same shape either way
+        // #288 item 2 — the Architect's per-learner curation. Absent on every
+        // master carved before the curator prompt ships (and on any learner with
+        // no diagnostic behind them), which is why it defaults to [] downstream
+        // rather than being required here.
+        droppedLeafKeys: Array.isArray(merged.dropped_leaf_keys) ? merged.dropped_leaf_keys : [],
       });
     } catch (wbErr) {
       console.error(`[approve] canonical word-bank write failed project=${req.params.id}:`, wbErr.message);
