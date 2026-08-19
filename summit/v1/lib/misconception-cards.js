@@ -56,6 +56,14 @@ const PICK_PROBLEM_TOOL = {
           + 'topic and do NOT restate the syllabus — a correction aimed at a belief the learner '
           + 'does not hold is worse than silence.',
       },
+      belief_restated: {
+        type: 'string',
+        description:
+          'ONE plain sentence, addressed to the learner as "You said...", stating the belief they '
+          + 'hold. This REPLACES the scorer note in the report, which is written for a grader and '
+          + 'reads like a grade ("produced cold with minimal elaboration"). Say what they believe, '
+          + 'not how well they did. No hedging, no scoring vocabulary.',
+      },
       problem_id: {
         type: 'string',
         description:
@@ -71,13 +79,17 @@ const PICK_PROBLEM_TOOL = {
           + 'they find out by attempting it. Empty string when problem_id is empty.',
       },
     },
-    required: ['explanation', 'problem_id', 'connection'],
+    required: ['explanation', 'belief_restated', 'problem_id', 'connection'],
   },
 };
 
 function buildMatcherPrompt() {
   return [
-    "You do TWO things with a learner's stated misconception, and the first one is not optional.",
+    "You do THREE things with a learner's stated misconception. None is optional.",
+    '',
+    '0. RESTATE. One plain sentence, second person, of what the learner believes: "You said the',
+    '   empty case counts 0 ways." The report shows THIS, not the scorer note you were handed —',
+    '   that note is written for a grader and reads like a grade. Say the belief, not the grade.',
     '',
     '1. EXPLAIN. Correct the belief they actually stated. Quote their words, say why that specific',
     '   claim fails, and give the smallest concrete case where it breaks. Two to four sentences.',
@@ -187,8 +199,29 @@ async function buildMisconceptionCards({ gaps, materialId, callModelWithTool, se
   const cards = [];
   for (const gap of gaps) {
     if (!gap || !gap.principle_id) continue;
-    if (looksLikeAbsence(gap.blurb)) continue;  // absence ≠ misconception
-    if (looksLikeStrength(gap)) continue;       // a strength is not a card either
+    // An ABSENCE is not a misconception, but it IS worth showing — the report
+    // lists these by name under "your gaps" so the learner sees what was never
+    // produced, without the padding of a full card. No model call: there is no
+    // belief to restate, nothing to correct, and no problem that would catch a
+    // belief the learner does not hold.
+    if (looksLikeAbsence(gap.blurb)) {
+      cards.push({
+        kind: 'gap',
+        principle_id: gap.principle_id,
+        principle: gap.name || null,
+        scorer_note: gap.blurb,
+        belief: null,
+        problem: null,
+        connection: null,
+        explanation: null,
+        score: typeof gap.score === 'number' ? gap.score : null,
+        match_status: 'absence',
+      });
+      continue;
+    }
+    // A STRENGTH is shown nowhere: it is neither something to correct nor
+    // something to build, and listing it pads the report the learner has to read.
+    if (looksLikeStrength(gap)) continue;
 
     // The matcher runs even when nothing is authored for this principle: the
     // problem half degrades to nothing, but the EXPLANATION is what Taylor asked
@@ -199,6 +232,7 @@ async function buildMisconceptionCards({ gaps, materialId, callModelWithTool, se
     let picked = null;
     let connection = '';
     let explanation = '';
+    let restated = '';
     let matchStatus = problems.length === 0 ? 'no_coverage' : 'no_match';
     try {
       const resp = await callModelWithTool(
@@ -239,7 +273,11 @@ async function buildMisconceptionCards({ gaps, materialId, callModelWithTool, se
         const rBlock = retry && retry.content && retry.content.find((b) => b.type === 'tool_use');
         const rOut = (rBlock && rBlock.input) || {};
         const rExplanation = String(rOut.explanation || '').slice(0, MAX_EXPLANATION_CHARS);
-        if (rExplanation.trim()) { explanation = rExplanation; out = rOut; block = rBlock; }
+        if (rExplanation.trim()) {
+          explanation = rExplanation;
+          if (rOut.belief_restated) restated = String(rOut.belief_restated).slice(0, 240);
+          out = rOut; block = rBlock;
+        }
       }
       const chosenId = typeof out.problem_id === 'string' ? out.problem_id.trim() : '';
       if (chosenId) {
@@ -263,16 +301,21 @@ async function buildMisconceptionCards({ gaps, materialId, callModelWithTool, se
       );
     }
 
-    cards.push(toCard(gap, picked, connection, matchStatus, explanation));
+    cards.push(toCard(gap, picked, connection, matchStatus, explanation, restated));
   }
   return cards;
 }
 
-function toCard(gap, problem, connection, matchStatus, explanation) {
+function toCard(gap, problem, connection, matchStatus, explanation, restated) {
   return {
     principle_id: gap.principle_id,
     principle: gap.name || null,
-    belief: gap.blurb,                 // the Scorer's words, never rewritten
+    kind: 'misconception',
+    // The Scorer's words, kept as the record of what was read. The REPORT shows
+    // `belief` below — one plain sentence — because the note is written for a
+    // grader ("produced cold with minimal elaboration") and reads like a grade.
+    scorer_note: gap.blurb,
+    belief: restated || gap.blurb,     // falls back to the note if the restatement failed
     score: typeof gap.score === 'number' ? gap.score : null,
     problem: problem
       ? { id: problem.id, title: problem.title, url: problem.url }

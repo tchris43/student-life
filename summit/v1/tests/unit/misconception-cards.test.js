@@ -81,7 +81,10 @@ test('matcher error: a throwing model still yields the belief half', async () =>
   assert.strictEqual(cards[0].belief, gap().blurb);
 });
 
-test('absence is not a misconception: a blank gap produces NO card and no model call', async () => {
+// CHANGED 2026-08-19: an absence now produces a GAP row — listed by name in the
+// report so the learner sees what was never produced — but still no belief, no
+// problem, no correction, and no model call. There is nothing to correct.
+test('absence produces a gap row with nothing to correct, and no model call', async () => {
   const model = fakeModel({ problem_id: 'LC518', connection: 'x', explanation: 'x' });
   const cards = await buildMisconceptionCards({
     gaps: [gap({ blurb: 'No production. The distinction did not land even with direct scaffolding.' })],
@@ -89,8 +92,13 @@ test('absence is not a misconception: a blank gap produces NO card and no model 
     callModelWithTool: model,
     sessionId: 's1',
   });
-  assert.deepStrictEqual(cards, []);
-  assert.strictEqual(model.calls.length, 0);
+  assert.strictEqual(cards.length, 1);
+  assert.strictEqual(cards[0].kind, 'gap');
+  assert.strictEqual(cards[0].belief, null);
+  assert.strictEqual(cards[0].problem, null);
+  assert.strictEqual(cards[0].explanation, null);
+  assert.strictEqual(cards[0].match_status, 'absence');
+  assert.strictEqual(model.calls.length, 0, 'an absence must never cost a model call');
 });
 
 // CHANGED 2026-08-17 (Taylor): an explanation is wanted on EVERY misconception,
@@ -201,8 +209,11 @@ test('live run: strengths and blanks produce no card; the real belief still does
   // P1 (72, "produced cold") and P9 (70, "functional ownership") are strengths.
   assert.ok(!byId.P1, 'a strength must not become a card');
   assert.ok(!byId.P9, 'functional ownership must not become a card');
-  // P10 records the learner saying "I am not sure" — an absence, not a belief.
-  assert.ok(!byId.P10, 'a quoted blank must not become a card');
+  // P10 records the learner saying "I am not sure" — an absence. It appears as a
+  // GAP row (the learner should see what they never produced) but carries no
+  // belief and no correction.
+  assert.strictEqual(byId.P10.kind, 'gap');
+  assert.strictEqual(byId.P10.belief, null);
 
   // P2 survives despite a high-ish score, because the blurb records an ERROR.
   assert.ok(byId.P2, 'the base-case error must still card');
@@ -222,6 +233,8 @@ test('live run: strengths and blanks produce no card; the real belief still does
   // the blank cost nothing — screening before matching is still what keeps the
   // spend proportional to real misconceptions.
   assert.strictEqual(model.calls.length, 2);
+  // Misconceptions are the only rows that cost a call.
+  assert.strictEqual(cards.filter((c) => c.kind === 'misconception').length, 2);
 });
 
 // Counter-example: this fails if the score floor is ever allowed to override the

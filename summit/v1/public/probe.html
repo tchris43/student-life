@@ -223,6 +223,8 @@
     .tr-met .tr-mark { color:#15803d; }
     .tr-partial .tr-mark { color:#b45309; }
     .tr-missing .tr-mark { color:#b91c1c; }
+    .mg-list { line-height:1.7; }
+    .mg-note { margin-top:8px; }
     .gv-advice { margin-top:16px; background:#fff; border:1px solid var(--gv-line); border-left:4px solid var(--gv-accent); border-radius:11px; padding:12px 16px; box-shadow:0 1px 2px rgba(27,27,43,.04); }
     .gv-advice b { color:var(--gv-accent); font-size:14px; }
     .gv-advice p { margin:4px 0 0; color:var(--gv-soft); font-size:14px; }
@@ -836,6 +838,14 @@
           <p class="gv-anchor-desc">${b.desc}</p>
         </div>`;
     }
+    // ── The old scored gap view — NO LONGER RENDERED (2026-08-19) ─────────────
+    // parseStudentReport / renderGapView built the per-principle map with score
+    // bands. The report now shows each principle exactly once, as a misconception
+    // or a gap, with no numbers (Taylor: "I don't really even care about the
+    // number. I just care about the info on the gaps and misconceptions"). The
+    // functions are LEFT IN PLACE, unused, because the parser is the only thing
+    // that knows the Scorer's heading format and the prof-facing view may want it
+    // back; deleting it would mean re-deriving that format from scratch.
     // Parse the student-report markdown into { topic, overall, principles[], advice }.
     function parseStudentReport(md) {
       const text = String(md || '').replace(/\r\n/g, '\n');
@@ -945,135 +955,81 @@
 
     // Render a ready report. Shared by fresh-finish polling AND re-view of an
     // already-scored session (#2) so both paths look identical.
-    // Misconception cards (migration 080). Rendered ABOVE the map, because the
-    // card is the actionable half: the belief in the learner's own words plus one
-    // problem to take it to. Cards with no problem attached still render — the
-    // belief alone is the read, and hiding it would lose the Scorer's sharpest
-    // output whenever the catalog happens to be thin.
+    // ── The report body (redesigned 2026-08-19) ──────────────────────────────
+    // One row per principle, appearing ONCE. Before this the same principle showed
+    // up three times — as a card, again in the scored map, and again in the prose —
+    // and Taylor could not find the part that mattered. Misconceptions first
+    // (something to correct), then gaps as a bare list of names (nothing to
+    // correct), then the closing problem. No scores anywhere.
     function renderCards(cards) {
-      const list = (cards || []).filter(c => c && c.belief);
-      if (!list.length) return '';
-      const items = list.map(c => {
-        const where = c.problem
-          ? `<div class="mc-where"><a href="${gvEsc(c.problem.url)}" target="_blank" rel="noopener">`
-            + `${gvEsc(c.problem.title)}</a>`
-            + (c.connection ? `<div class="mc-conn">${gvEsc(c.connection)}</div>` : '')
-            + `</div>`
-          : '';
-        // The correction is COLLAPSED by default. Summit never explains during a
-        // probe; the report is a different surface, but the ordering still holds —
-        // attempt first, correction second. One tap for anyone who wants it now.
-        const why = c.explanation
-          ? `<details class="mc-why"><summary>Show me why</summary>`
-            + `<div>${gvEsc(c.explanation)}</div></details>`
-          : '';
-        return `<div class="mc-card">`
-          + `<div class="mc-principle">${gvEsc(c.principle || c.principle_id || '')}</div>`
-          + `<div class="mc-belief">${gvEsc(c.belief)}</div>`
-          + where
-          + why
-          + `</div>`;
-      }).join('');
-      return `<section class="mc-wrap"><h2 class="mc-title">Your misconceptions</h2>`
-        + `<p class="mc-sub">Each of these is something you said, and where it will show up. `
-        + `Attempt it and find out — nothing here tells you the answer.</p>`
-        + items + `</section>`;
-    }
+      const rows = (cards || []).filter(Boolean);
+      const wrong = rows.filter(c => c.kind !== 'gap' && c.belief);
+      const missing = rows.filter(c => c.kind === 'gap');
+      let html = '';
 
-    // The closing problem, the learner's own answer, and the score. Taylor asked
-    // to see all three (2026-08-17). NOTE: the overall number was deliberately
-    // hidden from the gap view on 2026-07-29 — showing it again is his call, and
-    // it sits at the BOTTOM, after the beliefs, so the report still reads as a map
-    // first and a grade second.
-    function renderTransfer(transfer, lectureScore) {   // eslint-disable-line no-unused-vars
-      if (!transfer) return '';
-      let html = '<section class="tc-wrap">';
-      if (transfer && transfer.problem) {
-        html += '<h2 class="mc-title">Your closing problem</h2>'
-          + `<div class="tc-problem">${gvEsc(transfer.problem)}</div>`;
-        if (transfer.answer && transfer.answer.trim()) {
-          html += '<div class="tc-label">What you answered</div>'
-            + `<div class="tc-answer">${gvEsc(transfer.answer)}</div>`;
-        } else {
-          html += '<div class="tc-label">You didn’t answer this one — that’s recorded as-is.</div>';
-        }
-        // The rubric-by-rubric read. This is the part that was missing when the
-        // section shipped as problem + answer + number, and Taylor's complaint was
-        // exact: "all I got was a number for my answer."
-        if (Array.isArray(transfer.read) && transfer.read.length) {
-          const rows = transfer.read.map(r => {
-            const v = r.verdict === 'met' ? 'met' : (r.verdict === 'missing' ? 'missing' : 'partial');
-            const mark = v === 'met' ? '✓' : (v === 'missing' ? '✗' : '~');
-            return `<li class="tr-item tr-${v}"><span class="tr-mark">${mark}</span>`
-              + `<span class="tr-req">${gvEsc(r.requirement)}</span>`
-              + `<div class="tr-note">${gvEsc(r.note)}</div></li>`;
-          }).join('');
-          html += '<div class="tc-label">What your answer did</div>'
-            + `<ul class="tr-list">${rows}</ul>`;
-        }
-        html += '<div class="tc-note">This answer was unaided, so it carries more weight in the '
-          + 'reads above than anything you said while we were talking.</div>';
+      if (wrong.length) {
+        html += '<section class="mc-wrap"><h2 class="mc-title">Your misconceptions</h2>'
+          + '<p class="mc-sub">Things you believe that aren’t true. Each one is in your own '
+          + 'words, with a problem where it will bite you.</p>';
+        html += wrong.map(c => {
+          const where = c.problem
+            ? `<div class="mc-where"><a href="${gvEsc(c.problem.url)}" target="_blank" rel="noopener">`
+              + `${gvEsc(c.problem.title)}</a>`
+              + (c.connection ? `<div class="mc-conn">${gvEsc(c.connection)}</div>` : '')
+              + `</div>`
+            : '';
+          // The correction stays COLLAPSED. Summit never explains during a probe;
+          // the report is a different surface, but the ordering still holds —
+          // attempt first, correction second.
+          const why = c.explanation
+            ? `<details class="mc-why"><summary>Show me why</summary>`
+              + `<div>${gvEsc(c.explanation)}</div></details>`
+            : '';
+          return `<div class="mc-card">`
+            + `<div class="mc-principle">${gvEsc(c.principle || c.principle_id || '')}</div>`
+            + `<div class="mc-belief">${gvEsc(c.belief)}</div>`
+            + where + why
+            + `</div>`;
+        }).join('');
+        html += '</section>';
       }
-      // The overall number is deliberately NOT rendered (Taylor, 2026-08-17:
-      // "honestly I don't really even care about the number. I just care about the
-      // info on the gaps and misconceptions"). It is still scored and still stored —
-      // it drives card filtering and the prof view — it just is not the thing the
-      // learner is handed. This restores the 2026-07-29 posture after a one-evening
-      // detour, and `lectureScore` stays in the payload for whatever renders next.
-      return html + '</section>';
+
+      if (missing.length) {
+        // Names only. An absence has no belief to state and no problem to point at,
+        // so a full card per gap was padding that buried the misconceptions.
+        const names = missing.map(c => gvEsc(c.principle || c.principle_id || '')).join(' &middot; ');
+        html += '<section class="mc-wrap"><h2 class="mc-title">Your gaps</h2>'
+          + `<div class="mg-list">${names}</div>`
+          + '<p class="mc-sub mg-note">Nothing to correct here — you didn’t produce these at '
+          + 'all. They’re what a session would build.</p></section>';
+      }
+      return html;
     }
 
     function renderReport(studentReport, projectId, principleGaps, gapClasses, cards, transfer, lectureScore) {
       clearScoring(); $('resultState').textContent = '';
       const md = studentReport || '';
       const h1 = document.querySelector('#resultScreen h1');
-      // Prefer the structured gap view when we have per-principle scores AND the
-      // report parses into principles; otherwise fall back to plain markdown.
-      let rendered = false;
-      if (principleGaps && principleGaps.length) {
-        try {
-          const parsed = parseStudentReport(md);
-          // GATE CHANGED 2026-08-03: was `parsed.principles.length` — i.e. the card only
-          // rendered if the regex found `**P1 — Name**` headings in the model's prose.
-          // Now the gate is having SCORES, which is the thing that actually determines
-          // whether there is a card to show. A parse that finds nothing is normal, not a
-          // failure; it just means the blurbs come from elsewhere (or not at all).
-          const rowsPreview = buildConceptRows(parsed, principleGaps);
-          if (rowsPreview.length) {
-            // When NOTHING bound a blurb, keep the full prose report visible underneath
-            // so switching to data-first rendering cannot LOSE the read the learner would
-            // have seen. Collapsed, because "too overwhelming" was the original complaint.
-            const proseFallback = rowsMissingAllBlurbs(rowsPreview) && md.trim()
-              ? `<details class="gv-fullread"><summary>Read the full write-up</summary>`
-                + `<div>${window.marked && typeof window.marked.parse === 'function'
-                  ? window.marked.parse(md) : gvEsc(md)}</div></details>`
-              : '';
-            $('report').innerHTML = renderCards(cards) + renderGapView(parsed, principleGaps, gapClasses)
-              + renderTransfer(transfer, lectureScore) + proseFallback;
-            if (h1) h1.style.display = 'none';   // the gap view carries its own title
-            rendered = true;
-          }
-        } catch (e) { /* fall through to markdown */ }
-      }
-      if (!rendered) {
-        // AUDIT (2026-07-29): this fallback prints the Scorer's raw markdown, which
-        // still contains its "Overall lecture score: NN" heading — so on a parse
-        // failure the learner sees the number the gap view now hides. KNOWN AND
-        // ACCEPTED for now (Taylor ruled: ship the UI change, close the prose leak in
-        // the prompt). The real fix is agent_scorer.md:113 no longer emitting the
-        // number to the learner-facing student_report — shared-todo #206. Stripping it
-        // client-side was considered and rejected: regexing model prose mangles text.
+      const body = renderCards(cards) + renderTransfer(transfer, lectureScore);
+      // The Scorer's full write-up is kept, collapsed, at the very bottom. It is
+      // the richest thing in the report and the least scannable; burying it means
+      // nothing is lost while the actionable rows stay findable.
+      const fullRead = md.trim()
+        ? `<details class="gv-fullread"><summary>Read the full write-up</summary>`
+          + `<div>${window.marked && typeof window.marked.parse === 'function'
+            ? window.marked.parse(md) : gvEsc(md)}</div></details>`
+        : '';
+      if (body) {
+        $('report').innerHTML = body + fullRead;
+        if (h1) h1.style.display = 'none';   // the sections carry their own titles
+      } else {
+        // No cards at all (an older scan, or cards disabled) → the write-up is the
+        // report, uncollapsed, exactly as it was before any of this shipped.
         if (h1) h1.style.display = '';
-        // Render the report as markdown (same as the main chat). Falls back to plain
-        // text if marked didn't load. Self-content (the learner's own report).
-        // Cards ride the fallback path too — a parse failure in the prose must not
-        // also cost the learner the cards, which never depended on that parse.
         if (window.marked && typeof window.marked.parse === 'function') {
-          $('report').innerHTML = renderCards(cards) + window.marked.parse(md) + renderTransfer(transfer, lectureScore);
+          $('report').innerHTML = window.marked.parse(md);
         } else {
-          $('report').innerHTML = renderCards(cards) + `<pre class="mc-raw"></pre>` + renderTransfer(transfer, lectureScore);
-          const pre = $('report').querySelector('.mc-raw');
-          if (pre) pre.textContent = md;
+          $('report').textContent = md;
         }
       }
       if (projectId) {
