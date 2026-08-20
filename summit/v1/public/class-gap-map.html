@@ -216,6 +216,100 @@
       color: var(--su-mid); margin-top: 5px;
     }
 
+    /* ── the three-column concept row ─────────────────────────────────────
+       Taylor picked this layout 2026-08-20 over the stacked one that shipped
+       first. Name (and the shape sentence) on the left, the strip in a FIXED
+       centre column, the count on the right.
+
+       THE FIXED CENTRE COLUMN IS THE WHOLE POINT. Every row's 0-100 axis starts
+       and ends at the same x, so clumps line up vertically down the page and you
+       can compare seven concepts without reading a single number. A full-width
+       strip per row cannot do that, and the stacked version also repeated the
+       axis labels on every row — seven copies of the same ruler. */
+    #concepts, .cmap-head, .cmap-foot {
+      --cmap-name: minmax(0, 1fr);
+      --cmap-strip: 300px;
+      --cmap-end: 78px;
+      --cmap-gap: 26px;
+    }
+    .cmap-head {
+      display: grid; grid-template-columns: var(--cmap-name) var(--cmap-strip) var(--cmap-end);
+      gap: var(--cmap-gap); align-items: baseline;
+      padding-bottom: var(--su-2); border-bottom: 1px solid var(--su-hair);
+    }
+    .cmap-head span {
+      font-size: 10.5px; font-weight: 700; letter-spacing: .13em; text-transform: uppercase;
+      color: var(--su-mute);
+    }
+    .cmap-head .c { text-align: center; }
+    .cmap-head .r { text-align: right; }
+
+    .concept-row.cmap-row {
+      display: grid; grid-template-columns: var(--cmap-name) var(--cmap-strip) var(--cmap-end);
+      gap: var(--cmap-gap); align-items: center;
+      margin: 0; padding: var(--su-3) 0;
+      border-bottom: 1px solid var(--su-bg-alt);
+    }
+    .concept-row.cmap-row:last-of-type { border-bottom: 0; }
+    /* Highlight bleeds past the gutter so the row reads as one object without
+       drawing a box around it. */
+    .concept-row.cmap-row:hover {
+      background: var(--su-bg-alt);
+      box-shadow: -14px 0 0 var(--su-bg-alt), 14px 0 0 var(--su-bg-alt);
+    }
+    /* The focus treatment is a left rule, not a filled panel — a filled row would
+       fight the dots sitting on top of it. */
+    .concept-row.cmap-row.concept-focus {
+      background: transparent; border-left: 0; padding-left: 0;
+      box-shadow: inset 3px 0 0 var(--su-gap-fill);
+      padding-left: var(--su-3);
+    }
+    .concept-row.cmap-row.concept-focus:hover {
+      background: var(--su-bg-alt);
+      box-shadow: inset 3px 0 0 var(--su-gap-fill), -14px 0 0 var(--su-bg-alt), 14px 0 0 var(--su-bg-alt);
+    }
+
+    .cmap-name { min-width: 0; }
+    .cmap-name .t { font-size: 15px; font-weight: 600; letter-spacing: -.005em; display: block; }
+    .cmap-name .n { display: block; font-size: 12.5px; color: var(--su-mute); margin-top: 1px; }
+    .cmap-end { text-align: right; }
+    .cmap-end .v {
+      display: block; font-family: var(--su-mono); font-size: 16px; font-weight: 700;
+      font-variant-numeric: tabular-nums; line-height: 1.1;
+    }
+    .cmap-end .l { font-size: 10.5px; color: var(--su-mute); letter-spacing: .04em; }
+    .cmap-end.own-low .v { color: var(--su-gap); }
+    .cmap-end.own-mid .v { color: var(--su-shaky); }
+    .cmap-end.own-high .v { color: var(--su-held); }
+    .cmap-end.own-none .v { color: var(--su-mute); }
+
+    /* ONE ruler for the whole table, not one per row. */
+    .cmap-foot { display: grid; grid-template-columns: var(--cmap-name) var(--cmap-strip) var(--cmap-end);
+      gap: var(--cmap-gap); margin-top: var(--su-1); }
+    .cmap-legend {
+      display: flex; gap: var(--su-5); flex-wrap: wrap; align-items: center;
+      margin-top: var(--su-4); padding-top: var(--su-3); border-top: 1px solid var(--su-hair);
+      font-size: 12.5px; color: var(--su-mute);
+    }
+    .cmap-legend i {
+      width: 9px; height: 9px; border-radius: 50%; display: inline-block;
+      margin-right: 6px; vertical-align: -1px;
+    }
+    .cmap-legend .note { margin-left: auto; }
+
+    @media (max-width: 700px) {
+      #concepts, .cmap-head, .cmap-foot { --cmap-strip: minmax(0, 1fr); --cmap-end: 62px; --cmap-gap: 14px; }
+      .cmap-head, .cmap-foot { display: none; }
+      .concept-row.cmap-row {
+        grid-template-columns: minmax(0, 1fr) 62px;
+        grid-template-areas: "nm end" "strip strip";
+        gap: 6px 14px;
+      }
+      .concept-row.cmap-row .cmap-name { grid-area: nm; }
+      .concept-row.cmap-row .cmap-end { grid-area: end; }
+      .concept-row.cmap-row .dstrip, .concept-row.cmap-row .bar-track { grid-area: strip; }
+    }
+
     /* ── distribution drill-down (mock-only) ──────────────────────────── */
     .concept-row.expandable { cursor: pointer; }
     .concept-row.expandable:hover { background: var(--su-bg-alt); border-radius: 0; }
@@ -554,39 +648,63 @@
     function renderConcept(container, name, score, sub, expandable, scores) {
       const has = typeof score === 'number';
       const band = bandFor(score);
+      const dots = Array.isArray(scores) && scores.length ? scores : null;
+
       const row = document.createElement('div');
-      row.className = 'concept-row' + (has && score < 50 ? ' concept-focus' : '') + (expandable && has ? ' expandable' : '');
-      const head = document.createElement('div'); head.className = 'concept-head';
-      const nm = document.createElement('span'); nm.className = 'concept-name'; nm.textContent = name; // XSS-safe
-      const right = document.createElement('span'); right.className = 'concept-right';
-      const pill = document.createElement('span'); pill.className = 'band-pill ' + band.cls; pill.textContent = band.label;
-      const pct = document.createElement('span'); pct.className = 'concept-pct ' + band.cls + '-t';
-      pct.textContent = has ? 'avg ' + score : '—';
-      right.appendChild(pill); right.appendChild(pct);
-      if (expandable && has) { const car = document.createElement('span'); car.className = 'dist-toggle'; car.textContent = '▾'; right.appendChild(car); }
-      head.appendChild(nm); head.appendChild(right);
-      row.appendChild(head);
-      if (Array.isArray(scores) && scores.length) {
-        row.appendChild(renderDotStrip(scores, has ? score : null));
-        row.appendChild(renderDotScale());
+      row.className = 'concept-row cmap-row'
+        + (has && score < 50 ? ' concept-focus' : '')
+        + (expandable && has ? ' expandable' : '');
+
+      // ── column 1: the concept, and what shape the class made of it ──────
+      const left = document.createElement('div'); left.className = 'cmap-name';
+      const t = document.createElement('span'); t.className = 't'; t.textContent = name; // XSS-safe
+      left.appendChild(t);
+      // The shape sentence sits under the NAME rather than under the strip: it is
+      // a finding about this concept, and reading it beside the dots that justify
+      // it is what makes it checkable rather than asserted.
+      const shape = dots ? window.shapeOfScores(dots) : '';
+      if (shape) {
+        const sh = document.createElement('span');
+        sh.className = 'concept-shape';
+        sh.textContent = shape;
+        left.appendChild(sh);
+      }
+      if (sub) { const n2 = document.createElement('span'); n2.className = 'n'; n2.textContent = sub; left.appendChild(n2); }
+      row.appendChild(left);
+
+      // ── column 2: the fixed-width strip, so every row shares one axis ────
+      if (dots) {
+        row.appendChild(renderDotStrip(dots, has ? score : null));
       } else {
-        // No per-student scores (anonymous mode) — the mean bar, as before.
+        // Anonymous mode — shapeProfReport gives a mean and nothing else, so the
+        // row shows the mean bar it always did.
         const track = document.createElement('div'); track.className = 'bar-track';
         const fill = document.createElement('div'); fill.className = 'bar-fill ' + band.cls; fill.style.width = (has ? score : 0) + '%';
         const line = document.createElement('div'); line.className = 'ready-line'; // the 70 threshold
         track.appendChild(fill); track.appendChild(line);
         row.appendChild(track);
       }
-      if (sub) { const note = document.createElement('div'); note.className = 'concept-note'; note.textContent = sub; row.appendChild(note); }
-      if (Array.isArray(scores) && scores.length) {
-        const shape = window.shapeOfScores(scores);
-        if (shape) {
-          const sh = document.createElement('span');
-          sh.className = 'concept-shape';
-          sh.textContent = shape;
-          row.appendChild(sh);
-        }
+
+      // ── column 3: the count that survives being skimmed ──────────────────
+      const end = document.createElement('div');
+      if (dots) {
+        const below = dots.filter((v) => v < 70).length;
+        // Band the COUNT by what share of the room is short, not by the mean —
+        // "16 of 24" is the number a professor acts on.
+        const share = below / dots.length;
+        end.className = 'cmap-end ' + (share > 0.6 ? 'own-low' : share > 0.25 ? 'own-mid' : 'own-high');
+        const v = document.createElement('span'); v.className = 'v'; v.textContent = String(below);
+        const l = document.createElement('span'); l.className = 'l'; l.textContent = 'of ' + dots.length;
+        end.appendChild(v); end.appendChild(l);
+      } else {
+        end.className = 'cmap-end ' + band.cls;
+        const v = document.createElement('span'); v.className = 'v'; v.textContent = has ? String(score) : '—';
+        const l = document.createElement('span'); l.className = 'l'; l.textContent = has ? 'avg' : 'not scored';
+        end.appendChild(v); end.appendChild(l);
       }
+      if (expandable && has) { const car = document.createElement('span'); car.className = 'dist-toggle'; car.textContent = '▾'; end.appendChild(car); }
+      row.appendChild(end);
+
       if (expandable && has) {
         row.addEventListener('click', () => {
           const wasOpen = !!row.querySelector('.dist-panel');
@@ -595,10 +713,41 @@
           container.querySelectorAll('.concept-row.dist-open').forEach((r) => r.classList.remove('dist-open'));
           if (wasOpen) return;                       // second click on same row → leave closed
           row.classList.add('dist-open');
-          row.appendChild(renderHistogram(synthScoresFor(name, score, DEMO_N), DEMO_N));
+          const panel = renderHistogram(synthScoresFor(name, score, DEMO_N), DEMO_N);
+          // The panel spans all three columns rather than squeezing into one.
+          panel.style.gridColumn = '1 / -1';
+          row.appendChild(panel);
         });
       }
       container.appendChild(row);
+    }
+
+    // The column header and the single shared ruler. Called around the rows, not
+    // per row — seven copies of the same 0-100 ruler was the main thing wrong with
+    // the stacked version.
+    function renderMapChrome(container, endLabel, withLegend) {
+      const head = document.createElement('div');
+      head.className = 'cmap-head';
+      head.innerHTML = '<span>Concept</span><span class="c">Where the class landed &middot; 0 to 100</span>'
+        + '<span class="r">' + endLabel + '</span>';
+      container.parentNode.insertBefore(head, container);
+
+      if (!withLegend) return;
+      const foot = document.createElement('div');
+      foot.className = 'cmap-foot';
+      foot.appendChild(document.createElement('div'));
+      foot.appendChild(renderDotScale());
+      foot.appendChild(document.createElement('div'));
+      container.parentNode.insertBefore(foot, container.nextSibling);
+
+      const leg = document.createElement('div');
+      leg.className = 'cmap-legend';
+      leg.innerHTML =
+          '<span><i style="background:var(--su-gap-fill)"></i>Gap &mdash; under 50</span>'
+        + '<span><i style="background:var(--su-shaky-fill)"></i>Forming &mdash; 50 to 69</span>'
+        + '<span><i style="background:var(--su-held-fill)"></i>Holds &mdash; 70 and up</span>'
+        + '<span class="note">One dot per student &middot; the vertical rule is the class mean.</span>';
+      foot.parentNode.insertBefore(leg, foot.nextSibling);
     }
 
     // Header explainer boxes removed 2026-07-07 (Taylor) — hide both, keep the callers happy.
@@ -735,6 +884,8 @@
         }
         // no `expandable` arg → live rows are not clickable (the mock's synthetic
         // histogram drill-down does not apply to real data)
+        const anyDots = rows.some((a) => (byConcept[a.principleId] || []).length);
+        renderMapChrome(c, anyDots ? 'Below 70' : 'Class mean', anyDots);
         rows.forEach((a) => renderConcept(
           c, a.label, a.meanScore, 'n=' + a.n + ' scored', false, byConcept[a.principleId]));
       }
