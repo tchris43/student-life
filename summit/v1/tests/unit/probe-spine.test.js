@@ -18,11 +18,11 @@
 //      Counter-example: rewrite the mapper as `const {depends_on, ...rest} = p`
 //      (a denylist) and the bridge_value test fails.
 //
-//   2. THE SLOT MATH. Progress counts slots RETIRED, not questions asked. A
-//      concept closed in one question retires both of its slots, so the bar moves
-//      faster for a learner who is solid, and still lands on exactly 100%.
-//      Counter-example: score it as asked/total and the "closed in one" test drops
-//      from 5/11 to 4/11.
+//   2. NO FAKE FRACTION. The walk's length is not knowable in advance, so the
+//      spine reports concepts COVERED and never a percentage. (It used to compute
+//      one from gapfinder_target_areas; the first live walk visited 9 concepts
+//      against a target of 5.) Counter-example: reintroduce a pct and the
+//      no-fake-fraction test fails.
 //
 // Spec: notes/specs/probe_session_redesign_spec.md
 // Run: node --test tests/unit/probe-spine.test.js
@@ -86,53 +86,32 @@ test('an unlabelled or malformed principle is dropped, not rendered blank', () =
   assert.deepEqual(spine.concepts, [{ id: 'P1', label: 'Real' }]);
 });
 
-// ── INVARIANT 2 — the slot math ───────────────────────────────────────
+// ── INVARIANT 2 — an UNBOUNDED walk is reported honestly ──────────────
+// This replaces the slot math (retired/total/pct). The live session
+// probe-v2-4322be6e visited NINE concepts against a derived target of five,
+// because gapfinder_target_areas and the Prober's actual selection are
+// uncoupled. Every fraction built on that target was a claim the learner
+// watched go wrong, so the spine reports what has been COVERED and nothing else.
+// Counter-example: reintroduce `progress.pct` from scanTarget and the
+// no-fake-fraction test fails.
 
-test('the spec\'s worked example: 2 closed + 1 question in = 5 of 11', () => {
+test('the spec\'s worked example now reports coverage, not a fraction', () => {
   const spine = shapeSessionSpine({
     payload: FIVE,
     probeState: { principle_id: 'P3', probes: 1, seen: ['P1', 'P2', 'P3'] },
   });
-  assert.equal(spine.progress.total, 11);      // 5 concepts x 2 slots + 1 transfer
-  assert.equal(spine.progress.retired, 5);     // 2 closed x 2, plus 1 spent on P3
-  assert.equal(spine.progress.pct, 45);
+  assert.equal(spine.covered, 3);
   assert.equal(spine.closedCount, 2);
+  assert.equal(spine.progress, null);
 });
 
-test('closing a concept in ONE question retires both of its slots', () => {
-  const after = shapeSessionSpine({
-    payload: FIVE,
-    probeState: { principle_id: 'P4', probes: 0, seen: ['P1', 'P2', 'P3', 'P4'] },
-  });
-  // P3 closed having spent one question; its spared slot retires too, so the jump
-  // is 2 slots for 1 question asked.
-  assert.equal(after.progress.retired, 6);
-});
-
-test('the transfer slot keeps the bar under 100 until the last step', () => {
-  const allDone = shapeSessionSpine({
-    payload: FIVE,
-    probeState: { principle_id: 'P5', probes: 2, seen: ['P1', 'P2', 'P3', 'P4', 'P5'] },
-    onTransfer: false,
-  });
-  assert.ok(allDone.progress.pct < 100, 'bar hit 100% while the transfer problem remained');
-
-  const onTransfer = shapeSessionSpine({
-    payload: FIVE,
-    probeState: { principle_id: 'P5', probes: 2, seen: ['P1', 'P2', 'P3', 'P4', 'P5'] },
-    onTransfer: true,
-  });
-  assert.equal(onTransfer.progress.pct, 100);
-});
-
-test('a concept that blew past the cap cannot overflow the bar', () => {
+test('a walk that runs past its target is reported at its real length', () => {
   const spine = shapeSessionSpine({
-    payload: FIVE,
-    probeState: { principle_id: 'P5', probes: 99, seen: ['P1', 'P2', 'P3', 'P4', 'P5'] },
-    onTransfer: true,
+    payload: FIVE, scanTarget: 3,
+    probeState: { principle_id: 'P5', probes: 2, seen: ['P1', 'P2', 'P3', 'P4', 'P5'] },
   });
-  assert.equal(spine.progress.pct, 100);
-  assert.ok(spine.progress.retired <= spine.progress.total);
+  assert.equal(spine.covered, 5, 'the walk was clamped to its target');
+  assert.equal(spine.scanTarget, 3, 'the target is still reported, as context');
 });
 
 // ── degraded cases (spec § FAILURE / DEGRADED CASES) ──────────────────
@@ -151,7 +130,7 @@ test('started but no principle picked yet: list shown, nothing marked current', 
   assert.equal(spine.concepts.length, 5);
   assert.equal(spine.currentId, null, 'guessed a current concept');
   assert.equal(spine.closedCount, 0);
-  assert.equal(spine.progress.retired, 0);
+  assert.equal(spine.covered, 0);
 });
 
 test('a current id the decomposition does not know is ignored, not invented', () => {
@@ -161,7 +140,7 @@ test('a current id the decomposition does not know is ignored, not invented', ()
   });
   assert.equal(spine.currentId, null);
   assert.equal(spine.closedCount, 0);
-  assert.equal(spine.progress.retired, 0, 'an unknown principle earned progress');
+  assert.equal(spine.covered, 0, 'an unknown principle earned progress');
 });
 
 test('a session from before `seen` existed reports no closed concepts', () => {
@@ -173,7 +152,7 @@ test('a session from before `seen` existed reports no closed concepts', () => {
   });
   assert.equal(spine.closedCount, 0);
   assert.equal(spine.currentId, 'P4');
-  assert.equal(spine.progress.retired, 1, 'inferred closure from list position');
+  assert.equal(spine.covered, 1, 'inferred closure from list position');
 });
 
 test('the current concept is never counted as closed', () => {
@@ -274,7 +253,7 @@ test('handler: the happy path returns the shaped spine and no answer key', async
   const res = fakeRes();
   await handleProbeV2Spine({ user_id: 'u1', params: { sessionId: 'abc123' } }, res, OK_DEPS);
   assert.equal(res.code, 200);
-  assert.equal(res.body.progress.pct, 45);
+  assert.equal(res.body.covered, 3);
   assert.equal(res.body.currentId, 'P3');
   const json = JSON.stringify(res.body);
   assert.ok(!json.includes('THE ANSWER') && !json.includes('THE RUBRIC'));
@@ -312,27 +291,7 @@ test('handler: a session with no material returns an empty rail', async () => {
   assert.deepEqual(res.body.concepts, []);
 });
 
-test('handler: a posed-but-unanswered transfer claims the final slot', async () => {
-  const res = fakeRes();
-  await handleProbeV2Spine(
-    { user_id: 'u1', params: { sessionId: 'abc123' } }, res,
-    {
-      ...OK_DEPS,
-      getProbeState: async () => ({ principle_id: 'P5', probes: 2, seen: ['P1', 'P2', 'P3', 'P4', 'P5'] }),
-      getProbeTransfer: async () => ({ problem: 'q', learner_answer: null }),
-    },
-  );
-  assert.equal(res.body.progress.pct, 100);
-});
 
-test('handler: an ANSWERED transfer does not claim the slot twice', async () => {
-  const res = fakeRes();
-  await handleProbeV2Spine(
-    { user_id: 'u1', params: { sessionId: 'abc123' } }, res,
-    { ...OK_DEPS, getProbeTransfer: async () => ({ problem: 'q', learner_answer: 'done' }) },
-  );
-  assert.equal(res.body.progress.retired, 5);
-});
 
 // ── closedIn: how many questions each FINISHED concept took ───────────
 // Restores the rail's "Closed in 1" label. probes is only tracked for the LIVE
@@ -352,11 +311,6 @@ test('mergeClosedIn does nothing while the scan stays on one concept', () => {
   assert.deepEqual(mergeClosedIn(prev, null), { P0: 2 });
 });
 
-test('mergeClosedIn never overwrites a count already banked', () => {
-  // Revisiting a concept must not relabel it with the second visit's count.
-  const prev = { principle_id: 'P1', probes: 2, closedIn: { P1: 1 } };
-  assert.deepEqual(mergeClosedIn(prev, 'P2'), { P1: 1 });
-});
 
 test('mergeClosedIn survives a first turn with no prior state', () => {
   assert.deepEqual(mergeClosedIn(null, 'P1'), {});
@@ -407,8 +361,8 @@ test('the denominator is the scan target, not the hierarchy length', () => {
     payload: THIRTY_ONE, scanTarget: 5,
     probeState: { principle_id: 'P9', probes: 1, seen: ['P4', 'P9'], closedIn: { P4: 1 } },
   });
-  assert.equal(spine.progress.total, 11, '5 scanned concepts x 2 slots + 1 transfer');
-  assert.equal(spine.scanTarget, 5);
+  assert.equal(spine.scanTarget, 5, 'the configured scan size is still reported');
+  assert.equal(spine.progress, null, 'a fraction was built on a target the walk ignores');
 });
 
 test('named steps are the ones VISITED, in visit order, not hierarchy order', () => {
@@ -436,26 +390,114 @@ test('a scan that runs long cannot drive remaining below zero', () => {
     probeState: { principle_id: 'P9', probes: 2, seen: ['P1', 'P2', 'P3', 'P4', 'P9'] },
   });
   assert.equal(spine.remaining, 0);
-  assert.ok(spine.progress.pct <= 100);
+  assert.equal(spine.covered, 5, 'the real length, not the target');
 });
 
-test('the bar reaches 100% on a finished scan, not 16%', () => {
-  const spine = shapeSessionSpine({
-    payload: THIRTY_ONE, scanTarget: 5, onTransfer: true,
-    probeState: {
-      principle_id: 'P30', probes: 2,
-      seen: ['P2', 'P7', 'P13', 'P22', 'P30'],
-      closedIn: { P2: 1, P7: 2, P13: 1, P22: 2 },
-    },
-  });
-  assert.equal(spine.progress.pct, 100);
-});
 
 test('no scan target: fall back to the hierarchy, as before', () => {
   const spine = shapeSessionSpine({
     payload: FIVE,
     probeState: { principle_id: 'P3', probes: 1, seen: ['P1', 'P2', 'P3'] },
   });
-  assert.equal(spine.progress.total, 11);
   assert.equal(spine.concepts.length, 5, 'every concept is in the scan, so all are named');
+  assert.equal(spine.covered, 3);
+});
+
+// ── THE MAP (2026-08-20, after the first live walk) ───────────────────
+// The live session probe-v2-4322be6e walked P5,P6,P7,P4,P1,P3,P8,P10,P11 — nine
+// concepts against a target of five, out of hierarchy order, jumping backwards,
+// with three probes on a concept whose stated cap is two. A linear stepper is the
+// wrong picture of that. The rail becomes a MAP: what you have reached, lit and
+// connected, plus one ring of unvisited neighbours as unlabeled dots.
+//
+// THE DISCLOSURE RULE PINNED HERE: a frontier node ships its id and its edges but
+// NEVER its label. Showing the whole graph would let a learner see every concept
+// coming and prepare against it — the anti-gaming posture the pitch rests on.
+// Counter-example: put `label` on a frontier node and the leak test fails.
+
+const { buildMap } = require('../../lib/probe-spine');
+
+const CHAIN = payloadOf([
+  { id: 'A', label: 'Alpha',   depends_on: [],          kind: 'conceptual' },
+  { id: 'B', label: 'Bravo',   depends_on: ['A'],       kind: 'conceptual' },
+  { id: 'C', label: 'Charlie', depends_on: ['B'],       kind: 'conceptual' },
+  { id: 'D', label: 'Delta',   depends_on: ['B'],       kind: 'conceptual' },
+  { id: 'E', label: 'Echo',    depends_on: ['C', 'D'],  kind: 'recall' },
+  { id: 'Z', label: 'Zulu',    depends_on: ['E'],       kind: 'recall' },
+]);
+
+test('map: reached nodes are named, frontier nodes are NOT', () => {
+  const m = buildMap(CHAIN, ['A', 'B'], 'B');
+  const named = m.nodes.filter((n) => n.label);
+  assert.deepEqual(named.map((n) => n.id).sort(), ['A', 'B']);
+  for (const n of m.nodes.filter((x) => x.state === 'frontier')) {
+    assert.equal(n.label, undefined, 'a frontier concept leaked its name');
+  }
+});
+
+test('map: an unreached concept name never appears anywhere in the payload', () => {
+  const json = JSON.stringify(buildMap(CHAIN, ['A'], 'A'));
+  for (const secret of ['Bravo', 'Charlie', 'Delta', 'Echo', 'Zulu']) {
+    assert.ok(!json.includes(secret), secret + ' leaked into the map');
+  }
+  assert.ok(json.includes('Alpha'), 'the reached concept should be named');
+});
+
+test('map: the frontier is ONE ring out, never two', () => {
+  const m = buildMap(CHAIN, ['A'], 'A');
+  const ids = m.nodes.map((n) => n.id).sort();
+  // A reached; B is its neighbour; C/D/E/Z are two or more rings away
+  assert.deepEqual(ids, ['A', 'B']);
+});
+
+test('map: the frontier includes BOTH directions of a dependency', () => {
+  // reached C only: B is its prerequisite, E depends on it. Both are one ring.
+  const m = buildMap(CHAIN, ['C'], 'C');
+  assert.deepEqual(m.nodes.map((n) => n.id).sort(), ['B', 'C', 'E']);
+});
+
+test('map: before the first answer, the roots show as the opening frontier', () => {
+  // The rail was hidden until the learner answered, because nothing was reached.
+  const m = buildMap(CHAIN, [], null);
+  assert.ok(m.nodes.length > 0, 'the map was empty at session open');
+  assert.deepEqual(m.nodes.map((n) => n.id), ['A'], 'only the root is reachable yet');
+  assert.equal(m.nodes[0].state, 'frontier');
+  assert.equal(m.nodes[0].label, undefined);
+});
+
+test('map: edges connect only included nodes', () => {
+  const m = buildMap(CHAIN, ['A', 'B'], 'B');
+  const ids = new Set(m.nodes.map((n) => n.id));
+  for (const [from, to] of m.edges) {
+    assert.ok(ids.has(from) && ids.has(to), 'an edge pointed at an excluded node');
+  }
+});
+
+test('map: revisiting marks a concept current again, not closed', () => {
+  const m = buildMap(CHAIN, ['A', 'B', 'A'], 'A');
+  const a = m.nodes.find((n) => n.id === 'A');
+  const b = m.nodes.find((n) => n.id === 'B');
+  assert.equal(a.state, 'current', 'a re-probed concept still read as finished');
+  assert.equal(b.state, 'closed');
+});
+
+// ── the adaptive count: no denominator, because the length is unknown ──
+
+test('the spine reports concepts covered, and no fake fraction', () => {
+  const spine = shapeSessionSpine({
+    payload: CHAIN, scanTarget: 5,
+    probeState: { principle_id: 'Z', probes: 1, seen: ['A', 'B', 'C', 'D', 'E', 'Z'] },
+  });
+  // six covered against a "target" of five: the target does not bound the walk
+  assert.equal(spine.covered, 6);
+  assert.equal(spine.progress, null, 'a fraction was reported for an unbounded walk');
+});
+
+test('closedIn accumulates across a revisit instead of freezing the first count', () => {
+  // The live complaint: a concept re-probed still read "Closed in 1".
+  let st = { principle_id: 'A', probes: 1, closedIn: {} };
+  const afterLeavingA = mergeClosedIn(st, 'B');
+  assert.deepEqual(afterLeavingA, { A: 1 });
+  st = { principle_id: 'A', probes: 2, closedIn: afterLeavingA };
+  assert.deepEqual(mergeClosedIn(st, 'B'), { A: 3 }, 'the revisit was discarded');
 });

@@ -260,7 +260,7 @@
     .spine[hidden] { display: none; }
     .spine-head { font-size: 10.5px; font-weight: 660; letter-spacing: .1em; text-transform: uppercase;
       color: var(--sp-faint); padding: 0 18px 10px; }
-    .spine .steps { list-style: none; margin: 0; padding: 0 10px; display: flex; flex-direction: column; gap: 1px; }
+    .spine .steps { list-style: none; margin: 0; padding: 0 10px 0 0; display: flex; flex-direction: column; gap: 1px; }
     .spine .step { width: 100%; text-align: left; font: inherit; background: none; border: 0; cursor: default;
       display: grid; grid-template-columns: 20px 1fr; gap: 11px; align-items: start;
       padding: 8px; border-radius: 8px; color: var(--sp-ink2); }
@@ -277,6 +277,31 @@
     /* The one place mid-session a learner is told they were solid. Never a number. */
     .spine .spared-note { color: var(--sp-good); font-weight: 600; }
     .spine .step-pending { color: var(--sp-faint); font-style: italic; }
+    /* ── THE MAP (2026-08-20, after the first live walk) ───────────────────
+       The stepper assumed a fixed-length pass in hierarchy order. The real walk
+       (session probe-v2-4322be6e) went P5,P6,P7,P4,P1,P3,P8,P10,P11 — nine concepts
+       against a target of five, jumping backwards. Drawn as a list that reads as a
+       bug; drawn as a map it reads as what it is.
+
+       Edges are SVG curves in the gutter behind the rows, so a backwards jump is a
+       line that goes back up instead of a counter that goes wrong. */
+    .map-wrap { position: relative; padding: 0 10px 0 20px; }
+    .map-edges { position: absolute; inset: 0; width: 100%; height: 100%;
+      pointer-events: none; overflow: visible; }
+    .map-edges path { fill: none; stroke: var(--sp-rule); stroke-width: 1.5; }
+    .map-edges path.to-current { stroke: var(--sp-blue); opacity: .45; }
+    .spine .steps.map { position: relative; z-index: 1; }
+    /* A frontier concept: reached-adjacent, not yet visited, and deliberately
+       UNNAMED — showing every concept coming would let a learner prep against it. */
+    .spine .step[data-state="frontier"] { padding-top: 4px; padding-bottom: 4px; }
+    .spine .step[data-state="frontier"] .dot {
+      width: 10px; height: 10px; margin-left: 5px; margin-top: 6px;
+      border-style: dashed; background: none;
+    }
+    .spine .step-frontier { font-size: 12px; color: var(--sp-faint); font-style: italic; }
+    /* Returning to a concept is normal here, so it is labelled rather than hidden. */
+    .spine .step-again { color: var(--sp-blue); font-weight: 600; }
+
     .spine-split { margin: 12px 18px 10px; border-top: 1px solid var(--sp-rule-soft); }
     .spine-split[hidden] { display: none; }
     .spine-foot { margin-top: auto; padding: 14px 18px 0; border-top: 1px solid var(--sp-rule-soft); }
@@ -1069,7 +1094,10 @@
            Spec: notes/specs/probe_session_redesign_spec.md -->
       <nav class="spine" id="probeSpine" aria-label="Session progress" hidden>
         <div class="spine-head">Concepts</div>
-        <ul class="steps" id="spineSteps"></ul>
+        <div class="map-wrap">
+          <svg class="map-edges" id="spineEdges" aria-hidden="true"></svg>
+          <ul class="steps map" id="spineSteps"></ul>
+        </div>
         <div class="spine-split" id="spineSplit" hidden></div>
         <ul class="steps" id="spineEnd"></ul>
         <div class="spine-foot">
@@ -1285,91 +1313,85 @@
       if (!nav) return;
       // No concepts = a Pre-Test (no decomposition) or an unreadable payload. Show
       // nothing rather than an empty column: a blank spine reads as broken.
-      if (!spine || !Array.isArray(spine.concepts) || spine.concepts.length === 0) {
+      // Keyed on the MAP, not on visited concepts: at session open nothing has been
+      // reached yet and the rail used to hide entirely, which is why it only appeared
+      // after the first answer. The map still has the root concepts to show.
+      if (!spine || !spine.map || !Array.isArray(spine.map.nodes) || spine.map.nodes.length === 0) {
         nav.hidden = true;
         return;
       }
       spineState = spine;
 
-      const closed = new Set(Array.isArray(spine.closedIds) ? spine.closedIds : []);
-      const rows = spine.concepts.map((c, i) => {
-        const isDone = closed.has(c.id);
-        const isCur = c.id === spine.currentId;
-        const state = isDone ? 'done' : (isCur ? 'current' : 'upcoming');
-        // The count for a FINISHED concept is banked server-side the moment the
-        // scan leaves it (mergeClosedIn) — probes only ever tracks the live one.
-        // A concept with no banked count says nothing rather than guessing.
-        let sub = '', subClass = 'step-sub';
-        if (isCur) {
-          sub = 'In progress';
-        } else if (isDone) {
-          const n = spine.closedIn && spine.closedIn[c.id];
-          if (n === 1) { sub = 'Closed in 1'; subClass = 'step-sub spared-note'; }
-          else if (n > 1) { sub = n + ' questions'; }
-        }
-        // textContent-safe: labels are model-authored, so they are set as text nodes
-        // below rather than interpolated into HTML.
+      // Rows are the map's nodes in VISIT order, then the frontier. Built as DOM
+      // nodes rather than innerHTML because every label is model-authored text.
+      const map = spine.map || { nodes: [], edges: [] };
+      const nodes = Array.isArray(map.nodes) ? map.nodes : [];
+      const rowIndex = new Map();
+      const rows = nodes.map((n, i) => {
+        rowIndex.set(n.id, i);
         const li = document.createElement('li');
         const btn = document.createElement('button');
         btn.className = 'step';
         btn.type = 'button';
-        btn.setAttribute('data-state', state);
-        btn.setAttribute('data-i', String(i));
+        btn.setAttribute('data-state', n.state);
+        btn.setAttribute('data-id', n.id);
+
         const dot = document.createElement('span');
         dot.className = 'dot';
         dot.setAttribute('aria-hidden', 'true');
-        dot.textContent = isDone ? '✓' : String(i + 1);
+        dot.textContent = n.state === 'closed' ? '✓' : (n.state === 'current' ? '•' : '');
+
         const wrap = document.createElement('span');
         const name = document.createElement('span');
-        name.className = 'step-name';
-        name.textContent = c.label;
+        if (n.state === 'frontier') {
+          name.className = 'step-name step-frontier';
+          name.textContent = 'Not yet reached';
+        } else {
+          name.className = 'step-name';
+          name.textContent = n.label || n.id;
+        }
         wrap.appendChild(name);
+
+        // How many questions this concept has cost so far. Accumulates across
+        // revisits — a concept re-probed used to keep saying "Closed in 1".
+        const spent = spine.closedIn && spine.closedIn[n.id];
+        let sub = '', subClass = 'step-sub';
+        if (n.state === 'current') {
+          sub = spent ? 'Back here again' : 'In progress';
+          if (spent) subClass = 'step-sub step-again';
+        } else if (n.state === 'closed') {
+          if (spent === 1) { sub = 'Closed in 1'; subClass = 'step-sub spared-note'; }
+          else if (spent > 1) { sub = spent + ' questions'; }
+        }
         if (sub) {
           const sb = document.createElement('span');
           sb.className = subClass;
           sb.textContent = sub;
           wrap.appendChild(sb);
         }
+
         btn.appendChild(dot); btn.appendChild(wrap);
         li.appendChild(btn);
         return li;
       });
 
-      // The scan is usually SMALLER than the material (5 of 31 on Interview Prep),
-      // and which concepts it picks is decided turn by turn. So the reached ones are
-      // named and the rest of the scan shows as placeholders — never as invented
-      // names, and never as the whole hierarchy, which would leave a finished
-      // 5-concept session looking 84% undone.
-      for (let k = 0; k < (spine.remaining || 0); k++) {
-        const li = document.createElement('li');
-        const btn = document.createElement('button');
-        btn.className = 'step'; btn.type = 'button';
-        btn.setAttribute('data-state', 'upcoming');
-        const dot = document.createElement('span');
-        dot.className = 'dot'; dot.setAttribute('aria-hidden', 'true');
-        dot.textContent = String(spine.concepts.length + k + 1);
-        const wrap = document.createElement('span');
-        const name = document.createElement('span');
-        name.className = 'step-name step-pending';
-        name.textContent = 'Still to come';
-        wrap.appendChild(name);
-        btn.appendChild(dot); btn.appendChild(wrap);
-        li.appendChild(btn);
-        rows.push(li);
-      }
-
       const list = $('spineSteps');
+      list.className = 'steps map';
       list.replaceChildren(...rows);
 
-      // The transfer problem, below a divider — it is a different kind of work.
-      const end = $('spineEnd');
+      // Edges, drawn AFTER layout so each row's real height is known — labels wrap
+      // to two lines often enough that assuming a fixed row height mis-draws them.
+      requestAnimationFrame(() => drawMapEdges(map.edges, rowIndex));
+
+      // The closing problem, below a divider — a different kind of work.
       const endLi = document.createElement('li');
       const endBtn = document.createElement('button');
       endBtn.className = 'step';
       endBtn.type = 'button';
       endBtn.setAttribute('data-state', transferPending ? 'current' : 'upcoming');
       const endDot = document.createElement('span');
-      endDot.className = 'dot'; endDot.setAttribute('aria-hidden', 'true');
+      endDot.className = 'dot';
+      endDot.setAttribute('aria-hidden', 'true');
       endDot.textContent = '◆';
       const endWrap = document.createElement('span');
       const endName = document.createElement('span');
@@ -1378,22 +1400,60 @@
       endWrap.appendChild(endName);
       endBtn.appendChild(endDot); endBtn.appendChild(endWrap);
       endLi.appendChild(endBtn);
-      end.replaceChildren(endLi);
+      $('spineEnd').replaceChildren(endLi);
       $('spineSplit').hidden = false;
 
-      // Count against the SCAN, not the material.
-      const total = spine.scanTarget || spine.concepts.length;
-      const done = closed.size;
-      $('spineCount').textContent = transferPending
-        ? 'Last step'
-        : Math.min(done + 1, total) + ' of ' + total;
-      $('spineCountLab').textContent = transferPending ? '' : 'concepts';
-      const pct = spine.progress ? spine.progress.pct : 0;
-      $('spineBar').style.width = pct + '%';
+      // NO FRACTION. The walk's length is not knowable — the live session covered 9
+      // concepts against a derived target of 5 — so any percentage was a claim the
+      // learner watched go wrong. Report what has actually been covered.
+      const covered = spine.covered || 0;
+      $('spineCount').textContent = transferPending ? 'Last step' : String(covered);
+      $('spineCountLab').textContent = transferPending
+        ? ''
+        : (covered === 1 ? 'concept so far' : 'concepts so far');
+      $('spineBar').parentNode.style.display = 'none';
       $('spineNote').textContent = transferPending
         ? 'One problem, then your report.'
-        : 'A concept you close in one question moves this further than one you need both for.';
+        : 'The scan follows what you say, so it doubles back when that is where the gap is.';
       nav.hidden = false;
+    }
+
+    // drawMapEdges — one bezier per dependency, bulging into the left gutter. A
+    // backwards jump is then a line that visibly goes back up the rail.
+    function drawMapEdges(edges, rowIndex) {
+      const list = $('spineSteps');
+      const svg = $('spineEdges');
+      if (!list || !svg) return;
+      svg.replaceChildren();
+      if (!Array.isArray(edges) || edges.length === 0) return;
+
+      const base = list.getBoundingClientRect();
+      const centreOf = (id) => {
+        const i = rowIndex.get(id);
+        if (i === undefined || !list.children[i]) return null;
+        const r = list.children[i].getBoundingClientRect();
+        return r.top - base.top + r.height / 2;
+      };
+      // Measure the dot column rather than hardcoding it — the rail's padding and the
+      // dot size have both moved once already, and a stale constant draws the edges
+      // outside the wrapper where they get clipped.
+      const firstDot = list.querySelector('.dot');
+      const GUTTER = firstDot
+        ? (firstDot.getBoundingClientRect().left - base.left + firstDot.getBoundingClientRect().width / 2)
+        : 18;
+      for (const [from, to] of edges) {
+        const y1 = centreOf(from); const y2 = centreOf(to);
+        if (y1 === null || y2 === null) continue;
+        // Bulge left, and further for a longer jump, so overlapping edges stay apart.
+        const bulge = Math.min(14, 4 + Math.abs(y2 - y1) / 12);
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d',
+          'M ' + GUTTER + ' ' + y1
+          + ' C ' + (GUTTER - bulge) + ' ' + y1
+          + ', ' + (GUTTER - bulge) + ' ' + y2
+          + ', ' + GUTTER + ' ' + y2);
+        svg.appendChild(path);
+      }
     }
 
     async function refreshSpine() {

@@ -123,8 +123,11 @@ function mergeSeen(prevState, declaredId, validIds) {
 // both the outgoing id and its final count — the rail's "Closed in 1" label is not
 // reconstructable afterwards.
 //
-// NEVER OVERWRITES. A learner can be brought back to a concept; relabelling it with
-// the revisit's count would erase the fact that they closed it in one the first time.
+// ACCUMULATES ACROSS REVISITS. It used to keep only the first count, on the theory
+// that a revisit should not erase "you closed this in one". The first live walk
+// (probe-v2-4322be6e, 2026-08-20) killed that: the Prober returns to concepts, and a
+// concept being re-probed still read "Closed in 1", which is a claim the learner can
+// see is false. The honest number is the total the concept has cost so far.
 function mergeClosedIn(prevState, declaredId) {
   const prior = (prevState && prevState.closedIn && typeof prevState.closedIn === 'object')
     ? { ...prevState.closedIn }
@@ -134,9 +137,105 @@ function mergeClosedIn(prevState, declaredId) {
   if (declaredId === prevState.principle_id) return prior;           // same concept
   const spent = Number(prevState.probes);
   if (!Number.isFinite(spent) || spent < 1) return prior;
-  if (prevState.principle_id in prior) return prior;                 // already banked
-  prior[prevState.principle_id] = Math.min(Math.floor(spent), CAP);
+  const already = Number(prior[prevState.principle_id]);
+  const base = Number.isFinite(already) && already > 0 ? already : 0;
+  // NOT clamped to CAP. The cap is stated in the Prober's prompt, not enforced in
+  // code, and the live walk showed 3 probes on a concept whose cap is 2. Clamping
+  // would hide that from the learner AND from anyone reading the row later.
+  prior[prevState.principle_id] = base + Math.floor(spent);
   return prior;
+}
+
+// buildMap — the reached territory, plus ONE ring of what it borders.
+//
+// WHY A MAP AND NOT A LIST (2026-08-20, after the first live walk). The rail assumed
+// a fixed-length linear pass. Session probe-v2-4322be6e actually walked
+// P5,P6,P7,P4,P1,P3,P8,P10,P11 — nine concepts against a derived target of five, out
+// of hierarchy order, jumping backwards. A stepper renders that as a bug; a map
+// renders it as what it is.
+//
+// THE DISCLOSURE RULE — the reason this shapes the payload rather than the CSS.
+// A reached concept ships its label. A FRONTIER concept ships its id and its edges
+// and NOTHING ELSE. Handing over the whole graph would let a learner read every
+// concept coming and prepare against it, and Summit's pitch rests on not being
+// gameable. Taylor ruled 2026-08-20: reached, plus one ring, unlabeled.
+//
+// `depends_on` itself is NOT secret — it is edges between concepts, and the labels
+// already shipped are far more revealing than the arrows. It was excluded from the
+// original allowlist only because the stepper did not need it. bridge_value stays
+// out on its own merits: it is the hand-over premise, sealed even from some of the
+// Prober's own modes.
+function buildMap(payload, seenIds, currentId) {
+  const all = conceptsFrom(payload);
+  if (all.length === 0) return { nodes: [], edges: [] };
+
+  const raw = Array.isArray(payload.principle_hierarchy) ? payload.principle_hierarchy : [];
+  const known = new Set(all.map((c) => c.id));
+  const labelOf = new Map(all.map((c) => [c.id, c.label]));
+
+  // Undirected adjacency: a frontier is one ring in EITHER direction. A concept the
+  // learner has reached borders both what it was built on and what builds on it, and
+  // hiding the latter would make the map look like a dead end every time.
+  const adj = new Map(all.map((c) => [c.id, new Set()]));
+  for (const n of raw) {
+    if (!n || !known.has(n.id)) continue;
+    for (const dep of (Array.isArray(n.depends_on) ? n.depends_on : [])) {
+      if (!known.has(dep)) continue;              // dangling LLM reference
+      adj.get(n.id).add(dep);
+      adj.get(dep).add(n.id);
+    }
+  }
+
+  const reached = [];
+  for (const id of (Array.isArray(seenIds) ? seenIds : [])) {
+    if (known.has(id) && !reached.includes(id)) reached.push(id);
+  }
+  if (currentId && known.has(currentId) && !reached.includes(currentId)) reached.push(currentId);
+
+  const reachedSet = new Set(reached);
+  const frontier = new Set();
+  if (reached.length === 0) {
+    // Session open: nothing reached yet. The rail used to hide entirely here, which
+    // is why it only appeared after the first answer. Show the ROOTS — concepts with
+    // no prerequisites — as the opening frontier, so the map exists from turn one.
+    for (const n of raw) {
+      if (!n || !known.has(n.id)) continue;
+      const deps = (Array.isArray(n.depends_on) ? n.depends_on : []).filter((d) => known.has(d));
+      if (deps.length === 0) frontier.add(n.id);
+    }
+  } else {
+    for (const id of reached) {
+      for (const nb of (adj.get(id) || [])) if (!reachedSet.has(nb)) frontier.add(nb);
+    }
+  }
+
+  const nodes = [];
+  for (const id of reached) {
+    nodes.push({
+      id,
+      label: labelOf.get(id),
+      state: id === currentId ? 'current' : 'closed',
+    });
+  }
+  // Frontier nodes carry NO label. Deliberately omitted rather than nulled: a null
+  // still announces that a name exists and is being withheld.
+  for (const id of frontier) nodes.push({ id, state: 'frontier' });
+
+  const included = new Set(nodes.map((n) => n.id));
+  const edges = [];
+  const drawn = new Set();
+  for (const n of raw) {
+    if (!n || !included.has(n.id)) continue;
+    for (const dep of (Array.isArray(n.depends_on) ? n.depends_on : [])) {
+      if (!included.has(dep)) continue;
+      const key = dep + '' + n.id;
+      if (drawn.has(key)) continue;
+      drawn.add(key);
+      edges.push([dep, n.id]);            // prerequisite -> dependent
+    }
+  }
+
+  return { nodes, edges };
 }
 
 // shapeSessionSpine — { payload, probeState, onTransfer } -> the rail's whole view.
@@ -206,17 +305,19 @@ function shapeSessionSpine({ payload, probeState, onTransfer = false, scanTarget
   if (all.length === 0) {
     return {
       concepts: [], currentId: null, closedIds: [], closedCount: 0, closedIn: {},
-      probes: 0, cap: CAP, scanTarget: target, remaining: 0, progress: null,
+      probes: 0, cap: CAP, scanTarget: target, remaining: 0, covered: 0,
+      map: { nodes: [], edges: [] }, progress: null,
     };
   }
 
-  // The denominator is the SCAN, not the material.
-  const steps = target !== null ? target : all.length;
-  const total = steps * CAP + TRANSFER_SLOTS;
-  const retired = Math.min(
-    total,
-    closedIds.length * CAP + spentOnCurrent + (onTransfer ? TRANSFER_SLOTS : 0),
-  );
+  // NO DENOMINATOR. The walk's length is not knowable: the live session visited 9
+  // concepts against a derived target of 5, because gapfinder_target_areas and the
+  // Prober's actual concept SELECTION are uncoupled — the number comes from the
+  // dependency graph and the model does not honour it. Any fraction built on it is a
+  // claim the learner watches go wrong. So the rail reports what has been COVERED and
+  // the bar is gone. Restore a fraction only when something actually bounds the walk.
+  const covered = new Set(seen);
+  if (currentId) covered.add(currentId);
 
   return {
     concepts,
@@ -228,11 +329,13 @@ function shapeSessionSpine({ payload, probeState, onTransfer = false, scanTarget
     cap: CAP,
     scanTarget: target,
     remaining,
-    progress: { retired, total, pct: Math.min(100, Math.round((retired / total) * 100)) },
+    covered: covered.size,
+    map: buildMap(payload, seen, currentId),
+    progress: null,   // see NO DENOMINATOR above
   };
 }
 
-module.exports = { shapeSessionSpine, mergeSeen, mergeClosedIn, pickConcept, CAP, TRANSFER_SLOTS };
+module.exports = { shapeSessionSpine, mergeSeen, mergeClosedIn, buildMap, pickConcept, CAP, TRANSFER_SLOTS };
 
 // ── The endpoint handler ──────────────────────────────────────────────
 // GET /api/probe/v2/:sessionId/spine — the rail's read.
@@ -264,7 +367,9 @@ async function handleProbeV2Spine(req, res, deps) {
     return res.status(404).json({ error: 'session_not_found' });
   }
 
-  const EMPTY = { concepts: [], currentId: null, closedIds: [], closedCount: 0, closedIn: {}, probes: 0, cap: CAP, scanTarget: null, remaining: 0, progress: null };
+  const EMPTY = { concepts: [], currentId: null, closedIds: [], closedCount: 0, closedIn: {},
+    probes: 0, cap: CAP, scanTarget: null, remaining: 0, covered: 0,
+    map: { nodes: [], edges: [] }, progress: null };
   if (!meta.materialId) return res.status(200).json(EMPTY);
 
   let payload = null;
