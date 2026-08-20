@@ -797,3 +797,9 @@ inherits it, so never add per-call-site provider branches.
 - If the unique index starts REJECTING legitimate reps: a branch in
   `lib/fluency-drill-machine.js` began emitting two reps for one node in one turn. The index assumes
   at most one; that invariant is pinned in `tests/unit/fluency-rep-idempotency.test.js`.
+
+## Layout / scrolling (probe.html report)
+- If a page can't be scrolled: check the whole ancestor chain, not one rule — `body` ([probe.html:39](public/probe.html#L39)), `.screen` (:43), `#resultScreen:has(.rep)` (:250), `.rep` (:252). Any one `overflow:hidden` or fixed height swallows the rest.
+- If a "scroll fix" appears to do nothing: the edit probably matched a DUPLICATE declaration. `.rep` is declared twice in probe.html — grep the property across the whole file and confirm which one wins.
+- If a layout test passes but the page is unscrollable by hand: the test used `scrollIntoView`. `overflow:hidden` still accepts programmatic `scrollTop` — only `page.mouse.wheel` reproduces a user. Use `tests/browser/helpers/scroll.js`.
+- Repro/regression: `npx playwright test tests/browser/scroll-reachability.spec.js`

@@ -277,6 +277,22 @@ When surfacing a queued item for Taylor, the turn has **exactly three parts, in 
 
 **The tell it was violated:** Taylor says *"what am I supposed to do?"* — which means the ask was there but buried under correct, well-organized analysis. Analysis is not the deliverable; the ask is.
 
+### Layout claims need a browser, not a diff (Origin: Taylor 2026-08-20)
+
+**NEVER say a scroll / overflow / height / sizing / mobile-layout bug is fixed without having driven a real browser at a short viewport and watched it.** Reading CSS cannot settle it: scrolling is what the browser COMPUTES from a whole ancestor chain, and any one link can silently swallow the rest. Three probe.html report fixes in a row shipped as "done" while the page was still unscrollable.
+
+**Trigger — any edit touching:** `overflow`, `height`/`max-height`/`min-height`, `position:fixed`/`sticky`, `flex`/`grid` sizing, `100vh`/`dvh`, `:has()` layout rules, or any prompt phrased as "I can't scroll / it's cut off / it runs off the screen."
+
+**What running it means — all four:**
+1. Add or extend a spec in `summit/v1/tests/browser/` using `tests/browser/helpers/scroll.js`, at a **short viewport** (`SHORT` 1280x480 and `PHONE` 390x620). A full-height viewport hides overflow bugs by definition.
+2. **Wheel, never `scrollIntoView`.** `overflow:hidden` blocks the wheel but still accepts programmatic `scrollTop` -- so `scrollIntoViewIfNeeded()` PASSES on a page no human can scroll. It would have green-lit every one of the three bad fixes. Use `expectBottomReachable()`.
+3. **Prove the counter-example by running it.** Re-inject the bug, watch the test go red, restore. A layout test that has never failed is decoration. Say in the report which injected change made it fail.
+4. Report the actual run output. "Should scroll now" is not a result.
+
+**Duplicate-rule trap.** These files carry near-identical CSS strings in more than one place (`.rep` is declared twice in probe.html). A string edit can match the wrong copy and report success while the live rule is untouched -- that is literally how b48673b survived. **After any layout edit, grep the whole file for the property and confirm which declaration actually wins**, rather than trusting that one edit landed.
+
+**The honest floor:** this catches reachability and horizontal overflow. It does NOT catch "it looks wrong" -- spacing, alignment, ugly wrapping. Those still need Taylor's eyes. Don't claim the test covers taste.
+
 ### Testing Discipline (TDD)
 - **Test before fix.** Write the test, run it, watch it fail for the RIGHT reason, then write the fix to make it pass. A test that passes before the fix is testing nothing.
 - **Characterization tests** (retroactive coverage for working code that has no test). The "must fail first" rule doesn't apply — the code already works. Substitute discipline: the test must PASS against current code AND have a documented counter-example — the exact code change that would make the test fail. If you can't write the counter-example, the test pins nothing; drop it. The counter-example is what separates real characterization from theater.
