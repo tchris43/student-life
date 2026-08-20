@@ -45,6 +45,8 @@ const encodingRecord = require('./lib/encoding-record.js');
 const curriculumDesigner = require('./lib/curriculum-designer.js');
 // #288 item 3 — renders a compiled gameplan for the learner to confirm or correct.
 const gameplanDisplay = require('./lib/gameplan-display.js');
+// #276 item 6 — validates in-session element defects into re-carve requests.
+const elementDefectRouting = require('./lib/element-defect-routing.js');
 // #256: the headless at-creation Decomposer. Runs the carve from the source alone,
 // before any learner conversation — see lib/decompose-runner.js.
 const decomposeRunner = require('./lib/decompose-runner.js');
@@ -1092,6 +1094,29 @@ function getEndLoopTool() {
         brief_summary: {
           type: 'string',
           description: 'One short paragraph naming what was built in this session. Used as scoring context.',
+        },
+        // #276 item 6 — element-decomposition defects noticed IN SESSION. OPTIONAL,
+        // and inert until Scott's A3 prompt emits it (same posture as world_state).
+        // Reported, never repaired mid-session: A3 re-cutting its own denominator
+        // would change what k/n means halfway through the session.
+        element_defects: {
+          type: 'array',
+          description: 'Optional. Principles whose element set did not hold up in session — a step '
+            + 'boundary cut in the wrong place, a step the learner had to make that is not in the set, '
+            + 'or one step split into two. Report it; do NOT try to fix the set yourself. The '
+            + 'Decomposer re-carves it before the next session.',
+          items: {
+            type: 'object',
+            properties: {
+              unit_id: { type: 'string', description: 'The principle whose element set is wrong.' },
+              kind: {
+                type: 'string',
+                enum: ['boundary_miscut', 'element_missing', 'element_falsely_split'],
+              },
+              note: { type: 'string', description: 'One sentence on what did not hold up.' },
+            },
+            required: ['unit_id'],
+          },
         },
         world_state: {
           type: 'string',
@@ -3846,6 +3871,41 @@ app.post('/api/chat', async (req, res) => {
           });
       };
 
+      // #276 item 6 — park any element-decomposition defect for the Decomposer.
+      // Mirrors saveWorldStateOnClose exactly: project-scoped, fire-and-forget, and
+      // INERT until Scott's A3 prompt emits the field. Routing validates each defect
+      // against the persisted carve (lib/element-defect-routing.js) and refuses
+      // anything naming a unit that no longer exists, so a stale A3 cannot spend the
+      // re-carve attempt cap on a node nobody can find.
+      const saveElementDefectsOnClose = () => {
+        const pid = existingSessionMeta && existingSessionMeta.projectId;
+        if (!pid || !db.isEnabled() || !elementDefectRouting.hasElementDefects(endLoopInput.element_defects)) {
+          return;
+        }
+        db.getProjectDecomposition(pid)
+          .then((decomposition) => {
+            const routed = elementDefectRouting.routeElementDefects(
+              endLoopInput.element_defects, decomposition,
+            );
+            if (routed.rejected.length) {
+              // Surfaced, never silent — a rejected defect usually means A3 is
+              // reasoning about a stale or renamed carve, which is worth seeing.
+              console.warn(
+                `[element-defect] project=${pid} session=${sessionId} rejected `
+                + routed.rejected.map((x) => x.reason).join(','),
+              );
+            }
+            if (routed.truncated) {
+              console.warn(`[element-defect] project=${pid} truncated ${routed.truncated} over cap`);
+            }
+            if (!routed.requests.length) return null;
+            return db.appendPendingRecarveRequests(pid, routed.requests);
+          })
+          .catch((err) => {
+            console.error(`[element-defect] save error session=${sessionId}: ${err && err.message}`);
+          });
+      };
+
       if (closeType === 'transfer_problem' && !applicationProblem) {
         // Backend-enforced conditional required: application_problem MUST be
         // present when close_type=transfer_problem. Soft-fail per design.
@@ -3870,6 +3930,7 @@ app.post('/api/chat', async (req, res) => {
       } else if (closeType === 'transfer_problem') {
         // W3: a real transfer-problem close was reached → capture the world state.
         saveWorldStateOnClose();
+        saveElementDefectsOnClose();   // #276 item 6 — same two close paths as world_state
         // Slice D: A3 posed a transfer problem and called end_loop. The next
         // user message will be the unaided application response. Persist the
         // close state + transition phase to awaiting_close_response so the
@@ -3933,6 +3994,7 @@ app.post('/api/chat', async (req, res) => {
       } else if (closeType === 'incomplete_session') {
         // W3: a real incomplete-session close was reached → capture the world state.
         saveWorldStateOnClose();
+        saveElementDefectsOnClose();   // #276 item 6 — same two close paths as world_state
         // Slice C: incomplete close — fire A4 with no application context,
         // transition session to phase=closed. Per A4 prompt: "application
         // response often absent — normal case, not an error."

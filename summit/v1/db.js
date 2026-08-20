@@ -4986,6 +4986,83 @@ async function setFluencyDrillState(sessionId, state) {
   }
 }
 
+// ----- pending re-carve requests (#276 item 6, migration 085) -----
+//
+// Park an element-defect re-carve request for the Decomposer. MERGES by unitId:
+// two sessions reporting the same bad node are ONE request, because the Decomposer
+// re-cuts a principle's whole element set — asking twice would spend the re-carve
+// attempt cap twice on identical work.
+//
+// FIRE-AND-FORGET by contract. It runs on the close path, where the learner is
+// finishing a session, and nothing about a diagnostic note may endanger that. A
+// missing migration costs the report, never the close.
+async function appendPendingRecarveRequests(projectId, requests) {
+  try {
+    const client = getClient();
+    if (!client || !projectId) return false;
+    const incoming = Array.isArray(requests) ? requests.filter((r) => r && r.unitId) : [];
+    if (!incoming.length) return false;
+
+    const { data, error: readErr } = await client
+      .from('projects')
+      .select('pending_recarve_requests')
+      .eq('id', projectId)
+      .maybeSingle();
+    if (readErr) {
+      console.error(`[appendPendingRecarveRequests] read project=${projectId} failed:`, readErr.message);
+      return false;
+    }
+    const existing = (data && Array.isArray(data.pending_recarve_requests))
+      ? data.pending_recarve_requests : [];
+
+    // Merge on unitId, keeping the EXISTING entry. It already carries the attempt
+    // count, and letting a fresh report reset that would uncap the retry — the same
+    // reason attempts live in the row rather than being recounted at call time.
+    const byUnit = new Map(existing.filter((r) => r && r.unitId).map((r) => [r.unitId, r]));
+    let added = 0;
+    for (const r of incoming) {
+      if (byUnit.has(r.unitId)) continue;
+      byUnit.set(r.unitId, { ...r, requestedAt: new Date().toISOString(), attempts: 0 });
+      added += 1;
+    }
+    if (!added) return false;   // nothing new — skip the write entirely
+
+    const { error } = await client
+      .from('projects')
+      .update({ pending_recarve_requests: Array.from(byUnit.values()) })
+      .eq('id', projectId);
+    if (error) {
+      console.error(`[appendPendingRecarveRequests] project=${projectId} failed:`, error.message);
+      return false;
+    }
+    console.log(`[recarve-pending] project=${projectId} +${added} (total ${byUnit.size})`);
+    return true;
+  } catch (err) {
+    console.error(`[appendPendingRecarveRequests] project=${projectId} threw:`, err && err.message);
+    return false;
+  }
+}
+
+async function getPendingRecarveRequests(projectId) {
+  try {
+    const client = getClient();
+    if (!client || !projectId) return [];
+    const { data, error } = await client
+      .from('projects')
+      .select('pending_recarve_requests')
+      .eq('id', projectId)
+      .maybeSingle();
+    if (error) {
+      console.error(`[getPendingRecarveRequests] project=${projectId} failed:`, error.message);
+      return [];
+    }
+    return (data && Array.isArray(data.pending_recarve_requests)) ? data.pending_recarve_requests : [];
+  } catch (err) {
+    console.error(`[getPendingRecarveRequests] project=${projectId} threw:`, err && err.message);
+    return [];
+  }
+}
+
 // ----- generation failures (shared-todo #282, migration 083) -----
 //
 // One row per generation that failed before reaching the learner. FIRE-AND-FORGET
@@ -5694,6 +5771,8 @@ module.exports = {
   persistProbeReports,
   persistProbeCards,
   insertGenerationFailure,
+  appendPendingRecarveRequests,
+  getPendingRecarveRequests,
   getFluencyDrillState,
   setFluencyDrillState,
   setProbeTransfer,
