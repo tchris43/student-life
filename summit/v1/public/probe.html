@@ -243,8 +243,11 @@
     /* With the report fixed over the page, whatever is behind it must not scroll
        either — otherwise the wheel moves a document nobody can see and the report
        appears frozen. */
-    html:has(.rep), body:has(.rep){overflow:hidden; height:100%;}
-    #resultScreen:has(.rep){overflow:hidden;}
+    /* The report scrolls. An earlier version locked the page so the layout could
+       be pinned to the viewport; that pinning is gone (the note takes the height it
+       needs), and the lock stayed behind — which left the learner unable to reach
+       the bottom of a long note at all. */
+    #resultScreen:has(.rep){overflow-y:auto;}
     #resultScreen:has(.rep) .card{max-width:none; margin:0; padding:0; background:none; box-shadow:none;}
     .rep{
       position:fixed; left:0; right:0; bottom:0; top:var(--summit-header-h, 52px);
