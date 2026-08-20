@@ -95,7 +95,8 @@ function validateMasterShape(candidate) {
 //     schedule every decomposed unit in the curriculum or drop it from
 //     decomposition.
 //
-// WARNINGS: none currently. (`warnings` is still returned — always [] — so
+// WARNINGS: scoring_n_mismatch (#298 ask 4) — a declared count that disagrees with
+// the derivable steps. Recorded, never blocking. (`warnings` is still returned — so
 // callers have a uniform shape and soft checks can be added later.)
 //
 // DECISION (Taylor 2026-07-03): a unit's dependency may be satisfied by an
@@ -224,12 +225,48 @@ function checkDependencyCompleteness(master) {
       }
       seenStepKeys.add(step.step_key);
     }
-    // The spec's one named validator. A MISSING scoring_n beside a present path fails
-    // here too, and deliberately: a half-authored substrate is worse than none, because
-    // A4 reads n as undefined and the k/n signal the whole loop runs on becomes NaN
-    // silently, with no bad value anywhere for anyone to notice.
-    if (u.scoring_n !== derivableCount) {
+    // SPLIT into two different verdicts (Scott's ruling on #298 ask 4, 2026-08-20).
+    // They were one check, and conflating them broke his earlier ruling.
+    //
+    // MISSING scoring_n beside a present path is a hard ERROR, and deliberately: a
+    // half-authored substrate is worse than none, because A4 reads n as undefined and
+    // the k/n signal the whole loop runs on becomes NaN silently, with no bad value
+    // anywhere for anyone to notice.
+    //
+    // A MISMATCH — declared, but not equal to the derivable count — is a WARNING.
+    // Scott, 2026-08-18 and again on #298: "the count drifts run-to-run, so do not
+    // reject on mismatch." Rejecting it means a real carve whose count wobbles cannot
+    // be promoted at all, which is the situation the ruling exists to prevent. The
+    // drift is also the measurement that decides whether this can ever be tightened,
+    // so it has to be RECORDED rather than either blocked or silently corrected.
+    //
+    // Revisit to a hard reject once the granularity test (two Opus decomps of the same
+    // chapter) shows scoring_n is stable node-by-node.
+    // THREE cases, and only the third is the drift Scott ruled on.
+    //
+    // The path test is PRESENCE (`hasPath`, the shape test above), not non-emptiness.
+    // An empty `scoring_path: []` beside `scoring_n: 0` is perfectly consistent — a
+    // node with no derivable steps — and an earlier non-empty test here wrongly
+    // rejected it. Emptiness is the COUNT's business, not presence's.
+    if (hasPath && typeof u.scoring_n !== 'number') {
       errors.push({
+        code: 'scoring_n_missing',
+        unit_id: u.unit_id,
+        derivable: derivableCount,
+      });
+    } else if (typeof u.scoring_n === 'number' && !hasPath) {
+      // A denominator with no elements under it. NOT drift — structurally impossible,
+      // and the worse of the two halves: every learner reads k/n = 0/n forever, and
+      // nothing else in the payload is malformed enough for another gate to notice.
+      // Scott's ruling was about a count disagreeing with a REAL path; it does not
+      // reach this case, so this stays a hard reject.
+      errors.push({
+        code: 'scoring_n_without_path',
+        unit_id: u.unit_id,
+        declared: u.scoring_n,
+      });
+    } else if (typeof u.scoring_n === 'number' && u.scoring_n !== derivableCount) {
+      warnings.push({
         code: 'scoring_n_mismatch',
         unit_id: u.unit_id,
         declared: u.scoring_n,
@@ -428,7 +465,8 @@ const _DECOMP_INTERNAL_CODES = new Set([
   // #276 element-substrate invariants — decomposition-INTERNAL by the same test as
   // every code above: each is checkable from the decomposition alone with no
   // curriculum, and a re-decompose is the fix.
-  'scoring_n_mismatch',
+  'scoring_n_missing',
+  'scoring_n_without_path',
   'derivable_step_missing_canonical',
   'step_key_collides_with_unit',
   'step_key_collides_with_leaf',
@@ -461,11 +499,14 @@ function validateDecompositionIntegrity(decomposition) {
   // Then the decomposition-INTERNAL semantic invariants (curriculum-dependent codes filtered).
   const r = checkDependencyCompleteness({ decomposition: arr, curriculum: [] });
   const errors = (r.errors || []).filter((e) => e && _DECOMP_INTERNAL_CODES.has(e.code));
-  return { valid: errors.length === 0, errors };
+  // Warnings ride OUT (#298 ask 4). scoring_n drift is recorded, never blocking — and
+  // the drift is the measurement that decides whether the rule can ever be tightened,
+  // so computing it here and discarding it would defeat the ruling either way.
+  return { valid: errors.length === 0, errors, warnings: r.warnings || [] };
 }
 
 // =====================================================================
-// validateDecomposePayload(payload) → { valid, errors }
+// validateDecomposePayload(payload) → { valid, errors, warnings }
 // =====================================================================
 // shared-todo #258, Taylor ruled REQUIRED (not additive) 2026-08-10.
 //
@@ -549,7 +590,10 @@ function validateDecomposePayload(payload) {
     curriculum: [],
   });
   const errors = (r.errors || []).filter((e) => e && _DECOMP_INTERNAL_CODES.has(e.code));
-  return { valid: errors.length === 0, errors };
+  // Warnings ride OUT (#298 ask 4). scoring_n drift is recorded, never blocking — and
+  // the drift is the measurement that decides whether the rule can ever be tightened,
+  // so computing it here and then discarding it would defeat the ruling either way.
+  return { valid: errors.length === 0, errors, warnings: r.warnings || [] };
 }
 
 function validateMasterForPromotion(candidate) {

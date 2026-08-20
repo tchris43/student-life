@@ -127,36 +127,53 @@ test('an empty scoring_path with scoring_n 0 is accepted', () => {
 // scoring_n === count(derivable) — the spec's one named validator
 // ---------------------------------------------------------------------------
 
-// CE: fails if the mismatch check is dropped or downgraded to a warning. This is the
-// exact payload measured passing every live gate on 2026-08-17.
-test('a node whose scoring_n does not match its derivable count is rejected', () => {
+// SUPERSEDED 2026-08-20 by Scott's ruling on #298 ask 4, which restored his 08-18
+// position: "the count drifts run-to-run, so do not reject on mismatch." This test
+// previously asserted a hard reject and its counter-example was "fails if the check is
+// downgraded to a warning" — that downgrade is now the intended behavior. Rejecting a
+// mismatch means a real carve whose count wobbles cannot be promoted at all.
+//
+// CE: fails if a mismatch is either dropped entirely (the drift stops being measurable,
+// and the drift is what decides whether this can ever be tightened) or promoted back to
+// a hard error (a wobbling carve becomes unpublishable).
+test('a mismatched scoring_n is a recorded WARNING, not a rejection', () => {
   const p = goodPayload();
   p.decomposition[0].scoring_n = 99;
   const r = validateDecomposePayload(p);
-  assert.equal(r.valid, false);
-  assert.ok(r.errors.some((e) => e.code === 'scoring_n_mismatch'), JSON.stringify(r.errors));
+  assert.equal(r.valid, true, JSON.stringify(r.errors));
+  assert.ok(
+    (r.warnings || []).some((w) => w.code === 'scoring_n_mismatch'),
+    JSON.stringify(r.warnings),
+  );
 });
 
 // CE: fails if `input` steps are counted toward n. They are GIVENS — handed to the
 // learner, never produced by them — so counting them would inflate the denominator and
 // make every learner look permanently short of the mark.
 test('input steps do not count toward scoring_n', () => {
+  // The INTENT is unchanged and still load-bearing — counting givens would inflate the
+  // denominator and make every learner look permanently short. Only the VERDICT moved:
+  // the disagreement is now surfaced as a warning rather than a rejection (#298 ask 4).
   const p = goodPayload();
   p.decomposition[0].scoring_n = 3; // 3 steps, but only 2 are derivable
   const r = validateDecomposePayload(p);
-  assert.equal(r.valid, false);
-  assert.ok(r.errors.some((e) => e.code === 'scoring_n_mismatch'), JSON.stringify(r.errors));
+  const w = (r.warnings || []).find((x) => x.code === 'scoring_n_mismatch');
+  assert.ok(w, JSON.stringify(r.warnings));
+  assert.equal(w.derivable, 2, 'the input step is excluded from the derivable count');
 });
 
 // CE: fails if a missing scoring_n is allowed to sit beside a present scoring_path.
 // A half-authored substrate is worse than none: A4 would read n as undefined and the
 // k/n signal the whole loop runs on becomes NaN, silently.
 test('a scoring_path with no scoring_n is rejected', () => {
+  // STILL a hard reject — Scott kept this half explicitly (#298 ask 4). The code moved
+  // from scoring_n_mismatch to its own scoring_n_missing, because conflating it with
+  // drift is what made the ruling impossible to honor.
   const p = goodPayload();
   delete p.decomposition[0].scoring_n;
   const r = validateDecomposePayload(p);
   assert.equal(r.valid, false);
-  assert.ok(r.errors.some((e) => e.code === 'scoring_n_mismatch'), JSON.stringify(r.errors));
+  assert.ok(r.errors.some((e) => e.code === 'scoring_n_missing'), JSON.stringify(r.errors));
 });
 
 // CE: fails if the check is triggered by scoring_path alone. This is the MIRROR of the
@@ -164,11 +181,15 @@ test('a scoring_path with no scoring_n is rejected', () => {
 // every learner k/n = 0/5 forever, and nothing in the payload is malformed enough for
 // any other gate to notice. Surfaced by the intent-check pass, 2026-08-17.
 test('a scoring_n with no scoring_path is rejected', () => {
+  // STILL a hard reject, and deliberately OUTSIDE Scott's mismatch ruling: this is not
+  // drift between a count and a real path, it is a denominator with no elements under
+  // it. Every learner reads k/n = 0/n forever and no other gate notices. Its own code,
+  // scoring_n_without_path, so it can never be relaxed by a future mismatch decision.
   const p = goodPayload();
   delete p.decomposition[0].scoring_path;
   const r = validateDecomposePayload(p);
   assert.equal(r.valid, false);
-  assert.ok(r.errors.some((e) => e.code === 'scoring_n_mismatch'), JSON.stringify(r.errors));
+  assert.ok(r.errors.some((e) => e.code === 'scoring_n_without_path'), JSON.stringify(r.errors));
 });
 
 // ---------------------------------------------------------------------------

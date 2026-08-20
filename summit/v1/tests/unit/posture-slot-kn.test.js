@@ -65,16 +65,18 @@ test('a turn carrying BOTH fractions still reads the right one', () => {
   // ride in the same head. The bar must key off the bracketed one regardless of
   // which appears first.
   const re = loopMarkerRe();
-  const turn = '[Summit — Core Loop — Develop — 3/7] ⟦2/9⟧ now, what follows from that?';
+  // Scott's VERBATIM line (#300 ask 3), replacing an invented example:
+  //   ⟦2/6⟧ [Agent 3 — August 19 — Core Loop — Develop — 3/5 — Master]
+  const turn = '⟦2/6⟧ [Agent 3 — August 19 — Core Loop — Develop — 3/5 — Master] now, what follows?';
   const m = turn.match(re);
   assert.ok(m, 'the bracketed marker is found');
   assert.strictEqual(m[1], '2', 'n comes from the PROGRESS marker, not the posture');
-  assert.strictEqual(m[2], '9', 'N comes from the PROGRESS marker, not the posture');
+  assert.strictEqual(m[2], '6', 'N comes from the PROGRESS marker, not the posture 3/5');
 });
 
 test('the posture-first ordering is also safe', () => {
   const re = loopMarkerRe();
-  const turn = '⟦2/9⟧ [Summit — Core Loop — Develop — 3/7] text';
+  const turn = '⟦2/6⟧ [Agent 3 — August 19 — Core Loop — Develop — 3/5 — Master] text';
   const m = turn.match(re);
   assert.strictEqual(m[1], '2');
 });

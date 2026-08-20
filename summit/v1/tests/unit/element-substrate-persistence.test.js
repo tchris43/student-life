@@ -122,23 +122,24 @@ test('a scoring_path with NO scoring_n is rejected', () => {
   assert.strictEqual(masterGameplanSchema.validateMasterForPromotion(m).valid, false);
 });
 
-// ⚠ OPEN FORK — NOT ASSERTED HERE ON PURPOSE (surfaced to Taylor 2026-08-20).
-//
-// A unit whose `scoring_n` DISAGREES with its derivable-step count is currently a
-// hard `scoring_n_mismatch` error that fails promotion
-// (master-gameplan-schema.js:231). Scott ruled the opposite on 2026-08-18:
-//
-//   "do NOT hard-validate scoring_n === count(derivable) yet — the count drifts
-//    run-to-run, so do not reject on mismatch."
-//
-// The two cases are different and the current check conflates them: MISSING
-// scoring_n is a broken substrate (reject — asserted above), while a MISMATCH is
-// the drift Scott wants measured before tightening. Rejecting the mismatch means a
-// real carve whose count wobbles cannot be promoted at all.
-//
-// Deliberately no assertion either way until Taylor rules — a test here would bake
-// in whichever side happens to be current. The file lives with the
-// element-substrate-item3 agent, so this is surfaced, not edited.
+test('a MISMATCHED scoring_n is a WARNING, never a rejection', () => {
+  // Scott ruled this on #298 ask 4, restoring his 2026-08-18 position: "the count
+  // drifts run-to-run, so do not reject on mismatch." Rejecting means a real carve
+  // whose count wobbles cannot be promoted at all — the situation the ruling exists
+  // to prevent. And the drift is the measurement that decides whether the rule can
+  // ever be tightened, so it must be RECORDED rather than blocked or silently fixed.
+  //
+  // Counter-example: folding this back into the errors array "for consistency".
+  const m = masterWithSubstrate();
+  m.decomposition[0].scoring_n = 99;
+  const v = masterGameplanSchema.validateMasterForPromotion(m);
+  assert.strictEqual(v.valid, true, 'a mismatch must not reject');
+  assert.ok(
+    (v.warnings || []).some((w) => w.code === 'scoring_n_mismatch'),
+    'but it must be recorded as a warning',
+  );
+  assert.strictEqual(m.decomposition[0].scoring_n, 99, 'and must not be rewritten');
+});
 
 // --- nothing on the write path strips unknown node fields ----------------------------
 
