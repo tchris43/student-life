@@ -154,3 +154,53 @@ test('the card renders without a baseline instead of showing a phantom jump', ()
   assert.ok(/if \(hasBaseline && baselineMeasured\)/.test(html),
     'the delta must stay behind the baseline guard');
 });
+
+// --- #276 item 4 / #300 ask 2: the element engine's output --------------------------
+
+test('principle_scores is accepted and NOT required', () => {
+  // Scott ruled ask 2 as (b) on #300: A4 EMITS per-principle k/n. record_score is a
+  // FORCED tool call, so both halves of this matter across the cutover, in either order:
+  // the holistic A4 live today emits nothing here and must keep scoring, and the
+  // reworked element scorer emits it and must not be rejected for doing so.
+  //
+  // Counter-example: leaving the field undeclared under additionalProperties:false,
+  // which is the #290 starting_point bug in the other direction — a correct prompt
+  // fails validation and NO SCORE IS WRITTEN AT ALL.
+  assert.ok(SCORING_TOOL_SCHEMA.properties.principle_scores, 'declared');
+  assert.ok(!(SCORING_TOOL_SCHEMA.required || []).includes('principle_scores'), 'not required');
+  assert.equal(validate({ ...BASE }), true, 'the live holistic A4 still validates');
+  assert.equal(
+    validate({ ...BASE, principle_scores: [{ node_key: 'u1', k: 3, n: 5 }] }), true,
+    ajv.errorsText(validate.errors),
+  );
+});
+
+test('an entry needs all three of node_key, k and n', () => {
+  // A posture missing its denominator is the NaN case that #298 ask 4 kept as a hard
+  // reject one layer up; it must not sneak in here as a half-entry either.
+  for (const partial of [{ node_key: 'u1', k: 3 }, { node_key: 'u1', n: 5 }, { k: 3, n: 5 }]) {
+    assert.equal(validate({ ...BASE, principle_scores: [partial] }), false, JSON.stringify(partial));
+  }
+});
+
+test('k and n are raw counts, not percentages', () => {
+  // Scott: "Raw integer counts, NOT 0-100". They share a payload with `score`, which IS
+  // 0-100, so the two scales sit side by side — a k of 3 is three elements, never three
+  // percent. Counter-example: copying score's 0-100 bounds onto k/n, which would reject
+  // a legitimate 12-element principle... and silently accept a percentage.
+  assert.equal(validate({ ...BASE, principle_scores: [{ node_key: 'u1', k: 0, n: 0 }] }), true);
+  assert.equal(validate({ ...BASE, principle_scores: [{ node_key: 'u1', k: 7, n: 120 }] }), true,
+    'n is not capped at 100');
+  assert.equal(validate({ ...BASE, principle_scores: [{ node_key: 'u1', k: -1, n: 5 }] }), false,
+    'but a negative count is nonsense');
+  assert.equal(validate({ ...BASE, principle_scores: [{ node_key: 'u1', k: 1.5, n: 5 }] }), false,
+    'and a fractional element count is nonsense');
+});
+
+test('no per-step verdicts ride along', () => {
+  // Scott ruled the scorer reports the posture, not a transcript of it. items is
+  // additionalProperties-closed by the schema default here only if declared — assert the
+  // shape stays three fields so a future "steps: [...]" addition is a deliberate change.
+  const props = Object.keys(SCORING_TOOL_SCHEMA.properties.principle_scores.items.properties);
+  assert.deepEqual(props.sort(), ['k', 'n', 'node_key']);
+});

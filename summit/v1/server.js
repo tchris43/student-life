@@ -5324,6 +5324,38 @@ const SCORING_TOOL_SCHEMA = {
   properties: {
     score:          { type: 'integer', minimum: 0, maximum: 100 },
     starting_point: { type: 'integer', minimum: 0, maximum: 100 },
+    // #276 item 4 / #300 ask 2 (Scott ruled (b), 2026-08-20) — the ELEMENT ENGINE's
+    // output. One entry per principle scored: n = that principle's scoring_n (its
+    // total derivable steps), k = how many the learner produced unaided AND correct
+    // against each step's canonical.
+    //
+    // RAW INTEGER COUNTS, not 0-100. The top-level `score` stays the 0-100 average
+    // across these fractions, so the two live on different scales on purpose — a k of
+    // 3 is three elements, never three percent. No per-step verdicts: Scott ruled the
+    // scorer reports the posture, not a transcript of it.
+    //
+    // OPTIONAL, and that is load-bearing rather than tidy. record_score is a FORCED
+    // tool call, so a field the schema does not accept fails validation and NO SCORE
+    // IS WRITTEN AT ALL — which is exactly the bug #290 fixed for starting_point. The
+    // holistic A4 that is live today emits nothing here and must keep scoring; the
+    // reworked element scorer emits it and must not be rejected for doing so. Both
+    // have to hold across the cutover, in either order.
+    principle_scores: {
+      type: 'array',
+      description: 'Per-principle element posture. One entry per principle scored: '
+        + 'node_key, k (elements produced unaided and correct), n (the total number of '
+        + 'derivable steps). Raw counts, NOT 0-100 — the top-level `score` is the 0-100 '
+        + 'average across these. Omit entirely if you are not scoring against an element set.',
+      items: {
+        type: 'object',
+        properties: {
+          node_key: { type: 'string', description: 'The principle this posture belongs to.' },
+          k: { type: 'integer', minimum: 0, description: 'Elements produced unaided and correct.' },
+          n: { type: 'integer', minimum: 0, description: "The principle's scoring_n." },
+        },
+        required: ['node_key', 'k', 'n'],
+      },
+    },
     reasoning:      { type: 'string',  pattern: '\\S' },
     gaps:           { type: 'string',  pattern: '\\S' },
     // application_read (2026-08-03) — OPTIONAL. The learner-facing read of how they
