@@ -408,6 +408,571 @@ const CHECKS = {
       return { correct: ops(1000, 1000, true), under_belief: ops(1000, 1000, false) };
     },
   },
+
+  // ── Graphs (2026-08-20) ──────────────────────────────────────────────────
+  LC743: {
+    belief: 'a settled node never needs revisiting, which a negative edge violates',
+    input: '0->1 (1), 0->2 (2), 2->1 (-5), 1->3 (1); distance to 3',
+    expect: { correct: -2, under_belief: 2 },
+    run() {
+      const E = [[0, 1, 1], [0, 2, 2], [2, 1, -5], [1, 3, 1]];
+      const dij = (n, s) => {
+        const d = Array(n).fill(Infinity); d[s] = 0;
+        const done = Array(n).fill(false);
+        for (let k = 0; k < n; k++) {
+          let u = -1;
+          for (let i = 0; i < n; i++) if (!done[i] && (u < 0 || d[i] < d[u])) u = i;
+          if (u < 0 || d[u] === Infinity) break;
+          done[u] = true;
+          for (const [a, b, w] of E) if (a === u && !done[b] && d[u] + w < d[b]) d[b] = d[u] + w;
+        }
+        return d;
+      };
+      const bf = (n, s) => {
+        const d = Array(n).fill(Infinity); d[s] = 0;
+        for (let k = 0; k < n - 1; k++) for (const [a, b, w] of E) if (d[a] + w < d[b]) d[b] = d[a] + w;
+        return d;
+      };
+      return { correct: bf(4, 0)[3], under_belief: dij(4, 0)[3] };
+    },
+  },
+
+  LC787: {
+    belief: 'one relaxation round is enough; the worst edge order needs n-1',
+    input: '5-node chain, edges supplied in reverse order; distance to node 4',
+    expect: { correct: 4, under_belief: Infinity },
+    run() {
+      const E = [[3, 4, 1], [2, 3, 1], [1, 2, 1], [0, 1, 1]];
+      const bf = (n, s, rounds) => {
+        const d = Array(n).fill(Infinity); d[s] = 0;
+        for (let k = 0; k < rounds; k++) for (const [a, b, w] of E) if (d[a] + w < d[b]) d[b] = d[a] + w;
+        return d;
+      };
+      return { correct: bf(5, 0, 4)[4], under_belief: bf(5, 0, 1)[4] };
+    },
+  },
+
+  LC1091: {
+    belief: 'measured as the COST of the chosen path; BFS minimises hops, not weight',
+    input: '0->3 direct (10) vs 0->1->2->3 (1+1+1)',
+    expect: { correct: 3, under_belief: 10 },
+    run() {
+      const adj = [[[1, 1], [3, 10]], [[2, 1]], [[3, 1]], []];
+      const bfsPathCost = (n, s, t) => {
+        const prev = Array(n).fill(-2); prev[s] = -1;
+        const q = [s];
+        while (q.length) { const u = q.shift(); for (const [v] of adj[u]) if (prev[v] === -2) { prev[v] = u; q.push(v); } }
+        let cost = 0; let cur = t;
+        while (prev[cur] >= 0) { const p = prev[cur]; cost += adj[p].find(([v]) => v === cur)[1]; cur = p; }
+        return cost;
+      };
+      const cheapest = (n, s, t) => {
+        const d = Array(n).fill(Infinity); d[s] = 0;
+        const done = Array(n).fill(false);
+        for (let k = 0; k < n; k++) {
+          let u = -1;
+          for (let i = 0; i < n; i++) if (!done[i] && (u < 0 || d[i] < d[u])) u = i;
+          if (u < 0 || d[u] === Infinity) break;
+          done[u] = true;
+          for (const [v, w] of adj[u]) if (d[u] + w < d[v]) d[v] = d[u] + w;
+        }
+        return d[t];
+      };
+      return { correct: cheapest(4, 0, 3), under_belief: bfsPathCost(4, 0, 3) };
+    },
+  },
+
+  LC802: {
+    belief: 'any already-seen node means a cycle; only a node on the CURRENT PATH does '
+      + '(1 = cycle reported, 0 = none)',
+    input: 'diamond DAG 0->1, 0->2, 1->3, 2->3 — acyclic',
+    expect: { correct: 0, under_belief: 1 },
+    run() {
+      const adj = [[1, 2], [3], [3], []];
+      const hasCycle = (n, pathAware) => {
+        const state = Array(n).fill(0);
+        let found = false;
+        const go = (u) => {
+          state[u] = 1;
+          for (const v of adj[u]) {
+            if (state[v] === 0) go(v);
+            else if (pathAware ? state[v] === 1 : true) found = true;
+          }
+          state[u] = 2;
+        };
+        for (let i = 0; i < n; i++) if (state[i] === 0) go(i);
+        return found ? 1 : 0;
+      };
+      return { correct: hasCycle(4, true), under_belief: hasCycle(4, false) };
+    },
+  },
+
+  LC684: {
+    belief: 'the undirected test needs the parent skip; without it every edge looks like a cycle',
+    input: 'path graph 0-1-2 — acyclic',
+    expect: { correct: 0, under_belief: 1 },
+    run() {
+      const adj = [[1], [0, 2], [1]];
+      const und = (n, skipParent) => {
+        const seen = Array(n).fill(false);
+        let found = false;
+        const go = (u, p) => {
+          seen[u] = true;
+          for (const v of adj[u]) { if (skipParent && v === p) continue; if (!seen[v]) go(v, u); else found = true; }
+        };
+        for (let i = 0; i < n; i++) if (!seen[i]) go(i, -1);
+        return found ? 1 : 0;
+      };
+      return { correct: und(3, true), under_belief: und(3, false) };
+    },
+  },
+
+  LC210: {
+    belief: 'emitting on DISCOVERY rather than on finish (measured as edges pointing backwards)',
+    input: '0->1, 0->2, 1->3, 2->3',
+    expect: { correct: 0, under_belief: 1 },
+    run() {
+      const adj = [[1, 2], [3], [3], []];
+      const topo = (n, onFinish) => {
+        const seen = Array(n).fill(false); const out = [];
+        const go = (u) => {
+          seen[u] = true;
+          if (!onFinish) out.push(u);
+          for (const v of adj[u]) if (!seen[v]) go(v);
+          if (onFinish) out.push(u);
+        };
+        for (let i = 0; i < n; i++) if (!seen[i]) go(i);
+        const ord = onFinish ? out.reverse() : out;
+        const pos = {}; ord.forEach((v, i) => { pos[v] = i; });
+        let bad = 0;
+        for (let u = 0; u < n; u++) for (const v of adj[u]) if (pos[u] > pos[v]) bad++;
+        return bad;
+      };
+      return { correct: topo(4, true), under_belief: topo(4, false) };
+    },
+  },
+
+  LC547: {
+    belief: 'unioning the NODES instead of their ROOTS (measured as component count)',
+    input: 'edges (0,1) (2,3) (0,2) (4,5) — two components',
+    expect: { correct: 2, under_belief: 3 },
+    run() {
+      const E = [[0, 1], [2, 3], [0, 2], [4, 5]];
+      const uf = (n, useRoots) => {
+        const p = Array.from({ length: n }, (_, i) => i);
+        const find = (x) => { let c = x; while (p[c] !== c) c = p[c]; return c; };
+        for (const [a, b] of E) { if (useRoots) p[find(a)] = find(b); else p[a] = b; }
+        const s = new Set();
+        for (let i = 0; i < n; i++) s.add(find(i));
+        return s.size;
+      };
+      return { correct: uf(6, true), under_belief: uf(6, false) };
+    },
+  },
+
+  LC1584: {
+    belief: 'taking the cheapest edges without the cycle check (measured as total weight)',
+    input: 'edges (1,0-1) (1,1-2) (1,0-2) (5,2-3) on 4 nodes',
+    expect: { correct: 7, under_belief: 3 },
+    run() {
+      const E = [[1, 0, 1], [1, 1, 2], [1, 0, 2], [5, 2, 3]];
+      const kr = (n, checkCycle) => {
+        const p = Array.from({ length: n }, (_, i) => i);
+        const find = (x) => { let c = x; while (p[c] !== c) c = p[c]; return c; };
+        let total = 0; let used = 0;
+        for (const [w, a, b] of [...E].sort((x, y) => x[0] - y[0])) {
+          const ra = find(a); const rb = find(b);
+          if (checkCycle && ra === rb) continue;
+          p[ra] = rb; total += w; used++;
+          if (used === n - 1) break;
+        }
+        return total;
+      };
+      return { correct: kr(4, true), under_belief: kr(4, false) };
+    },
+  },
+
+  LC997: {
+    belief: 'measured as SCAN OPERATIONS; a matrix costs n^2 to walk however few edges exist',
+    input: '500-node path graph (499 edges)',
+    expect: { correct: 499, under_belief: 250000 },
+    run() {
+      const n = 500;
+      const edges = Array.from({ length: n - 1 }, (_, i) => [i, i + 1]);
+      const ops = (list) => {
+        let c = 0;
+        if (list) {
+          const adj = Array.from({ length: n }, () => []);
+          for (const [a, b] of edges) adj[a].push(b);
+          for (let u = 0; u < n; u++) for (let k = 0; k < adj[u].length; k++) c++;
+        } else {
+          const M = Array.from({ length: n }, () => Array(n).fill(0));
+          for (const [a, b] of edges) M[a][b] = 1;
+          for (let u = 0; u < n; u++) for (let v = 0; v < n; v++) c++;
+        }
+        return c;
+      };
+      return { correct: ops(true), under_belief: ops(false) };
+    },
+  },
+
+  LC64: {
+    belief: 'walking toward the target greedily instead of searching (-1 = stuck, never arrived)',
+    input: '3x3 grid with obstacles at (0,2) and (1,1),(1,2)',
+    expect: { correct: 4, under_belief: -1 },
+    run() {
+      const g = [[0, 0, 1], [0, 1, 1], [0, 0, 0]];
+      const bfs = () => {
+        const R = g.length; const C = g[0].length;
+        const d = g.map((r) => r.map(() => -1)); d[0][0] = 0;
+        const q = [[0, 0]];
+        while (q.length) {
+          const [r, c] = q.shift();
+          for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const nr = r + dr; const nc = c + dc;
+            if (nr < 0 || nc < 0 || nr >= R || nc >= C || g[nr][nc] === 1 || d[nr][nc] >= 0) continue;
+            d[nr][nc] = d[r][c] + 1; q.push([nr, nc]);
+          }
+        }
+        return d[R - 1][C - 1];
+      };
+      const manhattan = () => {
+        const R = g.length; const C = g[0].length;
+        let r = 0; let c = 0; let steps = 0;
+        while ((r < R - 1 || c < C - 1) && steps < 100) {
+          if (c < C - 1 && g[r][c + 1] !== 1) c++;
+          else if (r < R - 1 && g[r + 1][c] !== 1) r++;
+          else return -1;
+          steps++;
+        }
+        return steps;
+      };
+      return { correct: bfs(), under_belief: manhattan() };
+    },
+  },
+
+  // ── DP, greedy, divide-and-conquer, structures (2026-08-20) ──────────────
+  LC1046: {
+    belief: 'measured as TOTAL COPIES for 1000 pushes; the belief is that an O(n) resize '
+      + 'inside n pushes makes the whole thing O(n^2)',
+    input: '1000 pushes into a doubling array',
+    expect: { correct: 1023, under_belief: 1000000 },
+    run() {
+      const copies = (n) => {
+        let cap = 1; let len = 0; let c = 0;
+        for (let i = 0; i < n; i++) { if (len === cap) { c += len; cap *= 2; } len++; }
+        return c;
+      };
+      return { correct: copies(1000), under_belief: 1000 * 1000 };
+    },
+  },
+
+  LC309: {
+    belief: 'one dimension (the day) when the state is (day, holding, cooling)',
+    input: 'prices = [1,2,3,0,2]',
+    expect: { correct: 3, under_belief: 4 },
+    run() {
+      const good = (p) => {
+        let hold = -p[0]; let sold = 0; let rest = 0;
+        for (let i = 1; i < p.length; i++) {
+          const h = Math.max(hold, rest - p[i]); const s = hold + p[i]; const r = Math.max(rest, sold);
+          hold = h; sold = s; rest = r;
+        }
+        return Math.max(sold, rest);
+      };
+      const oneDim = (p) => { let best = 0; for (let i = 1; i < p.length; i++) if (p[i] > p[i - 1]) best += p[i] - p[i - 1]; return best; };
+      return { correct: good([1, 2, 3, 0, 2]), under_belief: oneDim([1, 2, 3, 0, 2]) };
+    },
+  },
+
+  LC300: {
+    belief: 'the dp TABLE holds the answer; walking it forward taking the first 1,2,3... is '
+      + 'not a subsequence (measured as ordering violations)',
+    input: 'nums = [10,9,2,5,3,7,101,18]',
+    expect: { correct: 0, under_belief: 1 },
+    run() {
+      const nums = [10, 9, 2, 5, 3, 7, 101, 18];
+      const dp = nums.map(() => 1);
+      for (let i = 0; i < nums.length; i++) for (let j = 0; j < i; j++) if (nums[j] < nums[i]) dp[i] = Math.max(dp[i], dp[j] + 1);
+      const best = Math.max(...dp);
+      const good = () => {
+        const seq = []; let want = best;
+        for (let i = nums.length - 1; i >= 0; i--) if (dp[i] === want && (seq.length === 0 || nums[i] < seq[0])) { seq.unshift(nums[i]); want--; }
+        return seq;
+      };
+      const naive = () => {
+        const seq = []; let want = 1;
+        for (let i = 0; i < nums.length; i++) if (dp[i] === want) { seq.push(nums[i]); want++; }
+        return seq;
+      };
+      const viol = (s) => { let v = 0; for (let i = 1; i < s.length; i++) if (s[i - 1] >= s[i]) v++; return v; };
+      return { correct: viol(good()), under_belief: viol(naive()) };
+    },
+  },
+
+  LC39: {
+    belief: 'each item may be used once, when this problem allows reuse',
+    input: 'candidates = [2,3,6,7], target = 7',
+    expect: { correct: 2, under_belief: 1 },
+    run() {
+      const count = (nums, t, reuse) => {
+        const d = Array(t + 1).fill(0); d[0] = 1;
+        if (reuse) { for (const x of nums) for (let a = x; a <= t; a++) d[a] += d[a - x]; }
+        else { for (const x of nums) for (let a = t; a >= x; a--) d[a] += d[a - x]; }
+        return d[t];
+      };
+      return { correct: count([2, 3, 6, 7], 7, true), under_belief: count([2, 3, 6, 7], 7, false) };
+    },
+  },
+
+  LC77: {
+    belief: 'order of the chosen items makes a distinct answer',
+    input: 'choose 2 from 4',
+    expect: { correct: 6, under_belief: 12 },
+    run() {
+      const C = (n, k) => { let r = 1; for (let i = 0; i < k; i++) r = (r * (n - i)) / (i + 1); return Math.round(r); };
+      const P = (n, k) => { let r = 1; for (let i = 0; i < k; i++) r *= (n - i); return r; };
+      return { correct: C(4, 2), under_belief: P(4, 2) };
+    },
+  },
+
+  LC1029: {
+    belief: 'the given order is fine; shortest-job-first is what minimises total waiting '
+      + '(measured as summed completion times)',
+    input: 'durations [5,1,3]',
+    expect: { correct: 14, under_belief: 20 },
+    run() {
+      const wait = (d) => { let t = 0; let tot = 0; for (const x of d) { t += x; tot += t; } return tot; };
+      const jobs = [5, 1, 3];
+      return { correct: wait([...jobs].sort((a, b) => a - b)), under_belief: wait(jobs) };
+    },
+  },
+
+  LC435: {
+    belief: 'sorting by START time; one early-starting hog eats the whole schedule',
+    input: '[[0,10],[1,2],[3,4],[5,6]] — how many fit',
+    expect: { correct: 3, under_belief: 1 },
+    run() {
+      const IV = [[0, 10], [1, 2], [3, 4], [5, 6]];
+      const keep = (byEnd) => {
+        const s = [...IV].sort((a, b) => (byEnd ? a[1] - b[1] : a[0] - b[0]));
+        let end = -Infinity; let n = 0;
+        for (const [a, b] of s) if (a >= end) { n++; end = b; }
+        return n;
+      };
+      return { correct: keep(true), under_belief: keep(false) };
+    },
+  },
+
+  LC416B: {
+    belief: 'best value-per-weight first is optimal for 0/1 selection',
+    input: 'items (60,10) (100,20) (120,30), capacity 50',
+    expect: { correct: 220, under_belief: 160 },
+    run() {
+      const items = [[60, 10], [100, 20], [120, 30]]; const cap = 50;
+      const dp = () => {
+        const d = Array(cap + 1).fill(0);
+        for (const [v, w] of items) for (let c = cap; c >= w; c--) d[c] = Math.max(d[c], d[c - w] + v);
+        return d[cap];
+      };
+      const greedy = () => {
+        let c = cap; let v = 0;
+        for (const [val, w] of [...items].sort((a, b) => b[0] / b[1] - a[0] / a[1])) if (w <= c) { c -= w; v += val; }
+        return v;
+      };
+      return { correct: dp(), under_belief: greedy() };
+    },
+  },
+
+  LC23: {
+    belief: 'measured as UNITS OF WORK; the belief is that two recursive calls means 2^n',
+    input: 'T(n) = 2T(n/2) + n at n = 1024',
+    expect: { correct: 10240, under_belief: 1048576 },
+    run() {
+      const work = (n) => { let w = 0; const go = (k) => { if (k < 2) return; w += k; go(k >> 1); go(k >> 1); }; go(n); return w; };
+      return { correct: work(1024), under_belief: 1024 * 1024 };
+    },
+  },
+
+  LC410: {
+    belief: 'the answer is the average load; it is the smallest feasible maximum',
+    input: 'nums = [7,2,5,10,8], m = 2',
+    expect: { correct: 18, under_belief: 16 },
+    run() {
+      const nums = [7, 2, 5, 10, 8]; const m = 2;
+      const feasible = (cap) => {
+        let parts = 1; let cur = 0;
+        for (const x of nums) { if (x > cap) return false; if (cur + x > cap) { parts++; cur = x; } else cur += x; }
+        return parts <= m;
+      };
+      let lo = Math.max(...nums); let hi = nums.reduce((a, b) => a + b, 0);
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (feasible(mid)) hi = mid; else lo = mid + 1; }
+      return { correct: lo, under_belief: Math.ceil(nums.reduce((a, b) => a + b, 0) / m) };
+    },
+  },
+
+  LC148: {
+    belief: 'a comparator may return a boolean (measured as out-of-order adjacent pairs)',
+    input: '12 elements — the bug does not surface on short arrays',
+    expect: { correct: 0, under_belief: 6 },
+    run() {
+      const A = [5, 3, 9, 1, 7, 2, 8, 6, 4, 10, 12, 11];
+      const inv = (s) => { let v = 0; for (let i = 1; i < s.length; i++) if (s[i - 1] > s[i]) v++; return v; };
+      return { correct: inv([...A].sort((a, b) => a - b)), under_belief: inv([...A].sort((a, b) => a > b)) };
+    },
+  },
+
+  LC128: {
+    belief: 'a plain object preserves insertion order for integer-like keys '
+      + '(1 = order preserved, 0 = reordered)',
+    input: "keys inserted '10', '2', '1'",
+    expect: { correct: 1, under_belief: 0 },
+    run() {
+      const keys = ['10', '2', '1'];
+      const viaMap = () => { const m = new Map(); for (const k of keys) m.set(k, 1); return [...m.keys()].join(','); };
+      const viaObj = () => { const o = {}; for (const k of keys) o[k] = 1; return Object.keys(o).join(','); };
+      const same = (s) => (s === keys.join(',') ? 1 : 0);
+      return { correct: same(viaMap()), under_belief: same(viaObj()) };
+    },
+  },
+
+  LC215: {
+    belief: 'the heap array is sorted, so index 1 is the second smallest',
+    input: 'push 5,3,8,1,9,2 into a min-heap',
+    expect: { correct: 2, under_belief: 3 },
+    run() {
+      const h = [];
+      const push = (x) => {
+        h.push(x); let i = h.length - 1;
+        while (i > 0) { const p = (i - 1) >> 1; if (h[p] <= h[i]) break; [h[p], h[i]] = [h[i], h[p]]; i = p; }
+      };
+      for (const x of [5, 3, 8, 1, 9, 2]) push(x);
+      const sorted = [...h].sort((x, y) => x - y);
+      return { correct: sorted[1], under_belief: h[1] };
+    },
+  },
+
+  LC98: {
+    belief: 'checking each node against its own children is enough (1 = valid, 0 = invalid)',
+    input: '[5,1,6,null,null,3,7] — 3 sits in 5\'s right subtree',
+    expect: { correct: 0, under_belief: 1 },
+    run() {
+      const T = { v: 5, l: { v: 1 }, r: { v: 6, l: { v: 3 }, r: { v: 7 } } };
+      const range = (n, lo, hi) => (!n ? 1 : (n.v > lo && n.v < hi && range(n.l, lo, n.v) && range(n.r, n.v, hi)) ? 1 : 0);
+      const local = (n) => (!n ? 1 : ((!n.l || n.l.v < n.v) && (!n.r || n.r.v > n.v) && local(n.l) && local(n.r)) ? 1 : 0);
+      return { correct: range(T, -Infinity, Infinity), under_belief: local(T) };
+    },
+  },
+
+  LC209: {
+    belief: 'shrinking the window with `if` instead of `while`, so it never fully contracts',
+    input: 'nums = [2,3,1,2,4,3], target = 7',
+    expect: { correct: 2, under_belief: 4 },
+    run() {
+      const minLen = (nums, t, loop) => {
+        let l = 0; let s = 0; let best = Infinity;
+        for (let r = 0; r < nums.length; r++) {
+          s += nums[r];
+          if (loop) { while (s >= t) { best = Math.min(best, r - l + 1); s -= nums[l++]; } }
+          else if (s >= t) { best = Math.min(best, r - l + 1); s -= nums[l++]; }
+        }
+        return best === Infinity ? 0 : best;
+      };
+      return { correct: minLen([2, 3, 1, 2, 4, 3], 7, true), under_belief: minLen([2, 3, 1, 2, 4, 3], 7, false) };
+    },
+  },
+
+  LC303B: {
+    belief: 'sum(i..j) is P[j] - P[i]; the right end is exclusive so it is P[j+1] - P[i]',
+    input: 'a = [1,2,3,4,5], sum of indices 1..3',
+    expect: { correct: 9, under_belief: 5 },
+    run() {
+      const a = [1, 2, 3, 4, 5]; const P = [0];
+      for (const x of a) P.push(P[P.length - 1] + x);
+      return { correct: P[4] - P[1], under_belief: P[3] - P[1] };
+    },
+  },
+
+  LC739: {
+    belief: 'popping on >= instead of > merges equal neighbours (1 = correct answer produced)',
+    input: 'temperatures = [73,74,74,76]',
+    expect: { correct: 1, under_belief: 0 },
+    run() {
+      const nge = (T, strict) => {
+        const res = Array(T.length).fill(0); const st = [];
+        for (let i = 0; i < T.length; i++) {
+          while (st.length && (strict ? T[st[st.length - 1]] < T[i] : T[st[st.length - 1]] <= T[i])) { const j = st.pop(); res[j] = i - j; }
+          st.push(i);
+        }
+        return res.join(',');
+      };
+      const T = [73, 74, 74, 76];
+      const EXPECTED = '1,2,1,0';
+      return { correct: nge(T, true) === EXPECTED ? 1 : 0, under_belief: nge(T, false) === EXPECTED ? 1 : 0 };
+    },
+  },
+
+  LC51: {
+    belief: 'measured as NODES EXPLORED; the belief is that pruning is a constant-factor tidy-up',
+    input: '6-queens',
+    expect: { correct: 153, under_belief: 55987 },
+    run() {
+      const nq = (n, prune) => {
+        let nodes = 0; const cols = [];
+        const ok = (r, c) => cols.every((cc, rr) => cc !== c && Math.abs(cc - c) !== Math.abs(rr - r));
+        const go = (r) => {
+          nodes++;
+          if (r === n) return;
+          for (let c = 0; c < n; c++) { if (prune && !ok(r, c)) continue; cols.push(c); go(r + 1); cols.pop(); }
+        };
+        go(0);
+        return nodes;
+      };
+      return { correct: nq(6, true), under_belief: nq(6, false) };
+    },
+  },
+
+  LC191: {
+    belief: 'a `>>` loop terminates on a negative number (-1 = never terminated, capped at 64)',
+    input: 'x = -3',
+    expect: { correct: 31, under_belief: -1 },
+    run() {
+      const kern = (x) => { let n = x >>> 0; let c = 0; while (n) { n &= n - 1; c++; } return c; };
+      const naive = (x) => {
+        let n = x; let c = 0; let it = 0;
+        while (n !== 0) { if (it++ > 64) return -1; c += n & 1; n >>= 1; }
+        return c;
+      };
+      return { correct: kern(-3), under_belief: naive(-3) };
+    },
+  },
+
+  LC28: {
+    belief: 'measured as CHARACTER COMPARISONS; the belief is that the naive scan is fine '
+      + 'because mismatches usually happen early',
+    input: "text = 'a'x1000 + 'b', pattern = 'a'x10 + 'b'",
+    expect: { correct: 2000, under_belief: 10901 },
+    run() {
+      const text = 'a'.repeat(1000) + 'b'; const pat = 'a'.repeat(10) + 'b';
+      const naive = () => {
+        let c = 0;
+        for (let i = 0; i + pat.length <= text.length; i++) for (let j = 0; j < pat.length; j++) { c++; if (text[i + j] !== pat[j]) break; }
+        return c;
+      };
+      const kmp = () => {
+        let c = 0; const f = Array(pat.length).fill(0);
+        for (let i = 1, k = 0; i < pat.length; i++) { while (k && pat[k] !== pat[i]) { c++; k = f[k - 1]; } if (pat[k] === pat[i]) k++; f[i] = k; }
+        for (let i = 0, k = 0; i < text.length; i++) {
+          while (k && pat[k] !== text[i]) { c++; k = f[k - 1]; }
+          c++;
+          if (pat[k] === text[i]) k++;
+          if (k === pat.length) k = f[k - 1];
+        }
+        return c;
+      };
+      return { correct: kmp(), under_belief: naive() };
+    },
+  },
 };
 
 // Entries deliberately shipped WITHOUT a runnable check, each with the reason.

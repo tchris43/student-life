@@ -178,6 +178,10 @@ test('unknown concepts fall through to the material key rather than returning no
 
 test('hasCoverage is true on a tagged carve whose material is not in the catalog', () => {
   assert.strictEqual(hasCoverage('some-brand-new-material', ['memo-key-state']), true);
-  assert.strictEqual(hasCoverage('some-brand-new-material', ['string-matching']), false);
+  // A concept id that is not in the catalog at all. This used to be a real but
+  // unauthored concept ('string-matching'); as of 2026-08-20 all 42 are authored,
+  // so the negative case needs an id that will never resolve. Deliberately not a
+  // bank id either — the assertion is about the catalog lookup, not the bank.
+  assert.strictEqual(hasCoverage('some-brand-new-material', ['not-a-real-concept']), false);
   assert.strictEqual(hasCoverage(DFS_WITH_MEMOIZATION), true, 'the old two-arg form must keep working');
 });
