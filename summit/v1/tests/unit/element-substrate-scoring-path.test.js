@@ -289,3 +289,93 @@ test('the tool schema uses no JSON-Schema composition keywords', () => {
     assert.ok(!s.includes(kw), `tool schema contains ${kw}`);
   }
 });
+
+// =====================================================================
+// #276 item 2 — the substrate SURVIVES the Architect and the approve merge
+// =====================================================================
+// Scott's item 2: "Architect (propose_curriculum) consumes the decomposition whole,
+// points at unit_ids, does NOT re-emit scoring_path. Confirm scoring_path/scoring_n
+// survive on the persisted decomposition and no validation strips unknown node
+// fields. Low-risk."
+//
+// It IS low-risk today, and that is exactly why it needs a test rather than a
+// confirmation. A grep proves it holds this afternoon; the substrate is a brand-new
+// field that no existing carve carries, so if a future edit starts normalizing
+// decomposition nodes, NOTHING would go red — the master would simply promote
+// without the element sets, the brief would carry none, and Agent 4 would fall back
+// to grading over nothing. Silent, and only visible as scores that stopped meaning
+// what they say.
+//
+// Reads: server.js#approve (merged = { ...merged, decomposition: storedDecomp } — a
+// whole-object swap) and db.getProjectDecomposition (selects the jsonb column whole).
+// Neither touches a node, which is what makes the survival claim true; these pin it.
+
+const {
+  validateMasterForPromotion: promote,
+  validateMasterProposalNoDecomp: proposeNoDecomp,
+} = require('../../lib/master-gameplan-schema.js');
+
+// goodPayload() is the DECOMPOSE payload (what the Decomposer emits). Promotion runs
+// on the whole master, so this wraps it with the fields the Architect contributes.
+function masterCarrying(decompPayload) {
+  return {
+    scope: 'Dynamic programming, through memoized DFS.',
+    standard_of_mastery: {
+      target: 'Write a memoized recursion and say why it is faster.',
+      mastery_unit: 'one problem, solved and explained',
+      done_looks_like: 'the learner converts a naive recursion unaided',
+      depth: 'working',
+    },
+    decomposed_source_material: decompPayload.decomposed_source_material,
+    decomposition: decompPayload.decomposition,
+    curriculum: [{ session_index: 1, units: ['p1', 'p2'], rationale: 'foundation first' }],
+  };
+}
+
+// CE: fails if any promotion-path validation starts stripping or rejecting unknown
+// node fields. This is the gate the reassembled master actually passes through at
+// approve, so it is the real seam and not a proxy for it.
+test('#276 item 2: a decomposition carrying the substrate promotes intact', () => {
+  const master = masterCarrying(goodPayload());
+  const out = promote(master);
+
+  assert.strictEqual(out.valid, true, JSON.stringify(out.errors, null, 2));
+  const node = master.decomposition[0];
+  assert.ok(Array.isArray(node.scoring_path), 'the validator must not strip scoring_path');
+  assert.strictEqual(typeof node.scoring_n, 'number', 'nor scoring_n');
+});
+
+// THE HONEST LIMIT ON ITEM 2 — read this before trusting the coverage above.
+//
+// The claim "the substrate survives approve" rests on two things this file CANNOT
+// reach, because both live inside the /approve request handler in server.js:
+//
+//   1. the reassembly is a whole-object swap — `merged = { ...merged, decomposition:
+//      storedDecomp }` (server.js, the #195 item 5 block). Nothing is copied field by
+//      field, so nothing can be dropped.
+//   2. db.getProjectDecomposition selects the `master_decomposition` jsonb column
+//      whole and returns it untouched.
+//
+// Both were read and verified by hand on 2026-08-20. Neither is PINNED. A draft test
+// that "checked" the swap by performing the same swap inline was written and deleted
+// — it asserted its own setup and could never fail, which is worse than no test
+// because it reads like coverage.
+//
+// What WOULD catch a regression here is an approve-path integration test against the
+// real handler, which needs the server + a db double and does not exist for this
+// route today. Until then, the promotion-validator test above is the real coverage:
+// it pins that nothing in validation strips the substrate, which is the half most
+// likely to change. The reassembly line itself is protected only by the comment
+// sitting on it.
+
+// CE: fails if `decomposition` is ever restored to the Architect's propose schema.
+// Item 2's premise is that the Architect CANNOT re-author it — if it could, an
+// Architect that re-emitted the decomposition without the substrate would overwrite
+// the Decomposer's authored element sets with a stripped copy, and the merge above
+// would never even be consulted (it only reads storage when the draft lacks one).
+test('#276 item 2: a propose draft is valid with NO decomposition at all', () => {
+  const draft = masterCarrying(goodPayload());
+  delete draft.decomposition;
+
+  assert.strictEqual(proposeNoDecomp(draft).valid, true, 'the Architect must not need to re-author it');
+});
