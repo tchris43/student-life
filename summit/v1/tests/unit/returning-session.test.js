@@ -35,7 +35,7 @@ process.env.TEST_MOCK_ANTHROPIC = '1';
 process.env.CURRICULUM_DESIGNER_ENABLED = '0';
 
 const db = require('../../db.js');
-const { app, selectAgent1Prompt } = require('../../server.js');
+const { app, selectAgent1Prompt, __setProjectA3Prompt } = require('../../server.js');
 
 const ORIGINAL = {
   isEnabled: db.isEnabled,
@@ -49,10 +49,16 @@ const ORIGINAL = {
   countClosedSessions: db.countClosedSessions,
   getProjectSourceText: db.getProjectSourceText,
   recordChatExchange: db.recordChatExchange,
+  updateSessionPhase: db.updateSessionPhase,
+  getProjectNextEpisode: db.getProjectNextEpisode,
+  listActiveStyleNodes: db.listActiveStyleNodes,
+  atomicDecrementCredit: db.atomicDecrementCredit,
+  refundCreditAndLog: db.refundCreditAndLog,
 };
 
 function restoreDb() {
   Object.assign(db, ORIGINAL);
+  __setProjectA3Prompt(null);
 }
 
 // Mocks for the first-turn /api/chat path. getSessionMeta is STATEFUL: it
@@ -60,8 +66,11 @@ function restoreDb() {
 // the freshly-inserted stub (what the fix's re-read picks up). This mirrors the
 // real DB: the session row doesn't exist on the isFirstTurn check, but does on
 // the post-insert re-read.
-function installProjectMocks(record, { hasMaster }) {
+function installProjectMocks(record, { hasMaster, isBypass = true, phaseFlipFails = false, projectPrompt = true }) {
   db.isEnabled = () => true;
+  // #305: the project track refuses to run without Scott's project-mode prompt.
+  // Most tests here model it as published; the refusal has its own test below.
+  __setProjectA3Prompt(() => (projectPrompt ? '# PROJECT MODE AGENT 3 (test stub)' : null));
 
   let insertedMeta = null;
   db.getSessionMeta = async () => insertedMeta;
@@ -69,7 +78,7 @@ function installProjectMocks(record, { hasMaster }) {
   // Bypass user so the gate passes without credit math (decrement only fires
   // at end_intake, which a plain intake turn never reaches).
   db.getProfile = async (userId) => ({
-    userId, creditBalance: 5, totalPaidSessions: 0, isBypass: true,
+    userId, creditBalance: 5, totalPaidSessions: 0, isBypass,
   });
   db.insertSessionStub = async (args) => {
     record.insertCalls.push(args);
@@ -109,6 +118,30 @@ function installProjectMocks(record, { hasMaster }) {
   db.countClosedSessions = async () => 1;
   db.getProjectSourceText = async () => '';
   db.recordChatExchange = () => true;
+  // #305 project track: a project WITH a master now skips intake and opens at
+  // Agent 3, which flips the phase and assembles the gameplan as context.
+  db.updateSessionPhase = async ({ phase }) => {
+    record.phaseWrites = record.phaseWrites || [];
+    record.phaseWrites.push(phase);
+    if (phaseFlipFails) throw new Error('simulated phase write failure');
+    if (insertedMeta) insertedMeta.phase = phase;
+  };
+  db.atomicDecrementCredit = async (userId) => {
+    record.decrements = record.decrements || [];
+    record.decrements.push(userId);
+    return { success: true };
+  };
+  db.refundCreditAndLog = async (userId, sessionId, reason) => {
+    record.refunds = record.refunds || [];
+    record.refunds.push({ userId, reason });
+    return { success: true };
+  };
+  db.getProjectNextEpisode = async (pid) => {
+    record.episodeCalls = record.episodeCalls || [];
+    record.episodeCalls.push(pid);
+    return null;
+  };
+  db.listActiveStyleNodes = async () => [];
 }
 
 let server;
@@ -147,16 +180,22 @@ async function postFirstTurn({ headers = {}, body = {} } = {}) {
 }
 
 // ---------------------------------------------------------------
-// A1 (REGRESSION): first turn of a project WITH a master gameplan must take
-// the agent1_returning path. Signals: getProjectMasterGameplan called (turn 1
-// saw the projectId) AND getMostRecentScoreGaps called (the returning context
-// block was built).
-// Counter-example: delete the `existingSessionMeta = await db.getSessionMeta()`
-// re-read line in /api/chat's first-turn gate -> meta stays null on turn 1 ->
-// selectAgent1Prompt(null) short-circuits to 'agent1' -> neither call fires ->
-// this test fails. (This is the exact bug Taylor reported.)
+// A1: first turn of a project WITH a master gameplan.
+//
+// REWRITTEN 2026-08-20 (#305). This used to assert the agent1_returning path.
+// Scott's project-mode cut removes runtime Agent 1 and Agent 2 from exactly this
+// case: a project with a committed master now opens at Agent 3, reading the
+// gameplan directly. So the OLD assertion pinned behavior the cutover deletes.
+//
+// The bug it was originally guarding is still guarded, and that is the point of
+// rewriting rather than deleting. The original counter-example: delete the
+// `existingSessionMeta = await db.getSessionMeta()` re-read in /api/chat's
+// first-turn gate -> meta stays null on turn 1 -> the project is never seen. That
+// still fails this test, because seeing the projectId is what routes to the
+// project track at all. Only the OBSERVABLE changed: 'took the returning intake'
+// became 'took the project track'.
 // ---------------------------------------------------------------
-test('A1 regression: first turn of project WITH master -> agent1_returning path', async (t) => {
+test('A1: first turn of project WITH master -> the PROJECT TRACK, not intake', async (t) => {
   const record = { insertCalls: [], masterCalls: [], gapsCalls: [] };
   installProjectMocks(record, { hasMaster: true });
   t.after(restoreDb);
@@ -168,11 +207,14 @@ test('A1 regression: first turn of project WITH master -> agent1_returning path'
 
   assert.equal(res.status, 200);
   assert.ok(record.masterCalls.includes('p1'),
-    'getProjectMasterGameplan must be called with the session projectId on turn 1 (proves selectAgent1Prompt saw projectId)');
-  assert.ok(record.gapsCalls.length >= 1,
-    'getMostRecentScoreGaps must be called (proves the agent1_returning context block was built, not full intake)');
+    'the master gameplan must be read on turn 1 (proves the re-read saw the projectId)');
+  assert.deepEqual(record.phaseWrites, ['loop'],
+    'the project track flips straight to loop — no intake phase, exactly once');
+  assert.ok((record.episodeCalls || []).includes('p1'),
+    'the authored episode must be loaded (proves the project A3 context was assembled, not an A1 intake)');
 });
 
+// ---------------------------------------------------------------
 // ---------------------------------------------------------------
 // A2 (DON'T-BREAK-STANDALONE): first turn with NO projectId stays on agent1.
 // Counter-example: if the re-read invented a projectId, standalone sessions
@@ -308,4 +350,125 @@ test('selectAgent1Prompt: getProjectMasterGameplan throws -> agent1 (safe fallba
   db.isEnabled = () => true;
   db.getProjectMasterGameplan = async () => { throw new Error('db down'); };
   assert.equal(await selectAgent1Prompt({ userId: 'u1', projectId: 'p1' }), 'agent1');
+});
+
+// =====================================================================
+// WHERE THE PROJECT TRACK CHARGES ITS CREDIT (#305)
+// =====================================================================
+// A standalone session commits its credit at end_intake. The project track has
+// no intake, so that line is never reached — every project session would have
+// run FREE, silently, with no error anywhere. Taylor ruled the charge moves to
+// the phase flip, which is this track's equivalent commitment point.
+//
+// This is a financial boundary, so it is pinned rather than trusted.
+
+test('CREDIT: a paying learner is charged exactly once on the project track', async (t) => {
+  // Counter-example: leaving the charge at end_intake (i.e. not adding it here).
+  // Every project session after the first would be free and nothing would fail.
+  const record = { insertCalls: [], masterCalls: [], gapsCalls: [] };
+  installProjectMocks(record, { hasMaster: true, isBypass: false });
+  t.after(restoreDb);
+
+  const res = await postFirstTurn({
+    headers: { 'X-Test-User-Id': 'u-paying' },
+    body: { projectId: 'p1' },
+  });
+
+  assert.equal(res.status, 200);
+  assert.deepEqual(record.decrements, ['u-paying'], 'charged exactly once');
+  assert.equal((record.refunds || []).length, 0, 'no refund on the happy path');
+});
+
+test('CREDIT: a bypass session is NOT charged', async (t) => {
+  // Same exemption end_intake already honors. Counter-example: charging
+  // unconditionally at the flip — every bypass-granted user would start paying.
+  const record = { insertCalls: [], masterCalls: [], gapsCalls: [] };
+  installProjectMocks(record, { hasMaster: true, isBypass: true });
+  t.after(restoreDb);
+
+  const res = await postFirstTurn({
+    headers: { 'X-Test-User-Id': 'u-bypass' },
+    body: { projectId: 'p1' },
+  });
+
+  assert.equal(res.status, 200);
+  assert.equal((record.decrements || []).length, 0);
+});
+
+test('CREDIT: a failed phase flip refunds and refuses the turn', async (t) => {
+  // THE assertion protecting against a DOUBLE charge. The flip is what makes the
+  // charge once-per-session: it is guarded on phase === 'intake', which stops
+  // being true only once the write lands. Counter-example: charging and letting a
+  // failed write through — the next turn re-enters the branch and bills the
+  // learner a second time for the same session, with nothing to detect it.
+  const record = { insertCalls: [], masterCalls: [], gapsCalls: [] };
+  installProjectMocks(record, { hasMaster: true, isBypass: false, phaseFlipFails: true });
+  t.after(restoreDb);
+
+  const res = await postFirstTurn({
+    headers: { 'X-Test-User-Id': 'u-paying' },
+    body: { projectId: 'p1' },
+  });
+
+  assert.equal(res.status, 503, 'the turn is refused rather than run half-started');
+  assert.deepEqual(record.decrements, ['u-paying']);
+  assert.equal(record.refunds.length, 1, 'the charge is given back');
+  assert.equal(record.refunds[0].reason, 'project_track_phase_flip_failed');
+});
+
+test('CREDIT: a standalone session is untouched by any of this', async (t) => {
+  // The project track must not change what standalone sessions do. Counter-example:
+  // hoisting the charge out of the projectTrack branch — every standalone intake
+  // would be billed at turn 1 instead of at end_intake, i.e. before the learner
+  // has committed to anything.
+  const record = { insertCalls: [], masterCalls: [], gapsCalls: [] };
+  installProjectMocks(record, { hasMaster: true, isBypass: false });
+  t.after(restoreDb);
+
+  const res = await postFirstTurn({
+    headers: { 'X-Test-User-Id': 'u-standalone' },
+    body: {},                       // no projectId -> standalone
+  });
+
+  assert.equal(res.status, 200);
+  assert.equal((record.decrements || []).length, 0, 'standalone still charges at end_intake');
+  assert.equal((record.phaseWrites || []).length, 0, 'and never flips the phase early');
+});
+
+test("PRECONDITION: without Scott's project prompt the session is REFUSED, not charged", async (t) => {
+  // Taylor ruled B (refuse) over A (fall back to the standalone prompt). The
+  // fallback would have produced a fluent, confident, WRONG session — the
+  // standalone Agent 3 expects an Agent-2 brief it can never receive, and nothing
+  // about that failure looks like a failure.
+  //
+  // Counter-example for the ORDER: checking the precondition after the credit
+  // block. The learner would be billed for a session that is then refused.
+  const record = { insertCalls: [], masterCalls: [], gapsCalls: [] };
+  installProjectMocks(record, { hasMaster: true, isBypass: false, projectPrompt: false });
+  t.after(restoreDb);
+
+  const res = await postFirstTurn({
+    headers: { 'X-Test-User-Id': 'u-paying' },
+    body: { projectId: 'p1' },
+  });
+
+  assert.equal(res.status, 503);
+  assert.equal((record.decrements || []).length, 0, 'refused BEFORE any charge');
+  assert.equal((record.phaseWrites || []).length, 0, 'and before any state change');
+});
+
+test('PRECONDITION: a standalone session runs fine without the project prompt', async (t) => {
+  // The gate must be scoped to the project track. Counter-example: checking the
+  // precondition before the projectTrack branch — every standalone session in
+  // Summit would 503 until Scott published a prompt they do not use.
+  const record = { insertCalls: [], masterCalls: [], gapsCalls: [] };
+  installProjectMocks(record, { hasMaster: true, isBypass: false, projectPrompt: false });
+  t.after(restoreDb);
+
+  const res = await postFirstTurn({
+    headers: { 'X-Test-User-Id': 'u-standalone' },
+    body: {},
+  });
+
+  assert.equal(res.status, 200);
 });

@@ -58,6 +58,39 @@ const { makeThinkingStripper } = require('./lib/thinking-stripper.js');
 const closeDetector = require('./lib/close-detector.js');
 const { isProjectTrackSession } = require('./lib/project-track.js');
 const outboundWrites = require('./lib/outbound-writes.js');
+const projectSessionContext = require('./lib/project-session-context.js');
+
+// Is Scott's project-mode Agent 3 prompt published? (#305 spec F7.)
+// NOT cached at module load: prompts are synced into the repo and the process may
+// be running when that lands. Re-checked per project-track turn — an existsSync on
+// a hot local path, against a live-session refusal it would otherwise cause.
+// A dev-draft override counts as published; that is how Scott tests it first.
+// Scott's project-mode Agent 3 prompt (#305 spec F7) — returns its text, or null
+// when it has not been published yet.
+//
+// ONE SOURCE OF TRUTH, deliberately: the precondition gate and the prompt loader
+// both call THIS. An `existsSync` gate paired with a separate `readFileSync` load
+// is two checks that can disagree — and the window between them is exactly where a
+// session gets past the gate and then 500s on the load.
+//
+// NOT cached at module load: prompts sync into the repo while the process runs.
+const readProjectA3Prompt = () => {
+  try {
+    return fs.readFileSync(path.join(__dirname, 'prompts', 'agent3_project.md'), 'utf8');
+  } catch {
+    return null;
+  }
+};
+let _projectA3Prompt = readProjectA3Prompt;
+const PROJECT_A3_PROMPT = () => _projectA3Prompt();
+
+// Test seam, mirroring db.__setMockClient. The alternative — having tests WRITE a
+// stub prompts/agent3_project.md — would let a crashed test leave a file behind
+// that silently satisfies the precondition this gate exists to enforce.
+// Pass null to restore the real filesystem read.
+function __setProjectA3Prompt(fn) {
+  _projectA3Prompt = fn || readProjectA3Prompt;
+}
 const MASTER_GAMEPLAN_SCHEMA = require('./schemas/master_gameplan.json');
 // Master Builder Phase 1 dark-ship flag. OFF → null-master projects keep the
 // current A1→A2 silent master build; ON → the first turn on a null-master
@@ -1828,6 +1861,64 @@ async function selectAgent1Prompt(sessionMeta) {
     : 'agent1';
 }
 
+// =====================================================================
+// buildProjectA3Context — the project track's replacement for the A2 brief (#305)
+// =====================================================================
+// Loads what Scott listed as project Agent 3's input and hands it to the pure
+// assembler in lib/project-session-context.js. This function is the I/O half; the
+// SHAPE of the payload is that module's contract and is tested there.
+//
+// session_index is derived the same way A2 derives it — closed-session count + 1 —
+// so the two tracks agree on which session of the arc this is. AUDIT: that means a
+// session abandoned without closing does NOT advance the index, which is the
+// intended behavior (an abandoned session is re-run, not skipped) and is also the
+// open question on #308 q2.
+//
+// FAIL-SOFT: on any load failure Agent 3 still opens, with whatever context did
+// load. Refusing to open the session would be worse than opening it thinner — and
+// what to do about a MISSING EPISODE specifically is Scott's ruling (#308 q1),
+// deliberately not decided here.
+async function buildProjectA3Context(basePrompt, sessionMeta, sessionId) {
+  const projectId = sessionMeta && sessionMeta.projectId;
+  if (!projectId || !db.isEnabled()) {
+    return projectSessionContext.buildProjectA3SystemPrompt(basePrompt, {});
+  }
+  try {
+    const [master, memories, gaps, closedCount, episode, styleNodes] = await Promise.all([
+      db.getProjectMasterGameplan(projectId),
+      db.listProjectMemories({
+        userId: sessionMeta.userId, projectId, scope: 'project', limit: 20,
+      }),
+      db.getMostRecentScoreGaps(projectId),
+      db.countClosedSessions({ projectId }),
+      db.getProjectNextEpisode(projectId),
+      db.listActiveStyleNodes({ userId: sessionMeta.userId }),
+    ]);
+
+    const { context, warnings } = projectSessionContext.buildProjectSessionContext({
+      master,
+      sessionIndex: (closedCount || 0) + 1,
+      episode,
+      crossSession: {
+        priorSummaries: (memories || []).map((m) => m.memoryText),
+        gaps: gaps || [],
+        learnerStyle: (styleNodes || []).map((n) => n.styleText || n.style_text).filter(Boolean),
+      },
+    });
+
+    // Logged, not thrown. Each warning is a real condition someone will need to
+    // find in production — above all "no episode authored", which is the tell that
+    // the Architect's Mode 2 did not run after the previous session.
+    for (const w of warnings) {
+      console.warn(`[project-track] session=${sessionId} project=${projectId}: ${w}`);
+    }
+    return projectSessionContext.buildProjectA3SystemPrompt(basePrompt, context);
+  } catch (err) {
+    console.error(`[project-track] context load failed session=${sessionId}:`, err.message);
+    return projectSessionContext.buildProjectA3SystemPrompt(basePrompt, {});
+  }
+}
+
 // Loads the user's global learner memories (project_id IS NULL rows)
 // and formats them as a system-prompt block for A1. Returns empty string
 // when no globals exist (brand-new learner) or DB is unavailable.
@@ -2830,8 +2921,106 @@ app.post('/api/chat', async (req, res) => {
     sessionIsBypass = !!existingSessionMeta?.isBypassSession;
   }
 
-  const phase = threeAgent.resolvePhase(existingSessionMeta);
+  const resolvedPhase = threeAgent.resolvePhase(existingSessionMeta);
   const sessionGameplan = existingSessionMeta?.gameplan ?? null;
+
+  // ---- PROJECT TRACK (#305) — the A1/A2 cut ----------------------------------
+  // A project session with a committed master gameplan skips intake entirely:
+  // no Agent 1, no Agent 2, no end_intake. Agent 3 opens the session itself,
+  // reading the master gameplan directly (spec: notes/specs/project_mode_a1a2_cut_spec.md).
+  //
+  // The flip happens HERE rather than at session creation because session rows
+  // are minted in several places (start, gate, resume, why-summit) and a phase
+  // written at creation would have to be right in all of them. Resolving it on
+  // the turn keeps one owner for the decision.
+  //
+  // AUDIT: the phase is flipped in memory first and persisted below, so a crash
+  // between the two just re-flips on the next turn (idempotent — the flip reads
+  // the same master gameplan and reaches the same answer).
+  // ---- WHERE THE CREDIT IS CHARGED ON THIS TRACK (Taylor ruled 2026-08-20) ----
+  // A standalone session commits its credit at end_intake — "the learner finished
+  // intake, they are committed." The project track has NO intake, so that line is
+  // never reached and every project session would run FREE, silently: no error, the
+  // credit math simply never happens. Scott's spec does not mention billing; this
+  // falls out of the cut.
+  //
+  // The charge moves to the phase flip, which is the project track's equivalent
+  // commitment point: Agent 3 opens the session, and there is no intake to abandon.
+  // Same exemptions as end_intake — bypass sessions, legacy/pre-paywall rows with
+  // no userId, and the Why Summit free taste (entitlement-funded, consumed at
+  // end_loop).
+  //
+  // ORDER IS LOAD-BEARING: decrement, then persist the flip, and REFUND if the
+  // persist fails. The flip is what makes the charge once-per-session — it is
+  // guarded on phase === 'intake', which is only true before the write lands. If we
+  // charged and the write failed, the next turn would re-enter this branch and
+  // charge the learner a SECOND time for the same session. Refunding on a failed
+  // persist is what keeps that impossible.
+  const projectTrack = await isProjectTrackSession(existingSessionMeta, { db });
+  let phase = resolvedPhase;
+
+  // ---- PRECONDITION: Scott's project-mode prompt must be published (spec F7) ----
+  // The project track needs its OWN Agent 3 — one that opens the session itself and
+  // reads the gameplan directly. The standalone prompt expects an Agent-2 brief it
+  // will never receive, so falling back to it would produce a fluent, confident,
+  // WRONG session: the failure would look like ordinary tutoring.
+  //
+  // Taylor ruled: refuse loudly instead. He accepted that project sessions break
+  // until Scott publishes (Summit has no users; standalone is unaffected), and a
+  // visible refusal is what makes that acceptance honest rather than silent.
+  //
+  // ⚠ CHECKED BEFORE THE CHARGE, deliberately. Refusing after the decrement would
+  // bill the learner for a session that never ran.
+  if (projectTrack && PROJECT_A3_PROMPT() === null) {
+    console.error(
+      `[project-track] REFUSED session=${sessionId}: prompts/agent3_project.md is not published`,
+    );
+    return res.status(503).json({
+      error: 'project_mode_prompt_missing',
+      message: 'Project sessions are unavailable until the project-mode tutor prompt is published.',
+    });
+  }
+
+  if (projectTrack && phase === 'intake') {
+    const chargeable = sessionUserId
+      && !sessionIsBypass
+      && existingSessionMeta?.tasteVariant !== 'why_summit';
+    let charged = false;
+
+    if (chargeable) {
+      try {
+        const dec = await db.atomicDecrementCredit(sessionUserId);
+        if (!dec.success) {
+          // The paywall gate confirmed credit > 0 at first turn, so this is a
+          // two-tab race or DB drift — the same conditions end_intake surfaces
+          // rather than swallowing. Refuse the turn; nothing has been mutated.
+          console.warn(
+            `[project-track] decrement failed user=${sessionUserId} session=${sessionId} reason=${dec.reason}`,
+          );
+          return res.status(402).json({ error: 'insufficient_credits', reason: dec.reason });
+        }
+        charged = true;
+      } catch (err) {
+        console.error(`[project-track] decrement threw session=${sessionId}:`, err.message);
+        return res.status(500).json({ error: 'credit_check_failed' });
+      }
+    }
+
+    try {
+      await db.updateSessionPhase({ sessionId, phase: 'loop' });
+      phase = 'loop';
+    } catch (err) {
+      console.error(`[project-track] phase flip failed session=${sessionId}:`, err.message);
+      if (charged) {
+        // Give it back. Without this the learner is charged for a session that
+        // did not start, and is charged AGAIN when they retry.
+        await db.refundCreditAndLog(
+          sessionUserId, sessionId, 'project_track_phase_flip_failed',
+        ).catch((e) => console.error(`[project-track] refund failed session=${sessionId}:`, e.message));
+      }
+      return res.status(503).json({ error: 'session_start_failed' });
+    }
+  }
 
   // ============================================================
   // PHASE: awaiting_close_response → fire A4 directly (Slice D)
@@ -3126,8 +3315,16 @@ app.post('/api/chat', async (req, res) => {
   // whether a gameplan happens to be present. The `|| !sessionGameplan` clause is kept
   // as defense-in-depth for a corrupt loop/closed row with a missing brief.
   // Pinned by tests/unit/design-closed-guard.test.js.
+  //
+  // ⚠ #305: the `|| !sessionGameplan` clause is skipped on the PROJECT TRACK. A
+  // project-track session legitimately has NO session gameplan — that is the whole
+  // point of cutting Agent 2 — and Agent 3 reads the master gameplan instead. The
+  // phase allowlist still applies, so a design_closed or unknown phase is refused
+  // exactly as before; only the missing-brief clause is relaxed, and only for the
+  // track that is defined by not having one.
   const A3_RESUMABLE_PHASES = new Set(['loop', 'closed']);
-  if (phase !== 'intake' && (!A3_RESUMABLE_PHASES.has(phase) || !sessionGameplan)) {
+  if (phase !== 'intake'
+      && (!A3_RESUMABLE_PHASES.has(phase) || (!sessionGameplan && !projectTrack))) {
     return res.status(409).json({
       error: 'This session has already ended. Start a new session to continue.',
       code: 'session_not_resumable',
@@ -3139,7 +3336,13 @@ app.post('/api/chat', async (req, res) => {
   // Standalone OR first session of a project → 'agent1' (full intake)
   // Session 2+ in a project → 'agent1_returning' (shorter, knows the learner)
   let turnAgent;
-  if (phase === 'intake') {
+  if (projectTrack) {
+    // #305: the project track never runs A1, at any phase, and always runs Scott's
+    // project-mode Agent 3 — a different prompt from the standalone one. Its
+    // presence was already enforced above (the session is refused without it), so
+    // there is no fallback here on purpose.
+    turnAgent = 'agent3_project';
+  } else if (phase === 'intake') {
     turnAgent = await selectAgent1Prompt(existingSessionMeta);
   } else {
     // Variant A3 in the loop phase: Demo Mode and Why Summit each run their own.
@@ -3153,6 +3356,12 @@ app.post('/api/chat', async (req, res) => {
   // the placeholder phase. If we later add admin-draft support for the
   // returning prompt, add 'agent1_returning' to VALID_AGENTS.
   let systemPrompt = getDraftPromptForAgent(req, turnAgent);
+  if (!systemPrompt && projectTrack) {
+    // #305: read through the SAME accessor the precondition gate used, so the gate
+    // and the load cannot disagree about whether the prompt exists. Non-null here
+    // is already guaranteed by the gate above; this is the read, not a second check.
+    systemPrompt = PROJECT_A3_PROMPT();
+  }
   if (!systemPrompt) {
     try {
       systemPrompt = fs.readFileSync(
@@ -3196,7 +3405,17 @@ app.post('/api/chat', async (req, res) => {
   // session's principle context, plus a mechanical guardrail (buildA3ReviewBlock)
   // that stops it from re-closing/re-scoring an already-scored session.
   if (phase === 'loop' || phase === 'closed') {
-    systemPrompt = threeAgent.buildA3SystemPrompt(systemPrompt, sessionGameplan);
+    if (projectTrack) {
+      // #305: no Agent-2 brief exists. Assemble the master gameplan itself as
+      // Agent 3's context — spine, this session's curriculum entry, archetype, the
+      // filtered decomposition, the authored episode, and the cross-session record.
+      // Delivered as SYSTEM CONTEXT (Taylor's ruling): a synthetic first user
+      // message would land in the stored transcript, which also feeds A4's scoring
+      // and Scott's research views.
+      systemPrompt = await buildProjectA3Context(systemPrompt, existingSessionMeta, sessionId);
+    } else {
+      systemPrompt = threeAgent.buildA3SystemPrompt(systemPrompt, sessionGameplan);
+    }
     if (phase === 'closed') {
       systemPrompt += buildA3ReviewBlock();
     }
@@ -10025,6 +10244,7 @@ module.exports = {
   getEndIntakeTool,
   clampScoreInput, // exported for unit tests (an over-long OPTIONAL field must never discard a score)
   salvageScoreInput, // exported for unit tests (last-resort drop of malformed OPTIONAL fields)
+  __setProjectA3Prompt, // test seam (#305) — see the definition for why
   SCORING_TOOL_SCHEMA, // exported for unit tests (the A4 record_score contract — that
                        // application_read stays OPTIONAL is the load-bearing assertion)
   resolveAgent4Effort, // exported for unit tests (a bad AGENT4_EFFORT must fall
