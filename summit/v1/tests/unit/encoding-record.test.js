@@ -374,3 +374,112 @@ test('A5 prompt: a missing or malformed principle list still builds a prompt', (
     assert.doesNotThrow(() => buildA5Messages([{ role: 'user', content: 'hi' }], g, []));
   }
 });
+
+// =====================================================================
+// A5 AS THE PROJECT'S SOLE OUTBOUND WRITER (#305)
+// =====================================================================
+// In a project, A4 judges only — it stops emitting memory_summary,
+// learner_style_ops and fluency_gaps — and A5 writes them instead, plus the new
+// world_state. If A5 does not write them, NOBODY does, and the failure is the
+// quietest in the system: continuity memory simply stops existing. No error,
+// nothing visible until a session opens weeks later without the learner's
+// history and nobody can say when it stopped.
+
+const OUTBOUND = {
+  memory_summary: 'reasons backwards from the artifact',
+  learner_style_ops: [{ op: 'add', node_key: 'style1', style_text: 'verse by verse' }],
+  fluency_gaps: [{ term: 'invariant', class: 'term' }],
+  world_state: { artifact_stretch: 'ch. 3 drafted' },
+};
+
+function a5ReturningFull(extra) {
+  return async () => ({
+    content: [{ type: 'tool_use', name: 'record_encoding', input: { nodes: TWO_NODES, ...extra } }],
+  });
+}
+
+function withOutboundSpies(db) {
+  db.recordMemory = async (a) => { (db._memory = db._memory || []).push(a); };
+  db.applyStyleNodeOps = async (a) => { (db._style = db._style || []).push(a); };
+  db.markFluencyNodesSharpenDue = async (a) => { (db._fluency = db._fluency || []).push(a); };
+  db.setProjectWorldState = async (pid, ws) => {
+    (db._world = db._world || []).push({ pid, ws });
+    return { updated: true };
+  };
+  return db;
+}
+
+test('#305: a PROJECT close writes all four outbound fields', async () => {
+  // Counter-example: shipping the A4 half of the cut (A4 stops emitting) without
+  // this half. Every project session would lose its continuity memory, fluency
+  // routing and world state at once, and the encoding record would still report
+  // 'complete'.
+  const db = withOutboundSpies(makeFakeDb(PROJECT_META));
+  await runEncodingRecord(SID, { db, callModelWithTool: a5ReturningFull(OUTBOUND) });
+
+  assert.equal(db._memory.length, 1);
+  assert.equal(db._memory[0].memoryText, OUTBOUND.memory_summary);
+  assert.equal(db._style.length, 1);
+  assert.equal(db._fluency.length, 1);
+  assert.deepEqual(db._world[0], { pid: 'proj1', ws: OUTBOUND.world_state });
+  assert.equal(db._status[db._status.length - 1], 'complete');
+});
+
+test('#305: a STANDALONE close writes none of them', async () => {
+  // The relocation is project-only. Counter-example: dropping the `if (projectId)`
+  // guard — a standalone session has no project to attach memory or a world to,
+  // and world_state would be written against a null project.
+  const db = withOutboundSpies(makeFakeDb({
+    phase: 'closed', projectId: null, userId: 'user1', gameplan: {},
+  }));
+  await runEncodingRecord(SID, { db, callModelWithTool: a5ReturningFull(OUTBOUND) });
+
+  assert.equal(db._memory, undefined);
+  assert.equal(db._world, undefined);
+  assert.equal(db._status[db._status.length - 1], 'complete');
+});
+
+test('#305: omitting the outbound fields is a no-op, not a failure', async () => {
+  // The standalone A5 prompt emits none of them, and Scott's project prompt is
+  // not published yet. Absent must stay a clean no-op.
+  const db = withOutboundSpies(makeFakeDb(PROJECT_META));
+  await runEncodingRecord(SID, { db, callModelWithTool: a5Returning(TWO_NODES) });
+
+  assert.equal(db._memory, undefined);
+  assert.equal(db._world, undefined);
+  assert.equal(db._status[db._status.length - 1], 'complete');
+  assert.equal(db._traces.length, 2, 'the encoding record itself still landed');
+});
+
+test('#305: an EMPTY world_state is rejected rather than overwriting a good one', async () => {
+  // A5 emitting {} means it had nothing to say. Writing it would replace the
+  // project's real world with nothing, and the Architect would then author the
+  // next episode against an empty world — silently.
+  const db = withOutboundSpies(makeFakeDb(PROJECT_META));
+  await runEncodingRecord(SID, {
+    db, callModelWithTool: a5ReturningFull({ ...OUTBOUND, world_state: {} }),
+  });
+
+  assert.equal(db._world, undefined, 'no write attempted');
+  assert.equal(db._status[db._status.length - 1], 'complete', 'and the record still completes');
+});
+
+test('#305: the outbound writes run BEFORE the status flips to complete', async () => {
+  // Ordering is what makes the existing retry cover them. Counter-example: writing
+  // them after setEncodingStatus('complete') — a crash in between would leave the
+  // job marked done with the memory never written, and the retry path only
+  // re-fires on 'failed' or never-ran.
+  const order = [];
+  const db = makeFakeDb(PROJECT_META);
+  db.recordMemory = async () => { order.push('memory'); };
+  db.applyStyleNodeOps = async () => { order.push('style'); };
+  db.markFluencyNodesSharpenDue = async () => { order.push('fluency'); };
+  db.setProjectWorldState = async () => { order.push('world'); return { updated: true }; };
+  const origStatus = db.setEncodingStatus;
+  db.setEncodingStatus = async (sid, s) => { order.push(`status:${s}`); return origStatus(sid, s); };
+
+  await runEncodingRecord(SID, { db, callModelWithTool: a5ReturningFull(OUTBOUND) });
+
+  assert.ok(order.indexOf('memory') < order.indexOf('status:complete'));
+  assert.ok(order.indexOf('world') < order.indexOf('status:complete'));
+});

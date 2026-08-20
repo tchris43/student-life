@@ -23,6 +23,10 @@ const { isFlagOn } = require('./feature-flags.js');  // one flag reader: 1/true/
 const fs = require('fs');
 const path = require('path');
 
+const outboundWrites = require('./outbound-writes.js');
+const episodeSchema = require('./episode-schema.js');
+const architectMode2 = require('./architect-mode2.js');
+
 const MAX_A5_RETRIES = 2; // AC11: retry the A5 call, then mark 'failed' + defer
 
 // The structured-output contract A5 must satisfy. Forced via tool_choice.
@@ -96,6 +100,54 @@ const A5_TOOL = {
           },
         },
       },
+      // ---- PROJECT-MODE OUTBOUND FIELDS (#305) ----------------------------
+      // In a project, A5 becomes the SOLE outbound writer: A4 judges only, and
+      // these three relocate off it. Shapes are copied from the A4 record_score
+      // contract deliberately — the consumers are the same code, so a shape that
+      // drifted here would mean the same field behaved differently depending on
+      // which agent authored it. Plus world_state, which is new and A5's alone.
+      //
+      // ALL OPTIONAL, and that is load-bearing rather than tidy: record_encoding
+      // is a FORCED tool call under additionalProperties:false. A field Scott's
+      // prompt emits that this schema does not accept fails validation, and then
+      // NO ENCODING RECORD IS WRITTEN AT ALL — the same failure mode #290 fixed
+      // for starting_point. Declaring them optional means the standalone A5 that
+      // emits none keeps working, and the project A5 that emits them is not
+      // rejected for doing so.
+      memory_summary: { type: 'string', maxLength: 4000 },
+      learner_style_ops: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['op', 'node_key'],
+          properties: {
+            op: { type: 'string', enum: ['add', 'update', 'delete'] },
+            node_key: { type: 'string', pattern: '\\S' },
+            style_text: { type: 'string', maxLength: 500 },
+          },
+        },
+      },
+      fluency_gaps: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['term', 'class'],
+          properties: {
+            node_key: { type: 'string' },
+            term: { type: 'string' },
+            class: { type: 'string', enum: ['term', 'polish'] },
+          },
+        },
+      },
+      // The world's ACTUAL end state after this session, per mastery archetype,
+      // read by the Architect's Mode 2 to author the next episode against real
+      // rather than forecasted state. Free-form by archetype on purpose (Scott
+      // specifies the contents, not a common shape), so no inner schema — a
+      // structure pinned here would reject valid output the first time he adds
+      // an archetype.
+      world_state: { type: 'object' },
     },
   },
 };
@@ -236,7 +288,7 @@ async function callA5(messages, callModelWithTool, a5Prompt, sessionId) {
 // deps: { db, callModelWithTool, a5Prompt? }. a5Prompt is an optional pre-resolved
 // admin dev-draft (cookie-gated at the server call site); absent → published
 // prompts/agent5.md. Never throws.
-async function runEncodingRecord(sessionId, { db, callModelWithTool, a5Prompt }) {
+async function runEncodingRecord(sessionId, { db, callModelWithTool, a5Prompt, architectDraftPrompt }) {
   try {
     const loaded = await db.getSession(sessionId);
     const meta = loaded && loaded.meta;
@@ -308,7 +360,63 @@ async function runEncodingRecord(sessionId, { db, callModelWithTool, a5Prompt })
       });
     }
 
+    // ---- PROJECT MODE: A5 is the sole outbound writer (#305) ----------------
+    // A4 no longer emits these in a project, so if A5 does not write them nobody
+    // does — and the failure is silent: continuity memory simply stops existing,
+    // with no error, until a later session opens without the learner's history.
+    //
+    // Runs AFTER the nodes are written and BEFORE the status flips to 'complete',
+    // so a crash in here leaves the record 'failed' and the existing retry re-fires
+    // the whole job on the learner's next visit. Each write is individually
+    // idempotent-enough for that: memory is a fresh row, style ops upsert by
+    // node_key, fluency gaps set a flag, world_state overwrites.
+    if (projectId) {
+      await outboundWrites.applyOutboundWrites({
+        fields: out,
+        meta: { projectId, userId: meta.userId, consent: !!meta.consent },
+        sessionId,
+        // A5 only runs on phase 'closed', which is written with the score — so
+        // the close landed. `persisted` is the A4 path's name for that same fact.
+        persisted: true,
+        db,
+        label: 'a5',
+      });
+
+      // world_state — A5's alone. Validated before the write because the
+      // Architect authors the next episode against it, days later: an empty or
+      // malformed world would produce a next session with no world to continue,
+      // and nothing between here and there would notice.
+      const ws = episodeSchema.validateWorldState(out.world_state);
+      if (ws.valid) {
+        const w = await db.setProjectWorldState(projectId, out.world_state);
+        if (!w.updated) {
+          console.error(`[a5] world_state write did not land project=${projectId} session=${sessionId}`);
+        }
+      } else if (out.world_state !== undefined) {
+        // Absent is normal (Scott's project A5 emits it; the standalone one does
+        // not). Present-but-invalid is worth a log — it means the prompt emitted
+        // something the contract rejects.
+        console.warn(`[a5] world_state rejected session=${sessionId}: ${ws.errors.join('; ')}`);
+      }
+    }
+
     await db.setEncodingStatus(sessionId, 'complete');
+
+    // ---- ARCHITECT MODE 2 — the last link in Scott's chain (#305) ------------
+    // A3 close → A4 (score) → A5 (this) → Architect authors the NEXT episode.
+    // Fired AFTER the status flips to 'complete' on purpose: the encoding record
+    // is done and must not be marked 'failed' because episode authoring failed.
+    // They are separate concerns with separate retries — Mode 2's retry is the
+    // learner returning to a project with no episode.
+    //
+    // Fire-and-forget: the caller is already a background job at the end of a
+    // learner's close, and a 30-200s Architect call must not extend it.
+    if (projectId && callModelWithTool) {
+      architectMode2.runEpisodeAuthoring(projectId, {
+        db, callModelWithTool, sessionId, draftPrompt: architectDraftPrompt,
+      }).catch((e) =>
+        console.error(`[encoding-record] mode2 chain crashed session=${sessionId}:`, e.message));
+    }
   } catch (err) {
     // Last-resort guard: any unexpected throw still ends in a status write so
     // the fire-and-forget caller can't see an unhandled rejection.
