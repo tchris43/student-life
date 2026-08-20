@@ -14,6 +14,16 @@ const path = require('node:path');
 const ROOT = path.join(__dirname, '..', '..');
 const SERVER = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
 
+// The body of a function, from its declaration to its closing brace at that indent.
+// Used instead of a fixed character window so adding a step to a promise chain does
+// not silently push an assertion's target out of view.
+function fnBody(decl) {
+  const start = SERVER.indexOf(decl);
+  if (start === -1) return '';
+  const end = SERVER.indexOf('\n      };', start);
+  return SERVER.slice(start, end === -1 ? start + 4000 : end);
+}
+
 // --- the close accepts the field ---------------------------------------------------
 
 test('end_loop declares element_defects', () => {
@@ -60,9 +70,25 @@ test('the save is fire-and-forget — never awaited on the close path', () => {
   // The learner is finishing a session. A diagnostic note must not be able to delay
   // or fail their close. Counter-example: `await saveElementDefectsOnClose()`.
   assert.ok(!/await\s+saveElementDefectsOnClose/.test(SERVER), 'must not be awaited');
-  const idx = SERVER.indexOf('const saveElementDefectsOnClose');
-  const block = SERVER.slice(idx, idx + 1800);
-  assert.ok(/\.catch\(/.test(block), 'must swallow its own errors');
+  // Slice to the end of the function rather than a fixed character window — the
+  // first version used 1800 chars and went red the moment the drain's .then() was
+  // chained in, reporting a missing .catch that had simply moved.
+  const block = fnBody('const saveElementDefectsOnClose');
+  assert.ok(/\.catch\(/.test(block), 'the chain must still terminate in a catch');
+});
+
+test('the drain is chained onto the park, on the SAME fire-and-forget chain', () => {
+  // #276 item 6's trigger. Draining at CLOSE rather than at the next session's start
+  // is what lets it be free: the learner has finished, so nothing waits on the
+  // scoped-recall call, and the corrected carve is in place before the next session
+  // reads it. Session-start would have forced a choice between adding a model call to
+  // the learner's wait and leaving the fix a session late.
+  const block = fnBody('const saveElementDefectsOnClose');
+  const parkAt = block.indexOf('appendPendingRecarveRequests');
+  const drainAt = block.indexOf('drainPendingRecarves');
+  assert.ok(parkAt > -1 && drainAt > -1, 'both steps present');
+  assert.ok(parkAt < drainAt, 'park first, then drain what was parked');
+  assert.ok(block.indexOf('.catch(') > drainAt, 'the catch still covers the drain');
 });
 
 test('defects are validated against the persisted carve before being parked', () => {

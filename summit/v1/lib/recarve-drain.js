@@ -27,7 +27,9 @@
 // =====================================================================
 'use strict';
 
-const { requestScopedRecarve, MAX_ATTEMPTS } = require('./scoped-recarve.js');
+const {
+  requestScopedRecarve, MAX_ATTEMPTS, isEnabled: isScopedRecarveEnabled,
+} = require('./scoped-recarve.js');
 
 // How many parked requests one drain will work through. The cap is per-drain, not
 // per-project: a project with five pending defects gets through them over
@@ -55,6 +57,11 @@ async function drainPendingRecarves(deps, { projectId, logger = console } = {}) 
       return { ...idle, reason: 'no_db' };
     }
     if (!projectId) return { ...idle, reason: 'no_project' };
+    // Flag FIRST, before any read. requestScopedRecarve checks it too, but only
+    // after this function has already spent a query finding out there was work —
+    // and this runs on every close that reported a defect, so an off feature must
+    // cost nothing rather than almost nothing.
+    if (!isScopedRecarveEnabled()) return { ...idle, reason: 'disabled' };
 
     const pending = await db.getPendingRecarveRequests(projectId);
     if (!Array.isArray(pending) || !pending.length) return { ...idle, reason: 'nothing_pending' };

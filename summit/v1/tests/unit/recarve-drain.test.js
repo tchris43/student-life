@@ -196,8 +196,10 @@ test('a failed store keeps EVERY request parked', async () => {
 test('with no decomposition to graft into, requests are LEFT parked', async () => {
   // The carve may simply not have finished. Discarding here would lose a real report.
   const db = fakeDb([req('u1')], { noDecomp: true });
-  const r = await drainPendingRecarves({ db, callModelWithTool: async () => okUnit('x') },
-    { projectId: 'p', logger: quiet() });
+  const r = await env({ SCOPED_RECARVE_ENABLED: '1' }, () => drainPendingRecarves(
+    { db, callModelWithTool: async () => okUnit('x') },
+    { projectId: 'p', logger: quiet() },
+  ));
   assert.strictEqual(r.reason, 'no_decomposition');
   assert.strictEqual(r.remaining, 1);
 });
@@ -243,9 +245,26 @@ test('the drain never throws, whatever is wrong', async () => {
 
 test('an empty parking lot is a cheap no-op', async () => {
   const db = fakeDb([]);
-  const r = await drainPendingRecarves({ db }, { projectId: 'p', logger: quiet() });
+  const r = await env({ SCOPED_RECARVE_ENABLED: '1' }, () => drainPendingRecarves(
+    { db }, { projectId: 'p', logger: quiet() },
+  ));
   assert.strictEqual(r.reason, 'nothing_pending');
   assert.strictEqual(r.ran, false);
+});
+
+test('the flag is checked BEFORE any read, not after', () => {
+  // This runs on every close that reported a defect. An off feature must cost
+  // nothing, not one query to discover there was work it would not do.
+  // Counter-example: relying on requestScopedRecarve's own flag check, which only
+  // fires after the drain has already read the pending list and the decomposition.
+  const src = fs.readFileSync(
+    path.join(__dirname, '..', '..', 'lib', 'recarve-drain.js'), 'utf8',
+  );
+  const body = src.slice(src.indexOf('async function drainPendingRecarves'));
+  const flagAt = body.indexOf('isScopedRecarveEnabled()');
+  const readAt = body.indexOf('getPendingRecarveRequests(projectId)');
+  assert.ok(flagAt > -1 && readAt > -1, 'both present');
+  assert.ok(flagAt < readAt, 'the flag gate must come first');
 });
 
 test('a missing projectId is refused before any read', async () => {

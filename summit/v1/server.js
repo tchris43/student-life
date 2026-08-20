@@ -47,6 +47,8 @@ const curriculumDesigner = require('./lib/curriculum-designer.js');
 const gameplanDisplay = require('./lib/gameplan-display.js');
 // #276 item 6 — validates in-session element defects into re-carve requests.
 const elementDefectRouting = require('./lib/element-defect-routing.js');
+// #276 item 6 — drains those requests to the Decomposer's scoped-recall path.
+const recarveDrain = require('./lib/recarve-drain.js');
 // #256: the headless at-creation Decomposer. Runs the carve from the source alone,
 // before any learner conversation — see lib/decompose-runner.js.
 const decomposeRunner = require('./lib/decompose-runner.js');
@@ -3900,6 +3902,21 @@ app.post('/api/chat', async (req, res) => {
             }
             if (!routed.requests.length) return null;
             return db.appendPendingRecarveRequests(pid, routed.requests);
+          })
+          .then((parked) => {
+            // #276 item 6, the trigger. DRAIN AT CLOSE, right after parking — not at
+            // the next session's start.
+            //
+            // Scott's requirement is that the set is corrected "next session". Draining
+            // here meets that with no cost to anyone: the learner has finished, so
+            // nothing is waiting on the scoped-recall call, and the corrected carve is
+            // already in place before the next session reads it.
+            //
+            // The session-start alternative forced a choice between two bad options —
+            // await it and add a model call to the learner's wait, or fire it and have
+            // the brief built from the OLD carve, leaving the fix a session late.
+            if (!parked) return null;
+            return recarveDrain.drainPendingRecarves({ db, callModelWithTool }, { projectId: pid });
           })
           .catch((err) => {
             console.error(`[element-defect] save error session=${sessionId}: ${err && err.message}`);
