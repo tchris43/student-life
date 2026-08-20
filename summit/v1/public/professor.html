@@ -15,6 +15,7 @@
        material) — not probes-taken. All endpoints are reused unchanged
        (/api/courses, /api/probe/v2/*); no server/db changes. Replaces the bare
        materials-list professor.html. -->
+  <link rel="stylesheet" href="/summit-ui.css">
   <style>
     html, body { height: 100%; }
     body {
@@ -116,6 +117,31 @@
     }
 
     /* ---- Launchpad (home view) ---- */
+    /* ======================================================================
+       PROFESSOR FRONT DOOR (2026-08-20) — results-first, on summit-ui.css.
+       Home used to be "Create your session" + a Begin funnel: setup-first, with
+       the class report two clicks deep behind Your probes -> a material -> View
+       class report. A professor opens this on a Wednesday night to answer "what
+       do I reteach Thursday", not to author something new.
+
+       NOT A NEW DASHBOARD. class-gap-map.html already renders the class
+       understanding map from LIVE data (GET /api/probe/v2/material/:id/reports
+       -> shapeProfReport): the anonymous per-concept aggregate AND the named
+       per-student view, both behind the consent ladder. This pass makes it
+       REACHABLE, and matches the page to the shared system.
+       ====================================================================== */
+    .prof-greeting {
+      margin: 0 0 var(--su-2); font-size: 13px; font-weight: 700;
+      letter-spacing: .1em; text-transform: uppercase; color: var(--su-mute);
+    }
+    .prof-actions { display: flex; gap: var(--su-3); flex-wrap: wrap; margin-top: var(--su-4); }
+    .prof-reports .pr-head {
+      display: flex; align-items: baseline; gap: var(--su-3); margin-bottom: var(--su-2);
+    }
+    .prof-reports .pr-head .su-label { margin-bottom: 0; }
+    .prof-reports .pr-head .pr-all { margin-left: auto; font-size: 13px; }
+    .prof-reports.empty .su-rows { display: none; }
+
     .launch { text-align: center; padding: 24px 0 8px; }
     .launch .greeting { color: #888; margin: 0 0 24px 0; font-size: 0.98em; }
     .launch .hero-mountain {
@@ -339,12 +365,35 @@
 
     <!-- ===== HOME (launchpad) ===== -->
     <section class="view" id="view-home">
-      <div class="launch">
-        <p class="greeting" id="greeting">Welcome back</p>
-        <div class="hero-mountain" id="hero-mountain"></div>
-        <h2>Create your session</h2>
-        <p class="lead">Build an understanding check from your material.</p>
-        <button class="begin-btn" id="begin-btn">Begin</button>
+      <div class="su su-end">
+        <div class="su-band">
+          <b>Summit</b>
+          <span>Instructor</span>
+          <span class="su-band-end" id="prof-band-user"></span>
+        </div>
+
+        <div class="su-pagehead">
+          <p class="prof-greeting" id="greeting">Welcome back</p>
+          <h1>How your class is doing</h1>
+          <p>Open a class report to see which ideas the class is struggling with, and
+             which students are having the hardest time.</p>
+        </div>
+
+        <div class="su-cell prof-reports empty" id="prof-reports">
+          <div class="pr-head">
+            <span class="su-label">Published probes</span>
+            <button type="button" class="su-link pr-all" id="prof-reports-all" style="display:none">All probes &rarr;</button>
+          </div>
+          <div class="su-rows" id="prof-reports-list"></div>
+          <div class="su-empty" id="prof-reports-empty">
+            No published probes yet. Build an understanding check from your material,
+            publish it, and the class report appears here as students complete it.
+          </div>
+          <div class="prof-actions">
+            <button type="button" class="su-btn" id="begin-btn">Create a probe</button>
+            <a class="su-btn su-btn-secondary" href="/class-gap-map.html">See a sample report</a>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -846,6 +895,57 @@
       return btn;
     }
 
+    // ---- Class reports on the home screen ----
+    // The professor's actual Wednesday-night question is "what do I reteach
+    // Thursday", and the answer was two clicks deep behind Your probes -> a
+    // material -> View class report. These rows link straight to it.
+    //
+    // THE GATE IS COPIED, NOT REINVENTED: `status === 'published' && reportMode
+    // !== 'none'` is the same condition renderMaterial already uses to decide
+    // whether the View-class-report action exists. reportMode 'none' means the
+    // professor configured this probe to share nothing, and shapeProfReport
+    // returns {reportsDisabled:true} for it — linking there would promise a page
+    // that refuses to render. Any change to the gate belongs in BOTH places.
+    //
+    // AUDIT: no completion counts here ("12 of 30 done"). /api/probe/v2/materials
+    // returns material_id/title/payload_status/report_mode/course_id/created_at
+    // and no counts, so a count per row would mean one reports fetch per material
+    // on every home load. Worth a server-side count on the materials list; not
+    // worth an N+1 smuggled into a UI pass. The counts are on the report itself.
+    async function loadProfReports() {
+      const wrap = $('prof-reports');
+      const list = $('prof-reports-list');
+      const empty = $('prof-reports-empty');
+      try {
+        const res = await authedFetch('/api/probe/v2/materials');
+        if (!res.ok) throw new Error('materials ' + res.status);
+        const { materials } = await res.json();
+        const live = (materials || []).filter((m) => m.status === 'published' && m.reportMode !== 'none');
+        if (!live.length) { wrap.classList.add('empty'); empty.style.display = ''; return; }
+
+        list.innerHTML = live.slice(0, 5).map((m) => {
+          const title = m.title || 'Untitled probe';
+          return ''
+            + '<a class="su-row" href="/class-gap-map.html?materialId=' + encodeURIComponent(m.materialId) + '">'
+            +   '<span class="su-row-name">' + escapeHtml(title)
+            +     '<span class="su-row-sub">' + escapeHtml(MODE_LABEL[m.reportMode] || m.reportMode) + '</span>'
+            +   '</span>'
+            +   '<span class="su-row-end su-row-date">Class report &rarr;</span>'
+            + '</a>';
+        }).join('');
+        $('prof-reports-all').style.display = live.length > 5 ? '' : 'none';
+        empty.style.display = 'none';
+        wrap.classList.remove('empty');
+      } catch (err) {
+        // The create actions below this list are the rest of the screen and do not
+        // depend on it — a failed load must not take the page with it.
+        console.error('[professor] loadProfReports failed:', err);
+        wrap.classList.add('empty');
+        empty.style.display = '';
+        empty.textContent = "Couldn't load your published probes. Try refreshing.";
+      }
+    }
+
     async function loadMaterials() {
       setProbeState('Loading your probes…', false);
       $('materials').textContent = '';
@@ -1144,13 +1244,20 @@
       const name = email.split('@')[0];
       $('greeting').textContent = 'Welcome back, ' + name;
       $('user-info').textContent = email;
-      try { $('hero-mountain').innerHTML = mountainSVG({ fillPercent: 0, size: 'large' }); } catch (e) { /* mountain.js missing — skip */ }
+      // The band carries the signed-in address only. NEVER an institution's name,
+      // logo, or domain — see CLAUDE.md "No real institutions in mockups, demos,
+      // or screenshots"; this band is in every demo screenshot.
+      const bandUser = $('prof-band-user');
+      if (bandUser) bandUser.textContent = email;
+      // The hero mountain went with the centered hero — a decorative graphic above
+      // the fold was one of the four "looks AI" tells.
 
       // Load courses FIRST so the per-material + create-probe course pickers render
       // populated, THEN open the initial view (which may be the Probes list).
       await loadAllCourses();
       loadSidebarCourses();
       loadSidebarProbes();
+      loadProfReports();
 
       const initial = (location.hash || '').replace('#', '');
       showView(initial || 'home');
