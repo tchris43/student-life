@@ -285,11 +285,11 @@
 
        Edges are SVG curves in the gutter behind the rows, so a backwards jump is a
        line that goes back up instead of a counter that goes wrong. */
-    .map-wrap { position: relative; padding: 0 10px 0 20px; }
+    .map-wrap { position: relative; padding: 0 10px 0 30px; }
     .map-edges { position: absolute; inset: 0; width: 100%; height: 100%;
       pointer-events: none; overflow: visible; }
-    .map-edges path { fill: none; stroke: var(--sp-rule); stroke-width: 1.5; }
-    .map-edges path.to-current { stroke: var(--sp-blue); opacity: .45; }
+    .map-edges path { fill: none; stroke: #a9bfdd; stroke-width: 2; stroke-linecap: round; }
+    .map-edges path.to-current { stroke: var(--sp-blue); stroke-width: 2.5; opacity: .55; }
     .spine .steps.map { position: relative; z-index: 1; }
     /* A frontier concept: reached-adjacent, not yet visited, and deliberately
        UNNAMED — showing every concept coming would let a learner prep against it. */
@@ -1381,7 +1381,7 @@
 
       // Edges, drawn AFTER layout so each row's real height is known — labels wrap
       // to two lines often enough that assuming a fixed row height mis-draws them.
-      requestAnimationFrame(() => drawMapEdges(map.edges, rowIndex));
+      requestAnimationFrame(() => drawMapEdges(map.edges, rowIndex, spine.currentId));
 
       // The closing problem, below a divider — a different kind of work.
       const endLi = document.createElement('li');
@@ -1420,7 +1420,7 @@
 
     // drawMapEdges — one bezier per dependency, bulging into the left gutter. A
     // backwards jump is then a line that visibly goes back up the rail.
-    function drawMapEdges(edges, rowIndex) {
+    function drawMapEdges(edges, rowIndex, currentId) {
       const list = $('spineSteps');
       const svg = $('spineEdges');
       if (!list || !svg) return;
@@ -1445,8 +1445,9 @@
         const y1 = centreOf(from); const y2 = centreOf(to);
         if (y1 === null || y2 === null) continue;
         // Bulge left, and further for a longer jump, so overlapping edges stay apart.
-        const bulge = Math.min(14, 4 + Math.abs(y2 - y1) / 12);
+        const bulge = Math.min(24, 9 + Math.abs(y2 - y1) / 9);
         const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        if (from === currentId || to === currentId) path.setAttribute('class', 'to-current');
         path.setAttribute('d',
           'M ' + GUTTER + ' ' + y1
           + ' C ' + (GUTTER - bulge) + ' ' + y1
