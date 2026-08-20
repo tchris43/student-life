@@ -3135,6 +3135,120 @@ const { isLeafKept } = require('./lib/leaf-triage.js');
 // exactly as before. Distinct from #285 leaf triage, which asks "is this leaf worth
 // drilling at all" — this asks "does THIS learner still need it". A leaf can be
 // perfectly good and still dropped here.
+// =====================================================================
+// #128 SHARED CANONICAL LAYER (migration 089) — helpers
+// =====================================================================
+// The canonical half of a fluency node: the professor's carving, identical for
+// every learner on the item. Named ONCE here because three things must agree on
+// it — what gets copied up into canonical_nodes, what a correction may patch,
+// and what gets fanned back down. A column that drifts out of this list becomes
+// a field the shared layer silently stops maintaining.
+//
+// Deliberately EXCLUDES is_canonical, is_thin, is_partial, sharpen_due, ignored:
+// those are the learner's state, and a professor's correction must never reach
+// across and reset a student's progress.
+const CANONICAL_COLUMNS = [
+  'parent_node_key', 'type', 'label', 'canonical_text',
+  'canonical_reasoning', 'material_type', 'kind', 'is_input',
+];
+
+// Which shared word bank (if any) a project belongs to, and whether it may WRITE
+// that bank or only read it. See migration 089 for why the key is the course
+// ITEM (the template project) and not the course.
+//
+//   professor's item (is_template)  → author of its own set
+//   student copy (template_project_id) → linker, read-only
+//   personal project                → null; no shared layer at all
+//
+// Returns null on any read failure too — the caller treats "no owner" as
+// "behave exactly as before 089", which is the safe direction.
+async function resolveCanonicalOwner(client, projectId) {
+  let data = null;
+  try {
+    // AUDIT: the try wraps the CALL, not just the error field. A client that
+    // doesn't implement this query shape at all (an older module, a test double)
+    // throws rather than returning {error} — and letting that escape would turn
+    // "the shared layer is unavailable" into "the learner's word bank never got
+    // written", inverting the failure direction this whole path is built around.
+    const res = await client
+      .from('projects')
+      .select('id, is_template, template_project_id, course_id')
+      .eq('id', projectId)
+      .maybeSingle();
+    if (res.error) throw new Error(res.error.message);
+    data = res.data;
+  } catch (e) {
+    console.error(`[db] resolveCanonicalOwner failed project=${projectId}:`, e.message);
+    return null;
+  }
+  if (!data) return null;
+  if (data.is_template === true) {
+    return { templateProjectId: data.id, courseId: data.course_id ?? null, isAuthor: true };
+  }
+  if (data.template_project_id) {
+    return {
+      templateProjectId: data.template_project_id,
+      courseId: data.course_id ?? null,
+      isAuthor: false,
+    };
+  }
+  return null;
+}
+
+// Correct one canonical node ONCE, for everyone on the item.
+//
+// IN ONE LINE: patch the shared master, then push the same patch down onto every
+// learner row derived from it — which is the whole reason #128's shared layer
+// exists (Scott fixes a bad card once; all thirty students get the fix).
+//
+// The two writes are NOT in one transaction (supabase-js has no transaction
+// here), so a crash between them leaves the master correct and some learners
+// stale. That direction is deliberate: re-running this function is idempotent and
+// re-converges them, whereas the reverse (learners updated, master not) would
+// leave nothing to re-converge FROM.
+//
+// AUDIT: `patch` keys are filtered against CANONICAL_COLUMNS rather than trusted.
+// An unfiltered patch reaching the fan-out UPDATE could set a per-learner column
+// (is_thin, ignored, sharpen_due) across a whole cohort from what reads like a
+// typo fix — a professor's wording correction silently resetting thirty students'
+// drill state. The filter is the only thing standing between those two outcomes.
+async function propagateCanonicalCorrection({ templateProjectId, nodeKey, patch }) {
+  const client = getClient();
+  if (!client) throw new Error('propagateCanonicalCorrection requires Supabase to be configured');
+  if (!templateProjectId || !nodeKey || !patch || typeof patch !== 'object') {
+    throw new Error('propagateCanonicalCorrection: templateProjectId, nodeKey, patch required');
+  }
+  const safe = {};
+  for (const col of CANONICAL_COLUMNS) {
+    if (Object.prototype.hasOwnProperty.call(patch, col)) safe[col] = patch[col];
+  }
+  if (!Object.keys(safe).length) {
+    throw new Error('propagateCanonicalCorrection: patch names no canonical column');
+  }
+  const now = new Date().toISOString();
+
+  const { data: master, error: mErr } = await client
+    .from('canonical_nodes')
+    .update({ ...safe, updated_at: now })
+    .eq('template_project_id', templateProjectId)
+    .eq('node_key', nodeKey)
+    .select('id')
+    .maybeSingle();
+  if (mErr) throw new Error(`propagateCanonicalCorrection master failed: ${mErr.message}`);
+  // No master = nothing shares this node. Reported, never invented: silently
+  // creating one here would mint a word-bank row the professor's carve never
+  // authored, which is how a phantom card reaches a whole cohort.
+  if (!master) return { updated: false, learners: 0 };
+
+  const { data: touched, error: fErr } = await client
+    .from('fluency_nodes')
+    .update({ ...safe, updated_at: now })
+    .eq('canonical_node_id', master.id)
+    .select('id');
+  if (fErr) throw new Error(`propagateCanonicalCorrection fan-out failed: ${fErr.message}`);
+  return { updated: true, learners: (touched || []).length };
+}
+
 async function writeCanonicalFluencyNodes({
   userId, scopeId, projectId = null, decomposition, droppedLeafKeys = [],
 }) {
@@ -3211,6 +3325,69 @@ async function writeCanonicalFluencyNodes({
     }
   }
   if (!rows.length) return { written: 0 };
+
+  // =====================================================================
+  // #128 — the SHARED canonical layer (migration 089)
+  // =====================================================================
+  // IN ONE LINE: if this project is a course item, the canonical columns are
+  // authored once into canonical_nodes and every enrolled student's row points
+  // at that single master, so a correction reaches the whole class.
+  //
+  // WHO MAY AUTHOR. The professor's TEMPLATE writes the master. A student copy
+  // only LINKS to it — never writes it. That asymmetry is the point, not an
+  // optimization: a student copy carries its own copied decomposition, so
+  // letting a student's approve upsert the shared rows would let one learner
+  // silently rewrite the word bank for all thirty. Read-only for students is the
+  // only safe direction.
+  //
+  // FAILURE DIRECTION. Every branch below degrades to canonical_node_id = null,
+  // which is exactly the pre-089 behavior: the learner keeps their own copy of
+  // the canonical columns and the drill is unaffected. A shared-layer outage can
+  // cost propagation; it can never cost a learner their word bank.
+  const owner = projectId ? await resolveCanonicalOwner(client, projectId) : null;
+  if (owner) {
+    try {
+      let byKey = null;
+      if (owner.isAuthor) {
+        const { data, error: cErr } = await client
+          .from('canonical_nodes')
+          .upsert(rows.map((r) => ({
+            template_project_id: owner.templateProjectId,
+            course_id: owner.courseId,
+            node_key: r.node_key,
+            parent_node_key: r.parent_node_key,
+            type: r.type,
+            label: r.label,
+            canonical_text: r.canonical_text,
+            canonical_reasoning: r.canonical_reasoning,
+            material_type: r.material_type,
+            kind: r.kind,
+            is_input: r.is_input,
+            updated_at: now,
+          })), { onConflict: 'template_project_id,node_key' })
+          .select('id, node_key');
+        if (cErr) throw new Error(cErr.message);
+        byKey = new Map((data || []).map((d) => [d.node_key, d.id]));
+      } else {
+        // Student copy: link to whatever the professor has already authored. A
+        // node with no master yet (student approved before the professor's item
+        // was carved) simply stays unlinked and owns its copy — it will link on
+        // the next approve, once the master exists.
+        const { data, error: cErr } = await client
+          .from('canonical_nodes')
+          .select('id, node_key')
+          .eq('template_project_id', owner.templateProjectId);
+        if (cErr) throw new Error(cErr.message);
+        byKey = new Map((data || []).map((d) => [d.node_key, d.id]));
+      }
+      for (const r of rows) r.canonical_node_id = byKey.get(r.node_key) ?? null;
+    } catch (e) {
+      console.error(
+        `[db] canonical layer skipped (rows stay self-owned) project=${projectId}:`, e.message,
+      );
+    }
+  }
+
   const { error } = await client
     .from('fluency_nodes')
     .upsert(rows, { onConflict: 'scope_id,node_key' });
@@ -6069,6 +6246,8 @@ module.exports = {
   recordMemory,
   upsertFluencyNode,
   writeCanonicalFluencyNodes,
+  propagateCanonicalCorrection,   // #128 shared canonical layer (089)
+  CANONICAL_COLUMNS,              // exported so the contract test pins the exact column set
   createFluencyUpload,
   listFluencyUploads,
   getFluencyUpload,

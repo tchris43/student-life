@@ -810,3 +810,11 @@ inherits it, so never add per-call-site provider branches.
 - If a card routes to a clearly unrelated problem: check the tags on that principle. More than one or two concepts on a principle widens the candidate pool past where the matcher stays reliable — `MAX_CONCEPTS_PER_PRINCIPLE` in `lib/concept-tagger.js` caps it at 3.
 - If a carve succeeds but the log has no `concept-tagged N principles` line: tagging returned nothing. It is fail-soft by design (`tagAndApply` swallows everything) — look for `[concept-tagger]` warnings. The carve itself is unaffected.
 - If a newly authored catalog entry never gets matched: confirm its concept key exists in the bank — `tests/unit/concept-tagger.test.js` asserts this, so a red gate names it.
+
+## Shared canonical word bank — one master per course item (#128, migration 089)
+
+- If a professor corrects a card and only ONE student sees the fix: the students' `fluency_nodes` rows are not linked. Check `canonical_node_id` is non-null for them — it is only set when the project is a course item (`projects.is_template`, or `template_project_id` set). A personal project is self-owned by design and has no master.
+- If a student's approve appears to change other students' cards: `db.js#writeCanonicalFluencyNodes` — the `owner.isAuthor` branch. Only a TEMPLATE may upsert `canonical_nodes`; a student copy must take the read-only branch.
+- If a whole cohort's drill state resets after a wording fix: `db.js#propagateCanonicalCorrection` — the patch is filtered against `CANONICAL_COLUMNS`. A per-learner column (`ignored`, `is_thin`, `sharpen_due`) reaching the fan-out UPDATE is the cause.
+- If the word bank stops being written at all after a course-item approve: the canonical layer is fail-soft and must degrade to unlinked rows. Check `resolveCanonicalOwner` still catches — an escaping throw turns a shared-layer blip into a lost word bank.
+- If a correction reports `{updated:false}`: no master row exists for that `(template_project_id, node_key)`. Expected when the professor's item was never approved; the function never mints one.
