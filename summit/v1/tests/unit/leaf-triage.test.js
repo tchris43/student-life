@@ -133,16 +133,53 @@ test('disabled -> returns the input units untouched, never calls the model', asy
   assert.strictEqual(called, false);
 });
 
+test('the judge prompt is PUBLISHED and reachable', () => {
+  // It was not, for a day: Scott saved it to prompt_drafts on 2026-08-20, the key was
+  // not in the server's VALID_AGENTS whitelist, and this module reads a published
+  // FILE — so the prompt existed and nothing could load it. Counter-example:
+  // deleting prompts/agent_leaf_triage.md, or dropping the key from VALID_AGENTS,
+  // either of which silently returns the whole feature to a no-op.
+  const fsx = require('node:fs');
+  const p2 = require('node:path');
+  const prompt = p2.join(__dirname, '..', '..', 'prompts', 'agent_leaf_triage.md');
+  assert.ok(fsx.existsSync(prompt), 'the judge prompt must be published');
+  const server = fsx.readFileSync(p2.join(__dirname, '..', '..', 'server.js'), 'utf8');
+  assert.ok(server.includes("'agent_leaf_triage'"), 'the key must be admin-editable');
+});
+
+test('the reason field is documented as reject-only, matching the prompt', () => {
+  // Every value in the enum names a FAILURE, and Scott's prompt says no reason is
+  // required on a keep. An earlier description asked for one anyway, which would have
+  // made a model attach a rejection reason to a leaf it kept.
+  const { TRIAGE_TOOL } = require('../../lib/leaf-triage.js');
+  const desc = TRIAGE_TOOL.input_schema.properties.verdicts.items.properties.reason.description;
+  assert.ok(/REJECTED|reject/i.test(desc));
+  assert.ok(/omit/i.test(desc), 'must tell the model to omit it on a keep');
+});
+
 test('a missing judge prompt is a no-op, not a failure', async () => {
-  // The whole reason this backend can ship before Scott writes the prompt.
-  // Counter-example: throwing, or defaulting every leaf to reject.
-  const r = await env({ LEAF_TRIAGE_ENABLED: '1' }, () => triageDecomposition(
-    { callModelWithTool: async () => { throw new Error('should not be called'); } },
-    { projectId: 'p', units: [UNIT], logger: quiet() },
-  ));
-  assert.strictEqual(r.ran, false);
-  assert.strictEqual(r.reason, 'no_prompt');
-  assert.ok(r.units[0].leaves.every((l) => isLeafKept(l, 'auto')));
+  // Kept now that the prompt IS published: the flag can be on in an environment where
+  // the file has not deployed yet, and that must stay a quiet no-op rather than
+  // throwing or — far worse — defaulting every leaf to reject.
+  //
+  // The file has to be moved aside for this, since the premise is its absence.
+  const fsx = require('node:fs');
+  const p2 = require('node:path');
+  const live = p2.join(__dirname, '..', '..', 'prompts', 'agent_leaf_triage.md');
+  const stash = `${live}.hidden-for-test`;
+  const existed = fsx.existsSync(live);
+  if (existed) fsx.renameSync(live, stash);
+  try {
+    const r = await env({ LEAF_TRIAGE_ENABLED: '1' }, () => triageDecomposition(
+      { callModelWithTool: async () => { throw new Error('should not be called'); } },
+      { projectId: 'p', units: [UNIT], logger: quiet() },
+    ));
+    assert.strictEqual(r.ran, false);
+    assert.strictEqual(r.reason, 'no_prompt');
+    assert.ok(r.units[0].leaves.every((l) => isLeafKept(l, 'auto')));
+  } finally {
+    if (existed) fsx.renameSync(stash, live);   // always restore, even on assertion failure
+  }
 });
 
 test('a model throw keeps that unit\'s leaves (fail-open, per unit)', async () => {

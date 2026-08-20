@@ -76,7 +76,12 @@ const TRIAGE_TOOL = {
             reason: {
               type: 'string',
               enum: REASONS,
-              description: 'Why. Required on a reject; on a keep it names the gate it passed on.',
+              // Scott's prompt: "on a reject, `reason` is one of the five above; on a
+              // keep, no reason is required." The earlier wording here asked for a
+              // reason on keeps too, which the enum cannot express — every value in it
+              // names a FAILURE. A model trying to satisfy both would have had to
+              // attach a rejection reason to a leaf it kept.
+              description: 'Why it was REJECTED. Omit on a keep — every value here names a gate the leaf failed.',
             },
           },
           required: ['leaf_key', 'verdict'],

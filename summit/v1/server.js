@@ -436,6 +436,13 @@ const VALID_AGENTS = new Set([
   // here unlocks getDraftPromptForAgent so Scott can dev-draft it in DEV mode. The decompose
   // turn is NOT persisted (persistDesignExchange skips decomposeMode), so NO messages_agent_check label.
   'agent_master_decomposer',// Curriculum Designer — decomposer (decompose-split, dark behind DECOMPOSE_SPLIT_ENABLED)
+  // Added 2026-08-20 (#285/#293) — the leaf-triage judge. Scott authored it and saved it
+  // to prompt_drafts on 2026-08-20; without this registration the key could not be
+  // published or edited through the admin panel at all (the gap agent_transfer_close
+  // still has), so his prompt existed and was unreachable. lib/leaf-triage.js reads the
+  // PUBLISHED prompts/agent_leaf_triage.md. Not persisted to messages (the triage call
+  // is a design-time judge, not a learner turn), so no messages_agent_check label.
+  'agent_leaf_triage',      // Leaf triage judge — keep/reject minted leaves (lib/leaf-triage.js)
 ]);
 
 function livePromptPath(agent) { return path.join(__dirname, 'prompts', `${agent}.md`); }
