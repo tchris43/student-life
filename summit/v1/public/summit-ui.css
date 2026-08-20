@@ -1,0 +1,325 @@
+/* ============================================================================
+   summit-ui.css — the shared UI system for Summit's product surfaces.
+
+   WHY THIS EXISTS (2026-08-20). Every page carried its own <style> block, which
+   is how student.html and probe.html ended up with different palettes for the
+   same product. A visual direction is a SYSTEM — one spacing scale, one set of
+   form patterns, one contrast rule — and it only holds if both surfaces draw
+   from one file. Styling each page separately is how they drift again.
+
+   THE DIRECTION (Taylor ruled it 2026-08-20, "direction 2", for BOTH the student
+   and professor surfaces). Squared corners, hard rules, heavy top band, forms
+   that state plainly what they want. The visual argument is that this is
+   infrastructure a department already trusts — nothing decorative.
+
+   WHAT IT BORROWS AND WHAT IT DOESN'T. The STRUCTURE comes from the US Web
+   Design System (public domain, US federal work): the spacing scale, the form
+   patterns, the contrast and hit-target rules. Those are the tedious, easy-to-
+   get-wrong parts and they exist to be reused. The IDENTITY is Summit's: pen
+   green, clay/amber/held, and the serif from the probe report. Per CLAUDE.md
+   § "UI design, borrowed styles, and licensing" — a design system is structure,
+   not identity, and the layering is what makes it ours.
+
+   ⚠ NO AFFILIATION CUES. USWDS's own guidance asks that reuse not imply
+   government endorsement: no flag banner, no "official website of the United
+   States government" strip, no federal seals, no .gov styling. By the same
+   principle, no real institution's name, logo, or domain anywhere in Summit's
+   chrome — a course code is what belongs in the band.
+
+   ANTI-"LOOKS AI" RULES BAKED IN, because the four tells are structural:
+     1. Content is LEFT-ALIGNED. There is deliberately no centered-hero utility.
+     2. Panels are squared and hairline-ruled — not a stack of soft rounded
+        cards all wearing the same shadow.
+     3. The accent appears ONLY on what you press. State color is a separate
+        scale and never doubles as the accent.
+     4. Headlines are serif and numbers are mono, so type carries hierarchy
+        instead of size alone.
+
+   NAMING. Everything is `su-` prefixed. Page-local styles still live in each
+   page's <style> block; they must not redefine an su- class, only compose with
+   it. When a page-local rule starts fighting one here, the rule belongs here.
+   ============================================================================ */
+
+:root {
+  /* ── ground ─────────────────────────────────────────────────────────────
+     Deliberately near-white rather than a tinted neutral: the institutional
+     read comes from rules and squared edges, not from a colored page. */
+  --su-bg:        #FFFFFF;
+  --su-bg-alt:    #F2F4F6;   /* secondary column / zebra / inset */
+  --su-bg-sunk:   #E8EBEE;
+
+  /* Two rule weights, and the difference is the whole look. The HARD rule
+     separates major regions; the hairline separates rows within one. */
+  --su-rule:      #1B1B1B;
+  --su-hair:      #D3D7DB;
+
+  --su-ink:       #111417;
+  --su-mid:       #42484E;
+  --su-mute:      #6B7278;
+
+  /* ── identity ───────────────────────────────────────────────────────────
+     Summit's pen green, carried over from the probe report so the dashboard
+     and the report read as one product. Replaces the federal navy the
+     structure would otherwise suggest. ACCENT IS FOR ACTIONS ONLY. */
+  --su-accent:      #1F5D53;
+  --su-accent-deep: #14342F;
+  --su-accent-soft: #E7EFEC;
+  --su-on-accent:   #FBFCFA;
+
+  /* ── state ──────────────────────────────────────────────────────────────
+     A SEPARATE scale from the accent. gap / shaky / held is Summit's
+     vocabulary and these three colors are what a reader remembers. Each is
+     AA on white at 14px+; each has a wash for chips and row fills. */
+  --su-gap:        #A0402F;
+  --su-gap-wash:   #F7E8E4;
+  --su-shaky:      #7A5410;
+  --su-shaky-wash: #F7EFDC;
+  --su-held:       #2F5E42;
+  --su-held-wash:  #E3EFE7;
+
+  /* ── type ───────────────────────────────────────────────────────────────
+     Serif headlines tie the dashboard to the probe report. Body is a system
+     stack — Summit ships NO webfonts today, so no font license attaches (see
+     public/lib/THIRD-PARTY.md).
+
+     TO ADOPT PUBLIC SANS (public domain, USWDS's face): drop the .woff2 files
+     into public/lib/fonts/, add the @font-face blocks, and prepend
+     "Public Sans" to --su-sans. That is the ONLY change needed — nothing else
+     in this file names a face. Public domain, so nothing to attribute. */
+  --su-serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --su-sans:  -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --su-mono:  ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+
+  /* ── spacing: a 4px scale, used everywhere ──────────────────────────────
+     Hand-picked values are how rhythm dies. If a gap is not on this scale it
+     is a mistake, not a decision. */
+  --su-1: 4px;  --su-2: 8px;  --su-3: 12px; --su-4: 16px;
+  --su-5: 24px; --su-6: 32px; --su-7: 48px; --su-8: 64px;
+
+  /* Squared, not rounded. 2px is the maximum anywhere in this system. */
+  --su-radius: 2px;
+  /* Touch target floor. Below this a control is unusable on a phone, which is
+     how half of a pilot cohort will open Summit. */
+  --su-tap: 44px;
+}
+
+/* ── base ──────────────────────────────────────────────────────────────── */
+.su, .su * { box-sizing: border-box; }
+
+.su {
+  background: var(--su-bg);
+  color: var(--su-ink);
+  font-family: var(--su-sans);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Focus is never removed, only restyled. A 2px offset ring on the accent
+   clears every background in this system. */
+.su :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid var(--su-accent);
+  outline-offset: 2px;
+}
+
+.su-sr {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* ── band — the top strip ──────────────────────────────────────────────────
+   Identity + context, nothing actionable. NO institution name, logo, or
+   domain goes here; a course code is the correct level of specificity. */
+.su-band {
+  background: var(--su-accent-deep);
+  color: var(--su-on-accent);
+  padding: var(--su-2) var(--su-5);
+  font-size: 13px;
+  display: flex; align-items: center; gap: var(--su-3);
+  flex-wrap: wrap;
+}
+.su-band b {
+  font-weight: 700; letter-spacing: .1em; text-transform: uppercase; font-size: 12px;
+}
+.su-band .su-band-end { margin-left: auto; opacity: .85; font-size: 12.5px; }
+
+/* ── page header — the hard rule under the title is the signature ───────── */
+.su-pagehead {
+  padding: var(--su-5) var(--su-5) var(--su-4);
+  border-bottom: 3px solid var(--su-rule);
+}
+.su-pagehead h1 {
+  margin: 0 0 var(--su-1);
+  font-family: var(--su-serif);
+  font-size: clamp(24px, 3.2vw, 32px);
+  font-weight: 600; letter-spacing: -.015em; line-height: 1.2;
+  text-wrap: balance;
+}
+.su-pagehead p { margin: 0; color: var(--su-mid); font-size: 15px; max-width: 62ch; }
+
+/* ── section label ─────────────────────────────────────────────────────── */
+.su-label {
+  display: block;
+  font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+  color: var(--su-mute);
+  margin-bottom: var(--su-2);
+}
+
+/* ── layout ────────────────────────────────────────────────────────────── */
+.su-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+}
+.su-cell { padding: var(--su-5); min-width: 0; }
+/* The second column is inset and hairline-separated — the institutional
+   equivalent of a card, without the shadow. */
+.su-cols > .su-cell + .su-cell {
+  border-left: 1px solid var(--su-hair);
+  background: var(--su-bg-alt);
+}
+
+.su-panel {
+  border: 1px solid var(--su-hair);
+  background: var(--su-bg);
+  padding: var(--su-4) var(--su-5) var(--su-5);
+}
+
+/* ── forms — say plainly what you want ─────────────────────────────────── */
+.su-field { margin-bottom: var(--su-4); }
+.su-field > label {
+  display: block; font-weight: 600; font-size: 15px; margin-bottom: var(--su-1);
+}
+/* Help text sits ABOVE the input, not below it: below, it is read after the
+   answer has already been typed, which is too late to help. */
+.su-field .su-help { margin: 0 0 var(--su-2); font-size: 13.5px; color: var(--su-mid); }
+
+.su-input {
+  width: 100%;
+  font: inherit; font-size: 16px;   /* 16px stops iOS Safari zooming on focus */
+  min-height: var(--su-tap);
+  padding: var(--su-2) var(--su-3);
+  border: 2px solid var(--su-rule);
+  border-radius: 0;
+  background: var(--su-bg);
+  color: var(--su-ink);
+}
+.su-input::placeholder { color: #8D949A; }
+.su-input.su-mono { font-family: var(--su-mono); font-size: 15px; }
+.su-input[aria-invalid="true"] { border-color: var(--su-gap); }
+
+/* Errors are announced, not just colored — color alone fails for a
+   colorblind reader, and this is a form they cannot get past if it fails. */
+.su-error {
+  display: none;
+  margin: var(--su-2) 0 0;
+  padding-left: var(--su-3);
+  border-left: 4px solid var(--su-gap);
+  color: var(--su-gap); font-size: 14px; font-weight: 600;
+}
+.su-error.on { display: block; }
+
+/* ── buttons ───────────────────────────────────────────────────────────── */
+.su-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--su-2);
+  font: inherit; font-size: 15px; font-weight: 700;
+  min-height: var(--su-tap);
+  padding: var(--su-2) var(--su-5);
+  border: 2px solid var(--su-accent);
+  border-radius: 0;
+  background: var(--su-accent);
+  color: var(--su-on-accent);
+  cursor: pointer;
+  text-decoration: none;
+}
+.su-btn:hover { background: var(--su-accent-deep); border-color: var(--su-accent-deep); }
+.su-btn[disabled] { opacity: .55; cursor: default; }
+
+.su-btn-secondary {
+  background: transparent; color: var(--su-accent); border-color: var(--su-accent);
+}
+.su-btn-secondary:hover { background: var(--su-accent-soft); color: var(--su-accent-deep); }
+
+/* A link that is genuinely a link, for demoted actions. Underlined because
+   color alone is not an affordance. */
+.su-link {
+  background: none; border: 0; padding: 0; font: inherit;
+  color: var(--su-accent); font-weight: 600; cursor: pointer;
+  text-decoration: underline; text-underline-offset: 2px;
+}
+.su-link:hover { color: var(--su-accent-deep); }
+
+/* ── rows — the workhorse list ─────────────────────────────────────────────
+   A list of things with a name, a state, a date, and a number. Used by both
+   surfaces; the professor view adds columns rather than restyling. */
+.su-rows { border-top: 1px solid var(--su-hair); }
+.su-row {
+  display: flex; align-items: baseline; gap: var(--su-3);
+  padding: var(--su-3) 0;
+  border-bottom: 1px solid var(--su-hair);
+  color: inherit; text-decoration: none;
+}
+a.su-row:hover { background: var(--su-bg-alt); }
+.su-row .su-row-name {
+  font-weight: 600; font-size: 15px; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.su-row .su-row-sub { display: block; font-weight: 400; font-size: 13px; color: var(--su-mute); }
+.su-row .su-row-end { margin-left: auto; flex: 0 0 auto; }
+.su-row .su-row-date { font-size: 13px; color: var(--su-mute); flex: 0 0 auto; }
+
+/* ── state: score box + badge ──────────────────────────────────────────────
+   The bordered box is deliberate. A bare colored numeral relies on color to
+   carry meaning; the box gives it a second channel (weight + enclosure) that
+   survives a colorblind reader and a bad projector at a demo. */
+.su-score {
+  font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums;
+  padding: 1px var(--su-2);
+  border: 2px solid currentColor;
+  flex: 0 0 auto;
+}
+.su-score.gap { color: var(--su-gap); }
+.su-score.shaky { color: var(--su-shaky); }
+.su-score.held { color: var(--su-held); }
+
+.su-badge {
+  display: inline-block;
+  font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+  padding: 2px var(--su-2);
+  border: 1px solid currentColor;
+  flex: 0 0 auto;
+}
+.su-badge.gap { color: var(--su-gap); background: var(--su-gap-wash); }
+.su-badge.shaky { color: var(--su-shaky); background: var(--su-shaky-wash); }
+.su-badge.held { color: var(--su-held); background: var(--su-held-wash); }
+.su-badge.none { color: var(--su-mute); background: var(--su-bg-alt); }
+
+/* ── meters — the Wakatime-style bar, shared by both surfaces ──────────── */
+.su-meter {
+  height: 10px; background: var(--su-bg-sunk); overflow: hidden; flex: 0 0 auto;
+}
+.su-meter > i { display: block; height: 100%; background: currentColor; }
+.su-meter.gap { color: var(--su-gap); }
+.su-meter.shaky { color: var(--su-shaky); }
+.su-meter.held { color: var(--su-held); }
+
+/* ── empty state ───────────────────────────────────────────────────────── */
+.su-empty {
+  padding: var(--su-5); background: var(--su-bg-alt);
+  border-left: 4px solid var(--su-hair);
+  color: var(--su-mid); font-size: 14.5px;
+}
+
+/* ── responsive ────────────────────────────────────────────────────────── */
+@media (max-width: 760px) {
+  .su-cols { grid-template-columns: minmax(0, 1fr); }
+  .su-cols > .su-cell + .su-cell { border-left: 0; border-top: 1px solid var(--su-hair); }
+  .su-pagehead, .su-cell { padding-left: var(--su-4); padding-right: var(--su-4); }
+  .su-band { padding-left: var(--su-4); padding-right: var(--su-4); }
+  .su-row { flex-wrap: wrap; }
+}
+
+/* Honors the reader's contrast preference rather than assuming our palette
+   clears every screen it lands on. */
+@media (prefers-contrast: more) {
+  :root { --su-hair: #6B7278; --su-mute: #43494F; }
+}
