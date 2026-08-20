@@ -2555,13 +2555,14 @@ app.post('/api/chat', async (req, res) => {
             //   - this project HAS source. A source-less project is a legitimate
             //     design shape and there is nothing to carve.
             if (DECOMPOSE_SPLIT_ENABLED) {
+              const startRow = {
+                status: startProj.decomposeStatus,
+                reason: startProj.decomposeReason,
+                attempts: startProj.decomposeAttempts,
+                updatedAt: startProj.decomposeUpdatedAt,
+              };
               const dstate = decomposeRunner.deriveDecomposeState(
-                {
-                  status: startProj.decomposeStatus,
-                  reason: startProj.decomposeReason,
-                  attempts: startProj.decomposeAttempts,
-                  updatedAt: startProj.decomposeUpdatedAt,
-                },
+                startRow,
                 {
                   hasSource: Array.isArray(startProj.sourceFiles) && startProj.sourceFiles.length > 0,
                   // INTENT-CHECK FIX (2026-08-11): this was hardcoded false on the
@@ -2573,6 +2574,12 @@ app.post('/api/chat', async (req, res) => {
                   hasMasterGameplan: !!startProj.masterGameplan,
                 },
               );
+              // #274 — same reap as the project read path. This one matters more: the
+              // learner is standing at the gate right now, so this is the read most
+              // likely to be the one that finds a dead row.
+              decomposeRunner.reapStaleRunning({
+                projectId: req.body.projectId, row: startRow, derived: dstate, deps: { db },
+              });
               if (dstate.state !== 'ready') {
                 // A 'not_started' project with a source means the debounce never fired
                 // or a deploy unref'd it away before the run began — there is no
@@ -6929,18 +6936,26 @@ app.get('/api/projects/:id', requireProjectOwnership, async (req, res) => {
   // it can go out before the flag is flipped without ever showing a learner a state
   // that does not apply to them.
   if (DECOMPOSE_SPLIT_ENABLED) {
+    const drow = {
+      status: project.decomposeStatus,
+      reason: project.decomposeReason,
+      attempts: project.decomposeAttempts,
+      updatedAt: project.decomposeUpdatedAt,
+    };
     project.decompose = decomposeRunner.deriveDecomposeState(
-      {
-        status: project.decomposeStatus,
-        reason: project.decomposeReason,
-        attempts: project.decomposeAttempts,
-        updatedAt: project.decomposeUpdatedAt,
-      },
+      drow,
       {
         hasSource: Array.isArray(project.sourceFiles) && project.sourceFiles.length > 0,
         hasMasterGameplan: !!project.masterGameplan,
       },
     );
+    // #274 — persist the process-loss verdict this read just derived, so the row stops
+    // reading 'running' forever to anyone querying the table. Fire-and-forget and NOT
+    // awaited: the response must not wait on it, and it changes nothing the learner
+    // sees (the flip is state-preserving — see reapStaleRunning).
+    decomposeRunner.reapStaleRunning({
+      projectId: project.id, row: drow, derived: project.decompose, deps: { db },
+    });
   }
   res.json({ project });
 });

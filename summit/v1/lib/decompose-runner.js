@@ -257,6 +257,65 @@ function deriveDecomposeState(row, { hasSource, hasMasterGameplan }, now = Date.
 }
 
 // -----------------------------------------------------------------------------
+// reapStaleRunning — persist what deriveDecomposeState already worked out.
+// -----------------------------------------------------------------------------
+// Shared-todo #274 (Scott, 2026-08-12): "a run stuck in decompose_status=running never
+// times out, recovers, or surfaces. Nothing flips a hung 'running' to failed for retry."
+//
+// Most of that ask was already answered by the read path: deriveDecomposeState has
+// treated a 'running' row older than STALE_RUNNING_MS as process loss since #263, and
+// hands the learner a retry button. What was missing is the WRITE. The judgement was
+// re-made from scratch on every read and never recorded, so `projects.decompose_status`
+// held 'running' forever — which is what anyone querying the table sees, and it reads
+// exactly like a watchdog that does not exist. Scott's V8 observation ("~15 min hung")
+// is that row.
+//
+// A LAZY REAPER, NOT A SWEEP JOB. There is no scheduler here, and the one timer this
+// system does own (scheduleProjectDecompose's debounce) is already a known loss on
+// deploy — deriveDecomposeState's process-loss branch exists to clean up after it.
+// Adding a background sweep would add a second thing to lose. Reaping on the read that
+// already computed the answer costs one conditional UPDATE, only on the reads that
+// found a dead row, and cannot itself be lost.
+//
+// THE FLIP IS STATE-PRESERVING, WHICH IS WHY IT IS SAFE. 'process_lost' is a TRANSIENT
+// reason, so derive(status='failed', reason='process_lost') returns the same
+// failed_retryable / failed_exhausted the stale-'running' branch returns. Nothing the
+// learner sees changes; the row simply stops lying. If anyone ever moves 'process_lost'
+// out of TRANSIENT_REASONS, that equivalence breaks silently — there is a test pinning it.
+//
+// NO ATTEMPT INCREMENT. The attempt was already counted at run start (that is the whole
+// reason the counter increments on 'running' rather than on the outcome), so counting it
+// again here would charge one dead run twice and bring the lifetime ceiling down early.
+//
+// Fire-and-forget: never awaited by a request, never throws, and its result is never
+// read back. A reap that fails changes nothing — the next read derives the same answer
+// and tries again.
+function reapStaleRunning({ projectId, row, derived, deps, logger = console }) {
+  // Reap ONLY the synthesized process-loss verdict. `reason === 'process_lost'` on a
+  // row whose stored status is 'running' is the unique signature of the staleness
+  // branch; every other failed_* state came from a real reported outcome that was
+  // already written by the run itself.
+  const isSynthesizedLoss = row && row.status === 'running'
+    && derived && derived.reason === 'process_lost';
+  if (!isSynthesizedLoss) return;
+  if (!deps || !deps.db || typeof deps.db.setProjectDecomposeStatus !== 'function') return;
+
+  Promise.resolve()
+    .then(() => deps.db.setProjectDecomposeStatus(projectId, {
+      status: 'failed',
+      reason: 'process_lost',
+      // The guard that makes this safe to fire at all — see db.js. A carve that
+      // completed between the read and this write leaves the row at 'ready', the
+      // condition fails to match, and the completed work survives.
+      onlyIfStatus: 'running',
+    }))
+    .then(() => logger.log(`[decompose-runner] reaped stale running project=${projectId}`))
+    .catch((e) => logger.error(
+      `[decompose-runner] stale reap failed project=${projectId}:`, e && e.message,
+    ));
+}
+
+// -----------------------------------------------------------------------------
 // extractToolInput — pull the forced tool call's input out of an Anthropic message.
 // -----------------------------------------------------------------------------
 // Returns null on anything unexpected (no tool block, wrong tool, truncation). A null
@@ -961,6 +1020,7 @@ module.exports = {
   // row becomes the state the frontend renders; server.js and the tests both use it
   // rather than re-deriving, so a bucket ruling can only be changed in one place.
   deriveDecomposeState,
+  reapStaleRunning,
   bucketForReason,
   STALE_RUNNING_MS,
   MAX_AUTO_ATTEMPTS,

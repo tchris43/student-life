@@ -2284,9 +2284,23 @@ async function setProjectDecomposeOutput(projectId, { prose, decomposition, link
 // a source upload zeroes the lifetime spend counter without asserting anything about the
 // state of the carve. It deliberately touches NEITHER decompose_updated_at NOR the
 // status/reason pair — see the field block below for why that matters.
+// `onlyIfStatus` (#274, 2026-08-20) makes the write CONDITIONAL: the update matches
+// only while the row still holds that status. Added for the stale-'running' reaper,
+// where the race is real and one-directional — the reaper decides "this run is dead"
+// from a row it read some milliseconds ago, and a long carve can legitimately finish
+// in that window. Unguarded, the flip would stamp `failed` over a `ready` project and
+// throw away a completed carve. Guarded, the update simply matches nothing.
+//
+// AUDIT: `{ updated: false }` from an onlyIfStatus write is AMBIGUOUS by construction —
+// it means either "the guard did not match" or "the write failed". Callers must treat
+// it as advisory only, never as a fact about the row. The reaper does: it is
+// fire-and-forget and reads nothing back.
 async function setProjectDecomposeStatus(
   projectId,
-  { status, reason = null, incrementAttempt = false, resetAttempts = false, budgetSourceHash = null },
+  {
+    status, reason = null, incrementAttempt = false, resetAttempts = false,
+    budgetSourceHash = null, onlyIfStatus = null,
+  },
 ) {
   const client = getClient();
   if (!client || !projectId || (!status && !resetAttempts)) return { updated: false };
@@ -2329,7 +2343,12 @@ async function setProjectDecomposeStatus(
       // (an RPC for an increment) is more moving parts than the risk warrants.
       fields.decompose_attempts = ((cur && cur.decompose_attempts) || 0) + 1;
     }
-    const { error } = await client.from('projects').update(fields).eq('id', projectId);
+    let q = client.from('projects').update(fields).eq('id', projectId);
+    // The conditional guard. Chained as a second .eq so the check and the write are ONE
+    // statement — reading the status first and then updating would reopen exactly the
+    // race this exists to close.
+    if (onlyIfStatus) q = q.eq('decompose_status', onlyIfStatus);
+    const { error } = await q;
     if (error) {
       console.error(`[db] setProjectDecomposeStatus failed project=${projectId}:`, error.message);
       return { updated: false };

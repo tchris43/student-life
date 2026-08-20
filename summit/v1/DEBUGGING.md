@@ -758,3 +758,22 @@ inherits it, so never add per-call-site provider branches.
   Taylor ruled that 2026-08-20. Guarded by `tests/unit/encoding-record.test.js`.
 - If **A5 stops attaching productions to nodes** (everything lands as an unattached trace): the
   same allow-list is too narrow — `id` and `label` are what A5 matches against.
+
+## Hung decompose — the stale-'running' reaper (#274 — 2026-08-20)
+- If a project sits on the "still working" gate forever: `deriveDecomposeState` calls process loss
+  after `STALE_RUNNING_MS` (15 min) and hands back `failed_retryable` + a retry button. If the
+  learner never sees the button, the problem is the READ not happening (frontend not polling), not
+  the detector.
+- If `projects.decompose_status` still reads `'running'` on an obviously-dead project: the reap only
+  fires on a READ of that project. Nothing sweeps in the background by design — open the project (or
+  hit the gate) once and the row flips. Look for `[decompose-runner] reaped stale running`.
+- If a completed carve came back as `failed`/`process_lost`: the conditional guard was lost. The
+  reap MUST pass `onlyIfStatus: 'running'` — see `reapStaleRunning` and the `onlyIfStatus` branch in
+  `db.js#setProjectDecomposeStatus`. Without it the flip races a finishing run and overwrites `ready`.
+- If projects start hitting the lifetime attempt ceiling early: check the reap is not passing
+  `incrementAttempt`. The attempt is counted at run start, so counting it again on the reap charges
+  one dead run twice.
+- If process-lost projects lose their retry button: someone moved `'process_lost'` out of
+  `TRANSIENT_REASONS`. The reap is only safe because `derive(failed, process_lost)` equals
+  `derive(running, stale)`; break that and the flip silently changes the learner-facing state.
+  Pinned by `tests/unit/decompose-stale-reaper.test.js`.
