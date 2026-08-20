@@ -276,6 +276,7 @@
     .spine .step-sub { display: block; font-size: 11.5px; color: var(--sp-faint); margin-top: 2px; }
     /* The one place mid-session a learner is told they were solid. Never a number. */
     .spine .spared-note { color: var(--sp-good); font-weight: 600; }
+    .spine .step-pending { color: var(--sp-faint); font-style: italic; }
     .spine-split { margin: 12px 18px 10px; border-top: 1px solid var(--sp-rule-soft); }
     .spine-split[hidden] { display: none; }
     .spine-foot { margin-top: auto; padding: 14px 18px 0; border-top: 1px solid var(--sp-rule-soft); }
@@ -1334,6 +1335,29 @@
         return li;
       });
 
+      // The scan is usually SMALLER than the material (5 of 31 on Interview Prep),
+      // and which concepts it picks is decided turn by turn. So the reached ones are
+      // named and the rest of the scan shows as placeholders — never as invented
+      // names, and never as the whole hierarchy, which would leave a finished
+      // 5-concept session looking 84% undone.
+      for (let k = 0; k < (spine.remaining || 0); k++) {
+        const li = document.createElement('li');
+        const btn = document.createElement('button');
+        btn.className = 'step'; btn.type = 'button';
+        btn.setAttribute('data-state', 'upcoming');
+        const dot = document.createElement('span');
+        dot.className = 'dot'; dot.setAttribute('aria-hidden', 'true');
+        dot.textContent = String(spine.concepts.length + k + 1);
+        const wrap = document.createElement('span');
+        const name = document.createElement('span');
+        name.className = 'step-name step-pending';
+        name.textContent = 'Still to come';
+        wrap.appendChild(name);
+        btn.appendChild(dot); btn.appendChild(wrap);
+        li.appendChild(btn);
+        rows.push(li);
+      }
+
       const list = $('spineSteps');
       list.replaceChildren(...rows);
 
@@ -1357,7 +1381,8 @@
       end.replaceChildren(endLi);
       $('spineSplit').hidden = false;
 
-      const total = spine.concepts.length;
+      // Count against the SCAN, not the material.
+      const total = spine.scanTarget || spine.concepts.length;
       const done = closed.size;
       $('spineCount').textContent = transferPending
         ? 'Last step'

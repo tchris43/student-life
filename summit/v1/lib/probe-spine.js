@@ -45,6 +45,21 @@
 //
 // The transfer problem holds one final slot so the bar cannot read 100% while a
 // step remains.
+//
+// ── WHAT THE DENOMINATOR IS (and what it is NOT) ──────────────────────
+// A Gap-Finder does NOT probe the whole decomposition. It scans
+// `gapfinder_target_areas` concepts — derived from the longest dependency chain and
+// clamped 3..8 (deriveGapfinderTargetAreas, lib/probe-v2.js). Live materials on
+// 2026-08-20: "Interview Prep" 31 concepts / 5 scanned, "AI building" 24 / 8,
+// "Maze" 11 / 5.
+//
+// Counting against the hierarchy therefore made the rail read "1 of 31" for an
+// entire session and left the bar near 16% at the end. It counts against the SCAN.
+//
+// Which concepts the scan picks is not knowable up front — the Prober declares each
+// one as it arrives — so the rail NAMES the ones visited, in visit order, and shows
+// the rest of the scan as unnamed placeholders. Listing all 31 greyed out was the
+// alternative; it makes a finished 5-concept session look 84% undone.
 
 'use strict';
 
@@ -135,9 +150,10 @@ function mergeClosedIn(prevState, declaredId) {
 //   probes      number         questions spent on the current concept
 //   cap         number
 //   progress    {retired,total,pct} | null   null when there is nothing to measure
-function shapeSessionSpine({ payload, probeState, onTransfer = false } = {}) {
-  const concepts = conceptsFrom(payload);
-  const known = new Set(concepts.map((c) => c.id));
+function shapeSessionSpine({ payload, probeState, onTransfer = false, scanTarget = null } = {}) {
+  const all = conceptsFrom(payload);
+  const known = new Set(all.map((c) => c.id));
+  const labelOf = new Map(all.map((c) => [c.id, c.label]));
 
   const state = (probeState && typeof probeState === 'object') ? probeState : {};
 
@@ -149,6 +165,27 @@ function shapeSessionSpine({ payload, probeState, onTransfer = false } = {}) {
 
   const seen = Array.isArray(state.seen) ? state.seen.filter((id) => known.has(id)) : [];
   const closedIds = seen.filter((id) => id !== currentId);
+
+  // How many concepts this probe will actually visit. A target at or above the
+  // hierarchy size means the scan covers everything, so the rail can just list it.
+  const rawTarget = Number(scanTarget);
+  const target = (Number.isFinite(rawTarget) && rawTarget >= 1)
+    ? Math.min(Math.floor(rawTarget), all.length || Math.floor(rawTarget))
+    : null;
+  const partial = target !== null && target < all.length;
+
+  // NAMED steps: in a partial scan only what has actually been reached, in VISIT
+  // order — hierarchy order would show concepts 1..5 of 31, which are usually not
+  // the five the Prober chose. A full scan keeps decomposition order.
+  const visitOrder = [];
+  for (const id of seen) if (!visitOrder.includes(id)) visitOrder.push(id);
+  if (currentId && !visitOrder.includes(currentId)) visitOrder.push(currentId);
+  const concepts = partial
+    ? visitOrder.map((id) => ({ id, label: labelOf.get(id) }))
+    : all;
+  // The rest of the scan, as a count. Never a name — the Prober has not chosen
+  // them yet and inventing one would be a lie about what is coming.
+  const remaining = partial ? Math.max(0, target - concepts.length) : 0;
 
   // Questions spent on the CURRENT concept. Clamped: a scan that blew past the cap
   // is a prompt bug, not extra progress, and must not overflow the bar.
@@ -166,11 +203,16 @@ function shapeSessionSpine({ payload, probeState, onTransfer = false } = {}) {
     if (Number.isFinite(n) && n >= 1) closedIn[id] = Math.min(Math.floor(n), CAP);
   }
 
-  if (concepts.length === 0) {
-    return { concepts, currentId: null, closedIds: [], closedCount: 0, closedIn: {}, probes: 0, cap: CAP, progress: null };
+  if (all.length === 0) {
+    return {
+      concepts: [], currentId: null, closedIds: [], closedCount: 0, closedIn: {},
+      probes: 0, cap: CAP, scanTarget: target, remaining: 0, progress: null,
+    };
   }
 
-  const total = concepts.length * CAP + TRANSFER_SLOTS;
+  // The denominator is the SCAN, not the material.
+  const steps = target !== null ? target : all.length;
+  const total = steps * CAP + TRANSFER_SLOTS;
   const retired = Math.min(
     total,
     closedIds.length * CAP + spentOnCurrent + (onTransfer ? TRANSFER_SLOTS : 0),
@@ -184,6 +226,8 @@ function shapeSessionSpine({ payload, probeState, onTransfer = false } = {}) {
     closedIn,
     probes: spentOnCurrent,
     cap: CAP,
+    scanTarget: target,
+    remaining,
     progress: { retired, total, pct: Math.min(100, Math.round((retired / total) * 100)) },
   };
 }
@@ -220,13 +264,21 @@ async function handleProbeV2Spine(req, res, deps) {
     return res.status(404).json({ error: 'session_not_found' });
   }
 
-  const EMPTY = { concepts: [], currentId: null, closedIds: [], closedCount: 0, closedIn: {}, probes: 0, cap: CAP, progress: null };
+  const EMPTY = { concepts: [], currentId: null, closedIds: [], closedCount: 0, closedIn: {}, probes: 0, cap: CAP, scanTarget: null, remaining: 0, progress: null };
   if (!meta.materialId) return res.status(200).json(EMPTY);
 
   let payload = null;
+  let scanTarget = null;
   try {
     const row = await getProbePayload(meta.materialId);
     payload = row && row.payload ? row.payload : null;
+    // probe_config.gapfinder_target_areas — how many concepts this probe scans.
+    // Absent on older materials (it is derived at session-create); null then means
+    // "no opinion", and the rail falls back to the hierarchy rather than inventing
+    // a floor. Same null-is-load-bearing rule as deriveGapfinderTargetAreas.
+    const cfg = row && row.config;
+    const t = cfg && Number(cfg.gapfinder_target_areas);
+    if (Number.isFinite(t) && t >= 1) scanTarget = t;
   } catch (err) {
     console.error(`[probe-spine] payload read failed ${sessionId}: ${err && err.message}`);
     return res.status(200).json(EMPTY);
@@ -246,7 +298,7 @@ async function handleProbeV2Spine(req, res, deps) {
     } catch (_) { onTransfer = false; }
   }
 
-  return res.status(200).json(shapeSessionSpine({ payload, probeState, onTransfer }));
+  return res.status(200).json(shapeSessionSpine({ payload, probeState, onTransfer, scanTarget }));
 }
 
 module.exports.handleProbeV2Spine = handleProbeV2Spine;

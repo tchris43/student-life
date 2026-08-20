@@ -384,3 +384,78 @@ test('a closed concept with no banked count simply has none', () => {
   });
   assert.deepEqual(spine.closedIn, {});
 });
+
+// ── the scan is SMALLER than the material (the real shape) ────────────
+// A Gap-Finder probes `gapfinder_target_areas` concepts — derived from the longest
+// dependency chain, clamped 3..8 — NOT the whole hierarchy. Live data 2026-08-20:
+// "Interview Prep" has 31 concepts and scans 5; "AI building" 24 and scans 8.
+// Counting against the hierarchy made the rail read "1 of 31" all session and left
+// the bar near 16% at the end. It counts against the SCAN.
+//
+// Which of the 31 the Prober picks is not known up front — it declares each one as
+// it arrives — so named steps are the ones VISITED, in visit order, and the rest of
+// the scan shows as unnamed placeholders.
+
+const THIRTY_ONE = payloadOf(
+  Array.from({ length: 31 }, (_, i) => ({
+    id: 'P' + (i + 1), label: 'Concept ' + (i + 1), depends_on: [], kind: 'conceptual',
+  })),
+);
+
+test('the denominator is the scan target, not the hierarchy length', () => {
+  const spine = shapeSessionSpine({
+    payload: THIRTY_ONE, scanTarget: 5,
+    probeState: { principle_id: 'P9', probes: 1, seen: ['P4', 'P9'], closedIn: { P4: 1 } },
+  });
+  assert.equal(spine.progress.total, 11, '5 scanned concepts x 2 slots + 1 transfer');
+  assert.equal(spine.scanTarget, 5);
+});
+
+test('named steps are the ones VISITED, in visit order, not hierarchy order', () => {
+  const spine = shapeSessionSpine({
+    payload: THIRTY_ONE, scanTarget: 5,
+    probeState: { principle_id: 'P9', probes: 1, seen: ['P22', 'P4', 'P9'] },
+  });
+  assert.deepEqual(spine.concepts.map((c) => c.id), ['P22', 'P4', 'P9']);
+  assert.equal(spine.concepts[0].label, 'Concept 22');
+});
+
+test('the rest of the scan shows as placeholders, never as invented names', () => {
+  const spine = shapeSessionSpine({
+    payload: THIRTY_ONE, scanTarget: 5,
+    probeState: { principle_id: 'P9', probes: 1, seen: ['P22', 'P4', 'P9'] },
+  });
+  assert.equal(spine.remaining, 2, '5 in the scan, 3 reached');
+  const json = JSON.stringify(spine);
+  assert.ok(!json.includes('Concept 1"'), 'an unvisited concept name leaked into the rail');
+});
+
+test('a scan that runs long cannot drive remaining below zero', () => {
+  const spine = shapeSessionSpine({
+    payload: THIRTY_ONE, scanTarget: 3,
+    probeState: { principle_id: 'P9', probes: 2, seen: ['P1', 'P2', 'P3', 'P4', 'P9'] },
+  });
+  assert.equal(spine.remaining, 0);
+  assert.ok(spine.progress.pct <= 100);
+});
+
+test('the bar reaches 100% on a finished scan, not 16%', () => {
+  const spine = shapeSessionSpine({
+    payload: THIRTY_ONE, scanTarget: 5, onTransfer: true,
+    probeState: {
+      principle_id: 'P30', probes: 2,
+      seen: ['P2', 'P7', 'P13', 'P22', 'P30'],
+      closedIn: { P2: 1, P7: 2, P13: 1, P22: 2 },
+    },
+  });
+  assert.equal(spine.progress.pct, 100);
+});
+
+test('no scan target: fall back to the hierarchy, as before', () => {
+  const spine = shapeSessionSpine({
+    payload: FIVE,
+    probeState: { principle_id: 'P3', probes: 1, seen: ['P1', 'P2', 'P3'] },
+  });
+  assert.equal(spine.progress.total, 11);
+  assert.equal(spine.concepts.length, 5, 'every concept is in the scan, so all are named');
+});
