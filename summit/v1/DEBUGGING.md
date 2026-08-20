@@ -777,3 +777,23 @@ inherits it, so never add per-call-site provider branches.
   `TRANSIENT_REASONS`. The reap is only safe because `derive(failed, process_lost)` equals
   `derive(running, stale)`; break that and the flip silently changes the learner-facing state.
   Pinned by `tests/unit/decompose-stale-reaper.test.js`.
+
+## Fluency reps — the turn-keyed dedupe (#271 — 2026-08-20)
+- ⚠ **MIGRATION 084 MUST BE APPLIED BEFORE THIS CODE IS DEPLOYED.** The drill now sends
+  `turn_index` on every rep write. Without the column the insert fails, the per-rep catch logs
+  `[FLUENCY-REP-FAIL]`, and the drill silently banks NOTHING — the worst failure this table has.
+- If `[FLUENCY-REP-FAIL] ... column "turn_index" does not exist`: that is exactly the above. Apply
+  `migrations/084_fluency_reps_turn_index.sql`.
+- If a learner's retention looks too good / a node stopped coming back: check for duplicate reps —
+  `select drill_session_id, node_id, turn_index, count(*) from fluency_reps where turn_index is not
+  null group by 1,2,3 having count(*) > 1`. Should always be empty; the partial unique index
+  enforces it. Rows with `turn_index IS NULL` predate this or came from a caller with no turn
+  (`lib/fluency-cards.js`, the pre-#283 LLM drill) and are deliberately NOT deduped.
+- If a rep write starts throwing on a resent turn: the keyed path must be an `upsert` with
+  `ignoreDuplicates: true` AND `maybeSingle()`. An ignored duplicate returns no row, so `.single()`
+  turns the success case into an error.
+- If the FIRST rep of every session is the only one duplicating: something is treating turn 0 as
+  "no turn". The check in `db.appendFluencyRep` must be `!== null && !== undefined`, never falsy.
+- If the unique index starts REJECTING legitimate reps: a branch in
+  `lib/fluency-drill-machine.js` began emitting two reps for one node in one turn. The index assumes
+  at most one; that invariant is pinned in `tests/unit/fluency-rep-idempotency.test.js`.

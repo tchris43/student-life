@@ -75,8 +75,11 @@ test('the cue is the authored label VERBATIM, identical every rep', () => {
 test('a clean first try banks immediately with assistance none (ruling 6)', () => {
   const asked = step(null, '', QUEUE).state;
   const r = step(asked, 'coastlands and sea-rim peoples', QUEUE);
+  // `turn` joined the rep contract in #271 as the idempotency key — asserted
+  // against `asked.turn` rather than hardcoded, so this stays a check on the
+  // ruling (assistance 'none' on a first try) and not on the counter.
   assert.deepStrictEqual(r.effects, [{
-    type: 'rep', nodeId: ISLES.id, outcome: 'pass', assistanceLevel: 'none',
+    type: 'rep', nodeId: ISLES.id, outcome: 'pass', assistanceLevel: 'none', turn: asked.turn,
   }]);
   assert.ok(r.state.banked.includes(ISLES.id));
   assert.deepStrictEqual(r.state.pending, {}, 'a first-try win books NO delayed pull');
@@ -144,9 +147,10 @@ test('the missed node returns only after the gap, and banks WEAKER (rulings 5 + 
   assert.strictEqual(s.pinned, ISLES.id, 'the missed node does come back');
   assert.ok(seen.length >= 1, 'at least one other node stood between reveal and pull (interleaved)');
 
+  const turnBefore = s.turn;   // #271 — the rep carries the ENTRY turn, not the advanced one
   const r = step(s, 'coastlands, sea-rim peoples', QUEUE);
   assert.deepStrictEqual(r.effects, [{
-    type: 'rep', nodeId: ISLES.id, outcome: 'pass', assistanceLevel: 'operational',
+    type: 'rep', nodeId: ISLES.id, outcome: 'pass', assistanceLevel: 'operational', turn: turnBefore,
   }], 'a RECOVERED win banks weaker than a first-try win');
   // Only THIS node's debt clears — the other nodes deliberately missed along the
   // way stay owed, which is V-014's guarantee.

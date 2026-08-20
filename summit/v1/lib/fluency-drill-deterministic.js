@@ -76,6 +76,14 @@ async function runDeterministicDrill(deps, res, { sessionId, learnerText, queue 
         latencyMs: null,   // the deterministic path does not time reps; the SPEED
                            // ROUND is where latency is measured (fluency_speed_items).
         outcome: effect.outcome,
+        // #271 — the idempotency key. The write order below (reps BEFORE the state
+        // save) means a stream that dies between them leaves the bookmark
+        // un-advanced, so the learner's resend replays this exact turn and produces
+        // this exact rep again. Passing the turn makes that second write collapse
+        // onto the first instead of banking the production twice and overstating
+        // retention for the node. Only this path passes it; the other callers of
+        // appendFluencyRep have no turn and are deliberately left un-deduped.
+        turnIndex: effect.turn,
       });
     } catch (err) {
       console.error(

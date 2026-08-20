@@ -3649,24 +3649,62 @@ async function getEncodingStatus(sessionId) {
 
 // Appends one generative drill rep. Retention derives from these (assistance +
 // timing folded into a half-life). Fire-and-forget from the drill runtime.
-async function appendFluencyRep({ nodeId, drillSessionId = null, assistanceLevel = null, latencyMs = null, outcome = null }) {
+// `turnIndex` (#271, migration 084) is the drill state machine's turn counter, and
+// passing it makes this write IDEMPOTENT for that turn. The drill writes reps before
+// it saves its bookmark, so a stream that dies between the two leaves the bookmark
+// un-advanced — and the UI invites the learner to resend. The resend replays a PURE
+// state machine over the same prior state, reproducing the same turn and the same
+// rep. Without a key, that production is banked twice and the node's retention is
+// silently overstated for good.
+//
+// Callers with no turn concept (lib/fluency-cards.js, the pre-#283 LLM drill) omit
+// it, land outside the partial unique index, and behave exactly as before.
+async function appendFluencyRep({
+  nodeId, drillSessionId = null, assistanceLevel = null, latencyMs = null, outcome = null,
+  turnIndex = null,
+}) {
   const client = getClient();
   if (!client) throw new Error('appendFluencyRep requires Supabase to be configured');
   if (!nodeId) throw new Error('appendFluencyRep: nodeId required');
-  const { data, error } = await client
-    .from('fluency_reps')
-    .insert({
-      node_id: nodeId,
-      drill_session_id: drillSessionId,
-      assistance_level: assistanceLevel,
-      latency_ms: latencyMs,
-      outcome,
+  const row = {
+    node_id: nodeId,
+    drill_session_id: drillSessionId,
+    assistance_level: assistanceLevel,
+    latency_ms: latencyMs,
+    outcome,
+  };
+  if (turnIndex !== null && turnIndex !== undefined) row.turn_index = turnIndex;
+
+  // The keyed path UPSERTS against the partial unique index and ignores the
+  // duplicate. `ignoreDuplicates` is what makes a replay a no-op rather than an
+  // overwrite: the first write is the record of what the learner actually did, and
+  // the replay carries identical values anyway, so there is nothing to update and
+  // updating would only risk clobbering a row with a later, worse read of it.
+  //
+  // AUDIT: on an ignored duplicate PostgREST returns NO row, so `.single()` would
+  // error on the exact path this exists to make succeed. maybeSingle() + the null
+  // guard below is that case, and it is a SUCCESS — see the return.
+  const keyed = row.turn_index !== undefined;
+  const q = keyed
+    ? client.from('fluency_reps').upsert(row, {
+      onConflict: 'drill_session_id,node_id,turn_index',
+      ignoreDuplicates: true,
     })
-    .select('id, created_at')
-    .single();
+    : client.from('fluency_reps').insert(row);
+
+  const { data, error } = keyed
+    ? await q.select('id, created_at').maybeSingle()
+    : await q.select('id, created_at').single();
   if (error) {
     console.error(`[db] appendFluencyRep failed node=${nodeId}:`, error.message);
     throw new Error(`appendFluencyRep failed: ${error.message}`);
+  }
+  // No row back from a keyed write = the duplicate was ignored, i.e. this turn's rep
+  // is already banked. That is the feature working, not a failure — return the same
+  // shape with a flag so a caller can tell, and DO NOT fall through to the
+  // sharpen_due clear: it already ran when the original row was written.
+  if (keyed && !data) {
+    return { repId: null, createdAt: null, duplicate: true };
   }
   // #195 item 7: drilling a node sharpens it → clear the "needs sharpening" marker
   // so the queue stops force-surfacing it; normal reps/decay strength math governs

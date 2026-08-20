@@ -163,8 +163,22 @@ function pickNext(state, queue, excludeId = null) {
 //   emissions : ordered [{ kind:'reveal'|'say', text }]. A 'reveal' is the
 //               SEPARATE ephemeral message ruling 4 requires — the caller sends it
 //               as its own SSE event so the client can clear it before the ask.
-//   effects   : [{ type:'rep', nodeId, outcome, assistanceLevel }] — the ledger
-//               writes. The machine never touches the DB; the caller performs these.
+//   effects   : [{ type:'rep', nodeId, outcome, assistanceLevel, turn }] — the
+//               ledger writes. The machine never touches the DB; the caller
+//               performs these.
+//
+//               `turn` (#271) is the ENTRY turn — the counter as it stood when this
+//               step began, NOT the advanced one saved in the returned state. That
+//               is the whole point: `step` is pure, so a replay of the same prior
+//               state reproduces the same number, which is what lets the caller
+//               collapse a resent turn onto the row it already wrote. Every rep is
+//               pushed before state.turn is incremented (openAsk / doReveal do it
+//               last), so reading state.turn at push time IS the entry turn.
+//
+//               This is a real key only because at most ONE rep per node per turn
+//               can exist — the branches below are mutually exclusive and each ends
+//               the turn. If that ever stops being true, the unique index in
+//               migration 084 starts rejecting legitimate reps.
 //
 // EXACTLY ONE MOVE. Every branch below ends with either an ask, a reveal, or a
 // close — never two. That is ruling-level, not stylistic: it is what V-011 and
@@ -224,6 +238,10 @@ function step(prior, learnerText, queue) {
       nodeId: node.id,
       outcome: 'pass',
       assistanceLevel: isRetry ? 'operational' : 'none',
+      // #271 — the turn this production happened on. See the `turn` note on the
+      // rep effect contract above; this is the half of the idempotency key the
+      // machine owns.
+      turn: state.turn,
     });
     delete state.pending[node.id];
     if (!state.banked.includes(node.id)) state.banked.push(node.id);
@@ -243,6 +261,7 @@ function doReveal(state, node, emissions, effects, { logRep, missing }) {
   if (logRep) {
     effects.push({
       type: 'rep', nodeId: node.id, outcome: 'fail', assistanceLevel: 'conceptual',
+      turn: state.turn,   // #271 — see the pass branch.
     });
   }
 
