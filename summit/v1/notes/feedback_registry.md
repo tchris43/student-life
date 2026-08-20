@@ -549,6 +549,45 @@ frontend/navigation defects, not pedagogy — they are Taylor's builds, not Scot
 
 ## Probe Mode (Gap-Finder / Pre-Test — Prober, Scorer, report card)
 
+### Session-screen redesign — first live walk (2026-08-20, Taylor as learner, Maze)
+Source: live session `probe-v2-4322be6e`. Rail/focused-card/split-pane shipped
+`c24837a` + `f360898`. First run against the real Prober. Nine findings.
+
+**THE LOAD-BEARING ONE — the rail models a scan that does not exist.** It assumes a
+fixed-length linear pass over N concepts, visited once each. The real walk, straight
+from that session's `probe_state`:
+
+    seen:     P5, P6, P7, P4, P1, P3, P8, P10, P11    <- 9 concepts, target was 5
+    probes:   3 on P11                                <- the stated cap is TWO
+    order:    jumps backwards (P7 -> P4 -> P1)
+
+So the count overflows ("5 of 5" while on the 7th), the current marker walks
+backwards, and a re-probed concept keeps its stale "Closed in 1". Those are ONE
+defect, not three. Also confirms the suspicion filed for the scan-coverage review:
+`gapfinder_target_areas` and the Prober's actual selection are UNCOUPLED — the number
+is derived from the graph and the model does not honour it. The two-question cap is
+prompt-stated and not code-enforced, and it is being exceeded.
+Status: 🛠 ready-to-ship (rail must become adaptive; shape is Taylor's call)
+
+**Regression introduced same day:** the rail is hidden until the first answer. With a
+partial scan `concepts` is empty until something is visited, and the rail hides on
+empty. It should render the scan as placeholders from turn one.
+Status: 🛠 ready-to-ship
+
+**Presentation:** the 21px question streaming in token-by-token does not read as a
+natural opening; wants it to land at once, inside a card border. No visual transition
+between concepts, and none into the closing problem — both changes happen silently in
+place. Status: 🛠 ready-to-ship
+
+**Pedagogy:** the closing transfer problem posed something the learner had largely
+answered during the scan — the close is supposed to be unseen material.
+Status: ⏳ Scott-pending
+
+**Not a bug:** the report arrival screen IS deployed, but this session has
+`probe_headline IS NULL` — the Scorer emitted no headline, so it fell back to fixed
+band text. Scorer prompt half, not frontend. Status: 👁 monitor
+
+
 **2026-07-31 (batch 2) — Interview Prep probe: 4 Prober items + the report card. LOGGED ONLY, not
 actioned.** All four conversation items are PROMPT behavior (`prompts/agent_prober.md`) = Scott's;
 the report-card structural half is Taylor's build. Split called out per item.
