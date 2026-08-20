@@ -13,6 +13,25 @@
 
 ---
 
+## The shared wiki — check it, and keep it current (Origin: Taylor 2026-08-12)
+
+A shared LLM wiki lives in the **shared-todos** Supabase project (`nxolktahsuodbeyzkjbq`), alongside `shared_todos` and `agent_feedback`. Three tables: `wiki_sources` (raw material, immutable), `wiki_pages` (compiled markdown, rewritten on ingest), `wiki_changelog` (append-only). Both Taylor's and Scott's Claude sessions read and write it over MCP. The maintenance rules live in the wiki itself, as the page with slug `_schema` — **read that page before writing anything to the wiki.**
+
+**READ it — don't re-derive what it already knows.** Before answering a question about customer discovery, market segments, what interviewees said, who pays for what, or Scott's pedagogy reasoning, search the wiki first:
+
+```sql
+select slug, title, content from wiki_pages
+where search @@ websearch_to_tsquery('english', '<query>');
+```
+
+Taylor should not have to say "check the wiki." If the question is about accumulated knowledge rather than code, that's the trigger.
+
+**WRITE to it when something new lands.** A new interview, a decision that changes a stated belief, a correction to something a page asserts — ingest it per the `_schema` rules: add the source, rewrite the affected pages (never append a dated bullet), flag contradictions rather than silently picking a winner, and log a `wiki_changelog` row.
+
+**What does NOT go in it:** code, bugs, deploy details, architecture — those stay in the repo, `DEBUGGING.md`, and `detailedREADME.md`. Prompt-level agent critique stays in `agent_feedback`. The wiki is for accumulated *knowledge about the world* — users, market, pedagogy — not about the system.
+
+---
+
 ## Output Style — terse by default (Origin: Taylor 2026-06-23)
 
 Taylor wants less to read, without losing load-bearing info. Default to the shortest output that carries the answer + its essential support.
@@ -132,6 +151,29 @@ Claude states the tag explicitly when it hands you a step — if a hand-off arri
   7. **Load-bearing LLM-judgment / threshold fixes need a real-data eval as the ship gate.** When a fix's CORRECTNESS hinges on an LLM judgment (LLM-as-judge), a classifier, or a tuned threshold — AND a wrong judgment is silent + expensive — unit tests + intent-check prove only the WIRING, not the judgment itself. Build an eval that runs the component over real historical data and measure the metric that matters (usually precision on the expensive failure); do not trust it in prod until it passes. This is NOT every LLM call — only where the model's judgment IS the load-bearing correctness and the failure is silent (a low-stakes helper classification does not need it). A named deliverable, not an afterthought. **Corollary:** such a fix should ship DARK behind a flag (default off) until its eval passes, so deploy ≠ live. **Origin: Taylor 2026-07-25** — the close-detector's real protection is the classifier's precision, provable only by `backtest_close_detector.js` on real transcripts, not by its unit tests.
 
   Never fix a symptom with no intent statement — that's where a patch to X silently breaks adjacent behavior nobody restated.
+
+### Scott-originated todos — draft the spec, tag every gap (Origin: Taylor 2026-08-20)
+
+When Scott sends a backend-wiring todo, most of the intent stays in his head. Claude drafts the SPEC and PLAN from what's available and **tags every place it could not source**, so Taylor rules on a short list instead of re-deriving a design Scott already has.
+
+**This is the ONE carve-out to "Taylor authors the SPEC."** It holds only because **Scott is the intent author on these todos** — the draft reconstructs *his* intent, and Taylor's move is ruling on tags, not rubber-stamping prose. It does not generalize to Taylor-originated features.
+
+**What Claude may fill — two tiers, nothing else:**
+1. **Scott's exact words.** Lifted from the todo or a wiki source, unchanged. Quote it.
+2. **Entailed by Scott's words** — the case where only ONE reading survives what he wrote. Fill it, tag `[ASSUMED]`, and state the sentence it follows from.
+
+Plus **verifiable fact** — anything readable from the repo, schema, or an existing wiki page. Cite `file:line` or the page slug. Not an assumption; it's a lookup.
+
+**Everything else is a question, never a fill.** Plausible-sounding pedagogy, a sensible default, "what he probably meant" — these are the exact signal that makes the doc worth reading, and laundering them into confident prose destroys it. **A drafted spec with holes in it is correct output.**
+
+**Tags, inline in the draft:**
+- `[SCOTT]` — pedagogy/product intent. Batched into ONE reply todo, third-person relay, each stated as a fork with Claude's recommendation so he answers by picking, not by writing prose.
+- `[TAYLOR]` — technical fork. Answered in-session; Scott never sees it.
+- `[ASSUMED]` — tier-2 fill. Stays visible in the doc so it's catchable later.
+
+**Don't block on Scott.** Build against the recommended fork and let his answers correct it — except in the silent-expensive slice (scoring, consent, session state, auth), which waits.
+
+**The honest floor:** this catches decisions with a visible fork. It does NOT catch the one where the obvious default is wrong *only* because of Scott's pedagogy — the same correlated residue the rest of the protocol can't reach. Speedup, not a gap-closer.
 
 ### Prompt edits — technique first, replay-tested, then edited (Origin: Taylor 2026-08-07)
 
