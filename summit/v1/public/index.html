@@ -2240,6 +2240,63 @@
                   ol.appendChild(li);
                 });
                 bar.appendChild(ol);
+                // #288 item 3 — the CURATION view. The session arc above says WHEN
+                // things are taught; this says what is being covered, what was
+                // skipped because the learner already showed command of it, and any
+                // gap they asked for that the source does not teach.
+                //
+                // Fetched, not derived client-side: the server render is the single
+                // definition of the plan, so the text the learner confirms cannot
+                // drift from the gameplan that gets committed. Fail-soft — if the
+                // fetch fails the learner still sees the arc and the Approve control
+                // they saw before this shipped.
+                const curationBox = document.createElement('div');
+                bar.appendChild(curationBox);
+                (async () => {
+                  try {
+                    const pid0 = window.__activeProjectId;
+                    if (!pid0) return;
+                    const pr = await window.authedFetch(
+                      '/api/projects/' + encodeURIComponent(pid0)
+                      + '/curriculum/plan?sessionId=' + encodeURIComponent(sessionId),
+                    );
+                    if (!pr.ok) return;
+                    const pj = await pr.json();
+                    const plan = pj && pj.plan;
+                    if (!plan) return;
+                    if (plan.headline) caTitle.textContent = plan.headline;
+                    const addList = (heading, items, toText, tone) => {
+                      if (!items || !items.length) return;
+                      const h = document.createElement('p');
+                      h.style.cssText = 'margin:8px 0 4px;font-weight:600;color:' + tone + ';';
+                      h.textContent = heading;
+                      curationBox.appendChild(h);
+                      const ul = document.createElement('ul');
+                      ul.style.cssText = 'margin:0 0 6px;padding-left:20px;color:#334;';
+                      items.forEach((it) => {
+                        const li = document.createElement('li');
+                        li.textContent = toText(it);   // textContent: model-authored labels
+                        ul.appendChild(li);
+                      });
+                      curationBox.appendChild(ul);
+                    };
+                    addList('Skipping — you showed you know it', plan.skipping,
+                      (u) => u.label + (u.reason ? ' — ' + u.reason : ''), '#1e40af');
+                    addList('Cards skipped', plan.skippedCards,
+                      (c) => c.label + (c.reason ? ' — ' + c.reason : ''), '#1e40af');
+                    // Unmet flags are the loud one: a correction that could not be
+                    // filled must never look like it was handled.
+                    addList('Not in this material', plan.unmetFlags,
+                      (f) => f.missing + (f.note ? ' — ' + f.note : ''), '#b45309');
+                    if ((plan.skipping && plan.skipping.length)
+                      || (plan.skippedCards && plan.skippedCards.length)) {
+                      const fix = document.createElement('p');
+                      fix.style.cssText = 'margin:6px 0 0;color:#667;font-size:0.9em;';
+                      fix.textContent = 'Want any of these back? Just say so below.';
+                      curationBox.appendChild(fix);
+                    }
+                  } catch (e) { /* fail-soft: the arc + Approve still stand */ }
+                })();
                 const actions = document.createElement('div');
                 actions.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;';
                 const approveBtn = document.createElement('button');

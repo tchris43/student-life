@@ -43,6 +43,8 @@ const probeOnProject = require('./lib/probe-on-project.js');
 const { decideLanding } = require('./lib/landing.js');
 const encodingRecord = require('./lib/encoding-record.js');
 const curriculumDesigner = require('./lib/curriculum-designer.js');
+// #288 item 3 — renders a compiled gameplan for the learner to confirm or correct.
+const gameplanDisplay = require('./lib/gameplan-display.js');
 // #256: the headless at-creation Decomposer. Runs the carve from the source alone,
 // before any learner conversation — see lib/decompose-runner.js.
 const decomposeRunner = require('./lib/decompose-runner.js');
@@ -7047,6 +7049,47 @@ app.delete('/api/projects/:id', requireProjectOwnership, async (req, res) => {
       err.message,
     );
     res.status(500).json({ error: 'delete_failed' });
+  }
+});
+
+// GET /api/projects/:id/curriculum/plan?sessionId=... — the learner-facing plan
+// (#288 item 3). Renders the compiled draft as "here's your plan: covering X, Y;
+// skipping Z (you showed you know it)" so the learner CONFIRMS (the approve
+// endpoint below) or CORRECTS (an ordinary turn in the design chat, which
+// re-invokes the Architect). Loop until confirm.
+//
+// READ-ONLY by design. It commits nothing, so a learner can open the plan, close
+// the tab, and come back to the same proposal — and so a render bug can never
+// promote or mutate a curriculum.
+//
+// ⚠ NEVER returns the raw gameplan. The learner sees the RENDER (labels, sessions,
+// drops with their reasons), not the JSON — that is Scott's constraint, and it also
+// keeps teaching_text and canonical answers off a screen the learner reads before
+// they have built anything.
+app.get('/api/projects/:id/curriculum/plan', requireProjectOwnership, async (req, res) => {
+  const sessionId = req.query && req.query.sessionId;
+  if (!sessionId || !isValidSessionId(sessionId)) {
+    return res.status(400).json({ error: 'invalid_session_id' });
+  }
+  try {
+    const session = await db.getSessionMeta(sessionId);
+    // Same tie as approve: this design session must belong to THIS project and user.
+    // 404 rather than 403 — an unowned session id should not be confirmable as real.
+    if (!session || session.userId !== req.user_id || session.projectId !== req.params.id) {
+      return res.status(404).json({ error: 'session_not_found' });
+    }
+    if (!curriculumDesigner.DESIGN_PHASES.has(session.phase)) {
+      return res.status(409).json({ error: 'not_a_design_session', phase: session.phase });
+    }
+    if (!session.gameplan) {
+      // Compile has not finished. Distinct from an EMPTY plan, which renders its own
+      // "still being put together" line — here there is genuinely nothing yet.
+      return res.status(409).json({ error: 'no_draft' });
+    }
+    return res.json({ plan: gameplanDisplay.renderPlan(session.gameplan) });
+  } catch (err) {
+    console.error(`[GET /api/projects/:id/curriculum/plan] failed project=${req.params.id}:`, err.message);
+    return res.status(500).json({ error: 'handler_failed' });
   }
 });
 
