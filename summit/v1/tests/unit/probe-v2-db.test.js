@@ -246,6 +246,81 @@ test('persistProbeReports: absent lectureScore → probe_lecture_score NULL', as
   assert.equal(u.args.probe_lecture_score, null);
 });
 
+// ── probe_headline (migration 088) ────────────────────────────────────
+// The arrival screen's opening sentence. Every assertion here exists because the
+// alternative is a learner-visible failure on the most-read line in the report.
+test('persistProbeReports: a headline is trimmed and written', async () => {
+  const { client, calls } = buildFakeClient();
+  db.__setMockClient(client);
+  await db.persistProbeReports('s1', {
+    student: { s: 1 }, prof: { p: 1 }, principleGaps: [],
+    headline: "  You can build the recursion. You can't yet say what the memo is keyed on.  ",
+  });
+  const u = calls.updates.find((c) => c.table === 'sessions');
+  // Counter-example: storing it unchanged leaves leading whitespace that renders as
+  // an indented first line under a centred serif heading.
+  assert.equal(u.args.probe_headline,
+    "You can build the recursion. You can't yet say what the memo is keyed on.");
+});
+
+// headline is OPTIONAL in the tool schema on purpose (emit_reports is a forced tool
+// call — a required field the prompt does not emit writes NO report at all, which is
+// how lecture_score has sat NULL since #51). So absent MUST be a clean NULL.
+// Counter-example: writing `undefined` — supabase-js omits undefined keys from the
+// UPDATE, so the column silently keeps a PREVIOUS run's headline on a re-score.
+test('persistProbeReports: absent headline → probe_headline NULL', async () => {
+  const { client, calls } = buildFakeClient();
+  db.__setMockClient(client);
+  await db.persistProbeReports('s1', { student: { s: 1 }, prof: { p: 1 }, principleGaps: [] });
+  const u = calls.updates.find((c) => c.table === 'sessions');
+  assert.equal(u.args.probe_headline, null);
+  assert.ok('probe_headline' in u.args, 'the key must be PRESENT and null, not omitted');
+});
+
+// A blank or whitespace-only emission must land on the SAME fallback as no emission.
+// Counter-example: storing '' — the renderer's `.trim()` guard would catch it today,
+// but a future reader checking `!= null` would print an empty heading.
+test('persistProbeReports: blank/whitespace headline → NULL, not an empty string', async () => {
+  for (const blank of ['', '   ', '\n\t ']) {
+    const { client, calls } = buildFakeClient();
+    db.__setMockClient(client);
+    await db.persistProbeReports('s1', {
+      student: { s: 1 }, prof: { p: 1 }, principleGaps: [], headline: blank,
+    });
+    const u = calls.updates.find((c) => c.table === 'sessions');
+    assert.equal(u.args.probe_headline, null, `blank ${JSON.stringify(blank)} must store NULL`);
+  }
+});
+
+// The cap is in CODE, not a CHECK constraint, precisely so an overrun cannot fail the
+// close path and cost the learner the whole report. Counter-example: a CHECK — or a
+// throw here — turns a cosmetic overrun into a lost report.
+test('persistProbeReports: an over-long headline is capped, never rejected', async () => {
+  const { client, calls } = buildFakeClient();
+  db.__setMockClient(client);
+  await db.persistProbeReports('s1', {
+    student: { s: 1 }, prof: { p: 1 }, principleGaps: [], headline: 'x'.repeat(900),
+  });
+  const u = calls.updates.find((c) => c.table === 'sessions');
+  assert.equal(u.args.probe_headline.length, 300);
+  assert.equal(u.args.phase, 'probe_v2_report', 'the report still completes');
+});
+
+// A non-string (a model emitting an object, or a caller passing a number) must not
+// reach .trim(). Counter-example: dropping the typeof guard throws inside the close
+// path, which is the one place a throw costs the learner their report.
+test('persistProbeReports: a non-string headline degrades to NULL without throwing', async () => {
+  for (const bad of [42, {}, [], true]) {
+    const { client, calls } = buildFakeClient();
+    db.__setMockClient(client);
+    await db.persistProbeReports('s1', {
+      student: { s: 1 }, prof: { p: 1 }, principleGaps: [], headline: bad,
+    });
+    const u = calls.updates.find((c) => c.table === 'sessions');
+    assert.equal(u.args.probe_headline, null, `${JSON.stringify(bad)} must store NULL`);
+  }
+});
+
 // ── setProbeIncomplete ────────────────────────────────────────────────
 test('setProbeIncomplete flips phase + completion to incomplete, phase-guarded', async () => {
   const { client, calls } = buildFakeClient();
@@ -368,7 +443,10 @@ test('getProbeResult selects student_report + principle scores (+status) and NEV
   // cards (migration 080) is null here because the fake row has no probe_cards —
   // i.e. every probe scored before cards shipped. The client renders null as "no
   // cards", never as an error.
-  assert.deepEqual(r, { userId: 'u1', phase: 'probe_v2_report', completion: 'complete', studentReport: { s: 1 }, principleGaps: [{ principle_id: 'P1', score: 68 }], gapClasses: [{ principle_id: 'P1', class: 'term' }], cards: null, transfer: { problem: 'Write uniquePaths(grid).', answer: 'memoise on (r,c)', read: null }, lectureScore: 55, projectId: 'proj-x', shareMode: 'named_gaps', shareLevel: 'completion' });
+  // headline (migration 088) is null here for the same reason cards is: the fake
+  // row has no probe_headline, i.e. a probe scored before the field shipped. The
+  // arrival screen falls back to fixed band text, never to an error.
+  assert.deepEqual(r, { userId: 'u1', phase: 'probe_v2_report', completion: 'complete', studentReport: { s: 1 }, principleGaps: [{ principle_id: 'P1', score: 68 }], headline: null, gapClasses: [{ principle_id: 'P1', class: 'term' }], cards: null, transfer: { problem: 'Write uniquePaths(grid).', answer: 'memoise on (r,c)', read: null }, lectureScore: 55, projectId: 'proj-x', shareMode: 'named_gaps', shareLevel: 'completion' });
   // FIREWALL (081): the stored transfer block holds the material's rubric AND its
   // answer key. Returning either would hand the learner the solution to the problem
   // they were just graded on, and leak the grading standard for every future learner

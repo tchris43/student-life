@@ -4904,7 +4904,7 @@ async function beginScoring(sessionId, userId, endId) {
 
 // FIREWALL: persist the two reports to SEPARATE columns and complete the
 // session. One UPDATE writes reports + phase + completion + scored_at.
-async function persistProbeReports(sessionId, { student, prof, principleGaps, lectureScore, gapClasses }) {
+async function persistProbeReports(sessionId, { student, prof, principleGaps, lectureScore, gapClasses, headline }) {
   const client = getClient();
   if (!client) throw new Error('persistProbeReports requires Supabase to be configured');
   const { error } = await client
@@ -4914,6 +4914,14 @@ async function persistProbeReports(sessionId, { student, prof, principleGaps, le
       probe_prof_report: prof,
       probe_principle_gaps: principleGaps ?? null,    // [{principle_id, score}] → class mean-score map
       probe_lecture_score: lectureScore ?? null,      // rollup 0-100; NULL until shared-todo #51 lands
+      // Migration 088. The arrival screen's opening sentence. Trimmed, never
+      // rejected: an over-long headline is a cosmetic overrun, and failing the
+      // close path over one would cost the learner the entire report. A blank or
+      // whitespace-only string stores as NULL so "emitted nothing" and "emitted
+      // an empty string" land on the same fallback.
+      probe_headline: (typeof headline === 'string' && headline.trim())
+        ? headline.trim().slice(0, 300)
+        : null,
       // Migration 078. The Scorer has been emitting these all along off the tool
       // schema alone (agent_scorer.md never mentions the field) and they were
       // reaching a durable home ONLY for project-bound probes, via the onScored
@@ -5451,6 +5459,7 @@ async function getProbeResult(sessionId) {
     completion: data.probe_completion,
     studentReport: data.probe_student_report,
     principleGaps: data.probe_principle_gaps ?? null,   // [{principle_id, score}] — scores only, never gap-fill
+    headline: data.probe_headline ?? null,              // migration 089 — the arrival screen's opening sentence
     // Migration 078. FIREWALL-SAFE: a class is routing ('you own the reasoning,
     // you are missing the word') and carries no gap-fill — no answer, no
     // mechanism, no explanation. The prof_report stays structurally absent.

@@ -529,6 +529,206 @@
     }
     .rep .composer-replay .sendish{width:34px; height:34px; border-radius:9px; background:#E4E3EC; flex:0 0 auto;}
 
+    /* ============================================================
+       THE ARRIVAL SCREEN — where you stand, before the notes.
+       Added 2026-08-20 (Taylor ruled the pre-note arrival screen).
+
+       WHY IT EXISTS: the report used to open straight into note 1 of N, so the
+       payoff and the work were the same screen. This lands the result first —
+       the number, the read, and the whole map — and only then hands off to the
+       stepper. Duolingo/Brilliant shape: result, then walk-through.
+
+       NUMBERS ARE BACK (Taylor, 2026-08-20), reversing the 2026-07-29
+       score-hidden call documented at gvBand() above. Ruled with the caveat
+       that he dislikes the current scale and may retire this page — so this is
+       ONE self-contained block (.arr) plus one builder, deletable in one cut.
+
+       IT IS NOT .rep ON PURPOSE. .rep is position:fixed with
+       html:has(.rep){overflow:hidden} — a whole non-scrolling viewport. The
+       arrival screen is a normal scrolling document, so it must not match those
+       selectors. Rendering it keeps .rep OUT of the DOM entirely.
+
+       Tokens are lifted from .rep so the two screens are visibly one product:
+       same paper, same clay/amber/green, same serif.
+       ============================================================ */
+    .arr{
+      --paper:#FBFCFA; --paper-sunk:#F3F5F2;
+      --a-ink:#1D2B27; --a-soft:#5C6B65; --a-faint:#8C9A94; --a-rule:#E2E8E4;
+      --pen:#1F5D53;
+      --clay:#A85238; --amber:#8A6414; --a-green:#3F6B4A;
+      --track:#E7ECE8;
+      color:var(--a-ink); line-height:1.6; font-size:15px;
+      font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+      max-width:880px; margin:0 auto; padding:0 4px 64px;
+    }
+    .arr *{box-sizing:border-box;}
+
+    .arr .a-top{
+      display:flex; flex-wrap:wrap; align-items:baseline; gap:8px 16px;
+      padding:4px 0 18px; border-bottom:1px solid var(--a-rule);
+    }
+    .arr .a-brand{font-size:11.5px; font-weight:700; letter-spacing:.22em;}
+    .arr .a-crumb{font-size:13px; color:var(--a-faint);}
+    .arr .a-crumb b{color:var(--a-soft); font-weight:600;}
+    .arr .a-chip{
+      margin-left:auto; display:inline-flex; align-items:center; gap:7px;
+      font-size:11px; font-weight:600; letter-spacing:.06em; text-transform:uppercase;
+      color:var(--a-soft); border:1px solid var(--a-rule); background:var(--paper);
+      border-radius:999px; padding:4px 10px;
+    }
+    .arr .a-chip::before{content:''; width:6px; height:6px; border-radius:50%; background:var(--a-green);}
+
+    /* ── the verdict ─────────────────────────────────────────── */
+    .arr .a-verdict{
+      display:grid; grid-template-columns:132px minmax(0,1fr); gap:34px;
+      align-items:center; padding:38px 0 34px;
+    }
+    /* No dial when the Scorer emitted no lecture_score (it is OPTIONAL — Scott's
+       prompt does not always emit it, shared-todo #51). The read and the map
+       still stand on their own. */
+    .arr .a-verdict.no-dial{grid-template-columns:minmax(0,1fr); gap:0;}
+    .arr .a-verdict.no-dial .a-dial{display:none;}
+
+    .arr .a-dial{position:relative; width:132px; height:132px;}
+    .arr .a-dial svg{width:100%; height:100%; transform:rotate(-90deg); display:block;}
+    .arr .a-dial .tr{fill:none; stroke:var(--track); stroke-width:7;}
+    .arr .a-dial .fl{
+      fill:none; stroke:var(--bandc,var(--amber)); stroke-width:7; stroke-linecap:round;
+      stroke-dasharray:358; stroke-dashoffset:358;
+      transition:stroke-dashoffset 1300ms cubic-bezier(.16,1,.3,1) 120ms;
+    }
+    .arr.in .a-dial .fl{stroke-dashoffset:var(--dashoff,358);}
+    .arr .a-dial .rd{
+      position:absolute; inset:0; display:flex; flex-direction:column;
+      align-items:center; justify-content:center;
+    }
+    .arr .a-dial .n{
+      font-family:"Iowan Old Style",Palatino,Georgia,serif;
+      font-size:40px; font-weight:600; line-height:1; letter-spacing:-.02em;
+      font-variant-numeric:tabular-nums;
+    }
+    .arr .a-dial .d{
+      font-size:9.5px; font-weight:700; letter-spacing:.16em; text-transform:uppercase;
+      color:var(--a-faint); margin-top:6px;
+    }
+
+    .arr .a-eyebrow{
+      font-size:10.5px; font-weight:700; letter-spacing:.16em; text-transform:uppercase;
+      color:var(--a-faint); margin:0;
+    }
+    .arr .a-verdict h2{
+      margin:9px 0 12px; font-family:"Iowan Old Style",Palatino,Georgia,serif;
+      font-size:clamp(23px,3.1vw,33px); font-weight:600; line-height:1.24;
+      letter-spacing:-.015em; text-wrap:balance;
+    }
+    .arr .a-read{margin:0 0 20px; color:var(--a-soft); max-width:60ch;}
+    .arr .a-read p{margin:0 0 9px;}
+    .arr .a-read p:last-child{margin-bottom:0;}
+
+    .arr .a-tally{display:flex; flex-wrap:wrap; gap:9px; list-style:none; padding:0; margin:0;}
+    .arr .a-tally li{
+      display:flex; align-items:center; gap:8px; font-size:13px; color:var(--a-soft);
+      background:var(--paper); border:1px solid var(--a-rule); border-radius:7px;
+      padding:5px 12px 5px 10px;
+    }
+    .arr .a-tally b{
+      font-family:"Iowan Old Style",Palatino,Georgia,serif;
+      font-size:16px; font-weight:600; color:var(--a-ink); font-variant-numeric:tabular-nums;
+    }
+    .arr .a-tally i{width:8px; height:8px; border-radius:2px; flex:0 0 auto;}
+    .arr .a-tally .s-gap i{background:var(--clay);}
+    .arr .a-tally .s-fragile i{background:var(--amber);}
+    .arr .a-tally .s-holding i{background:var(--a-green);}
+
+    /* ── the map ─────────────────────────────────────────────── */
+    .arr .a-sec{
+      display:flex; align-items:baseline; gap:14px; flex-wrap:wrap;
+      margin-top:16px; padding-bottom:13px; border-bottom:1px solid var(--a-rule);
+    }
+    .arr .a-sec h3{
+      margin:0; font-family:"Iowan Old Style",Palatino,Georgia,serif;
+      font-size:21px; font-weight:600; letter-spacing:-.01em;
+    }
+    .arr .a-sec .cnt{margin-left:auto; font-size:12.5px; color:var(--a-faint);}
+
+    .arr .a-map{margin-top:6px;}
+    /* Weakest-first rows. The BAR is the information — length is comparable at a
+       glance in a way a column of numerals is not — and the numeral sits beside
+       it for the learner who wants the value. */
+    .arr .a-row{
+      display:grid; grid-template-columns:minmax(0,1fr) 200px 42px;
+      align-items:center; gap:20px;
+      padding:10px 0; border-bottom:1px solid var(--paper-sunk);
+      width:100%; text-align:left; background:none;
+      border-left:0; border-right:0; border-top:0;
+      font:inherit; color:inherit; cursor:default;
+    }
+    .arr .a-row:last-child{border-bottom:0;}
+    /* A row is a BUTTON only when it has a note behind it — clicking jumps
+       straight to that note in the stepper. Rows with no note stay inert, so the
+       affordance never lies. */
+    .arr .a-row.jump{cursor:pointer;}
+    .arr .a-row.jump:hover .nm{color:var(--pen); text-decoration:underline; text-underline-offset:2px;}
+    .arr .a-row.jump:focus-visible{outline:2px solid var(--pen); outline-offset:2px; border-radius:4px;}
+    .arr .a-row .lb{display:flex; align-items:baseline; gap:10px; min-width:0;}
+    .arr .a-row .pid{font-size:11.5px; color:var(--a-faint); font-variant-numeric:tabular-nums; flex:0 0 auto;}
+    .arr .a-row .nm{font-size:14.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+    .arr .a-row .bar{height:9px; border-radius:2px; background:var(--track); overflow:hidden;}
+    .arr .a-row .bar i{
+      display:block; height:100%; width:0; border-radius:2px; background:var(--bc);
+      transition:width 880ms cubic-bezier(.16,1,.3,1);
+    }
+    .arr.in .a-row .bar i{width:var(--w);}
+    .arr .a-row .sc{
+      text-align:right; font-size:13.5px; font-variant-numeric:tabular-nums;
+      font-weight:600; color:var(--bc);
+    }
+    .arr .a-row.gap{--bc:var(--clay);}
+    .arr .a-row.fragile{--bc:var(--amber);}
+    .arr .a-row.holding{--bc:var(--a-green);}
+    .arr .a-row.none{--bc:var(--a-faint); opacity:.6;}
+    .arr .a-row.none .bar{
+      background:repeating-linear-gradient(-45deg,var(--track) 0 3px,transparent 3px 6px);
+    }
+    .arr .a-row.none .sc{font-size:12px; color:var(--a-faint); font-weight:500;}
+
+    .arr .a-foot{margin:14px 0 0; font-size:12.5px; color:var(--a-faint); max-width:62ch;}
+
+    /* ── hand-off ────────────────────────────────────────────── */
+    .arr .a-go{
+      margin-top:34px; padding-top:24px; border-top:1px solid var(--a-rule);
+      display:flex; align-items:center; gap:18px; flex-wrap:wrap;
+    }
+    .arr .a-go .copy{flex:1 1 300px; min-width:0;}
+    .arr .a-go .copy strong{
+      display:block; font-family:"Iowan Old Style",Palatino,Georgia,serif;
+      font-size:19px; font-weight:600; letter-spacing:-.01em;
+    }
+    .arr .a-go .copy span{display:block; margin-top:4px; font-size:13.5px; color:var(--a-soft); max-width:52ch;}
+    .arr .a-next{
+      flex:0 0 auto; display:inline-flex; align-items:center; gap:9px;
+      font:inherit; font-size:14.5px; font-weight:620; cursor:pointer;
+      background:var(--pen); color:#FBFCFA; border:0; border-radius:8px; padding:12px 20px;
+    }
+    .arr .a-next:hover{background:#194B43;}
+    .arr .a-next:focus-visible{outline:3px solid rgba(31,93,83,.35); outline-offset:2px;}
+    .arr .a-next .ar{transition:transform .18s ease;}
+    .arr .a-next:hover .ar{transform:translateX(3px);}
+
+    @media (max-width:640px){
+      .arr .a-verdict{grid-template-columns:minmax(0,1fr); gap:22px; padding:28px 0 26px;}
+      .arr .a-row{
+        grid-template-columns:minmax(0,1fr) 42px;
+        grid-template-areas:"lb sc" "bar bar"; gap:5px 14px;
+      }
+      .arr .a-row .lb{grid-area:lb;} .arr .a-row .sc{grid-area:sc;} .arr .a-row .bar{grid-area:bar;}
+      .arr .a-row .nm{white-space:normal;}
+    }
+    @media (prefers-reduced-motion:reduce){
+      .arr .a-dial .fl, .arr .a-row .bar i{transition:none;}
+      .arr .a-next .ar{transition:none;}
+    }
+
     @media (max-width:760px){
       .rep .split{grid-template-columns:minmax(0,1fr); height:auto;}
       .rep .panel{display:none;}
@@ -1567,7 +1767,195 @@
       });
     }
 
-    function renderReport(studentReport, projectId, principleGaps, gapClasses, cards, transfer, lectureScore) {
+    // ════════════════════════════════════════════════════════════════════════
+    // THE ARRIVAL SCREEN — the result, before the walk-through.
+    // Added 2026-08-20. Taylor ruled the pre-note arrival screen: the report
+    // used to open on note 1 of N, so the payoff and the work were the same
+    // screen. This lands where you stand first, then hands off to the stepper.
+    //
+    // NUMBERS ARE VISIBLE HERE, reversing the 2026-07-29 score-hidden decision
+    // documented at gvBand(). Taylor ruled it 2026-08-20, flagging that he
+    // dislikes the current scale and may retire this page — so everything here
+    // is one CSS block (.arr) plus this one builder, removable in one cut.
+    //
+    // ROWS COME FROM `cards`, NOT `principleGaps`. principle_gaps omits
+    // unprobed principles by schema, so it cannot say "we never asked about
+    // this" — and a blank that reads as a zero is the exact misreading this
+    // screen has to avoid. Every card kind (misconception / gap / held /
+    // unprobed) carries principle_id, label and score, so cards is the only
+    // complete source. See lib/misconception-cards.js.
+    // ════════════════════════════════════════════════════════════════════════
+
+    // Weakest first, unprobed last. Unprobed rows sort to the bottom regardless
+    // of anything else: they are a coverage fact, not a result, and mixing them
+    // into a ranked list would imply a reading nobody made.
+    function arrRows(cards) {
+      const rows = (cards || [])
+        .filter((c) => c && c.principle_id)
+        .map((c) => ({
+          id: String(c.principle_id),
+          name: c.label || c.principle || humanizePrincipleId(c.principle_id),
+          score: (typeof c.score === 'number') ? c.score : null,
+          status: (c.kind === 'unprobed') ? 'none' : gvStatus(c.score),
+          hasNote: c.kind === 'misconception',
+        }));
+      const scored = rows.filter((r) => r.status !== 'none').sort((a, b) => a.score - b.score);
+      const unprobed = rows.filter((r) => r.status === 'none');
+      return scored.concat(unprobed);
+    }
+
+    function arrBuild(cards, md, lectureScore, title, headline) {
+      const rows = arrRows(cards);
+      const n = (st) => rows.filter((r) => r.status === st).length;
+      const counts = { gap: n('gap'), fragile: n('fragile'), holding: n('holding'), none: n('none') };
+      const probed = rows.length - counts.none;
+
+      // The note index each row jumps to. Only misconception cards have notes,
+      // so only those rows become buttons — an affordance on a row with nothing
+      // behind it is worse than no affordance.
+      const noteIndex = {};
+      (cards || []).filter((c) => c && c.kind === 'misconception')
+        .forEach((c, i) => { noteIndex[String(c.principle_id)] = i; });
+
+      // lecture_score is OPTIONAL in the Scorer's schema (shared-todo #51 — the
+      // prompt does not always emit it). Absent → no dial, and the read leads on
+      // the counts instead. Never render a 0 for a missing number.
+      const hasScore = typeof lectureScore === 'number';
+      const band = hasScore ? gvBand(lectureScore) : null;
+      const dialStatus = hasScore ? gvStatus(lectureScore) : null;
+      const DIAL_C = { gap: 'var(--clay)', fragile: 'var(--amber)', holding: 'var(--a-green)' };
+      // 358 ≈ the circumference of the r=57 track. Offset 0 would be a full ring.
+      const dashoff = hasScore ? Math.round(358 - (358 * Math.max(0, Math.min(100, lectureScore)) / 100)) : 358;
+
+      // THE OPENING SENTENCE. The Scorer's own headline when it emitted one
+      // (migration 088) — per-learner, naming what they can and cannot do. It is
+      // OPTIONAL by design at every layer, so both fallbacks below stay live:
+      // fixed band text when there is a score, and a count sentence when there is
+      // not. Neither is personal, which is the whole reason the field exists.
+      const line = (typeof headline === 'string' && headline.trim())
+        ? headline.trim()
+        : (hasScore
+            ? band.desc
+            : (counts.gap + counts.fragile
+                ? 'Your scan surfaced ' + (counts.gap + counts.fragile) + ' place'
+                  + (counts.gap + counts.fragile === 1 ? '' : 's') + ' where the understanding gave way.'
+                : 'You held every principle the scan reached.'));
+
+      // The prose is the Scorer's own closing advice — real learner-facing text,
+      // not a headline synthesised here. Absent on reports that never wrote one.
+      const parsed = parseStudentReport(md);
+      const read = parsed.advice ? '<div class="a-read">' + gvMd(parsed.advice) + '</div>' : '';
+
+      const tally = []
+        .concat(counts.gap ? ['<li class="s-gap"><i></i><b>' + counts.gap + '</b> gap' + (counts.gap === 1 ? '' : 's') + '</li>'] : [])
+        .concat(counts.fragile ? ['<li class="s-fragile"><i></i><b>' + counts.fragile + '</b> shaky</li>'] : [])
+        .concat(counts.holding ? ['<li class="s-holding"><i></i><b>' + counts.holding + '</b> solid</li>'] : [])
+        .concat(counts.none ? ['<li><b>' + counts.none + '</b> not probed</li>'] : [])
+        .join('');
+
+      const rowHtml = rows.map((r) => {
+        const jump = r.hasNote && noteIndex[r.id] != null;
+        const tag = jump ? 'button' : 'div';
+        const pid = /^p\d+$/i.test(r.id) ? '<span class="pid">' + gvEsc(r.id.toUpperCase()) + '</span>' : '';
+        return '<' + tag + ' class="a-row ' + r.status + (jump ? ' jump' : '') + '"'
+          + (jump ? ' type="button" data-note="' + noteIndex[r.id] + '"' : '')
+          + ' style="--w:' + (r.score == null ? 0 : Math.max(2, r.score)) + '%">'
+          + '<span class="lb">' + pid + '<span class="nm">' + gvEsc(r.name) + '</span></span>'
+          + '<span class="bar"><i></i></span>'
+          + '<span class="sc">' + (r.score == null ? '&mdash;' : r.score) + '</span>'
+          + '</' + tag + '>';
+      }).join('');
+
+      const foot = counts.none
+        ? '<p class="a-foot">' + counts.none + ' principle' + (counts.none === 1 ? '' : 's')
+          + ' never came up in your conversation &mdash; they aren\'t scored, and a blank '
+          + 'here isn\'t a zero.</p>'
+        : '';
+
+      const noteCount = Object.keys(noteIndex).length;
+
+      return ''
+        + '<div class="arr" id="arr" style="--bandc:' + (dialStatus ? DIAL_C[dialStatus] : 'var(--amber)')
+        +   '; --dashoff:' + dashoff + '">'
+        + '<header class="a-top">'
+        +   '<span class="a-brand">SUMMIT</span>'
+        +   '<span class="a-crumb"><b>' + gvEsc(title || 'Your scan') + '</b></span>'
+        +   '<span class="a-chip">Diagnostic complete</span>'
+        + '</header>'
+
+        + '<div class="a-verdict' + (hasScore ? '' : ' no-dial') + '">'
+        +   '<div class="a-dial">'
+        +     '<svg viewBox="0 0 128 128" aria-hidden="true">'
+        +       '<circle class="tr" cx="64" cy="64" r="57"></circle>'
+        +       '<circle class="fl" cx="64" cy="64" r="57"></circle>'
+        +     '</svg>'
+        +     '<div class="rd"><span class="n" id="arrNum">' + (hasScore ? 0 : '') + '</span>'
+        +       '<span class="d">of 100</span></div>'
+        +   '</div>'
+        +   '<div>'
+        +     '<p class="a-eyebrow">Your read</p>'
+        +     '<h2>' + gvEsc(line) + '</h2>'
+        +     read
+        +     '<ul class="a-tally">' + tally + '</ul>'
+        +   '</div>'
+        + '</div>'
+
+        + '<div class="a-sec"><h3>Where you stand</h3>'
+        +   '<span class="cnt">Weakest first &middot; ' + probed + ' of ' + rows.length + ' principles probed</span>'
+        + '</div>'
+        + '<div class="a-map">' + rowHtml + '</div>'
+        + foot
+
+        + '<div class="a-go"><div class="copy">'
+        +   '<strong>' + (noteCount === 1 ? 'One belief is doing the damage.'
+              : noteCount + ' beliefs are doing the damage.') + '</strong>'
+        +   '<span>Summit will walk you through them one at a time, with the moment '
+        +     'each one showed up open beside it.</span>'
+        + '</div>'
+        + '<button class="a-next" type="button" id="arrGo">Walk me through them '
+        +   '<span class="ar">&rarr;</span></button></div>'
+
+        + '</div>';
+    }
+
+    // The count-up + bar fill. The one orchestrated moment on the page: the
+    // number arrives, then the map fills weakest-first behind it. Under
+    // prefers-reduced-motion the CSS transitions are already off, so this just
+    // sets the final number and adds the class that pins the bars at width.
+    function arrWire(lectureScore, onGo) {
+      const el = $('arr');
+      if (!el) return;
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      const bars = el.querySelectorAll('.a-row .bar i');
+      for (let i = 0; i < bars.length; i++) bars[i].style.transitionDelay = (150 + i * 55) + 'ms';
+
+      requestAnimationFrame(() => { el.classList.add('in'); });
+
+      const num = $('arrNum');
+      if (num && typeof lectureScore === 'number') {
+        if (reduce) {
+          num.textContent = lectureScore;
+        } else {
+          let start = null;
+          const step = (ts) => {
+            if (start === null) start = ts;
+            const p = Math.min((ts - start) / 1300, 1);
+            num.textContent = Math.round((1 - Math.pow(1 - p, 3)) * lectureScore);
+            if (p < 1) requestAnimationFrame(step);
+          };
+          requestAnimationFrame(step);
+        }
+      }
+
+      const go = $('arrGo');
+      if (go) go.onclick = () => onGo(0);
+      el.querySelectorAll('.a-row.jump').forEach((r) => {
+        r.onclick = () => onGo(parseInt(r.getAttribute('data-note'), 10) || 0);
+      });
+    }
+
+    function renderReport(studentReport, projectId, principleGaps, gapClasses, cards, transfer, lectureScore, headline) {
       clearScoring(); $('resultState').textContent = '';
       const h1 = document.querySelector('#resultScreen h1');
       const md = studentReport || '';
@@ -1578,45 +1966,63 @@
       if (notes.length) {
         repFetchTranscript().then(() => {
           try {
-            $('resultScreen').classList.add('wide');
-            $('report').innerHTML = repBuild(cards, (transfer && transfer.title) || document.title, repTurns.length);
-            repWire();
-            repGoTo(0, true);
+            const repTitle = (transfer && transfer.title) || document.title;
             if (h1) h1.style.display = 'none';
-            // SELF-CHECK. The split has now been "fixed" three times against a
-            // browser that was serving an older file, and from here the two cases
-            // are indistinguishable by eye. So the page measures itself: if the
-            // panes are not on the same row, it says so, with the numbers needed
-            // to tell a stale document from a real layout failure.
-            requestAnimationFrame(() => {
-              const w = document.querySelector('.rep .pane.work');
-              const l = document.querySelector('.rep .pane.live');
-              if (!w || !l) return;
-              const a = w.getBoundingClientRect();
-              const b = l.getBoundingClientRect();
-              // Always log the note's geometry — the layout has now failed three
-              // times in ways only the numbers distinguished.
-              const partH = (sel) => {
-                const e = document.querySelector(sel);
-                return e ? Math.round(e.getBoundingClientRect().height) : -1;
-              };
-              console.log('[probe] note parts', {
-                belief: partH('.rep .belief'), said: partH('.rep .said'),
-                fix: partH('.rep .fix'), bites: partH('.rep .bites'),
-                innerHeight: window.innerHeight,
+
+            // ARRIVAL FIRST (2026-08-20 — Taylor ruled the pre-note arrival screen).
+            // THE STEPPER BELOW IS UNCHANGED. It is simply no longer what the learner
+            // lands on: enterStepper is the old body verbatim, now callable with a
+            // starting note index so a row on the arrival map can jump to its own note.
+            const enterStepper = (startAt) => {
+              $('resultScreen').classList.add('wide');
+              $('report').innerHTML = repBuild(cards, repTitle, repTurns.length);
+              repWire();
+              repGoTo(startAt || 0, true);
+              // The arrival screen scrolls; .rep does not. Leaving the page scrolled
+              // down would put a fixed-position report under an offset viewport.
+              window.scrollTo(0, 0);
+              // SELF-CHECK. The split has now been "fixed" three times against a
+              // browser that was serving an older file, and from here the two cases
+              // are indistinguishable by eye. So the page measures itself: if the
+              // panes are not on the same row, it says so, with the numbers needed
+              // to tell a stale document from a real layout failure.
+              requestAnimationFrame(() => {
+                const w = document.querySelector('.rep .pane.work');
+                const l = document.querySelector('.rep .pane.live');
+                if (!w || !l) return;
+                const a = w.getBoundingClientRect();
+                const b = l.getBoundingClientRect();
+                // Always log the note's geometry — the layout has now failed three
+                // times in ways only the numbers distinguished.
+                const partH = (sel) => {
+                  const e = document.querySelector(sel);
+                  return e ? Math.round(e.getBoundingClientRect().height) : -1;
+                };
+                console.log('[probe] note parts', {
+                  belief: partH('.rep .belief'), said: partH('.rep .said'),
+                  fix: partH('.rep .fix'), bites: partH('.rep .bites'),
+                  innerHeight: window.innerHeight,
+                });
+                if (Math.abs(a.y - b.y) > 8) {
+                  const note = document.createElement('div');
+                  note.className = 'mc-err';
+                  note.innerHTML = '<b>The split stacked.</b> work y=' + Math.round(a.y)
+                    + ' w=' + Math.round(a.width) + ' &middot; session y=' + Math.round(b.y)
+                    + ' w=' + Math.round(b.width) + ' &middot; innerWidth=' + window.innerWidth
+                    + ' &middot; sameParent=' + (w.parentElement === l.parentElement)
+                    + ' &middot; cols=' + getComputedStyle(l.parentElement).gridTemplateColumns;
+                  $('report').prepend(note);
+                  console.warn('[probe] split stacked', note.textContent);
+                }
               });
-              if (Math.abs(a.y - b.y) > 8) {
-                const note = document.createElement('div');
-                note.className = 'mc-err';
-                note.innerHTML = '<b>The split stacked.</b> work y=' + Math.round(a.y)
-                  + ' w=' + Math.round(a.width) + ' &middot; session y=' + Math.round(b.y)
-                  + ' w=' + Math.round(b.width) + ' &middot; innerWidth=' + window.innerWidth
-                  + ' &middot; sameParent=' + (w.parentElement === l.parentElement)
-                  + ' &middot; cols=' + getComputedStyle(l.parentElement).gridTemplateColumns;
-                $('report').prepend(note);
-                console.warn('[probe] split stacked', note.textContent);
-              }
-            });
+            };
+
+            // The arrival screen is a NORMAL scrolling document, so it must not carry
+            // the 'wide' fixed-viewport treatment .rep needs — and .rep must be out of
+            // the DOM entirely, or html:has(.rep){overflow:hidden} freezes this page.
+            $('resultScreen').classList.remove('wide');
+            $('report').innerHTML = arrBuild(cards, md, lectureScore, repTitle, headline);
+            arrWire(lectureScore, enterStepper);
           } catch (e) {
             console.error('[probe] report failed to render:', e);
             $('report').innerHTML = '<div class="mc-err"><b>The report failed to render.</b><br>'
@@ -1689,7 +2095,7 @@
         const res = await window.authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/result');
         const j = await res.json().catch(() => ({}));
         adoptShareState(j);
-        if (j.status === 'ready') { renderReport(j.studentReport, j.projectId, j.principleGaps, j.gapClasses, j.cards, j.transfer, j.lectureScore); renderShareAsk('result'); return; }
+        if (j.status === 'ready') { renderReport(j.studentReport, j.projectId, j.principleGaps, j.gapClasses, j.cards, j.transfer, j.lectureScore, j.headline); renderShareAsk('result'); return; }
         if (j.status === 'incomplete') { renderIncomplete(); return; }
         // 'results_delayed' (scoring in flight) or 'in_progress' → keep polling.
       } catch (e) { /* transient — keep trying */ }
@@ -1899,7 +2305,7 @@
         if (res.ok) {
           const j = await res.json().catch(() => ({}));
           adoptShareState(j);
-          if (j.status === 'ready') { hide($('startScreen')); show($('resultScreen')); renderReport(j.studentReport, j.projectId, j.principleGaps, j.gapClasses, j.cards, j.transfer, j.lectureScore); renderShareAsk('result'); return; }
+          if (j.status === 'ready') { hide($('startScreen')); show($('resultScreen')); renderReport(j.studentReport, j.projectId, j.principleGaps, j.gapClasses, j.cards, j.transfer, j.lectureScore, j.headline); renderShareAsk('result'); return; }
           if (j.status === 'incomplete') { hide($('startScreen')); show($('resultScreen')); renderIncomplete(); return; }
           if (j.status === 'results_delayed') { toScoring(); return; }   // scoring in flight → poll
           // 'in_progress' → fall through to resume() (the active first-session probe)

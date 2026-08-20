@@ -108,6 +108,9 @@ async function runScoringTrigger(deps, { sessionId, userId, endId }) {
     prof: reports.prof_report,
     principleGaps: reports.principle_gaps, // now carries [{principle_id, score}]
     lectureScore: reports.lecture_score,
+    // Migration 088 — the arrival screen's opening sentence. Optional at every
+    // layer: absent here → NULL in the column → the renderer's band-text fallback.
+    headline: reports.headline,
     // Migration 078 — persisted for EVERY probe, not just project-bound ones.
     // Passed unenriched: the label-joining below is for the memory line, and
     // freezing labels here would go stale if the material is re-decomposed.
@@ -191,7 +194,7 @@ async function runScoringTrigger(deps, { sessionId, userId, endId }) {
 // strict is left off (Ajv post-validate + retry, like A2); no top-level allOf.
 const EMIT_REPORTS_TOOL = {
   name: 'emit_reports',
-  description: 'Emit the probe reports: a free-form student-facing report, a free-form professor-facing report, a STRUCTURED per-principle SCORE (0-100) — one entry per PROBED principle, keyed by its id (unprobed principles omitted) — and the overall lecture_score (0-100, the rollup). The per-principle scores feed the anonymous class mean-score map; the free-text prof_report feeds the named per-student view.',
+  description: 'Emit the probe reports: a free-form student-facing report, a free-form professor-facing report, a STRUCTURED per-principle SCORE (0-100) — one entry per PROBED principle, keyed by its id (unprobed principles omitted) — the overall lecture_score (0-100, the rollup), and a one-sentence learner-facing headline the report opens on. The per-principle scores feed the anonymous class mean-score map; the free-text prof_report feeds the named per-student view.',
   input_schema: {
     type: 'object',
     additionalProperties: false,
@@ -255,6 +258,53 @@ const EMIT_REPORTS_TOOL = {
       },
       // The rollup across probed principles. OPTIONAL until shared-todo #51 (see TODO above).
       lecture_score: { type: 'integer', minimum: 0, maximum: 100 },
+      // headline (2026-08-20, migration 088): the ONE sentence the report's
+      // arrival screen opens on. Without it the slot falls back to fixed band
+      // text — the same sentence for every learner in the band — so this is the
+      // difference between a read and a category.
+      //
+      // OPTIONAL, and it must stay optional. emit_reports is a forced tool call:
+      // a required field Scott's prompt does not emit writes NO report at all,
+      // which is how lecture_score has sat NULL since #51. A headline is worth
+      // far less than the report it would cost.
+      //
+      // NOTE additionalProperties:false above — a field the Scorer emits that is
+      // not declared HERE is rejected outright, so declaring it is what makes it
+      // acceptable. Scott's prompt filling it is a separate ask.
+      // FORK (a), ruled by Taylor 2026-08-20: the headline names the ONE SEAM the
+      // gaps share, not a strongest-vs-weakest contrast. The seam is what makes the
+      // three notes underneath read as one problem the learner can actually hold,
+      // instead of three unrelated corrections. Scott to approve or push back.
+      //
+      // TECHNIQUE — few-shot with CONTRASTIVE pairs, not more prose. Chosen because
+      // the failure this field has to avoid is already a known, observed one: the
+      // Scorer drifts into grader vocabulary, and `belief_short` (misconception-cards.js)
+      // hit exactly that on its first live run — the rule was STATED and ignored, and
+      // examples are what fixed it. Restating a rule the model already has is the one
+      // technique known not to work here. See prompt_engineering_source.md §2.
+      //
+      // UNPROVEN: this wording has NOT been through the replay harness. It is a new
+      // field with no recorded cases to score against, so nothing about it is
+      // measured yet — treat it as a first draft, not a verified fix.
+      headline: {
+        type: 'string',
+        description: [
+          'ONE sentence, addressed to the learner, naming what they CAN do and what they cannot do',
+          'yet. It is the single line the report opens on.',
+          'NAME THE SEAM: when the gaps below share an underlying confusion, the second half of',
+          'the sentence must name THAT, not whichever principle scored lowest — the seam is what',
+          'makes the separate notes read as one problem. When they genuinely share nothing, say',
+          'the one that costs the learner most.',
+          'Concrete to THIS learner and this material, in the plainest words available. No grader',
+          'vocabulary, no score, no praise-then-critique template.',
+          'Good: "You can build the recursion. You can\'t yet say what the memo is keyed on."',
+          '  (the second half names the seam three separate gaps share)',
+          'Good: "You can set up the integral. You can\'t yet tell which variable is being held fixed."',
+          'Bad: "The understanding is forming with holes still to close." (true of anyone)',
+          'Bad: "Solid effort, but gaps remain in state representation." (a grade, and grader vocabulary)',
+          'Bad: "You were strongest on P7 and weakest on P4." (names the extremes, not the seam)',
+        ].join(' '),
+      },
     },
   },
 };
@@ -661,7 +711,7 @@ async function handleProbeV2Result(req, res, deps) {
       // firewall posture as gapClasses — no answer, no mechanism, no gap-fill.
       // Absent/NULL for every probe scored before cards shipped, which the client
       // renders as "no cards" rather than as an error.
-      return res.status(200).json({ status: 'ready', studentReport: result.studentReport, principleGaps: result.principleGaps, gapClasses: result.gapClasses, cards: result.cards ?? null, transfer: result.transfer ?? null, lectureScore: result.lectureScore ?? null, projectId: result.projectId, ...share });
+      return res.status(200).json({ status: 'ready', studentReport: result.studentReport, principleGaps: result.principleGaps, gapClasses: result.gapClasses, cards: result.cards ?? null, transfer: result.transfer ?? null, lectureScore: result.lectureScore ?? null, headline: result.headline ?? null, projectId: result.projectId, ...share });
     case PHASES.INCOMPLETE:
       return res.status(200).json({ status: 'incomplete', ...share });
     case PHASES.SCORING:
