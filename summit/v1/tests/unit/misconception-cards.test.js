@@ -37,6 +37,7 @@ test('matched: a valid pick from the closed set becomes a card with its problem'
     problem_id: 'LC518',
     connection: 'Nesting the loops the way you described will count 9 here instead of 4.',
     explanation: 'You said the loops can be nested either way. Coins-outside counts combinations; amount-outside counts orderings.',
+    belief_restated: 'You said the two loops can be nested in either order.',
   });
   const cards = await buildMisconceptionCards({
     gaps: [gap()], materialId: MATERIAL, callModelWithTool: model, sessionId: 's1',
@@ -45,8 +46,10 @@ test('matched: a valid pick from the closed set becomes a card with its problem'
   assert.strictEqual(cards[0].match_status, 'matched');
   assert.strictEqual(cards[0].problem.id, 'LC518');
   assert.match(cards[0].connection, /9 here instead of 4/);
-  // The belief is the Scorer's text, passed through untouched.
-  assert.strictEqual(cards[0].belief, gap().blurb);
+  // CHANGED 2026-08-19: the report shows a plain-sentence restatement; the
+  // Scorer's grader note is kept beside it as the record of what was read.
+  assert.strictEqual(cards[0].belief, 'You said the two loops can be nested in either order.');
+  assert.strictEqual(cards[0].scorer_note, gap().blurb);
 });
 
 // Counter-example: this test fails if the matcher is ever allowed to name a
@@ -105,7 +108,7 @@ test('absence produces a gap row with nothing to correct, and no model call', as
 // so the matcher now runs even where nothing is authored. The problem half still
 // degrades to null; only the explanation survives.
 test('uncovered principle: no problem, but the explanation is still produced', async () => {
-  const model = fakeModel({ problem_id: '', connection: '', explanation: 'You said X; here is why that breaks.' });
+  const model = fakeModel({ problem_id: '', connection: '', explanation: 'You said X; here is why that breaks.', belief_restated: 'You said something wrong.' });
   const cards = await buildMisconceptionCards({
     gaps: [gap({ principle_id: 'P7', name: 'Naive Fibonacci runtime' })],
     materialId: MATERIAL,
@@ -115,13 +118,13 @@ test('uncovered principle: no problem, but the explanation is still produced', a
   assert.strictEqual(cards[0].match_status, 'no_coverage');
   assert.strictEqual(cards[0].problem, null);
   assert.match(cards[0].explanation, /why that breaks/);
-  assert.strictEqual(model.calls.length, 1);
+  assert.strictEqual(model.calls.length, 1, 'a complete response must not trigger the retry');
   // The model must be TOLD the list is empty rather than handed a blank section.
   assert.match(model.calls[0].messages[0].content, /none authored/);
 });
 
 test('uncovered material: explanations still produced, problems still null', async () => {
-  const model = fakeModel({ problem_id: '', connection: '', explanation: 'Because you said Y.' });
+  const model = fakeModel({ problem_id: '', connection: '', explanation: 'Because you said Y.', belief_restated: 'You said something wrong.' });
   const cards = await buildMisconceptionCards({
     gaps: [gap(), gap({ principle_id: 'P2' })],
     materialId: 'not-a-material',
@@ -134,11 +137,11 @@ test('uncovered material: explanations still produced, problems still null', asy
 });
 
 test('the explanation is capped harder than a lesson would be', async () => {
-  const model = fakeModel({ problem_id: '', connection: '', explanation: 'z'.repeat(9000) });
+  const model = fakeModel({ problem_id: '', connection: '', explanation: 'z '.repeat(5000), belief_restated: 'b' });
   const cards = await buildMisconceptionCards({
     gaps: [gap()], materialId: MATERIAL, callModelWithTool: model, sessionId: 's1',
   });
-  assert.ok(cards[0].explanation.length <= 700);
+  assert.ok(cards[0].explanation.length <= 900);
 });
 
 test('matcher error: no explanation, but the belief still survives', async () => {
@@ -151,7 +154,7 @@ test('matcher error: no explanation, but the belief still survives', async () =>
 });
 
 test('the connection sentence is capped', async () => {
-  const model = fakeModel({ problem_id: 'LC518', connection: 'x'.repeat(5000) });
+  const model = fakeModel({ problem_id: 'LC518', connection: 'x '.repeat(3000), explanation: 'e', belief_restated: 'b' });
   const cards = await buildMisconceptionCards({
     gaps: [gap()], materialId: MATERIAL, callModelWithTool: model, sessionId: 's1',
   });
@@ -171,7 +174,7 @@ test('empty input is not an error', async () => {
 });
 
 test('the closed list handed to the model contains ONLY authored problems', async () => {
-  const model = fakeModel({ problem_id: 'LC518', connection: 'ok', explanation: 'ok' });
+  const model = fakeModel({ problem_id: 'LC518', connection: 'ok', explanation: 'ok', belief_restated: 'ok' });
   await buildMisconceptionCards({
     gaps: [gap()], materialId: MATERIAL, callModelWithTool: model, sessionId: 's1',
   });
@@ -199,16 +202,18 @@ const LIVE_RUN_GAPS = [
     blurb: "Initially said all values needed. Recognized 'just 3 back' when prompted, but the insight was entirely led — not generated cold." },
 ];
 
-test('live run: strengths and blanks produce no card; the real belief still does', async () => {
-  const model = fakeModel({ problem_id: 'LC70', connection: 'Your f(0) will undercount here.', explanation: 'You said f(0)=0.' });
+test('live run: strengths become held rows, blanks become gaps, the belief still cards', async () => {
+  const model = fakeModel({ problem_id: 'LC70', connection: 'Your f(0) will undercount here.', explanation: 'You said f(0)=0.', belief_restated: 'You said the empty case counts 0 ways.' });
   const cards = await buildMisconceptionCards({
     gaps: LIVE_RUN_GAPS, materialId: MATERIAL, callModelWithTool: model, sessionId: 'live',
   });
   const byId = Object.fromEntries(cards.map((c) => [c.principle_id, c]));
 
-  // P1 (72, "produced cold") and P9 (70, "functional ownership") are strengths.
-  assert.ok(!byId.P1, 'a strength must not become a card');
-  assert.ok(!byId.P9, 'functional ownership must not become a card');
+  // CHANGED 2026-08-20: strengths are now HELD rows — shown beside the notes as
+  // what stood up — but they still carry no belief, no problem and no model call.
+  assert.strictEqual(byId.P1.kind, 'held');
+  assert.strictEqual(byId.P9.kind, 'held');
+  assert.strictEqual(byId.P1.belief, null);
   // P10 records the learner saying "I am not sure" — an absence. It appears as a
   // GAP row (the learner should see what they never produced) but carries no
   // belief and no correction.
@@ -269,8 +274,8 @@ test('empty explanation is retried once, and the retry is used', async () => {
   const calls = [];
   const model = async (system, messages, tool, opts) => {
     calls.push(messages);
-    if (calls.length === 1) return { content: [{ type: 'tool_use', input: { explanation: '', problem_id: '', connection: '' } }] };
-    return { content: [{ type: 'tool_use', input: { explanation: 'You said exponential growth is the trigger; permutations are exponential and gain nothing from a cache.', problem_id: 'LC46', connection: 'No subproblem repeats here.' } }] };
+    if (calls.length === 1) return { content: [{ type: 'tool_use', input: { explanation: '', belief_restated: '', problem_id: '', connection: '' } }] };
+    return { content: [{ type: 'tool_use', input: { explanation: 'You said exponential growth is the trigger; permutations are exponential and gain nothing from a cache.', belief_restated: 'You said exponential growth is what makes DP apply.', problem_id: 'LC46', connection: 'No subproblem repeats here.' } }] };
   };
   const cards = await buildMisconceptionCards({
     gaps: [{ principle_id: 'P8', name: 'Overlapping subproblems', score: 30,
@@ -280,8 +285,11 @@ test('empty explanation is retried once, and the retry is used', async () => {
   assert.strictEqual(calls.length, 2, 'an empty explanation must be retried exactly once');
   assert.match(cards[0].explanation, /permutations are exponential/);
   assert.strictEqual(cards[0].problem.id, 'LC46');
-  // The retry states the failure plainly rather than re-sending the same prompt.
-  assert.match(JSON.stringify(calls[1]), /explanation is required and was empty/i);
+  // The retry states the failure plainly rather than re-sending the same prompt,
+  // and names BOTH required fields — the restatement is what the report shows.
+  assert.match(JSON.stringify(calls[1]), /required and one was empty/i);
+  assert.match(JSON.stringify(calls[1]), /belief_restated/);
+  assert.strictEqual(cards[0].belief, 'You said exponential growth is what makes DP apply.');
 });
 
 test('a second empty explanation is accepted as null, not retried forever', async () => {

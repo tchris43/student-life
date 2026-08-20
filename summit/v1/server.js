@@ -778,7 +778,16 @@ function unusableSourceReason(text, filename) {
 }
 
 // Serve static files (index.html, intro.html, etc.) from the public folder
-app.use(express.static(path.join(__dirname, 'public')));
+// HTML is served with no-cache (2026-08-20). Not a performance decision: three
+// separate "the fix didn't ship" rounds turned out to be the browser holding an
+// older copy of probe.html while the file on disk was correct, which is expensive
+// to diagnose because it looks exactly like a bug in the code you just changed.
+// Assets keep their normal caching; only the documents revalidate.
+app.use(express.static(path.join(__dirname, 'public'), {
+  setHeaders(res, filePath) {
+    if (filePath.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
+  },
+}));
 
 // ============================================================
 // API KEY CHECK
@@ -8705,7 +8714,8 @@ function buildProbeScoringDeps(req) {
     // today. The matcher only ever CHOOSES from the authored catalog — see
     // lib/misconception-catalog.js for why the problems are human-owned.
     ...(isFlagOn('MISCONCEPTION_CARDS_ENABLED') ? {
-      buildCards: async ({ gaps, sessionId }) => {
+      buildCards: async (args) => {
+        const { gaps, sessionId } = args;
         // materialId decides which catalog applies; a lookup failure degrades to
         // belief-only cards rather than costing the learner their cards entirely.
         let materialId = null;
@@ -8718,6 +8728,8 @@ function buildProbeScoringDeps(req) {
           materialId,
           callModelWithTool,
           sessionId,
+          transcript: args.transcript,
+          principleHierarchy: args.principleHierarchy,
         });
       },
       persistCards: db.persistProbeCards,
@@ -8964,6 +8976,16 @@ app.post('/api/probe/v2/transfer', async (req, res) => {
     setTransfer: db.setProbeTransfer,
     runScoringTrigger: probeV2.runScoringTrigger,
     scoringDeps: buildProbeScoringDeps(req),
+  });
+});
+
+// GET /api/probe/v2/:sessionId/transcript — the learner's own probe transcript,
+// for the report's session pane. Owner-checked; id + role + content only.
+app.get('/api/probe/v2/:sessionId/transcript', async (req, res) => {
+  return probeV2.handleProbeV2TranscriptRead(req, res, {
+    isValidSessionId,
+    getSessionMeta: db.getSessionMeta,
+    getTranscript: db.getProbeTranscriptForOwner,
   });
 });
 

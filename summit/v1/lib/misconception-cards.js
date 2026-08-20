@@ -32,7 +32,23 @@ const MAX_CONNECTION_CHARS = 300;
 // The correction is allowed more room than the connection, but not much: past a
 // few sentences it stops being a correction and becomes the lesson the learner
 // was supposed to build.
-const MAX_EXPLANATION_CHARS = 700;
+// Capped so the note pane never needs a scrollbar: the report is a dashboard, and
+// a correction that runs past the panel is one the learner has to chase. Nine
+// clamped lines at 14px is roughly this many characters (Taylor, 2026-08-20).
+const MAX_EXPLANATION_CHARS = 560;
+
+// Cutting a correction mid-word is worse than a shorter one: the first live run
+// ended cards on "...you can't w" and "...a memo table i". Trim back to the last
+// sentence that fits; if none does, to the last whole word.
+function trimClean(text, max) {
+  const t = String(text || '').trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max);
+  const lastStop = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '));
+  if (lastStop > max * 0.5) return cut.slice(0, lastStop + 1);
+  const lastSpace = cut.lastIndexOf(' ');
+  return (lastSpace > 0 ? cut.slice(0, lastSpace) : cut) + '…';
+}
 
 const PICK_PROBLEM_TOOL = {
   name: 'explain_misconception',
@@ -47,6 +63,34 @@ const PICK_PROBLEM_TOOL = {
       // the model read "empty string when problem_id is empty" on the connection
       // field and generalised it to the correction too, so a card with no
       // matching problem silently lost the only part the learner asked for.
+      belief_short: {
+        type: 'string',
+        // Few-shot with contrastive pairs (prompt_engineering_source.md §2). The
+        // rule "no grader vocabulary" was already STATED and ignored — the first
+        // run produced "General rule replaced by manual case enumeration" — so
+        // more prose is the one technique known not to work here. Examples are.
+        description: [
+          'A HEADLINE the learner recognises as their own thinking, at most 9 words.',
+          'Say what they think IS TRUE, in the plainest words available — not a description of',
+          "their behaviour, and not a grader's phrasing. Use the everyday word over the technical",
+          'one wherever both work.',
+          'Good: "You count base cases one size at a time" / "One index is enough to key the memo"',
+          '  / "Exponential means dynamic programming applies"',
+          'Bad: "General rule replaced by manual case enumeration" (describes behaviour)',
+          '  / "Insufficient state representation in memoisation" (grader vocabulary)',
+        ].join(' '),
+      },
+      belief_restated: {
+        type: 'string',
+        description: [
+          'ONE plain sentence, addressed to the learner as "You said...", stating the belief they',
+          'hold. This REPLACES the scorer note in the report, which is written for a grader and',
+          'reads like a grade ("produced cold with minimal elaboration"). Say what they believe,',
+          'not how well they did. No hedging, no scoring vocabulary.',
+          'Write it the way you would say it to them out loud. Short. If it needs two clauses',
+          'joined by "instead of" or "rather than", it is too long.',
+        ].join(' '),
+      },
       explanation: {
         type: 'string',
         description:
@@ -56,13 +100,23 @@ const PICK_PROBLEM_TOOL = {
           + 'topic and do NOT restate the syllabus — a correction aimed at a belief the learner '
           + 'does not hold is worse than silence.',
       },
-      belief_restated: {
+      quote: {
+        type: 'string',
+        // The report marks this sentence inside the transcript with a highlighter
+        // and scrolls to it. A paraphrase would not be findable in the bubble, so
+        // it must be COPIED, not written.
+        description: [
+          "The learner's OWN words that show this belief, copied VERBATIM from the numbered",
+          'turns below - a contiguous run of their sentence, not a paraphrase and not your',
+          'summary. It is highlighted inside their transcript, so an approximation cannot be',
+          'found and will not render. Empty string only if no single turn shows the belief.',
+        ].join(' '),
+      },
+      quote_turn: {
         type: 'string',
         description:
-          'ONE plain sentence, addressed to the learner as "You said...", stating the belief they '
-          + 'hold. This REPLACES the scorer note in the report, which is written for a grader and '
-          + 'reads like a grade ("produced cold with minimal elaboration"). Say what they believe, '
-          + 'not how well they did. No hedging, no scoring vocabulary.',
+          'The id of the turn the quote came from, copied exactly from the [id] marker on that '
+          + 'turn. Empty string when quote is empty.',
       },
       problem_id: {
         type: 'string',
@@ -79,7 +133,7 @@ const PICK_PROBLEM_TOOL = {
           + 'they find out by attempting it. Empty string when problem_id is empty.',
       },
     },
-    required: ['explanation', 'belief_restated', 'problem_id', 'connection'],
+    required: ['belief_short', 'explanation', 'belief_restated', 'quote', 'quote_turn', 'problem_id', 'connection'],
   },
 };
 
@@ -87,7 +141,10 @@ function buildMatcherPrompt() {
   return [
     "You do THREE things with a learner's stated misconception. None is optional.",
     '',
-    '0. RESTATE. One plain sentence, second person, of what the learner believes: "You said the',
+    '0. NAME IT, then RESTATE IT. belief_short is a headline of at most 8 words naming the wrong',
+    '   idea ("Base case counts 0, not 1") — it is what the learner reads first, and ten of them',
+    '   have to be tellable apart at a glance. belief_restated is the sentence underneath.',
+    '   One plain sentence, second person, of what the learner believes: "You said the',
     '   empty case counts 0 ways." The report shows THIS, not the scorer note you were handed —',
     '   that note is written for a grader and reads like a grade. Say the belief, not the grade.',
     '',
@@ -108,9 +165,16 @@ function buildMatcherPrompt() {
   ].join('\n');
 }
 
-function buildMatcherInput(gap, problems) {
+function buildMatcherInput(gap, problems, learnerTurns) {
   const list = problems
     .map((p) => `- id: ${p.id}\n  title: ${p.title}\n  discriminates: ${p.discriminates}`)
+    .join('\n');
+  // The learner's own turns, so the quote can be copied rather than invented.
+  // Capped: a long scan would otherwise dominate the call, and a belief lives in
+  // what they SAID, so only their turns are sent - never the Prober's questions.
+  const turns = (learnerTurns || [])
+    .slice(0, 40)
+    .map((t) => `[${t.id}] ${String(t.content).slice(0, 600)}`)
     .join('\n');
   return [
     `PRINCIPLE: ${gap.name || gap.principle_id}`,
@@ -120,6 +184,9 @@ function buildMatcherInput(gap, problems) {
     '',
     'THE CLOSED LIST OF PROBLEMS:',
     list || '(none authored for this principle — return an empty problem_id)',
+    '',
+    "THE LEARNER'S OWN TURNS (copy the quote from ONE of these, verbatim, with its [id]):",
+    turns || '(no learner turns supplied — return an empty quote)',
   ].join('\n');
 }
 
@@ -147,6 +214,17 @@ const ABSENCE_MARKERS = [
   'was not able to engage',
   'uncharted',
   'clear gap',
+  // Widened again 2026-08-19 (session probe-v2-3a1f561d): ten principles produced
+  // ten misconception cards and zero gaps, because the Scorer's other ways of
+  // recording "nothing came back" sailed past the list. A card that corrects a
+  // belief the learner never held is the failure this screen exists to prevent.
+  'no response',
+  'deflected',
+  'did not independently produce',
+  'did not name',
+  'did not reach',
+  'no attempt',
+  'nothing produced',
   'i am not sure',
   "i'm not sure",
   'not sure',
@@ -194,7 +272,14 @@ function looksLikeStrength(gap) {
 //   callModelWithTool  injected (testability rule) — never imported here
 //
 // Returns [] rather than throwing, always.
-async function buildMisconceptionCards({ gaps, materialId, callModelWithTool, sessionId }) {
+async function buildMisconceptionCards({
+  gaps, materialId, callModelWithTool, sessionId, transcript, principleHierarchy,
+}) {
+  // Only the learner's turns: a belief lives in what THEY said, and sending the
+  // Prober's questions back would invite quoting the question instead.
+  const learnerTurns = (Array.isArray(transcript) ? transcript : [])
+    .filter((t) => t && t.role === 'user' && typeof t.content === 'string')
+    .map((t) => ({ id: t.id, content: t.content }));
   if (!Array.isArray(gaps) || gaps.length === 0) return [];
   const cards = [];
   for (const gap of gaps) {
@@ -219,9 +304,24 @@ async function buildMisconceptionCards({ gaps, materialId, callModelWithTool, se
       });
       continue;
     }
-    // A STRENGTH is shown nowhere: it is neither something to correct nor
-    // something to build, and listing it pads the report the learner has to read.
-    if (looksLikeStrength(gap)) continue;
+    // A STRENGTH is now its own row (Taylor, 2026-08-20): the report shows what
+    // HELD under questioning beside what did not. It costs no model call - there
+    // is no belief to correct - and it is what makes "13 principles probed" true
+    // on the page rather than a claim.
+    if (looksLikeStrength(gap)) {
+      cards.push({
+        kind: 'held',
+        principle_id: gap.principle_id,
+        principle: gap.name || null,
+        label: gap.name || null,
+        scorer_note: gap.blurb,
+        belief: null, quote: null, quote_turn: null,
+        problem: null, connection: null, explanation: null,
+        score: typeof gap.score === 'number' ? gap.score : null,
+        match_status: 'held',
+      });
+      continue;
+    }
 
     // The matcher runs even when nothing is authored for this principle: the
     // problem half degrades to nothing, but the EXPLANATION is what Taylor asked
@@ -233,11 +333,14 @@ async function buildMisconceptionCards({ gaps, materialId, callModelWithTool, se
     let connection = '';
     let explanation = '';
     let restated = '';
+    let shortLabel = '';
+    let quote = '';
+    let quoteTurn = '';
     let matchStatus = problems.length === 0 ? 'no_coverage' : 'no_match';
     try {
       const resp = await callModelWithTool(
         buildMatcherPrompt(),
-        [{ role: 'user', content: buildMatcherInput(gap, problems) }],
+        [{ role: 'user', content: buildMatcherInput(gap, problems, learnerTurns) }],
         PICK_PROBLEM_TOOL,
         {
           model: process.env.MISCONCEPTION_MATCHER_MODEL || 'claude-sonnet-4-6',
@@ -248,19 +351,38 @@ async function buildMisconceptionCards({ gaps, materialId, callModelWithTool, se
       );
       let block = resp && resp.content && resp.content.find((b) => b.type === 'tool_use');
       let out = (block && block.input) || {};
-      explanation = String(out.explanation || '').slice(0, MAX_EXPLANATION_CHARS);
+      explanation = trimClean(out.explanation, MAX_EXPLANATION_CHARS);
+      // ROOT CAUSE of the grader-note beliefs in session probe-v2-3a1f561d: the
+      // field was added to the tool and the prompt, and never read off the first
+      // response — only the retry path captured it, and the retry only fired when
+      // the EXPLANATION was empty. Every card fell back to the scorer note.
+      restated = trimClean(out.belief_restated, 240);
+      // VERIFY the quote against the real turn before trusting it. The report
+      // highlights this string inside the bubble; a paraphrase simply would not be
+      // found and the mark would silently vanish, so a quote that is not actually
+      // in the turn it names is dropped here instead of shipped.
+      const rawQuote = String(out.quote || '').trim();
+      const rawTurn = String(out.quote_turn || '').trim();
+      if (rawQuote && rawTurn) {
+        const turn = (learnerTurns || []).find((t) => String(t.id) === rawTurn);
+        if (turn && String(turn.content).includes(rawQuote)) {
+          quote = rawQuote;
+          quoteTurn = rawTurn;
+        }
+      }
+      shortLabel = trimClean(out.belief_short, 80);
 
       // ONE retry when the correction comes back empty. The explanation is the
       // half Taylor asked for, and an empty one is indistinguishable from a
       // matcher that never ran. The retry says so plainly rather than rewording
       // the whole prompt — the schema already declares it required.
-      if (!explanation.trim()) {
+      if (!explanation.trim() || !restated.trim()) {
         const retry = await callModelWithTool(
           buildMatcherPrompt(),
           [
-            { role: 'user', content: buildMatcherInput(gap, problems) },
-            { role: 'assistant', content: 'I returned no explanation.' },
-            { role: 'user', content: 'The explanation is required and was empty. Write it now: quote what the learner said, name why that claim fails, and give the smallest case where it breaks. Two to four sentences.' },
+            { role: 'user', content: buildMatcherInput(gap, problems, learnerTurns) },
+            { role: 'assistant', content: 'I left a required field empty.' },
+            { role: 'user', content: 'Both belief_restated and explanation are required and one was empty. belief_restated: ONE plain sentence starting "You said..." naming what the learner believes — this is what the report shows them, so it must not read like a grader note. explanation: quote what they said, name why that claim fails, give the smallest case where it breaks.' },
           ],
           PICK_PROBLEM_TOOL,
           {
@@ -272,10 +394,11 @@ async function buildMisconceptionCards({ gaps, materialId, callModelWithTool, se
         );
         const rBlock = retry && retry.content && retry.content.find((b) => b.type === 'tool_use');
         const rOut = (rBlock && rBlock.input) || {};
-        const rExplanation = String(rOut.explanation || '').slice(0, MAX_EXPLANATION_CHARS);
-        if (rExplanation.trim()) {
-          explanation = rExplanation;
-          if (rOut.belief_restated) restated = String(rOut.belief_restated).slice(0, 240);
+        const rExplanation = trimClean(rOut.explanation, MAX_EXPLANATION_CHARS);
+        if (rExplanation.trim() || (rOut.belief_restated || '').trim()) {
+          if (rExplanation.trim()) explanation = rExplanation;
+          if (rOut.belief_restated) restated = trimClean(rOut.belief_restated, 240);
+          if (rOut.belief_short) shortLabel = trimClean(rOut.belief_short, 80);
           out = rOut; block = rBlock;
         }
       }
@@ -287,7 +410,7 @@ async function buildMisconceptionCards({ gaps, materialId, callModelWithTool, se
         picked = problems.find((p) => p.id === chosenId) || null;
         if (picked) {
           matchStatus = 'matched';
-          connection = String(out.connection || '').slice(0, MAX_CONNECTION_CHARS);
+          connection = trimClean(out.connection, MAX_CONNECTION_CHARS);
         } else {
           matchStatus = 'invented_id';
         }
@@ -301,21 +424,46 @@ async function buildMisconceptionCards({ gaps, materialId, callModelWithTool, se
       );
     }
 
-    cards.push(toCard(gap, picked, connection, matchStatus, explanation, restated));
+    cards.push(toCard(gap, picked, connection, matchStatus, explanation, restated, shortLabel, quote, quoteTurn));
+  }
+  // UNPROBED: in the material's hierarchy, absent from the Scorer's read. The
+  // report distinguishes "you are fine here" from "we never asked", which a
+  // score alone cannot. Derived rather than stored twice - the hierarchy belongs
+  // to the material and can change under a re-decompose.
+  const seen = new Set(cards.map((c) => c.principle_id));
+  for (const pr of (Array.isArray(principleHierarchy) ? principleHierarchy : [])) {
+    if (!pr || !pr.id || seen.has(pr.id)) continue;
+    cards.push({
+      kind: 'unprobed',
+      principle_id: pr.id,
+      principle: pr.label || null,
+      label: pr.label || null,
+      scorer_note: null,
+      belief: null, quote: null, quote_turn: null,
+      problem: null, connection: null, explanation: null,
+      score: null,
+      match_status: 'unprobed',
+    });
   }
   return cards;
 }
 
-function toCard(gap, problem, connection, matchStatus, explanation, restated) {
+function toCard(gap, problem, connection, matchStatus, explanation, restated, shortLabel, quote, quoteTurn) {
   return {
     principle_id: gap.principle_id,
     principle: gap.name || null,
     kind: 'misconception',
+    // The headline the report leads with. Falls back to the principle name, which
+    // is at least short — never to the scorer note, which is the thing the
+    // headline exists to replace.
+    label: shortLabel || gap.name || null,
     // The Scorer's words, kept as the record of what was read. The REPORT shows
     // `belief` below — one plain sentence — because the note is written for a
     // grader ("produced cold with minimal elaboration") and reads like a grade.
     scorer_note: gap.blurb,
     belief: restated || gap.blurb,     // falls back to the note if the restatement failed
+    quote: quote || null,              // verbatim, verified present in quote_turn
+    quote_turn: quoteTurn || null,     // messages.id - what the report scrolls to
     score: typeof gap.score === 'number' ? gap.score : null,
     problem: problem
       ? { id: problem.id, title: problem.title, url: problem.url }
@@ -340,4 +488,5 @@ module.exports = {
   PICK_PROBLEM_TOOL,
   MAX_CONNECTION_CHARS,
   MAX_EXPLANATION_CHARS,
+  trimClean,
 };

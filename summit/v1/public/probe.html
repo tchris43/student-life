@@ -4,6 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Summit — Session</title>
+  <!-- Build stamp. Three rounds of "the fix did not ship" were a stale document,
+       and a stamp settles that in one console read instead of a round trip. -->
+  <meta name="probe-build" content="report-v3 2026-08-20">
   <link rel="stylesheet" href="/theme.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.1"></script>
   <script src="/lib/marked.min.js"></script>
@@ -187,44 +190,347 @@
     /* Misconception cards (2026-08-17). Deliberately quiet: the belief is the
        loudest thing on the card, because it is the learner's own sentence coming
        back at them. The problem link sits under it as the next move. */
-    .mc-wrap { margin:0 0 22px; }
-    .mc-title { font-size:1.05rem; margin:0 0 4px; }
-    .mc-sub { margin:0 0 14px; color:#555; font-size:.9rem; line-height:1.45; }
-    .mc-card { border:1px solid var(--gv-line); border-left:3px solid var(--gv-accent);
-               border-radius:11px; background:#fff; padding:12px 16px; margin-bottom:10px; }
-    .mc-principle { font-size:.78rem; letter-spacing:.03em; text-transform:uppercase; color:#777; }
-    .mc-belief { margin-top:4px; line-height:1.5; }
-    .mc-where { margin-top:10px; padding-top:9px; border-top:1px dashed var(--gv-line); font-size:.93rem; }
-    .mc-where a { color:var(--gv-accent); font-weight:600; }
-    .mc-conn { margin-top:4px; color:#555; line-height:1.45; }
-    .mc-raw { white-space:pre-wrap; font-family:inherit; }
-    .mc-why { margin-top:10px; }
-    .mc-why > summary { cursor:pointer; font-size:.88rem; color:var(--gv-accent); font-weight:600;
-                        list-style:none; }
-    .mc-why > summary::-webkit-details-marker { display:none; }
-    .mc-why > summary::after { content:' ▾'; }
-    .mc-why[open] > summary::after { content:' ▴'; }
-    .mc-why > div { margin-top:6px; color:#444; line-height:1.5; font-size:.93rem; }
-    /* The closing turn's send button. Wider and darker than "Send" because it is a
-       one-way door: the answer posts, scoring runs, the session closes. */
-    .send-btn-final { background:#1f2937; font-weight:700; letter-spacing:.01em; }
-    .tc-wrap { margin:22px 0 0; border-top:1px solid var(--gv-line); padding-top:16px; }
-    .tc-problem { white-space:pre-wrap; background:#fafafa; border:1px solid var(--gv-line);
-                  border-radius:11px; padding:12px 16px; font-size:.93rem; line-height:1.5; }
-    .tc-label { margin-top:12px; font-size:.78rem; letter-spacing:.03em; text-transform:uppercase; color:#777; }
-    .tc-answer { white-space:pre-wrap; margin-top:4px; line-height:1.5; }
-    .tc-note { margin-top:10px; color:#555; font-size:.88rem; line-height:1.45; }
-    .tc-score { margin-top:16px; font-size:1.05rem; }
-    .tr-list { list-style:none; margin:8px 0 0; padding:0; }
-    .tr-item { display:grid; grid-template-columns:20px 1fr; gap:2px 8px; margin-bottom:10px; }
-    .tr-mark { font-weight:700; line-height:1.4; }
-    .tr-req { font-weight:600; }
-    .tr-note { grid-column:2; color:#555; font-size:.9rem; line-height:1.45; }
+    /* ── Report sections (visual pass 2026-08-19) ────────────────────────────
+       Taylor: "this is just hard to read." The problem was uniform weight — the
+       belief, the problem link and the correction all looked alike, so nothing
+       told the eye where to start. Now the BELIEF is the largest thing on the
+       card and everything else recedes. */
+    /* ── Blue & white (2026-08-20) ───────────────────────────────────────────
+       One accent, used only for what the learner should act on: the card border
+       when opened, the problem button, the count chips. Everything else is ink on
+       white so the cards read as objects rather than as a coloured wall. */
+    .db-grid { --blue:#2563eb; --blue-deep:#1d4ed8; --blue-soft:#eff5ff; --blue-line:#d3e2fb;
+               --ink:#0f1b2d; --ink-soft:#4a5568; }
+    /* ============================================================
+       THE REPORT — one note at a time.
+       Rebuilt 2026-08-20 to the approved mockup (artifact 007f021e).
+       The margin-note voice: the belief in the serif, the learner's own
+       sentence marked with a highlighter, an annotation bracket instead of a
+       card, and the session open beside it as they saw it.
+       The left pane NEVER scrolls; the stepper moves between notes.
+       ============================================================ */
+    .rep{
+      --paper:#FBFCFA;
+      --paper-sunk:#F3F5F2;
+      --r-ink:#1D2B27;
+      --r-soft:#5C6B65;
+      --r-faint:#8C9A94;
+      --r-rule:#E2E8E4;
+      --wash:#FBEBA6;          /* the highlighter */
+      --pen:#1F5D53;           /* the tutor's pen: links and actions */
+      --clay:#A85238;          /* a belief that will cost them */
+      --clay-wash:#F7EAE5;
+      --amber:#8A6414;         /* shaky, not wrong */
+      --amber-wash:#F6EFDB;
+      --r-green:#3F6B4A;       /* held under questioning */
+      color:var(--r-ink); line-height:1.6; font-size:15px;
+      font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    }
+    .rep *{box-sizing:border-box;}
+    /* Break out of the reading column the rest of probe.html uses. Without this
+       the split is narrower than its own 940px breakpoint and silently stacks. */
+    /* Widen on the PRESENCE of a report, not on a class the render has to remember
+       to set. The class stays as a fallback for browsers without :has(), but the
+       structural selector is what makes this impossible to get wrong: if a report
+       is on the screen, the reading column is not. */
+    #resultScreen:has(.rep) .card{max-width:none; padding-left:0; padding-right:0;}
+    /* THE REPORT OWNS THE VIEWPORT.
+       Threading a height chain through .probe-main > .screen > .card > .report
+       kept collapsing to zero — one missing min-height anywhere and the split has
+       no height, so the page scrolls and the panes do too. A report is a whole
+       view, not a block in a column, so it takes the viewport under the header and
+       manages its own space. Nothing above it has to cooperate. */
+    /* With the report fixed over the page, whatever is behind it must not scroll
+       either — otherwise the wheel moves a document nobody can see and the report
+       appears frozen. */
+    html:has(.rep), body:has(.rep){overflow:hidden; height:100%;}
+    #resultScreen:has(.rep){overflow:hidden;}
+    #resultScreen:has(.rep) .card{max-width:none; margin:0; padding:0; background:none; box-shadow:none;}
+    .rep{
+      position:fixed; left:0; right:0; bottom:0; top:var(--summit-header-h, 52px);
+      padding:10px 16px 12px; background:var(--paper-sunk); z-index:5;
+      display:flex; flex-direction:column; min-height:0;
+    }
+    .rep > .shell-inner{flex:1 1 auto; min-height:0; display:flex; flex-direction:column;
+                        width:100%; max-width:1340px; margin:0 auto;}
+    /* The report is a dashboard, not a reading column. `.wide` is set on the
+       result screen only while a report is rendered, so every other state
+       (scoring, delayed, the share ask) keeps its 800px card. */
+    #resultScreen.wide .card{max-width:none;}
+    #resultScreen.wide{padding:0 20px;}
+
+    .rep .top{
+      display:flex; align-items:flex-end; justify-content:space-between;
+      gap:22px; flex-wrap:wrap; padding:0 0 12px; flex:0 0 auto;
+    }
+    .rep .eyebrow{
+      font-size:10.5px; font-weight:700; letter-spacing:.16em; text-transform:uppercase;
+      color:var(--r-faint);
+    }
+    .rep .top h1{
+      margin:8px 0 0; font-family:"Iowan Old Style",Palatino,Georgia,serif;
+      font-size:clamp(24px,2.9vw,32px); font-weight:600; letter-spacing:-.015em;
+      text-wrap:balance;
+    }
+    .rep .top .sub{display:none;}
+    .rep .stats{display:flex; gap:24px; flex-wrap:wrap;}
+    .rep .stat .n{
+      font-family:"Iowan Old Style",Palatino,Georgia,serif;
+      font-size:24px; font-weight:600; line-height:1.1;
+      font-variant-numeric:tabular-nums; display:block;
+    }
+    .rep .stat .k{
+      font-size:10px; font-weight:700; letter-spacing:.12em; text-transform:uppercase;
+      color:var(--r-faint); margin-top:4px; display:block;
+    }
+    .rep .stat.bad .n{color:var(--clay);}
+    .rep .stat.warn .n{color:var(--amber);}
+
+    .rep .split{
+      display:grid; grid-template-columns:minmax(0,1.06fr) minmax(0,1fr); gap:14px;
+      align-items:start;
+    }
+    .rep .pane{
+      border:1px solid var(--r-rule); border-radius:5px; background:var(--paper);
+      display:flex; flex-direction:column; min-width:0;
+    }
+    /* The note pane grows with its note; the page scrolls when a note runs long
+       (Taylor ruled that trade on 2026-08-20 — scrolling beats truncation). */
+    .rep .pane.work{min-height:min(70vh, 620px); overflow:visible;}
+    /* The session pane keeps a fixed height and sticks, so the transcript stays
+       beside a long note instead of scrolling away with the page. */
+    .rep .pane.live{
+      position:sticky; top:10px; overflow:hidden;
+      height:calc(100vh - var(--summit-header-h, 52px) - 30px);
+    }
+    .rep .pane-head{
+      display:flex; align-items:center; gap:14px; padding:11px 18px;
+      border-bottom:1px solid var(--r-rule); flex:0 0 auto; flex-wrap:wrap;
+    }
+    .rep .pane-head h2{
+      margin:0; font-size:10.5px; font-weight:700; letter-spacing:.15em; text-transform:uppercase;
+      color:var(--r-faint);
+    }
+    .rep .tabs{display:flex; gap:2px; margin-left:auto; flex-wrap:wrap;}
+    .rep .tab{
+      font:inherit; font-size:13px; font-weight:600; cursor:pointer;
+      background:none; border:0; padding:6px 11px; border-radius:7px;
+      color:var(--r-soft); display:inline-flex; align-items:center; gap:7px;
+    }
+    .rep .tab:hover{background:var(--paper-sunk); color:var(--r-ink);}
+    .rep .tab:focus-visible{outline:2px solid var(--pen); outline-offset:2px;}
+    .rep .tab[aria-selected="true"]{color:var(--r-ink); background:var(--paper-sunk);}
+    .rep .tab[aria-selected="true"] .badge{background:var(--pen); color:var(--paper); border-color:var(--pen);}
+    .rep .tab .badge{
+      font-size:10.5px; font-weight:700; line-height:1; padding:3px 6px; border-radius:5px;
+      border:1px solid var(--r-rule); color:var(--r-faint); font-variant-numeric:tabular-nums;
+    }
+
+    .rep .panels{flex:0 0 auto;}
+    .rep .panel{
+      padding:18px clamp(18px,2.4vw,28px);
+      display:none; flex-direction:column;
+    }
+    .rep .panel.on{display:flex;}
+
+    .rep .note{
+      display:grid; grid-template-columns:14px minmax(0,1fr); gap:0 22px;
+    }
+    /* A column, so the correction is the only thing that can be squeezed and the
+       headline can never be sliced mid-line by an ancestor's overflow. */
+    .rep .note-body{display:flex; flex-direction:column; min-height:0;}
+    @media (max-width:700px){ .rep .note{grid-template-columns:6px minmax(0,1fr); gap:0 15px;} }
+    .rep .bracket{
+      border-left:2px solid var(--clay); border-top:2px solid var(--clay);
+      border-bottom:2px solid var(--clay); border-radius:3px 0 0 3px; margin:5px 0;
+    }
+    .rep .note.fragile .bracket{border-color:var(--amber);}
+    .rep .note-body{min-width:0;}
+    .rep .kind{
+      font-size:10px; font-weight:700; letter-spacing:.14em; text-transform:uppercase;
+      color:var(--clay);
+    }
+    .rep .note.fragile .kind{color:var(--amber);}
+    .rep .belief{
+      margin:9px 0 0; font-family:"Iowan Old Style",Palatino,Georgia,serif;
+      font-size:clamp(19px,2.1vw,26px); line-height:1.26; font-weight:600;
+      letter-spacing:-.012em; text-wrap:balance; flex:0 0 auto;
+    }
+    .rep .said{
+      margin:13px 0 0; font-family:"Iowan Old Style",Palatino,Georgia,serif;
+      font-size:16.5px; line-height:1.6; max-width:54ch; flex:0 0 auto;
+    }
+    .rep .said mark{
+      background:linear-gradient(transparent 8%, var(--wash) 8%, var(--wash) 88%, transparent 88%);
+      color:inherit; padding:0 2px;
+    }
+    .rep .goto{
+      flex:0 0 auto; align-self:flex-start;
+      display:inline-flex; align-items:center; gap:6px; margin-top:10px;
+      font:inherit; font-size:12.5px; font-weight:620; cursor:pointer;
+      background:none; border:0; padding:0; color:var(--pen);
+      border-bottom:1.5px solid rgba(31,93,83,.3);
+    }
+    .rep .goto:hover{border-bottom-color:var(--pen);}
+    .rep .goto:focus-visible{outline:2px solid var(--pen); outline-offset:3px;}
+    .rep .fix{
+      margin:14px 0 0; font-size:14px; line-height:1.68; color:var(--r-soft); max-width:58ch;
+    }
+    .rep .fix.open{
+      -webkit-line-clamp:unset; display:block; overflow-y:auto; flex:1 1 auto; min-height:0;
+      padding-right:8px;
+    }
+    .rep .fix-more{
+      flex:0 0 auto; align-self:flex-start; margin-top:6px;
+      font:inherit; font-size:12.5px; font-weight:620; cursor:pointer;
+      background:none; border:0; padding:0; color:var(--pen);
+      border-bottom:1.5px solid rgba(31,93,83,.3);
+    }
+    .rep .fix-more:hover{border-bottom-color:var(--pen);}
+    .rep .fix-more:focus-visible{outline:2px solid var(--pen); outline-offset:3px;}
+    .rep .fix strong{color:var(--r-ink); font-weight:620;}
+
+    .rep .bites{
+      flex:0 0 auto; margin-top:22px; padding-top:18px; border-top:1px dashed var(--r-rule);
+      display:flex; gap:18px; align-items:flex-end; flex-wrap:wrap;
+    }
+    .rep .bites .copy{flex:1 1 260px; min-width:0;}
+    .rep .bites .tag{
+      display:block; font-size:10px; font-weight:700; letter-spacing:.14em;
+      text-transform:uppercase; color:var(--r-faint); margin-bottom:7px;
+    }
+    .rep .bites .title{
+      margin:0; font-family:"Iowan Old Style",Palatino,Georgia,serif;
+      font-size:19px; font-weight:600; letter-spacing:-.01em;
+    }
+    .rep .bites .facts{
+      display:block; margin-top:4px; font-size:12px; color:var(--r-faint);
+      font-variant-numeric:tabular-nums;
+    }
+    .rep .bites .why{
+      margin:8px 0 0; font-size:13px; line-height:1.55; color:var(--r-soft); max-width:52ch;
+      display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden;
+    }
+    .rep .bites .why b{color:var(--r-ink); font-weight:620;}
+    .rep .go{
+      display:inline-flex; align-items:center; gap:8px; flex:0 0 auto; text-decoration:none;
+      background:var(--pen); color:#FBFCFA; font-size:14px; font-weight:620;
+      padding:11px 18px; border-radius:8px;
+    }
+    .rep .go:hover{background:#194B43;}
+    .rep .go:focus-visible{outline:3px solid rgba(31,93,83,.35); outline-offset:2px;}
+    .rep .go .arrow{transition:transform .18s ease;}
+    .rep .go:hover .arrow{transform:translateX(3px);}
+    @media (prefers-reduced-motion:reduce){ .rep .go .arrow{transition:none;} }
+    .rep .nomatch{margin:0; font-size:13.5px; line-height:1.7; color:var(--r-soft); max-width:54ch;}
+    .rep .nomatch b{color:var(--r-ink); font-weight:620;}
+
+    .rep .gaps{display:flex; flex-direction:column; min-height:0; gap:16px; overflow:hidden;}
+    .rep .gaps .lab{
+      font-size:10px; font-weight:700; letter-spacing:.14em; text-transform:uppercase;
+      color:var(--r-faint); display:block; margin-bottom:9px;
+    }
+    .rep .glist{display:flex; flex-direction:column; gap:2px;}
+    .rep .g{
+      display:flex; align-items:baseline; gap:12px; width:100%; text-align:left; cursor:pointer;
+      font:inherit; font-size:14.5px; color:var(--r-ink);
+      background:none; border:0; border-left:2px solid var(--r-rule);
+      padding:9px 0 9px 15px;
+    }
+    .rep .g:hover{border-left-color:var(--clay);}
+    .rep .g:focus-visible{outline:2px solid var(--pen); outline-offset:2px;}
+    .rep .g.on{border-left-color:var(--clay); background:var(--clay-wash);}
+    .rep .g.fragile:hover, .rep .g.fragile.on{border-left-color:var(--amber);}
+    .rep .g.fragile.on{background:var(--amber-wash);}
+    .rep .g .txt{min-width:0; display:flex; flex-direction:column; gap:2px;}
+    .rep .g .nm{font-weight:600;}
+    .rep .g .pb{font-size:12px; color:var(--r-faint);}
+    .rep .g .ar{margin-left:auto; color:var(--r-faint); flex:0 0 auto;}
+    .rep .held .row{display:flex; flex-wrap:wrap; gap:8px 9px; align-items:baseline;}
+    .rep .chip{
+      font-size:12.5px; color:var(--r-soft); border:1px solid var(--r-rule);
+      border-radius:999px; padding:4px 11px; display:inline-flex; align-items:center; gap:7px;
+    }
+    .rep .chip::before{content:''; width:5px; height:5px; border-radius:50%; background:var(--r-green);}
+    .rep .chip.unprobed{color:var(--r-faint);}
+    .rep .chip.unprobed::before{background:var(--r-rule);}
+
+    .rep .actions{
+      flex:0 0 auto; border-top:1px solid var(--r-rule); background:var(--paper);
+      padding:12px clamp(20px,2.8vw,32px); display:flex; align-items:center;
+      gap:14px; flex-wrap:wrap;
+    }
+    .rep .dots{display:flex; gap:6px; align-items:center; margin-right:auto;}
+    .rep .dot{
+      width:7px; height:7px; border-radius:50%; background:var(--r-rule);
+      border:0; padding:0; cursor:pointer;
+    }
+    .rep .dot:hover{background:#C4CFC9;}
+    .rep .dot:focus-visible{outline:2px solid var(--pen); outline-offset:3px;}
+    .rep .dot.on{background:var(--clay); width:20px; border-radius:999px;}
+    .rep .dot.done{background:var(--clay); opacity:.4;}
+    .rep .nav{display:flex; align-items:center; gap:7px; flex:0 0 auto;}
+    .rep .btn{
+      font:inherit; font-size:13px; font-weight:600; cursor:pointer;
+      border:1px solid var(--r-rule); background:var(--paper); color:var(--r-ink);
+      border-radius:8px; padding:9px 13px;
+    }
+    .rep .btn:hover{border-color:#C4CFC9;}
+    .rep .btn:focus-visible{outline:2px solid var(--pen); outline-offset:2px;}
+    .rep .btn[disabled]{opacity:.35; cursor:default;}
+    .rep .btn.ghost{background:transparent; border-color:transparent; color:var(--r-soft);}
+    .rep .btn.ghost:hover{background:var(--paper-sunk);}
+    .rep .btn.step{
+      background:var(--r-ink); border-color:var(--r-ink); color:var(--paper);
+      font-size:14px; padding:11px 18px;
+    }
+    .rep .btn.step:hover{background:#132320; border-color:#132320;}
+    .rep .btn.step .nx{font-weight:500; opacity:.72; color:inherit;}
+    .rep .btn.step[disabled]{background:var(--paper); border-color:var(--r-rule); color:var(--r-ink);}
+
+    /* The session pane. GEOMETRY AND COLOR COME FROM public/theme.css — the real
+       .messages / .message.user / .message.assistant rules, linked into this page,
+       so the replay cannot drift from the product. Only the pane chrome is ours. */
+    .rep .pane.live{background:#F5F5F7; border-color:#ECEBF2;}
+    .rep .pane.live .pane-head{background:#FFFFFF; border-bottom-color:#ECEBF2;}
+    .rep .pane.live .pane-head h2{color:#8A8AA0;}
+    .rep .pane.live .pane-head .note-c{margin-left:auto; font-size:12px; color:#8A8AA0;}
+    .rep .pane-scroll{overflow-y:auto; overflow-x:hidden; flex:1 1 auto;}
+    .rep .pane-scroll .messages{min-height:100%; overflow:visible;}
+    .rep .message{scroll-margin:24px;}
+    .rep .message mark{
+      background:rgba(232,93,74,.32); color:inherit; border-radius:3px; padding:0 2px;
+    }
+    .rep .message.user.hit{box-shadow:0 0 0 2px #E85D4A, 0 6px 18px rgba(232,93,74,.22);}
+    .rep .message.user.flash{animation:rep-land 1.4s ease-out 1;}
+    @keyframes rep-land{
+      0%,25%{box-shadow:0 0 0 4px rgba(232,93,74,.55), 0 6px 18px rgba(232,93,74,.3);}
+      100%{box-shadow:0 0 0 2px #E85D4A, 0 6px 18px rgba(232,93,74,.22);}
+    }
+    @media (prefers-reduced-motion:reduce){ .rep .message.user.flash{animation:none;} }
+    .rep .composer-replay{
+      flex:0 0 auto; background:#FFFFFF; border-top:1px solid #ECEBF2;
+      padding:11px 16px; display:flex; align-items:center; gap:10px;
+    }
+    .rep .composer-replay .fake{
+      flex:1 1 auto; background:#F4F4F7; border:1px solid #ECEBF2;
+      border-radius:9px; padding:9px 13px; font-size:13.5px; color:#A9A9BA;
+    }
+    .rep .composer-replay .sendish{width:34px; height:34px; border-radius:9px; background:#E4E3EC; flex:0 0 auto;}
+
+    @media (max-width:760px){
+      .rep .split{grid-template-columns:minmax(0,1fr); height:auto;}
+      .rep .panel{display:none;}
+      .rep .panel.on{display:flex;}
+      .rep .pane.live{max-height:66vh;}
+    }
+
+    .tr-note { grid-column:2; color:#666; font-size:.84rem; line-height:1.45;
+               display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+    .tr-item:hover .tr-note { -webkit-line-clamp:unset; overflow:visible; }
     .tr-met .tr-mark { color:#15803d; }
     .tr-partial .tr-mark { color:#b45309; }
     .tr-missing .tr-mark { color:#b91c1c; }
-    .mg-list { line-height:1.7; }
-    .mg-note { margin-top:8px; }
     .gv-advice { margin-top:16px; background:#fff; border:1px solid var(--gv-line); border-left:4px solid var(--gv-accent); border-radius:11px; padding:12px 16px; box-shadow:0 1px 2px rgba(27,27,43,.04); }
     .gv-advice b { color:var(--gv-accent); font-size:14px; }
     .gv-advice p { margin:4px 0 0; color:var(--gv-soft); font-size:14px; }
@@ -955,76 +1261,366 @@
 
     // Render a ready report. Shared by fresh-finish polling AND re-view of an
     // already-scored session (#2) so both paths look identical.
-    // ── The report body (redesigned 2026-08-19) ──────────────────────────────
-    // One row per principle, appearing ONCE. Before this the same principle showed
-    // up three times — as a card, again in the scored map, and again in the prose —
-    // and Taylor could not find the part that mattered. Misconceptions first
-    // (something to correct), then gaps as a bare list of names (nothing to
-    // correct), then the closing problem. No scores anywhere.
-    function renderCards(cards) {
-      const rows = (cards || []).filter(Boolean);
-      const wrong = rows.filter(c => c.kind !== 'gap' && c.belief);
-      const missing = rows.filter(c => c.kind === 'gap');
-      let html = '';
+    // ============================================================
+    // THE REPORT — one note at a time (rebuilt 2026-08-20 to the approved
+    // mockup, artifact 007f021e). The left pane never scrolls: the stepper
+    // moves between notes, the tabs move between views of the same note, and
+    // the learner's session sits open beside it as they saw it.
+    // ============================================================
+    let repNotes = [];        // misconception cards, in report order
+    let repHeld = [];         // principles that stood up + the ones never probed
+    let repAt = 0;
+    let repVisited = {};
+    let repTurns = [];        // the learner's own transcript, from /transcript
 
-      if (wrong.length) {
-        html += '<section class="mc-wrap"><h2 class="mc-title">Your misconceptions</h2>'
-          + '<p class="mc-sub">Things you believe that aren’t true. Each one is in your own '
-          + 'words, with a problem where it will bite you.</p>';
-        html += wrong.map(c => {
-          const where = c.problem
-            ? `<div class="mc-where"><a href="${gvEsc(c.problem.url)}" target="_blank" rel="noopener">`
-              + `${gvEsc(c.problem.title)}</a>`
-              + (c.connection ? `<div class="mc-conn">${gvEsc(c.connection)}</div>` : '')
-              + `</div>`
-            : '';
-          // The correction stays COLLAPSED. Summit never explains during a probe;
-          // the report is a different surface, but the ordering still holds —
-          // attempt first, correction second.
-          const why = c.explanation
-            ? `<details class="mc-why"><summary>Show me why</summary>`
-              + `<div>${gvEsc(c.explanation)}</div></details>`
-            : '';
-          return `<div class="mc-card">`
-            + `<div class="mc-principle">${gvEsc(c.principle || c.principle_id || '')}</div>`
-            + `<div class="mc-belief">${gvEsc(c.belief)}</div>`
-            + where + why
-            + `</div>`;
-        }).join('');
-        html += '</section>';
+    // The eyebrow over each belief is the PRINCIPLE it belongs to — real data,
+    // and the only label here that is not inferred. An earlier version split
+    // notes into 'costs you' vs 'shaky' off the Scorer's score; on a real scan
+    // every note fell the same side of the threshold, so the split described a
+    // distribution the data does not have and was removed rather than tuned.
+    function repEyebrow(card) {
+      return card.principle || 'Misconception';
+    }
+
+    function repFetchTranscript() {
+      return window.authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/transcript')
+        .then((r) => (r.ok ? r.json() : { turns: [] }))
+        .then((j) => { repTurns = (j && j.turns) || []; })
+        // The notes are the report; a transcript failure costs the pane, not the page.
+        .catch(() => { repTurns = []; });
+    }
+
+    // Renders the session pane using the REAL chat classes from public/theme.css
+    // (.messages / .message.user / .message.assistant), so the replay cannot drift
+    // from the product. The learner's quoted sentence is wrapped in <mark> inside
+    // its own bubble rather than being restated underneath.
+    function repRenderTranscript() {
+      const marks = {};
+      for (const n of repNotes) {
+        if (n.quote && n.quote_turn) marks[String(n.quote_turn)] = n.quote;
+      }
+      return repTurns.map((t) => {
+        const cls = t.role === 'user' ? 'user' : 'assistant';
+        let html = gvEsc(t.content);
+        const q = marks[String(t.id)];
+        if (q) {
+          const i = t.content.indexOf(q);
+          if (i !== -1) {
+            html = gvEsc(t.content.slice(0, i))
+              + '<mark>' + gvEsc(q) + '</mark>'
+              + gvEsc(t.content.slice(i + q.length));
+          }
+        }
+        return '<div class="message ' + cls + '" id="rt-' + gvEsc(String(t.id)) + '">' + html + '</div>';
+      }).join('');
+    }
+
+    function repReveal(turnId, flash) {
+      const el = document.getElementById('rt-' + turnId);
+      const sc = document.getElementById('repScroller');
+      if (!el || !sc) return;
+      const top = el.offsetTop - (sc.clientHeight / 2) + (el.offsetHeight / 2);
+      const reduce = window.matchMedia('(prefers-reduced-motion:reduce)').matches;
+      sc.scrollTo({ top: Math.max(0, top), behavior: reduce ? 'auto' : 'smooth' });
+      if (flash && el.classList.contains('user')) {
+        el.classList.remove('flash');
+        void el.offsetWidth;                      // restart the animation
+        el.classList.add('flash');
+      }
+    }
+
+    function repShowPanel(name) {
+      document.querySelectorAll('.rep .tab').forEach((t) => {
+        t.setAttribute('aria-selected', String(t.getAttribute('data-panel') === name));
+      });
+      document.querySelectorAll('.rep .panel').forEach((p) => {
+        p.classList.toggle('on', p.getAttribute('data-panel') === name);
+      });
+      const title = document.getElementById('repPaneTitle');
+      if (title) {
+        title.textContent = name === 'gaps'
+          ? (repNotes.length + repHeld.length) + ' principles probed'
+          : 'Note ' + (repAt + 1) + ' of ' + repNotes.length;
+      }
+    }
+
+    function repRenderNote(scrollSession) {
+      const n = repNotes[repAt];
+      if (!n) return;
+      repVisited[repAt] = true;
+
+      document.getElementById('repKind').textContent = repEyebrow(n);
+      document.getElementById('repBelief').textContent = n.label || n.principle || '';
+
+      // The learner's own sentence, marked. With no verified quote there is nothing
+      // to highlight and nowhere to jump, so the restatement stands alone.
+      const said = document.getElementById('repSaid');
+      const goto = document.getElementById('repGoto');
+      if (n.quote) {
+        said.innerHTML = 'You said <mark>' + gvEsc(n.quote) + '</mark>';
+        goto.style.display = n.quote_turn ? '' : 'none';
+      } else {
+        said.textContent = n.belief || '';
+        goto.style.display = 'none';
+      }
+      const fixEl = document.getElementById('repFix');
+      fixEl.textContent = n.explanation || '';
+      fixEl.classList.remove('open');
+      const moreBtn = document.getElementById('repFixMore');
+      moreBtn.style.display = 'none';
+      moreBtn.textContent = 'Show the rest';
+      // The clamp is computed, not guessed: whole lines that fit the space left
+      // after the headline, the quote and the problem block have taken theirs.
+      // A guessed line count is what put the correction underneath the problem.
+      requestAnimationFrame(() => {
+        const lh = parseFloat(getComputedStyle(fixEl).lineHeight) || 22;
+        const room = fixEl.clientHeight;
+        const lines = room > 0 ? Math.max(3, Math.floor(room / lh)) : 3;
+        fixEl.style.setProperty('--fix-lines', String(lines));
+        // Measure the UNCLAMPED height: a line-clamped box reports its clamped
+        // height as scrollHeight, so the usual overflow test can never fire.
+        const prevClamp = fixEl.style.webkitLineClamp;
+        fixEl.style.webkitLineClamp = 'unset';
+        const full = fixEl.scrollHeight;
+        fixEl.style.webkitLineClamp = prevClamp;
+        const truncated = full > (lines * lh) + 2;
+        moreBtn.style.display = truncated ? '' : 'none';
+      });
+
+      // A note with no authored problem is a real outcome (the matcher's no-match
+      // path), not a broken panel — it says so rather than inventing somewhere to send.
+      const hasProb = Boolean(n.problem);
+      ['repProbTitle', 'repProbFacts', 'repProbWhy'].forEach((id) => {
+        document.getElementById(id).style.display = hasProb ? '' : 'none';
+      });
+      document.querySelector('.rep .bites .tag').style.display = hasProb ? '' : 'none';
+      document.getElementById('repNomatch').style.display = hasProb ? 'none' : '';
+      const go = document.getElementById('repGo');
+      go.style.display = hasProb ? '' : 'none';
+      if (hasProb) {
+        document.getElementById('repProbTitle').textContent = n.problem.title || '';
+        document.getElementById('repProbFacts').textContent =
+          String(n.problem.id || '').replace(/^LC/, 'LeetCode ');
+        document.getElementById('repProbWhy').textContent = n.connection || '';
+        go.href = n.problem.url || '#';
       }
 
-      if (missing.length) {
-        // Names only. An absence has no belief to state and no problem to point at,
-        // so a full card per gap was padding that buried the misconceptions.
-        const names = missing.map(c => gvEsc(c.principle || c.principle_id || '')).join(' &middot; ');
-        html += '<section class="mc-wrap"><h2 class="mc-title">Your gaps</h2>'
-          + `<div class="mg-list">${names}</div>`
-          + '<p class="mc-sub mg-note">Nothing to correct here — you didn’t produce these at '
-          + 'all. They’re what a session would build.</p></section>';
+      document.querySelectorAll('.rep .dot').forEach((d, i) => {
+        d.classList.toggle('on', i === repAt);
+        d.classList.toggle('done', i !== repAt && repVisited[i]);
+      });
+      document.querySelectorAll('.rep .g').forEach((r, i) => r.classList.toggle('on', i === repAt));
+
+      const last = repAt === repNotes.length - 1;
+      document.getElementById('repPrev').disabled = repAt === 0;
+      const next = document.getElementById('repNext');
+      next.disabled = last;
+      // Naming the next note is what makes "Next" worth pressing.
+      next.innerHTML = last
+        ? 'Last note'
+        : 'Next <span class="nx">&middot; ' + gvEsc(repNotes[repAt + 1].label || '') + ' &rarr;</span>';
+
+      document.querySelectorAll('.rep .message').forEach((m) => m.classList.remove('hit'));
+      if (n.quote_turn) {
+        const bubble = document.getElementById('rt-' + n.quote_turn);
+        if (bubble) bubble.classList.add('hit');
+        if (scrollSession !== false) repReveal(n.quote_turn, true);
       }
-      return html;
+      repShowPanel('note');
+    }
+
+    function repGoTo(i, scrollSession) {
+      repAt = Math.max(0, Math.min(repNotes.length - 1, i));
+      repRenderNote(scrollSession);
+    }
+
+    function repBuild(cards, title, turnCount) {
+      repNotes = (cards || []).filter((c) => c && c.kind === 'misconception');
+      repHeld = (cards || []).filter((c) => c && (c.kind === 'held' || c.kind === 'unprobed'));
+      const gapsOnly = (cards || []).filter((c) => c && c.kind === 'gap');
+
+      const glist = repNotes.map((c, i) =>
+        '<button class="g" type="button" data-i="' + i + '">'
+        + '<span class="txt"><span class="nm">' + gvEsc(c.label || c.principle || '') + '</span>'
+        + '<span class="pb">' + gvEsc(c.problem
+          ? (c.problem.title + ' · ' + String(c.problem.id || '').replace(/^LC/, 'LC '))
+          : 'No problem authored yet') + '</span></span>'
+        + '<span class="ar">&rarr;</span></button>').join('');
+
+      const chips = repHeld.map((c) =>
+        '<span class="chip' + (c.kind === 'unprobed' ? ' unprobed' : '') + '">'
+        + gvEsc(c.label || c.principle || '')
+        + (c.kind === 'unprobed' ? ' — not probed' : '') + '</span>').join('')
+        + gapsOnly.map((c) =>
+          '<span class="chip unprobed">' + gvEsc(c.label || c.principle || '')
+          + ' — nothing produced</span>').join('');
+
+      const dots = repNotes.map((c, i) =>
+        '<button class="dot' + (i === 0 ? ' on' : '') + '" type="button" data-i="' + i
+        + '" aria-label="Note ' + (i + 1) + '"></button>').join('');
+
+      return ''
+        + '<div class="rep"><div class="shell-inner">'
+        + '<header class="top"><div>'
+        +   '<span class="eyebrow">Summit &middot; your report</span>'
+        +   '<h1>' + gvEsc(title || 'Your scan') + '</h1>'
+        +   '<p class="sub">One note at a time, in your own words, with the moment it came from open '
+        +   'beside it.</p></div>'
+        +   '<div class="stats">'
+        +     '<div class="stat bad"><span class="n">' + repNotes.length + '</span>'
+        +       '<span class="k">Notes</span></div>'
+        +     '<div class="stat warn"><span class="n">' + gapsOnly.length + '</span>'
+        +       '<span class="k">Nothing produced</span></div>'
+        +     '<div class="stat"><span class="n">'
+        +       repHeld.filter((c) => c.kind === 'unprobed').length + '</span>'
+        +       '<span class="k">Not probed</span></div>'
+        +   '</div>'
+        + '</header>'
+        + '<div class="split">'
+        +   '<section class="pane work">'
+        +     '<div class="pane-head"><h2 id="repPaneTitle">Note 1 of ' + repNotes.length + '</h2>'
+        +       '<div class="tabs" role="tablist">'
+        +         '<button class="tab" type="button" role="tab" data-panel="note" aria-selected="true">The note</button>'
+        +         '<button class="tab" type="button" role="tab" data-panel="gaps" aria-selected="false">'
+        +           'Everything probed <span class="badge">' + (repNotes.length + repHeld.length + gapsOnly.length) + '</span>'
+        +         '</button>'
+        +       '</div></div>'
+        +     '<div class="panels">'
+        +       '<div class="panel on" data-panel="note">'
+        +         '<div class="note" id="repNote"><div class="bracket"></div><div class="note-body">'
+        +           '<span class="kind" id="repKind"></span>'
+        +           '<p class="belief" id="repBelief"></p>'
+        +           '<p class="said" id="repSaid"></p>'
+        +           '<button class="goto" type="button" id="repGoto">See it in your session &rarr;</button>'
+        +           '<p class="fix" id="repFix"></p>'
+        +           '<button class="fix-more" type="button" id="repFixMore" style="display:none">Show the rest</button>'
+        +         '</div></div>'
+        +         '<div class="bites"><div class="copy">'
+        +           '<span class="tag">Where it will bite</span>'
+        +           '<p class="title" id="repProbTitle"></p>'
+        +           '<span class="facts" id="repProbFacts"></span>'
+        +           '<p class="why" id="repProbWhy"></p>'
+        +           '<p class="nomatch" id="repNomatch" style="display:none;"><b>Nothing to drill for this '
+        +             'one.</b> No problem in the catalog separates this belief cleanly, and a forced '
+        +             'near-match would cost you twenty minutes on something adjacent. Bring it to your '
+        +             'next session instead.</p>'
+        +         '</div>'
+        +         '<a class="go" id="repGo" href="#" target="_blank" rel="noopener">Open the problem '
+        +           '<span class="arrow">&rarr;</span></a></div>'
+        +       '</div>'
+        +       '<div class="panel" data-panel="gaps"><div class="gaps">'
+        +         '<div><span class="lab">Worth your next hour &mdash; ' + repNotes.length + '</span>'
+        +           '<div class="glist">' + glist + '</div></div>'
+        +         (chips
+          ? '<div class="held"><span class="lab">Held under questioning &mdash; '
+            + repHeld.filter((c) => c.kind === 'held').length + '</span>'
+            + '<div class="row">' + chips + '</div></div>'
+          : '')
+        +       '</div></div>'
+        +     '</div>'
+        +     '<div class="actions"><div class="dots">' + dots + '</div>'
+        +       '<div class="nav">'
+        +         '<button class="btn ghost" type="button" id="repPrev" aria-label="Previous note">&larr;</button>'
+        +         '<button class="btn step" type="button" id="repNext">Next</button>'
+        +       '</div></div>'
+        +   '</section>'
+        +   '<section class="pane live">'
+        +     '<div class="pane-head"><h2>Your session</h2>'
+        +       '<span class="note-c">' + turnCount + ' turns</span></div>'
+        +     '<div class="pane-scroll" id="repScroller"><div class="messages">'
+        +       repRenderTranscript()
+        +     '</div></div>'
+        +     '<div class="composer-replay"><div class="fake">This session ended &mdash; you are '
+        +       'reading it back</div><div class="sendish"></div></div>'
+        +   '</section>'
+        + '</div></div></div>';
+    }
+
+    function repWire() {
+      document.querySelectorAll('.rep .tab').forEach((t) => {
+        t.addEventListener('click', () => repShowPanel(t.getAttribute('data-panel')));
+      });
+      document.getElementById('repNext').addEventListener('click', () => repGoTo(repAt + 1));
+      document.getElementById('repPrev').addEventListener('click', () => repGoTo(repAt - 1));
+      document.getElementById('repFixMore').addEventListener('click', () => {
+        const f = document.getElementById('repFix');
+        const b = document.getElementById('repFixMore');
+        const open = f.classList.toggle('open');
+        b.textContent = open ? 'Show less' : 'Show the rest';
+      });
+      document.getElementById('repGoto').addEventListener('click', () => {
+        const n = repNotes[repAt];
+        if (n && n.quote_turn) repReveal(n.quote_turn, true);
+      });
+      document.querySelectorAll('.rep .dot').forEach((d) => {
+        d.addEventListener('click', () => repGoTo(Number(d.getAttribute('data-i'))));
+      });
+      // Picking a note from the map opens it, which is the point of the map.
+      document.querySelectorAll('.rep .g').forEach((r) => {
+        r.addEventListener('click', () => repGoTo(Number(r.getAttribute('data-i'))));
+      });
     }
 
     function renderReport(studentReport, projectId, principleGaps, gapClasses, cards, transfer, lectureScore) {
       clearScoring(); $('resultState').textContent = '';
-      const md = studentReport || '';
       const h1 = document.querySelector('#resultScreen h1');
-      const body = renderCards(cards) + renderTransfer(transfer, lectureScore);
-      // The Scorer's full write-up is kept, collapsed, at the very bottom. It is
-      // the richest thing in the report and the least scannable; burying it means
-      // nothing is lost while the actionable rows stay findable.
-      const fullRead = md.trim()
-        ? `<details class="gv-fullread"><summary>Read the full write-up</summary>`
-          + `<div>${window.marked && typeof window.marked.parse === 'function'
-            ? window.marked.parse(md) : gvEsc(md)}</div></details>`
-        : '';
-      if (body) {
-        $('report').innerHTML = body + fullRead;
-        if (h1) h1.style.display = 'none';   // the sections carry their own titles
+      const md = studentReport || '';
+      const notes = (cards || []).filter((c) => c && c.kind === 'misconception');
+      // The report needs at least one note to be a report. An older scan, or one
+      // where nothing was asserted, falls back to the Scorer's prose rather than
+      // rendering an empty stepper.
+      if (notes.length) {
+        repFetchTranscript().then(() => {
+          try {
+            $('resultScreen').classList.add('wide');
+            $('report').innerHTML = repBuild(cards, (transfer && transfer.title) || document.title, repTurns.length);
+            repWire();
+            repGoTo(0, true);
+            if (h1) h1.style.display = 'none';
+            // SELF-CHECK. The split has now been "fixed" three times against a
+            // browser that was serving an older file, and from here the two cases
+            // are indistinguishable by eye. So the page measures itself: if the
+            // panes are not on the same row, it says so, with the numbers needed
+            // to tell a stale document from a real layout failure.
+            requestAnimationFrame(() => {
+              const w = document.querySelector('.rep .pane.work');
+              const l = document.querySelector('.rep .pane.live');
+              if (!w || !l) return;
+              const a = w.getBoundingClientRect();
+              const b = l.getBoundingClientRect();
+              // Always log the note's geometry — the layout has now failed three
+              // times in ways only the numbers distinguished.
+              const partH = (sel) => {
+                const e = document.querySelector(sel);
+                return e ? Math.round(e.getBoundingClientRect().height) : -1;
+              };
+              console.log('[probe] note parts', {
+                belief: partH('.rep .belief'), said: partH('.rep .said'),
+                fix: partH('.rep .fix'), bites: partH('.rep .bites'),
+                innerHeight: window.innerHeight,
+              });
+              if (Math.abs(a.y - b.y) > 8) {
+                const note = document.createElement('div');
+                note.className = 'mc-err';
+                note.innerHTML = '<b>The split stacked.</b> work y=' + Math.round(a.y)
+                  + ' w=' + Math.round(a.width) + ' &middot; session y=' + Math.round(b.y)
+                  + ' w=' + Math.round(b.width) + ' &middot; innerWidth=' + window.innerWidth
+                  + ' &middot; sameParent=' + (w.parentElement === l.parentElement)
+                  + ' &middot; cols=' + getComputedStyle(l.parentElement).gridTemplateColumns;
+                $('report').prepend(note);
+                console.warn('[probe] split stacked', note.textContent);
+              }
+            });
+          } catch (e) {
+            console.error('[probe] report failed to render:', e);
+            $('report').innerHTML = '<div class="mc-err"><b>The report failed to render.</b><br>'
+              + gvEsc((e && e.message) || String(e)) + '</div>'
+              + (window.marked && typeof window.marked.parse === 'function'
+                ? window.marked.parse(md) : gvEsc(md));
+          }
+        });
       } else {
-        // No cards at all (an older scan, or cards disabled) → the write-up is the
-        // report, uncollapsed, exactly as it was before any of this shipped.
+        $('resultScreen').classList.remove('wide');
         if (h1) h1.style.display = '';
         if (window.marked && typeof window.marked.parse === 'function') {
           $('report').innerHTML = window.marked.parse(md);
@@ -1272,6 +1868,28 @@
       sessionId = resumeSessionId;
       try {
         const res = await window.authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/result');
+        // SIGNED OUT ON A REPORT LINK. Before this, a 401 fell through to resume(),
+        // which tries to continue an ACTIVE probe — so a scored report opened
+        // without a session showed a dead screen and no reason. Taylor hit exactly
+        // this after clearing site data. Say what happened and where to go; never a
+        // silent bounce (CLAUDE.md, the auth-boundary rule).
+        if (res.status === 401) {
+          hide($('chatScreen')); hide($('resultScreen')); show($('startScreen'));
+          $('startState').innerHTML = 'Sign in to read this report, then open this link again.'
+            + ' <a href="/" style="color:inherit;text-decoration:underline">Go to sign in &rarr;</a>';
+          $('startState').className = 'state-msg err';
+          setModeButtonsDisabled(true);
+          return;
+        }
+        // 404 covers both "no such session" and "not yours" — the endpoint never
+        // distinguishes them, and neither does this.
+        if (res.status === 404) {
+          hide($('chatScreen')); hide($('resultScreen')); show($('startScreen'));
+          $('startState').textContent = 'That report is not available on this account.';
+          $('startState').className = 'state-msg err';
+          setModeButtonsDisabled(true);
+          return;
+        }
         if (res.ok) {
           const j = await res.json().catch(() => ({}));
           adoptShareState(j);

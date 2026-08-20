@@ -124,6 +124,11 @@ async function runScoringTrigger(deps, { sessionId, userId, endId }) {
       const cards = await deps.buildCards({
         gaps: reports.principle_gaps,
         sessionId,
+        // The transcript lets the matcher COPY the learner's own sentence (the
+        // report highlights it in their session pane); the hierarchy is what makes
+        // "never probed" distinguishable from "held".
+        transcript,
+        principleHierarchy: (payload && payload.principle_hierarchy) || null,
       });
       if (Array.isArray(cards) && cards.length) await deps.persistCards(sessionId, cards);
     } catch (err) {
@@ -587,6 +592,31 @@ async function handleProbeV2TransferAnswer(req, res, deps) {
   const endId = deps.newEndId ? deps.newEndId() : require('crypto').randomUUID();
   const result = await trigger(scoringDeps, { sessionId, userId: req.user_id, endId });
   return res.status(200).json({ ok: true, ...result });
+}
+
+// handleProbeV2TranscriptRead — the learner's own probe transcript, for the
+// report's session pane. Owner-checked with a 404 (never 403: a wrong owner must
+// not learn the session exists), same posture as the result read beside it.
+//
+// FIREWALL: the dep returns id + role + content only. No payload (it carries the
+// answer key), no prof report, no scorer output. This is a replay of what the
+// learner already read on their own screen.
+async function handleProbeV2TranscriptRead(req, res, deps) {
+  const { isValidSessionId, getSessionMeta, getTranscript } = deps;
+
+  if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+  const sessionId = req.params && req.params.sessionId;
+  if (!sessionId || !isValidSessionId(sessionId)) {
+    return res.status(400).json({ error: 'invalid_session_id' });
+  }
+  const meta = await getSessionMeta(sessionId);
+  if (!meta || meta.userId !== req.user_id) {
+    return res.status(404).json({ error: 'session_not_found' });
+  }
+  const turns = await getTranscript(sessionId);
+  // A missing transcript is not an error: the pane simply renders empty and the
+  // notes still read. Never let a transcript failure cost the learner the report.
+  return res.status(200).json({ turns: Array.isArray(turns) ? turns : [] });
 }
 
 // handleProbeV2Result — the student-facing result READ (the firewall's read
@@ -1577,6 +1607,7 @@ module.exports = {
   DECOMPOSE_TOOL,
   handleProbeV2Close,
   handleProbeV2TransferAnswer,
+  handleProbeV2TranscriptRead,
   CLOSING_PROBLEM_NOTICE,
   handleProbeV2Result,
   handleProbeV2Chat,
