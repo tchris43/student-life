@@ -224,7 +224,7 @@
 
     // Render one branch (unit) row into a session body. `state` styles the
     // branch; `encodedSet` marks which leaves the learner has already built.
-    function renderBranch(parent, unit, unitId, state, encodedSet) {
+    function renderBranch(parent, unit, unitId, state, encodedSet, note) {
       const branch = el('div', 'branch');
       const head = el('div', 'branch-head');
       // mark: ✓ done, ● current, ○ upcoming
@@ -235,6 +235,12 @@
       lane.style.flex = '0 0 auto';
       head.appendChild(mark); head.appendChild(label); head.appendChild(lane);
       branch.appendChild(head);
+
+      // #288 item 5 — the Architect's REASON for curating this unit away, shown
+      // verbatim. A drop the professor cannot see the reason for is a drop they
+      // cannot review, and reviewing completeness is explicitly their job here
+      // (Scott: "there is NO automated coverage check by design").
+      if (note) branch.appendChild(el('div', 'branch-dep', note));
 
       // dependency hint (mirrors decomposition-view's "builds on:")
       if (unit && Array.isArray(unit.depends_on) && unit.depends_on.length) {
@@ -358,7 +364,23 @@
       // "Already mastered" (elected-skip): units the diagnostic proved the learner
       // owns (status verified/skipped). Taught in no session — surface marked-off
       // ("marked-off, not missing" — Scott), mirroring project.html.
-      const mastered = decomposition.filter(u => u && (u.status === 'verified' || u.status === 'skipped'));
+      // #288 item 5 — CURATION. The Architect drops units this learner already
+      // commands, recording them on the gameplan with a reason.
+      //
+      // THE BUG THIS FIXES: a dropped unit is absent from `curriculum` but still
+      // present in `decomposition`, so before this it fell through to the
+      // "Other concepts / Not yet scheduled into a session" catch-all below —
+      // describing a deliberate, reasoned curation decision as an oversight.
+      // Exactly backwards, and the professor is the one person who needs to tell
+      // those two apart.
+      const droppedReasonById = new Map();
+      for (const d of (Array.isArray(master.dropped_units) ? master.dropped_units : [])) {
+        if (d && typeof d.unit_id === 'string') {
+          droppedReasonById.set(d.unit_id, typeof d.reason === 'string' ? d.reason.trim() : '');
+        }
+      }
+      const mastered = decomposition.filter(u => u
+        && (u.status === 'verified' || u.status === 'skipped' || droppedReasonById.has(u.unit_id)));
       if (mastered.length > 0) {
         const sec = el('div', 'session mastered');
         const head = el('div', 'session-head');
@@ -371,7 +393,46 @@
         head.appendChild(title);
         sec.appendChild(head);
         const body = el('div', 'session-body');
-        mastered.forEach(u => { renderBranch(body, u, u.unit_id, 'done', encoded); placed.add(u.unit_id); });
+        mastered.forEach((u) => {
+          // A drop with no authored reason renders as a drop with no reason —
+          // visible rather than tidied away, so an unreviewable one looks wrong.
+          const reason = droppedReasonById.get(u.unit_id);
+          const note = droppedReasonById.has(u.unit_id)
+            ? (reason ? 'skipped — ' + reason : 'skipped — no reason recorded')
+            : null;
+          renderBranch(body, u, u.unit_id, 'done', encoded, note);
+          placed.add(u.unit_id);
+        });
+        sec.appendChild(body);
+        mapEl.appendChild(sec);
+      }
+
+      // #288 item 5 — individually dropped CARDS. Distinct from a dropped unit: the
+      // topic is still taught, but specific facts were curated out of the drill for
+      // this learner. Rendered as a count with the labels, never as a judgment.
+      const droppedCards = Array.isArray(master.dropped_leaf_keys) ? master.dropped_leaf_keys : [];
+      if (droppedCards.length > 0) {
+        const leafLabel = new Map();
+        decomposition.forEach((u) => {
+          (Array.isArray(u && u.leaves) ? u.leaves : []).forEach((l) => {
+            if (l && typeof l.leaf_key === 'string') leafLabel.set(l.leaf_key, l.label || l.leaf_key);
+          });
+        });
+        const sec = el('div', 'session mastered');
+        const head = el('div', 'session-head');
+        head.appendChild(el('span', 'session-badge', '·'));
+        const title = el('div', 'session-title');
+        title.appendChild(el('div', 't', 'Cards skipped for this learner'));
+        title.appendChild(el('div', 's', droppedCards.length + ' of the drill’s cards'));
+        head.appendChild(title);
+        sec.appendChild(head);
+        const body = el('div', 'session-body');
+        droppedCards.forEach((d) => {
+          if (!d || typeof d.leaf_key !== 'string') return;
+          const label = leafLabel.get(d.leaf_key) || d.leaf_key;
+          const reason = (typeof d.reason === 'string' && d.reason.trim()) ? d.reason.trim() : null;
+          body.appendChild(el('div', 'branch-dep', label + (reason ? ' — ' + reason : '')));
+        });
         sec.appendChild(body);
         mapEl.appendChild(sec);
       }
