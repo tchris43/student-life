@@ -15,8 +15,8 @@
    WHAT IT BORROWS AND WHAT IT DOESN'T. The STRUCTURE comes from the US Web
    Design System (public domain, US federal work): the spacing scale, the form
    patterns, the contrast and hit-target rules. Those are the tedious, easy-to-
-   get-wrong parts and they exist to be reused. The IDENTITY is Summit's: pen
-   green, clay/amber/held, and the serif from the probe report. Per CLAUDE.md
+   get-wrong parts and they exist to be reused. The IDENTITY is Summit's: the
+   brand blue, clay/amber/held, and the serif from the probe report. Per CLAUDE.md
    § "UI design, borrowed styles, and licensing" — a design system is structure,
    not identity, and the layering is what makes it ours.
 
@@ -58,13 +58,16 @@
   --su-mute:      #6B7278;
 
   /* ── identity ───────────────────────────────────────────────────────────
-     Summit's pen green, carried over from the probe report so the dashboard
-     and the report read as one product. Replaces the federal navy the
-     structure would otherwise suggest. ACCENT IS FOR ACTIONS ONLY. */
-  --su-accent:      #1F5D53;
-  --su-accent-deep: #14342F;
-  --su-accent-soft: #E7EFEC;
-  --su-on-accent:   #FBFCFA;
+     Summit blue — the brand navy the rest of the product already uses for the
+     wordmark and headings (#1A1A3E), with #2A2A52 as the fill so a large button
+     is not a black slab. Replaces the federal navy the structure would suggest,
+     and replaces the pen green this file shipped with for one commit: green read
+     as a second state color next to held-green, which muddied the one rule that
+     matters here — ACCENT IS FOR ACTIONS ONLY, state is a separate scale. */
+  --su-accent:      #2A2A52;
+  --su-accent-deep: #1A1A3E;
+  --su-accent-soft: #ECEDF5;
+  --su-on-accent:   #FFFFFF;
 
   /* ── state ──────────────────────────────────────────────────────────────
      A SEPARATE scale from the accent. gap / shaky / held is Summit's
@@ -176,6 +179,14 @@
 .su-cols > .su-cell + .su-cell {
   border-left: 1px solid var(--su-hair);
   background: var(--su-bg-alt);
+}
+
+/* A .su block that ends a page needs a closing rule and room under it, or the
+   last row runs into the viewport edge and the page reads as cut off (Taylor,
+   2026-08-20). The border is what says "this ended" rather than "this scrolled". */
+.su-end {
+  border-bottom: 3px solid var(--su-rule);
+  margin-bottom: var(--su-6);
 }
 
 .su-panel {
