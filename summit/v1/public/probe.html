@@ -16,6 +16,7 @@
        (data) and only enriched by the prose. Pure + unit-tested
        (tests/unit/probe-report-rows.test.js). Replaces the regex-scrape that used to
        decide whether the structured card rendered at all. -->
+  <link rel="stylesheet" href="/summit-ui.css">
   <script src="/probe-report-rows.js"></script>
   <script>
     const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
@@ -117,6 +118,7 @@
     .chat-screen[data-mode="transfer"] .send-btn { align-self: flex-end; }
     /* No history and no finish escape hatch mid-close. */
     .chat-screen[data-mode="transfer"] .history-toggle,
+    .chat-screen[data-mode="transfer"] .turn-pinned,
     .chat-screen[data-mode="transfer"] .turn-past,
     .chat-screen[data-mode="transfer"] .finish-row { display: none; }
 
@@ -188,6 +190,21 @@
       font-size: 14px; line-height: 1.6; color: #4a5568; max-width: 36em;
       padding-left: 14px; border-left: 2px solid #2563eb; margin-bottom: 22px;
     }
+
+    /* Pinned artefacts. The focused card hides prior turns, and the second live walk
+       (2026-08-20) found the cost: the Prober asked about a diagram it had shown
+       earlier and the learner could not see it. Prose may roll away; anything they
+       might be asked to LOOK AT may not. Compact and clearly secondary — it is
+       reference material, not the question. */
+    .chat-screen .turn-pinned { margin: 0 34px 4px; padding: 12px 14px; background: #f6f9fe;
+      border: 1px solid #e9eff8; border-radius: 10px; max-width: 40em; }
+    .chat-screen .turn-pinned[hidden] { display: none; }
+    .chat-screen .pinned-head { font-size: 10.5px; font-weight: 660; letter-spacing: .1em;
+      text-transform: uppercase; color: #94a1b8; margin-bottom: 8px; }
+    .chat-screen .turn-pinned .message { font-size: 13.5px; line-height: 1.6; color: #4a5568;
+      margin: 0 0 10px; }
+    .chat-screen .turn-pinned .message:last-child { margin-bottom: 0; }
+    .chat-screen .turn-pinned pre { font-size: 12px; line-height: 1.65; margin: 0; }
 
     /* Collapsed history. INTERIM (2026-08-20): the rail is meant to be the way back
        into a finished concept, but that needs per-concept message segmentation the
@@ -471,13 +488,35 @@
       --r-soft:#5C6B65;
       --r-faint:#8C9A94;
       --r-rule:#E2E8E4;
-      --wash:#FBEBA6;          /* the highlighter */
-      --pen:#1F5D53;           /* the tutor's pen: links and actions */
-      --clay:#A85238;          /* a belief that will cost them */
-      --clay-wash:#F7EAE5;
-      --amber:#8A6414;         /* shaky, not wrong */
-      --amber-wash:#F6EFDB;
-      --r-green:#3F6B4A;       /* held under questioning */
+      /* ── ON THE SHARED PALETTE (2026-08-20) ────────────────────────────
+         Every colour below now resolves through summit-ui.css. The report kept
+         its own near-misses of the product's colours until today, so a learner
+         joined from a blue dashboard and landed on a green-accented report.
+
+         The MARGIN-NOTE CHARACTER IS UNCHANGED — paper ground, the serif, the
+         annotation bracket, the highlighter. Only the hues move. What reads as
+         this screen's personality is its typography and its layout, not the
+         particular green its buttons were.
+
+         --pen was #1F5D53. Two reasons it had to go: it disagreed with the
+         dashboards' accent, and a green ACTION colour sat one hue away from
+         green-means-held, so the button and the state scale were saying
+         different things in the same colour.
+
+         The state colours now take the validated two-step scale (a FILL clears
+         3:1, TEXT clears 4.5:1 — one value cannot do both), which also fixed a
+         real defect: the old clay/amber pair was ΔE 3.0 apart under
+         deuteranopia. */
+      --wash:#FBEBA6;          /* the highlighter — its own job, unchanged */
+      --pen:var(--su-accent);          /* actions: links, buttons. Summit blue. */
+      --pen-deep:var(--su-accent-deep);
+      --clay:var(--su-gap);            /* a belief that will cost them — TEXT step */
+      --clay-mark:var(--su-gap-fill);  /* …and the step for rules and brackets */
+      --clay-wash:var(--su-gap-wash);
+      --amber:var(--su-shaky);         /* shaky, not wrong */
+      --amber-mark:var(--su-shaky-fill);
+      --amber-wash:var(--su-shaky-wash);
+      --r-green:var(--su-held);        /* held under questioning */
       color:var(--r-ink); line-height:1.6; font-size:15px;
       font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
     }
@@ -607,7 +646,7 @@
       border-left:2px solid var(--clay); border-top:2px solid var(--clay);
       border-bottom:2px solid var(--clay); border-radius:3px 0 0 3px; margin:5px 0;
     }
-    .rep .note.fragile .bracket{border-color:var(--amber);}
+    .rep .note.fragile .bracket{border-color:var(--amber-mark);}
     .rep .note-body{min-width:0;}
     .rep .kind{
       font-size:10px; font-weight:700; letter-spacing:.14em; text-transform:uppercase;
@@ -632,7 +671,7 @@
       display:inline-flex; align-items:center; gap:6px; margin-top:10px;
       font:inherit; font-size:12.5px; font-weight:620; cursor:pointer;
       background:none; border:0; padding:0; color:var(--pen);
-      border-bottom:1.5px solid rgba(31,93,83,.3);
+      border-bottom:1.5px solid color-mix(in srgb, var(--pen) 30%, transparent);
     }
     .rep .goto:hover{border-bottom-color:var(--pen);}
     .rep .goto:focus-visible{outline:2px solid var(--pen); outline-offset:3px;}
@@ -650,7 +689,7 @@
       flex:0 0 auto; align-self:flex-start; margin-top:6px;
       font:inherit; font-size:12.5px; font-weight:620; cursor:pointer;
       background:none; border:0; padding:0; color:var(--pen);
-      border-bottom:1.5px solid rgba(31,93,83,.3);
+      border-bottom:1.5px solid color-mix(in srgb, var(--pen) 30%, transparent);
     }
     .rep .fix-more:hover{border-bottom-color:var(--pen);}
     .rep .fix-more:focus-visible{outline:2px solid var(--pen); outline-offset:3px;}
@@ -683,8 +722,8 @@
       background:var(--pen); color:#FBFCFA; font-size:14px; font-weight:620;
       padding:11px 18px; border-radius:8px;
     }
-    .rep .go:hover{background:#194B43;}
-    .rep .go:focus-visible{outline:3px solid rgba(31,93,83,.35); outline-offset:2px;}
+    .rep .go:hover{background:var(--pen-deep);}
+    .rep .go:focus-visible{outline:3px solid color-mix(in srgb, var(--pen) 35%, transparent); outline-offset:2px;}
     .rep .go .arrow{transition:transform .18s ease;}
     .rep .go:hover .arrow{transform:translateX(3px);}
     @media (prefers-reduced-motion:reduce){ .rep .go .arrow{transition:none;} }
@@ -809,8 +848,11 @@
     .arr{
       --paper:#FBFCFA; --paper-sunk:#F3F5F2;
       --a-ink:#1D2B27; --a-soft:#5C6B65; --a-faint:#8C9A94; --a-rule:#E2E8E4;
-      --pen:#1F5D53;
-      --clay:#A85238; --amber:#8A6414; --a-green:#3F6B4A;
+      /* Same move as .rep above — see that block for the reasoning. */
+      --pen:var(--su-accent); --pen-deep:var(--su-accent-deep);
+      --clay:var(--su-gap); --amber:var(--su-shaky); --a-green:var(--su-held);
+      --clay-mark:var(--su-gap-fill); --amber-mark:var(--su-shaky-fill);
+      --a-green-mark:var(--su-held-fill);
       --track:#E7ECE8;
       color:var(--a-ink); line-height:1.6; font-size:15px;
       font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
@@ -891,9 +933,9 @@
       font-size:16px; font-weight:600; color:var(--a-ink); font-variant-numeric:tabular-nums;
     }
     .arr .a-tally i{width:8px; height:8px; border-radius:2px; flex:0 0 auto;}
-    .arr .a-tally .s-gap i{background:var(--clay);}
-    .arr .a-tally .s-fragile i{background:var(--amber);}
-    .arr .a-tally .s-holding i{background:var(--a-green);}
+    .arr .a-tally .s-gap i{background:var(--clay-mark);}
+    .arr .a-tally .s-fragile i{background:var(--amber-mark);}
+    .arr .a-tally .s-holding i{background:var(--a-green-mark);}
 
     /* ── the map ─────────────────────────────────────────────── */
     .arr .a-sec{
@@ -938,9 +980,9 @@
       text-align:right; font-size:13.5px; font-variant-numeric:tabular-nums;
       font-weight:600; color:var(--bc);
     }
-    .arr .a-row.gap{--bc:var(--clay);}
-    .arr .a-row.fragile{--bc:var(--amber);}
-    .arr .a-row.holding{--bc:var(--a-green);}
+    .arr .a-row.gap{--bc:var(--clay-mark);}
+    .arr .a-row.fragile{--bc:var(--amber-mark);}
+    .arr .a-row.holding{--bc:var(--a-green-mark);}
     .arr .a-row.none{--bc:var(--a-faint); opacity:.6;}
     .arr .a-row.none .bar{
       background:repeating-linear-gradient(-45deg,var(--track) 0 3px,transparent 3px 6px);
@@ -965,8 +1007,8 @@
       font:inherit; font-size:14.5px; font-weight:620; cursor:pointer;
       background:var(--pen); color:#FBFCFA; border:0; border-radius:8px; padding:12px 20px;
     }
-    .arr .a-next:hover{background:#194B43;}
-    .arr .a-next:focus-visible{outline:3px solid rgba(31,93,83,.35); outline-offset:2px;}
+    .arr .a-next:hover{background:var(--pen-deep);}
+    .arr .a-next:focus-visible{outline:3px solid color-mix(in srgb, var(--pen) 35%, transparent); outline-offset:2px;}
     .arr .a-next .ar{transition:transform .18s ease;}
     .arr .a-next:hover .ar{transform:translateX(3px);}
 
@@ -1134,6 +1176,14 @@
       <div class="messages" id="messages">
         <!-- Everything before the learner's last message. Collapsed by default. -->
         <div class="turn-past" id="turnPast" hidden></div>
+        <!-- Anything an earlier turn SHOWED the learner: a diagram, a code block, a
+             worked example. Pinned rather than rolled into history, because the scan
+             refers back to them ("about that diagram — ...") and a question about
+             something the learner can no longer see is unanswerable. -->
+        <div class="turn-pinned" id="turnPinned" hidden>
+          <div class="pinned-head">Shown earlier</div>
+          <div id="turnPinnedBody"></div>
+        </div>
         <!-- The current turn: the question the learner is answering right now. -->
         <div class="turn-now" id="turnNow"></div>
       </div>
@@ -1307,7 +1357,13 @@
       // Keyed on the MAP, not on visited concepts: at session open nothing has been
       // reached yet and the rail used to hide entirely, which is why it only appeared
       // after the first answer. The map still has the root concepts to show.
-      if (!spine || !spine.map || !Array.isArray(spine.map.nodes) || spine.map.nodes.length === 0) {
+      // Keyed on having a map AT ALL, not on having rows. At session open nothing is
+      // reached and the frontier is no longer rendered, so an empty list is the normal
+      // first state — the footer still says what to expect. The rail hides only when
+      // there is no decomposition to speak of (a Pre-Test, or an unreadable payload).
+      if (!spine || !spine.map || !Array.isArray(spine.map.nodes)) { nav.hidden = true; return; }
+      if (spine.map.nodes.length === 0 && !spine.currentId && (spine.covered || 0) === 0
+          && !(spine.typical && spine.typical.low)) {
         nav.hidden = true;
         return;
       }
@@ -1316,7 +1372,13 @@
       // Rows are the map's nodes in VISIT order, then the frontier. Built as DOM
       // nodes rather than innerHTML because every label is model-authored text.
       const map = spine.map || { nodes: [], edges: [] };
-      const nodes = Array.isArray(map.nodes) ? map.nodes : [];
+      // FRONTIER ROWS ARE NOT RENDERED (2026-08-20, second live walk). A column of
+      // "Not yet reached" said "unknown amount left" and read as forever — worse than
+      // saying nothing. The footer now carries an honest expectation instead. The
+      // frontier still ships from the server (and its no-labels rule is still tested)
+      // because a map panel with real width would want it.
+      const nodes = (Array.isArray(map.nodes) ? map.nodes : [])
+        .filter((n) => n && n.state !== 'frontier');
       const rowIndex = new Map();
       const rows = nodes.map((n, i) => {
         rowIndex.set(n.id, i);
@@ -1402,9 +1464,23 @@
         ? ''
         : (covered === 1 ? 'concept so far' : 'concepts so far');
       $('spineBar').parentNode.style.display = 'none';
-      $('spineNote').textContent = transferPending
-        ? 'One problem, then your report.'
-        : 'The scan follows what you say, so it doubles back when that is where the gap is.';
+
+      // An EXPECTATION, not a denominator. The scan's length is decided turn by turn,
+      // so there is no fraction to show — but there is a real distribution, and a
+      // learner asking "how much longer" deserves an answer. Once they are past the
+      // usual range it stops predicting rather than predicting wrongly.
+      const tp = spine.typical;
+      let note;
+      if (transferPending) {
+        note = 'One problem, then your report.';
+      } else if (tp && tp.low && covered < tp.high) {
+        note = 'Most scans cover ' + tp.low + '\u2013' + tp.high + ' concepts.';
+      } else if (tp && tp.high && covered >= tp.high) {
+        note = 'Longer than most \u2014 the scan runs until the picture is clear.';
+      } else {
+        note = 'The scan follows what you say, so it doubles back when that is where the gap is.';
+      }
+      $('spineNote').textContent = note;
       nav.hidden = false;
     }
 
@@ -1466,10 +1542,33 @@
     // rollTurn moves the finished turn into the collapsed history block. Called on
     // every new learner message, so #turnNow only ever holds the exchange the
     // learner is looking at right now.
+    // How many earlier artefacts stay on screen. Two: enough for "the diagram AND
+    // the code above", few enough that the pin never outgrows the question.
+    const PINNED_MAX = 2;
+
+    // An assistant turn worth keeping in view — something the learner could be asked
+    // to LOOK at. Prose is not: the scan can restate prose, it cannot restate a
+    // diagram the learner can no longer see.
+    function carriesArtefact(el) {
+      if (!el || !el.classList || !el.classList.contains('assistant')) return false;
+      return !!el.querySelector('pre, code, img, svg, table');
+    }
+
     function rollTurn() {
-      const now = $('turnNow'); const past = $('turnPast');
+      const now = $('turnNow'); const past = $('turnPast'); const pin = $('turnPinnedBody');
       if (!now || !past) return;
-      while (now.firstChild) past.appendChild(now.firstChild);
+      while (now.firstChild) {
+        const el = now.firstChild;
+        if (pin && carriesArtefact(el)) {
+          // A clone goes to the pin and the original still lands in history, so the
+          // transcript stays whole and the pin is a view of it rather than a move.
+          pin.appendChild(el.cloneNode(true));
+          while (pin.children.length > PINNED_MAX) pin.removeChild(pin.firstChild);
+        }
+        past.appendChild(el);
+      }
+      const wrap = $('turnPinned');
+      if (wrap) wrap.hidden = !(pin && pin.children.length);
       updateHistoryToggle();
     }
 

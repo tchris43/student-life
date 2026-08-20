@@ -501,3 +501,25 @@ test('closedIn accumulates across a revisit instead of freezing the first count'
   st = { principle_id: 'A', probes: 2, closedIn: afterLeavingA };
   assert.deepEqual(mergeClosedIn(st, 'B'), { A: 3 }, 'the revisit was discarded');
 });
+
+// ── the typical scan length (2026-08-20, second live walk) ────────────
+// "A bunch of not-reached concepts" read as "unknown amount left", which is worse
+// than saying nothing. There is no denominator — the scan's length is decided turn
+// by turn — but there IS a real distribution, so the rail states an expectation.
+
+test('the spine ships a typical range, sourced and bounded', () => {
+  const spine = shapeSessionSpine({
+    payload: FIVE, probeState: { principle_id: 'P1', probes: 1, seen: ['P1'] },
+  });
+  assert.ok(spine.typical, 'no expectation was offered at all');
+  assert.ok(spine.typical.low >= 1 && spine.typical.high > spine.typical.low,
+    'the range is not a range');
+  assert.ok(spine.typical.high <= 30, 'an unbounded "typical" is not an expectation');
+});
+
+test('the typical range is NOT used as a denominator anywhere', () => {
+  const spine = shapeSessionSpine({
+    payload: FIVE, probeState: { principle_id: 'P1', probes: 1, seen: ['P1'] },
+  });
+  assert.equal(spine.progress, null, 'the expectation got turned back into a fraction');
+});

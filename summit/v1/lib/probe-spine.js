@@ -71,6 +71,27 @@ const CAP = 2;
 // The transfer problem is one slot at the end of the denominator.
 const TRANSFER_SLOTS = 1;
 
+// HOW LONG A SCAN USUALLY RUNS — an expectation, never a denominator.
+//
+// The second live walk (2026-08-20) surfaced the complaint the rail could not answer:
+// "surely there is a way to give the user a sense of when they'll be done." There is
+// no fraction to show — the Prober decides turn by turn when it has the picture, and
+// gapfinder_target_areas does not bind it. But there IS a distribution, and a learner
+// asking how much longer deserves a real answer rather than a column of grey dots.
+//
+// Measured 2026-08-20 over the 43 sessions that had been scored at that point:
+//
+//   select jsonb_array_length(probe_principle_gaps) from sessions
+//   where probe_principle_gaps is not null;
+//   -> median 8, p25 7, p75 10, range 4-28
+//
+// The middle half. RECOMPUTE THIS as the sample grows — it is a stated fact about
+// real sessions, and a stale one quietly becomes a false claim. Deliberately a
+// constant rather than a live query: this is read on every rail refresh, and an
+// aggregate over the sessions table per turn is not worth a percentile that moves
+// a fraction of a concept per month.
+const TYPICAL_SCAN = { low: 7, high: 10, measuredOn: '2026-08-20', sampleSize: 43 };
+
 // pickConcept — THE ALLOWLIST. Two fields, named explicitly. Returns null for
 // anything that isn't a usable concept, so a half-formed hierarchy row is dropped
 // rather than rendered as a blank step in the rail.
@@ -305,7 +326,7 @@ function shapeSessionSpine({ payload, probeState, onTransfer = false, scanTarget
   if (all.length === 0) {
     return {
       concepts: [], currentId: null, closedIds: [], closedCount: 0, closedIn: {},
-      probes: 0, cap: CAP, scanTarget: target, remaining: 0, covered: 0,
+      probes: 0, cap: CAP, scanTarget: target, remaining: 0, covered: 0, typical: TYPICAL_SCAN,
       map: { nodes: [], edges: [] }, progress: null,
     };
   }
@@ -330,12 +351,13 @@ function shapeSessionSpine({ payload, probeState, onTransfer = false, scanTarget
     scanTarget: target,
     remaining,
     covered: covered.size,
+    typical: TYPICAL_SCAN,
     map: buildMap(payload, seen, currentId),
     progress: null,   // see NO DENOMINATOR above
   };
 }
 
-module.exports = { shapeSessionSpine, mergeSeen, mergeClosedIn, buildMap, pickConcept, CAP, TRANSFER_SLOTS };
+module.exports = { shapeSessionSpine, mergeSeen, mergeClosedIn, buildMap, pickConcept, CAP, TRANSFER_SLOTS, TYPICAL_SCAN };
 
 // ── The endpoint handler ──────────────────────────────────────────────
 // GET /api/probe/v2/:sessionId/spine — the rail's read.
@@ -368,7 +390,7 @@ async function handleProbeV2Spine(req, res, deps) {
   }
 
   const EMPTY = { concepts: [], currentId: null, closedIds: [], closedCount: 0, closedIn: {},
-    probes: 0, cap: CAP, scanTarget: null, remaining: 0, covered: 0,
+    probes: 0, cap: CAP, scanTarget: null, remaining: 0, covered: 0, typical: TYPICAL_SCAN,
     map: { nodes: [], edges: [] }, progress: null };
   if (!meta.materialId) return res.status(200).json(EMPTY);
 
