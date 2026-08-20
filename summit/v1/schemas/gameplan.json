@@ -174,6 +174,31 @@
             "enum": ["strong", "workable", "insufficient"],
             "description": "How well the top-level analogical_domain maps to this principle, per Scott's A3 Analogy Escalation Sequence. strong = A3 begins at Nudge. workable = A3 begins at Concrete Scenario. insufficient = A3 falls back to universal domains or searches for an alternative in the moment. When analogical_domain is null, set this to 'insufficient' for every principle."
           },
+          "unit_id": {
+            "type": "string",
+            "description": "OPTIONAL, project mode only (shared-todo #276 item 3 / #297, 2026-08-20). The `unit_id` of the master decomposition node this principle is built from — a pointer back into `projects.master_gameplan.decomposition`. This is NOT the same namespace as `id`: `id` is the per-session key Agent 2 mints and reuses across sessions (agent2.md L270), while `unit_id` names the master unit. Nothing else recorded the correspondence, and it cannot be recovered afterwards: measured 2026-08-20 over 475 live principles in 77 project sessions, ZERO carried a unit_id, and matching on the id string resolved only 117/475 (25%) — with a coincidental match being worse than none, since it would silently bind the WRONG element set. Emitted by Agent 2 (it already reads the master curriculum, whose entries name their `units` directly). ABSENT on standalone / session-1 / bypassCurriculum gameplans, which have no master to point at, and absence is never an error — it means this principle carries no element substrate. The backend reads this key and NOTHING ELSE to attach scoring_path/scoring_n; see lib/element-substrate-brief.js.",
+            "x-emitted-by": "agent2"
+          },
+          "scoring_n": {
+            "type": "integer",
+            "description": "BACKEND-WRITTEN, NOT Agent 2's to emit (stripped from the Anthropic tool schema in getGameplanTool — see the x-backend-written note there). The count of derivable steps in scoring_path, forward-COPIED verbatim from the master decomposition node named by unit_id. This is Agent 4's denominator: posture is k/n, where n is this number and k is how many of those elements the learner produced unaided (#276 item 4, #290). Copied, never re-derived and never recounted here — the master's own validator (checkDependencyCompleteness / scoring_n_mismatch) is the single place the count is checked, so a second derivation could only introduce disagreement. Absent whenever unit_id is absent, no master node matches it, or the matched node carries no substrate."
+          },
+          "scoring_path": {
+            "type": "array",
+            "description": "BACKEND-WRITTEN, NOT Agent 2's to emit (stripped from the Anthropic tool schema in getGameplanTool). The master node's ordered element list, forward-COPIED verbatim: the authored answer key Agent 3 descends against and Agent 4 counts against (#276 items 3-4). Scott's spec is explicit that this is a forward-copy and not a re-derivation, which is why it is deliberately invisible to Agent 2 — a model that can see the field is a model that can author a competing one, and two answer keys for one principle is worse than none. Step shape is the master's and is validated there, so items are left open here (additionalProperties: true) rather than re-specified: a stricter local copy would start rejecting carves the master already accepted.",
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "properties": {
+                "step_key": { "type": "string", "description": "Unique within its own node; disjoint from every unit_id and leaf_key document-wide (Taylor's 2026-08-17 ruling, enforced in lib/master-gameplan-schema.js)." },
+                "kind": { "type": "string", "enum": ["derivable", "input"], "description": "derivable = an element the learner produces; it enters n and carries a canonical. input = material handed over freely; it never enters n and carries leaf_ref instead." },
+                "prompt": { "type": "string" },
+                "canonical": { "type": "string", "description": "The correctness gate's answer key. Required on derivable steps, absent on input steps." },
+                "builds_on": { "type": "array", "items": { "type": "string" } },
+                "leaf_ref": { "type": "string" }
+              }
+            }
+          },
           "type": {
             "type": "string",
             "enum": ["trunk", "leaf"],

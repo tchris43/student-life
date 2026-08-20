@@ -12,6 +12,7 @@
 const fs = require('fs');
 const path = require('path');
 const Ajv = require('ajv');
+const { attachElementSubstrate } = require('./element-substrate-brief');
 
 // =====================================================================
 // Ajv setup — compile gameplan schema once at module load (hot path).
@@ -201,7 +202,11 @@ function buildSizingRetryMessages(messages, sizing) {
 //   4. On valid gameplan: single atomic db.updateSession with all 3 columns
 //      (gameplan + phase='loop' + synthesisDurationMs). One UPDATE, so a
 //      partial failure can't leave phase='loop' with gameplan=NULL.
-async function synthesizeAndStore({ intakeMessages, sessionId, callTool, db }) {
+// `masterGameplan` is OPTIONAL and project-only (#276 item 3): the project's
+// existing master, read before A2 ran. Its only use is the element-substrate
+// forward-copy below. Omitting it (standalone, session 1, or any caller that
+// does not pass it) simply skips that pass — it can never fail a synthesis.
+async function synthesizeAndStore({ intakeMessages, sessionId, callTool, db, masterGameplan = null }) {
   const start = Date.now();
   let gameplan = null;
 
@@ -317,6 +322,29 @@ async function synthesizeAndStore({ intakeMessages, sessionId, callTool, db }) {
       success: false,
       error: 'Synthesis failed: invalid or missing gameplan after 2 attempts.',
     };
+  }
+
+  // ELEMENT SUBSTRATE (#276 item 3) — copy each principle's authored element set
+  // down from the master decomposition, keyed by the unit_id Agent 2 emits
+  // (#297). Runs AFTER validation and BEFORE the write, so what gets persisted is
+  // what Agent 3 reads and Agent 4 scores against — one stored artifact, no
+  // recomputation at read time that could drift from what was scored.
+  //
+  // Wrapped, and deliberately so: this is additive enrichment on a synthesis that
+  // has already SUCCEEDED. A defect here must never cost the learner the session
+  // they just finished intake for — they would wait 30-200s and get "Synthesis
+  // failed" over a field the scorer does not even read yet. Degrade to no
+  // substrate; never to no session.
+  try {
+    const { stats } = attachElementSubstrate(gameplan, masterGameplan);
+    if (stats.attached > 0 || stats.unresolved > 0) {
+      console.log(
+        `[synthesis] element substrate session=${sessionId} attached=${stats.attached}/${stats.principles} `
+        + `unresolved=${stats.unresolved}`,
+      );
+    }
+  } catch (err) {
+    console.error(`[synthesis] element-substrate attach threw session=${sessionId}:`, err.message);
   }
 
   // Atomic UPDATE — single DB call writes gameplan + phase + duration.

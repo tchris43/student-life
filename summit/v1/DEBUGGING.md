@@ -731,3 +731,24 @@ inherits it, so never add per-call-site provider branches.
 - If the drill **asks the learner to DERIVE the back of a flashcard**: `kind` stopped reaching the node. Cards are minted `kind:'recall'`; an unmarked leaf defaults to `'conceptual'`, which poses "generate it".
 - If a scoped Fluency handler **accepts two scopes at once**: someone re-introduced a local two-way XOR. The single definition is `validScope`/`scopeIdOf` in `lib/fluency-scope.js` — four consumers share it (drill, cards, speed round, `/api/fluency/node/ignore`).
 - **Known dead-end, not a bug:** the speed round on an upload scope returns 0 items. It selects on *sharp sentences*, which only a Summit session produces; an uploaded deck has none.
+
+## Element substrate in the session brief (#276 item 3 — 2026-08-20)
+- If a principle has **no `scoring_path`** in `sessions.gameplan` and you expected one: check that
+  Agent 2 emitted `unit_id` on that principle (shared-todo #297). No `unit_id` = no join = no
+  substrate, silently and by design. This is the state of ALL production gameplans until Scott
+  publishes the agent2.md line.
+- If `attached=0` but `unresolved>0` in the `[synthesis] element substrate` log line: A2 named a
+  `unit_id` the master decomposition does not have. Real drift — compare
+  `sessions.gameplan->principle_hierarchy` against `projects.master_gameplan->decomposition`.
+- If **no log line appears at all**: both counts were zero, which is the inert case. The line is
+  deliberately silent when nothing attached and nothing was unresolved.
+- If `scoring_n` **disagrees with the master**: it is supposed to — `lib/element-substrate-brief.js`
+  COPIES the count and never recounts. Fix it on the master; `scoring_n_mismatch` in
+  `lib/master-gameplan-schema.js` is the one place the count is policed.
+- If Agent 2 starts **emitting its own `scoring_path`**: the strip in `server.js#getGameplanTool`
+  was removed or broke. Both `scoring_path` and `scoring_n` must be deleted from the Anthropic copy
+  while staying in `schemas/gameplan.json` for Ajv. Guarded by `tests/unit/gameplan-tool.test.js`.
+- If the **enriched gameplan fails Ajv** after synthesis: `principle_hierarchy.items` is
+  `additionalProperties:false`, so all three fields must be declared in `schemas/gameplan.json`.
+  Symptom is quiet — synthesis wraps the attach in try/catch, so you lose the substrate, not the
+  session.

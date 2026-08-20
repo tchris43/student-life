@@ -990,6 +990,19 @@ function getGameplanTool() {
   // top-level oneOf/anyOf — but the destructure protects against future drift.
   // Ajv still enforces the cross-field rule server-side via validateGameplan.
   const { allOf, oneOf, anyOf, ...schemaForAnthropic } = fullSchema;
+  // x-backend-written (#276 item 3): `scoring_path` and `scoring_n` exist on
+  // principle_hierarchy items for AJV — the backend forward-copies them off the
+  // master decomposition after synthesis (lib/element-substrate-brief.js) and the
+  // stored gameplan must validate with them present. Agent 2 must NOT see them.
+  // Scott's spec is explicit that this is a forward-copy and not a re-derivation,
+  // and a model that can see the field is a model that can author a competing
+  // one — two answer keys for one principle is worse than none, and the wrong one
+  // would silently become Agent 4's denominator. `unit_id` deliberately STAYS: it
+  // is the one part of this A2 does emit (#297).
+  try {
+    const stripped = schemaForAnthropic.properties?.principle_hierarchy?.items?.properties;
+    if (stripped) { delete stripped.scoring_path; delete stripped.scoring_n; }
+  } catch { /* a shape change here must never break the tool definition */ }
   return {
     name: 'produce_gameplan',
     description: 'Produce a structured Gameplan for Agent 3 to teach against. The Gameplan is the entire interface between Agent 1 (intake) and Agent 3 (core loop). It must capture topic and motivation (why the learner is here), the background_landscape Agent 1 surfaced (with verification status), observed_relationship_to_material (the learner\'s opening production on the topic), what_didnt_surface (Agent 1\'s note on what was notably absent), analogical_domain (the domain Agent 3 can reach for during analogical reasoning, or null), mastery_archetype (the intended FORM of mastery for this project — produce_the_artifact / apply / master_the_artifact / living_analogy — persisted on the master so it recurs to Agent 1 every returning session), spine (the committed world or lens the session\'s episode lives inside, with its current state — formerly bridging_world), posture (free-text descent calibration for Agent 3 per Scott\'s 2026-06-30 overhaul — every learner enters Tier 4 and A2 hands forward where descent has landed, it does NOT commit a starting tier), principle_hierarchy (ordered sub-principles with depends_on, per-principle analogical_rating, and optional trunk/leaf type), close_spec (the session\'s transfer-problem spec Agent 3 EXECUTES rather than improvises — form by archetype, scope, and the 2-4 operational rubric bullets Agent 4 grades against), and source_material_refs.',
@@ -4301,6 +4314,12 @@ app.post('/api/chat', async (req, res) => {
             sessionId,
             callTool,
             db,
+            // #276 item 3: the master A2 sliced today's brief out of. Used only
+            // to forward-copy each principle's element set (scoring_path /
+            // scoring_n) into the brief, keyed by the unit_id A2 emits (#297).
+            // Null on standalone and on project session 1 — both correct: there
+            // is no master to copy from, so the pass is a no-op.
+            masterGameplan: masterBeforeA2,
           });
           // ---- Master gameplan persistence (project session 1 only) ----
           // When this is the FIRST session of a project (project_id set,
