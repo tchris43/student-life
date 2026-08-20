@@ -35,7 +35,11 @@ const MAX_CONNECTION_CHARS = 300;
 // Capped so the note pane never needs a scrollbar: the report is a dashboard, and
 // a correction that runs past the panel is one the learner has to chase. Nine
 // clamped lines at 14px is roughly this many characters (Taylor, 2026-08-20).
-const MAX_EXPLANATION_CHARS = 560;
+// Raised back to 1200 (Taylor, 2026-08-20: "I don't actually want to cap the
+// explanation so short. Maybe we let it go longer but collapse?"). The report shows
+// six lines and a control for the rest, so length is a reading decision rather than
+// a layout constraint.
+const MAX_EXPLANATION_CHARS = 1200;
 
 // Cutting a correction mid-word is worse than a shorter one: the first live run
 // ended cards on "...you can't w" and "...a memo table i". Trim back to the last

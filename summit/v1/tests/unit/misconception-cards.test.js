@@ -136,12 +136,17 @@ test('uncovered material: explanations still produced, problems still null', asy
   assert.ok(cards.every((c) => c.explanation === 'Because you said Y.'));
 });
 
-test('the explanation is capped harder than a lesson would be', async () => {
+// The cap moved to 1200 on 2026-08-20: the report collapses a long correction to
+// six lines with a control, so length stopped being a layout constraint. The cap
+// still exists — past ~1200 characters a correction has become the lesson the
+// learner was supposed to build.
+test('the explanation is capped, but long enough to be a real correction', async () => {
   const model = fakeModel({ problem_id: '', connection: '', explanation: 'z '.repeat(5000), belief_restated: 'b' });
   const cards = await buildMisconceptionCards({
     gaps: [gap()], materialId: MATERIAL, callModelWithTool: model, sessionId: 's1',
   });
-  assert.ok(cards[0].explanation.length <= 900);
+  assert.ok(cards[0].explanation.length <= 1200);
+  assert.ok(cards[0].explanation.length > 900, 'the cap should allow a fuller correction now');
 });
 
 test('matcher error: no explanation, but the belief still survives', async () => {

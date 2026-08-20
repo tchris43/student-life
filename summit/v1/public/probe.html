@@ -250,9 +250,14 @@
     #resultScreen:has(.rep){overflow-y:auto;}
     #resultScreen:has(.rep) .card{max-width:none; margin:0; padding:0; background:none; box-shadow:none;}
     .rep{
+      /* Fixed under the page header WITH ITS OWN SCROLLBAR. Scrolling used to
+         depend on .probe-main > .screen > .card cooperating, and that chain has
+         measured zero-height more than once tonight, so the report stopped asking
+         and scrolls itself. */
       position:fixed; left:0; right:0; bottom:0; top:var(--summit-header-h, 52px);
-      padding:10px 16px 12px; background:var(--paper-sunk); z-index:5;
-      display:flex; flex-direction:column; min-height:0;
+      overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain;
+      background:var(--paper-sunk); z-index:5;
+      padding:10px 16px 20px;
     }
     .rep > .shell-inner{flex:1 1 auto; min-height:0; display:flex; flex-direction:column;
                         width:100%; max-width:1340px; margin:0 auto;}
@@ -303,8 +308,8 @@
     /* The session pane keeps a fixed height and sticks, so the transcript stays
        beside a long note instead of scrolling away with the page. */
     .rep .pane.live{
-      position:sticky; top:10px; overflow:hidden;
-      height:calc(100vh - var(--summit-header-h, 52px) - 30px);
+      position:sticky; top:0; overflow:hidden;
+      height:calc(100vh - var(--summit-header-h, 52px) - 40px);
     }
     .rep .pane-head{
       display:flex; align-items:center; gap:14px; padding:11px 18px;
@@ -378,7 +383,10 @@
     .rep .goto:focus-visible{outline:2px solid var(--pen); outline-offset:3px;}
     .rep .fix{
       margin:14px 0 0; font-size:14px; line-height:1.68; color:var(--r-soft); max-width:58ch;
+      display:-webkit-box; -webkit-box-orient:vertical; overflow:hidden;
+      -webkit-line-clamp:6;
     }
+    .rep .fix.open{-webkit-line-clamp:unset; display:block; overflow:visible;}
     .rep .fix.open{
       -webkit-line-clamp:unset; display:block; overflow-y:auto; flex:1 1 auto; min-height:0;
       padding-right:8px;
@@ -1374,20 +1382,15 @@
       moreBtn.textContent = 'Show the rest';
       // The clamp is computed, not guessed: whole lines that fit the space left
       // after the headline, the quote and the problem block have taken theirs.
-      // A guessed line count is what put the correction underneath the problem.
+      // Is anything actually hidden? A -webkit-line-clamp box reports its CLAMPED
+      // height as scrollHeight, so the usual overflow test can never fire — lift the
+      // clamp for one measurement, then restore it.
       requestAnimationFrame(() => {
-        const lh = parseFloat(getComputedStyle(fixEl).lineHeight) || 22;
-        const room = fixEl.clientHeight;
-        const lines = room > 0 ? Math.max(3, Math.floor(room / lh)) : 3;
-        fixEl.style.setProperty('--fix-lines', String(lines));
-        // Measure the UNCLAMPED height: a line-clamped box reports its clamped
-        // height as scrollHeight, so the usual overflow test can never fire.
-        const prevClamp = fixEl.style.webkitLineClamp;
+        const before = fixEl.style.webkitLineClamp;
         fixEl.style.webkitLineClamp = 'unset';
         const full = fixEl.scrollHeight;
-        fixEl.style.webkitLineClamp = prevClamp;
-        const truncated = full > (lines * lh) + 2;
-        moreBtn.style.display = truncated ? '' : 'none';
+        fixEl.style.webkitLineClamp = before;
+        moreBtn.style.display = (full > fixEl.clientHeight + 2) ? '' : 'none';
       });
 
       // A note with no authored problem is a real outcome (the matcher's no-match
