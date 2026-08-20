@@ -36,6 +36,9 @@
 
 'use strict';
 
+// #282 — one row per generation that never reached the learner (migration 083).
+const { recordGenerationFailure, PHASE } = require('./generation-failures.js');
+
 const path = require('path');
 const fs = require('fs');
 // Cost/latency capture only (migration 066) — fire-and-forget telemetry with no
@@ -571,6 +574,16 @@ async function handleProbeChat(req, res, deps) {
     }
   } catch (err) {
     console.error(`[probe-chat] handler failed phase=${phase}:`, err.message);
+    // #282 — record the turn that did not happen. Fire-and-forget and NOT awaited:
+    // the learner is already looking at an error, and logging must not add latency
+    // to it or turn a failed turn into a crashed handler.
+    recordGenerationFailure(deps, {
+      sessionId,
+      endpoint: 'probe-chat',
+      agent: `probe:${phase}`,
+      phase: PHASE.STREAM,
+      error: err,
+    });
     try {
       writeSse(res, { type: 'error', error: 'handler_failed' });
     } catch (writeErr) { /* connection already closed */ }

@@ -27,6 +27,8 @@ const { isUploadScopeId } = require('./fluency-upload.js');
 // #283 — the deterministic drill loop. Required unconditionally (it is cheap and
 // pure at load); whether it RUNS is the FLUENCY_DETERMINISTIC_DRILL flag below.
 const { runDeterministicDrill } = require('./fluency-drill-deterministic.js');
+// #282 — one row per generation that never reached the learner (migration 083).
+const { recordGenerationFailure, PHASE } = require('./generation-failures.js');
 // Cost/latency capture only (migration 066) — fire-and-forget telemetry with no
 // bearing on drill behavior, so it's required directly rather than deps-injected.
 const tokenUsage = require('../token-usage.js');
@@ -804,6 +806,20 @@ async function handleFluencyDrill(req, res, deps) {
     writeSse(res, { type: 'done' });
   } catch (err) {
     console.error(`[fluency-drill] handler failed session=${sessionId}: ${err.message}`);
+    // #282 — the exact surface Scott's report came from: a full-screen "Something
+    // went wrong" that left NOTHING in the database. Not awaited (see probe-chat).
+    // systemPromptChars is passed because Scott's first hypothesis was context
+    // overflow; the next person should be able to rule that in or out from the row.
+    recordGenerationFailure(deps, {
+      sessionId,
+      userId: req.user_id || null,
+      endpoint: 'fluency-drill',
+      agent: 'agent_fluency_drill',
+      phase: PHASE.STREAM,
+      error: err,
+      systemPromptChars: systemPrompt ? systemPrompt.length : null,
+      meta: { deterministic: isDeterministicDrill() },
+    });
     writeSse(res, { type: 'error', error: 'handler_failed' });
   } finally {
     res.end();

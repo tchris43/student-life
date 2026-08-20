@@ -4929,6 +4929,42 @@ async function setFluencyDrillState(sessionId, state) {
   }
 }
 
+// ----- generation failures (shared-todo #282, migration 083) -----
+//
+// One row per generation that failed before reaching the learner. FIRE-AND-FORGET
+// by contract: it is called from catch blocks on requests that are already
+// failing, so it logs and returns false rather than throwing. A missing migration
+// must cost the row, never the handler.
+async function insertGenerationFailure(row) {
+  try {
+    const client = getClient();
+    if (!client) return false;
+    const { error } = await client.from('generation_failures').insert({
+      session_id: row.sessionId ?? null,
+      user_id: row.userId ?? null,
+      endpoint: row.endpoint ?? null,
+      agent: row.agent ?? null,
+      model: row.model ?? null,
+      provider: row.provider ?? null,     // NULL = Anthropic (migration 077 convention)
+      phase: row.phase ?? null,
+      error_name: row.errorName ?? null,
+      error_message: row.errorMessage ?? null,
+      status_code: row.statusCode ?? null,
+      attempt: row.attempt ?? null,
+      system_prompt_chars: row.systemPromptChars ?? null,
+      meta: row.meta ?? null,
+    });
+    if (error) {
+      console.error('[insertGenerationFailure] failed:', error.message);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error('[insertGenerationFailure] threw:', err && err.message);
+    return false;
+  }
+}
+
 // Read the cached Decomposer payload + publish status by material_id. The
 // payload includes the SERVER-ONLY answer key/rubric — callers (Scorer, entry
 // gate) use it server-side; it must NEVER be returned to a client.
@@ -5600,6 +5636,7 @@ module.exports = {
   saveProbeState,
   persistProbeReports,
   persistProbeCards,
+  insertGenerationFailure,
   getFluencyDrillState,
   setFluencyDrillState,
   setProbeTransfer,
