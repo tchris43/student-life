@@ -549,6 +549,35 @@ frontend/navigation defects, not pedagogy — they are Taylor's builds, not Scot
 
 ## Probe Mode (Gap-Finder / Pre-Test — Prober, Scorer, report card)
 
+### Session-screen redesign — SECOND live walk (2026-08-20, Taylor, Maze)
+Source: live session `probe-v2-3838165c`. After the map shipped.
+
+**REGRESSION, mine, and the worst one so far.** The Prober asked about a diagram it
+had shown earlier and the learner could no longer see it. The focused card hides every
+prior turn, so any artefact the scan refers back to — a diagram, a code block, a
+worked example — is gone at the moment it is being asked about. This makes a question
+unanswerable through no fault of the learner, and it is a direct cost of the
+one-question-owns-the-screen change. Fix: any earlier assistant turn carrying an
+artefact stays pinned above the question rather than rolling into history.
+Status: 🛠 ready-to-ship
+
+**Asked a question already answered.** Recurrence — the anti-parrot / `established`
+suppression in `[SCAN STATE]` is not holding. Prompt-side, not frontend.
+Status: ⏳ Scott-pending
+
+**"A bunch of not-reached concepts" reads badly; wants a sense of when they will be
+done.** The frontier dots communicate "unknown amount left" and that is worse than
+nothing. Real distribution across 43 scored sessions: median 8 concepts, p25 7,
+p75 10, range 4–28. An honest expectation ("most scans cover 7–10") is available
+where a denominator is not. Status: 🛠 ready-to-ship
+
+**"Still no new results screen" (2nd report).** NOT a code problem — Render serves
+`repBuild` and the session has 4 misconception notes, so the arrival screen renders.
+The other agent's own comment in `probe.html` names this exact trap: the split was
+"fixed three times against a browser serving an older file." Stale cached document.
+The `probe-build` meta stamp does not distinguish the two builds; absence of
+`spineEdges` in the served HTML does. Status: 👁 monitor
+
 ### Session-screen redesign — first live walk (2026-08-20, Taylor as learner, Maze)
 Source: live session `probe-v2-4322be6e`. Rail/focused-card/split-pane shipped
 `c24837a` + `f360898`. First run against the real Prober. Nine findings.
