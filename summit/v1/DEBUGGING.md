@@ -803,3 +803,10 @@ inherits it, so never add per-call-site provider branches.
 - If a "scroll fix" appears to do nothing: the edit probably matched a DUPLICATE declaration. `.rep` is declared twice in probe.html — grep the property across the whole file and confirm which one wins.
 - If a layout test passes but the page is unscrollable by hand: the test used `scrollIntoView`. `overflow:hidden` still accepts programmatic `scrollTop` — only `page.mouse.wheel` reproduces a user. Use `tests/browser/helpers/scroll.js`.
 - Repro/regression: `npx playwright test tests/browser/scroll-reachability.spec.js`
+
+## Concept tagger / misconception-card coverage
+- If a card shows a belief but NO problem on a topic the catalog covers: the carve has no concept tags. Check `probe_materials.probe_payload.principle_hierarchy[].concepts` — absent on every carve made before 2026-08-20, and the material-keyed fallback in `lib/misconception-catalog.js` only covers Reynolds' DFS material. Re-carve to tag.
+- If cards lost coverage after a catalog edit: check `lib/concept-bank.js` — a renamed concept id orphans every carve already tagged with the old one. Ids are persisted; add, never rename.
+- If a card routes to a clearly unrelated problem: check the tags on that principle. More than one or two concepts on a principle widens the candidate pool past where the matcher stays reliable — `MAX_CONCEPTS_PER_PRINCIPLE` in `lib/concept-tagger.js` caps it at 3.
+- If a carve succeeds but the log has no `concept-tagged N principles` line: tagging returned nothing. It is fail-soft by design (`tagAndApply` swallows everything) — look for `[concept-tagger]` warnings. The carve itself is unaffected.
+- If a newly authored catalog entry never gets matched: confirm its concept key exists in the bank — `tests/unit/concept-tagger.test.js` asserts this, so a red gate names it.

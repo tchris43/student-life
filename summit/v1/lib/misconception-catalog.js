@@ -48,13 +48,16 @@ const CATALOG = {
           'the base case is an entire row and column, not a single cell — a learner thinking of '
           + 'one scalar base case seeds the grid wrong.',
       },
-      {
-        id: 'LC104',
-        title: 'Maximum Depth of Binary Tree',
-        url: 'https://leetcode.com/problems/maximum-depth-of-binary-tree/',
-        discriminates:
-          'stopping at a leaf instead of at null — an off-by-one that only shows on lopsided trees.',
-      },
+      // REMOVED 2026-08-20 — LC104 "Maximum Depth of Binary Tree", which claimed to
+      // discriminate "stopping at a leaf instead of at null". The verifier
+      // (lib/misconception-catalog-checks.js) could not reproduce it: a
+      // leaf-stopping implementation and a null-stopping one return the SAME depth,
+      // including on lopsided trees, because the leaf case is just the null case
+      // unrolled one level. A learner routed there would get the right answer while
+      // still holding the wrong belief — the silent failure this catalog exists to
+      // prevent. Taylor ruled "drop it" over "park it": cheap to restore if Scott
+      // finds a problem that actually punishes the belief. Do NOT re-add without a
+      // passing check.
     ],
 
     // P8 — Overlapping subproblems as the DP trigger. Added 2026-08-17 after the
@@ -134,6 +137,141 @@ const CATALOG = {
   },
 };
 
+// ── The concept-keyed view — how the catalog is meant to be read ───────────
+//
+// IN ONE LINE: the same authored problems above, reachable by CONCEPT instead of
+// by which upload they were authored against.
+//
+// WHY (Taylor, 2026-08-20). CATALOG is keyed by materialId — one specific PDF — so
+// every other upload a professor makes gets zero coverage no matter how well the
+// catalog grows. Problems do not discriminate a *material*, they discriminate a
+// *wrong belief*, and wrong beliefs are topic-level and finite. Keying on concept
+// is what lets a lecture nobody has seen yet already have coverage.
+//
+// NOTHING IS DUPLICATED HERE. These are REFERENCES into the arrays above, not
+// copies: authoring still happens in one place, and the two views cannot drift.
+//
+// ONE CONCEPT PER PROBLEM SET, DELIBERATELY. Several of these belong under a
+// second concept if you squint — LC518/LC377 are the combinations-vs-permutations
+// discriminator as much as the loop-order one, LC416 is also 0/1-vs-unbounded. They
+// are listed once anyway. Cross-listing widens the candidate pool the matcher
+// chooses from, and a wide pool is where near-misses start outnumbering real
+// matches — the label-fishing failure logged against the Gap-Finder. Narrow
+// candidate sets are what make a match checkable.
+//
+// AUTHORED DIRECTLY AGAINST CONCEPTS, 2026-08-20. The eight below were never tied
+// to a material — they were chosen because the FIRST LIVE TAGGING RUN on Reynolds'
+// DFS carve tagged its 13 principles with exactly these concepts and found nothing
+// authored. That is the whole reason to key on concepts: the gap was visible before
+// a learner hit it. Every one carries a runnable check in
+// lib/misconception-catalog-checks.js — the gate rejects an entry without one.
+const CONCEPT_PROBLEMS = {
+  'optimal-substructure': [
+    {
+      id: 'LC322',
+      title: 'Coin Change',
+      url: 'https://leetcode.com/problems/coin-change/',
+      discriminates:
+        'taking the largest coin first is locally optimal and globally wrong. coins=[1,3,4], '
+        + 'amount=6 is 2 the right way (3+3) and 3 greedily (4+1+1) — the greedy prefix is not '
+        + 'part of any optimal solution, which is what "optimal substructure" is asserting.',
+    },
+  ],
+
+  'recurrence-relation': [
+    {
+      id: 'LC746',
+      title: 'Min Cost Climbing Stairs',
+      url: 'https://leetcode.com/problems/min-cost-climbing-stairs/',
+      discriminates:
+        'the recurrence takes the MINIMUM of the two predecessors, not their sum. A learner who '
+        + 'carries over f(n)=f(n-1)+f(n-2) from the counting version returns 60 on cost=[10,15,20] '
+        + 'where the answer is 15 — the shape of the recurrence is what the problem is asking for.',
+    },
+  ],
+
+  'recurrence-solving': [
+    {
+      id: 'LC509',
+      title: 'Fibonacci Number',
+      url: 'https://leetcode.com/problems/fibonacci-number/',
+      discriminates:
+        'counting the DEPTH of the recursion tree instead of its NODES. A learner who reads n '
+        + 'levels as n calls predicts 25 calls at n=25; the naive recursion actually makes 242,785. '
+        + 'The gap between those two numbers is the entire reason memoisation matters here.',
+    },
+  ],
+
+  'asymptotic-notation': [
+    {
+      id: 'LC1',
+      title: 'Two Sum',
+      url: 'https://leetcode.com/problems/two-sum/',
+      discriminates:
+        'that constants and "n is small anyway" rescue a quadratic scan. On n=2000 with no pair '
+        + 'present, the hash pass does 2,000 comparisons and the nested loop does 1,999,000 — a '
+        + 'factor of a thousand at an n that still looks small.',
+    },
+  ],
+
+  'partition-merge-invariants': [
+    {
+      id: 'LC912',
+      title: 'Sort an Array',
+      url: 'https://leetcode.com/problems/sort-an-array/',
+      discriminates:
+        'the merge step must consume exactly one element per step. A learner who advances BOTH '
+        + 'pointers on a tie silently DROPS elements — on [5,2,5,1,2,5,3] the output comes back '
+        + 'with 4 of the 7 values. The result still looks sorted, which is why it survives a glance.',
+    },
+  ],
+
+  'binary-search-invariant': [
+    {
+      id: 'LC704',
+      title: 'Binary Search',
+      url: 'https://leetcode.com/problems/binary-search/',
+      discriminates:
+        'looping on `lo < hi` instead of `lo <= hi` never examines the final single candidate. '
+        + 'On [-1,0,3,5,9,12] it finds 3, 9 and -1 correctly and returns -1 for 12 — the bug is '
+        + 'invisible on most inputs and only appears when the answer is the last one standing.',
+    },
+  ],
+
+  'rolling-array': [
+    {
+      id: 'LC198',
+      title: 'House Robber',
+      url: 'https://leetcode.com/problems/house-robber/',
+      discriminates:
+        'collapsing to ONE rolling variable when the recurrence reaches back two steps. Keeping '
+        + 'only the running best drops the skip constraint and returns 22 on [2,7,9,3,1] — the sum '
+        + 'of adjacent houses, which the problem forbids — where the answer is 12.',
+    },
+  ],
+
+  'time-space-tradeoff': [
+    {
+      id: 'LC303',
+      title: 'Range Sum Query — Immutable',
+      url: 'https://leetcode.com/problems/range-sum-query-immutable/',
+      discriminates:
+        'that precomputing is not worth the memory. Over 1,000 queries on 1,000 elements, the '
+        + 'prefix table costs 2,000 operations total and re-summing each query costs 1,000,000. '
+        + 'The space is bought once; the time is paid per query.',
+    },
+  ],
+};
+
+const BY_CONCEPT = {
+  // Re-keyed from the material-authored table above — references, not copies.
+  'base-cases': CATALOG[DFS_WITH_MEMOIZATION].P2,
+  'overlapping-subproblems': CATALOG[DFS_WITH_MEMOIZATION].P8,
+  'memo-key-state': CATALOG[DFS_WITH_MEMOIZATION].P9,
+  'tabulation-order': CATALOG[DFS_WITH_MEMOIZATION].P10,
+  ...CONCEPT_PROBLEMS,
+};
+
 // ── Authored closing problems — the coding-shaped transfer close ────────────
 //
 // Taylor, after the first transfer close (2026-08-17): "I wish the transfer
@@ -202,7 +340,38 @@ function lookupClosingProblem(materialId) {
 
 // Returns the authored problems for one principle, or [] when nothing is
 // authored. [] is a first-class outcome: the card degrades to belief-only.
-function lookupProblems(materialId, principleId) {
+//
+// DUAL LOOKUP (Taylor ruled A, 2026-08-20). The concept path is tried first; the
+// material path is the fallback for carves made before the tagger existed —
+// including Reynolds' DFS material, the only one with authored coverage on the day
+// this shipped. Without the fallback, shipping the concept path would have been a
+// straight regression for the one probe that actually works.
+//
+// The fallback is not permanent. Once tagging has run across the live materials,
+// delete the CATALOG branch and this parameter; until then it is three lines that
+// guarantee the floor never drops.
+//
+// `conceptIds` is optional and additive, so every existing two-argument caller
+// behaves exactly as it did. Order is deliberate: concept tags are computed from
+// what the principle IS, while the material key is an accident of which file it
+// arrived in, so the tags are the better evidence when both are present.
+function lookupProblems(materialId, principleId, conceptIds) {
+  if (Array.isArray(conceptIds) && conceptIds.length > 0) {
+    const seen = new Set();
+    const out = [];
+    for (const conceptId of conceptIds) {
+      const problems = BY_CONCEPT[conceptId];
+      if (!Array.isArray(problems)) continue;
+      for (const p of problems) {
+        // A problem authored under two concepts must not appear twice in the
+        // candidate set — a duplicate reads to the matcher as corroboration.
+        if (seen.has(p.id)) continue;
+        seen.add(p.id);
+        out.push(p);
+      }
+    }
+    if (out.length > 0) return out;
+  }
   if (!materialId || !principleId) return [];
   const byPrinciple = CATALOG[materialId];
   if (!byPrinciple) return [];
@@ -212,11 +381,14 @@ function lookupProblems(materialId, principleId) {
 
 // True when a material has any authored coverage at all — used to skip the
 // matcher entirely (and its model call) rather than call it and get nothing.
-function hasCoverage(materialId) {
+// Concept tags count: a carve with any tagged principle may have coverage even
+// though its materialId appears nowhere in CATALOG, which is the whole point.
+function hasCoverage(materialId, conceptIds) {
+  if (Array.isArray(conceptIds) && conceptIds.some((id) => Array.isArray(BY_CONCEPT[id]))) return true;
   return Boolean(materialId && CATALOG[materialId]);
 }
 
 module.exports = {
-  CATALOG, lookupProblems, hasCoverage, DFS_WITH_MEMOIZATION,
+  CATALOG, BY_CONCEPT, lookupProblems, hasCoverage, DFS_WITH_MEMOIZATION,
   CLOSING_PROBLEMS, lookupClosingProblem,
 };

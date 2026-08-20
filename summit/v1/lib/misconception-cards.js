@@ -285,6 +285,14 @@ async function buildMisconceptionCards({
     .filter((t) => t && t.role === 'user' && typeof t.content === 'string')
     .map((t) => ({ id: t.id, content: t.content }));
   if (!Array.isArray(gaps) || gaps.length === 0) return [];
+  // Concept tags written onto the carve at decompose time (lib/concept-tagger.js).
+  // Absent on every carve made before the tagger shipped, which is exactly why
+  // lookupProblems still falls back to the material key - see the dual-lookup note
+  // in lib/misconception-catalog.js. An untagged carve behaves as it did before.
+  const conceptsByPrinciple = {};
+  for (const p of (Array.isArray(principleHierarchy) ? principleHierarchy : [])) {
+    if (p && typeof p.id === 'string' && Array.isArray(p.concepts)) conceptsByPrinciple[p.id] = p.concepts;
+  }
   const cards = [];
   for (const gap of gaps) {
     if (!gap || !gap.principle_id) continue;
@@ -331,7 +339,7 @@ async function buildMisconceptionCards({
     // problem half degrades to nothing, but the EXPLANATION is what Taylor asked
     // for on every misconception (2026-08-17), so it must not depend on catalog
     // coverage. The closed set is simply empty, and the model is told so.
-    const problems = lookupProblems(materialId, gap.principle_id);
+    const problems = lookupProblems(materialId, gap.principle_id, conceptsByPrinciple[gap.principle_id]);
 
     let picked = null;
     let connection = '';
