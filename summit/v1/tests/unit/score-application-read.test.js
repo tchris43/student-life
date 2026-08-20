@@ -68,8 +68,11 @@ test('a non-string application_read is rejected, not coerced', () => {
   assert.equal(validate({ ...BASE, application_read: { text: 'x' } }), false);
 });
 
-test('the four original fields are still required (the field did not loosen the contract)', () => {
-  for (const missing of ['score', 'starting_point', 'reasoning', 'gaps']) {
+test('the remaining required fields are still required (the field did not loosen the contract)', () => {
+  // `starting_point` LEFT this list on 2026-08-19 (#290, Scott) — see the block at the
+  // bottom of this file. The other three are unchanged: a score with no number, no
+  // reasoning or no gaps is a real A4 failure and must stay loud.
+  for (const missing of ['score', 'reasoning', 'gaps']) {
     const payload = { ...BASE };
     delete payload[missing];
     assert.equal(validate(payload), false, `${missing} must still be required`);
@@ -102,4 +105,52 @@ test('index.html gates the section on non-empty text and renders it above the ga
   const collapsed = page.indexOf('// Reasoning — collapsed behind a toggle');
   assert.ok(collapsed === -1 || header < collapsed,
     'the capstone read must not live inside the collapsed reasoning section');
+});
+
+// --- #290: starting_point is OPTIONAL (Scott 2026-08-19) -----------------------------
+
+test('starting_point is NOT required — a score without it validates', () => {
+  // Scott's deploy-gate condition (b). The element-scorer emits a starting point only
+  // when a REAL prior measurement exists, and omits it otherwise; estimated baselines
+  // (intake read, opening hypothesis, "estimated — thin evidence") are dropped.
+  //
+  // record_score is a FORCED tool call. While this field was required, a prompt that
+  // correctly omitted it failed Ajv and NO SCORE WAS WRITTEN AT ALL — the learner
+  // finishes a session and gets nothing, for the prompt doing the right thing.
+  //
+  // Counter-example: putting 'starting_point' back into required[].
+  assert.ok(!(SCORING_TOOL_SCHEMA.required || []).includes('starting_point'),
+    'starting_point must NOT be required');
+  const noBaseline = { score: 62, reasoning: 'r', gaps: 'g' };
+  assert.equal(validate(noBaseline), true, ajv.errorsText(validate.errors));
+});
+
+test('a present starting_point is still range-checked', () => {
+  // Optional does not mean unvalidated. The card subtracts this from the score, so a
+  // 0-100 field arriving as 900 would render a nonsense delta.
+  assert.equal(validate({ ...BASE, starting_point: 0 }), true);
+  assert.equal(validate({ ...BASE, starting_point: 900 }), false);
+  assert.equal(validate({ ...BASE, starting_point: 'ten' }), false);
+});
+
+test('a missing starting_point is now SALVAGEABLE rather than fatal', () => {
+  // salvageScoreInput derives its droppable set as (properties - required), so moving
+  // the field out of required also means a MALFORMED starting_point costs the baseline
+  // line instead of the whole score. Counter-example: hardcoding the droppable list.
+  const { salvageScoreInput } = require('../../server.js');
+  const salvaged = salvageScoreInput({ ...BASE, starting_point: 900 });
+  assert.ok(salvaged, 'a bad baseline must not discard the score');
+  assert.equal(salvaged.score, BASE.score);
+  assert.equal(salvaged.starting_point, undefined, 'the bad field was dropped');
+});
+
+test('the card renders without a baseline instead of showing a phantom jump', () => {
+  // The display half. index.html guards on `typeof starting_point === 'number'`, so an
+  // absent baseline renders no delta and no "starting from" line — rather than
+  // NaN or "↑ NaN". Counter-example: removing that guard once the field became optional.
+  const html = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'index.html'), 'utf8');
+  assert.ok(html.includes("typeof starting_point === 'number'"),
+    'the card must keep its has-a-baseline guard');
+  assert.ok(/if \(hasBaseline && baselineMeasured\)/.test(html),
+    'the delta must stay behind the baseline guard');
 });

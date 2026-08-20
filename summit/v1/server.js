@@ -5209,7 +5209,23 @@ function resolveAgent4Effort() {
 const SCORING_TOOL_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['score', 'starting_point', 'reasoning', 'gaps'],
+  // #290 (Scott 2026-08-19) — `starting_point` is OPTIONAL, not required.
+  //
+  // The element-scorer emits a starting point ONLY when a real prior measurement
+  // exists (a probe placement, or a stored prior-session score on this material).
+  // Estimated baselines are dropped outright: no intake read, no opening hypothesis,
+  // no "estimated — thin evidence". A4 omits the field rather than inventing a number
+  // for the card to subtract from.
+  //
+  // WHY THIS HAS TO LAND BEFORE HIS PROMPT DOES: this is a FORCED tool call. While
+  // `starting_point` is required, a prompt that correctly omits it fails validation
+  // and NO SCORE IS WRITTEN AT ALL — the learner finishes a session and gets nothing,
+  // for doing the right thing. That is the whole of Scott's deploy-gate condition (b).
+  //
+  // Moving it out of `required` also makes it salvageable: salvageScoreInput derives
+  // its droppable set as (properties - required), so a malformed starting_point now
+  // costs the baseline line instead of the entire score.
+  required: ['score', 'reasoning', 'gaps'],
   properties: {
     score:          { type: 'integer', minimum: 0, maximum: 100 },
     starting_point: { type: 'integer', minimum: 0, maximum: 100 },
@@ -5323,8 +5339,8 @@ const validateScoreFn = _scoringAjv.compile(SCORING_TOOL_SCHEMA);
 // degrade to a partial one. A partial score beats no score; the learner sees
 // their number and their gaps, and the side data was optional by definition.
 //
-// AUDIT: REQUIRED fields are never dropped — if `score`/`starting_point`/
-// `reasoning`/`gaps` are the problem, this returns null and the caller still
+// AUDIT: REQUIRED fields are never dropped — if `score`/`reasoning`/`gaps` are the
+// problem, this returns null and the caller still
 // reports scoring_invalid_output. A missing required field is a real A4 failure
 // and must stay loud.
 // AUDIT: loops because dropping one field can reveal the next error under
