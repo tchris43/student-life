@@ -153,6 +153,84 @@
     }
     .begin-btn:hover { background: #d04a37; }
 
+    /* ======================================================================
+       HOME FRONT DOOR (2026-08-20) — Taylor ruled option 1.
+       A pilot student's job is "log in, join with the code, see my last result."
+       That used to be Begin -> modal -> Join a probe -> paste: three clicks and a
+       modal to reach the one thing they came for, with previous results parked in
+       the sidebar and the hamburger menu.
+       Now the code field IS the home screen's primary action and recent results
+       sit directly under it. `Begin` survives as a secondary action because the
+       PAID path (build a course to close your gaps) still lives behind it — that
+       flow is deliberately untouched.
+       ====================================================================== */
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+    }
+    .join-hero {
+      max-width: 560px; margin: 0 auto; padding: 8px 0 4px; text-align: center;
+    }
+    .join-hero .greeting { color: #888; margin: 0 0 18px 0; font-size: 0.98em; }
+    .join-hero .hero-mountain {
+      width: 104px; height: 104px; margin: 0 auto 16px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .join-hero h2 { font-size: 1.7em; color: #1a1a3e; margin: 0 0 6px 0; font-weight: 600; }
+    .join-hero .join-sub { color: #666; margin: 0 0 20px 0; font-size: 0.96em; }
+
+    /* The field and its button read as ONE control: a student with a code in the
+       clipboard should see a single place to put it. */
+    .join-row { display: flex; gap: 10px; align-items: stretch; }
+    .join-row input {
+      flex: 1 1 auto; min-width: 0; padding: 14px 16px; font-size: 1em;
+      border: 1px solid #d5d5e0; border-radius: 8px; background: #fff; color: #1a1a3e;
+      font-family: inherit;
+    }
+    .join-row input::placeholder { color: #a8a8b8; }
+    .join-row input:focus {
+      outline: none; border-color: #8a8ab0; box-shadow: 0 0 0 3px rgba(138,138,176,0.18);
+    }
+    .join-row button {
+      flex: 0 0 auto; padding: 14px 30px; font-size: 1em; font-weight: 600;
+      background: #e85d4a; color: #fff; border: none; border-radius: 8px;
+      cursor: pointer; transition: background 0.15s;
+    }
+    .join-row button:hover { background: #d04a37; }
+    .join-row button:disabled { background: #e0aca3; cursor: default; }
+    .join-error {
+      color: #c0402c; font-size: 0.9em; margin: 10px 0 0 0; text-align: left;
+      display: none;
+    }
+
+    /* Begin is demoted, not removed — projects and course creation still open
+       from it, including the paid flow. */
+    .join-alt { margin: 16px 0 0 0; font-size: 0.92em; color: #888; }
+    .join-alt button {
+      background: none; border: none; padding: 0; font: inherit; cursor: pointer;
+      color: #4a4a8a; font-weight: 600; text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    .join-alt button:hover { color: #2a2a6a; }
+
+    /* ---- Recent results on home ---- */
+    .home-results { max-width: 720px; margin: 40px auto 0; }
+    .home-results .hr-head {
+      display: flex; align-items: baseline; gap: 12px;
+      padding-bottom: 10px; border-bottom: 1px solid #ececf2; margin-bottom: 14px;
+    }
+    .home-results .hr-head h3 {
+      margin: 0; font-size: 1.05em; font-weight: 600; color: #1a1a3e;
+    }
+    .home-results .hr-head .hr-all {
+      margin-left: auto; background: none; border: none; padding: 0; font: inherit;
+      font-size: 0.88em; color: #4a4a8a; font-weight: 600; cursor: pointer;
+    }
+    .home-results .hr-head .hr-all:hover { text-decoration: underline; }
+    /* Hidden until there IS something to show — an empty "Your results" heading on
+       a brand-new account reads as a broken page rather than a fresh one. */
+    .home-results.empty { display: none; }
+
     /* ---- Recent sessions button (top-left of the main white space) ---- */
     .home-topbar { text-align: left; margin-bottom: 4px; min-height: 36px; }
     .ghost-btn {
@@ -400,11 +478,23 @@
 
     <!-- ===== HOME (launchpad) ===== -->
     <section class="view" id="view-home">
-      <div class="launch">
+      <div class="join-hero">
         <p class="greeting" id="greeting">Welcome back</p>
         <div class="hero-mountain" id="hero-mountain"></div>
-        <h2>Start your climb</h2>
-        <button class="begin-btn" id="begin-btn">Begin</button>
+        <h2>Join a probe</h2>
+        <p class="join-sub">Paste the link or code your instructor shared.</p>
+        <form id="home-join-form" autocomplete="off">
+          <div class="join-row">
+            <label for="home-join-input" class="sr-only">Probe link or code</label>
+            <input id="home-join-input" name="probe" type="text"
+                   placeholder="Paste your probe link or code"
+                   spellcheck="false" autocapitalize="off">
+            <button type="submit" id="home-join-btn">Start</button>
+          </div>
+          <p class="join-error" id="home-join-error"></p>
+        </form>
+        <p class="join-alt">Not here for a probe?
+          <button type="button" id="begin-btn">Start something else</button></p>
       </div>
 
       <!-- Continue where you left off (most recent non-closed session). Hidden
@@ -418,6 +508,17 @@
         </div>
         <span class="cc-resume">Resume &rarr;</span>
       </a>
+
+      <!-- Recent results. The returning-student action, which had no home on the
+           home screen — and returning students are the signal a pilot exists to
+           produce. Populated by loadHomeResults(); stays hidden while empty. -->
+      <div class="home-results empty" id="home-results">
+        <div class="hr-head">
+          <h3>Your results</h3>
+          <button type="button" class="hr-all" id="home-results-all">See all &rarr;</button>
+        </div>
+        <div id="home-results-list"></div>
+      </div>
 
     </section>
 
@@ -652,6 +753,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.1"></script>
+  <script src="/probe-join.js"></script>
   <script>
     // AUDIT: Same anon key as index.html / other onboarding pages. Server-side
     // service role key never appears in client. RLS + service_role in db.js.
@@ -782,14 +884,32 @@
       });
     });
 
+    // ---- /api/my-sessions, deduped ----
+    // Boot fires loadContinue + loadSidebarProbes + loadHomeResults back to back
+    // without awaiting, so all three used to hit this endpoint separately for the
+    // same payload. Dedupe by IN-FLIGHT promise only — the entry is cleared the
+    // moment the request settles, so the boot burst collapses to one request while
+    // a later call (loadProbes when its view opens) still gets fresh data. A
+    // page-lifetime cache would instead show a stale list to someone who finished a
+    // probe in another tab.
+    let _mySessionsInFlight = null;
+    function fetchMySessions() {
+      if (_mySessionsInFlight) return _mySessionsInFlight;
+      _mySessionsInFlight = authedFetch('/api/my-sessions')
+        .then(async (res) => {
+          if (!res.ok) throw new Error('my-sessions ' + res.status);
+          const data = await res.json();
+          return (data && Array.isArray(data.sessions)) ? data.sessions : [];
+        })
+        .finally(() => { _mySessionsInFlight = null; });
+      return _mySessionsInFlight;
+    }
+
     // ---- Continue where you left off ----
     async function loadContinue() {
       const card = document.getElementById('continue-card');
       try {
-        const res = await authedFetch('/api/my-sessions');
-        if (!res.ok) { card.style.display = 'none'; return; }
-        const data = await res.json();
-        const sessions = (data && Array.isArray(data.sessions)) ? data.sessions : [];
+        const sessions = await fetchMySessions();
         const active = sessions.filter(s => s.phase !== 'closed');
         if (!active.length) { card.style.display = 'none'; return; }
         active.sort((a, b) => new Date(b.lastActivity || b.createdAt) - new Date(a.lastActivity || a.createdAt));
@@ -882,10 +1002,7 @@
     async function loadSidebarProbes() {
       const list = document.getElementById('sidebar-probes-list');
       try {
-        const res = await authedFetch('/api/my-sessions');
-        if (!res.ok) { list.innerHTML = '<div class="sidebar-empty">Couldn\'t load probes.</div>'; return; }
-        const data = await res.json();
-        const sessions = data && Array.isArray(data.sessions) ? data.sessions : [];
+        const sessions = await fetchMySessions();
         const probes = sessions.filter(isProbeSession);
         if (probes.length === 0) { list.innerHTML = '<div class="sidebar-empty">No probes yet.</div>'; return; }
         list.innerHTML = probes.slice(0, 10).map(s => {
@@ -936,6 +1053,48 @@
       } catch (err) {
         console.error('[dashboard] loadCourses failed:', err);
         container.innerHTML = '<div class="courses-empty">Couldn\'t load courses. Try refreshing.</div>';
+      }
+    }
+
+    // ---- Recent results (home) ----
+    // The returning-student action. It had no home on the home screen before
+    // 2026-08-20 — it lived in the sidebar and the hamburger menu — and returning
+    // students are the signal a pilot exists to produce.
+    //
+    // FINISHED probes lead. An in-progress probe is a "continue" action and the
+    // continue-card above already owns that, so surfacing it here twice would give
+    // the same session two competing affordances.
+    async function loadHomeResults() {
+      const wrap = document.getElementById('home-results');
+      const list = document.getElementById('home-results-list');
+      try {
+        const sessions = await fetchMySessions();
+        const done = sessions
+          .filter(isProbeSession)
+          .filter((x) => x.phase === 'probe_v2_report')
+          .sort((a, b) => new Date(b.lastActivity || b.createdAt) - new Date(a.lastActivity || a.createdAt));
+        // Hidden rather than empty-stated: a "Your results" heading over nothing
+        // reads as a broken page on a brand-new account, not as a fresh one.
+        if (!done.length) { wrap.classList.add('empty'); return; }
+        list.innerHTML = done.slice(0, 4).map((x) => {
+          const name = x.title || x.preview || 'Probe';
+          const meta = probeStatusLabel(x.phase) + ' \u00b7 ' + formatDate(x.lastActivity || x.createdAt);
+          return ''
+            + '<a class="course-card" href="/probe.html?sessionId=' + encodeURIComponent(x.sessionId) + '">'
+            +   '<div class="info">'
+            +     '<p class="name">' + escapeHtml(name) + '</p>'
+            +     '<p class="desc">' + escapeHtml(meta) + '</p>'
+            +   '</div>'
+            + '</a>';
+        }).join('');
+        // "See all" only earns its place when there IS more than what is shown.
+        document.getElementById('home-results-all').style.display = done.length > 4 ? '' : 'none';
+        wrap.classList.remove('empty');
+      } catch (err) {
+        // A failed results list must not blank the front door — the code field is
+        // the point of this screen and it does not depend on this call.
+        console.error('[student] loadHomeResults failed:', err);
+        wrap.classList.add('empty');
       }
     }
 
@@ -1332,13 +1491,53 @@
       m.addEventListener('click', (e) => { if (e.target === m) m.hidden = true; });
       document.getElementById('join-probe-form').addEventListener('submit', (e) => {
         e.preventDefault();
-        const v = (e.target.probe.value || '').trim();
-        const match = v.match(/materialId=([^&\s]+)/);
-        const id = match ? decodeURIComponent(match[1]) : v;
-        if (!id) { err.textContent = 'Enter a probe link or ID.'; err.style.display = ''; return; }
-        window.location.href = '/probe.html?materialId=' + encodeURIComponent(id);
+        // Shared with the home-screen field (public/probe-join.js). Both entry
+        // points must accept the same things and fail the same way — a student who
+        // pastes a link should not be told it is invalid by one of them.
+        const target = window.resolveProbeTarget(e.target.probe.value);
+        if (!target) {
+          err.textContent = "That doesn't look like a probe link or code. Paste the whole link your instructor shared.";
+          err.style.display = '';
+          return;
+        }
+        window.location.href = window.probeTargetUrl(target);
       });
     })();
+    // ---- Home join field (the front door) ----
+    // Same parser as the modal (public/probe-join.js) so the two entry points can
+    // never disagree about what a valid code is.
+    (function () {
+      const form = document.getElementById('home-join-form');
+      const input = document.getElementById('home-join-input');
+      const btn = document.getElementById('home-join-btn');
+      const err = document.getElementById('home-join-error');
+      if (!form) return;
+
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const target = window.resolveProbeTarget(input.value);
+        if (!target) {
+          err.textContent = "That doesn't look like a probe link or code. Paste the whole link your instructor shared.";
+          err.style.display = 'block';
+          input.focus();
+          return;
+        }
+        err.style.display = 'none';
+        // Disabled on the way out: the navigation is not instant, and a second
+        // press mid-navigation is the obvious thing an impatient student does.
+        btn.disabled = true;
+        btn.textContent = 'Starting…';
+        window.location.href = window.probeTargetUrl(target);
+      });
+
+      // Clear the error as soon as they start fixing it — leaving it up while they
+      // retype reads as though the new value is already rejected too.
+      input.addEventListener('input', () => { err.style.display = 'none'; });
+    })();
+
+    document.getElementById('home-results-all')
+      .addEventListener('click', () => { location.hash = 'probes'; showView('probes'); });
+
     // "Join a probe" action on the Probes view opens the same modal.
     document.getElementById('open-join-probe-view').addEventListener('click', () => { if (window.__openJoinProbe) window.__openJoinProbe(); });
 
@@ -1379,6 +1578,7 @@
       loadContinue();
       loadSidebarCourses();
       loadSidebarProbes();
+      loadHomeResults();
 
       // Open the view named in the hash (so a refresh/back keeps the "page").
       const initial = (location.hash || '').replace('#', '');
