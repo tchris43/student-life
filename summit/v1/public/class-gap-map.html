@@ -278,10 +278,15 @@
       font-variant-numeric: tabular-nums; line-height: 1.1;
     }
     .cmap-end .l { font-size: 10.5px; color: var(--su-mute); letter-spacing: .04em; }
-    .cmap-end.own-low .v { color: var(--su-gap); }
-    .cmap-end.own-mid .v { color: var(--su-shaky); }
-    .cmap-end.own-high .v { color: var(--su-held); }
-    .cmap-end.own-none .v { color: var(--su-mute); }
+    /* ⚠ ITS OWN CLASS NAMES, NOT own-low/mid/high. Those are BAR-FILL classes —
+       each sets `background` — so reusing them here painted a solid coloured
+       rectangle at the end of every row (Taylor: "weird highlights at the end",
+       2026-08-20). The count is TEXT: it takes the text step of the band and no
+       background at all. Never reach for own-* on anything that is not a mark. */
+    .cmap-end.lo .v { color: var(--su-gap); }
+    .cmap-end.mid .v { color: var(--su-shaky); }
+    .cmap-end.hi .v { color: var(--su-held); }
+    .cmap-end.none .v { color: var(--su-mute); }
 
     /* ONE ruler for the whole table, not one per row. */
     .cmap-foot { display: grid; grid-template-columns: var(--cmap-name) var(--cmap-strip) var(--cmap-end);
@@ -700,12 +705,14 @@
         // Band the COUNT by what share of the room is short, not by the mean —
         // "16 of 24" is the number a professor acts on.
         const share = below / dots.length;
-        end.className = 'cmap-end ' + (share > 0.6 ? 'own-low' : share > 0.25 ? 'own-mid' : 'own-high');
+        end.className = 'cmap-end ' + (share > 0.6 ? 'lo' : share > 0.25 ? 'mid' : 'hi');
         const v = document.createElement('span'); v.className = 'v'; v.textContent = String(below);
         const l = document.createElement('span'); l.className = 'l'; l.textContent = 'of ' + dots.length;
         end.appendChild(v); end.appendChild(l);
       } else {
-        end.className = 'cmap-end ' + band.cls;
+        // bandFor returns a MARK class (own-*); map it to this block's text class.
+        const END_CLS = { 'own-low': 'lo', 'own-mid': 'mid', 'own-high': 'hi', 'own-none': 'none' };
+        end.className = 'cmap-end ' + (END_CLS[band.cls] || 'none');
         const v = document.createElement('span'); v.className = 'v'; v.textContent = has ? String(score) : '—';
         const l = document.createElement('span'); l.className = 'l'; l.textContent = has ? 'avg' : 'not scored';
         end.appendChild(v); end.appendChild(l);
