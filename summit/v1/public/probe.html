@@ -59,7 +59,242 @@
        constrained + a centered composer, all inside a fixed-viewport internal
        scroll. The visual styling (.messages / .message.* / .input-area /
        .input-row / code blocks) comes from theme.css so it matches the main chat. */
-    .chat-screen { flex: 1; min-height: 0; display: flex; flex-direction: column; background: #ffffff; }
+    /* ── THE CLOSING PROBLEM: SPLIT PANE (2026-08-20, stage 3) ────────────
+       The close is the one turn where the learner must hold the problem in view
+       WHILE composing a long answer. In a single column the problem scrolls off
+       the top the moment they start typing, which is exactly when they need to
+       re-read the constraints. So for this turn only, the screen splits: the
+       problem holds the left pane, the workspace holds the right.
+
+       Driven by data-mode="transfer" on #chatScreen, set by poseTransferProblem and
+       cleared when the answer is submitted. CSS-only — no second DOM tree to keep
+       in sync, and if the attribute never gets set the screen is stage 2 exactly.
+
+       NOT a code editor. The composer already takes code blocks via its "+" button
+       (code-composer.js), and a probe is not always about code — a history or
+       biology source gets the same workspace. Execution would mean a sandbox; the
+       Scorer reads reasoning, not program output. */
+    .chat-screen[data-mode="transfer"] .chat-col {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+      grid-template-rows: minmax(0, 1fr);
+      min-height: 0;
+    }
+    /* The problem: left pane, scrolls on its own so a long one cannot push the
+       workspace off the screen. */
+    .chat-screen[data-mode="transfer"] .messages {
+      grid-column: 1; min-height: 0; overflow-y: auto;
+      border-right: 1px solid #d9e2f0;
+    }
+    .chat-screen[data-mode="transfer"] .turn-now { padding: 28px 28px 28px 34px; }
+    .chat-screen[data-mode="transfer"] .turn-now .message.assistant {
+      font-size: 16px; line-height: 1.65; font-weight: 400; letter-spacing: 0;
+      max-width: 36em; color: #4a5568;
+    }
+    /* The problem statement itself — the SECOND assistant message, after the lead —
+       is the thing being answered, so it keeps the weight. */
+    .chat-screen[data-mode="transfer"] .turn-now .message.assistant:last-child {
+      font-size: 18px; line-height: 1.55; font-weight: 500; color: #0f1b2d;
+      margin-top: 18px; padding-top: 18px; border-top: 1px solid #e9eff8;
+    }
+    /* The workspace: right pane, full height. */
+    .chat-screen[data-mode="transfer"] .input-area {
+      grid-column: 2; grid-row: 1; min-height: 0;
+      display: flex; flex-direction: column;
+      border-top: 0; background: #fafcff; padding: 0 24px 20px;
+    }
+    .chat-screen[data-mode="transfer"] .answer-label { padding: 16px 0 8px; }
+    .chat-screen[data-mode="transfer"] .input-row {
+      flex: 1 1 auto; min-height: 0; align-items: stretch; background: #fff;
+      /* theme.css sets `margin: 0 auto` for the centred chat bar. In a COLUMN flex
+         container an auto cross-axis margin beats align-items:stretch, so the row
+         shrank to its content (242px in a 629px pane) and the composer inside it
+         collapsed to zero width — no placeholder, nowhere to type. Pin the margins. */
+      margin-left: 0; margin-right: 0; max-width: none; width: auto;
+    }
+    .chat-screen[data-mode="transfer"] .composer { max-height: none; min-height: 0; overflow-y: auto; }
+    /* One answer, one submit: the button is the only way out of this turn. */
+    .chat-screen[data-mode="transfer"] .send-btn { align-self: flex-end; }
+    /* No history and no finish escape hatch mid-close. */
+    .chat-screen[data-mode="transfer"] .history-toggle,
+    .chat-screen[data-mode="transfer"] .turn-past,
+    .chat-screen[data-mode="transfer"] .finish-row { display: none; }
+
+    /* The rail collapses to an icon strip — the concepts are behind the learner now,
+       and the closing problem should have the width. */
+    .chat-screen[data-mode="transfer"] .spine { flex-basis: 64px; }
+    .chat-screen[data-mode="transfer"] .spine-head,
+    .chat-screen[data-mode="transfer"] .step-name,
+    .chat-screen[data-mode="transfer"] .step-sub,
+    .chat-screen[data-mode="transfer"] .spine-foot-row,
+    .chat-screen[data-mode="transfer"] .spine-foot small { display: none; }
+    .chat-screen[data-mode="transfer"] .spine .step { grid-template-columns: 1fr; justify-items: center; padding: 5px; }
+    .chat-screen[data-mode="transfer"] .spine-foot { padding: 12px 10px 0; }
+    .chat-screen[data-mode="transfer"] .spine-bar { margin-top: 0; }
+
+    /* Phone: no room for two panes — stack them, problem first, and let the page
+       scroll normally so the keyboard cannot bury the workspace. */
+    @media (max-width: 860px) {
+      .chat-screen[data-mode="transfer"] .chat-col {
+        display: flex; flex-direction: column;
+      }
+      .chat-screen[data-mode="transfer"] .messages {
+        border-right: 0; border-bottom: 1px solid #d9e2f0; flex: 0 0 auto; max-height: 45vh;
+      }
+      .chat-screen[data-mode="transfer"] .input-area { flex: 1 1 auto; padding: 0 18px 16px; }
+      .chat-screen[data-mode="transfer"] .spine { flex-basis: auto; }
+    }
+
+    /* ── THE FOCUSED CARD (2026-08-20, stage 2) ───────────────────────────
+       A probe is an assessment, not a chat. Speech bubbles + an avatar + an
+       infinite scroll tell a learner "general assistant, answering is optional",
+       which is exactly the ChatGPT read we are removing. So on THIS screen the
+       question is not a message from a character — it is the page.
+
+       SCOPED TO .chat-screen ON PURPOSE. index.html's tutor chat keeps its bubbles
+       and its avatar; theme.css is shared and must not change underneath it.
+
+       THE FOCUS RULE: the CURRENT TURN is everything after the learner's last
+       message — usually one question, but two when the close poses its lead and
+       then the problem (poseTransferProblem calls addMsg twice, and hiding the
+       lead would strip the framing off the closing problem). Everything before
+       that collapses behind the "Earlier in this session" toggle. */
+    .chat-screen .messages { display: block; padding: 0; }
+    .chat-screen .message {
+      max-width: none; padding: 0; border: 0; border-radius: 0;
+      background: none; margin-left: 0; align-self: auto;
+    }
+    /* the avatar is a ::before on .message.assistant in theme.css */
+    .chat-screen .message.assistant::before { display: none; }
+    .chat-screen .message.assistant {
+      color: #0f1b2d; background: none; border: 0; margin-left: 0; position: static;
+    }
+
+    /* The current question owns the column. */
+    .chat-screen .turn-now { padding: 30px 34px 6px; }
+    .chat-screen .turn-now .message.assistant {
+      font-size: 21px; line-height: 1.45; font-weight: 520; letter-spacing: -.012em;
+      max-width: 34em; text-wrap: balance; margin-bottom: 10px;
+    }
+    .chat-screen .turn-now .message.assistant p { margin: 0 0 10px; }
+    .chat-screen .turn-now .message.assistant p:last-child { margin-bottom: 0; }
+    /* Code inside a question stays at reading size — 21px monospace is a wall. */
+    .chat-screen .turn-now .message.assistant pre { font-size: 12.5px; line-height: 1.7; max-width: 40em; }
+    .chat-screen .turn-now .message.assistant code { font-size: .72em; }
+    /* The learner's own answer stays in view, quietly, until the next question
+       lands on top of it. Hiding it outright left a blank column during the wait,
+       which reads as the app having eaten the answer. */
+    .chat-screen .turn-now .message.user {
+      font-size: 14px; line-height: 1.6; color: #4a5568; max-width: 36em;
+      padding-left: 14px; border-left: 2px solid #2563eb; margin-bottom: 22px;
+    }
+
+    /* Collapsed history. INTERIM (2026-08-20): the rail is meant to be the way back
+       into a finished concept, but that needs per-concept message segmentation the
+       frontend does not have yet. Without this toggle stage 2 would remove scrollback
+       with nothing replacing it, so a quiet, closed-by-default disclosure stands in.
+       Replace it with rail-driven review once messages carry a principle id. */
+    .chat-screen .turn-past { padding: 0 34px; }
+    .chat-screen .turn-past .message { font-size: 14.5px; line-height: 1.6; color: #4a5568;
+      max-width: 36em; padding-left: 14px; border-left: 2px solid #d9e2f0; margin-bottom: 18px; }
+    .chat-screen .turn-past .message.user { border-left-color: #2563eb; }
+    .chat-screen .turn-past[hidden] { display: none; }
+    .history-toggle {
+      display: block; width: 100%; text-align: left; font: inherit; font-size: 12.5px;
+      color: #68758a; background: none; border: 0; border-bottom: 1px solid #e9eff8;
+      padding: 11px 34px; cursor: pointer;
+    }
+    .history-toggle:hover { color: #0f1b2d; background: #f6f9fe; }
+    .history-toggle[hidden] { display: none; }
+
+    /* The composer becomes a real answer box, not a chat bar. */
+    .chat-screen .input-area { border-top: 1px solid #e9eff8; padding: 0 34px 18px; background: #fff; }
+    .answer-label { display: flex; align-items: baseline; justify-content: space-between;
+      gap: 12px; padding: 14px 0 7px; }
+    .answer-label b { font-size: 11.5px; font-weight: 640; letter-spacing: .05em;
+      text-transform: uppercase; color: #68758a; }
+    .answer-label span { font-size: 12px; color: #94a1b8; }
+    .chat-screen .input-row { border: 1px solid #d9e2f0; border-radius: 10px; padding: 10px 12px;
+      background: #fafcff; align-items: flex-end; gap: 8px; }
+    .chat-screen .input-row:focus-within { border-color: #b9c9e4; box-shadow: 0 0 0 3px rgba(37,99,235,.10); background: #fff; }
+    /* theme.css gives .composer its OWN background + border + radius. Inside the
+       new bordered .input-row that reads as a box inside a box, so the inner chrome
+       is flattened here and the outer row carries the frame. */
+    .chat-screen .composer {
+      background: none; border: 0; border-radius: 0; padding: 2px 0;
+      min-height: 62px; max-height: 220px;
+    }
+    .chat-screen .composer:focus-within { border-color: transparent; }
+    .chat-screen .cmp-line { font-size: 14.5px; line-height: 1.6; color: #0f1b2d; }
+    /* The add-code button sits with the text, not sunk to the bottom of a tall box. */
+    .chat-screen .cmp-add-wrap { align-self: flex-start; padding-top: 2px; }
+    .chat-screen .cmp-add-btn { border-radius: 7px; }
+    /* Finish is an escape hatch, not a call to action — tuck it beside the label. */
+    .chat-screen .finish-row { text-align: right; padding: 0 34px; background: none; }
+    .chat-screen .send-btn { background: #0f1b2d; border-radius: 8px; }
+    .chat-screen .send-btn:hover:not(:disabled) { background: #26264a; }
+    @media (max-width: 760px) {
+      .chat-screen .turn-now, .chat-screen .turn-past { padding-left: 18px; padding-right: 18px; }
+      .chat-screen .turn-now .message.assistant { font-size: 18px; }
+      .chat-screen .input-area { padding-left: 18px; padding-right: 18px; }
+      .history-toggle { padding-left: 18px; padding-right: 18px; }
+    }
+
+    /* ── THE SPINE (session stepper rail, 2026-08-20) ─────────────────────
+       Palette matched to the results screen's blue-and-white pass so a learner
+       does not cross a colour change walking from the session into the report.
+       A ROW now: rail beside the chat column. .chat-screen stays display:flex so
+       show() — which hardcodes 'flex' for this screen — keeps working untouched. */
+    .chat-screen { flex: 1; min-height: 0; display: flex; flex-direction: row; background: #ffffff; }
+    .chat-col { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+    /* The old bar is superseded by the rail; never render it again. */
+    #probeProgress { display: none !important; }
+
+    .spine {
+      --sp-blue:#2563eb; --sp-soft:#eff5ff; --sp-ink:#0f1b2d; --sp-ink2:#4a5568;
+      --sp-muted:#68758a; --sp-faint:#94a1b8; --sp-rule:#d9e2f0; --sp-rule-soft:#e9eff8;
+      --sp-good:#2e7d52; --sp-good-soft:#e9f3ed;
+      flex: 0 0 250px; min-width: 0; background: #f6f9fe; border-right: 1px solid var(--sp-rule);
+      display: flex; flex-direction: column; padding: 16px 0 14px; overflow-y: auto;
+    }
+    .spine[hidden] { display: none; }
+    .spine-head { font-size: 10.5px; font-weight: 660; letter-spacing: .1em; text-transform: uppercase;
+      color: var(--sp-faint); padding: 0 18px 10px; }
+    .spine .steps { list-style: none; margin: 0; padding: 0 10px; display: flex; flex-direction: column; gap: 1px; }
+    .spine .step { width: 100%; text-align: left; font: inherit; background: none; border: 0; cursor: default;
+      display: grid; grid-template-columns: 20px 1fr; gap: 11px; align-items: start;
+      padding: 8px; border-radius: 8px; color: var(--sp-ink2); }
+    .spine .dot { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; margin-top: 1px;
+      font-size: 11px; font-weight: 640; font-variant-numeric: tabular-nums;
+      border: 1.5px solid var(--sp-rule); background: #fff; color: var(--sp-faint); }
+    .spine .step[data-state="done"] .dot { background: var(--sp-good-soft); border-color: #c6e0d2; color: var(--sp-good); }
+    .spine .step[data-state="current"] .dot { background: var(--sp-blue); border-color: var(--sp-blue); color: #fff; }
+    .spine .step-name { font-size: 13.5px; line-height: 1.4; font-weight: 520; }
+    .spine .step[data-state="current"] { background: #fff; box-shadow: 0 1px 2px rgba(15,27,45,.07); }
+    .spine .step[data-state="current"] .step-name { color: var(--sp-ink); font-weight: 600; }
+    .spine .step[data-state="upcoming"] .step-name { color: var(--sp-muted); }
+    .spine .step-sub { display: block; font-size: 11.5px; color: var(--sp-faint); margin-top: 2px; }
+    /* The one place mid-session a learner is told they were solid. Never a number. */
+    .spine .spared-note { color: var(--sp-good); font-weight: 600; }
+    .spine-split { margin: 12px 18px 10px; border-top: 1px solid var(--sp-rule-soft); }
+    .spine-split[hidden] { display: none; }
+    .spine-foot { margin-top: auto; padding: 14px 18px 0; border-top: 1px solid var(--sp-rule-soft); }
+    .spine-foot-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+    .spine-count { font-size: 19px; font-weight: 640; font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: var(--sp-ink); }
+    .spine-count-lab { font-size: 11.5px; color: var(--sp-muted); }
+    .spine-bar { height: 3px; border-radius: 2px; background: var(--sp-rule); overflow: hidden; margin-top: 9px; }
+    .spine-bar i { display: block; height: 100%; width: 0; background: var(--sp-blue); border-radius: 2px; transition: width .4s ease; }
+    .spine-foot small { display: block; font-size: 11.5px; color: var(--sp-faint); margin-top: 8px; line-height: 1.45; }
+    @media (prefers-reduced-motion: reduce) { .spine-bar i { transition: none; } }
+    /* Phone: the rail becomes a strip above the conversation rather than a column
+       stealing half a 390px screen. */
+    @media (max-width: 760px) {
+      .chat-screen { flex-direction: column; }
+      .spine { flex: 0 0 auto; border-right: 0; border-bottom: 1px solid var(--sp-rule);
+        max-height: 34vh; padding: 10px 0; }
+      .spine-foot { padding-top: 10px; }
+    }
+
     .chat-screen .messages { flex: 1; min-height: 0; }
     /* streaming bubbles keep newlines until marked.parse() runs on completion —
        same trick as index.html's .message.streaming. */
@@ -823,11 +1058,35 @@
 
     <!-- chat — laid out like index.html's main chat (theme.css classes) -->
     <div id="chatScreen" class="chat-screen" style="display:none;">
-      <!-- Progress through the probe (Taylor 2026-07-31). Hidden until the Prober
-           actually reports which area it's on — see probe-progress.js. Until
-           Scott's prompt edit lands (#220) this never appears, which is today's
-           behavior. Deliberately NOT an estimate from message count: a bar that
-           can sit near full while the probe continues is worse than no bar. -->
+      <!-- THE SPINE (2026-08-20). The concept list, which one is current, which have
+           closed, and how far along the session is — read from the runtime's own
+           state via /api/probe/v2/:sessionId/spine, NOT parsed out of the Prober's
+           prose the way probe-progress.js tried to.
+           Hidden until the endpoint returns at least one concept, so a Pre-Test (no
+           decomposition) or a failed read degrades to exactly today's screen rather
+           than to an empty grey column.
+           Spec: notes/specs/probe_session_redesign_spec.md -->
+      <nav class="spine" id="probeSpine" aria-label="Session progress" hidden>
+        <div class="spine-head">Concepts</div>
+        <ul class="steps" id="spineSteps"></ul>
+        <div class="spine-split" id="spineSplit" hidden></div>
+        <ul class="steps" id="spineEnd"></ul>
+        <div class="spine-foot">
+          <div class="spine-foot-row">
+            <span class="spine-count" id="spineCount"></span>
+            <span class="spine-count-lab" id="spineCountLab">concepts</span>
+          </div>
+          <div class="spine-bar"><i id="spineBar"></i></div>
+          <small id="spineNote"></small>
+        </div>
+      </nav>
+
+      <div class="chat-col">
+      <!-- The OLD progress bar. Kept in the DOM and permanently hidden rather than
+           deleted: probe-progress.js and its unit tests still reference these ids,
+           and the rail above replaces what it was meant to do. Retire both together.
+           It never appeared in production anyway — the counter it parses depends on
+           a Prober prompt edit (shared-todo #220) that never landed. -->
       <div class="probe-progress" id="probeProgress" hidden>
         <div class="probe-progress-label" id="probeProgressLabel"></div>
         <div class="probe-progress-track"><div class="probe-progress-fill" id="probeProgressFill"></div></div>
@@ -851,15 +1110,29 @@
           <div class="share-ask-state" id="shareAskState"></div>
         </div>
       </div>
-      <div class="messages" id="messages"></div>
+      <button type="button" class="history-toggle" id="historyToggle" hidden aria-expanded="false"></button>
+      <div class="messages" id="messages">
+        <!-- Everything before the learner's last message. Collapsed by default. -->
+        <div class="turn-past" id="turnPast" hidden></div>
+        <!-- The current turn: the question the learner is answering right now. -->
+        <div class="turn-now" id="turnNow"></div>
+      </div>
       <div class="finish-row"><button class="finish-link" id="finishBtn">I’m done — finish</button></div>
       <div class="input-area">
+        <!-- Names the box as work, not a chat bar. The hint carries the Enter/Shift
+             rule that the close ALSO rewrites (poseTransferProblem flips the button
+             and the placeholder), so it is an id, not fixed copy. -->
+        <div class="answer-label">
+          <b id="answerLabel">Your answer</b>
+          <span id="answerHint">Enter to send · Shift+Enter for a new line</span>
+        </div>
         <div class="input-row">
           <div class="cmp-add-wrap"><button type="button" class="cmp-add-btn" id="addBtn" title="Add a code block">+</button></div>
           <div class="composer" id="input"></div>
           <button class="send-btn" id="sendBtn">Send</button>
         </div>
       </div>
+      </div><!-- /.chat-col -->
     </div>
 
     <!-- result -->
@@ -992,6 +1265,121 @@
       $('probeProgress').hidden = false;
     }
 
+    // ── THE SPINE (2026-08-20) ────────────────────────────────────────────
+    // Reads /api/probe/v2/:sessionId/spine — the concept list from the
+    // decomposition, the current concept and closed ones from sessions.probe_state.
+    // Server-side shaping + the slot math live in lib/probe-spine.js and are unit
+    // tested there; this function only paints what it is handed.
+    //
+    // WHY NOT probe-progress.js: that parsed an "area 3 of 6" counter out of the
+    // Prober's own prose, and the prompt edit it depends on (shared-todo #220) never
+    // landed, so it has rendered nothing in production since it shipped.
+    //
+    // FAIL-SOFT: any failure leaves the rail hidden and the session screen exactly
+    // as it is today. The rail is orientation — never a precondition for answering.
+    let spineState = null;
+
+    function renderSpine(spine) {
+      const nav = $('probeSpine');
+      if (!nav) return;
+      // No concepts = a Pre-Test (no decomposition) or an unreadable payload. Show
+      // nothing rather than an empty column: a blank spine reads as broken.
+      if (!spine || !Array.isArray(spine.concepts) || spine.concepts.length === 0) {
+        nav.hidden = true;
+        return;
+      }
+      spineState = spine;
+
+      const closed = new Set(Array.isArray(spine.closedIds) ? spine.closedIds : []);
+      const rows = spine.concepts.map((c, i) => {
+        const isDone = closed.has(c.id);
+        const isCur = c.id === spine.currentId;
+        const state = isDone ? 'done' : (isCur ? 'current' : 'upcoming');
+        // The count for a FINISHED concept is banked server-side the moment the
+        // scan leaves it (mergeClosedIn) — probes only ever tracks the live one.
+        // A concept with no banked count says nothing rather than guessing.
+        let sub = '', subClass = 'step-sub';
+        if (isCur) {
+          sub = 'In progress';
+        } else if (isDone) {
+          const n = spine.closedIn && spine.closedIn[c.id];
+          if (n === 1) { sub = 'Closed in 1'; subClass = 'step-sub spared-note'; }
+          else if (n > 1) { sub = n + ' questions'; }
+        }
+        // textContent-safe: labels are model-authored, so they are set as text nodes
+        // below rather than interpolated into HTML.
+        const li = document.createElement('li');
+        const btn = document.createElement('button');
+        btn.className = 'step';
+        btn.type = 'button';
+        btn.setAttribute('data-state', state);
+        btn.setAttribute('data-i', String(i));
+        const dot = document.createElement('span');
+        dot.className = 'dot';
+        dot.setAttribute('aria-hidden', 'true');
+        dot.textContent = isDone ? '✓' : String(i + 1);
+        const wrap = document.createElement('span');
+        const name = document.createElement('span');
+        name.className = 'step-name';
+        name.textContent = c.label;
+        wrap.appendChild(name);
+        if (sub) {
+          const sb = document.createElement('span');
+          sb.className = subClass;
+          sb.textContent = sub;
+          wrap.appendChild(sb);
+        }
+        btn.appendChild(dot); btn.appendChild(wrap);
+        li.appendChild(btn);
+        return li;
+      });
+
+      const list = $('spineSteps');
+      list.replaceChildren(...rows);
+
+      // The transfer problem, below a divider — it is a different kind of work.
+      const end = $('spineEnd');
+      const endLi = document.createElement('li');
+      const endBtn = document.createElement('button');
+      endBtn.className = 'step';
+      endBtn.type = 'button';
+      endBtn.setAttribute('data-state', transferPending ? 'current' : 'upcoming');
+      const endDot = document.createElement('span');
+      endDot.className = 'dot'; endDot.setAttribute('aria-hidden', 'true');
+      endDot.textContent = '◆';
+      const endWrap = document.createElement('span');
+      const endName = document.createElement('span');
+      endName.className = 'step-name';
+      endName.textContent = 'Closing problem';
+      endWrap.appendChild(endName);
+      endBtn.appendChild(endDot); endBtn.appendChild(endWrap);
+      endLi.appendChild(endBtn);
+      end.replaceChildren(endLi);
+      $('spineSplit').hidden = false;
+
+      const total = spine.concepts.length;
+      const done = closed.size;
+      $('spineCount').textContent = transferPending
+        ? 'Last step'
+        : Math.min(done + 1, total) + ' of ' + total;
+      $('spineCountLab').textContent = transferPending ? '' : 'concepts';
+      const pct = spine.progress ? spine.progress.pct : 0;
+      $('spineBar').style.width = pct + '%';
+      $('spineNote').textContent = transferPending
+        ? 'One problem, then your report.'
+        : 'A concept you close in one question moves this further than one you need both for.';
+      nav.hidden = false;
+    }
+
+    async function refreshSpine() {
+      if (!sessionId) return;
+      try {
+        const res = await window.authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/spine');
+        if (!res.ok) return;                    // leave the rail as it was
+        renderSpine(await res.json());
+      } catch (e) { /* rail stays as-is; never costs the learner a turn */ }
+    }
+
     function stripProbeTags(text) {
       if (typeof text !== 'string') return text;
       // 1) completed tags anywhere: [Probe SEED — Probe] etc.
@@ -1020,9 +1408,46 @@
       } else {
         div.textContent = stripProbeTags(text);   // textContent = XSS-safe
       }
-      $('messages').appendChild(div);
+      // A new LEARNER message closes the previous turn: whatever was on screen rolls
+      // into history and the column starts fresh. Assistant messages join the turn
+      // in progress, so the close's lead + problem (two addMsg calls) stay together.
+      if (role === 'user') rollTurn();
+      ($('turnNow') || $('messages')).appendChild(div);
       scrollToBottom();
       return div;
+    }
+
+    // ── The focused card's turn plumbing (2026-08-20) ─────────────────────
+    // rollTurn moves the finished turn into the collapsed history block. Called on
+    // every new learner message, so #turnNow only ever holds the exchange the
+    // learner is looking at right now.
+    function rollTurn() {
+      const now = $('turnNow'); const past = $('turnPast');
+      if (!now || !past) return;
+      while (now.firstChild) past.appendChild(now.firstChild);
+      updateHistoryToggle();
+    }
+
+    // The toggle is the INTERIM way back into earlier exchanges. The rail is meant
+    // to own this once messages carry a principle id; until then, removing
+    // scrollback with nothing in its place would be a regression.
+    function updateHistoryToggle() {
+      const past = $('turnPast'); const btn = $('historyToggle');
+      if (!past || !btn) return;
+      const n = past.querySelectorAll('.message.user').length;
+      if (n === 0) { btn.hidden = true; past.hidden = true; return; }
+      btn.hidden = false;
+      const open = btn.getAttribute('aria-expanded') === 'true';
+      btn.textContent = (open ? '▾ ' : '▸ ') + 'Earlier in this session — '
+        + n + (n === 1 ? ' exchange' : ' exchanges');
+      past.hidden = !open;
+    }
+
+    function toggleHistory() {
+      const btn = $('historyToggle');
+      if (!btn) return;
+      btn.setAttribute('aria-expanded', btn.getAttribute('aria-expanded') === 'true' ? 'false' : 'true');
+      updateHistoryToggle();
     }
 
     // Stream one Prober turn. Sends the full message history; appends tokens to a
@@ -1169,6 +1594,10 @@
         if (outcome === 'scoring') { toScoring(); return; }
       } catch (e) { addMsg('bot', '(Connection lost. Please try again.)'); }
       busy = false; $('sendBtn').disabled = false; $('input').focus();
+      // The counter is written AFTER the turn streams (_updateProbeCounter), so the
+      // rail is refreshed here rather than mid-stream. Not awaited: a slow or failed
+      // rail read must never hold up the learner's next question.
+      refreshSpine();
     }
 
     // ── Transfer close (081) ──────────────────────────────────────────────
@@ -1189,6 +1618,13 @@
 
     function poseTransferProblem(problem) {
       transferPending = true;
+      // Split-pane for this turn: the learner has to re-read the problem WHILE
+      // writing, and in one column it scrolls away the moment they start typing.
+      $('chatScreen').setAttribute('data-mode', 'transfer');
+      // The close is a NEW turn. Without this the learner's previous answer is still
+      // sitting in #turnNow and renders above the problem in the left pane, which
+      // reads as part of the problem statement.
+      rollTurn();
       // A finish click may already have flipped to the scoring screen; come back.
       scoringStarted = false;
       stopScoringCycle();
@@ -1203,14 +1639,20 @@
       if (sb) { sb.textContent = 'Submit my answer'; sb.classList.add('send-btn-final'); }
       const inp = $('input');
       if (inp) inp.placeholder = 'Take your time — Enter adds a new line';
+      const al = $('answerLabel'); if (al) al.textContent = 'Your answer to the closing problem';
+      const ah = $('answerHint'); if (ah) ah.textContent = 'Enter adds a new line · use the button to submit';
       busy = false; $('sendBtn').disabled = false; $('input').focus();
       scrollToBottom();
+      refreshSpine();   // the closing problem is now the current step
     }
 
     // The learner's one answer. No reply is rendered and none exists server-side:
     // "Got it — that's everything" is the whole of Summit's last turn.
     async function sendTransferAnswer(text) {
       busy = true; $('sendBtn').disabled = true; $('input').value = '';
+      // Back to one column BEFORE the answer is appended: the split pane exists to
+      // hold a problem being answered, and the turn is over.
+      $('chatScreen').removeAttribute('data-mode');
       addMsg('user', text);
       transferPending = false;
       addMsg('bot', "Got it — that's everything.");
@@ -2242,7 +2684,7 @@
         // The ask is keyed off /start's disclosure, which IS this session's locked
         // disclosed_mode — so a probe that shares nothing shows no control at all.
         shareMode = (j.disclosure && j.disclosure.mode) || 'none';
-        hide($('startScreen')); show($('chatScreen')); $('input').focus();
+        hide($('startScreen')); show($('chatScreen')); $('input').focus(); refreshSpine();
         renderShareAsk('chat');
         // Kick off — the Prober opens the diagnostic.
         busy = true; $('sendBtn').disabled = true;
@@ -2260,7 +2702,7 @@
     async function resume() {
       sessionId = resumeSessionId;
       sessionStorage.removeItem('summitProbeDisclosure');   // clear any stale disclosure carryover
-      hide($('startScreen')); show($('chatScreen')); $('input').focus();
+      hide($('startScreen')); show($('chatScreen')); $('input').focus(); refreshSpine();
       // adoptShareState already ran on the /result probe that routed us here, so
       // shareMode/shareLevel are the server's — a resumed learner still gets asked.
       renderShareAsk('chat');
@@ -2349,6 +2791,7 @@
     }
 
     // wire up
+    $('historyToggle').addEventListener('click', toggleHistory);
     $('finishBtn').addEventListener('click', finishProbe);
     $('startSummitBtn').addEventListener('click', startWhySummit);
     if (resumeSessionId) {

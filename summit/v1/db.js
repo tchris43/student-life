@@ -5042,7 +5042,14 @@ async function setExperimentCohort(userId, cohort) {
 // Claim scoring for a session (idempotent, owner-scoped, lease-recoverable —
 // all enforced in the RPC's WHERE). Returns TRUE iff THIS call won the claim.
 // ── Per-principle probe counter (migration 076, feedback 47) ──────────────
-// Read/write sessions.probe_state. Shape: {principle_id, probes, updated_at}.
+// Read/write sessions.probe_state.
+// Shape: {principle_id, probes, established, seen, updated_at}.
+//   `seen` — the principle ids this scan has VISITED — was added 2026-08-20 for the
+//   session screen's stepper rail (lib/probe-spine.js). Additive to the same JSONB
+//   blob, so no migration; rows written before that date simply have no `seen` and
+//   the rail shows them no checkmarks rather than inferring any.
+//   NOTE: migration 076's COMMENT ON COLUMN still describes the original three-key
+//   shape. Stale text, not a stale column — the blob is schemaless.
 // FAIL-SOFT BOTH WAYS: a read error returns null and a write error is swallowed.
 // The counter exists to make the scan stop over-probing; if it breaks, the scan
 // must still run — a learner never loses a session because a counter failed.

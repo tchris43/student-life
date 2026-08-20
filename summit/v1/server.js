@@ -35,6 +35,7 @@ const {
 } = require('./lib/fluency-scope.js');
 const fluencyUpload = require('./lib/fluency-upload.js');
 const probeV2 = require('./lib/probe-v2.js');
+const probeSpine = require('./lib/probe-spine.js');
 const firstSessionProbe = require('./lib/first-session-probe.js');
 const misconceptionCards = require('./lib/misconception-cards.js');
 const transferClose = require('./lib/transfer-close.js');
@@ -8994,6 +8995,29 @@ app.get('/api/probe/v2/:sessionId/result', async (req, res) => {
   return probeV2.handleProbeV2Result(req, res, {
     isValidSessionId,
     getProbeResult: db.getProbeResult,
+  });
+});
+
+// GET /api/probe/v2/:sessionId/spine — the session screen's stepper rail.
+//
+// Returns the ordered concept list, which one is current, which have closed, and
+// a progress figure. Owner-checked with a 404 like the reads above.
+//
+// PRIVACY: the concept list is shaped off probe_payload, WHICH IS THE ANSWER KEY.
+// shapeSessionSpine allowlists {id, label} per concept and drops everything else
+// (seed answers, rubrics, bridge_value) — see lib/probe-spine.js and its tests.
+// Never widen this response by passing more of the payload through.
+//
+// Replaces public/probe-progress.js, which parsed an "area 3 of 6" counter out of
+// the Prober's prose and has rendered nothing in production since it shipped
+// because the prompt edit it depends on (shared-todo #220) never landed.
+app.get('/api/probe/v2/:sessionId/spine', async (req, res) => {
+  return probeSpine.handleProbeV2Spine(req, res, {
+    isValidSessionId,
+    getSessionMeta: db.getSessionMeta,
+    getProbePayload: db.getProbePayload,
+    getProbeState: db.getProbeState,
+    getProbeTransfer: db.getProbeTransfer,
   });
 });
 

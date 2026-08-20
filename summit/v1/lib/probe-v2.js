@@ -9,6 +9,12 @@
 // ── Batch 1: the scoring trigger (the idempotent end_probe → Scorer core) ──
 
 'use strict';
+
+// The session screen's stepper rail. Imported here for mergeSeen only — the
+// visited-principle accumulator _mergeProbeState writes. Everything else in that
+// module is read-side and never called from this file.
+const spine = require('./probe-spine.js');
+
 // Spec: Scorer "retries twice; on final failure → results_delayed" → 3 attempts.
 const SCORER_MAX_ATTEMPTS = 3;
 // Spec: ">5 exchanges → Scorer runs; ≤5 → incomplete, no Scorer".
@@ -826,8 +832,35 @@ function _mergeProbeState(prev, declared, established, validIds) {
     .map((s) => String(s == null ? '' : s).trim())
     .filter(Boolean);
   const updated_at = new Date().toISOString();
+
+  // `seen` — the ids this scan has actually VISITED, accumulated (2026-08-20).
+  // Migration 076 deliberately stored one principle and no history, because
+  // nothing read a history. The session screen's stepper rail now does: it marks
+  // finished concepts, and the only alternative was inferring closure from list
+  // POSITION, which puts a green check on a concept nobody probed the moment the
+  // Prober walks out of order — which it may, since it declares whichever
+  // principle_id it likes (Taylor ruled 2026-08-20).
+  //
+  // AUDIT: additive to the same JSONB blob, so no migration, and every existing
+  // reader (buildScanStateLine reads principle_id/probes/established) is untouched
+  // by an extra key. Rows written before this ship have no `seen`; the rail shows
+  // them no checkmarks rather than guessing. `visited` is computed BEFORE the
+  // branches on purpose — do not move it inside, the same-principle branch shadows
+  // the name `seen` with a dedupe Set.
+  const visitedAfterDeclared = spine.mergeSeen(prev, declared, validIds);
+  // Bank the OUTGOING concept's question count before `probes` resets to 1 — it is
+  // the rail's "Closed in 1" label and cannot be reconstructed after this line.
+  const bankedCounts = spine.mergeClosedIn(prev, declared);
+
   if (declared && (!prev || prev.principle_id !== declared)) {
-    return { principle_id: declared, probes: 1, established: fresh.slice(-ESTABLISHED_MAX), updated_at };
+    return {
+      principle_id: declared,
+      probes: 1,
+      established: fresh.slice(-ESTABLISHED_MAX),
+      seen: visitedAfterDeclared,
+      closedIn: bankedCounts,
+      updated_at,
+    };
   }
   if (prev && prev.principle_id) {
     const seen = new Set();
@@ -842,6 +875,11 @@ function _mergeProbeState(prev, declared, established, validIds) {
       principle_id: prev.principle_id,
       probes: (prev.probes || 0) + 1,
       established: merged.slice(-ESTABLISHED_MAX),
+      // Records the CURRENT principle too, so a session that started before `seen`
+      // existed begins accumulating from the concept it is on rather than staying
+      // blank for the rest of the run.
+      seen: spine.mergeSeen(prev, prev.principle_id, validIds),
+      closedIn: bankedCounts,   // unchanged on a same-concept turn; carried forward
       updated_at,
     };
   }
