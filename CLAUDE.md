@@ -152,6 +152,16 @@ Claude states the tag explicitly when it hands you a step — if a hand-off arri
 
   Never fix a symptom with no intent statement — that's where a patch to X silently breaks adjacent behavior nobody restated.
 
+### Working a shared-todo — verify it's still real, then close it (Origin: Taylor 2026-08-20)
+
+**Before building any queued todo, check the code first.** Grep the symbol, read the file, query the live DB. The board lags the repo badly. On 2026-08-20, three of the first five open items picked up were already shipped — #276 item 1 (`11f816d`), #290 (`4a89ca0`), #218 (`lib/probe-v2.js`) — plus #263, live since 08-11. Two minutes of grep against half a rebuild.
+
+**A row is often only PARTLY stale, which is the more expensive case** — it reads as untouched and it isn't. #274 asked for a hung-carve watchdog; the detector had existed since #263 and only the DB write was missing. #271 called its own fix undesignable, and it was, until #283 replaced the LLM drill with a state machine and handed it an idempotency key. **A todo describes the world on its filing date.** Read what shipped since, then decide what is actually left.
+
+**Close the row the same turn the work lands**, commit hash in the notes. An open row over shipped work is what causes all of the above — and it costs Scott too, since he reads the same board to decide what to send next.
+
+**This runs BEFORE the Scott-todo rule below**, not instead of it: confirm the item is real, *then* draft the spec and tag the gaps.
+
 ### Scott-originated todos — draft the spec, tag every gap (Origin: Taylor 2026-08-20)
 
 When Scott sends a backend-wiring todo, most of the intent stays in his head. Claude drafts the SPEC and PLAN from what's available and **tags every place it could not source**, so Taylor rules on a short list instead of re-deriving a design Scott already has.
