@@ -444,6 +444,12 @@ async function getSessionMeta(sessionId) {
 
 function _messageRowToJson(row) {
   return {
+    // The row id, 2026-08-20. The report anchors a misconception to the exact turn
+    // that produced it ("See it in your session"), and a timestamp cannot do that:
+    // the capstone is persisted after scoring, so by the clock it looks later than
+    // the score it was graded on. Additive — existing consumers read
+    // role/content/timestamp and ignore the rest.
+    id: row.id,
     timestamp: row.timestamp,
     role: row.role,
     content: row.content,
@@ -5043,6 +5049,62 @@ async function appendPendingRecarveRequests(projectId, requests) {
   }
 }
 
+// Update ONLY the decomposition (+ links) — used by the re-carve drain (#276 item 6).
+//
+// Deliberately NOT setProjectDecomposeOutput: that one REQUIRES non-empty prose,
+// because it exists for a fresh carve where prose and decomposition land atomically
+// or neither does. A re-carve grafts one node into an existing carve and does not
+// touch `master_decomposed_source` at all, so routing it through that helper would
+// throw on every single drain — or, worse, force the drain to read the prose back
+// and rewrite it, which is a chance to clobber prose it never meant to author.
+async function updateProjectDecomposition(projectId, { decomposition, links }) {
+  const client = getClient();
+  if (!client) throw new Error('updateProjectDecomposition requires Supabase to be configured');
+  if (!projectId || !Array.isArray(decomposition) || decomposition.length === 0) {
+    throw new Error('updateProjectDecomposition: projectId and non-empty decomposition[] required');
+  }
+  const { data, error } = await client
+    .from('projects')
+    .update({
+      master_decomposition: decomposition,
+      ...(Array.isArray(links) ? { master_decomposition_links: links } : {}),
+    })
+    .eq('id', projectId)
+    .select('id')
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] updateProjectDecomposition failed project=${projectId}:`, error.message);
+    throw new Error(`updateProjectDecomposition failed: ${error.message}`);
+  }
+  if (!data) throw new Error(`updateProjectDecomposition: project ${projectId} not found`);
+  return { updated: true };
+}
+
+// REPLACE the pending list wholesale. The DRAIN owns this call: it has just
+// decided per request whether that entry survives (met, out of scope, exhausted, or
+// still owed), so appending would resurrect exactly the ones it dropped.
+// Fail-soft like its siblings — a failed write leaves the old list, and the next
+// drain simply re-does the work.
+async function setPendingRecarveRequests(projectId, requests) {
+  try {
+    const client = getClient();
+    if (!client || !projectId) return false;
+    const value = Array.isArray(requests) && requests.length ? requests : null;
+    const { error } = await client
+      .from('projects')
+      .update({ pending_recarve_requests: value })
+      .eq('id', projectId);
+    if (error) {
+      console.error(`[setPendingRecarveRequests] project=${projectId} failed:`, error.message);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error(`[setPendingRecarveRequests] project=${projectId} threw:`, err && err.message);
+    return false;
+  }
+}
+
 async function getPendingRecarveRequests(projectId) {
   try {
     const client = getClient();
@@ -5342,6 +5404,32 @@ async function getProbeResult(sessionId) {
     shareMode: data.disclosed_mode ?? null,        // the ceiling this probe can ever share
     shareLevel: data.student_share_level ?? null,  // the learner's own current choice; null = completion only
   };
+}
+
+// The learner's OWN probe transcript, for the report's session pane (2026-08-20).
+//
+// FIREWALL: id + role + content only, owner-checked by the caller. It returns the
+// learner's own words and the Prober's questions — never the payload (which holds
+// the answer key), never the prof report, never the scorer's reasoning. A probe
+// transcript is the one thing in this system the learner has already read in full.
+async function getProbeTranscriptForOwner(sessionId) {
+  const client = getClient();
+  if (!client) return null;
+  const { data, error } = await client
+    .from('messages')
+    .select('id, role, content, agent')
+    .eq('session_id', sessionId)
+    .order('id', { ascending: true });
+  if (error) {
+    console.error(`[getProbeTranscriptForOwner] session=${sessionId} failed:`, error.message);
+    return null;
+  }
+  return (data || [])
+    // Seeds and tool payloads are persisted as user-role turns the learner never
+    // typed; the pane is a replay of what they SAW, so anything that was not on
+    // their screen is dropped rather than rendered as if they had said it.
+    .filter((m) => m && typeof m.content === 'string' && m.content.trim() && m.content !== 'Begin.')
+    .map((m) => ({ id: m.id, role: m.role, content: m.content }));
 }
 
 // Count learner turns = user-role messages = "user-assistant exchanges".
@@ -5770,9 +5858,12 @@ module.exports = {
   saveProbeState,
   persistProbeReports,
   persistProbeCards,
+  getProbeTranscriptForOwner,
   insertGenerationFailure,
   appendPendingRecarveRequests,
   getPendingRecarveRequests,
+  setPendingRecarveRequests,
+  updateProjectDecomposition,
   getFluencyDrillState,
   setFluencyDrillState,
   setProbeTransfer,
