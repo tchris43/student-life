@@ -752,3 +752,9 @@ inherits it, so never add per-call-site provider branches.
   `additionalProperties:false`, so all three fields must be declared in `schemas/gameplan.json`.
   Symptom is quiet — synthesis wraps the attach in try/catch, so you lose the substrate, not the
   session.
+- If **Agent 5 starts recording canonical text instead of the learner's own words**: the answer-key
+  strip in `lib/encoding-record.js#withoutAnswerKey` was removed or its allow-list
+  (`A5_PRINCIPLE_FIELDS`) grew a substrate field. A5 must never see `scoring_path` / `canonical`;
+  Taylor ruled that 2026-08-20. Guarded by `tests/unit/encoding-record.test.js`.
+- If **A5 stops attaching productions to nodes** (everything lands as an unattached trace): the
+  same allow-list is too narrow — `id` and `label` are what A5 matches against.

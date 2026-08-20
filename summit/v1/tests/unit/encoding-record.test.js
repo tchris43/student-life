@@ -260,3 +260,117 @@ test('#171 loadA5Prompt: flag ON → agent5_v2.md, OFF/absent → agent5.md', ()
     else process.env.FLUENCY_ENCODING_ENABLED = prev;
   }
 });
+
+// =====================================================================
+// A5 must never be shown the answer key (#276 item 3 residue, 2026-08-20)
+// =====================================================================
+// Since 9ad25ab the session brief carries each principle's `scoring_path`, and
+// its derivable steps each hold a `canonical` — the correct produced relation
+// Agent 4's correctness gate reads against. Agent 3 and Agent 4 are supposed to
+// see it. Agent 5 is not: its job is to record what the LEARNER produced, and
+// those productions are what Fluency drills afterwards.
+//
+// Every failure here is silent. A leaked answer key does not throw, does not
+// fail anything downstream, and does not look wrong in the stored record — the
+// node has a production, it simply isn't the learner's. It would surface only as
+// a learner drilling words they never said.
+test('A5 prompt: the scoring answer key is stripped from the principle list', () => {
+  const gameplan = {
+    principle_hierarchy: [
+      {
+        id: 'p1',
+        label: 'Fixed vs variable costs',
+        depends_on: [],
+        analogical_rating: 'strong',
+        type: 'trunk',
+        unit_id: 'u1',
+        scoring_n: 2,
+        scoring_path: [
+          { step_key: 's1', kind: 'derivable', prompt: 'q1', canonical: 'THE_SECRET_ANSWER' },
+          { step_key: 's2', kind: 'derivable', prompt: 'q2', canonical: 'ANOTHER_SECRET' },
+        ],
+      },
+    ],
+  };
+  const [msg] = buildA5Messages([{ role: 'user', content: 'hi' }], gameplan, []);
+
+  assert.ok(!msg.content.includes('THE_SECRET_ANSWER'), 'a step canonical must never reach A5');
+  assert.ok(!msg.content.includes('ANOTHER_SECRET'), 'a step canonical must never reach A5');
+  assert.ok(!msg.content.includes('scoring_path'), 'the element set must not reach A5 at all');
+  assert.ok(!msg.content.includes('scoring_n'), 'the denominator is not A5\'s business either');
+});
+
+// CE: fails if the strip is written as a deny-list on the two field names known
+// today. The substrate is Scott's and still moving; the day a third
+// answer-bearing field is added, a deny-list keeps passing while leaking.
+test('A5 prompt: stripping is an allow-list — an unknown substrate field is withheld too', () => {
+  const gameplan = {
+    principle_hierarchy: [
+      {
+        id: 'p1',
+        label: 'Fixed vs variable costs',
+        depends_on: [],
+        analogical_rating: 'strong',
+        // a field that does not exist yet, carrying an answer
+        step_level_canonical: 'FUTURE_LEAK',
+      },
+    ],
+  };
+  const [msg] = buildA5Messages([{ role: 'user', content: 'hi' }], gameplan, []);
+
+  assert.ok(!msg.content.includes('FUTURE_LEAK'), 'unknown fields default to withheld, not forwarded');
+});
+
+// CE: fails if the strip is over-broad and takes the fields A5 actually needs.
+// A5 matches productions to nodes; without label and id it has nothing to match
+// against and the encoding record degrades to unattached traces.
+test('A5 prompt: the fields A5 actually reads still reach it', () => {
+  const gameplan = {
+    principle_hierarchy: [
+      {
+        id: 'p1',
+        label: 'Fixed vs variable costs',
+        depends_on: ['p0'],
+        analogical_rating: 'strong',
+        type: 'trunk',
+        unit_id: 'u1',
+        scoring_path: [{ step_key: 's1', kind: 'derivable', canonical: 'x' }],
+      },
+    ],
+  };
+  const [msg] = buildA5Messages([{ role: 'user', content: 'hi' }], gameplan, []);
+
+  for (const kept of ['p1', 'Fixed vs variable costs', 'analogical_rating', 'trunk', 'u1']) {
+    assert.ok(msg.content.includes(kept), `A5 still needs ${kept}`);
+  }
+});
+
+// CE: fails if the strip mutates the gameplan in place. The same object is
+// persisted on the session and read by Agent 4 — quietly deleting the substrate
+// from it while building an A5 prompt would destroy the score's denominator.
+test('A5 prompt: building it does not mutate the stored gameplan', () => {
+  const gameplan = {
+    principle_hierarchy: [
+      {
+        id: 'p1',
+        label: 'L',
+        depends_on: [],
+        analogical_rating: 'strong',
+        scoring_n: 1,
+        scoring_path: [{ step_key: 's1', kind: 'derivable', canonical: 'keep me' }],
+      },
+    ],
+  };
+  buildA5Messages([{ role: 'user', content: 'hi' }], gameplan, []);
+
+  assert.strictEqual(gameplan.principle_hierarchy[0].scoring_n, 1);
+  assert.strictEqual(gameplan.principle_hierarchy[0].scoring_path[0].canonical, 'keep me');
+});
+
+// CE: fails if the strip assumes principle_hierarchy is always a well-formed
+// array. Pre-2.2.0 gameplans and the `?? gameplan` fallback both reach here.
+test('A5 prompt: a missing or malformed principle list still builds a prompt', () => {
+  for (const g of [{}, { principle_hierarchy: null }, { principle_hierarchy: [null, 'x'] }, null]) {
+    assert.doesNotThrow(() => buildA5Messages([{ role: 'user', content: 'hi' }], g, []));
+  }
+});

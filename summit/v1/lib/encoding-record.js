@@ -129,13 +129,50 @@ function loadA5Prompt() {
   return fs.readFileSync(path.join(__dirname, '..', 'prompts', file), 'utf8');
 }
 
+// A5 IS NOT SHOWN THE ANSWER KEY (Taylor ruled 2026-08-20; #276 item 3 residue).
+//
+// Since 9ad25ab the session brief carries each principle's element substrate —
+// `scoring_path`, whose derivable steps each hold a `canonical`: the correct
+// produced relation, the key Agent 4's correctness gate reads against. That is
+// deliberate for Agent 3 (which descends against it) and Agent 4 (which grades
+// over it). It is wrong for Agent 5.
+//
+// A5's whole job is to record what the LEARNER produced, and those productions
+// are what Fluency later drills. Show it the right answer next to the transcript
+// and the plausible failure is that it records the canonical instead of the
+// learner's own words — which would quietly replace the drill's material with
+// text the learner never said. Nothing about that looks wrong downstream: the
+// node has a production, it just isn't theirs.
+//
+// #276 routes the substrate to A3 and A4 and never mentions A5 (Scott's own "A5
+// element-grain attachment" is parked and unanswered), so this strips rather than
+// forwards. It is one line to reverse if he opts A5 in.
+//
+// AUDIT: strips by ALLOW-list, not by deleting the two known field names. A
+// deny-list silently stops working the day a third answer-bearing field is added
+// to the substrate — and the failure would be invisible, because a leaked answer
+// key reads as a slightly longer prompt.
+const A5_PRINCIPLE_FIELDS = ['id', 'label', 'depends_on', 'analogical_rating', 'type', 'unit_id'];
+
+function withoutAnswerKey(principleHierarchy) {
+  if (!Array.isArray(principleHierarchy)) return principleHierarchy;
+  return principleHierarchy.map((p) => {
+    if (!p || typeof p !== 'object') return p;
+    const safe = {};
+    for (const key of A5_PRINCIPLE_FIELDS) {
+      if (key in p) safe[key] = p[key];
+    }
+    return safe;
+  });
+}
+
 // Builds the single user message handed to A5: transcript + plan + existing nodes.
 function buildA5Messages(messages, gameplan, existingNodes) {
   const transcript = (messages || [])
     .map((m) => `${m.role.toUpperCase()}: ${m.content}`)
     .join('\n\n');
   const plan = gameplan
-    ? JSON.stringify(gameplan.principle_hierarchy ?? gameplan, null, 2)
+    ? JSON.stringify(withoutAnswerKey(gameplan.principle_hierarchy) ?? gameplan, null, 2)
     : '(no gameplan)';
   // Surface the CANONICAL word bank (branch + leaf) the Architect pre-wrote so
   // A5 attaches each production to the closest node BY CONTENT (canonical_text /
