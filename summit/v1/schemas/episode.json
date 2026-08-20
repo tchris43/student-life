@@ -1,0 +1,91 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "episode",
+  "description": "The authored world SCRIPT for one project session (#305). Written by the Master-Architect (Mode 1 for session 1, Mode 2 thereafter), read by project-mode Agent 3. Deliberately EXCLUDES positioning, calibration, and the opening — Agent 3 authors those live against the learner in front of it.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "session_index",
+    "world_episode",
+    "authored_contents",
+    "bet_settling_beat",
+    "close_spec"
+  ],
+  "properties": {
+    "session_index": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Which session of the arc this episode is for. Must match the curriculum entry it is authored against."
+    },
+    "world_episode": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The episode of the project's world that this session takes place in."
+    },
+    "authored_contents": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["archetype"],
+      "description": "The archetype-specific script. Which sibling keys are present depends on the archetype; the schema does not require them individually because the set is Scott's pedagogy and adding an archetype must not require a backend deploy.",
+      "properties": {
+        "archetype": {
+          "type": "string",
+          "minLength": 1,
+          "description": "master | produce | apply-realistic | apply-live | case | analogy. NOT an enum on purpose — a new archetype is a prompt change, and rejecting one here would fail the write rather than the pedagogy."
+        },
+        "pinned_path": { "description": "master" },
+        "backbone": { "description": "produce, apply-realistic" },
+        "question_sequence": { "description": "apply-live" },
+        "elicitation_targets": { "description": "apply-live" },
+        "case_walk": { "description": "case" },
+        "reveal_gates": { "description": "case" },
+        "lens_spec": { "description": "analogy" }
+      }
+    },
+    "bet_settling_beat": {
+      "type": "string",
+      "minLength": 1,
+      "description": "WHERE in the episode the learner's committed guess gets settled. Scott: a LOCATION, not a specific guess — the guess itself is the learner's and is collected live by Agent 3."
+    },
+    "close_spec": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["form", "scope", "rubric"],
+      "properties": {
+        "form": { "type": "string", "minLength": 1 },
+        "scope": { "type": "string", "minLength": 1 },
+        "rubric": {
+          "type": "array",
+          "minItems": 1,
+          "description": "Rests only on ground the session generates.",
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "analogical_map": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["unit_id", "rating", "bridge"],
+        "properties": {
+          "unit_id": { "type": "string", "minLength": 1 },
+          "rating": {},
+          "bridge": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "moves": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["unit_id", "move"],
+        "properties": {
+          "unit_id": { "type": "string", "minLength": 1 },
+          "move": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

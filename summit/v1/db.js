@@ -2498,7 +2498,64 @@ async function clearDecomposeProgress(projectId) {
   return { cleared: true };
 }
 
-// ----- world state (todo #121 W3) -----
+// ----- next episode (#305, migration 086) -----
+// The authored world SCRIPT for the project's NEXT session: written by the
+// Master-Architect's post-session Mode 2, read by project-mode Agent 3 at open.
+//
+// ASYMMETRIC FAIL POSTURE, on purpose — the read and the write are not equally
+// safe to lose:
+//   READ  fail-soft (null on error/absent). A missing episode is a legitimate
+//         state (session 1 before Mode 1 authors, or Mode 2 still running), and
+//         the caller decides what to do about it. Throwing here would turn a
+//         transient blip into a failed session open.
+//   WRITE reports failure to its caller instead of swallowing it. Unlike a
+//         world_state miss — which just means the next session opens from the
+//         last-known world — a lost episode means the NEXT session has no
+//         authored world at all. The Mode 2 retry needs to know it did not land.
+//         It still never THROWS (its caller is a fire-and-forget chain), it just
+//         never claims success it did not get.
+async function getProjectNextEpisode(projectId) {
+  const client = getClient();
+  if (!client || !projectId) return null;
+  const { data, error } = await client
+    .from('projects')
+    .select('next_episode')
+    .eq('id', projectId)
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] getProjectNextEpisode failed project=${projectId}:`, error.message);
+    return null;
+  }
+  return data ? data.next_episode : null;
+}
+
+async function setProjectNextEpisode(projectId, episode) {
+  const client = getClient();
+  // AUDIT: an array or empty object is rejected the same way an empty world_state
+  // is — writing one would replace a good episode with nothing, and Agent 3 would
+  // open a session against it without complaint.
+  const usable = episode && typeof episode === 'object' && !Array.isArray(episode)
+    && Object.keys(episode).length > 0;
+  if (!client || !projectId || !usable) return { updated: false };
+  try {
+    const { data, error } = await client
+      .from('projects')
+      .update({ next_episode: episode })
+      .eq('id', projectId)
+      .select('id')
+      .maybeSingle();
+    if (error) {
+      console.error(`[db] setProjectNextEpisode failed project=${projectId}:`, error.message);
+      return { updated: false };
+    }
+    return { updated: !!data };
+  } catch (err) {
+    console.error(`[db] setProjectNextEpisode threw project=${projectId}:`, err && err.message);
+    return { updated: false };
+  }
+}
+
+// ----- world state (todo #121 W3; widened to jsonb by #305 / migration 086) -----
 // The project world's CURRENT state — a free-form note written at session close
 // and delivered to A2's next synthesis so the episode continues instead of
 // restarting. AGNOSTIC: never interpreted here. Read fail-soft (null on
@@ -2524,9 +2581,26 @@ async function getProjectWorldState(projectId) {
 // the next session opens from the last-known world, which is fine. So it logs +
 // returns { updated:false } on ANY failure (disabled client, bad/empty input, DB
 // error, 0-rows, thrown) and never throws.
+// WIDENED 2026-08-20 (#305, migration 086). The column became jsonb when Agent 5
+// took over as the project's sole outbound writer and the note grew into a
+// per-archetype structure. Both shapes are accepted on purpose:
+//   - a non-empty STRING — the original W3 note (Agent 3's end_loop). Still valid,
+//     still written by every pre-cutover close, and stored as a JSON string.
+//   - a non-empty OBJECT — A5's structured world_state.
+// Everything else (null, '', {}, [], numbers) is still rejected silently, because
+// the failure those represent is "the writer had nothing to say", and overwriting
+// a good world with an empty one is worse than skipping the write.
+// AUDIT: arrays are rejected deliberately — jsonb would accept one, but neither
+// contract produces an array, so an array here means a caller bug, not a world.
+function isWritableWorldState(v) {
+  if (typeof v === 'string') return v.length > 0;
+  if (v && typeof v === 'object' && !Array.isArray(v)) return Object.keys(v).length > 0;
+  return false;
+}
+
 async function setProjectWorldState(projectId, worldState) {
   const client = getClient();
-  if (!client || !projectId || typeof worldState !== 'string' || !worldState) {
+  if (!client || !projectId || !isWritableWorldState(worldState)) {
     return { updated: false };
   }
   try {
@@ -5975,6 +6049,8 @@ module.exports = {
   getDecomposeProgress,
   setDecomposeChunk,
   clearDecomposeProgress,
+  getProjectNextEpisode,
+  setProjectNextEpisode,
   getProjectWorldState,
   setProjectWorldState,
   listProjectMemories,

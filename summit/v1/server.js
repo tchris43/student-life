@@ -56,6 +56,8 @@ const masterGameplanSchema = require('./lib/master-gameplan-schema.js');
 const { truncateSourceAtBoundary, truncationNotice } = require('./lib/source-truncate.js');
 const { makeThinkingStripper } = require('./lib/thinking-stripper.js');
 const closeDetector = require('./lib/close-detector.js');
+const { isProjectTrackSession } = require('./lib/project-track.js');
+const outboundWrites = require('./lib/outbound-writes.js');
 const MASTER_GAMEPLAN_SCHEMA = require('./schemas/master_gameplan.json');
 // Master Builder Phase 1 dark-ship flag. OFF → null-master projects keep the
 // current A1→A2 silent master build; ON → the first turn on a null-master
@@ -1813,23 +1815,17 @@ async function selectAgent1Prompt(sessionMeta) {
   // (a demo session is standalone, no projectId).
   if (sessionMeta?.tasteVariant === 'demo') return 'demo/agent1_demo_standalone';
   if (sessionMeta?.tasteVariant === 'why_summit') return 'agent1_why_summit';
-  if (!sessionMeta || !sessionMeta.projectId) return 'agent1';
-  if (!db.isEnabled()) return 'agent1';
-  // Standalone-in-project: learner is declaring a topic OUTSIDE the
-  // project's curriculum. They need a fresh intake (today's topic differs
-  // from the project's main topic), so run agent1.md not agent1_returning.
-  // Project memories still flow to A2 via buildA2ProjectContextBlock.
-  if (sessionMeta.bypassProjectCurriculum) return 'agent1';
-  try {
-    const master = await db.getProjectMasterGameplan(sessionMeta.projectId);
-    return master ? 'agent1_returning' : 'agent1';
-  } catch (err) {
-    console.error(
-      `[selectAgent1Prompt] failed project=${sessionMeta.projectId}:`,
-      err.message,
-    );
-    return 'agent1';
-  }
+  // Everything below — no project, no gameplan yet, standalone-in-project (a
+  // learner declaring a topic OUTSIDE the curriculum still needs a fresh intake),
+  // and every degradation path — is now the one shared discriminator in
+  // lib/project-track.js. Extracted 2026-08-20 for #305, which needs the SAME
+  // answer at four new call sites (session routing, the A4 branch, the A5 branch,
+  // the Architect Mode 2 trigger). Behavior here is unchanged: 'agent1_returning'
+  // corresponds exactly to the project track, and every other case falls to
+  // 'agent1' just as it did when the branches lived inline.
+  return (await isProjectTrackSession(sessionMeta, { db }))
+    ? 'agent1_returning'
+    : 'agent1';
 }
 
 // Loads the user's global learner memories (project_id IS NULL rows)
@@ -6027,83 +6023,26 @@ async function scoreSession({
   // Both wrapped in try/catch — score is the canonical learner artifact;
   // memory failures must never bubble up to break the user response.
 
-  // ---- (1) Project-scoped memory ----
-  if (
-    persisted
-    && session.meta.projectId
-    && session.meta.userId
-    && scoreInput.memory_summary
-    && typeof scoreInput.memory_summary === 'string'
-    && scoreInput.memory_summary.trim().length > 0
-  ) {
-    try {
-      await db.recordMemory({
-        userId: session.meta.userId,
-        projectId: session.meta.projectId,
-        sessionId,
-        memoryText: scoreInput.memory_summary,
-        consent: !!session.meta.consent,
-      });
-    } catch (err) {
-      console.error(
-        `[score] project memory write failed session=${sessionId}:`,
-        err.message,
-      );
-    }
-  }
-
-  // ---- (1b) Durable learner-style ops (bug #91 / #163) ----
-  // Promote A4's style ops into the user-global style-node table. Fires on any
-  // close (project OR standalone) with a user. Non-fatal: applyStyleNodeOps
-  // swallows per-op errors, and the outer try/catch keeps a style failure from
-  // breaking the score response. DORMANT until A4 (#178) emits the ops field.
-  if (
-    persisted
-    && session.meta.userId
-    && Array.isArray(scoreInput.learner_style_ops)
-    && scoreInput.learner_style_ops.length > 0
-  ) {
-    try {
-      await db.applyStyleNodeOps({
-        userId: session.meta.userId,
-        sessionId,
-        consent: !!session.meta.consent,
-        ops: scoreInput.learner_style_ops,
-      });
-    } catch (err) {
-      console.error(
-        `[score] learner-style ops write failed session=${sessionId}:`,
-        err.message,
-      );
-    }
-  }
-
-  // ---- (1c) Route term/polish gaps to the Fluency queue (#195 item 7, ch. b) ----
-  // A4's fluency_gaps items mark their target fluency nodes "needs sharpening"
-  // (sharpen_due=true), so the drill queue raises their due-ness — instead of the
-  // concept being re-taught as session depth. PROJECT sessions only: a project's
-  // fluency scope_id IS the projectId (migration 036); standalone sessions have no
-  // series worth queueing into. Non-fatal + DORMANT until Scott's A4 prompt emits
-  // the field — an omitted/empty list is a no-op. Concept gaps are untouched (they
-  // stay in `gaps`).
-  if (
-    persisted
-    && session.meta.projectId
-    && Array.isArray(scoreInput.fluency_gaps)
-    && scoreInput.fluency_gaps.length > 0
-  ) {
-    try {
-      await db.markFluencyNodesSharpenDue({
-        scopeId: session.meta.projectId,
-        items: scoreInput.fluency_gaps,
-      });
-    } catch (err) {
-      console.error(
-        `[score] fluency-gap routing failed session=${sessionId}:`,
-        err.message,
-      );
-    }
-  }
+  // ---- (1, 1b, 1c) The three continuity writes ----
+  // Project memory, durable learner-style ops, and fluency-gap routing. Extracted
+  // to lib/outbound-writes.js 2026-08-20 (#305) with no behavior change: same
+  // guards, same order, same per-write try/catch, same fail-soft posture (the
+  // score is the canonical artifact; a memory failure must never break the
+  // response the learner is waiting on).
+  //
+  // WHY EXTRACTED: on the project track these three move off A4 and onto A5,
+  // which becomes the project's sole outbound writer. Both authors now call ONE
+  // implementation, so a future change to a consent rule or a cap cannot land in
+  // only one of them. Copying the blocks into the A5 path instead would leave the
+  // learner whose session took the other branch silently on the old behavior.
+  await outboundWrites.applyOutboundWrites({
+    fields: scoreInput,
+    meta: session.meta,
+    sessionId,
+    persisted,
+    db,
+    label: 'score',
+  });
 
   // ---- (2) Global background memory (first-ever session close) ----
   // Read existing globals; if zero, extract background + analogical

@@ -66,9 +66,20 @@ test('setProjectWorldState: missing projectId → {updated:false}, no throw', as
   assert.deepEqual(await db.setProjectWorldState(null, 'note'), { updated: false });
 });
 
-test('setProjectWorldState: non-string note → {updated:false}, no throw', async () => {
-  db.__setMockClient(makeFake());
-  assert.deepEqual(await db.setProjectWorldState('proj-1', { not: 'a string' }), { updated: false });
+// SUPERSEDED 2026-08-20 by the #305 widening (migration 086). This used to assert
+// "an object is not a valid world_state" — true when the column was text, false
+// now that A5 writes a structured world_state into jsonb.
+//
+// ⚠ It did not go RED when the contract flipped: makeFake() with no result
+// resolves {data:null}, so `updated:!!data` was false whatever the guard did. The
+// test passed for a reason unrelated to its own name. Rewritten to assert the
+// property that is still true and is still load-bearing — a value that carries no
+// world never reaches the database.
+test('setProjectWorldState: a value carrying no world never reaches the DB', async () => {
+  const fake = makeFake({ result: { data: { id: 'proj-1' }, error: null } });
+  db.__setMockClient(fake);
+  assert.deepEqual(await db.setProjectWorldState('proj-1', 42), { updated: false });
+  assert.equal(fake.updateCalled, false);
 });
 
 test('setProjectWorldState: DB error is swallowed → {updated:false}, NEVER throws', async () => {
@@ -112,4 +123,62 @@ test('getProjectWorldState: DB error → null (fail-soft, opens fresh)', async (
 test('getProjectWorldState: missing projectId → null', async () => {
   db.__setMockClient(makeFake());
   assert.equal(await db.getProjectWorldState(null), null);
+});
+
+// =====================================================================
+// The jsonb widening (#305, migration 086) — CONTRACT
+// =====================================================================
+// world_state became jsonb when Agent 5 took over as the project's sole outbound
+// writer in project mode. Two writers now exist with different value shapes:
+// Agent 3's original free-form note (a string) and A5's per-archetype structure
+// (an object). This block pins that BOTH are accepted and that the empty shapes
+// are still rejected.
+//
+// Why it matters that the rejects stay rejects: a missed write leaves the last
+// good world in place, which is fine. An accepted EMPTY write overwrites a good
+// world with nothing — and the next session then opens against a world that
+// silently forgot everything, with no error anywhere.
+
+test('setProjectWorldState: an A5 OBJECT is written (the #305 widening)', async () => {
+  // Counter-example: leaving the original `typeof worldState !== 'string'` guard
+  // in place after the column became jsonb. Every A5 write would return
+  // {updated:false} and be logged as a benign fail-soft miss — so world_state
+  // would simply never be written again, and the Architect would author every
+  // episode against a stale world. Nothing would error.
+  const fake = makeFake({ result: { data: { id: 'proj-1' }, error: null } });
+  db.__setMockClient(fake);
+  const worldState = { artifact_stretch: 'ch. 3 drafted', open_threads: ['the index'] };
+  const r = await db.setProjectWorldState('proj-1', worldState);
+  assert.equal(r.updated, true);
+  assert.deepEqual(fake.payload, { world_state: worldState });
+});
+
+test('setProjectWorldState: the legacy STRING note still works', async () => {
+  // The W3 path is not retired — every pre-cutover close still writes a note.
+  const fake = makeFake({ result: { data: { id: 'proj-1' }, error: null } });
+  db.__setMockClient(fake);
+  const r = await db.setProjectWorldState('proj-1', 'the archive is still flooded');
+  assert.equal(r.updated, true);
+  assert.deepEqual(fake.payload, { world_state: 'the archive is still flooded' });
+});
+
+test('setProjectWorldState: empty shapes are STILL rejected, no write attempted', async () => {
+  // Counter-example: widening the guard to a bare `if (!worldState)` — `{}` and
+  // `[]` are both truthy in JS, so an A5 turn that produced nothing would
+  // overwrite a good world with an empty object.
+  for (const empty of ['', {}, [], null, undefined, 0, 42, true]) {
+    const fake = makeFake({ result: { data: { id: 'proj-1' }, error: null } });
+    db.__setMockClient(fake);
+    const r = await db.setProjectWorldState('proj-1', empty);
+    assert.equal(r.updated, false, `${JSON.stringify(empty)} must not write`);
+    assert.equal(fake.updateCalled, false, `${JSON.stringify(empty)} must not reach the DB`);
+  }
+});
+
+test('setProjectWorldState: an object write is still FAIL-SOFT on a DB error', async () => {
+  // The W3 invariant must survive the widening: a miss can never block the close.
+  const fake = makeFake({ result: { data: null, error: { message: 'db down' } } });
+  db.__setMockClient(fake);
+  const r = await db.setProjectWorldState('proj-1', { a: 1 });
+  assert.equal(r.updated, false);
 });
