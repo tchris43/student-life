@@ -257,16 +257,16 @@
       background: var(--su-bg-alt);
       box-shadow: -14px 0 0 var(--su-bg-alt), 14px 0 0 var(--su-bg-alt);
     }
-    /* The focus treatment is a left rule, not a filled panel — a filled row would
-       fight the dots sitting on top of it. */
+    /* NO RESTING HIGHLIGHT — deliberately (Taylor, 2026-08-20: "some weird
+       highlighting"). The old design marked struggling concepts with a tinted
+       panel and a left rule, which made sense when the row showed a single bar
+       and needed a second channel. With a dot strip the row is ALREADY red: the
+       dots are the signal, they are the leftmost thing on the axis, and the count
+       on the right is red too. A third marker restates what the dots just said
+       and, worse, decorates the surface the dots sit on. Rows are separated by a
+       hairline and nothing else; only hover paints. */
     .concept-row.cmap-row.concept-focus {
-      background: transparent; border-left: 0; padding-left: 0;
-      box-shadow: inset 3px 0 0 var(--su-gap-fill);
-      padding-left: var(--su-3);
-    }
-    .concept-row.cmap-row.concept-focus:hover {
-      background: var(--su-bg-alt);
-      box-shadow: inset 3px 0 0 var(--su-gap-fill), -14px 0 0 var(--su-bg-alt), 14px 0 0 var(--su-bg-alt);
+      background: transparent; border-left: 0; padding-left: 0; box-shadow: none;
     }
 
     .cmap-name { min-width: 0; }
@@ -669,7 +669,15 @@
         sh.textContent = shape;
         left.appendChild(sh);
       }
-      if (sub) { const n2 = document.createElement('span'); n2.className = 'n'; n2.textContent = sub; left.appendChild(n2); }
+      // The per-row "n=24 scored" line is dropped when it merely restates the
+      // cohort size the header already gives. It survives only when this concept
+      // was scored on FEWER students than the rest — which is a real caveat about
+      // the row and worth a line.
+      const redundant = dots && sub === 'n=' + dots.length + ' scored';
+      if (sub && !redundant) {
+        const n2 = document.createElement('span'); n2.className = 'n'; n2.textContent = sub;
+        left.appendChild(n2);
+      }
       row.appendChild(left);
 
       // ── column 2: the fixed-width strip, so every row shares one axis ────
