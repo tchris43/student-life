@@ -196,6 +196,19 @@ async function tagPrinciples(payload, callModelWithTool, options = {}) {
         // Only overrides the wrapper's own resolution when the env var is set, so
         // this call site inherits the codebase's model policy by default and still
         // has a rollback hatch.
+        //
+        // VALIDATED ON (2026-08-20), against real Decomposer output:
+        //   claude-haiku-4-5   — the production default (AGENT_CONFIG.synthesis,
+        //                        server.js:367). 12/14 on a Dijkstra carve, 0/8 on
+        //                        an economics one. Slightly more conservative than
+        //                        Sonnet; it under-tags rather than inventing tags,
+        //                        which is the safe direction to fail.
+        //   claude-sonnet-4-6  — 14/14 and 0/8 on the same two.
+        //   claude-opus-5      — 13/13 on Reynolds' live DFS carve.
+        // The negative case is the one that matters: a model that reaches for a
+        // plausible-sounding concept on non-CS material routes a learner from an
+        // economics lecture to a LeetCode problem, and nothing downstream catches
+        // it. Re-run both directions before changing the model here.
         ...(process.env.CONCEPT_TAGGER_MODEL ? { model: process.env.CONCEPT_TAGGER_MODEL } : {}),
         ...options,
       },
