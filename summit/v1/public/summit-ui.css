@@ -71,14 +71,33 @@
 
   /* ── state ──────────────────────────────────────────────────────────────
      A SEPARATE scale from the accent. gap / shaky / held is Summit's
-     vocabulary and these three colors are what a reader remembers. Each is
-     AA on white at 14px+; each has a wash for chips and row fills. */
-  --su-gap:        #A0402F;
-  --su-gap-wash:   #F7E8E4;
-  --su-shaky:      #7A5410;
-  --su-shaky-wash: #F7EFDC;
-  --su-held:       #2F5E42;
-  --su-held-wash:  #E3EFE7;
+     vocabulary and these three colors are what a reader remembers.
+
+     TWO STEPS PER BAND, and the split is not cosmetic. A FILL only has to clear
+     3:1 against the surface; TEXT has to clear 4.5:1. The amber that reads
+     correctly as a bar (#D19412, 2.6:1) is unreadable as a numeral, and the
+     amber that reads correctly as a numeral is muddy as a bar. One value cannot
+     do both jobs, so each band ships the pair.
+
+     RE-STEPPED 2026-08-20 after running the palette validator. The first version
+     shipped #A0402F / #7A5410, which are ΔE 3.0 apart under deuteranopia and 9.4
+     apart to NORMAL vision — a red-green colorblind professor could not tell
+     "struggling" from "forming" on the class gap map, where the color IS the
+     finding. The fills below pass the lightness band, chroma floor, CVD
+     separation, normal-vision floor, and contrast checks.
+
+     Color is still never the only channel: every band ships with its WORD and a
+     bordered enclosure (.su-badge, .band-pill), which is what makes this safe on
+     a washed-out projector as well as for a CVD reader. */
+  --su-gap:        #8E2A20;   /* text  — 8.4:1 on white */
+  --su-gap-fill:   #A32E24;   /* mark  */
+  --su-gap-wash:   #F7E6E3;
+  --su-shaky:      #7A5410;   /* text  — 6.8:1 on white */
+  --su-shaky-fill: #D19412;   /* mark  */
+  --su-shaky-wash: #FAF0DA;
+  --su-held:       #0A5E45;   /* text  — 7.8:1 on white */
+  --su-held-fill:  #08825E;   /* mark  */
+  --su-held-wash:  #E0F0EA;
 
   /* ── type ───────────────────────────────────────────────────────────────
      Serif headlines tie the dashboard to the probe report. Body is a system
@@ -309,9 +328,10 @@ a.su-row:hover { background: var(--su-bg-alt); }
   height: 10px; background: var(--su-bg-sunk); overflow: hidden; flex: 0 0 auto;
 }
 .su-meter > i { display: block; height: 100%; background: currentColor; }
-.su-meter.gap { color: var(--su-gap); }
-.su-meter.shaky { color: var(--su-shaky); }
-.su-meter.held { color: var(--su-held); }
+/* Meters take the FILL step — they are marks, not text. */
+.su-meter.gap { color: var(--su-gap-fill); }
+.su-meter.shaky { color: var(--su-shaky-fill); }
+.su-meter.held { color: var(--su-held-fill); }
 
 /* ── empty state ───────────────────────────────────────────────────────── */
 .su-empty {

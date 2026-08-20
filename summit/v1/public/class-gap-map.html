@@ -99,9 +99,12 @@
       border-radius: 0; height: 10px; overflow: hidden;
     }
     .bar-fill { height: 100%; border-radius: 0; transition: width .4s ease; }
-    .own-high { background: var(--su-held); }
-    .own-mid  { background: var(--su-shaky); }
-    .own-low  { background: var(--su-gap); }
+    /* Bars are MARKS, so they take the fill step; the numerals beside them take
+       the text step. See summit-ui.css — one value cannot clear both 3:1 and
+       4.5:1. */
+    .own-high { background: var(--su-held-fill); }
+    .own-mid  { background: var(--su-shaky-fill); }
+    .own-low  { background: var(--su-gap-fill); }
     .own-none { background: var(--su-hair); }
     .concept-note { font-size: 14px; line-height: 1.5; color: var(--su-mid); margin-top: var(--su-2); }
     .concept-pct.own-high-t { color: var(--su-held); }
@@ -191,9 +194,9 @@
     }
     .hist-bin { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; min-width: 0; }
     .hist-bar { width: 100%; border-radius: 0; }
-    .hist-bar.own-low  { background: var(--su-gap); }
-    .hist-bar.own-mid  { background: var(--su-shaky); }
-    .hist-bar.own-high { background: var(--su-held); }
+    .hist-bar.own-low  { background: var(--su-gap-fill); }
+    .hist-bar.own-mid  { background: var(--su-shaky-fill); }
+    .hist-bar.own-high { background: var(--su-held-fill); }
     .hist-count {
       font-family: var(--su-mono); font-size: 10px; font-weight: 700; color: var(--su-mute);
       line-height: 1; margin-bottom: 3px; height: 11px; font-variant-numeric: tabular-nums;
