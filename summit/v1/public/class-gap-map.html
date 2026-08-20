@@ -23,6 +23,7 @@
       return fetch(url, Object.assign({}, opts, { headers }));
     };
   </script>
+  <link rel="stylesheet" href="/summit-ui.css">
   <style>
     /* ============================================================
        Prof-facing class gap map. Two modes:
@@ -32,123 +33,250 @@
        concept nobody was scored on yet shows "not yet scored". Named drill-down
        appears only when the prof's report level is named_gaps (carries `students`).
        ============================================================ */
-    body { display: flex; flex-direction: column; background: #f5f5f7; }
-    .gapmap-main { width: 100%; max-width: 780px; margin: 28px auto 48px; padding: 0 20px; box-sizing: border-box; }
-    .demo-ribbon { font-size: 12px; letter-spacing: 0.5px; text-transform: uppercase; color: #8a8a92; text-align: center; margin-bottom: 14px; }
-    .gapmap-card { background: #fbfbf8; color: #2a2a2a; border-radius: 14px; padding: 34px 38px 30px; box-shadow: 0 2px 18px rgba(26, 26, 62, 0.08); overflow-wrap: break-word; }
-    .gapmap-card h1 { font-size: 22px; font-weight: 700; letter-spacing: 0.3px; margin-bottom: 4px; }
-    .gapmap-card .context { font-size: 13.5px; color: #7a7a72; margin-bottom: 16px; }
-    .gapmap-card .context strong { color: #3a3a36; font-weight: 700; }
+    /* ======================================================================
+       ON THE SHARED SYSTEM (2026-08-20). Every rule below is retargeted onto
+       summit-ui.css's tokens. CLASS NAMES ARE UNCHANGED ON PURPOSE: this file's
+       JS has two live paths (the mocked pitch artifact and the real
+       ?materialId= fetch) plus a consent-gated named view, and renaming classes
+       would mean editing all three to change how it LOOKS. Styling is the whole
+       scope of this pass; behavior is untouched.
 
-    .concept-row { margin-bottom: 22px; }
-    .concept-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 7px; }
-    .concept-name { font-size: 15.5px; font-weight: 600; min-width: 0; overflow-wrap: break-word; }
-    .concept-pct { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; flex-shrink: 0; }
-    .bar-track { background: #ececec; border-radius: 999px; height: 10px; overflow: hidden; }
-    .bar-fill { height: 100%; border-radius: 999px; transition: width 0.4s ease; }
-    .own-high { background: #4a9e6f; }
-    .own-mid  { background: #d9a441; }
-    .own-low  { background: #cf5b4e; }
-    .own-none { background: #dcdcd6; }
-    .concept-note { font-size: 13.5px; line-height: 1.5; color: #6a6a62; margin-top: 7px; }
-    .concept-pct.own-high-t { color: #3c8a5f; }
-    .concept-pct.own-mid-t  { color: #b9892f; }
-    .concept-pct.own-low-t  { color: #c14b3e; }
-    .concept-pct.own-none-t { color: #9a9a92; font-weight: 600; }
+       WHAT CHANGED: a cream rounded card with a drop shadow became a squared,
+       hairline-ruled page — the same institutional treatment as the student and
+       instructor front doors. Pills became squared badges, bars lost their
+       999px radius, and every color now comes from the shared gap/shaky/held
+       scale instead of this file's own near-misses of it.
+       ====================================================================== */
+    body { display: flex; flex-direction: column; background: var(--su-bg-alt); }
+    .gapmap-main { width: 100%; max-width: 860px; margin: 0 auto; padding: 0; box-sizing: border-box; }
+    .demo-ribbon {
+      font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+      color: var(--su-shaky); background: var(--su-shaky-wash);
+      padding: var(--su-2) var(--su-5); text-align: left;
+      border-bottom: 1px solid var(--su-hair);
+    }
+    /* Was a floating cream card; now the page itself. */
+    .gapmap-card {
+      background: var(--su-bg); color: var(--su-ink);
+      border-radius: 0; box-shadow: none;
+      padding: 0 0 var(--su-6); overflow-wrap: break-word;
+      border-bottom: 3px solid var(--su-rule);
+    }
+    .gapmap-card > h1 {
+      font-family: var(--su-serif);
+      font-size: clamp(24px, 3.2vw, 32px); font-weight: 600; letter-spacing: -.015em;
+      line-height: 1.2; margin: 0 var(--su-5) var(--su-1); padding-top: var(--su-5);
+      text-wrap: balance;
+    }
+    .gapmap-card .context {
+      font-size: 15px; color: var(--su-mid);
+      margin: 0 var(--su-5) var(--su-4); padding-bottom: var(--su-4);
+      border-bottom: 3px solid var(--su-rule);
+    }
+    .gapmap-card .context strong { color: var(--su-ink); font-weight: 700; }
+    /* Everything below the header rule lives in the page gutter. */
+    .gapmap-card > .view-nav,
+    .gapmap-card > .scale-anchor,
+    .gapmap-card > .hero-stat,
+    .gapmap-card > #state,
+    .gapmap-card > #concepts,
+    .gapmap-card > .students-section,
+    .gapmap-card > .footnote { margin-left: var(--su-5); margin-right: var(--su-5); }
 
-    /* Scale anchor — the callout that kills the "44 = failing grade" misread.
-       Promoted from fine-print to a bordered, tinted panel a prof can't miss. */
-    .scale-anchor { font-size: 13.5px; line-height: 1.55; color: #4a4a44; margin: 0 0 24px; padding: 13px 16px; background: #f4f4ef; border: 1px solid #e6e6df; border-radius: 10px; }
-    .scale-anchor strong { color: #2a2a2a; font-weight: 700; }
+    /* ── concepts ─────────────────────────────────────────────────────── */
+    .concept-row { margin-bottom: var(--su-5); }
+    .concept-head {
+      display: flex; align-items: baseline; justify-content: space-between;
+      gap: var(--su-3); margin-bottom: var(--su-2);
+    }
+    .concept-name { font-size: 15px; font-weight: 600; min-width: 0; overflow-wrap: break-word; }
+    .concept-pct {
+      font-family: var(--su-mono); font-size: 14px; font-weight: 700;
+      font-variant-numeric: tabular-nums; flex-shrink: 0;
+    }
+    .bar-track {
+      position: relative; background: var(--su-bg-sunk);
+      border-radius: 0; height: 10px; overflow: hidden;
+    }
+    .bar-fill { height: 100%; border-radius: 0; transition: width .4s ease; }
+    .own-high { background: var(--su-held); }
+    .own-mid  { background: var(--su-shaky); }
+    .own-low  { background: var(--su-gap); }
+    .own-none { background: var(--su-hair); }
+    .concept-note { font-size: 14px; line-height: 1.5; color: var(--su-mid); margin-top: var(--su-2); }
+    .concept-pct.own-high-t { color: var(--su-held); }
+    .concept-pct.own-mid-t  { color: var(--su-shaky); }
+    .concept-pct.own-low-t  { color: var(--su-gap); }
+    .concept-pct.own-none-t { color: var(--su-mute); font-weight: 600; }
 
-    /* Hero stat — the single fact a prof leans in on. */
-    .hero-stat { display: flex; align-items: baseline; gap: 12px; background: #faf3f1; border: 1px solid #f0dcd7; border-radius: 10px; padding: 14px 18px; margin-bottom: 24px; }
-    .hero-stat .hero-num { font-size: 30px; font-weight: 800; line-height: 1; color: #c14b3e; font-variant-numeric: tabular-nums; flex-shrink: 0; }
-    .hero-stat .hero-text { font-size: 14.5px; line-height: 1.4; color: #3a3a36; }
+    /* The callout that kills the "44 = failing grade" misread. Still the loudest
+       non-data element on the page — a prof reading a 44 as an F is the single
+       most expensive misreading this screen can produce. */
+    .scale-anchor {
+      font-size: 14.5px; line-height: 1.55; color: var(--su-mid);
+      margin: 0 0 var(--su-5); padding: var(--su-3) var(--su-4);
+      background: var(--su-bg-alt); border: 0; border-left: 4px solid var(--su-rule);
+      border-radius: 0;
+    }
+    .scale-anchor strong { color: var(--su-ink); font-weight: 700; }
+
+    /* The single fact a prof leans in on. */
+    .hero-stat {
+      display: flex; align-items: baseline; gap: var(--su-3);
+      background: var(--su-gap-wash); border: 0; border-left: 4px solid var(--su-gap);
+      border-radius: 0; padding: var(--su-3) var(--su-4); margin-bottom: var(--su-5);
+    }
+    .hero-stat .hero-num {
+      font-family: var(--su-serif); font-size: 32px; font-weight: 600; line-height: 1;
+      color: var(--su-gap); font-variant-numeric: tabular-nums; flex-shrink: 0;
+    }
+    .hero-stat .hero-text { font-size: 15px; line-height: 1.4; color: var(--su-ink); }
     .hero-stat .hero-text strong { font-weight: 700; }
 
-    /* Band pill — the WORD that carries the meaning (number is secondary). */
-    .concept-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
-    .band-pill { font-size: 11.5px; font-weight: 700; letter-spacing: 0.2px; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
-    .band-pill.own-high { background: #e3f1ea; color: #2f7a52; }
-    .band-pill.own-mid  { background: #f7efe0; color: #a5761f; }
-    .band-pill.own-low  { background: #f7e4e0; color: #b8412f; }
-    .band-pill.own-none { background: #efeef0; color: #8a8a8a; }
+    /* The WORD carries the meaning; the number is secondary. Squared, bordered —
+       enclosure is a second channel so the band survives a colorblind reader and
+       a washed-out projector at a demo. */
+    .concept-right { display: flex; align-items: center; gap: var(--su-3); flex-shrink: 0; }
+    .band-pill {
+      font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+      padding: 2px var(--su-2); border-radius: 0; border: 1px solid currentColor;
+      white-space: nowrap;
+    }
+    .band-pill.own-high { background: var(--su-held-wash);  color: var(--su-held); }
+    .band-pill.own-mid  { background: var(--su-shaky-wash); color: var(--su-shaky); }
+    .band-pill.own-low  { background: var(--su-gap-wash);   color: var(--su-gap); }
+    .band-pill.own-none { background: var(--su-bg-alt);     color: var(--su-mute); }
 
-    /* Ready line — the 70 threshold, drawn subtly on every bar. */
-    .bar-track { position: relative; }
-    .ready-line { position: absolute; top: -3px; bottom: -3px; left: 70%; width: 2px; background: rgba(26, 26, 62, 0.22); border-radius: 2px; }
+    /* The 70 threshold, drawn on every bar. */
+    .ready-line {
+      position: absolute; top: -3px; bottom: -3px; left: 70%; width: 2px;
+      background: var(--su-ink); opacity: .5; border-radius: 0;
+    }
 
-    /* Focus band — a quiet border around the concepts most in trouble. */
-    .concept-row.concept-focus { border: 1px solid #eecbc3; background: #fdf7f5; border-radius: 10px; padding: 14px 16px; margin: 0 -16px 22px; }
+    /* The concepts most in trouble. */
+    .concept-row.concept-focus {
+      border: 0; border-left: 4px solid var(--su-gap); background: var(--su-gap-wash);
+      border-radius: 0; padding: var(--su-3) var(--su-4);
+      margin: 0 calc(var(--su-4) * -1) var(--su-5);
+    }
 
-    .footnote { margin-top: 22px; font-size: 12.5px; line-height: 1.5; color: #9a9a92; }
+    .footnote { margin-top: var(--su-5); font-size: 13px; line-height: 1.5; color: var(--su-mute); }
 
-    /* Per-concept distribution drill-down (MOCK-only — click a row to open). */
+    /* ── distribution drill-down (mock-only) ──────────────────────────── */
     .concept-row.expandable { cursor: pointer; }
-    .concept-row.expandable:hover { background: #f6f6f1; border-radius: 10px; }
-    .concept-row.concept-focus.expandable:hover { background: #fbf1ee; }
-    .dist-toggle { font-size: 11px; color: #a5a59c; flex-shrink: 0; transition: transform 0.2s ease; }
+    .concept-row.expandable:hover { background: var(--su-bg-alt); border-radius: 0; }
+    .concept-row.concept-focus.expandable:hover { background: var(--su-gap-wash); }
+    .dist-toggle { font-size: 11px; color: var(--su-mute); flex-shrink: 0; transition: transform .2s ease; }
     .concept-row.dist-open .dist-toggle { transform: rotate(180deg); }
-    .dist-panel { margin-top: 14px; padding: 13px 15px; background: #f4f4ef; border: 1px solid #ececea; border-radius: 9px; }
-    .dist-row { display: flex; align-items: center; gap: 11px; margin-bottom: 9px; }
-    .dist-label { font-size: 12.5px; color: #5a5a52; width: 122px; flex-shrink: 0; }
-    .dist-track { flex: 1; background: #e6e6e0; border-radius: 999px; height: 9px; overflow: hidden; }
-    .dist-fill { display: block; height: 100%; border-radius: 999px; transition: width 0.4s ease; }
-    .dist-count { font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; width: 22px; text-align: right; color: #4a4a44; flex-shrink: 0; }
-    .dist-cap { font-size: 11.5px; color: #9a9a92; margin-top: 8px; }
+    .dist-panel {
+      margin-top: var(--su-3); padding: var(--su-3) var(--su-4);
+      background: var(--su-bg-alt); border: 1px solid var(--su-hair); border-radius: 0;
+    }
+    .dist-row { display: flex; align-items: center; gap: var(--su-3); margin-bottom: var(--su-2); }
+    .dist-label { font-size: 13px; color: var(--su-mid); width: 122px; flex-shrink: 0; }
+    .dist-track { flex: 1; background: var(--su-bg-sunk); border-radius: 0; height: 9px; overflow: hidden; }
+    .dist-fill { display: block; height: 100%; border-radius: 0; transition: width .4s ease; }
+    .dist-count {
+      font-family: var(--su-mono); font-size: 12.5px; font-weight: 700;
+      font-variant-numeric: tabular-nums; width: 22px; text-align: right;
+      color: var(--su-ink); flex-shrink: 0;
+    }
+    .dist-cap { font-size: 12px; color: var(--su-mute); margin-top: var(--su-2); }
 
-    /* Per-concept histogram (MOCK-only) — ten 10-point bins, bars colored by band. */
+    /* ── histogram (mock-only) ────────────────────────────────────────── */
     .hist { position: relative; margin-top: 2px; }
-    .hist-bars { display: flex; align-items: flex-end; gap: 3px; min-height: 84px; padding-top: 18px; border-bottom: 1px solid #dcdcd6; position: relative; }
+    .hist-bars {
+      display: flex; align-items: flex-end; gap: 3px; min-height: 84px;
+      padding-top: 18px; border-bottom: 1px solid var(--su-hair); position: relative;
+    }
     .hist-bin { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; min-width: 0; }
-    .hist-bar { width: 100%; border-radius: 3px 3px 0 0; }
-    .hist-bar.own-low  { background: #cf5b4e; }
-    .hist-bar.own-mid  { background: #d9a441; }
-    .hist-bar.own-high { background: #4a9e6f; }
-    .hist-count { font-size: 10px; font-weight: 700; color: #9a9a92; line-height: 1; margin-bottom: 3px; height: 11px; font-variant-numeric: tabular-nums; }
-    .hist-ready { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(26, 26, 62, 0.34); border-radius: 2px; z-index: 2; }
-    .hist-ready-label { position: absolute; top: 1px; font-size: 9.5px; font-weight: 700; color: #3a3a62; transform: translateX(-50%); white-space: nowrap; z-index: 2; }
+    .hist-bar { width: 100%; border-radius: 0; }
+    .hist-bar.own-low  { background: var(--su-gap); }
+    .hist-bar.own-mid  { background: var(--su-shaky); }
+    .hist-bar.own-high { background: var(--su-held); }
+    .hist-count {
+      font-family: var(--su-mono); font-size: 10px; font-weight: 700; color: var(--su-mute);
+      line-height: 1; margin-bottom: 3px; height: 11px; font-variant-numeric: tabular-nums;
+    }
+    .hist-ready { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--su-ink); opacity: .6; z-index: 2; }
+    .hist-ready-label {
+      position: absolute; top: 1px; font-size: 9.5px; font-weight: 700; color: var(--su-ink);
+      transform: translateX(-50%); white-space: nowrap; z-index: 2;
+    }
     .hist-xaxis { display: flex; gap: 3px; margin-top: 5px; }
-    .hist-xtick { flex: 1; text-align: center; font-size: 9px; color: #a5a59c; font-variant-numeric: tabular-nums; min-width: 0; }
+    .hist-xtick {
+      flex: 1; text-align: center; font-family: var(--su-mono); font-size: 9px;
+      color: var(--su-mute); font-variant-numeric: tabular-nums; min-width: 0;
+    }
 
-    /* Named drill-down (named_gaps mode only). */
-    .students-section { margin-top: 30px; padding-top: 24px; border-top: 1px solid #ececea; }
-    .students-section h2 { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
-    .students-sub { font-size: 13px; color: #7a7a72; margin-bottom: 14px; }
-    .student-search { width: 100%; box-sizing: border-box; padding: 9px 12px; border: 1px solid #dcdcd6; border-radius: 8px; font-size: 14px; margin-bottom: 14px; }
-    .student-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 4px; border-bottom: 1px solid #f0f0ec; cursor: pointer; }
-    .student-row:hover { background: #f5f5f0; }
-    .student-name { font-size: 14.5px; font-weight: 600; min-width: 0; overflow-wrap: break-word; }
-    .student-status { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; }
-    .st-completed { background: #e3f1ea; color: #3c8a5f; }
-    .st-incomplete { background: #f6e9e7; color: #c14b3e; }
-    .st-pending, .st-in_progress { background: #efeef0; color: #7a7a82; }
-    .student-detail { margin-top: 4px; padding: 14px 14px 16px; background: #f7f7f3; border-radius: 8px; }
-    .student-detail .gap-text { font-size: 14px; line-height: 1.55; color: #2a2a2a; white-space: pre-wrap; margin-bottom: 12px; }
-    /* Per-student gaps as a small aligned table — concept left, score+band right. */
+    /* ── named drill-down (named_gaps only) ───────────────────────────── */
+    .students-section { margin-top: var(--su-6); padding-top: var(--su-5); border-top: 3px solid var(--su-rule); }
+    .students-section h2 { font-family: var(--su-serif); font-size: 21px; font-weight: 600; margin-bottom: var(--su-1); }
+    .students-sub { font-size: 14px; color: var(--su-mid); margin-bottom: var(--su-3); }
+    .student-search {
+      width: 100%; box-sizing: border-box; min-height: var(--su-tap);
+      padding: var(--su-2) var(--su-3); border: 2px solid var(--su-rule);
+      border-radius: 0; font-size: 16px; margin-bottom: var(--su-3);
+    }
+    .student-row {
+      display: flex; align-items: center; justify-content: space-between; gap: var(--su-3);
+      padding: var(--su-3) var(--su-1); border-bottom: 1px solid var(--su-hair); cursor: pointer;
+    }
+    .student-row:hover { background: var(--su-bg-alt); }
+    .student-name { font-size: 15px; font-weight: 600; min-width: 0; overflow-wrap: break-word; }
+    .student-status {
+      font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+      padding: 2px var(--su-2); border-radius: 0; border: 1px solid currentColor;
+    }
+    .st-completed { background: var(--su-held-wash); color: var(--su-held); }
+    .st-incomplete { background: var(--su-gap-wash); color: var(--su-gap); }
+    .st-pending, .st-in_progress { background: var(--su-bg-alt); color: var(--su-mute); }
+    .student-detail {
+      margin-top: var(--su-1); padding: var(--su-4);
+      background: var(--su-bg-alt); border-left: 4px solid var(--su-hair); border-radius: 0;
+    }
+    .student-detail .gap-text {
+      font-size: 15px; line-height: 1.55; color: var(--su-ink);
+      white-space: pre-wrap; margin-bottom: var(--su-3);
+    }
     .gap-list { display: flex; flex-direction: column; }
-    .gap-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 2px; border-bottom: 1px solid #ececea; }
+    .gap-item {
+      display: flex; align-items: center; justify-content: space-between; gap: var(--su-3);
+      padding: var(--su-2) 2px; border-bottom: 1px solid var(--su-hair);
+    }
     .gap-item:last-child { border-bottom: none; }
-    .gap-label { font-size: 13.5px; color: #3a3a36; min-width: 0; overflow-wrap: break-word; }
-    .gap-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
-    .gap-bar { width: 66px; height: 7px; background: #e6e6e0; border-radius: 999px; overflow: hidden; display: inline-block; }
-    .gap-bar-fill { display: block; height: 100%; border-radius: 999px; }
-    .gap-score { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; width: 22px; text-align: right; color: #4a4a44; }
+    .gap-label { font-size: 14px; color: var(--su-ink); min-width: 0; overflow-wrap: break-word; }
+    .gap-right { display: flex; align-items: center; gap: var(--su-3); flex-shrink: 0; }
+    .gap-bar { width: 66px; height: 8px; background: var(--su-bg-sunk); border-radius: 0; overflow: hidden; display: inline-block; }
+    .gap-bar-fill { display: block; height: 100%; border-radius: 0; }
+    .gap-score {
+      font-family: var(--su-mono); font-size: 13px; font-weight: 700;
+      font-variant-numeric: tabular-nums; width: 22px; text-align: right; color: var(--su-ink);
+    }
 
-    .state-msg { font-size: 14.5px; line-height: 1.55; color: #6a6a62; padding: 10px 0; }
-    .state-msg.err { color: #c14b3e; }
-    /* Demo view-switcher — buttons to flip between the anonymous map, the named
-       per-student view, and the decomposition. */
-    .view-nav { display: flex; flex-wrap: wrap; gap: 8px; margin: -6px 0 24px; }
-    .vnav-btn { font-size: 13px; font-weight: 600; padding: 7px 13px; border-radius: 8px; text-decoration: none; background: #ececea; color: #4a4a52; }
-    .vnav-btn:hover { background: #e0e0db; }
-    .vnav-btn.active { background: #1a1a3e; color: #fff; }
+    .state-msg { font-size: 15px; line-height: 1.55; color: var(--su-mid); padding: var(--su-3) 0; }
+    .state-msg.err { color: var(--su-gap); font-weight: 600; }
+
+    /* View switcher — squared, bordered, accent only on the active one. */
+    .view-nav { display: flex; flex-wrap: wrap; gap: var(--su-2); margin: 0 0 var(--su-5); }
+    .vnav-btn {
+      font-size: 13.5px; font-weight: 600; padding: var(--su-2) var(--su-3);
+      border-radius: 0; text-decoration: none;
+      background: transparent; color: var(--su-accent); border: 1px solid var(--su-hair);
+    }
+    .vnav-btn:hover { background: var(--su-accent-soft); }
+    .vnav-btn.active { background: var(--su-accent); color: var(--su-on-accent); border-color: var(--su-accent); }
 
     @media (max-width: 600px) {
-      .gapmap-card { padding: 24px 20px 22px; }
-      .gapmap-card h1 { font-size: 19px; }
-      .gapmap-main { margin-top: 18px; }
+      .gapmap-card > h1 { margin-left: var(--su-4); margin-right: var(--su-4); }
+      .gapmap-card .context { margin-left: var(--su-4); margin-right: var(--su-4); }
+      .gapmap-card > .view-nav,
+      .gapmap-card > .scale-anchor,
+      .gapmap-card > .hero-stat,
+      .gapmap-card > #state,
+      .gapmap-card > #concepts,
+      .gapmap-card > .students-section,
+      .gapmap-card > .footnote { margin-left: var(--su-4); margin-right: var(--su-4); }
       .student-row { flex-wrap: wrap; }
     }
   </style>
@@ -168,7 +296,12 @@
     </div>
   </header>
 
-  <main class="gapmap-main">
+  <main class="gapmap-main su">
+    <div class="su-band">
+      <b>Summit</b>
+      <span>Class report</span>
+      <span class="su-band-end" id="gm-band-context"></span>
+    </div>
     <div class="demo-ribbon" id="ribbon" style="display:none">Illustrative example · mocked data</div>
     <div class="gapmap-card">
       <h1 id="courseTitle">Class Understanding Map</h1>
