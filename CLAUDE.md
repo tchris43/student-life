@@ -531,6 +531,90 @@ NOT a full review — Claude/Taylor have already cold-read everything that lands
 - Keep the file structure standard and conventional so other developers (or future Taylor) can navigate it immediately.
 - Day-to-day working files: `server.js`, `public/`, `prompt.json`. Everything else is config that rarely changes.
 
+## UI design, borrowed styles, and licensing (Origin: Taylor 2026-08-20)
+
+Summit's UI borrows from other products on purpose — Linear for density, Wakatime for
+the bar map, Duolingo/Brilliant for the reward loop. **That is normal and it is not a
+problem.** Layout conventions, interaction patterns, and visual ideas are not
+protectable and get borrowed constantly across the industry. What follows is the line
+between that and the small number of things that are genuinely off-limits, plus the
+housekeeping that keeps the borrowing honest.
+
+### Ideas are free; specific expression is not
+
+**Fine, always:** density, spacing rhythm, information hierarchy, a bar-chart map, a
+count-up reward moment, "a rail instead of a centered hero," reading a published design
+system's documented reasoning.
+
+**Never:** lifting a competitor's logo, icon set, illustrations, or literal CSS/JS
+pulled out of their site; using a commercially-licensed typeface found by inspecting
+their page; copying closely enough that a user could mistake Summit for that product.
+
+### Typefaces — the one place a real violation is easy
+
+**Naming a font in CSS is not distributing it.** A system stack
+(`"Iowan Old Style", Palatino, Georgia, serif`) asks for a face the visitor's own device
+already licensed. No obligation attaches. That is what Summit ships today, and it is why
+the question has a clean answer.
+
+**Self-hosting a font file IS distribution**, and the license governs it:
+- **Allowed:** SIL Open Font License or public domain — IBM Plex, Public Sans, Fraunces,
+  Instrument Serif, JetBrains Mono, Geist, Source Sans. Ship the `OFL.txt` beside the
+  files. If you *modify* an OFL font you must rename it (reserved font names).
+- **Never:** a font file taken from another product's site. Linear, Vercel, Superhuman,
+  and Stripe all run commercially-licensed faces; taking one is the single action in
+  this whole area that is unambiguously a violation.
+- **The tell:** if you cannot find the font with an OFL/public-domain license file on
+  Google Fonts or its own repo, do not ship it.
+
+### Every vendored file gets a row in `public/lib/THIRD-PARTY.md`
+
+MIT and BSD both require the copyright notice to travel with copies, and **minifiers
+strip it** — that is exactly how `driver.js` shipped for months with no notice
+(fixed 2026-08-20). Anything served to a browser out of `public/lib/`:
+1. keeps (or gets back) its copyright header comment, and
+2. gets a row in `THIRD-PARTY.md` naming upstream + license.
+
+Adding a vendored file without the row is the failure mode: it works, nothing errors,
+and the obligation is silently unmet. Re-audit when adding any dependency that reaches
+the browser. **No GPL/AGPL** anywhere in the dependency tree — that one is a real
+commercial problem, unlike everything else on this page.
+
+### No real institutions in mockups, demos, or screenshots
+
+No university's name, logo, or domain — and no federal seals, flag banners, or `.gov`
+styling cues if USWDS patterns are in play. Naming a real institution implies an
+endorsement nobody gave. Use a course code and `example.edu`; they carry the same
+meaning with none of the implication. **Applies to anything Reynolds or a prospective
+buyer might see.**
+
+### Design systems: prefer the ones published for reuse
+
+When a system informs spacing, form patterns, or contrast rules, reach for one that
+exists to be reused — **USWDS + Public Sans** (public domain), **Radix Colors** (MIT),
+**GitHub Primer** (MIT). A pattern language carries no attribution requirement, but log
+which ones are in play in `THIRD-PARTY.md` so the answer is on file rather than
+reconstructed. **A design system is structure, not identity** — what makes it Summit's
+is the palette, the typography, and the vocabulary layered on top, and that layering is
+required for differentiation even though it is never required for licensing.
+
+### The "it still looks AI" checklist
+
+Taylor's recurring note. It is four specific choices, not a vibe — check them before
+calling any new surface done:
+1. **Centered everything.** Real tools are left-aligned and asymmetric; centered reads
+   as a marketing page, not something you operate. This is the biggest single tell.
+2. **A stack of soft-rounded cards** all wearing the same shadow.
+3. **One saturated accent** doing every job at once.
+4. **`system-ui` carrying all the typographic weight** — no scale, no personality, no
+   mono for numbers.
+
+Fix them together or the look does not change. Also on the generated-default list:
+warm cream + serif + terracotta, purple-to-blue gradient heroes, Inter or Space Grotesk
+as the "safe" face, emoji as section markers.
+
+---
+
 ## Code Quality Rules
 
 ### AUDIT Comments
