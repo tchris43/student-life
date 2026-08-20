@@ -25,7 +25,8 @@
 // THE SEVEN RULINGS -> WHERE THEY LIVE
 //   1 verbatim scope .......... fluency-grader.gradeAnswer
 //   2 match tolerance ......... fluency-grader.normalize / wordMatches
-//   3 cues authored at A0 ..... renderCue: reads node.label, NEVER writes one
+//   3 cues authored at A0 ..... renderCue: returns node.label VERBATIM — never
+//                               writes a cue, and never restyles one either
 //   4 reveal flow ............. REVEALED state + a SEPARATE ephemeral emission
 //   5 delayed + interleaved ... requeueAt = turn + REQUEUE_GAP, and pickNext skips
 //                               anything not yet due
@@ -58,30 +59,33 @@ const STATE = {
   DONE: 'done',           // nothing left due this session
 };
 
-// Deterministic cue FRAMES. Ruling 3 says the drill never WRITES a cue — the cue
-// is node.label, authored by the Decomposer. These rotate the wrapper around it
-// so twelve reps don't read identically, which is the "a few variants" ruling 3
-// allows. Rotation is by turn index, not random: the same state replays the same.
-// NONE of these frames can see canonical_text, so no frame can leak the answer.
-const CUE_FRAMES = [
-  (cue) => `${cue}`,
-  (cue) => `${cue} — what is it?`,
-  (cue) => `Give me: ${cue}`,
-  (cue) => `${cue}?`,
-];
-
-// A GIVEN (leaf.is_input) is handed over, never asked (#266). It stays in the
-// rotation for retention but the drill states it rather than pulling for it.
-function renderCue(node, turn) {
-  const cue = (node.label || node.nodeKey || '').trim();
-  const frame = CUE_FRAMES[turn % CUE_FRAMES.length];
-  return frame(cue);
+// THE CUE IS THE AUTHORED LABEL, VERBATIM. No rotation, no reframing.
+//
+// This REVERSED a first implementation that rotated four wrappers around the cue
+// ("X", "X - what is it?", "Give me: X", "X?"), written from ruling 3's "may store
+// a few variants per node so it isn't identical wording each rep."
+//
+// Scott's pedagogy page (wiki: deterministic-drill-pedagogy, 2026-08-19) settles it
+// the other way, with the reason: "cue wording stays FIXED (automaticity wants a
+// consistent cue) rather than varied for encoding-flexibility — flexibility is the
+// session's job, not the drill's." Fluency is the recall/automaticity lane. A chunk
+// fires at near-zero cost only against a STABLE cue; varying the wording each rep
+// is encoding-flexibility work, which the Summit session does upstream against the
+// material. Varying it here quietly makes the drill worse at its one job while
+// looking like a nicety.
+//
+// So: whatever the Decomposer authored in `label` is what the learner sees, every
+// rep, unchanged. The drill still never WRITES a cue (ruling 3's actual load-bearing
+// half) — and now it does not restyle one either.
+function renderCue(node) {
+  return (node.label || node.nodeKey || '').trim();
 }
 
 // -----------------------------------------------------------------------------
 // The session state, persisted between turns as one JSON blob.
 //
-//   turn      : monotonic learner-turn counter. Drives cue rotation AND requeue due-ness.
+//   turn      : monotonic learner-turn counter. Drives requeue due-ness. (It also
+//               drove cue rotation until that was reversed — see renderCue.)
 //   state     : one of STATE.
 //   pinned    : the node id the current ask belongs to. THE binding that kills V-010.
 //   pending   : { [nodeId]: { requeueAt, missCount } } — the near-term horizon.
@@ -297,7 +301,7 @@ function openAsk(state, queue, emissions, effects, excludeId) {
     return { state, emissions, effects };
   }
 
-  emissions.push({ kind: 'say', text: renderCue(next, state.turn) });
+  emissions.push({ kind: 'say', text: renderCue(next) });
   return { state, emissions, effects };
 }
 
@@ -309,5 +313,4 @@ module.exports = {
   renderCue,
   STATE,
   REQUEUE_GAP,
-  CUE_FRAMES,
 };

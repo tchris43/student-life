@@ -41,11 +41,33 @@ test('opens by asking, pinned to the first queue node', () => {
 });
 
 test('the cue never contains the answer (V-016)', () => {
-  // Counter-example: a cue frame that interpolates canonicalText "for context".
+  // Counter-example: rendering canonicalText into the cue "for context".
   const r = step(null, '', QUEUE);
   const text = says(r).join(' ');
   assert.ok(text.includes('the isles'), 'the authored cue is used');
   assert.ok(!text.toLowerCase().includes('coastlands'), 'the canonical must not leak into the cue');
+});
+
+test('the cue is the authored label VERBATIM, identical every rep', () => {
+  // Scott's pedagogy page (wiki: deterministic-drill-pedagogy): "cue wording stays
+  // fixed (automaticity wants a consistent cue) rather than varied for
+  // encoding-flexibility — flexibility is the session's job, not the drill's."
+  // Counter-example: the rotating CUE_FRAMES this originally shipped with, which
+  // restyled the wrapper each rep and made the drill worse at its one job while
+  // looking like a nicety.
+  assert.strictEqual(says(step(null, '', QUEUE))[0], ISLES.label);
+  // Same node, several turns apart -> byte-identical cue.
+  let s = step(null, '', QUEUE).state;
+  s = step(s, 'wrong', QUEUE).state;      // reveal
+  s = step(s, 'compared', QUEUE).state;   // moves on
+  const seen = [];
+  for (let i = 0; i < 6; i += 1) {
+    const r = step(s, 'wrong again', QUEUE);
+    if (r.state.pinned === ISLES.id && r.state.state === STATE.ASKED) seen.push(says(r).pop());
+    s = r.state;
+    if (s.state === STATE.REVEALED) s = step(s, 'ok', QUEUE).state;
+  }
+  for (const cue of seen) assert.strictEqual(cue, ISLES.label, 'every rep shows the same cue');
 });
 
 // --- ruling 6: a first-try win banks immediately -------------------------------
