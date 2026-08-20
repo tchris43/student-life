@@ -45,3 +45,8 @@ summit/v1/project-uploads-staging/
 # Restricted research role secret + Scott handoff (never commit)
 .research-pw.txt
 scott-claude-config.json
+
+# Generated OCR test fixture — reproduce with:
+#   node summit/v1/tests/fixtures/make-scanned-pdf.js
+# The generator is committed; the ~0.5MB PDF it emits is not.
+summit/v1/tests/fixtures/sample-scanned-chapter.pdf

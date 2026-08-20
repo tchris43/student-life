@@ -818,3 +818,35 @@ inherits it, so never add per-call-site provider branches.
 - If a whole cohort's drill state resets after a wording fix: `db.js#propagateCanonicalCorrection` — the patch is filtered against `CANONICAL_COLUMNS`. A per-learner column (`ignored`, `is_thin`, `sharpen_due`) reaching the fan-out UPDATE is the cause.
 - If the word bank stops being written at all after a course-item approve: the canonical layer is fail-soft and must degrade to unlinked rows. Check `resolveCanonicalOwner` still catches — an escaping throw turns a shared-layer blip into a lost word bank.
 - If a correction reports `{updated:false}`: no master row exists for that `(template_project_id, node_key)`. Expected when the professor's item was never approved; the function never mints one.
+
+## Scanned-source OCR + the text review stop (migration 090)
+
+- If a professor's PDF upload is refused with a red page message: that's
+  `parsePageRange` in `lib/ocr.js` — it REFUSES an out-of-range or oversized
+  selection, it never clamps. `pageRangeMessage` holds the sentence for each code.
+  A range past the end of the document and "all" on a book above `PAGE_CEILING`
+  (50) are both deliberate refusals, not bugs.
+- If a probe sits forever as "waiting on you": that is `payload_status =
+  'awaiting_text'` — a scanned upload parked at the review stop. Nothing expires
+  it by design (`sweepStrandedDecomposes` filters on `'decomposing'` only). The
+  professor finishes it at `/probe-text-review.html?material=<id>`, reachable
+  from the "Check the text" action on the probe card.
+- If the professor's corrections vanish: check `PUT /api/probe/v2/material/:id/text`.
+  It is status-guarded to `awaiting_text` and returns 409 once he has accepted —
+  saves after acceptance are refused on purpose so a late keystroke cannot rewrite
+  the source under a running carve.
+- If accepting the text starts no carve: `db.acceptProbeMaterialText` is
+  status-guarded, so only the FIRST accept wins; a second returns null and the
+  endpoint 409s. That is also what makes a double-click safe.
+- If a scanned probe carves in the wrong mode (Gap-Finder scan size wrong,
+  Pre-Test seeds not mirroring the exam format): check that
+  `getProbeMaterialForReview` still selects `probe_config` — the accept-text
+  endpoint reads it off the row and passes it to `runDecomposeJob`. Dropping that
+  column from the select silently downgrades every parked probe to a mode-less carve.
+- If "Read again" says the file is required: the uploaded PDF is NOT stored (only
+  its text is), so a re-read needs the file back. `ocr_attempts` on the row is the
+  spend ceiling — `OCR_MAX_ATTEMPTS` in `lib/ocr.js`.
+- If OCR output looks truncated or empty for one page: `ocrOnePage` throws
+  `ocr_refused` when the vision call returns `stop_reason: 'refusal'`. Empty
+  output for a genuinely blank page is expected and that page is dropped by
+  `mergePageTexts` rather than left as a hole.

@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Summit — Check the text</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
+  <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/summit-ui.css">
+  <!-- THE REVIEW STOP (migration 090).
+       A professor uploaded a photographed or scanned chapter and picked the pages
+       that matter. Summit read those pages. This screen is where he sees what it
+       read, BEFORE anything is built from it — because OCR is lossy in a way that
+       is silent, and a correction that arrives after the carve protects nothing.
+
+       DESIGN INTENT — this screen optimizes for ACCEPT, not for editing.
+       The whole point of the feature is removing work from Reynolds; a stop that
+       implicitly asks him to proofread a chapter he already knows would add the
+       work back. So: text on screen, one obvious Accept, correction available if
+       he happens to spot something wrong. Editing is the escape hatch, never the
+       expected path. Any future change that makes this feel like a proofreading
+       task contradicts notes/specs/scanned_source_ocr_spec.md. -->
+  <style>
+    html, body { height: 100%; }
+    body { margin: 0; display: flex; flex-direction: column; }
+    .wrap { width: min(880px, 92vw); margin: 0 auto; padding: 28px 0 64px; flex: 1 1 auto; }
+    h1 { margin: 0 0 6px; font-size: 1.5rem; }
+    .lede { margin: 0 0 20px; opacity: 0.75; line-height: 1.5; }
+    /* The text pane scrolls INSIDE itself so the accept bar is always reachable
+       without scrolling past a chapter. */
+    #text {
+      width: 100%; box-sizing: border-box; min-height: 320px; max-height: 52vh;
+      overflow-y: auto; resize: vertical; padding: 14px 16px; line-height: 1.6;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.92rem; border-radius: 10px;
+    }
+    .bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 18px; }
+    .bar .spacer { flex: 1 1 auto; }
+    .save-state { font-size: 0.85rem; opacity: 0.6; min-height: 1.2em; }
+    .msg { margin-top: 14px; min-height: 1.4em; line-height: 1.5; }
+    .msg.err { color: #c0392b; }
+    .retry-box {
+      margin-top: 18px; padding: 14px 16px; border-radius: 10px;
+      border: 1px solid rgba(128,128,128,0.28);
+    }
+    .retry-box h2 { margin: 0 0 6px; font-size: 1rem; }
+    .retry-box p { margin: 0 0 10px; font-size: 0.9rem; opacity: 0.75; line-height: 1.5; }
+    .retry-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1 id="title">Check the text</h1>
+    <p class="lede" id="lede">
+      Some of these pages were pictures, so Summit read them for you. Give it a
+      glance — if it looks right, accept it and Summit will build the probe.
+    </p>
+
+    <textarea id="text" spellcheck="false" aria-label="Text read from your pages"></textarea>
+
+    <div class="bar">
+      <button id="accept" class="btn btn-primary" type="button">Looks right — build the probe</button>
+      <span class="save-state" id="saveState"></span>
+      <span class="spacer"></span>
+      <a class="btn" href="/professor.html">Back</a>
+    </div>
+
+    <div class="msg" id="msg"></div>
+
+    <div class="retry-box" id="retryBox">
+      <h2>Badly garbled?</h2>
+      <p>
+        Summit can read the pages again — a second pass often comes out cleaner.
+        Pick the same file and page range you uploaded.
+        <span id="retriesLeft"></span>
+      </p>
+      <div class="retry-row">
+        <input type="file" id="retryFile" accept=".pdf">
+        <input type="text" id="retryPages" maxlength="60" placeholder="Pages, e.g. 61-78" autocomplete="off">
+        <button id="retry" class="btn" type="button">Read again</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.1"></script>
+  <script>
+    'use strict';
+    // AUDIT: Same anon key as the other professor pages. Service-role key never
+    // appears in client; RLS + service_role live in db.js.
+    const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
+    const client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const $ = (id) => document.getElementById(id);
+
+    async function authedFetch(url, options) {
+      const opts = options || {};
+      const headers = Object.assign({}, opts.headers || {});
+      try {
+        const { data } = await client.auth.getSession();
+        const token = data && data.session && data.session.access_token;
+        if (token) headers['Authorization'] = 'Bearer ' + token;
+      } catch (e) { /* server handles unauth via 401 */ }
+      return fetch(url, Object.assign({}, opts, { headers }));
+    }
+
+    const materialId = new URLSearchParams(window.location.search).get('material');
+
+    function say(text, isError) {
+      const el = $('msg');
+      el.textContent = text || '';
+      el.classList.toggle('err', !!isError);
+    }
+
+    // ---------------------------------------------------------------- loading
+
+    async function load() {
+      if (!materialId) { say('No probe selected.', true); return; }
+      const res = await authedFetch('/api/probe/v2/material/' + encodeURIComponent(materialId) + '/review');
+      const j = await res.json().catch(() => ({}));
+
+      if (res.status === 401) { window.location.href = '/login.html?next=' + encodeURIComponent(window.location.pathname + window.location.search); return; }
+      if (!res.ok) { say('Could not load that probe.', true); return; }
+
+      if (j.title) $('title').textContent = j.title;
+
+      // A material that has already moved on is not editable — say so plainly
+      // rather than showing an editor whose saves would all be rejected.
+      if (j.status !== 'awaiting_text') {
+        $('text').value = j.sourceText || '';
+        $('text').readOnly = true;
+        $('accept').hidden = true;
+        $('retryBox').hidden = true;
+        $('lede').textContent = 'This probe has already moved past the text check.';
+        return;
+      }
+
+      $('text').value = j.sourceText || '';
+      const left = typeof j.retriesLeft === 'number' ? j.retriesLeft : null;
+      if (left !== null) {
+        $('retriesLeft').textContent = left > 0
+          ? '(' + left + ' re-read' + (left === 1 ? '' : 's') + ' left)'
+          : '(no re-reads left — correct it by hand, or upload a clearer scan)';
+        if (left === 0) $('retry').disabled = true;
+      }
+    }
+
+    // ------------------------------------------------------------------ saving
+    //
+    // Corrections are saved as he types so closing the tab mid-edit does not lose
+    // the work (spec AC6). Debounced — a keystroke is not a request.
+
+    let saveTimer = null;
+    let saveInFlight = false;
+    let dirtySincePost = false;
+
+    async function postText() {
+      if (saveInFlight) { dirtySincePost = true; return; }
+      saveInFlight = true;
+      dirtySincePost = false;
+      $('saveState').textContent = 'Saving…';
+      try {
+        const res = await authedFetch('/api/probe/v2/material/' + encodeURIComponent(materialId) + '/text', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sourceText: $('text').value }),
+        });
+        $('saveState').textContent = res.ok ? 'Saved' : 'Not saved';
+      } catch (e) {
+        $('saveState').textContent = 'Not saved';
+      } finally {
+        saveInFlight = false;
+        // A keystroke that landed mid-request would otherwise be lost.
+        if (dirtySincePost) postText();
+      }
+    }
+
+    $('text').addEventListener('input', () => {
+      $('saveState').textContent = '';
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(postText, 900);
+    });
+
+    // ---------------------------------------------------------------- accepting
+
+    $('accept').addEventListener('click', async () => {
+      $('accept').disabled = true;
+      $('accept').textContent = 'Starting…';
+      say('');
+      // Flush any pending edit FIRST — the server carves what it has stored, not
+      // what this page is holding, so an unsaved correction would be dropped.
+      clearTimeout(saveTimer);
+      await postText();
+
+      try {
+        const res = await authedFetch('/api/probe/v2/material/' + encodeURIComponent(materialId) + '/accept-text', { method: 'POST' });
+        const j = await res.json().catch(() => ({}));
+        if (res.status === 202) { window.location.href = '/professor.html'; return; }
+        if (j.error === 'source_material_required') {
+          say('There is no text to build from. Read the pages again, or paste the text in yourself.', true);
+        } else if (j.error === 'not_awaiting_text') {
+          say('This probe has already moved past the text check.', true);
+        } else {
+          say('Could not start the probe. Try again.', true);
+        }
+      } catch (e) {
+        say('Could not start the probe. Try again.', true);
+      }
+      $('accept').disabled = false;
+      $('accept').textContent = 'Looks right — build the probe';
+    });
+
+    // ----------------------------------------------------------------- retrying
+    //
+    // The uploaded PDF is not stored — only the text read out of it — so a re-read
+    // needs the file again. That is the trade for not keeping copies of every
+    // professor's course material on disk.
+
+    $('retry').addEventListener('click', async () => {
+      const file = $('retryFile').files && $('retryFile').files[0];
+      const pages = ($('retryPages').value || '').trim();
+      if (!file) { say('Pick the file you uploaded so Summit can read it again.', true); return; }
+      if (!pages) { say('Enter the same pages you selected.', true); return; }
+
+      $('retry').disabled = true;
+      $('retry').textContent = 'Reading…';
+      say('');
+      try {
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('pageRange', pages);
+        const res = await authedFetch('/api/probe/v2/material/' + encodeURIComponent(materialId) + '/retry-ocr', { method: 'POST', body: fd });
+        const j = await res.json().catch(() => ({}));
+        if (res.ok) {
+          $('text').value = j.sourceText || '';
+          $('saveState').textContent = 'Saved';
+          const left = typeof j.retriesLeft === 'number' ? j.retriesLeft : null;
+          if (left !== null) {
+            $('retriesLeft').textContent = left > 0
+              ? '(' + left + ' re-read' + (left === 1 ? '' : 's') + ' left)'
+              : '(no re-reads left — correct it by hand, or upload a clearer scan)';
+            if (left === 0) $('retry').disabled = true;
+          }
+          say('Read again. Have another look.');
+        } else {
+          say(j.detail || 'Could not read those pages again.', true);
+        }
+      } catch (e) {
+        say('Could not read those pages again.', true);
+      }
+      $('retry').textContent = 'Read again';
+      // Stays disabled only when the ceiling is spent.
+      $('retry').disabled = $('retriesLeft').textContent.indexOf('no re-reads') !== -1;
+    });
+
+    load();
+  </script>
+</body>
+</html>

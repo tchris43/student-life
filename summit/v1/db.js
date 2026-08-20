@@ -5744,15 +5744,22 @@ async function markProbeResultsDelayed(sessionId) {
 // Create a new probe material in 'decomposing' status, owned by the prof.
 // material_id is DB-generated (gen_random_uuid default) and returned so the
 // caller can store the payload + publish against it.
-async function createProbeMaterial({ ownerUserId, title, courseId, reportMode, projectId, probeConfig }) {
+async function createProbeMaterial({ ownerUserId, title, courseId, reportMode, projectId, probeConfig, payloadStatus, sourceText }) {
   const client = getClient();
   if (!client) throw new Error('createProbeMaterial requires Supabase to be configured');
   if (!ownerUserId) throw new Error('createProbeMaterial: ownerUserId is required');
+  const row = { owner_user_id: ownerUserId, title: title || null, course_id: courseId || null, report_mode: reportMode || 'none', project_id: projectId || null, probe_config: probeConfig || null };
+  // Migration 090: a scanned upload is created 'awaiting_text' — read, but NOT
+  // carving, because the professor has to see the OCR'd text first. Every other
+  // caller omits both fields and keeps today's behavior (the column default is
+  // still 'decomposing'), so this is additive.
+  if (payloadStatus) row.payload_status = payloadStatus;
+  if (sourceText !== undefined && sourceText !== null) row.source_text = sourceText;
   const { data, error } = await client
     .from('probe_materials')
     // probe_config (#185): optional prof-set probe-mode config bag. null when unset
     // → every mode behaves as today (additive, backward-compatible).
-    .insert({ owner_user_id: ownerUserId, title: title || null, course_id: courseId || null, report_mode: reportMode || 'none', project_id: projectId || null, probe_config: probeConfig || null })
+    .insert(row)
     .select('material_id')
     .single();
   if (error) throw new Error(`createProbeMaterial failed: ${error.message}`);
@@ -5822,6 +5829,106 @@ async function markProbeMaterialFailed(materialId, ownerUserId) {
     .eq('material_id', materialId)
     .eq('owner_user_id', ownerUserId);
   if (error) throw new Error(`markProbeMaterialFailed failed: ${error.message}`);
+}
+
+// ============================================================
+// THE SCANNED-SOURCE REVIEW STOP (migration 090)
+// ============================================================
+//
+// A material sitting at 'awaiting_text' has been uploaded and OCR'd, and is
+// waiting on the professor to read the text before anything is carved from it.
+// It is a REAL persisted state, not a live page — he can close the tab mid-edit
+// and come back to his corrections.
+//
+// AUDIT: sweepStrandedDecomposes below filters on payload_status='decomposing',
+// so it does NOT touch a parked material. That is deliberate: nothing expires a
+// material out from under the professor while he is still reading it.
+
+// Read a parked material for the review screen. Owner-scoped — a non-owner or
+// unknown id returns null so the endpoint 404s rather than confirming the id
+// exists. NEVER selects probe_payload (the server-only answer key).
+async function getProbeMaterialForReview(materialId, ownerUserId) {
+  const client = getClient();
+  if (!client) throw new Error('getProbeMaterialForReview requires Supabase to be configured');
+  const { data, error } = await client
+    .from('probe_materials')
+    // probe_config rides along because the ACCEPT step has to start the carve
+    // with the same config the professor set at create time — runDecomposeJob
+    // reads opts.probeConfig to derive the Gap-Finder scan size and
+    // opts.assessmentFormat to shape Pre-Test seeds. Dropping it here would
+    // silently downgrade every parked probe to a mode-less carve.
+    .select('material_id, title, payload_status, source_text, ocr_attempts, probe_config, created_at')
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId)
+    .maybeSingle();
+  if (error) throw new Error(`getProbeMaterialForReview failed: ${error.message}`);
+  if (!data) return null;
+  return {
+    materialId: data.material_id,
+    title: data.title,
+    status: data.payload_status,
+    sourceText: data.source_text,
+    ocrAttempts: data.ocr_attempts,
+    probeConfig: data.probe_config,
+    createdAt: data.created_at,
+  };
+}
+
+// Save the professor's in-progress corrections. Owner-scoped and STATUS-GUARDED
+// to 'awaiting_text': once he has accepted the text and the carve is running,
+// a late save must not rewrite the source out from under it.
+async function saveProbeMaterialSourceText(materialId, ownerUserId, sourceText) {
+  const client = getClient();
+  if (!client) throw new Error('saveProbeMaterialSourceText requires Supabase to be configured');
+  const { data, error } = await client
+    .from('probe_materials')
+    .update({ source_text: sourceText })
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId)
+    .eq('payload_status', 'awaiting_text')
+    .select('material_id');
+  if (error) throw new Error(`saveProbeMaterialSourceText failed: ${error.message}`);
+  return Array.isArray(data) && data.length > 0;
+}
+
+// Replace the text after an OCR retry and count the attempt in the same
+// statement, so a crash between the two cannot leave the counter behind and
+// hand the professor unlimited retries.
+async function recordProbeMaterialOcrRetry(materialId, ownerUserId, sourceText, attempts) {
+  const client = getClient();
+  if (!client) throw new Error('recordProbeMaterialOcrRetry requires Supabase to be configured');
+  const { data, error } = await client
+    .from('probe_materials')
+    .update({ source_text: sourceText, ocr_attempts: attempts })
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId)
+    .eq('payload_status', 'awaiting_text')
+    .select('material_id');
+  if (error) throw new Error(`recordProbeMaterialOcrRetry failed: ${error.message}`);
+  return Array.isArray(data) && data.length > 0;
+}
+
+// The professor accepts the text — 'awaiting_text' → 'decomposing'.
+//
+// STATUS-GUARDED so a double-click cannot fire two carves over the same
+// material: the second update matches no row and returns null, and the caller
+// starts no job. This is the same guard shape setProbePayload uses.
+//
+// Returns the accepted text (so the caller carves exactly what was stored, not
+// what a racing request may have sent) or null if this call did not win.
+async function acceptProbeMaterialText(materialId, ownerUserId) {
+  const client = getClient();
+  if (!client) throw new Error('acceptProbeMaterialText requires Supabase to be configured');
+  const { data, error } = await client
+    .from('probe_materials')
+    .update({ payload_status: 'decomposing' })
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId)
+    .eq('payload_status', 'awaiting_text')
+    .select('material_id, source_text');
+  if (error) throw new Error(`acceptProbeMaterialText failed: ${error.message}`);
+  if (!Array.isArray(data) || data.length === 0) return null;
+  return data[0].source_text;
 }
 
 // Boot-time maintenance sweep: any material still 'decomposing' past the cutoff
@@ -6151,6 +6258,11 @@ module.exports = {
   setProbePayload,
   publishProbeMaterial,
   markProbeMaterialFailed,
+  // Scanned-source review stop (migration 090)
+  getProbeMaterialForReview,
+  saveProbeMaterialSourceText,
+  recordProbeMaterialOcrRetry,
+  acceptProbeMaterialText,
   getProbeMaterialStatus,
   setProbeReportMode,
   getProbeMaterialConfig,

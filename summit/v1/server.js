@@ -36,8 +36,10 @@ const {
 const fluencyUpload = require('./lib/fluency-upload.js');
 const probeV2 = require('./lib/probe-v2.js');
 const probeSpine = require('./lib/probe-spine.js');
+const ocr = require('./lib/ocr.js');   // page selection + scanned-source OCR (migration 090)
 const firstSessionProbe = require('./lib/first-session-probe.js');
 const misconceptionCards = require('./lib/misconception-cards.js');
+const conceptTagger = require('./lib/concept-tagger.js');
 const transferClose = require('./lib/transfer-close.js');
 const transferRead = require('./lib/transfer-read.js');
 const probeOnProject = require('./lib/probe-on-project.js');
@@ -9476,6 +9478,21 @@ async function runDecomposeJob(materialId, ownerUserId, sourceMaterial, opts = {
         console.log(`[probe-v2/configure] derived gapfinder scan size material=${materialId} areas=${derived}`);
       }
     }
+    // Concept tagging (#, 2026-08-20): bind this carve to the concept bank so
+    // misconception cards can find authored problems by WHAT a principle is about
+    // rather than by which upload it came from. Runs once per upload, mutates the
+    // payload in place, and is persisted in the same write below — so the tags
+    // travel with the carve and a human can read them off it.
+    //
+    // AUDIT: deliberately AFTER the carve succeeded and BEFORE the persist, and it
+    // cannot throw (tagAndApply swallows everything). A tagging failure must never
+    // cost a learner their carve — an untagged carve behaves exactly as every carve
+    // did before this shipped, degrading to the material-keyed lookup.
+    const taggedCount = await conceptTagger.tagAndApply(payload, callModelWithTool);
+    if (taggedCount > 0) {
+      console.log(`[probe-v2/configure] concept-tagged ${taggedCount} principles material=${materialId}`);
+    }
+
     // Stop at 'ready' — the prof reviews the decomposition and publishes explicitly
     // (spec A9). A write that throws AFTER a good decompose lands as 'failed' so the
     // status poll terminates instead of stranding at 'decomposing'.
@@ -9560,16 +9577,62 @@ app.post('/api/probe/v2/configure', handleUpload, async (req, res) => {
     }
     // Source = an uploaded file (extract its text) OR a pasted string.
     let sourceMaterial = req.body && req.body.sourceMaterial;
+    // Set when the professor's pages had to be OCR'd — see the review-stop
+    // branch after the material is created.
+    let ocrRead = null;
+
     if (req.file) {
-      try {
-        sourceMaterial = await extractText(req.file.buffer, req.file.originalname);
-      } catch (e) {
-        console.error('[probe-v2/configure] extractText failed:', e.message);
-        return res.status(400).json({ error: 'could_not_read_file' });
+      const isPdf = /\.pdf$/i.test(req.file.originalname || '');
+
+      if (isPdf) {
+        // PAGE-SELECTED READ (migration 090). Reynolds assigns chapters that are
+        // photographs of pages and usually wants only a few of them, so a PDF is
+        // read page by page against his selection rather than whole. Any page
+        // that comes back empty is a picture and goes through OCR.
+        //
+        // The page selection is REQUIRED on this path (spec F4): a professor who
+        // leaves it blank is blocked until he picks a range or explicitly asks
+        // for the whole document, so a 400-page scanned book can never start an
+        // unbounded job by accident.
+        try {
+          ocrRead = await ocr.extractSelectedPages({
+            buffer: req.file.buffer,
+            pageRange: req.body && req.body.pageRange,
+            client: anthropicClient,
+            extractText,
+          });
+        } catch (e) {
+          // A page-range refusal is the professor's to fix and gets a plain
+          // sentence back; anything else is a read failure.
+          if (/^page_(range|count)_/.test(e.message)) {
+            let pageCount = null;
+            try { pageCount = await ocr.pdfPageCount(req.file.buffer); } catch { /* unreadable */ }
+            return res.status(400).json({
+              error: e.message,
+              detail: ocr.pageRangeMessage(e.message, pageCount),
+              pageCount,
+            });
+          }
+          console.error('[probe-v2/configure] page read failed:', e.message);
+          return res.status(400).json({ error: 'could_not_read_file' });
+        }
+        sourceMaterial = ocrRead.text;
+      } else {
+        try {
+          sourceMaterial = await extractText(req.file.buffer, req.file.originalname);
+        } catch (e) {
+          console.error('[probe-v2/configure] extractText failed:', e.message);
+          return res.status(400).json({ error: 'could_not_read_file' });
+        }
       }
+
       // Scanned-PDF guard. Scoped to the FILE branch on purpose: the pasted-text
       // branch below keeps its existing `source_material_required` code so
       // existing callers of that error path are unaffected.
+      //
+      // Still load-bearing after 090: OCR can come back empty too (a blank page,
+      // a photograph of something that isn't text). Its message is now the
+      // honest one for that case rather than "convert it yourself".
       const unusable = unusableSourceReason(sourceMaterial, req.file.originalname);
       if (unusable) {
         console.log(`[probe-v2/configure] rejected unusable extraction: ${req.file.originalname}`);
@@ -9583,6 +9646,31 @@ app.post('/api/probe/v2/configure', handleUpload, async (req, res) => {
     if (reportMode !== undefined && reportMode !== null && !(reportMode in probeV2.REPORT_MODE_ORDER)) {
       return res.status(400).json({ error: 'invalid_report_mode' });
     }
+    // THE REVIEW STOP (migration 090). OCR is lossy in a way that is silent, so
+    // a material whose pages had to be OCR'd is created PARKED — read, stored,
+    // and waiting on the professor — and the carve does not start. He reads the
+    // text, corrects or retries it, and accepts; POST .../accept-text starts the
+    // carve on what he accepted.
+    //
+    // A document that already carried machine-readable text is NOT lossy and
+    // does not stop: it flows straight to the carve exactly as it did before.
+    if (ocrRead && ocrRead.ocrRan) {
+      const parkedId = await db.createProbeMaterial({
+        ownerUserId: req.user_id, title, courseId, reportMode, probeConfig: cfg,
+        payloadStatus: 'awaiting_text',
+        sourceText: sourceMaterial,
+      });
+      console.log(`[probe-v2/configure] parked for text review material=${parkedId} ocr_pages=${ocrRead.ocrPages.join(',')}`);
+      return res.status(202).json({
+        ok: true,
+        materialId: parkedId,
+        status: 'awaiting_text',
+        pages: ocrRead.pages,
+        ocrPages: ocrRead.ocrPages,
+        reviewUrl: `/probe-text-review.html?material=${parkedId}`,
+      });
+    }
+
     const materialId = await db.createProbeMaterial({ ownerUserId: req.user_id, title, courseId, reportMode, probeConfig: cfg });
     // Fire-and-forget — NOT awaited. The .catch is mandatory (an unawaited
     // rejection is an unhandledRejection); runDecomposeJob already marks 'failed'
@@ -9597,6 +9685,169 @@ app.post('/api/probe/v2/configure', handleUpload, async (req, res) => {
     return res.status(202).json({ ok: true, materialId, status: 'decomposing' });
   } catch (err) {
     console.error('[probe-v2/configure] failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
+// ============================================================
+// THE SCANNED-SOURCE REVIEW STOP (migration 090)
+// ============================================================
+//
+// Four endpoints serving one screen: the professor reads the text Summit OCR'd
+// out of his selected pages, fixes anything wrong, and accepts it. Only then
+// does the carve run.
+//
+// AUDIT: every one of these is owner-scoped in the DB layer, not here — a
+// non-owner gets null back and a 404, which never confirms the id exists.
+
+// GET .../review — the parked text, for the review screen.
+app.get('/api/probe/v2/material/:materialId/review', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const material = await db.getProbeMaterialForReview(req.params.materialId, req.user_id);
+    if (!material) return res.status(404).json({ error: 'not_found' });
+    return res.json({
+      materialId: material.materialId,
+      title: material.title,
+      status: material.status,
+      sourceText: material.sourceText || '',
+      ocrAttempts: material.ocrAttempts || 0,
+      maxOcrAttempts: ocr.OCR_MAX_ATTEMPTS,
+      retriesLeft: Math.max(0, ocr.OCR_MAX_ATTEMPTS - (material.ocrAttempts || 0)),
+    });
+  } catch (err) {
+    console.error('[probe-v2/review] failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
+// PUT .../text — save the professor's corrections.
+//
+// Called as he types (debounced) so closing the tab mid-edit does not lose the
+// work — spec AC6. Status-guarded in the DB layer to 'awaiting_text', so a save
+// that arrives after he already accepted cannot rewrite the source under a
+// running carve.
+app.put('/api/probe/v2/material/:materialId/text', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const { sourceText } = req.body || {};
+    if (typeof sourceText !== 'string') return res.status(400).json({ error: 'source_text_required' });
+    const saved = await db.saveProbeMaterialSourceText(req.params.materialId, req.user_id, sourceText);
+    if (!saved) return res.status(409).json({ error: 'not_awaiting_text' });
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('[probe-v2/review] save failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
+// POST .../retry-ocr — read the pages again.
+//
+// A fresh vision call genuinely can come back better, so this is the answer to
+// "the OCR is too garbled to fix by hand".
+//
+// WHY THIS TAKES THE FILE AGAIN: the uploaded PDF is not stored — only the text
+// read out of it is (migration 090). So a re-read needs the file back. That is
+// the trade for not keeping a copy of every professor's course material on disk;
+// the review screen asks him to pick the same file and page range.
+//
+// AUDIT: ocr_attempts is the spend ceiling. It is checked here and written in
+// the same statement as the new text (recordProbeMaterialOcrRetry), so a crash
+// between the read and the write cannot hand out a free retry.
+app.post('/api/probe/v2/material/:materialId/retry-ocr', handleUpload, async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const material = await db.getProbeMaterialForReview(req.params.materialId, req.user_id);
+    if (!material) return res.status(404).json({ error: 'not_found' });
+    if (material.status !== 'awaiting_text') return res.status(409).json({ error: 'not_awaiting_text' });
+
+    const attempts = material.ocrAttempts || 0;
+    if (attempts >= ocr.OCR_MAX_ATTEMPTS) {
+      return res.status(429).json({
+        error: 'ocr_retry_limit',
+        detail: 'Summit has re-read these pages as many times as it can. Correct the text by hand, or upload a clearer scan.',
+      });
+    }
+    if (!req.file) return res.status(400).json({ error: 'file_required' });
+
+    let read;
+    try {
+      read = await ocr.extractSelectedPages({
+        buffer: req.file.buffer,
+        pageRange: req.body && req.body.pageRange,
+        client: anthropicClient,
+        extractText,
+      });
+    } catch (e) {
+      if (/^page_(range|count)_/.test(e.message)) {
+        let pageCount = null;
+        try { pageCount = await ocr.pdfPageCount(req.file.buffer); } catch { /* unreadable */ }
+        return res.status(400).json({ error: e.message, detail: ocr.pageRangeMessage(e.message, pageCount), pageCount });
+      }
+      console.error('[probe-v2/review] retry read failed:', e.message);
+      return res.status(400).json({ error: 'could_not_read_file' });
+    }
+
+    const wrote = await db.recordProbeMaterialOcrRetry(
+      req.params.materialId, req.user_id, read.text, attempts + 1,
+    );
+    if (!wrote) return res.status(409).json({ error: 'not_awaiting_text' });
+
+    return res.json({
+      ok: true,
+      sourceText: read.text,
+      ocrAttempts: attempts + 1,
+      retriesLeft: Math.max(0, ocr.OCR_MAX_ATTEMPTS - (attempts + 1)),
+    });
+  } catch (err) {
+    console.error('[probe-v2/review] retry failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
+// POST .../accept-text — the professor accepts; the carve starts.
+//
+// This is the handoff the whole review stop exists for. The carve runs on the
+// text the DB returns from the accepting update, NOT on anything the browser
+// sends here — a racing save cannot slip different text into the job.
+//
+// AUDIT: acceptProbeMaterialText is status-guarded, so a double-click can only
+// win once; the second call gets null back and starts no job.
+app.post('/api/probe/v2/material/:materialId/accept-text', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const materialId = req.params.materialId;
+
+    const accepted = await db.acceptProbeMaterialText(materialId, req.user_id);
+    if (accepted === null) return res.status(409).json({ error: 'not_awaiting_text' });
+    if (!accepted || !accepted.trim()) {
+      // Nothing to carve. Fail the material honestly rather than handing the
+      // Decomposer an empty source and letting it invent a reason.
+      await db.markProbeMaterialFailed(materialId, req.user_id).catch(() => {});
+      return res.status(400).json({ error: 'source_material_required' });
+    }
+
+    const material = await db.getProbeMaterialForReview(materialId, req.user_id);
+    // The config the professor set at create time, read back off the row. It is
+    // NOT re-sent by the browser: runDecomposeJob uses probeConfig to derive the
+    // Gap-Finder scan size and assessmentFormat to shape Pre-Test seeds, so
+    // omitting it would quietly turn every scanned probe into a mode-less one.
+    const cfg = (material && material.probeConfig) || null;
+
+    // Fire-and-forget, exactly as /configure does. The .catch is mandatory: an
+    // unawaited rejection is an unhandledRejection.
+    runDecomposeJob(materialId, req.user_id, accepted, {
+      assessmentFormat: cfg && cfg.assessment_format,
+      probeConfig: cfg,
+      draftsOptedIn: browserOptedIntoDrafts(req),
+    }).catch((err) => {
+      console.error(`[probe-v2/accept-text] job crashed material=${materialId}:`, err && err.message);
+    });
+
+    console.log(`[probe-v2/accept-text] carve started material=${materialId} chars=${accepted.length}`);
+    return res.status(202).json({ ok: true, materialId, status: 'decomposing', title: material && material.title });
+  } catch (err) {
+    console.error('[probe-v2/accept-text] failed:', err.message);
     return res.status(500).json({ error: 'internal' });
   }
 });
