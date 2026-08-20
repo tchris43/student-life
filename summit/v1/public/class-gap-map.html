@@ -24,6 +24,7 @@
     };
   </script>
   <link rel="stylesheet" href="/summit-ui.css">
+  <script src="/gap-shape.js"></script>
   <style>
     /* ============================================================
        Prof-facing class gap map. Two modes:
@@ -164,6 +165,56 @@
     }
 
     .footnote { margin-top: var(--su-5); font-size: 13px; line-height: 1.5; color: var(--su-mute); }
+
+    /* ── dot strip: one dot per student ────────────────────────────────────
+       Replaces the single mean bar wherever per-student scores are available
+       (Taylor ruled dots 2026-08-20). A mean cannot distinguish "everyone is at
+       55" from "half at 20 and half at 90", and those call for opposite
+       responses from the professor.
+
+       WHY DOTS AND NOT A HISTOGRAM, at this cohort size: 24 students across ten
+       10-point bins averages 2.4 per bin, so most bars are height 1-2 and the
+       jaggedness reads as structure that is not there. Worse, bin BOUNDARIES
+       invent findings — a class bunched at 46-58 splits across the 40s and 50s
+       bins and looks bimodal when it is one clump. Dots have no bins. Above
+       roughly 80 students this reverses and bars win; see the fallback note on
+       renderDotStrip.
+
+       DELIBERATELY LESS BOXY THAN THE REST OF THE SYSTEM. The chrome (band, the
+       hard rule under the title) stays institutional; the data zone breathes —
+       hairlines instead of borders, no cell chrome, round marks. */
+    .dstrip { position: relative; height: 40px; }
+    /* A hairline axis, not a track: there is no box for the dots to sit inside. */
+    .dstrip .dax { position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--su-hair); }
+    /* 70 — where an idea holds up under questioning. The one reference line. */
+    .dstrip .dth { position: absolute; top: 4px; bottom: 4px; left: 70%; width: 1px; background: var(--su-mute); opacity: .45; }
+    .dstrip .dot {
+      position: absolute; top: 50%; width: 9px; height: 9px; border-radius: 50%;
+      transform: translate(-50%, -50%);
+      /* A 2px surface ring so overlapping dots stay countable. The clump IS the
+         finding — dots merging into a blob would erase exactly what this shows. */
+      box-shadow: 0 0 0 2px var(--su-bg);
+    }
+    .dstrip .dot.own-low  { background: var(--su-gap-fill); }
+    .dstrip .dot.own-mid  { background: var(--su-shaky-fill); }
+    .dstrip .dot.own-high { background: var(--su-held-fill); }
+    /* The mean as a thin rule, not a competing mark. */
+    .dstrip .dmean { position: absolute; top: 2px; bottom: 2px; width: 2px; background: var(--su-ink); }
+    .dstrip .dmean::after {
+      content: attr(data-v); position: absolute; top: -3px; left: 50%;
+      transform: translateX(-50%); font-family: var(--su-mono); font-size: 9.5px;
+      font-weight: 700; color: var(--su-ink); background: var(--su-bg); padding: 0 3px;
+    }
+    .dscale {
+      position: relative; height: 15px; margin-top: 4px;
+      font-family: var(--su-mono); font-size: 9.5px; color: var(--su-mute);
+    }
+    .dscale span { position: absolute; transform: translateX(-50%); }
+    /* The shape, in the serif, because it is a finding rather than a data field. */
+    .concept-shape {
+      display: block; font-family: var(--su-serif); font-size: 14.5px; font-style: italic;
+      color: var(--su-mid); margin-top: 5px;
+    }
 
     /* ── distribution drill-down (mock-only) ──────────────────────────── */
     .concept-row.expandable { cursor: pointer; }
@@ -437,11 +488,70 @@
       return panel;
     }
 
+    // describeShape lived here as a private copy until 2026-08-20. It is judgment,
+    // not formatting — "The class splits in two" is a claim that changes what a
+    // professor does on Thursday — so it moved to public/gap-shape.js where it is
+    // unit-tested against six reference distributions. The inline version had three
+    // of them wrong.
+    // One dot per student along a 0-100 axis, with the mean as a thin rule.
+    // Colliding dots are nudged vertically so a clump reads as a clump and stays
+    // countable — the count is the finding.
+    //
+    // AUDIT: dots overplot past roughly 80 students, where a histogram becomes the
+    // better form (height stays legible and no individual matters). Summit's pilot
+    // sections are far below that, so the fallback is NOT built — but this is the
+    // line to change when a 300-person lecture shows up, not a reason to distrust
+    // the dots at pilot scale.
+    function renderDotStrip(scores, mean) {
+      const strip = document.createElement('div');
+      strip.className = 'dstrip';
+      const ax = document.createElement('div'); ax.className = 'dax';
+      const th = document.createElement('div'); th.className = 'dth';
+      strip.appendChild(ax); strip.appendChild(th);
+
+      let last = -99, tier = 0;
+      scores.slice().sort((a, b) => a - b).forEach((v) => {
+        if (v - last < 3.2) { tier = (tier + 1) % 5; } else { tier = 0; }
+        last = v;
+        const d = document.createElement('div');
+        d.className = 'dot ' + bandFor(v).cls;
+        d.style.left = Math.max(0, Math.min(100, v)) + '%';
+        d.style.marginTop = [0, -9, 9, -18, 18][tier] + 'px';
+        // Native title = a hover reading with no tooltip machinery to maintain.
+        d.title = 'One student · ' + v;
+        strip.appendChild(d);
+      });
+
+      if (typeof mean === 'number') {
+        const m = document.createElement('div');
+        m.className = 'dmean';
+        m.style.left = Math.max(0, Math.min(100, mean)) + '%';
+        m.setAttribute('data-v', String(mean));
+        strip.appendChild(m);
+      }
+      return strip;
+    }
+
+    function renderDotScale() {
+      const sc = document.createElement('div');
+      sc.className = 'dscale';
+      [[0, '0'], [50, '50'], [70, '70'], [100, '100']].forEach(([pos, label]) => {
+        const t = document.createElement('span');
+        t.style.left = pos + '%';
+        t.textContent = label;
+        sc.appendChild(t);
+      });
+      return sc;
+    }
+
     // Render one concept row — the class MEAN score (0-100) for the concept.
     // Leads with the band label; the number is secondary precision. A ready-line
     // marks 70; rows below 50 get the focus-band border. `score` may be null.
     // When `expandable` (mock only), the row toggles a per-concept distribution.
-    function renderConcept(container, name, score, sub, expandable) {
+    // `scores` (optional): every student's score on THIS concept. When present the
+    // row draws a dot strip instead of a single mean bar. Absent — anonymous mode,
+    // where shapeProfReport returns only a mean — it renders exactly as before.
+    function renderConcept(container, name, score, sub, expandable, scores) {
       const has = typeof score === 'number';
       const band = bandFor(score);
       const row = document.createElement('div');
@@ -455,12 +565,28 @@
       right.appendChild(pill); right.appendChild(pct);
       if (expandable && has) { const car = document.createElement('span'); car.className = 'dist-toggle'; car.textContent = '▾'; right.appendChild(car); }
       head.appendChild(nm); head.appendChild(right);
-      const track = document.createElement('div'); track.className = 'bar-track';
-      const fill = document.createElement('div'); fill.className = 'bar-fill ' + band.cls; fill.style.width = (has ? score : 0) + '%';
-      const line = document.createElement('div'); line.className = 'ready-line'; // the 70 threshold
-      track.appendChild(fill); track.appendChild(line);
-      row.appendChild(head); row.appendChild(track);
+      row.appendChild(head);
+      if (Array.isArray(scores) && scores.length) {
+        row.appendChild(renderDotStrip(scores, has ? score : null));
+        row.appendChild(renderDotScale());
+      } else {
+        // No per-student scores (anonymous mode) — the mean bar, as before.
+        const track = document.createElement('div'); track.className = 'bar-track';
+        const fill = document.createElement('div'); fill.className = 'bar-fill ' + band.cls; fill.style.width = (has ? score : 0) + '%';
+        const line = document.createElement('div'); line.className = 'ready-line'; // the 70 threshold
+        track.appendChild(fill); track.appendChild(line);
+        row.appendChild(track);
+      }
       if (sub) { const note = document.createElement('div'); note.className = 'concept-note'; note.textContent = sub; row.appendChild(note); }
+      if (Array.isArray(scores) && scores.length) {
+        const shape = window.shapeOfScores(scores);
+        if (shape) {
+          const sh = document.createElement('span');
+          sh.className = 'concept-shape';
+          sh.textContent = shape;
+          row.appendChild(sh);
+        }
+      }
       if (expandable && has) {
         row.addEventListener('click', () => {
           const wasOpen = !!row.querySelector('.dist-panel');
@@ -587,8 +713,30 @@
         // sort by mean score ascending (thinnest first); unscored (null) sink to the end
         const rows = agg.slice().sort((a, b) => (a.meanScore ?? 999) - (b.meanScore ?? 999));
         renderHeaderStats(rows.map((a) => ({ name: a.label, score: a.meanScore })));
-        // no `expandable` arg → live rows are not clickable (no per-student scores to distribute)
-        rows.forEach((a) => renderConcept(c, a.label, a.meanScore, 'n=' + a.n + ' scored'));
+
+        // PER-CONCEPT DISTRIBUTIONS, and the reason this is scoped the way it is.
+        // shapeProfReport returns per-student scores ONLY in named_gaps mode
+        // (students[].principleGaps); anonymous mode gets meanScore + n and nothing
+        // else. So dots render from data the client ALREADY holds, and anonymous
+        // mode keeps its bar.
+        //
+        // ⚠ DO NOT "fix" this by emitting a distribution in anonymous mode. In a
+        // class of 24 a lone dot at 12 is not anonymous — it is one identifiable
+        // student. Widening that payload is a CONSENT decision (Taylor's to rule),
+        // not a rendering one.
+        const byConcept = {};
+        if (data.mode === 'named_gaps' && Array.isArray(data.students)) {
+          data.students.forEach((st) => {
+            (st.principleGaps || []).forEach((g) => {
+              if (typeof g.score !== 'number') return;
+              (byConcept[g.principleId] = byConcept[g.principleId] || []).push(g.score);
+            });
+          });
+        }
+        // no `expandable` arg → live rows are not clickable (the mock's synthetic
+        // histogram drill-down does not apply to real data)
+        rows.forEach((a) => renderConcept(
+          c, a.label, a.meanScore, 'n=' + a.n + ' scored', false, byConcept[a.principleId]));
       }
 
       // Named drill-down.
