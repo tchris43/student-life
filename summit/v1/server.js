@@ -67,7 +67,10 @@ const projectSessionContext = require('./lib/project-session-context.js');
 // NOT cached at module load: prompts are synced into the repo and the process may
 // be running when that lands. Re-checked per project-track turn — an existsSync on
 // a hot local path, against a live-session refusal it would otherwise cause.
-// A dev-draft override counts as published; that is how Scott tests it first.
+// A DEV DRAFT DOES NOT SATISFY THIS GATE. Corrected 2026-08-21 — the comment here
+// used to claim it did. readProjectA3Prompt reads the published file and nothing
+// else, so saving a draft for agent3_project leaves project sessions refused; only
+// Publish clears the gate. The turn below still PREFERS a draft once past the gate.
 // Scott's project-mode Agent 3 prompt (#305 spec F7) — returns its text, or null
 // when it has not been published yet.
 //
