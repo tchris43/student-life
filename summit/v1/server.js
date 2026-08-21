@@ -485,6 +485,16 @@ const VALID_AGENTS = new Set([
   // PUBLISHED prompts/agent_leaf_triage.md. Not persisted to messages (the triage call
   // is a design-time judge, not a learner turn), so no messages_agent_check label.
   'agent_leaf_triage',      // Leaf triage judge — keep/reject minted leaves (lib/leaf-triage.js)
+  // Added 2026-08-21 (#305/#309) — the two prompts Scott still has to publish before a
+  // project session can run. Both are ENFORCED PRECONDITIONS: without the file the
+  // backend refuses (A3) or skips loudly (Mode 2). Registering them here is what makes
+  // the admin panel able to reach them at all — same gap agent_leaf_triage had.
+  'agent3_project',         // Project-mode Agent 3 (server.js PROJECT_A3_PROMPT) — draft-aware
+  // AUDIT: publish-only. lib/architect-mode2.js loadMode2Prompt() reads the PUBLISHED
+  // file and is never handed a dev draft, so "Save dev draft" on this key stores text
+  // that no run will ever use. Wire it through getDraftPromptForAgent if Scott needs to
+  // test Mode 2 before publishing.
+  'agent_master_architect_mode2', // Curriculum Designer — Architect Mode 2 (episode authoring)
 ]);
 
 function livePromptPath(agent) { return path.join(__dirname, 'prompts', `${agent}.md`); }

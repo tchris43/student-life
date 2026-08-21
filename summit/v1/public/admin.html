@@ -363,6 +363,14 @@
       ['agent_master_architect', 'Curriculum Designer — Architect'],
       ['agent_master_intake', 'Curriculum Designer — Intake'],
       ['agent_master_decomposer', 'Curriculum Designer — Decomposer'],
+      // Added 2026-08-21 (#305/#309). agent3_project + Architect Mode 2 are the two
+      // prompts a project session refuses to run without; agent_lecture and
+      // agent_leaf_triage were registered server-side but never listed here, so they
+      // were unreachable from this page for the same reason.
+      ['agent3_project', 'Project Mode — Agent 3 (tutor)'],
+      ['agent_master_architect_mode2', 'Architect Mode 2 — episode authoring (publish only)'],
+      ['agent_lecture', 'Probe — Lecture Mode'],
+      ['agent_leaf_triage', 'Fluency — Leaf triage judge'],
     ];
     function agentLabel(agent) { const f = PROMPTS.find((p) => p[0] === agent); return f ? f[1] : agent; }
 
@@ -479,6 +487,13 @@
       if (text !== null) {
         document.getElementById('devArea').value = text; devCount();
         setDevStatus(fromDraft ? `Draft: ${agentLabel(devAgent)} (unpublished)` : `${agentLabel(devAgent)} — no draft yet (editing live)`, fromDraft ? 'success' : '');
+      } else {
+        // Neither a draft nor a published file — a prompt key that exists in the
+        // backend but has never been published (e.g. agent3_project before Scott
+        // uploads it). Leaving the textarea alone would show the PREVIOUS agent's
+        // text under this agent's name, and Publish would commit it to the wrong file.
+        document.getElementById('devArea').value = ''; devCount();
+        setDevStatus(`${agentLabel(devAgent)} — not published yet. Paste the prompt here, then Publish.`, '');
       }
       refreshDraftMode();
     }
