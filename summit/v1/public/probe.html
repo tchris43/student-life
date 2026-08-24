@@ -225,6 +225,42 @@
       padding-left: 14px; border-left: 2px solid #2563eb; margin-bottom: 22px;
     }
 
+    /* ── THE QUESTION LANDS (2026-08-24) ──────────────────────
+       It used to type itself out token by token. At 21px that reads as a companion
+       thinking aloud — a chat tell, and the opposite of an examiner posing a
+       question (Taylor, first live walk 2026-08-20). Tokens are now buffered for the
+       whole generation and the finished question is revealed at once inside a card,
+       so it arrives as an object on the page rather than as someone talking.
+
+       AUDIT: the cost is a LONGER SILENT WINDOW — the learner now waits the full
+       model latency with no text at all, where before they watched it accumulate.
+       `.thinking` covers all of it instead of only the pre-first-token gap, which is
+       why the dots are no longer removed on the first token. If Prober latency ever
+       climbs past a few seconds this trade stops being free and the dots need a
+       label, not more animation. */
+    .chat-screen .turn-now .message.assistant.landed {
+      background: #fff; border: 1px solid #dbe6f5; border-radius: 14px;
+      padding: 20px 22px; box-shadow: 0 1px 2px rgba(15,27,45,.04);
+      animation: qLand .22s ease-out both;
+    }
+    @keyframes qLand { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+    /* A concept change and the close both used to happen SILENTLY IN PLACE — the
+       screen looked identical while the subject moved (same live walk). A labelled
+       break marks the seam, so a new question about a new thing reads as one. */
+    .chat-screen .turn-break {
+      display: flex; align-items: center; gap: 10px; margin: 0 0 18px;
+      font-size: 10.5px; font-weight: 660; letter-spacing: .1em; text-transform: uppercase;
+      color: #7c8ba1; animation: qLand .22s ease-out both;
+    }
+    .chat-screen .turn-break::after { content: ''; flex: 1 1 auto; height: 1px; background: #e3ebf6; }
+    .chat-screen .turn-break.closing { color: #2563eb; }
+    .chat-screen .turn-break.closing::after { background: #cfe0fb; }
+    @media (prefers-reduced-motion: reduce) {
+      .chat-screen .turn-now .message.assistant.landed,
+      .chat-screen .turn-break { animation: none; }
+    }
+
     /* Pinned artefacts. The focused card hides prior turns, and the second live walk
        (2026-08-20) found the cost: the Prober asked about a diagram it had shown
        earlier and the learner could not see it. Prose may roll away; anything they
@@ -1404,6 +1440,27 @@
     // as it is today. The rail is orientation — never a precondition for answering.
     let spineState = null;
 
+    // Queued turn break + the concept the rail last reported. See the
+    // concept-change block inside renderSpine.
+    let pendingBreak = null;
+    let lastConceptId = null;
+    const seenConcepts = new Set();
+
+    // Draw a labelled seam in the current turn, immediately above `beforeEl` when
+    // one is given. It has to go above the QUESTION and not at the top of the turn:
+    // the learner's own previous answer is still sitting there on purpose, and a
+    // break above that would claim the answer belonged to the new concept.
+    // A missing #turnNow (older markup) just means no break, never a throw.
+    function drawBreak(text, closing, beforeEl) {
+      const now = $('turnNow');
+      if (!now || !text) return;
+      const el = document.createElement('div');
+      el.className = 'turn-break' + (closing ? ' closing' : '');
+      el.textContent = text;          // model-authored label — textContent only
+      if (beforeEl && beforeEl.parentNode === now) now.insertBefore(el, beforeEl);
+      else now.appendChild(el);
+    }
+
     function renderSpine(spine) {
       const nav = $('probeSpine');
       if (!nav) return;
@@ -1423,6 +1480,31 @@
         return;
       }
       spineState = spine;
+
+      // ── CONCEPT-CHANGE DETECTION (2026-08-24) ───────────────────
+      // The rail moving its "you are here" marker was the ONLY signal that the
+      // subject had changed; in the main column a question about a new concept
+      // looked exactly like a follow-up about the old one. The break is queued
+      // here and drawn by landQuestion, so it appears WITH the question it
+      // belongs to rather than a beat before or after it.
+      //
+      // NOT drawn on the first concept: there is nothing to have changed from,
+      // and "Now: X" over the opening question reads as a section of a document
+      // the learner has not started yet.
+      if (spine.currentId && spine.currentId !== lastConceptId) {
+        const label = (spine.concepts || []).find((c) => c && c.id === spine.currentId);
+        if (lastConceptId !== null) {
+          pendingBreak = {
+            // A revisit is labelled as one. The Prober jumps backwards (the first
+            // live walk went P7 -> P4 -> P1), and calling that "Now" hides the fact
+            // that the learner is being asked about something they already covered.
+            back: seenConcepts.has(spine.currentId),
+            label: (label && label.label) || '',
+          };
+        }
+        seenConcepts.add(spine.currentId);
+        lastConceptId = spine.currentId;
+      }
 
       // Rows are the map's nodes in VISIT order, then the frontier. Built as DOM
       // nodes rather than innerHTML because every label is model-authored text.
@@ -1673,26 +1755,52 @@
       bot.appendChild(thinking);
       const clearThinking = () => { if (thinking) { thinking.remove(); thinking = null; } };
 
-      // Idle indicator: if the stream goes quiet for a beat while still OPEN, put the
-      // dots back after the text. Chosen over a fixed post-stream indicator because the
-      // client cannot know a phase_transition is coming — this covers the persist beat
-      // AND a mid-turn stall with one mechanism.
-      // AUDIT: 1500ms is deliberately well above normal inter-token gaps so it does not
-      // flicker during healthy streaming. Cleared on done / transition / error below.
-      let idleTimer = null;
-      let trailing = null;
-      const clearTrailing = () => { if (trailing) { trailing.remove(); trailing = null; } };
-      const bumpIdle = () => {
-        clearTrailing();
-        if (idleTimer) clearTimeout(idleTimer);
-        idleTimer = setTimeout(() => {
-          if (!trailing) { trailing = thinkingDots(true); bot.appendChild(trailing); scrollToBottom(); }
-        }, 1500);
-      };
-      const stopIdle = () => { if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; } clearTrailing(); };
+      // The idle/trailing-dots mechanism that used to live here is GONE (2026-08-24).
+      // It existed because text appeared mid-stream and the gaps between tokens read
+      // as a freeze; now nothing is painted until the turn lands, so the primary dots
+      // above already cover every silent window — first token, mid-turn stall, and
+      // the persist beat before a phase_transition alike. stopIdle survives as a
+      // no-op so the exit paths below keep reading as "stop anything in flight".
+      const stopIdle = () => {};
 
       let full = '';
       let outcome = 'continue';
+      let landed = false;
+
+      // REVEAL. Everything the model produced this turn arrives here in one paint,
+      // with the queued concept break drawn directly above it.
+      //
+      // Idempotent, and CALLED ON EVERY EXIT PATH — that is the whole risk of
+      // buffering. Nothing is on screen until this runs, so any path that leaves the
+      // stream without calling it drops a whole turn of the Prober's words. Both
+      // early exits are real: `transfer_problem` hands off to the closing problem and
+      // `phase_transition` swaps to the scoring screen, and the wrap-up line before
+      // either one is the learner's only explanation of what just happened.
+      //
+      // ORDER VS rollTurn() IS NOT WHAT SAVES IT — checked, not assumed. `bot` is a
+      // live element reference, so landing after poseTransferProblem has rolled the
+      // turn into history still paints the right element in its new home. What loses
+      // the text is not calling this at all (e.g. revealing only when the turn
+      // continues). That is the counter-example the browser test injects.
+      const landQuestion = () => {
+        if (landed) return;
+        landed = true;
+        stopIdle(); clearThinking();
+        if (!full) return;                       // nothing produced — leave the bubble be
+        bot.classList.remove('streaming');       // markdown, not pre-wrap
+        const shown = stripProbeTags(full);
+        if (window.marked && typeof window.marked.parse === 'function') bot.innerHTML = window.marked.parse(shown || '');
+        else bot.textContent = shown;
+        bot.classList.add('landed');
+        if (pendingBreak) {
+          const b = pendingBreak; pendingBreak = null;
+          drawBreak((b.back ? 'Back to ' : 'Now: ') + b.label, false, bot);
+        }
+        // Read the area counter off the RAW text — stripProbeTags removes the tag
+        // it lives in, so this reads `full`, not what is displayed.
+        renderProbeProgress(full);
+        scrollToBottom();
+      };
       const res = await window.authedFetch('/api/chat', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sessionId, messages, probeMode }),
@@ -1718,28 +1826,23 @@
           if (!line) continue;
           let evt; try { evt = JSON.parse(line); } catch (e) { continue; }
           if (evt.type === 'token') {
+            // BUFFER ONLY — nothing is painted mid-stream any more (2026-08-24).
+            // The question is revealed all at once by landQuestion below. The dots
+            // stay up for the whole generation, so there is no window where the
+            // screen is both silent and empty.
             full += evt.content;
-            // NOTE: assigning textContent wipes the bubble's child nodes, so the
-            // indicators are removed here as a side effect too — clearThinking /
-            // bumpIdle keep the bookkeeping straight rather than relying on that.
-            clearThinking();
-            bot.textContent = stripProbeTags(full);
-            // Read the area counter off the RAW text — stripProbeTags removes the
-            // tag it lives in, so this has to happen before/beside the display
-            // strip, not after. Runs per token so the indicator moves as soon as
-            // both numbers have streamed in.
-            renderProbeProgress(full);
-            bumpIdle();
-            scrollToBottom();
           }
           else if (evt.type === 'transfer_problem') {
             // Natural end + transfer close on: no scoring transition happens yet.
             outcome = 'transfer';
-            stopIdle(); clearThinking();
+            // Reveal before the hand-off so the wrap-up is on screen for the beat
+            // before the close opens, rather than appearing behind it.
+            landQuestion();
             poseTransferProblem(evt.problem);
           }
           else if (evt.type === 'phase_transition' && evt.to === 'scoring') {
             outcome = 'scoring';
+            landQuestion();   // the chat screen is about to be hidden; leave it whole
             stopIdle(); clearThinking();   // the scoring screen has its own loader
             // Switch to the scoring screen NOW, mid-stream, so the loading animation
             // shows while the Scorer runs. Keep reading the stream below (don't return)
@@ -1765,6 +1868,9 @@
             } else {
               stopIdle(); clearThinking();
               bot.textContent = '(' + (evt.error === 'probe_not_ready' ? 'This isn’t ready yet.' : 'Something went wrong.') + ')';
+              // Claim the bubble so the reveal at stream close cannot paint partial
+              // buffered prose over the error the learner needs to read.
+              landed = true;
             }
             stopIdle(); clearThinking();
             outcome = 'error';
@@ -1772,13 +1878,14 @@
         }
       }
       stopIdle(); clearThinking();   // stream closed — nothing is in flight any more
-      if (full) {
-        messages.push({ role: 'assistant', content: full });
-        // Streaming used textContent (fast); swap to rendered markdown once complete.
-        // Strip tags for display only — `full` pushed to messages (line above) stays raw.
-        bot.classList.remove('streaming');   // drop pre-wrap before rendering markdown
-        if (window.marked && typeof window.marked.parse === 'function') bot.innerHTML = window.marked.parse(stripProbeTags(full));
-      }
+      if (full) messages.push({ role: 'assistant', content: full });   // raw, tags and all
+      // The rail is refreshed BEFORE the reveal, not after the turn, so a concept
+      // change is known in time to be drawn above the question it belongs to. The
+      // server writes the counter during the same await that closes the stream, so
+      // by here it is current. Failure is swallowed inside refreshSpine — a rail
+      // read must never cost the learner a turn, and a missed break is cosmetic.
+      if (outcome === 'continue') await refreshSpine();
+      landQuestion();
       return outcome;
     }
 
@@ -1793,10 +1900,9 @@
         if (outcome === 'scoring') { toScoring(); return; }
       } catch (e) { addMsg('bot', '(Connection lost. Please try again.)'); }
       busy = false; $('sendBtn').disabled = false; $('input').focus();
-      // The counter is written AFTER the turn streams (_updateProbeCounter), so the
-      // rail is refreshed here rather than mid-stream. Not awaited: a slow or failed
-      // rail read must never hold up the learner's next question.
-      refreshSpine();
+      // The rail refresh moved INTO streamTurn (before the reveal) so a concept
+      // change can be drawn above the question it belongs to. Refreshing again here
+      // would be a second GET for the same state and would clear a queued break.
     }
 
     // ── Transfer close (081) ──────────────────────────────────────────────
@@ -1828,8 +1934,11 @@
       scoringStarted = false;
       stopScoringCycle();
       hide($('resultScreen')); hide($('startScreen')); show($('chatScreen'));
+      // The close used to open silently: same column, same type, new subject. It is
+      // the one turn that is not a scan question, and it should announce itself.
+      drawBreak('Closing problem', true);
       addMsg('bot', TRANSFER_LEAD);
-      addMsg('bot', problem);
+      addMsg('bot', problem).classList.add('landed');
       const fb = $('finishBtn'); if (fb) fb.disabled = true;   // no second close
       // Same composer treatment as a session's close: the button says what it does,
       // and the placeholder says Enter is now a newline. Costs the learner nothing —

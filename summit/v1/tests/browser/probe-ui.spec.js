@@ -163,3 +163,118 @@ test('probe trigger failure after end_probe → error on result screen with a re
   await page.locator('#retryTrigger').click();
   await expect.poll(() => finishCalled).toBe(true);
 });
+
+
+// ── the question LANDS instead of typing itself out (2026-08-24) ──────
+// Tokens are buffered for the whole generation and revealed in one paint, inside a
+// card. The visible invariant is the `landed` class: it is added by landQuestion and
+// by nothing else, so it is present iff the reveal path ran.
+// Counter-example: restore per-token painting in the `evt.type === 'token'` branch
+// (`bot.textContent = stripProbeTags(full)`) and drop the landQuestion() call at
+// stream close → the text still arrives, `.landed` never appears, and this fails.
+const SUPA_STUB = {
+  contentType: 'application/javascript',
+  body: 'window.supabase = { createClient: () => ({ auth: { getSession: async () => ({ data: { session: null } }) } }) };',
+};
+
+// A spine the rail will actually render: one reached concept, nothing else.
+function spineAt(id, label) {
+  return {
+    concepts: [{ id, label }], currentId: id, closedIds: [], closedCount: 0, closedIn: {},
+    probes: 1, cap: 2, scanTarget: 5, remaining: 4, covered: 1,
+    typical: { low: 7, high: 10 },
+    map: { nodes: [{ id, label, state: 'current' }], edges: [] }, progress: null,
+  };
+}
+
+test('probe question lands as a card, not as typed-out tokens', async ({ page }) => {
+  await page.route('**/@supabase/supabase-js@*', (r) => r.fulfill(SUPA_STUB));
+  await page.route('**/api/probe/v2/start', (r) => r.fulfill({ json: { ok: true, sessionId: 's1' } }));
+  await page.route('**/api/probe/v2/*/spine', (r) => r.fulfill({ json: spineAt('p1', 'Base case') }));
+  await page.route('**/api/chat', (r) => r.fulfill({
+    status: 200, contentType: 'text/event-stream',
+    body: 'data: {"type":"token","content":"What stops the recursion?"}\n\n'
+        + 'data: {"type":"done"}\n\n',
+  }));
+
+  await page.goto('/probe.html?materialId=m1');
+  await page.locator('#beginBtn').click();
+
+  const q = page.locator('#turnNow .message.assistant');
+  await expect(q).toContainText('What stops the recursion?');
+  await expect(q).toHaveClass(/landed/);
+  await expect(page.locator('#turnNow .thinking')).toHaveCount(0);   // dots cleared by the reveal
+});
+
+// A concept change is announced above the question it belongs to. The rail moving
+// its marker was previously the only signal, and the main column looked identical.
+// Counter-example: drop the `await refreshSpine()` before landQuestion (or restore
+// the fire-and-forget refreshSpine at the end of sendTurn) → the break is queued
+// after the reveal has already run and never gets drawn, so this fails.
+test('a new concept draws a labelled break above the new question', async ({ page }) => {
+  let chatCalls = 0;
+  await page.route('**/@supabase/supabase-js@*', (r) => r.fulfill(SUPA_STUB));
+  await page.route('**/api/probe/v2/start', (r) => r.fulfill({ json: { ok: true, sessionId: 's1' } }));
+  // Keyed on TURNS, not on spine reads: turn 1 legitimately reads the rail twice
+  // (once when the screen opens, once before the reveal), so counting reads would
+  // flip the fixture mid-turn and fake the very break under test.
+  await page.route('**/api/probe/v2/*/spine', (r) => r.fulfill({
+    json: chatCalls >= 2 ? spineAt('p2', 'The unwind') : spineAt('p1', 'Base case'),
+  }));
+  await page.route('**/api/chat', (r) => {
+    chatCalls += 1;
+    return r.fulfill({
+      status: 200, contentType: 'text/event-stream',
+      body: 'data: {"type":"token","content":"Next question."}\n\ndata: {"type":"done"}\n\n',
+    });
+  });
+
+  await page.goto('/probe.html?materialId=m1');
+  await page.locator('#beginBtn').click();
+  await expect(page.locator('#turnNow .message.assistant')).toHaveClass(/landed/);
+  await expect(page.locator('#turnNow .turn-break')).toHaveCount(0);   // no break on the opener
+
+  // #input is CodeComposer's contenteditable root, not an <input>. It exposes a
+  // settable `value` facade (public/lib/code-composer.js) precisely so the existing
+  // $('input').value call sites work; drive that rather than synthesising keystrokes
+  // into a block editor.
+  await page.locator('#input').evaluate((el) => { el.value = 'It stops at zero.'; });
+  await page.locator('#sendBtn').click();
+
+  const brk = page.locator('#turnNow .turn-break');
+  await expect(brk).toHaveText(/Now: The unwind/);
+  // Above the question, below the learner's own answer — a break over the answer
+  // would claim the answer belonged to the new concept.
+  const cls = await page.locator('#turnNow > *').evaluateAll((els) => els.map((e) => e.className));
+  expect(cls.indexOf('turn-break')).toBeGreaterThan(cls.findIndex((c) => c.includes('user')));
+});
+
+// THE BUFFERING RISK, pinned. Nothing is painted until the reveal runs, so a turn
+// that ends early — here, the Prober closing into the transfer problem — loses every
+// word it produced unless the reveal runs on that path too.
+// Counter-example (verified failing 2026-08-24): reveal only on a continuing turn —
+// drop landQuestion() from the transfer_problem branch and make the one at stream
+// close `if (outcome === 'continue')` → the wrap-up never renders and this fails.
+// NOT the counter-example, though it looks like one: reordering landQuestion() after
+// poseTransferProblem() still passes. `bot` is a live element reference, so it paints
+// correctly even once rollTurn has moved it into history.
+test('buffered prose survives the switch to the closing problem', async ({ page }) => {
+  await page.route('**/@supabase/supabase-js@*', (r) => r.fulfill(SUPA_STUB));
+  await page.route('**/api/probe/v2/start', (r) => r.fulfill({ json: { ok: true, sessionId: 's1' } }));
+  await page.route('**/api/probe/v2/*/spine', (r) => r.fulfill({ json: spineAt('p1', 'Base case') }));
+  await page.route('**/api/chat', (r) => r.fulfill({
+    status: 200, contentType: 'text/event-stream',
+    body: 'data: {"type":"token","content":"That gives me the picture."}\n\n'
+        + 'data: {"type":"transfer_problem","problem":"Design a cache for a recursive solver."}\n\n'
+        + 'data: {"type":"done"}\n\n',
+  }));
+
+  await page.goto('/probe.html?materialId=m1');
+  await page.locator('#beginBtn').click();
+
+  // The wrap-up survived — in history, since the close opens a new turn.
+  await expect(page.locator('#messages')).toContainText('That gives me the picture.');
+  // And the close announces itself instead of changing the subject in place.
+  await expect(page.locator('#turnNow .turn-break.closing')).toHaveText('Closing problem');
+  await expect(page.locator('#turnNow')).toContainText('Design a cache for a recursive solver.');
+});

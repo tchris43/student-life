@@ -49,6 +49,28 @@ When switching from the direct Anthropic API to any cloud provider:
 
 ---
 
+## Probe session screen — the question LANDS (2026-08-24)
+
+Tokens are buffered for the whole Prober turn and revealed in ONE paint by
+`landQuestion` (`public/probe.html`, inside `streamTurn`). Nothing is on screen
+until it runs, which changes what a blank column means.
+
+- If the question never appears and the dots spin forever: `landQuestion` did not
+  run on that exit path. It is called at stream close, on `transfer_problem`, and
+  on `phase_transition` — a new early-exit branch needs its own call or the whole
+  turn's words are lost.
+- If a partial error message gets overwritten by prose: the error branch sets
+  `landed = true` to claim the bubble. Removing that lets the reveal paint over it.
+- If a new concept starts with no "Now: X" break: `refreshSpine()` must be AWAITED
+  before `landQuestion()`. The break is queued by `renderSpine` and drawn by the
+  reveal; refresh after the reveal (the pre-2026-08-24 shape) and it never draws.
+- If a break appears above the learner's own answer: `drawBreak` takes a
+  `beforeEl` — without it the seam goes to the top of the turn and reads as though
+  the previous answer belonged to the new concept.
+- The dots now cover the FULL model latency, not just the pre-first-token gap. A
+  slow Prober turn is a longer silent window than it used to be; that is the known
+  cost of the reveal, not a hang.
+
 ## Probe Mode (probe-v2)
 - If **the scoring spinner hangs for ~6 min then shows "taking longer than expected"** after the Prober naturally ends the probe (end_probe fired): the `runScoringTrigger` call in `handleProbeV2Chat` ([lib/probe-v2.js](lib/probe-v2.js), the `if (result.toolDetected)` block) **threw** — a transient DB failure in `countExchanges` / `getPayload` / `beginScoring` / `getTranscript` / `markResultsDelayed` / `persistReports` (NOT the Scorer itself, which is caught + degrades to `results_delayed`). Because the `phase_transition→scoring` SSE emit now fires BEFORE the trigger, the client is already on the scoring screen; the `error` event is surfaced there with a **Try again** button ([public/probe.html](public/probe.html) `evt.type === 'error'` + `scoringStarted` branch) that re-POSTs `/finish` to re-trigger scoring. A plain re-poll can't recover it — the session is still `probe_v2_active` and `/result` only reports `in_progress`. Edge: if `persistReports` threw *after* the Scorer succeeded, the claim's taken → re-`/finish` returns `already_scoring` until the lease goes stale (lease-expiry recovery).
 - If **a project probe runs the BASE Prober even though the creator picked Gap-Finder / Pre-Test at project creation**: check `probe_materials.probe_config` for that material — the mode is stored as `probe_config.mode` by `POST /api/projects/:id/probe` and resolved server-side in `handleProbeV2Chat` ([lib/probe-v2.js](lib/probe-v2.js), "Mode resolution" block). NULL config = the wizard didn't send `mode` (older cached HTML) → base Prober by design. Junk mode value → also base (whitelist). The embedded project probe (index.html) never sends `probeMode` — config is the ONLY mode source there.
