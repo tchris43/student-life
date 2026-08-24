@@ -75,9 +75,9 @@ function start(materialId, userId = 'u1') {
 const ACTIVE_PHASES = ['probe_v2_active', 'probe_v2_scoring'];
 function installFakeSessions({ reportMode = 'none' } = {}) {
   const rows = [];
-  const state = { rows, reportMode };
+  const state = { rows, reportMode, status: 'published' };
   db.isEnabled = () => true;
-  db.getProbePayload = async () => ({ payload: { seeds: [] }, status: 'published', reportMode: state.reportMode });
+  db.getProbePayload = async () => ({ payload: { seeds: [] }, status: state.status, reportMode: state.reportMode });
   db.mintProbeV2Session = async ({ sessionId, userId, materialId, disclosedMode }) => {
     rows.push({ sessionId, userId, materialId, disclosedMode, phase: 'probe_v2_active' });
   };
@@ -142,6 +142,41 @@ test('report mode LOWERED mid-scan: the resumed session still reports what it lo
   assert.ok(b.disclosure, 'the notice must survive — the learner was already told this session shares gaps');
   assert.equal(b.disclosure.mode, 'named_gaps', 'the LOCKED mode, not the material current one');
   assert.ok(b.disclosure.notice, 'and it carries the matching learner-facing notice');
+});
+
+// ── THE PUBLISH GATE MUST NOT LOCK OUT A SCAN ALREADY RUNNING ───────────────
+// The gate exists to stop a NEW scan on an unready material. It ran before the
+// resume lookup, so a professor re-decomposing a material mid-term (savePayload
+// drops payload_status back to 'ready', db.js) locked every learner with a scan in
+// flight out of their own session with 'probe_not_ready'. The Prober itself does not
+// care — its getPayload dep reads probe_payload without checking status
+// (server.js) — so the only thing standing between the learner and their
+// half-finished scan was the order of two checks in this handler.
+// Counter-example: move the publish gate back above the resume lookup -> this 409s.
+test('an in-flight scan resumes even while the material is being re-decomposed', async (t) => {
+  t.after(restoreDb);
+  const state = installFakeSessions();
+
+  const a = await (await start('m1')).json();          // minted while published
+  state.status = 'ready';                              // prof re-decomposes: no longer published
+
+  const res = await start('m1');
+  assert.equal(res.status, 200, 'the learner must not be locked out of a scan already running');
+  const b = await res.json();
+  assert.equal(b.sessionId, a.sessionId);
+  assert.equal(b.resumed, true);
+  assert.equal(state.rows.length, 1);
+});
+
+test('the publish gate still blocks a NEW scan on an unready material', async (t) => {
+  t.after(restoreDb);
+  const state = installFakeSessions();
+  state.status = 'ready';                              // never published
+
+  const res = await start('m1');
+  assert.equal(res.status, 409, 'no existing scan → the gate still applies');
+  assert.equal((await res.json()).error, 'probe_not_ready');
+  assert.equal(state.rows.length, 0, 'nothing minted');
 });
 
 // ── THE OTHER SIDE: when a mint is still correct ─────────────────────────────

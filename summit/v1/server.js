@@ -9389,18 +9389,23 @@ app.post('/api/probe/v2/start', async (req, res) => {
     if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
     const { materialId } = req.body || {};
     if (!materialId) return res.status(400).json({ error: 'material_id_required' });
-    const payloadRow = await db.getProbePayload(materialId);
-    if (!payloadRow || payloadRow.status !== 'published' || !payloadRow.payload) {
-      return res.status(409).json({ error: 'probe_not_ready' });
-    }
-    // TODO(real-entry-gate): enrollment check (probe_enrollments) before minting.
-
     // RESUME BEFORE MINT (2026-08-24). A learner who closed the tab and re-opened
     // the professor's link arrives with no ?sessionId, and before this we minted a
     // fresh probe and orphaned the half-finished one — restarting them at question 1
     // and double-counting them in the pilot's completion numbers. An unfinished scan
     // for this (user, material) is handed back instead; a finished one still mints,
     // because that re-entry is a genuinely new attempt.
+    //
+    // THIS RUNS BEFORE THE PUBLISH GATE BELOW, deliberately. The gate's job is to
+    // stop a NEW scan on a material that is not ready — it is not a reason to lock a
+    // learner out of a scan already in flight. A professor re-decomposing a material
+    // mid-term drops payload_status back to 'ready' (db.js savePayload), and with the
+    // gate first that turned every in-flight learner's re-entry into 'probe_not_ready'
+    // — their own half-finished session, unreachable, for as long as the prof was
+    // editing. The Prober does not share that opinion: its getPayload dep reads
+    // probe_payload without checking status (the deps block below), so a resumed
+    // session keeps taking turns normally. Resuming is therefore a live session, not
+    // a dead end.
     const existing = await db.getActiveProbeSessionForMaterial(req.user_id, materialId);
     if (existing) {
       // PRIVACY INVARIANT — echo the mode this session was LOCKED to at its own
@@ -9415,6 +9420,14 @@ app.post('/api/probe/v2/start', async (req, res) => {
       }
       return res.status(200).json(out);
     }
+
+    // The gate for a NEW scan: a material must be published, with a payload, before
+    // anyone starts one against it.
+    const payloadRow = await db.getProbePayload(materialId);
+    if (!payloadRow || payloadRow.status !== 'published' || !payloadRow.payload) {
+      return res.status(409).json({ error: 'probe_not_ready' });
+    }
+    // TODO(real-entry-gate): enrollment check (probe_enrollments) before minting.
 
     const reportMode = payloadRow.reportMode || 'none';
     const sessionId = 'probe-v2-' + require('crypto').randomUUID();
