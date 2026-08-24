@@ -704,6 +704,45 @@ Four of Scott's rulings, shipped together. All four share one principle: **decid
 - If **a learner can't get back to the share question after choosing**: the ⚙ summary button (`#shareCollapsed` / `#shareCollapsedResult`) is the only route back, and its handler is bound in `renderShareAsk` — which returns EARLY when `shareMode` is `none`/`completion`. That early return is correct (the box stays hidden), but any future code path that shows the box without going through `renderShareAsk` would leave the gear dead. The copy promises "you can change this any time"; that promise is load-bearing.
 - If **a failed share save shows no error**: `submitShareLevel`'s catch force-expands the box. This matters only on a CHANGE of mind (`shareLevel` already non-null) — without the force-expand the box would be collapse-eligible and could fold the error out of sight.
 
+## Probe — the learner DISCLOSURE notice (2026-08-24)
+
+Distinct from the share ask above it. The ask is a CHOICE (opt in to sharing gaps);
+the notice is a STATEMENT of what the professor gets either way. They share the
+`.disclosure` banner shell and nothing else — do not merge them.
+
+- If **a learner is never told their professor will see the completion**: check that
+  `renderDisclosureNotice()` is actually called. It runs in exactly two places in
+  `public/probe.html` — `begin()` (mint) and `resume()` (re-entry). The original bug
+  (fixed 2026-08-24) was that neither existed: `begin()` read `j.disclosure.mode` and
+  threw `.notice` away, and the only rendered surface was the share ask, which
+  returns early for `completion` and `none`. So NO mode reached a learner.
+- If **the notice is missing only on re-entry**: a resumed session never sees
+  `/start`'s `disclosure` — it comes in through `/api/probe/v2/:id/result`'s
+  `disclosureNotice`, adopted by `adoptShareState`. Check that field is present in
+  the response; `handleProbeV2Result` reads it off `result.shareMode`, which is the
+  SESSION's stored `disclosed_mode` (`db.js` getProbeResult), not the material's.
+- If **a learner is shown a notice that doesn't match what their session shares**:
+  something is reading the material's current `report_mode` instead of the session's
+  locked `disclosed_mode`. A professor may raise or lower the material mid-term; the
+  session's own lock is authoritative on both doors. Pinned by
+  `tests/unit/probe-disclosure-notice.test.js` and
+  `tests/unit/probe-start-resume-contract.test.js`.
+- If **the notice reads "Your professor will see information about this scan…"**:
+  that is `DISCLOSURE_FALLBACK` in `public/probe.html`, i.e. the mode had no copy.
+  Either the server added a report mode without adding a `DISCLOSURE_NOTICES` entry
+  (`lib/probe-v2.js`), or the notice text never arrived. It is deliberately
+  fail-CLOSED — completion is the floor of `REPORT_MODE_ORDER`, so the sentence is
+  true of any mode — but seeing it in the wild means copy is missing.
+- If **the notice is absent on a resumed session after a `/result` failure**: known
+  and unfixed. `enterResumedSession`'s catch falls through to `resume()` without
+  `adoptShareState` ever running, so `shareMode` stays at its `'none'` default and
+  the banner stays hidden. This is the one path that still fails open.
+- If **the answer box collapses at the closing problem**: `.chat-col` is an explicit
+  grid in `data-mode="transfer"` and EVERY child must name its row —
+  `#disclosureNotice` row 1, `#shareAsk` row 2, `.messages`/`.input-area` row 3, over
+  `grid-template-rows: auto auto minmax(0, 1fr)`. Below 860px that grid is replaced
+  by flex and the grid properties go inert; check which branch you are in first.
+
 ## `hidden` attribute does nothing on a <label> inside a modal (2026-08-04)
 
 - If **a form field with the `hidden` attribute stays visible** in any modal on

@@ -142,15 +142,26 @@
     .chat-screen[data-mode="transfer"] .chat-col {
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-      grid-template-rows: auto minmax(0, 1fr);
+      grid-template-rows: auto auto minmax(0, 1fr);
       min-height: 0;
     }
+    /* THREE explicit rows, not two (2026-08-24). The privacy notice joined this
+       column and every child here must name its row — an auto-placed one lands in a
+       zero-height implicit row and takes the composer's height with it, which is the
+       bug the block above documents. Notice, then the consent banner, then the work. */
+    .chat-screen[data-mode="transfer"] #disclosureNotice {
+      grid-column: 1 / -1; grid-row: 1;
+      /* Compact HERE ONLY. It stays on screen through the close — it is what the
+         learner was told — but the close is the one turn that needs the height, so
+         it gives up its padding rather than its presence. */
+      margin: 8px 20px 0; padding: 7px 12px; font-size: 12px;
+    }
     /* The consent banner is a banner: full width, its own height, above the work. */
-    .chat-screen[data-mode="transfer"] #shareAsk { grid-column: 1 / -1; grid-row: 1; }
+    .chat-screen[data-mode="transfer"] #shareAsk { grid-column: 1 / -1; grid-row: 2; }
     /* The problem: left pane, scrolls on its own so a long one cannot push the
        workspace off the screen. */
     .chat-screen[data-mode="transfer"] .messages {
-      grid-column: 1; grid-row: 2; min-height: 0; overflow-y: auto;
+      grid-column: 1; grid-row: 3; min-height: 0; overflow-y: auto;
       border-right: 1px solid #d9e2f0;
     }
     .chat-screen[data-mode="transfer"] .turn-now { padding: 28px 28px 28px 34px; }
@@ -166,7 +177,7 @@
     }
     /* The workspace: right pane, full height. */
     .chat-screen[data-mode="transfer"] .input-area {
-      grid-column: 2; grid-row: 2; min-height: 0;
+      grid-column: 2; grid-row: 3; min-height: 0;
       display: flex; flex-direction: column;
       border-top: 0; background: #fafcff; padding: 0 24px 20px;
     }
@@ -484,6 +495,16 @@
        same trick as index.html's .message.streaming. */
     .chat-screen .message.assistant.streaming { white-space: pre-wrap; }
     .chat-screen .disclosure { margin: 14px 20px 4px; }
+    /* THE PRIVACY NOTICE (2026-08-24) — informational, NOT a control. Same banner
+       shell as the share ask directly beneath it, plus a left rule so the two do not
+       read as one box with two buttons: this one states what the professor will see
+       and cannot be answered; that one is the learner's actual choice.
+       No collapsed variant on purpose. The share ask folds behind a gear once
+       `shareLevel !== null` — "they answered". A notice has no answer, so there is
+       no honest gate to fold it behind, and hiding it would turn "they were told"
+       into "there was a line about it somewhere". */
+    .disclosure-notice { border-left: 3px solid var(--su-accent, #2a2a52); }
+    .disclosure-notice[hidden] { display: none; }
     /* the share ASK — same banner shell, plus a two-button row */
     .share-ask-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
     /* Was a cream outline button beside a near-black filled one, neither from
@@ -1372,6 +1393,15 @@
         <div class="probe-progress-label" id="probeProgressLabel"></div>
         <div class="probe-progress-track"><div class="probe-progress-fill" id="probeProgressFill"></div></div>
       </div>
+      <!-- THE DISCLOSURE NOTICE (spec A2, rendered 2026-08-24). The FERPA-adjacent
+           one: a student took a scan, their professor saw they had completed it, and
+           the student was never told that would happen. The copy and the server side
+           both existed — probe.html read `disclosure.mode` and threw `.notice` away,
+           and the only surface on screen was the share ask below, which returns early
+           for 'completion' and 'none'. So no learner saw it in any mode.
+           Informational, not a control: there is nothing to press, and it renders
+           before the first question either way. -->
+      <div class="disclosure disclosure-notice" id="disclosureNotice" hidden></div>
       <!-- The share ASK (spec § Consent, 2026-08-03). Rendered only when /start
            returned a disclosure — i.e. the material shares something. Answering is
            optional: ignoring it leaves the stored level null, which the server reads
@@ -3043,6 +3073,39 @@
     let shareMode = 'none';
     let shareLevel = null;
 
+    // ── The disclosure NOTICE (spec A2, 2026-08-24) ────────────────────
+    // What the learner is TOLD, before the first question — distinct from the share
+    // ask below it, which is a CHOICE. Keyed off the same `shareMode`, because that
+    // value IS this session's locked disclosed_mode on both entry paths: /start's
+    // `disclosure.mode` when this tab minted the session, and /result's `shareMode`
+    // when it was resumed. Never the material's current report_mode — a professor
+    // who raises it mid-term must not retroactively widen what a running scan says
+    // it discloses (the invariant tests/unit/probe-start-resume-contract.test.js
+    // pins on the server side).
+    //
+    // Held as TEXT, never rebuilt from the mode here: the copy lives once, in
+    // lib/probe-v2.js DISCLOSURE_NOTICES. Two copies of a privacy sentence drift,
+    // and the one that drifts is the one nobody is reading.
+    let disclosureNotice = null;
+
+    // FAIL CLOSED on a mode this build has no copy for. 'completion' is the FLOOR of
+    // REPORT_MODE_ORDER (lib/probe-v2.js), so any non-'none' mode — including one the
+    // server adds after this file was last touched — shares at least completion.
+    // Rendering nothing because the key was unfamiliar is exactly the bug being
+    // fixed, arriving through a newer door.
+    const DISCLOSURE_FALLBACK =
+      'Your professor will see information about this scan, including that you completed it.';
+
+    // Safe to call repeatedly; both entry paths call it before the first question.
+    function renderDisclosureNotice() {
+      const box = $('disclosureNotice');
+      if (!box) return;
+      if (!shareMode || shareMode === 'none') { box.hidden = true; box.textContent = ''; return; }
+      // textContent, not innerHTML — this string comes off the wire.
+      box.textContent = disclosureNotice || DISCLOSURE_FALLBACK;
+      box.hidden = false;
+    }
+
     const SHARE_ASK_COPY = {
       aggregate_gaps: 'Would you like your instructor to see how you did? They’d see class-wide trends — which ideas were trickiest overall — never your name next to a score. Either way, they’ll see that you finished this.',
       named_gaps: 'Would you like your instructor to see how you did? They’d see which ideas you found hardest, with your name, so they know where to help. Either way, they’ll see that you finished this.',
@@ -3139,6 +3202,16 @@
       if (!j) return;
       if (typeof j.shareMode === 'string') shareMode = j.shareMode;
       shareLevel = j.shareLevel || null;
+      // The notice text for THAT mode, from the same response. This is the only way
+      // a resumed session gets it — it never sees /start's `disclosure`.
+      //
+      // Guarded the same way as shareMode above, and for the same reason: pollResult
+      // calls this on a non-200 too, where `j` is `{}`. Overwriting on an absent
+      // field would keep the mode and wipe the sentence, downgrading a named_gaps
+      // learner from their specific notice to the generic floor one on the next
+      // render. Absent means "this response did not say", not "there is nothing".
+      if (typeof j.disclosureNotice === 'string') disclosureNotice = j.disclosureNotice;
+      else if (j.disclosureNotice === null) disclosureNotice = null;
     }
 
     async function begin() {
@@ -3167,7 +3240,9 @@
         // The ask is keyed off /start's disclosure, which IS this session's locked
         // disclosed_mode — so a probe that shares nothing shows no control at all.
         shareMode = (j.disclosure && j.disclosure.mode) || 'none';
+        disclosureNotice = (j.disclosure && j.disclosure.notice) || null;
         hide($('startScreen')); show($('chatScreen')); $('input').focus(); refreshSpine();
+        renderDisclosureNotice();
         renderShareAsk('chat');
         // Kick off — the Prober opens the diagnostic.
         busy = true; $('sendBtn').disabled = true;
@@ -3230,10 +3305,15 @@
     async function resume({ transferProblem = null, sessionId: resumeId = resumeSessionId } = {}) {
       sessionId = resumeId;
       stampSessionUrl(sessionId);
-      sessionStorage.removeItem('summitProbeDisclosure');   // clear any stale disclosure carryover
+      // Clear index.html's sessionStorage hand-off (index.html:2138). It is no longer
+      // the source of the notice — /result carries it for this session's OWN locked
+      // mode, which a stashed string from an earlier tab could contradict.
+      sessionStorage.removeItem('summitProbeDisclosure');
       hide($('startScreen')); show($('chatScreen')); $('input').focus(); refreshSpine();
       // adoptShareState already ran on the /result probe that routed us here, so
-      // shareMode/shareLevel are the server's — a resumed learner still gets asked.
+      // shareMode/shareLevel/disclosureNotice are the server's — a resumed learner
+      // is still TOLD, and still gets asked.
+      renderDisclosureNotice();
       renderShareAsk('chat');
 
       const prior = await loadPriorTurns();

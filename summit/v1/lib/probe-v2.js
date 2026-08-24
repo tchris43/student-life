@@ -767,7 +767,24 @@ async function handleProbeV2Result(req, res, deps) {
   // probe can ever share; 'none'/null means nothing is shared and the client shows
   // no ask at all — which is also why a told-nothing session can never produce a
   // misleading "saved!" (there is no control to press).
-  const share = { shareMode: result.shareMode || 'none', shareLevel: result.shareLevel || null };
+  //
+  // disclosureNotice (2026-08-24) is the LEARNER-FACING privacy sentence for that
+  // same mode — the text, not just the key. It rides here because a RESUMED probe
+  // never sees /start's `disclosure`, and that is precisely the path where getting
+  // the mode wrong is expensive: the notice must describe the mode this SESSION was
+  // locked to at its own mint, never the material's current report_mode, which a
+  // professor may have raised since. result.shareMode IS the session's stored
+  // disclosed_mode (db.js:5743), so reading the copy off it keeps that invariant.
+  //
+  // AUDIT: null for an unknown/future mode. The CLIENT, not this, is what must not
+  // fail open — probe.html renders a generic floor sentence whenever the mode is
+  // non-'none' and no notice arrived, because completion is the floor of
+  // REPORT_MODE_ORDER and is therefore true of every mode that could ever be added.
+  const share = {
+    shareMode: result.shareMode || 'none',
+    shareLevel: result.shareLevel || null,
+    disclosureNotice: DISCLOSURE_NOTICES[result.shareMode] || null,
+  };
 
   switch (result.phase) {
     case PHASES.REPORT:
@@ -1692,12 +1709,21 @@ ${CLOSING_PROBLEM_NOTICE}`;
 // provenance (what the student was TOLD), with one exception noted in shapeProfReport.
 const REPORT_MODE_ORDER = { none: 0, completion: 1, aggregate_gaps: 2, named_gaps: 3 };
 
-// Per-mode learner DISCLOSURE notice, shown at probe start (spec A2). PLACEHOLDER
-// copy — the real student-trust wording is Taylor's to write (spec note). 'none' =
+// Per-mode learner DISCLOSURE notice, shown at probe start (spec A2). 'none' =
 // nothing shared → no notice. Worded to inform, not to intimidate.
+//
+// The `completion` line is Taylor's ruled wording (2026-08-24) — it is the FERPA-
+// adjacent one, because completion is the FLOOR (REPORT_MODE_ORDER below): every
+// non-'none' mode shares it whatever the learner later chooses in the share ask.
+// It names the professor and states the two things they do NOT get, because
+// "not how you did" left a student guessing which half that covered.
+//
+// AUDIT: aggregate_gaps and named_gaps are deliberately NOT harmonised with it.
+// They were reviewed as written; rewording them to match is a copy change to what
+// a learner was told their professor would see, and belongs to its own ruling.
 const DISCLOSURE_NOTICES = {
   none: null,
-  completion: 'Your instructor will see that you completed this — not how you did.',
+  completion: "Your professor will see that you completed this scan. They won't see your answers or your results.",
   aggregate_gaps: 'Your instructor will see that you completed this, plus anonymous class-level trends about which ideas were trickiest. Your individual results are not shared by name.',
   named_gaps: 'Your instructor will see that you completed this and which specific ideas you found hardest — so they know where to help.',
 };
