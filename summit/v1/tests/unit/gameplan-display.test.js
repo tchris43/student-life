@@ -189,3 +189,113 @@ test('unitLabel prefers the human name and falls back to the key last', () => {
   assert.strictEqual(unitLabel({ unit_id: 'u1' }), 'u1');
   assert.strictEqual(unitLabel({ unit_id: 'u1', label: '   ' }), 'u1', 'blank is not a name');
 });
+
+// --- #315: the plan GROUPED BY MOVEMENT, cards as cue -> kernel ------------------------
+//
+// Scott's wrong-vs-right, verbatim from #315:
+//   Wrong — "one 'Session 1 — covering u1_yet_now_spirit_on_seed, u2_first_and_last…
+//            and 1 more' line that leaks raw unit_ids"
+//   Right — "'MOVEMENT 1: Yet Now Reversal' as a header, then its cards as cue -> kernel"
+
+function isaiah(extra = {}) {
+  return {
+    decomposition: [
+      {
+        unit_id: 'u1_yet_now',
+        label: 'Movement 1 — Yet Now Reversal',
+        depends_on: [],
+        leaves: [
+          { leaf_key: 'lf_1a', label: 'The endearing name given beside Jacob in 44:2', canonical_text: 'Jesurun (Jeshurun)' },
+          { leaf_key: 'lf_1b', label: 'Meaning of Jesurun', canonical_text: 'the upright one' },
+        ],
+      },
+      {
+        unit_id: 'u2_first_last',
+        label: 'Movement 2 — First and Last',
+        depends_on: ['u1_yet_now'],
+        leaves: [{ leaf_key: 'lf_2a', label: 'cue two', canonical_text: 'kernel two' }],
+      },
+    ],
+    curriculum: [{ session_index: 1, units: ['u1_yet_now', 'u2_first_last'] }],
+    ...extra,
+  };
+}
+
+test('movements carry the human title, never the raw unit_id', () => {
+  const r = renderPlan(isaiah());
+  assert.deepStrictEqual(
+    r.movements.map((m) => m.label),
+    ['Movement 1 — Yet Now Reversal', 'Movement 2 — First and Last'],
+  );
+});
+
+test('each kept card renders as cue -> kernel', () => {
+  // Scott's example pair. label is the cue, canonical_text is the kernel.
+  const r = renderPlan(isaiah());
+  assert.deepStrictEqual(r.movements[0].cards[0], {
+    leaf_key: 'lf_1a',
+    cue: 'The endearing name given beside Jacob in 44:2',
+    kernel: 'Jesurun (Jeshurun)',
+  });
+});
+
+test('a DROPPED card does not appear among a movement\'s cards', () => {
+  // Counter-example: a render that lists every leaf shows the learner cards that were
+  // curated away as though they were being taught.
+  const r = renderPlan(isaiah({ dropped_leaf_keys: [{ leaf_key: 'lf_1b', unit_id: 'u1_yet_now', reason: 'already solid' }] }));
+  assert.deepStrictEqual(r.movements[0].cards.map((c) => c.leaf_key), ['lf_1a']);
+});
+
+test('movements are limited to what the curriculum actually teaches', () => {
+  // A carved-but-unscheduled unit is not part of this plan, same rule `covering` uses.
+  const g = isaiah();
+  g.curriculum = [{ session_index: 1, units: ['u1_yet_now'] }];
+  const r = renderPlan(g);
+  assert.deepStrictEqual(r.movements.map((m) => m.unit_id), ['u1_yet_now']);
+});
+
+test('each movement reports its DEPENDENTS, so a cut can be guarded on screen', () => {
+  const r = renderPlan(isaiah());
+  assert.deepStrictEqual(r.movements[0].dependents, [
+    { unit_id: 'u2_first_last', label: 'Movement 2 — First and Last' },
+  ]);
+  assert.deepStrictEqual(r.movements[1].dependents, []);
+});
+
+test('dependents are TRANSITIVE and always carry a label', () => {
+  // The server cascades transitively, so a direct-only list would name one movement in
+  // the confirm dialog and then quietly take two. And a dependent that this session does
+  // not teach still has to be NAMED — printing its unit_id is the leak #315 is about.
+  const g = isaiah();
+  g.decomposition.push({ unit_id: 'u3_witness', label: 'Movement 3 — The Witness', depends_on: ['u2_first_last'], leaves: [] });
+  g.curriculum = [{ session_index: 1, units: ['u1_yet_now', 'u2_first_last', 'u3_witness'] }];
+  const r = renderPlan(g);
+  assert.deepStrictEqual(r.movements[0].dependents.map((d) => d.unit_id), ['u2_first_last', 'u3_witness']);
+  assert.ok(r.movements[0].dependents.every((d) => d.label && !d.label.startsWith('u')));
+});
+
+test('the restorable set is every dropped card, with its cue, kernel and movement', () => {
+  const r = renderPlan(isaiah({ dropped_leaf_keys: [{ leaf_key: 'lf_1b', unit_id: 'u1_yet_now', reason: 'already solid' }] }));
+  assert.deepStrictEqual(r.restorable, [{
+    leaf_key: 'lf_1b',
+    cue: 'Meaning of Jesurun',
+    kernel: 'the upright one',
+    unit_id: 'u1_yet_now',
+    unit_label: 'Movement 1 — Yet Now Reversal',
+  }]);
+});
+
+test('with no decomposition merged in, movements is empty rather than a wall of unit_ids', () => {
+  // The live pre-merge shape: the Architect is forbidden to emit `decomposition`
+  // (master-gameplan-schema.js:60), so an unmerged draft has labels for nothing. An
+  // empty list lets the screen fail soft; a list of raw ids is the bug Scott reported.
+  const r = renderPlan({ curriculum: [{ session_index: 1, units: ['u1_yet_now'] }] });
+  assert.deepStrictEqual(r.movements, []);
+});
+
+test('skippedCards is STILL emitted — Scott reads it for QA, the learner just is not shown it', () => {
+  // #315: "KEEP the architect emitting them — Scott uses them for QA — just stop
+  // rendering them to the learner." The drop is a frontend decision, not a data one.
+  const r = renderPlan(isaiah({ dropped_leaf_keys: [{ leaf_key: 'lf_1b', unit_id: 'u1_yet_now', reason: 'already solid' }] }));
+  assert.strictEqual(r.skippedCards.length, 1);
+});

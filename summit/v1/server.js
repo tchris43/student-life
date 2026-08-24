@@ -48,6 +48,7 @@ const encodingRecord = require('./lib/encoding-record.js');
 const curriculumDesigner = require('./lib/curriculum-designer.js');
 // #288 item 3 — renders a compiled gameplan for the learner to confirm or correct.
 const gameplanDisplay = require('./lib/gameplan-display.js');
+const planOverrides = require('./lib/plan-overrides.js');
 // #276 item 6 — validates in-session element defects into re-carve requests.
 const elementDefectRouting = require('./lib/element-defect-routing.js');
 // #276 item 6 — drains those requests to the Decomposer's scoped-recall path.
@@ -7403,6 +7404,112 @@ app.delete('/api/projects/:id', requireProjectOwnership, async (req, res) => {
   }
 });
 
+// =====================================================================
+// The learner's edits to a proposed plan (#315, Scott 2026-08-24).
+// =====================================================================
+// hydrateDraftForDisplay — a draft gameplan as the LEARNER should see it.
+//
+// Two steps, and the first one is a bug fix. With decompose-split on, the Architect
+// is FORBIDDEN to emit `decomposition` (lib/master-gameplan-schema.js:60), so the
+// draft that reaches the plan screen has no unit labels and no leaves at all — which
+// is why the live screen renders "covering u1_yet_now_spirit_on_seed, u2_first_and_last…"
+// instead of movement titles. The stored decomposition is merged in here, the same
+// read approve already does before promotion.
+//
+// Then the learner's own overrides are applied on top, so the screen always shows the
+// post-edit plan. Fail-soft on the read: an unreadable decomposition renders the plan
+// WITHOUT movements (gameplan-display omits a unit it has no label for) rather than
+// 500ing a read-only screen.
+async function hydrateDraftForDisplay(draft, projectId) {
+  let plan = draft;
+  if (!(Array.isArray(plan.decomposition) && plan.decomposition.length > 0)) {
+    try {
+      const stored = await db.getProjectDecomposition(projectId);
+      if (stored != null) plan = { ...plan, decomposition: stored };
+    } catch (e) {
+      console.error(`[plan] decomposition read failed project=${projectId}:`, e.message);
+    }
+  }
+  return planOverrides.applyOverrides(plan, plan.learner_plan_overrides);
+}
+
+// POST /api/projects/:id/curriculum/plan/edits — the learner cuts a card, cuts a
+// movement, or restores a dropped card. Body: { sessionId, action, leafKey?, unitId? }.
+//
+// PER-SESSION BY CONSTRUCTION, which is Scott's hard constraint on #315: the delta is
+// stored on the DESIGN SESSION's draft gameplan (`learner_plan_overrides`) and nothing
+// here can reach projects.master_decomposition. One learner's cut cannot change the
+// plan for anyone else because it is never written anywhere shared.
+//
+// STORES THE DELTA, NOT THE RESULT. The applied plan is recomputed on every read, so a
+// later re-propose by the Architect re-applies the same edits to the new draft instead
+// of the learner's cuts silently reverting.
+//
+// AUDIT: a movement cut takes its dependents WITH it (planOverrides.cascadeFor). The
+// client is expected to have shown that list and got a confirm — but this endpoint
+// applies the cascade regardless, because the alternative is a plan where u5 depends
+// on a unit nobody teaches and NOTHING downstream would flag it (a cut unit is marked
+// 'skipped', which the validator treats as dependency-satisfying).
+app.post('/api/projects/:id/curriculum/plan/edits', requireProjectOwnership, async (req, res) => {
+  const { sessionId, action, leafKey, unitId } = req.body || {};
+  if (!sessionId || !isValidSessionId(sessionId)) {
+    return res.status(400).json({ error: 'invalid_session_id' });
+  }
+  const ACTIONS = new Set(['suppress_card', 'restore_card', 'cut_movement']);
+  if (!ACTIONS.has(action)) return res.status(400).json({ error: 'invalid_action' });
+  if ((action === 'suppress_card' || action === 'restore_card') && typeof leafKey !== 'string') {
+    return res.status(400).json({ error: 'missing_leaf_key' });
+  }
+  if (action === 'cut_movement' && typeof unitId !== 'string') {
+    return res.status(400).json({ error: 'missing_unit_id' });
+  }
+  try {
+    const session = await db.getSessionMeta(sessionId);
+    // Same ownership tie as the plan read and approve.
+    if (!session || session.userId !== req.user_id || session.projectId !== req.params.id) {
+      return res.status(404).json({ error: 'session_not_found' });
+    }
+    if (!curriculumDesigner.DESIGN_PHASES.has(session.phase)) {
+      return res.status(409).json({ error: 'not_a_design_session', phase: session.phase });
+    }
+    if (!session.gameplan) return res.status(409).json({ error: 'no_draft' });
+
+    const prev = session.gameplan.learner_plan_overrides || planOverrides.EMPTY_OVERRIDES;
+    const next = {
+      suppressedLeafKeys: [...(prev.suppressedLeafKeys || [])],
+      cutUnitIds: [...(prev.cutUnitIds || [])],
+      restoredLeafKeys: [...(prev.restoredLeafKeys || [])],
+    };
+    let cascaded = [];
+    if (action === 'suppress_card') {
+      // Suppressing a card the learner previously restored is an ordinary un-restore,
+      // so drop it from BOTH lists — otherwise restore-beats-suppress would make the
+      // × on a restored card do nothing at all.
+      next.restoredLeafKeys = next.restoredLeafKeys.filter((k) => k !== leafKey);
+      if (!next.suppressedLeafKeys.includes(leafKey)) next.suppressedLeafKeys.push(leafKey);
+    } else if (action === 'restore_card') {
+      next.suppressedLeafKeys = next.suppressedLeafKeys.filter((k) => k !== leafKey);
+      if (!next.restoredLeafKeys.includes(leafKey)) next.restoredLeafKeys.push(leafKey);
+    } else {
+      // The decomposition has to be in hand to walk depends_on, so hydrate first.
+      const hydrated = await hydrateDraftForDisplay(session.gameplan, req.params.id);
+      cascaded = planOverrides.cascadeFor(unitId, hydrated.decomposition);
+      for (const id of cascaded) if (!next.cutUnitIds.includes(id)) next.cutUnitIds.push(id);
+    }
+
+    const stored = { ...session.gameplan, learner_plan_overrides: next };
+    // Phase passed through explicitly. updateSession writes `phase` unconditionally,
+    // and while an undefined key is dropped on the way out, an edit to the plan must
+    // not be one refactor away from moving the session's phase.
+    await db.updateSession({ sessionId, gameplan: stored, phase: session.phase });
+    const plan = gameplanDisplay.renderPlan(await hydrateDraftForDisplay(stored, req.params.id));
+    return res.json({ plan, cutUnitIds: cascaded });
+  } catch (err) {
+    console.error(`[POST /api/projects/:id/curriculum/plan/edits] failed project=${req.params.id}:`, err.message);
+    return res.status(500).json({ error: 'edit_failed' });
+  }
+});
+
 // GET /api/projects/:id/curriculum/plan?sessionId=... — the learner-facing plan
 // (#288 item 3). Renders the compiled draft as "here's your plan: covering X, Y;
 // skipping Z (you showed you know it)" so the learner CONFIRMS (the approve
@@ -7437,7 +7544,8 @@ app.get('/api/projects/:id/curriculum/plan', requireProjectOwnership, async (req
       // "still being put together" line — here there is genuinely nothing yet.
       return res.status(409).json({ error: 'no_draft' });
     }
-    return res.json({ plan: gameplanDisplay.renderPlan(session.gameplan) });
+    const hydrated = await hydrateDraftForDisplay(session.gameplan, req.params.id);
+    return res.json({ plan: gameplanDisplay.renderPlan(hydrated) });
   } catch (err) {
     console.error(`[GET /api/projects/:id/curriculum/plan] failed project=${req.params.id}:`, err.message);
     return res.status(500).json({ error: 'handler_failed' });
@@ -7545,6 +7653,20 @@ app.post('/api/projects/:id/curriculum/approve', requireProjectOwnership, async 
         console.error(`[approve] links read failed (promoting without the build layer) project=${req.params.id}:`, e.message);
       }
       if (Array.isArray(storedLinks)) merged = { ...merged, links: storedLinks };
+    }
+    // THE LEARNER'S OWN EDITS (#315). Applied here, on the reassembled whole, for the
+    // same reason the cross-checks are: the overrides name unit_ids and leaf_keys that
+    // only exist once the stored decomposition is merged in. Applying them BEFORE the
+    // promotion gate is deliberate — a plan the learner edited into an invalid shape
+    // (every movement cut) must be rejected by the same gate as any other invalid plan,
+    // not promoted because the edits arrived after the check.
+    //
+    // The delta is then STRIPPED. It has been applied; leaving it on the promoted master
+    // would let a future re-approve apply the same cuts a second time against a re-carved
+    // decomposition, where the keys may now mean something else.
+    if (merged.learner_plan_overrides) {
+      merged = planOverrides.applyOverrides(merged, merged.learner_plan_overrides);
+      delete merged.learner_plan_overrides;
     }
     // Promotion gate (F1/F2) — never promote a broken OR prose-less curriculum. A3
     // breaks on empty teaching text, so this re-requires the prose AFTER reassembly

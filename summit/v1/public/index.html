@@ -673,6 +673,11 @@
        before the inline script so sendMessage()/loadSession() can call it. A
        missing/broken file degrades to today's behavior (every op is guarded). -->
   <script src="/session-draft.js"></script>
+  <!-- plan-curation.js — the plan-approval screen's movement/cue-kernel renderer
+       (#315). Same rule as curriculum-errors.js: the inline script's proposal_ready
+       branch calls window.renderPlanCuration, so this must be parsed first. Driven
+       directly by tests/browser/plan-curation.spec.js. -->
+  <script src="/plan-curation.js"></script>
   <!-- marked v14.1.4 — markdown renderer for assistant/summary chat bubbles.
        Bundled locally (not CDN) so we control updates and have no runtime
        internet dependency. To upgrade: download from
@@ -2265,36 +2270,28 @@
                     const plan = pj && pj.plan;
                     if (!plan) return;
                     if (plan.headline) caTitle.textContent = plan.headline;
-                    const addList = (heading, items, toText, tone) => {
-                      if (!items || !items.length) return;
-                      const h = document.createElement('p');
-                      h.style.cssText = 'margin:8px 0 4px;font-weight:600;color:' + tone + ';';
-                      h.textContent = heading;
-                      curationBox.appendChild(h);
-                      const ul = document.createElement('ul');
-                      ul.style.cssText = 'margin:0 0 6px;padding-left:20px;color:#334;';
-                      items.forEach((it) => {
-                        const li = document.createElement('li');
-                        li.textContent = toText(it);   // textContent: model-authored labels
-                        ul.appendChild(li);
-                      });
-                      curationBox.appendChild(ul);
-                    };
-                    addList('Skipping — you showed you know it', plan.skipping,
-                      (u) => u.label + (u.reason ? ' — ' + u.reason : ''), '#1e40af');
-                    addList('Cards skipped', plan.skippedCards,
-                      (c) => c.label + (c.reason ? ' — ' + c.reason : ''), '#1e40af');
-                    // Unmet flags are the loud one: a correction that could not be
-                    // filled must never look like it was handled.
-                    addList('Not in this material', plan.unmetFlags,
-                      (f) => f.missing + (f.note ? ' — ' + f.note : ''), '#b45309');
-                    if ((plan.skipping && plan.skipping.length)
-                      || (plan.skippedCards && plan.skippedCards.length)) {
-                      const fix = document.createElement('p');
-                      fix.style.cssText = 'margin:6px 0 0;color:#667;font-size:0.9em;';
-                      fix.textContent = 'Want any of these back? Just say so below.';
-                      curationBox.appendChild(fix);
-                    }
+                    // #315 (Scott 2026-08-24) — the plan, GROUPED BY MOVEMENT and
+                    // EDITABLE. The renderer itself lives in /plan-curation.js so a
+                    // browser test can drive the SAME function without faking a whole
+                    // design session (CLAUDE.md § "Layout claims need a browser").
+                    window.renderPlanCuration({
+                      box: curationBox,
+                      titleEl: caTitle,
+                      plan,
+                      // The network shape lives here, the drawing lives there. Returns
+                      // the NEW plan, or null so the renderer can re-enable its control
+                      // instead of leaving a dead button behind.
+                      applyEdit: async (body) => {
+                        const r2 = await window.authedFetch(
+                          '/api/projects/' + encodeURIComponent(pid0) + '/curriculum/plan/edits',
+                          { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(Object.assign({ sessionId }, body)) },
+                        );
+                        if (!r2.ok) return null;
+                        const j2 = await r2.json().catch(() => null);
+                        return j2 && j2.plan;
+                      },
+                    });
                   } catch (e) { /* fail-soft: the arc + Approve still stand */ }
                 })();
                 const actions = document.createElement('div');

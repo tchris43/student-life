@@ -31,6 +31,8 @@
 // =====================================================================
 'use strict';
 
+const planOverrides = require('./plan-overrides.js');
+
 // A unit's display name. label is what the Architect and Decomposer both author for
 // human consumption; unit_id is a key and is the last resort, never the first.
 function unitLabel(unit) {
@@ -137,10 +139,78 @@ function renderPlan(gameplan) {
     .filter((f) => f && typeof f.missing === 'string' && f.missing.trim())
     .map((f) => ({ missing: f.missing.trim(), note: (typeof f.note === 'string' && f.note) || null }));
 
+  // MOVEMENTS (#315). The same plan as `covering`, but shaped the way Scott asked for
+  // it: each movement under its human title, with its KEPT cards as cue → kernel.
+  //
+  // Built from `curriculum` for the same reason `covering` is — the curriculum is the
+  // teaching plan, and a unit carved but never scheduled is not part of it. A movement
+  // whose unit is missing from the decomposition is OMITTED rather than rendered under
+  // its unit_id: with decompose-split on, the Architect cannot emit `decomposition`
+  // (master-gameplan-schema.js:60), so an unmerged draft would otherwise render as the
+  // wall of raw ids Scott reported. Empty lets the screen fail soft; ids do not.
+  const droppedLeafKeySet = new Set(
+    (Array.isArray(plan.dropped_leaf_keys) ? plan.dropped_leaf_keys : [])
+      .filter((d) => d && typeof d.leaf_key === 'string')
+      .map((d) => d.leaf_key),
+  );
+  const movements = [];
+  const seenUnits = new Set();
+  for (const entry of curriculum) {
+    for (const id of (Array.isArray(entry && entry.units) ? entry.units : [])) {
+      const unit = byId.get(id);
+      if (!unit || seenUnits.has(id)) continue;   // no label to show → not shown
+      seenUnits.add(id);
+      movements.push({
+        unit_id: id,
+        label: unitLabel(unit) || id,
+        session_index: entry.session_index,
+        // The cut guard's input, and it MUST be transitive. The server cascades
+        // transitively (plan-overrides.cascadeFor), so a direct-only list here would
+        // name u4 in the confirm dialog and then silently take u5 as well — the learner
+        // would agree to lose one movement and lose two. Labels travel with the ids
+        // because the dialog must never print a raw unit_id at the learner.
+        dependents: planOverrides
+          .cascadeFor(id, decomposition)
+          .filter((depId) => depId !== id)
+          .map((depId) => ({ unit_id: depId, label: unitLabel(byId.get(depId)) || depId })),
+        cards: (Array.isArray(unit.leaves) ? unit.leaves : [])
+          .filter((l) => l && typeof l.leaf_key === 'string' && !droppedLeafKeySet.has(l.leaf_key))
+          .map((l) => ({
+            leaf_key: l.leaf_key,
+            cue: l.label || l.leaf_key,
+            kernel: typeof l.canonical_text === 'string' ? l.canonical_text : null,
+          })),
+      });
+    }
+  }
+
+  // RESTORABLE (#315) — the dropped cards, with enough on each to be searched by text
+  // and put back under the right movement. Scott scoped the restore box as "search +
+  // un-drop, no generation", so the whole candidate set ships with the plan and the
+  // search never costs a model call.
+  const restorable = [];
+  for (const u of decomposition) {
+    for (const l of (Array.isArray(u && u.leaves) ? u.leaves : [])) {
+      if (!l || typeof l.leaf_key !== 'string' || !droppedLeafKeySet.has(l.leaf_key)) continue;
+      restorable.push({
+        leaf_key: l.leaf_key,
+        cue: l.label || l.leaf_key,
+        kernel: typeof l.canonical_text === 'string' ? l.canonical_text : null,
+        unit_id: u.unit_id,
+        unit_label: unitLabel(u) || u.unit_id,
+      });
+    }
+  }
+
   return {
     headline: buildHeadline(covering, skipping),
     covering,
     skipping,
+    movements,
+    restorable,
+    // STILL EMITTED. #315 drops the skipped-cards SECTION from the learner's screen,
+    // not the data — Scott reads it for QA. The frontend stops rendering it; the
+    // render keeps producing it.
     skippedCards,
     sessions,
     unmetFlags,

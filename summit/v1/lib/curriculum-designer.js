@@ -1704,7 +1704,16 @@ async function handleDesignChat(req, res, deps) {
         // Persist the valid draft on the design session row. MUST pass phase to
         // avoid clobbering it (updateSession writes gameplan+phase together).
         try {
-          await deps.db.updateSession({ sessionId, gameplan: decision.draft, phase: DESIGN_ARCHITECT_PHASE });
+          // #315: CARRY THE LEARNER'S PLAN EDITS ACROSS THE RE-PROPOSE. This write
+          // replaces the gameplan wholesale, so without the carry-over a learner who
+          // cuts three cards and then keeps chatting watches the Architect silently
+          // restore all three — and approve promotes the un-edited plan. The overrides
+          // are a DELTA of keys, so they re-apply to the new draft on their own, and
+          // applyOverrides discards any key the re-carve no longer has.
+          const draft = session && session.gameplan && session.gameplan.learner_plan_overrides
+            ? { ...decision.draft, learner_plan_overrides: session.gameplan.learner_plan_overrides }
+            : decision.draft;
+          await deps.db.updateSession({ sessionId, gameplan: draft, phase: DESIGN_ARCHITECT_PHASE });
         } catch (err) {
           console.error(`[curriculum-designer] draft persist failed session=${sessionId}:`, err.message);
         }

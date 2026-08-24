@@ -853,3 +853,27 @@ inherits it, so never add per-call-site provider branches.
   `ocr_refused` when the vision call returns `stop_reason: 'refusal'`. Empty
   output for a genuinely blank page is expected and that page is dropped by
   `mergePageTexts` rather than left as a hole.
+
+## Plan-approval screen — grouping + learner edits (#315)
+- If the plan screen shows raw unit_ids ("covering u1_yet_now…") instead of movement
+  titles: the draft gameplan has no `decomposition`. With decompose-split on the
+  Architect is forbidden to emit it (lib/master-gameplan-schema.js:60), so
+  `hydrateDraftForDisplay` in server.js must merge `db.getProjectDecomposition`. If that
+  read fails it logs `[plan] decomposition read failed` and the movements list renders
+  EMPTY on purpose — an empty list fails soft, a list of raw ids is the original bug.
+- If a learner's card/movement edit does not survive a page reload: the delta lives at
+  `sessions.gameplan.learner_plan_overrides` (no migration — the master gameplan schema
+  is `additionalProperties: true`). Check POST /api/projects/:id/curriculum/plan/edits
+  actually wrote, and that the read path calls `applyOverrides`, which re-derives on
+  every read rather than storing the applied result.
+- If approve 409s `curriculum_invalid` right after the learner cut a movement: check the
+  cut unit got `status:'skipped'` in lib/plan-overrides.js. Without the mark,
+  checkDependencyCompleteness raises `orphan_unit` for every cut unit.
+- If cutting a movement silently orphans its dependents: the VALIDATOR will not catch
+  this — a `skipped` unit is treated as dependency-SATISFYING
+  (lib/master-gameplan-schema.js:118-131). The only guard is `cascadeFor`, applied in the
+  edits endpoint. Any new caller that cuts a unit without it reintroduces the bug.
+- If the learner sees cards they already removed in the fluency drill: the suppression
+  reaches the deck only via `merged.dropped_leaf_keys` at approve (server.js →
+  db.writeCanonicalFluencyNodes). Check the entry carries a real `leaf_key`; the word
+  bank matches on that alone and ignores `source`.
