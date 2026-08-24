@@ -92,8 +92,28 @@
 
     /* Container is full-width so its scrollbar sits at the viewport's far right;
        the 960px centering moves onto the view sections inside it. */
-    .dashboard-container { padding: 40px 24px; flex: 1; overflow-y: auto; }
-    .dashboard-container > .view { max-width: 960px; margin: 0 auto; }
+    /* ── FULL-BLEED (2026-08-21) ───────────────────────────────────────────
+       This was `padding: 40px 24px` + `.view { max-width: 960px; margin: 0 auto }`,
+       which squeezed the whole app into a 960px centred column. That is a
+       document layout, and it is why the page read as a page rather than a tool:
+       the top band — the one element that should run wall to wall — floated in the
+       middle with white space either side.
+
+       Now the container gives no padding and imposes no width, so the band, the
+       rules under the headings, and the row separators all reach both edges. The
+       GUTTER moves inside, to .su-cell and .su-pagehead, so content still has
+       breathing room without the page being inset.
+
+       Reading measure is still protected, just not by walling off the page:
+       .su-pagehead p is capped in `ch`, so prose stays ~62 characters wide while
+       tables and rows use the full width — which is the point of having them.
+
+       The older views keep the reading column they were designed for. They are
+       not on the shared system yet and would look broken stretched wide. */
+    .dashboard-container { padding: 0; flex: 1; overflow-y: auto; }
+    .dashboard-container > .view { max-width: none; margin: 0; }
+    .dashboard-container > #view-projects,
+    .dashboard-container > #view-courses { max-width: 1040px; padding: 40px 24px; }
     .view.hidden { display: none; }
 
     /* ---- Sidebar (recent sessions, ChatGPT/Claude-style) ---- */
@@ -205,6 +225,12 @@
     /* Hidden while empty — a "Your probes" heading over nothing reads as a broken
        page on a new account, not a fresh one. */
     .home-results.empty { display: none; }
+    /* The gutter lives here now that the container has none. Wider than the
+       system's default cell padding because this is the full width of a monitor,
+       not a 960px column — content pinned to the very edge reads as broken. */
+    #view-home .su-band,
+    #view-home .su-pagehead,
+    #view-home .su-cell { padding-left: clamp(20px, 4vw, 56px); padding-right: clamp(20px, 4vw, 56px); }
     .home-results .hr-head {
       display: flex; align-items: baseline; gap: var(--su-3); margin-bottom: var(--su-2);
     }
@@ -402,7 +428,9 @@
     .begin-choice .bc-sub { font-size: 0.85em; color: #888; margin-top: 2px; }
 
     @media (max-width: 600px) {
-      .dashboard-container { padding: 28px 18px; }
+      .dashboard-container { padding: 0; }
+      .dashboard-container > #view-projects,
+      .dashboard-container > #view-courses { padding: 28px 18px; }
       .dashboard-header { flex-wrap: wrap; gap: 12px; }
       .dashboard-header .user-info { display: none; }
       .launch h2 { font-size: 1.5em; }
