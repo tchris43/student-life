@@ -13,7 +13,7 @@ what it is testing.
 Say only this, then the problem, verbatim:
 
 > Before I put that together — one last problem, and this one you haven't seen.
-> Take a shot at how you'd attack it. Rough is fine, and I won't tell you if you're right.
+> Take a shot at how you'd attack it. Rough is fine.
 
 *(The lead BRIDGES rather than ignores what came before. The Gap-Finder ends its scan
 by announcing that it is assembling the map, because it does not know a transfer

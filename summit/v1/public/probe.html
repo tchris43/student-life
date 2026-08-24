@@ -78,7 +78,7 @@
        16px` and that padding is what keeps the CHAT transcript off the glass;
        zeroing it for every screen would push the whole session view to the edge.
        Only these two get the band, so only these two lose the gutter. */
-    #startScreen, #bootLoading { padding: 0; }
+    #startScreen, #bootLoading, #resultScreen { padding: 0; }
     .btn { font-size: 14.5px; font-weight: 600; padding: 11px 20px; border-radius: 9px; border: none; cursor: pointer; background: #1a1a3e; color: #fff; }
     .btn:hover { background: #2a2a52; }
     .btn:disabled { opacity: 0.5; cursor: default; }
@@ -528,7 +528,21 @@
        short read are parsed from the student-report markdown. Focus is the gaps;
        holding + advice are secondary. All classes gv- prefixed to avoid collision
        with the rest of probe.html's styles. */
-    #resultScreen .card { max-width: 800px; }
+    /* ⚠ THE CAP MOVED FROM THE CARD TO THE PROSE (2026-08-21).
+       This was `max-width: 800px` on the card. That was fine while .card also
+       carried `margin: 24px auto` and centred itself — but the card went
+       full-bleed and left-aligned with the rest of the system, so an 800px cap
+       left a block anchored to one edge with dead grey beside it. Taylor caught
+       it on the scoring screen.
+
+       A reading measure is still right for the PROSE — a 1600px line of report
+       text is unreadable — so the cap sits on the text instead of on the page.
+       Scoped away from .rep: that report is position:fixed and spans the
+       viewport, and a max-width would shrink it back into a column. */
+    #resultScreen .card { max-width: none; }
+    #resultScreen:not(:has(.rep)) .report,
+    #resultScreen .scoring-row,
+    #resultScreen > .card > h1 { max-width: 70ch; }
     .gv { --gv-ink:#1b1b2b; --gv-soft:#54545f; --gv-muted:#8b8b95; --gv-line:#e6e6ea;
           --gv-accent:#33336e; --gv-good:#2e7d52; --gv-good-bg:#e9f3ed; --gv-good-line:#cfe6da;
           --gv-warn:#b06f18; --gv-warn-bg:#f7efe0; --gv-warn-line:#ecdcc0;
@@ -1997,7 +2011,7 @@
     // (CLOSING_PROBLEM_NOTICE in lib/probe-v2.js). The earlier bridge wording
     // ("Before I put that together...") was a patch on the symptom: the scanner
     // still announced the map first, and two apologies in a row read worse than one.
-    const TRANSFER_LEAD = "Last thing. Here's a problem you haven't seen. Take a shot at how you'd attack it — rough is fine, and I won't tell you if you're right.";
+    const TRANSFER_LEAD = "Last thing. Here's a problem you haven't seen. Take a shot at how you'd attack it — rough is fine.";
 
     function poseTransferProblem(problem) {
       transferPending = true;
