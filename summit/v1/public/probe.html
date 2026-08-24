@@ -2080,6 +2080,16 @@
     }
 
     function repFetchTranscript() {
+      // AUDIT: authedFetch is defined by the inline bootstrap at the top of this file,
+      // and that bootstrap calls supabase.createClient FIRST. If the supabase CDN
+      // fails or is slow, the whole bootstrap aborts and window.authedFetch is never
+      // assigned — so this line threw SYNCHRONOUSLY, out of renderReport, and the
+      // learner got no report at all. A CDN hiccup must cost the transcript pane, not
+      // the report. Reproduced 2026-08-21 by blocking the CDN in a headless run.
+      if (typeof window.authedFetch !== 'function') {
+        repTurns = [];
+        return Promise.resolve();
+      }
       return window.authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/transcript')
         .then((r) => (r.ok ? r.json() : { turns: [] }))
         .then((j) => { repTurns = (j && j.turns) || []; })
@@ -2550,7 +2560,10 @@
       // where nothing was asserted, falls back to the Scorer's prose rather than
       // rendering an empty stepper.
       if (notes.length) {
-        repFetchTranscript().then(() => {
+        // .catch on the OUTER chain too: everything inside the .then is already
+        // wrapped, but a rejection from repFetchTranscript itself would otherwise
+        // leave the report area empty with nothing rendered and nothing logged.
+        repFetchTranscript().catch(() => { repTurns = []; }).then(() => {
           try {
             const repTitle = (transfer && transfer.title) || document.title;
             if (h1) h1.style.display = 'none';
