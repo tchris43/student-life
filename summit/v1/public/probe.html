@@ -109,16 +109,36 @@
        (code-composer.js), and a probe is not always about code — a history or
        biology source gets the same workspace. Execution would mean a sandbox; the
        Scorer reads reasoning, not program output. */
+    /* ⚠ EVERY CHILD IS PLACED EXPLICITLY, and that is the fix (2026-08-21).
+       This grid was written as if .chat-col held two children — the problem and
+       the answer, side by side in one row. It holds five: #probeProgress,
+       #shareAsk (the consent banner), #historyToggle, .messages, .finish-row and
+       .input-area. Only .messages and .input-area named a column, so the rest
+       were AUTO-PLACED, .messages was pushed into an implicit second row, and the
+       single explicit `minmax(0, 1fr)` row — the one .input-area is pinned to —
+       collapsed to whatever was left.
+
+       Measured on Taylor's own window (1297x530): `grid-template-rows: 0px 477px`.
+       The answer box sat in the 0px row: area 20px, row 22px, composer 4px, and
+       "Submit my answer" drew over the label. It looked fine at 860px tall only
+       because the banner happened to stretch and give row 1 a height.
+
+       Two explicit rows now: the consent banner spans the top, and the problem and
+       the answer share the row underneath, which is the one that takes the
+       remaining height. Anything else auto-places into a zero-height implicit row
+       below and cannot disturb either. */
     .chat-screen[data-mode="transfer"] .chat-col {
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-      grid-template-rows: minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
       min-height: 0;
     }
+    /* The consent banner is a banner: full width, its own height, above the work. */
+    .chat-screen[data-mode="transfer"] #shareAsk { grid-column: 1 / -1; grid-row: 1; }
     /* The problem: left pane, scrolls on its own so a long one cannot push the
        workspace off the screen. */
     .chat-screen[data-mode="transfer"] .messages {
-      grid-column: 1; min-height: 0; overflow-y: auto;
+      grid-column: 1; grid-row: 2; min-height: 0; overflow-y: auto;
       border-right: 1px solid #d9e2f0;
     }
     .chat-screen[data-mode="transfer"] .turn-now { padding: 28px 28px 28px 34px; }
@@ -134,7 +154,7 @@
     }
     /* The workspace: right pane, full height. */
     .chat-screen[data-mode="transfer"] .input-area {
-      grid-column: 2; grid-row: 1; min-height: 0;
+      grid-column: 2; grid-row: 2; min-height: 0;
       display: flex; flex-direction: column;
       border-top: 0; background: #fafcff; padding: 0 24px 20px;
     }
@@ -147,7 +167,12 @@
          collapsed to zero width — no placeholder, nowhere to type. Pin the margins. */
       margin-left: 0; margin-right: 0; max-width: none; width: auto;
     }
-    .chat-screen[data-mode="transfer"] .composer { max-height: none; min-height: 0; overflow-y: auto; }
+    /* A FLOOR, even here. The narrow layout got one when this bug was first
+       reported; the grid branch never had any, so a short window collapsed the
+       composer even with the grid placing correctly. 62px is the base composer
+       height — below that there is no line to type on. */
+    .chat-screen[data-mode="transfer"] .composer { max-height: none; min-height: 62px; overflow-y: auto; }
+    .chat-screen[data-mode="transfer"] .input-row { min-height: 96px; }
     /* One answer, one submit: the button is the only way out of this turn. */
     .chat-screen[data-mode="transfer"] .send-btn { align-self: flex-end; }
     /* No history and no finish escape hatch mid-close. */

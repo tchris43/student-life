@@ -29,6 +29,12 @@ const { test, expect } = require('@playwright/test');
 // short heights are real laptops. A full-height desktop viewport hides this bug
 // by definition, which is why it shipped.
 const WIDE = { width: 1280, height: 860 };
+// ⚠ WIDE-BUT-SHORT is the case that shipped broken twice. It is ABOVE the 860px
+// breakpoint, so it takes the grid branch — the branch the first fix never
+// touched — and Taylor's own window is this shape. A tall desktop viewport hides
+// it, which is exactly why it survived a passing test suite.
+const WIDE_SHORT = { width: 1297, height: 530 };
+const LAPTOP = { width: 1280, height: 620 };
 const NARROW = { width: 771, height: 560 };
 const SHORT = { width: 771, height: 480 };
 const AT_BREAK = { width: 860, height: 600 };
@@ -73,7 +79,8 @@ const box = (page, sel) => page.locator(sel).boundingBox();
 // COUNTER-EXAMPLE, verified by running it: delete the `.input-row` / `.composer`
 // overrides from the `@media (max-width: 860px)` block in probe.html and this goes
 // red at NARROW and SHORT with the composer at 4px.
-for (const [name, vp] of [['wide', WIDE], ['at the breakpoint', AT_BREAK], ['narrow', NARROW], ['short', SHORT]]) {
+for (const [name, vp] of [['wide', WIDE], ['wide but short', WIDE_SHORT], ['laptop', LAPTOP],
+  ['at the breakpoint', AT_BREAK], ['narrow', NARROW], ['short', SHORT]]) {
   test(`transfer (${name}): there is somewhere to type`, async ({ page }) => {
     await openTransfer(page, vp);
     const row = await box(page, '.chat-screen[data-mode="transfer"] .input-row');
@@ -122,6 +129,29 @@ test('transfer: the problem pane shrinks, not the answer box', async ({ page }) 
   expect(area.height, 'the answer area absorbed the shortfall').toBeGreaterThanOrEqual(100);
   expect(row.y + row.height, 'the row overflows its own container')
     .toBeLessThanOrEqual(area.y + area.height + 2);
+});
+
+// THE STRUCTURAL CAUSE, pinned directly. .chat-col holds five children; only
+// .messages and .input-area used to name a column, so auto-placement pushed the
+// problem pane into an implicit row and left the answer box in a row that
+// collapsed to 0px. Counter-example: drop the explicit `grid-row` on either pane
+// (or the `auto minmax(0,1fr)` rows) and this goes red.
+test('transfer: the problem and the answer share one row, under the banner', async ({ page }) => {
+  await openTransfer(page, WIDE_SHORT);
+  const placed = await page.evaluate(() => {
+    const cs = (sel, p) => {
+      const el = document.querySelector(sel);
+      return el ? getComputedStyle(el)[p] : null;
+    };
+    return {
+      msgRow: cs('.chat-screen[data-mode="transfer"] .messages', 'gridRowStart'),
+      areaRow: cs('.chat-screen[data-mode="transfer"] .input-area', 'gridRowStart'),
+      bannerRow: cs('.chat-screen[data-mode="transfer"] #shareAsk', 'gridRowStart'),
+    };
+  });
+  expect(placed.msgRow, 'the problem pane is not explicitly placed').toBe('2');
+  expect(placed.areaRow, 'the answer box is not in the same row as the problem').toBe('2');
+  expect(placed.bannerRow, 'the consent banner is not on its own row').toBe('1');
 });
 
 test('transfer: no horizontal overflow', async ({ page }) => {
