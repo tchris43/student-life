@@ -1515,7 +1515,7 @@ async function listMySessions(userId, { standaloneOnly = false } = {}) {
 
   let q = client
     .from('sessions')
-    .select('session_id, created_at, last_activity, message_count, phase, title, project_id')
+    .select('session_id, created_at, last_activity, message_count, phase, title, project_id, material_id')
     .eq('user_id', userId);
   // Recent-sessions on the dashboard now shows ONLY standalone sessions — ones
   // owned by a project (personal OR course-instantiated copy) live under their
@@ -1537,9 +1537,38 @@ async function listMySessions(userId, { standaloneOnly = false } = {}) {
   }
   if (!sessions || sessions.length === 0) return [];
 
+  // ── THE NAME A PROBE SHOWS UP UNDER (2026-08-21) ────────────────────────
+  // Every probe in the learner's list read "Begin." — Taylor's dashboard was a
+  // column of them. `title` is null on a probe session, so consumers fell through
+  // to `preview`, and preview is the FIRST USER MESSAGE. A probe's first user
+  // message is the hidden opener the client pushes to satisfy the Anthropic
+  // "conversation must end with user" rule: the literal string "Begin.".
+  //
+  // The name a learner would recognise is the MATERIAL — "DFS with Memoization",
+  // the lecture their instructor published. sessions.material_id already points at
+  // it, so one extra query resolves every title at once (no N+1).
+  //
+  // FAIL-SOFT: a failed lookup leaves title null and consumers behave exactly as
+  // before. A missing name must never cost someone their session list.
+  const materialIds = [...new Set(sessions.map((x) => x.material_id).filter(Boolean))];
+  const materialTitleById = {};
+  if (materialIds.length) {
+    const { data: mats, error: matError } = await client
+      .from('probe_materials')
+      .select('material_id, title')
+      .in('material_id', materialIds);
+    if (!matError && mats) {
+      for (const m of mats) {
+        if (m && m.material_id && m.title) materialTitleById[m.material_id] = m.title;
+      }
+    } else if (matError) {
+      console.warn(`[db] listMySessions material-title fetch failed user=${userId}:`, matError.message);
+    }
+  }
+
   // Get first user message per session in ONE query (avoids N+1). Group by
   // session_id and take the earliest user message as the preview.
-  const sessionIds = sessions.map((s) => s.session_id);
+  const sessionIds = sessions.map((x) => x.session_id);
   const { data: messages, error: msgError } = await client
     .from('messages')
     .select('session_id, content, timestamp, id')
@@ -1571,7 +1600,9 @@ async function listMySessions(userId, { standaloneOnly = false } = {}) {
       lastActivity: s.last_activity,
       messageCount: s.message_count,
       phase: s.phase,
-      title: s.title || null,
+      // The session's own title wins (a learner renamed it); otherwise the
+      // material's, which is what a probe is actually called.
+      title: s.title || materialTitleById[s.material_id] || null,
       preview,
     };
   });

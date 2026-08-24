@@ -959,7 +959,13 @@
         // status + date only. A score column means widening that payload — worth
         // doing, but a server change, and never faked from the phase.
         list.innerHTML = rows.slice(0, 8).map((x) => {
-          const name = x.title || x.preview || 'Probe';
+          // ⚠ NEVER fall back to `preview` on a probe row. preview is the first USER
+          // message, and a probe's first user message is the hidden opener the client
+          // sends to satisfy Anthropic's ends-with-user rule — the literal "Begin.".
+          // Every probe in the list read "Begin." until 2026-08-21. `title` now carries
+          // the material's name (db.listMySessions), so this only falls through for a
+          // probe with no material, where a generic word is the honest answer.
+          const name = x.title || 'Diagnostic';
           const unfinished = x.phase === 'probe_v2_active';
           return ''
             + '<a class="su-row" href="/probe.html?sessionId=' + encodeURIComponent(x.sessionId) + '">'
