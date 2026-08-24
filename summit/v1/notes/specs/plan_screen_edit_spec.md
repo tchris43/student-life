@@ -234,11 +234,31 @@ next reader would otherwise re-introduce.
    nor taught. Restoring now un-cuts the owning movement (the `[ASSUMED]` above), while
    leaving the rest of the cascade cut.
 
-**Still open, not fixed:** a cut movement is marked `status:'skipped'`, the same mark the
-schema defines as "the diagnostic proved the learner already owns this". A learner's
-triage cut and a proven mastery are now indistinguishable to any consumer reading
-`status`, and the `source:'learner'` marker that preserves that distinction for cards has
-no equivalent for units. Taylor's call.
+**Resolved 2026-08-24 (Taylor):** a cut movement is marked **`not_covered`**, a third
+status value added for this. The point is the one Taylor made in plain words — a learner
+cutting a movement is *"the principle saying not to worry about material"*, an instruction
+not to teach it, and nothing at all about what they know. `skipped`/`verified` assert the
+opposite (the diagnostic *proved* they own it), so reusing that mark would let any later
+consumer read a preference as an assessment and skip teaching something never learned.
+
+All three marks behave identically to `checkDependencyCompleteness` — orphan-exempt and
+dependency-satisfying — so nothing about validation changed. They differ only in meaning,
+which is the entire reason for the split. Two sets now carry that distinction and are
+exported from `master-gameplan-schema.js` so no consumer keeps a private copy:
+
+- `UNTAUGHT_MARKS` = {verified, skipped, not_covered} — answers *"must this be taught?"*
+- `MASTERY_MARKS` = {verified, skipped} — answers *"does the learner own this?"*
+
+`legalUnitsForRepair` (`curriculum-designer.js`) now reads `UNTAUGHT_MARKS` instead of its
+own duplicate of the list. Its own AUDIT comment had predicted this exact drift: *"if that
+exemption ever widens, this must move with it."* Without the change, a re-propose after a
+learner cut a movement would have told the Architect to go cover it again.
+
+One thing the new test caught that review had not: a learner cutting a unit the diagnostic
+had already marked `verified` was **overwriting** that mark. The verification is real
+evidence about the learner; a cut is not a reason to destroy it. `applyOverrides` now only
+writes `not_covered` onto a unit carrying no mastery mark, and the cut lands either way
+because both marks exempt it from coverage.
 
 ## Verification actually run
 

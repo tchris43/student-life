@@ -16,7 +16,7 @@
 //
 // ==== WHY THE OVERRIDES RIDE THE EXISTING FIELDS ====
 // A suppressed card becomes a dropped_leaf_keys entry; a cut movement becomes
-// status:'skipped' plus removal from the curriculum. Both fields already have
+// status:'not_covered' plus removal from the curriculum. Both fields already have
 // their consumers wired: the fluency word bank reads dropped_leaf_keys straight
 // through at approve (server.js → db.writeCanonicalFluencyNodes) and the
 // dependency validator already honours status. A separate overrides blob would
@@ -25,7 +25,7 @@
 // Architect's curation apart from the learner's after the fact.
 //
 // ==== THE DEPENDENCY GUARD LIVES HERE, NOT IN THE VALIDATOR ====
-// AUDIT: marking a unit status:'skipped' makes it BOTH orphan-exempt and
+// AUDIT: marking a unit untaught makes it BOTH orphan-exempt and
 // dependency-SATISFYING (master-gameplan-schema.js:118-131, :347). That is correct
 // for the elected-skip case it was built for — the learner already owns the unit —
 // but it means a plan whose u4 depends on a CUT u3 validates perfectly clean. So
@@ -35,6 +35,10 @@
 // downstream will complain — which is precisely why this note is here.
 // =====================================================================
 'use strict';
+
+// The mastery marks, from the schema module so this file cannot drift from the
+// validator's idea of what they are.
+const { MASTERY_MARKS } = require('./master-gameplan-schema.js');
 
 const EMPTY_OVERRIDES = Object.freeze({
   suppressedLeafKeys: Object.freeze([]),
@@ -176,8 +180,18 @@ function applyOverrides(gameplan, overrides) {
   // The mark, not deletion. The unit stays in the decomposition so its cards remain
   // findable by the restore box and so the record of what was carved is intact; what
   // changes is that nothing teaches it and the validator stops requiring that.
+  //
+  // 'not_covered', NOT 'skipped' (Taylor 2026-08-24). Both exempt the unit from
+  // coverage, but 'skipped' asserts the diagnostic PROVED the learner owns the material,
+  // and a learner saying "don't teach me this" proves nothing of the kind. Writing the
+  // mastery mark here would let any later consumer read a preference as an assessment —
+  // and skip teaching something the learner never learned, silently.
   for (const u of plan.decomposition) {
-    if (u && cut.has(u.unit_id)) u.status = 'skipped';
+    // Only marks a unit that does not ALREADY carry a mastery mark. If the diagnostic
+    // verified this unit and the learner then also cut it, the verification is real
+    // evidence about the learner and overwriting it would destroy that record to say
+    // something weaker. Either mark exempts it from coverage, so the cut still lands.
+    if (u && cut.has(u.unit_id) && !MASTERY_MARKS.has(u.status)) u.status = 'not_covered';
   }
 
   const curriculum = Array.isArray(plan.curriculum) ? plan.curriculum : [];

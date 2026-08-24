@@ -104,6 +104,19 @@ function validateMasterShape(candidate) {
 // dependent units in one sitting — Scott's §3 example has session 1 = [p1,p2,p3]
 // where p2 depends on p1). Only a dep landing in a strictly LATER session is an
 // error. Intra-session ordering of the `units` array is NOT enforced here.
+// Every status that means "this unit is taught in no session, and that is correct".
+// EXPORTED because three files have to agree on it, and the last time they had to they
+// drifted: legalUnitsForRepair carried its own copy of the list with a comment warning
+// that it would (curriculum-designer.js). Widen it HERE, once.
+//
+// Read this set for COVERAGE questions only. It answers "must this be taught?" — it does
+// NOT answer "does the learner know this?", because 'not_covered' means the opposite.
+const UNTAUGHT_MARKS = new Set(['verified', 'skipped', 'not_covered']);
+
+// Of those, the marks that assert the learner ALREADY OWNS the material. 'not_covered'
+// is deliberately absent: the learner declining a movement is not evidence about them.
+const MASTERY_MARKS = new Set(['verified', 'skipped']);
+
 function checkDependencyCompleteness(master) {
   const errors = [];
   const warnings = [];
@@ -111,13 +124,20 @@ function checkDependencyCompleteness(master) {
   const curriculum = Array.isArray(master && master.curriculum) ? master.curriculum : [];
 
   // Build the unit set + depends map from decomposition.
-  // ELECTED SKIP (2026-07-24, elected_skip_ruling_2026-07-24.md): a unit marked
-  // 'verified'/'skipped' is one the diagnostic proved the learner already owns —
-  // its foundation is built ELSEWHERE (in the learner). Such a unit (a) may be
-  // taught in no session (orphan-exempt) and (b) counts as already-satisfied for
-  // its dependents. The mark lives on the decomposition unit (Taylor 2026-07-25).
-  // The exemption fires ONLY on the explicit mark — a unit with no status is a
-  // normal to-be-taught unit and stays orphan-checked (skip-by-neglect banned).
+  // UNTAUGHT-ON-PURPOSE. Three marks, TWO different reasons, one shared effect here.
+  //
+  // 'verified'/'skipped' — ELECTED SKIP (2026-07-24, elected_skip_ruling_2026-07-24.md):
+  // the diagnostic proved the learner already owns this, so its foundation is built
+  // ELSEWHERE (in the learner).
+  // 'not_covered' — the learner cut this movement on the plan screen (#315). NOT a
+  // claim about what they know: an instruction not to teach it. Anything that reads
+  // status as evidence of mastery must exclude this value — see UNTAUGHT_MARKS below.
+  //
+  // All three behave identically HERE: such a unit (a) may be taught in no session
+  // (orphan-exempt) and (b) counts as already-satisfied for its dependents. The mark
+  // lives on the decomposition unit (Taylor 2026-07-25). The exemption fires ONLY on an
+  // explicit mark — a unit with no status is a normal to-be-taught unit and stays
+  // orphan-checked (skip-by-neglect banned).
   const unitIds = new Set();
   const dependsMap = new Map();
   const skippedUnits = new Set();
@@ -128,7 +148,7 @@ function checkDependencyCompleteness(master) {
     }
     unitIds.add(u.unit_id);
     dependsMap.set(u.unit_id, Array.isArray(u.depends_on) ? u.depends_on : []);
-    if (u.status === 'verified' || u.status === 'skipped') skippedUnits.add(u.unit_id);
+    if (UNTAUGHT_MARKS.has(u.status)) skippedUnits.add(u.unit_id);
   }
 
   // depends_on must reference existing units.
@@ -610,6 +630,8 @@ function validateMasterForPromotion(candidate) {
 }
 
 module.exports = {
+  UNTAUGHT_MARKS,
+  MASTERY_MARKS,
   validateMasterShape,
   checkDependencyCompleteness,
   validateMaster,

@@ -59,6 +59,11 @@ const DESIGN_PHASES = new Set([DESIGN_PHASE, DESIGN_ARCHITECT_PHASE]);
 // carries NO args; the six-field summary rides as its final assistant TEXT in the
 // shared transcript). The Architect calls propose_curriculum; its input_schema
 // (= schemas/master_gameplan.json) is passed via deps so there's one source of truth.
+// The untaught-status set is required DIRECTLY rather than injected like the schema
+// validators: it is a frozen constant, not a behavior a caller could reasonably swap,
+// and the last time this list was duplicated instead of shared it drifted (#315).
+const { UNTAUGHT_MARKS } = require('./master-gameplan-schema.js');
+
 const INTAKE_COMPLETE_TOOL_NAME = 'intake_complete';
 const PROPOSE_CURRICULUM_TOOL_NAME = 'propose_curriculum';
 // Decompose-split (todo #158, dark behind deps.decomposeSplitEnabled). The Architect
@@ -272,9 +277,13 @@ function isEffectivelyEmptyTurn(text) {
 // of — teaching back what a ruling exists specifically to skip.
 // AUDIT: `already_owned` is a COVERAGE hint, not a legality one. Such a unit is still
 // a legal unit_id to reference; only the must-cover instruction excludes it.
-// AUDIT: derived from the SAME two status values the schema exempts on. If that
-// exemption ever widens, this must move with it or the message drifts back to
-// ordering units taught that the validator does not require.
+// AUDIT: reads the schema's own UNTAUGHT_MARKS set rather than a second copy of the
+// list — the previous version duplicated it here with a warning that a widening would
+// have to be made in both places, which is exactly what #315 then did. The field name
+// is now narrower than what it covers: a 'not_covered' unit is not owned, it was
+// declined. What the field ACTUALLY controls is coverage ("don't tell the Architect to
+// teach this"), and that is right for both reasons. Renaming it would change the SSE
+// contract public/curriculum-errors.js reads, so the name stays and this note explains it.
 //
 // AUDIT: filters unit-less entries rather than emitting `undefined` ids — a malformed
 // stored unit must not become a fake "legal" option the Architect then tries to use.
@@ -288,7 +297,7 @@ function legalUnitsForRepair(decomposition) {
       depends_on: Array.isArray(u.depends_on)
         ? u.depends_on.filter((d) => typeof d === 'string' && d)
         : [],
-      already_owned: u.status === 'verified' || u.status === 'skipped',
+      already_owned: UNTAUGHT_MARKS.has(u.status),
     }));
 }
 

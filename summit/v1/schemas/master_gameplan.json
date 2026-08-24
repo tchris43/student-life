@@ -98,9 +98,10 @@
             "type": "string",
             "enum": [
               "verified",
-              "skipped"
+              "skipped",
+              "not_covered"
             ],
-            "description": "Elected-skip mark (2026-07-24, notes/specs/elected_skip_ruling_2026-07-24.md). A unit the diagnostic proved the learner already owns: its foundation is built ELSEWHERE (in the learner), so it may be taught in NO curriculum session and still counts as satisfied for its dependents. 'verified'/'skipped' behave identically to checkDependencyCompleteness (orphan-exempt + dependency-satisfying). OPTIONAL + additive: a unit with no status is a normal to-be-taught unit and MUST be taught (skip-by-neglect stays banned — the exemption never fires on absence). ⚠ THIS FILE IS THE LIVE propose_curriculum input_schema — adding this optional enum lets the Architect emit the mark, but only Scott's queued prompt splice actually does so; additive-safe meanwhile.",
+            "description": "Why this unit is taught in NO session. Two different reasons, and they must not be conflated. 'verified'/'skipped' = the ELECTED-SKIP mark (2026-07-24, notes/specs/elected_skip_ruling_2026-07-24.md): the diagnostic proved the learner already owns this, so its foundation is built ELSEWHERE (in the learner). 'not_covered' (2026-08-24, #315) = the learner removed this movement from the plan on the approval screen — an instruction not to teach it, NOT evidence they know it; never read it as mastery. All three behave identically to checkDependencyCompleteness (orphan-exempt + dependency-satisfying) — they differ only in what they MEAN, which is the whole point of separating them. OPTIONAL + additive: a unit with no status is a normal to-be-taught unit and MUST be taught (skip-by-neglect stays banned — the exemption never fires on absence). ⚠ THIS FILE IS THE LIVE propose_curriculum input_schema — the Architect may emit these marks, but only Scott's prompt decides whether it does; additive-safe meanwhile.",
             "$comment": "Scott's full semantic set is completed/verified/skipped; 'completed' is a session-runtime/progress state (marked-off UI), NOT a proposal-time decomposition mark, so only the two proposal-time marks are enumerated here."
           },
           "depends_on": {

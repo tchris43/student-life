@@ -21,6 +21,7 @@ const {
   applyOverrides,
   EMPTY_OVERRIDES,
 } = require('../../lib/plan-overrides.js');
+const { UNTAUGHT_MARKS, MASTERY_MARKS } = require('../../lib/master-gameplan-schema.js');
 
 // Scott's Isaiah 44 shape, reduced: 5 movements, u4 depends on u3+u1, u5 on u2+u4.
 function decomposition() {
@@ -153,14 +154,68 @@ test('a cut movement leaves the curriculum entirely', () => {
   assert.deepStrictEqual(taught, ['u1', 'u2']);
 });
 
-test("a cut movement is marked status:'skipped' so the orphan check exempts it", () => {
-  // Not cosmetic: without the mark, checkDependencyCompleteness raises orphan_unit for
+test("a cut movement is marked untaught so the orphan check exempts it", () => {
+  // Not cosmetic: without a mark, checkDependencyCompleteness raises orphan_unit for
   // every cut unit and approve rejects the plan the learner just edited.
   const after = applyOverrides(gameplan(), {
     suppressedLeafKeys: [], cutUnitIds: ['u3', 'u4', 'u5'], restoredLeafKeys: [],
   });
   const u3 = after.decomposition.find((u) => u.unit_id === 'u3');
-  assert.strictEqual(u3.status, 'skipped');
+  assert.ok(UNTAUGHT_MARKS.has(u3.status), 'a cut unit must carry an untaught mark');
+});
+
+test("a cut movement is 'not_covered' — NEVER a mastery mark (Taylor 2026-08-24)", () => {
+  // The whole point of the separate value. 'skipped' asserts the diagnostic proved the
+  // learner owns the material; a learner saying "don't teach me this" asserts nothing
+  // about what they know. Counter-example: write 'skipped' here and this goes red while
+  // every other test in this file stays green — which is exactly how the conflation
+  // would have shipped.
+  const after = applyOverrides(gameplan(), {
+    suppressedLeafKeys: [], cutUnitIds: ['u3'], restoredLeafKeys: [],
+  });
+  const u3 = after.decomposition.find((u) => u.unit_id === 'u3');
+  assert.strictEqual(u3.status, 'not_covered');
+  assert.ok(!MASTERY_MARKS.has(u3.status), 'a learner cut must never read as mastery');
+});
+
+test("the Architect's own elected-skip mark is NOT overwritten by a learner cut", () => {
+  // A unit the diagnostic verified, which the learner then also cuts. The mastery
+  // evidence is real and must survive — the cut changes coverage, not the record.
+  const g = gameplan();
+  g.decomposition.find((u) => u.unit_id === 'u3').status = 'verified';
+  const after = applyOverrides(g, {
+    suppressedLeafKeys: [], cutUnitIds: ['u3'], restoredLeafKeys: [],
+  });
+  const u3 = after.decomposition.find((u) => u.unit_id === 'u3');
+  assert.strictEqual(u3.status, 'verified');
+  assert.ok(!after.curriculum.flatMap((s) => s.units).includes('u3'), 'still cut');
+});
+
+test("a 'not_covered' unit still validates as a promotable master", () => {
+  // The new enum value has to be legal in the LIVE propose_curriculum schema, or approve
+  // 409s on every plan a learner edited.
+  const { validateMaster } = require('../../lib/master-gameplan-schema.js');
+  const master = {
+    scope: 'Isaiah 44',
+    standard_of_mastery: { target: 'can reproduce the reversal unprompted' },
+    decomposed_source_material: 'prose',
+    ...gameplan(),
+  };
+  const after = applyOverrides(master, {
+    suppressedLeafKeys: [], cutUnitIds: cascadeFor('u3', decomposition()), restoredLeafKeys: [],
+  });
+  const v = validateMaster(after);
+  assert.strictEqual(v.valid, true, JSON.stringify(v.errors));
+});
+
+test('restoring a card CLEARS the not_covered mark, it does not just re-schedule', () => {
+  // A unit back in the curriculum but still marked untaught would be orphan-exempt for
+  // no reason, and would read to the Architect as material it need not cover.
+  const after = applyOverrides(gameplan(), {
+    suppressedLeafKeys: [], cutUnitIds: ['u3'], restoredLeafKeys: ['lf_3a'],
+  });
+  const u3 = after.decomposition.find((u) => u.unit_id === 'u3');
+  assert.ok(!UNTAUGHT_MARKS.has(u3.status));
 });
 
 test('a session emptied by cuts is dropped, not left as an empty session', () => {
