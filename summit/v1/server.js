@@ -9132,6 +9132,9 @@ app.get('/api/probe/v2/:sessionId/result', async (req, res) => {
   return probeV2.handleProbeV2Result(req, res, {
     isValidSessionId,
     getProbeResult: db.getProbeResult,
+    // Only ever read for an in_progress session, and only `problem` is emitted —
+    // the rubric in this same row is answer-key material (see the handler).
+    getTransfer: db.getProbeTransfer,
   });
 });
 

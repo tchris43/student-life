@@ -679,9 +679,9 @@ async function handleProbeV2TranscriptRead(req, res, deps) {
 // side). Returns ONLY the student report (db.getProbeResult never fetches
 // prof_report) plus a phase-based status. Owner-checked with a 404 (no leak).
 //
-// deps: { isValidSessionId, getProbeResult }
+// deps: { isValidSessionId, getProbeResult, getTransfer? }
 async function handleProbeV2Result(req, res, deps) {
-  const { isValidSessionId, getProbeResult } = deps;
+  const { isValidSessionId, getProbeResult, getTransfer } = deps;
 
   if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
 
@@ -723,8 +723,37 @@ async function handleProbeV2Result(req, res, deps) {
     case PHASES.SCORING:
       // Scoring in flight (or a stale lease being recovered) — not ready yet.
       return res.status(200).json({ status: 'results_delayed', ...share });
-    default: // probe_v2_active or anything else — session not finished
-      return res.status(200).json({ status: 'in_progress', ...share });
+    default: {
+      // probe_v2_active or anything else — session not finished.
+      //
+      // STRANDED CLOSE (2026-08-24): the closing problem is streamed over SSE and
+      // never persisted as a message, so a learner who refreshes while answering it
+      // used to be replayed back into the SCAN with the close silently abandoned —
+      // probe_transfer kept a problem with no answer and the Scorer read
+      // "(no answer given)". Telling the client the close is still open lets resume
+      // re-pose it instead.
+      //
+      // FIREWALL: `problem` ONLY. The learner has already read it (they were looking
+      // at it when they refreshed), so returning it discloses nothing new — but the
+      // same row also holds the RUBRIC (what a complete answer must contain), and
+      // that is answer-key material this endpoint must never emit. Destructure the
+      // one field rather than spreading the row, so a future column added to
+      // probe_transfer cannot leak by default.
+      //
+      // Fail-soft: a transfer read that throws costs the re-pose, never the result
+      // read. The learner lands in the scan — the pre-fix behaviour — rather than
+      // on an error screen.
+      let transfer = null;
+      if (getTransfer) {
+        try { transfer = await getTransfer(sessionId); } catch (_) { transfer = null; }
+      }
+      const closeOpen = !!(transfer && transfer.problem && !transfer.learner_answer);
+      return res.status(200).json({
+        status: 'in_progress',
+        ...(closeOpen ? { transferPending: true, transferProblem: String(transfer.problem) } : {}),
+        ...share,
+      });
+    }
   }
 }
 

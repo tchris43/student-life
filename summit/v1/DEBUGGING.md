@@ -71,6 +71,44 @@ until it runs, which changes what a blank column means.
   slow Prober turn is a longer silent window than it used to be; that is the known
   cost of the reveal, not a hang.
 
+## Probe resume after a refresh (2026-08-24)
+
+The conversation the model sees is the CLIENT's `messages` array. The server wraps
+it in the payload prefix and nothing else (`lib/probe-v2.js:1329`), and the
+per-turn scan-state line is deliberately NOT persisted so the transcript stays
+resumable (`lib/probe-v2.js:1338`). A refresh empties that array, so `resume()`
+rehydrates from `GET /api/probe/v2/:id/transcript` before handing control back.
+
+- If a resumed probe re-asks the opening question: `loadPriorTurns()` returned
+  empty. Either the transcript read failed (resume falls through to the `'Begin.'`
+  fresh-open branch by design) or nothing was ever persisted for the session.
+- If the resumed screen looks right but the model acts amnesiac on the NEXT turn:
+  the turns rendered but were not pushed into `messages`. Both must happen in the
+  replay loop -- the pane and the model context are separate consumers of the
+  same list.
+- The rail is NOT evidence the resume worked. `refreshSpine()` reads the DB, so it
+  shows every covered concept even when the model has no history at all. That
+  mismatch is exactly what the pre-fix bug looked like.
+- A resume never calls the model. If `/api/chat` fires on a resume with persisted
+  turns, the early `return` in `resume()` was removed.
+- If a refresh during the CLOSING problem drops the learner back into the SCAN:
+  the closing problem is streamed over SSE and never persisted, so it cannot come
+  back through the transcript replay. `/result` reports it separately --
+  `transferPending` + `transferProblem` on `in_progress`, set in
+  `handleProbeV2Result` when `probe_transfer.problem` exists with no
+  `learner_answer` -- and `enterResumedSession` routes that to
+  `resume({ transferProblem })`, which re-poses via `poseTransferProblem`. Check
+  that branch first; without it the close is silently abandoned and the Scorer
+  reads "(no answer given)".
+- The re-pose sends `problem` ONLY. The same `probe_transfer` row holds the
+  RUBRIC, which is answer-key material. If you ever spread that row into the
+  response the key ships to the browser -- the handler destructures one field on
+  purpose, and a unit test pins it.
+- If a closing problem is re-posed to a learner who already answered: the guard is
+  `!transfer.learner_answer`. A finished phase (report/incomplete/scoring) never
+  reads the row at all, so a re-pose there means the read was hoisted above the
+  phase switch.
+
 ## Probe Mode (probe-v2)
 - If **the scoring spinner hangs for ~6 min then shows "taking longer than expected"** after the Prober naturally ends the probe (end_probe fired): the `runScoringTrigger` call in `handleProbeV2Chat` ([lib/probe-v2.js](lib/probe-v2.js), the `if (result.toolDetected)` block) **threw** — a transient DB failure in `countExchanges` / `getPayload` / `beginScoring` / `getTranscript` / `markResultsDelayed` / `persistReports` (NOT the Scorer itself, which is caught + degrades to `results_delayed`). Because the `phase_transition→scoring` SSE emit now fires BEFORE the trigger, the client is already on the scoring screen; the `error` event is surfaced there with a **Try again** button ([public/probe.html](public/probe.html) `evt.type === 'error'` + `scoringStarted` branch) that re-POSTs `/finish` to re-trigger scoring. A plain re-poll can't recover it — the session is still `probe_v2_active` and `/result` only reports `in_progress`. Edge: if `persistReports` threw *after* the Scorer succeeded, the claim's taken → re-`/finish` returns `already_scoring` until the lease goes stale (lease-expiry recovery).
 - If **a project probe runs the BASE Prober even though the creator picked Gap-Finder / Pre-Test at project creation**: check `probe_materials.probe_config` for that material — the mode is stored as `probe_config.mode` by `POST /api/projects/:id/probe` and resolved server-side in `handleProbeV2Chat` ([lib/probe-v2.js](lib/probe-v2.js), "Mode resolution" block). NULL config = the wizard didn't send `mode` (older cached HTML) → base Prober by design. Junk mode value → also base (whitelist). The embedded project probe (index.html) never sends `probeMode` — config is the ONLY mode source there.

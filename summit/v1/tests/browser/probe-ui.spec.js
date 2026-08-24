@@ -278,3 +278,139 @@ test('buffered prose survives the switch to the closing problem', async ({ page 
   await expect(page.locator('#turnNow .turn-break.closing')).toHaveText('Closing problem');
   await expect(page.locator('#turnNow')).toContainText('Design a cache for a recursive solver.');
 });
+
+
+// -- resuming a refreshed-out-of probe restores the CONVERSATION (2026-08-24) --
+// The model's context is the client's `messages` array, so a refresh used to hand
+// the Prober an empty transcript plus the bare 'Begin.' opener -- it re-opened the
+// diagnostic from scratch while the rail (which reads the DB) still showed the
+// concepts already covered. Taylor: "it has all my progress, but it restarts the
+// question."
+//
+// The invariant: on a resume with persisted turns, the prior exchange is on screen
+// AND /api/chat is never called -- nothing is generated, so nothing can be re-asked.
+// Counter-example: delete the `if (prior.length) { ... return; }` block in resume()
+// so it falls through to the 'Begin.' push -> chatCalls becomes 1 and the earlier
+// turns never render, and this fails.
+test('resuming an active probe replays the transcript and does NOT re-ask', async ({ page }) => {
+  let chatCalls = 0;
+  await page.route('**/@supabase/supabase-js@*', (r) => r.fulfill(SUPA_STUB));
+  await page.route('**/api/probe/v2/*/result', (r) => r.fulfill({ json: { status: 'in_progress' } }));
+  await page.route('**/api/probe/v2/*/spine', (r) => r.fulfill({ json: spineAt('p1', 'Base case') }));
+  await page.route('**/api/probe/v2/*/transcript', (r) => r.fulfill({ json: { turns: [
+    { id: 1, role: 'assistant', content: 'What stops the recursion?' },
+    { id: 2, role: 'user', content: 'The base case returns without calling itself.' },
+    { id: 3, role: 'assistant', content: 'So what happens if the base case is never reached?' },
+  ] } }));
+  await page.route('**/api/chat', (r) => { chatCalls += 1; return r.fulfill({
+    status: 200, contentType: 'text/event-stream',
+    body: 'data: {"type":"token","content":"RE-ASKED OPENER"}\n\n'
+        + 'data: {"type":"done"}\n\n',
+  }); });
+
+  await page.goto('/probe.html?sessionId=probe-v2-00000000-0000-0000-0000-000000000001');
+
+  // The replay lands in the SAME shape a tab that was never refreshed would be in:
+  // rollTurn fires on each learner message, so #turnNow holds the last answer plus
+  // the question it drew, and only the fully-finished exchanges sit in #turnPast.
+  await expect(page.locator('#turnNow')).toContainText('So what happens if the base case is never reached?');
+  await expect(page.locator('#turnNow')).toContainText('The base case returns without calling itself.');
+  await expect(page.locator('#turnPast')).toContainText('What stops the recursion?');
+
+  // The load-bearing half: no generation ran, so the opener cannot have been re-asked.
+  await expect(page.locator('#messages')).not.toContainText('RE-ASKED OPENER');
+  expect(chatCalls).toBe(0);
+  await expect(page.locator('#sendBtn')).toBeEnabled();   // the learner can answer immediately
+});
+
+// The empty-transcript fallback is the OLD behaviour and must stay: if the very
+// first exchange never landed there is no question to hand back, so resume opens
+// the probe the way begin() does.
+// Counter-example: return early from resume() regardless of `prior.length` -> the
+// learner lands on a blank chat screen with nothing to answer, and this fails.
+test('resuming a probe with NO persisted turns still opens the diagnostic', async ({ page }) => {
+  let chatCalls = 0;
+  await page.route('**/@supabase/supabase-js@*', (r) => r.fulfill(SUPA_STUB));
+  await page.route('**/api/probe/v2/*/result', (r) => r.fulfill({ json: { status: 'in_progress' } }));
+  await page.route('**/api/probe/v2/*/spine', (r) => r.fulfill({ json: spineAt('p1', 'Base case') }));
+  await page.route('**/api/probe/v2/*/transcript', (r) => r.fulfill({ json: { turns: [] } }));
+  await page.route('**/api/chat', (r) => { chatCalls += 1; return r.fulfill({
+    status: 200, contentType: 'text/event-stream',
+    body: 'data: {"type":"token","content":"What stops the recursion?"}\n\n'
+        + 'data: {"type":"done"}\n\n',
+  }); });
+
+  await page.goto('/probe.html?sessionId=probe-v2-00000000-0000-0000-0000-000000000002');
+
+  await expect(page.locator('#turnNow .message.assistant')).toContainText('What stops the recursion?');
+  await expect.poll(() => chatCalls).toBe(1);
+});
+
+// -- a refresh during the CLOSING problem re-poses it, not the scan (2026-08-24) --
+// The closing problem is streamed over SSE and never persisted, so it cannot come
+// back through the transcript replay. /result reports it on in_progress and resume
+// hands it to poseTransferProblem, which is what arms the SEALED composer (answers
+// post to /transfer, never to /api/chat, so the model can never see them).
+// Counter-example: drop the `j.transferPending` branch in enterResumedSession ->
+// the learner is replayed into the scan, the closing problem never appears, and the
+// answer posts to /api/chat instead of /transfer. Both assertions below go red.
+test('refreshing during the closing problem re-poses it into the sealed composer', async ({ page }) => {
+  let chatCalls = 0;
+  let transferBody = null;
+  await page.route('**/@supabase/supabase-js@*', (r) => r.fulfill(SUPA_STUB));
+  await page.route('**/api/probe/v2/*/result', (r) => r.fulfill({ json: {
+    status: 'in_progress',
+    transferPending: true,
+    transferProblem: 'Design a cache for a recursive solver.',
+  } }));
+  await page.route('**/api/probe/v2/*/spine', (r) => r.fulfill({ json: spineAt('p1', 'Base case') }));
+  await page.route('**/api/probe/v2/*/transcript', (r) => r.fulfill({ json: { turns: [
+    { id: 1, role: 'assistant', content: 'What stops the recursion?' },
+    { id: 2, role: 'user', content: 'The base case returns without calling itself.' },
+  ] } }));
+  await page.route('**/api/probe/v2/transfer', (r) => {
+    transferBody = JSON.parse(r.request().postData() || '{}');
+    return r.fulfill({ json: { ok: true } });
+  });
+  await page.route('**/api/chat', (r) => { chatCalls += 1; return r.fulfill({
+    status: 200, contentType: 'text/event-stream',
+    body: 'data: {"type":"token","content":"BACK IN THE SCAN"}\n\n'
+        + 'data: {"type":"done"}\n\n',
+  }); });
+
+  await page.goto('/probe.html?sessionId=probe-v2-00000000-0000-0000-0000-000000000003');
+
+  // The close is back, announced, and the composer is in submit-the-answer mode.
+  await expect(page.locator('#turnNow')).toContainText('Design a cache for a recursive solver.');
+  await expect(page.locator('#turnNow .turn-break.closing')).toHaveText('Closing problem');
+  await expect(page.locator('#chatScreen')).toHaveAttribute('data-mode', 'transfer');
+  await expect(page.locator('#sendBtn')).toHaveText('Submit my answer');
+  await expect(page.locator('#messages')).not.toContainText('BACK IN THE SCAN');
+
+  // THE SEAL: the answer goes to /transfer and the model is never called.
+  // #input is the CodeComposer contenteditable, not a textarea. Its .focus() facade
+  // puts the caret in the right block; a plain click on the wrapper does not.
+  await page.evaluate(() => document.getElementById('input').focus());
+  await page.keyboard.type('I would memoize on the argument tuple.');
+  await page.locator('#sendBtn').click();
+  await expect.poll(() => transferBody && transferBody.answer).toBe('I would memoize on the argument tuple.');
+  expect(chatCalls).toBe(0);
+});
+
+// An ANSWERED close must not come back. /result stops reporting it, so this is the
+// ordinary replay path -- proven here from the client side so the two halves of the
+// fix cannot drift apart.
+test('a resume with no pending close still replays the scan normally', async ({ page }) => {
+  await page.route('**/@supabase/supabase-js@*', (r) => r.fulfill(SUPA_STUB));
+  await page.route('**/api/probe/v2/*/result', (r) => r.fulfill({ json: { status: 'in_progress' } }));
+  await page.route('**/api/probe/v2/*/spine', (r) => r.fulfill({ json: spineAt('p1', 'Base case') }));
+  await page.route('**/api/probe/v2/*/transcript', (r) => r.fulfill({ json: { turns: [
+    { id: 1, role: 'assistant', content: 'What stops the recursion?' },
+  ] } }));
+
+  await page.goto('/probe.html?sessionId=probe-v2-00000000-0000-0000-0000-000000000004');
+
+  await expect(page.locator('#turnNow')).toContainText('What stops the recursion?');
+  await expect(page.locator('#chatScreen')).not.toHaveAttribute('data-mode', 'transfer');
+  await expect(page.locator('#sendBtn')).not.toHaveText('Submit my answer');
+});

@@ -3054,16 +3054,85 @@
       }
     }
 
-    // resume — enter an ALREADY-converted probe session (first-session-probe flow).
-    // Skips /start (the session exists + is probe_v2_active); kicks off the Prober
-    // with the hidden 'Begin.' opener, same as begin().
-    async function resume() {
+    // The learner's OWN persisted turns, for resume. Same endpoint the report's
+    // session pane reads — owner-checked, answer-key-free (probe-v2.js:660), and
+    // already stripped of the 'Begin.' opener and the seed payloads the learner
+    // never typed (db.js:5698).
+    //
+    // A failure returns [] rather than throwing, which routes resume() into its
+    // fresh-open branch — i.e. a transcript read that fails degrades to the old
+    // behaviour instead of a dead screen.
+    async function loadPriorTurns() {
+      try {
+        const res = await window.authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/transcript');
+        if (!res.ok) return [];
+        const j = await res.json();
+        return (j.turns || []).filter((t) => t
+          && (t.role === 'user' || t.role === 'assistant')
+          && typeof t.content === 'string' && t.content.trim());
+      } catch (e) { return []; }
+    }
+
+    // resume — enter an ALREADY-converted probe session (first-session-probe flow),
+    // OR re-enter an active one the learner refreshed out of.
+    //
+    // WHY THE REHYDRATION: the conversation the model sees is the CLIENT's
+    // `messages` array — the server wraps it in the payload prefix and nothing
+    // else (probe-v2.js:1329), and the transient scan-state line is deliberately
+    // NOT persisted so the transcript stays resumable (probe-v2.js:1338). A
+    // refresh empties that array. Before 2026-08-24 resume re-sent the bare
+    // 'Begin.' opener into it, so the Prober re-opened the diagnostic from
+    // scratch while the rail — which reads the DB, not the tab — still showed
+    // every concept already covered. That mismatch is what read as "it has all my
+    // progress but the question restarted".
+    //
+    // So: replay the persisted turns into both `messages` and the pane, and do
+    // NOT call the model. The last thing on screen is the question the learner
+    // was already looking at; they answer it and the next turn carries the whole
+    // history. Nothing can be re-asked because nothing is generated.
+    // transferProblem: the closing problem, when /result says this session was
+    // refreshed out of with the close still open. It is re-posed AFTER the replay so
+    // the learner gets their history back and then the problem they were actually
+    // answering — and it goes through poseTransferProblem, which is what arms the
+    // sealed composer. Without it the close is stranded: the problem is streamed
+    // over SSE and never persisted, so the replay ends at the last SCAN question,
+    // the learner answers that instead, and the Scorer reads "(no answer given)".
+    async function resume({ transferProblem = null } = {}) {
       sessionId = resumeSessionId;
       sessionStorage.removeItem('summitProbeDisclosure');   // clear any stale disclosure carryover
       hide($('startScreen')); show($('chatScreen')); $('input').focus(); refreshSpine();
       // adoptShareState already ran on the /result probe that routed us here, so
       // shareMode/shareLevel are the server's — a resumed learner still gets asked.
       renderShareAsk('chat');
+
+      const prior = await loadPriorTurns();
+
+      // The close outranks the scan. Replay whatever history there is, then hand the
+      // problem back — even with NO persisted turns, because an unanswered close is
+      // still the live step and re-opening the diagnostic would discard it.
+      if (transferProblem) {
+        for (const t of prior) {
+          messages.push({ role: t.role, content: t.content });
+          addMsg(t.role === 'user' ? 'user' : 'bot', t.content);
+        }
+        poseTransferProblem(transferProblem);   // arms the seal + focuses the composer
+        return;
+      }
+
+      if (prior.length) {
+        // In order, so addMsg's rollTurn leaves ONLY the last exchange in
+        // #turnNow and everything earlier in the collapsed history block — the
+        // same shape the tab would have been in had it never been refreshed.
+        for (const t of prior) {
+          messages.push({ role: t.role, content: t.content });
+          addMsg(t.role === 'user' ? 'user' : 'bot', t.content);
+        }
+        $('input').focus();
+        return;                                            // no model call — see above
+      }
+
+      // Nothing persisted — the first exchange never landed, so there is no
+      // question to hand back. Open the probe exactly as begin() does.
       busy = true; $('sendBtn').disabled = true;
       messages.push({ role: 'user', content: 'Begin.' });   // hidden opener — not shown
       try { await streamTurn(); }
@@ -3108,7 +3177,13 @@
           if (j.status === 'ready') { hide($('startScreen')); show($('resultScreen')); renderReport(j.studentReport, j.projectId, j.principleGaps, j.gapClasses, j.cards, j.transfer, j.lectureScore, j.headline); renderShareAsk('result'); return; }
           if (j.status === 'incomplete') { hide($('startScreen')); show($('resultScreen')); renderIncomplete(); return; }
           if (j.status === 'results_delayed') { toScoring(); return; }   // scoring in flight → poll
-          // 'in_progress' → fall through to resume() (the active first-session probe)
+          // 'in_progress' → fall through to resume() (the active first-session probe).
+          // transferPending means the scan is already over and the CLOSING problem is
+          // still unanswered; resume re-poses it instead of returning to the scan.
+          if (j.status === 'in_progress' && j.transferPending && j.transferProblem) {
+            resume({ transferProblem: j.transferProblem });
+            return;
+          }
         }
       } catch (e) { /* network — fall through to resume(), unchanged behavior */ }
       resume();

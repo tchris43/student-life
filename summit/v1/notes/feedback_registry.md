@@ -558,6 +558,15 @@ frontend/navigation defects, not pedagogy — they are Taylor's builds, not Scot
 
 ## Probe Mode (Gap-Finder / Pre-Test — Prober, Scorer, report card)
 
+### Resuming after a refresh restarted the question (2026-08-24, Taylor)
+
+| Date | Finding | Status |
+|---|---|---|
+| 08-24 | **Taylor, live probe:** refreshed out of an active probe, came back, and the Prober re-opened the diagnostic from its first question -- while the concept rail still showed everything already covered. Verbatim: *"it like has all of my progress, but it restarts the question. Like the model doesn't know."* Cause: the model's context is the browser tab's `messages` array, which a refresh empties; `resume()` re-sent the bare `'Begin.'` opener while the rail read the DB. The rail looking correct is what made it read as a model failure rather than a lost session. Fixed by rehydrating from the persisted transcript and NOT calling the model on resume (`public/probe.html` `resume()` / `loadPriorTurns()`), with two browser regressions in `tests/browser/probe-ui.spec.js`. | ✅ shipped |
+| 08-24 | **Found while fixing the above, now also fixed:** refreshing while the CLOSING problem was posed stranded it -- the problem is streamed over SSE and never persisted, so the replay ended at the last scan question and the learner was dropped back into the scan, while `sessions.probe_transfer` kept a `problem` with no `learner_answer` and the Scorer read "(no answer given)". Pre-existing, not caused by the resume fix. Taylor ruled fix-now over log-and-monitor: the window is the longest quiet stretch in the probe (one hard problem, no streaming, nothing moving -- exactly when a tab gets reloaded) and the failure is silent and lands on scoring. `/result` now reports `transferPending` + `transferProblem` on `in_progress` and resume re-poses through the existing sealed composer; the rubric in that same row is firewalled out. | ✅ shipped |
+
+
+
 ### CORRECTION — the coverage problem is a LABELING problem, and the funnel was never built (2026-08-24, Taylor + Claude)
 Source: every scored probe-v2 session, read from the DB. Full write-up +
 re-runnable query: `notes/specs/gap_finder_funnel_plan.md`.
