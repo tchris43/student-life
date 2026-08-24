@@ -79,12 +79,24 @@
        zeroing it for every screen would push the whole session view to the edge.
        Only these two get the band, so only these two lose the gutter. */
     #startScreen, #bootLoading, #resultScreen { padding: 0; }
-    .btn { font-size: 14.5px; font-weight: 600; padding: 11px 20px; border-radius: 9px; border: none; cursor: pointer; background: #1a1a3e; color: #fff; }
-    .btn:hover { background: #2a2a52; }
+    /* On the shared tokens (2026-08-21). These were hardcoded — a navy fill and a
+       grey #ececea chip — so the secondary button read as a stray tag rather than
+       a control, which is what "Back to dashboard" looked like on the scoring
+       screen. Both are the system's buttons now. */
+    .btn {
+      font-size: 14.5px; font-weight: 600; padding: 11px 20px;
+      border-radius: var(--su-r-control, 6px); border: 2px solid var(--su-accent, #1a1a3e);
+      cursor: pointer; background: var(--su-accent, #1a1a3e); color: var(--su-on-accent, #fff);
+    }
+    .btn:hover { background: var(--su-accent-deep, #2a2a52); border-color: var(--su-accent-deep, #2a2a52); }
     .btn:disabled { opacity: 0.5; cursor: default; }
-    .btn-secondary { background: #ececea; color: #4a4a52; }
-    .state-msg { font-size: 14.5px; color: #6a6a62; padding: 12px 0; }
-    .state-msg.err { color: #c14b3e; }
+    .btn-secondary {
+      background: transparent; color: var(--su-accent, #2a2a52);
+      border-color: var(--su-accent, #2a2a52);
+    }
+    .btn-secondary:hover { background: var(--su-accent-soft, #ECEDF5); color: var(--su-accent-deep, #1a1a3e); }
+    .state-msg { font-size: 14.5px; color: var(--su-mid, #6a6a62); padding: 12px 0; }
+    .state-msg.err { color: var(--su-gap, #c14b3e); }
     .file-hint { font-size: 13px; color: #6a6a62; line-height: 1.5; }
 
     /* disclosure banner */
@@ -540,6 +552,10 @@
        Scoped away from .rep: that report is position:fixed and spans the
        viewport, and a max-width would shrink it back into a column. */
     #resultScreen .card { max-width: none; }
+    /* The card is content-sized, so on a wait state the white stopped partway down
+       and the page grey showed beneath it as a seam. The SCREEN carries the ground
+       instead — the report path is unaffected, .rep is fixed and paints its own. */
+    #resultScreen { background: var(--su-bg, #fff); }
     #resultScreen:not(:has(.rep)) .report,
     #resultScreen .scoring-row,
     #resultScreen > .card > h1 { max-width: 70ch; }
@@ -3123,18 +3139,23 @@
     // already stripped of the 'Begin.' opener and the seed payloads the learner
     // never typed (db.js:5698).
     //
-    // A failure returns [] rather than throwing, which routes resume() into its
-    // fresh-open branch — i.e. a transcript read that fails degrades to the old
-    // behaviour instead of a dead screen.
+    // Returns an ARRAY on a successful read (possibly empty) and NULL when the read
+    // FAILED. That distinction is load-bearing (2026-08-24): this used to return []
+    // for both, and resume()'s empty-transcript branch reads [] as "the first
+    // exchange never landed" and re-opens the diagnostic. On a session that already
+    // has answers, re-opening appends a second opener to a real transcript and leaves
+    // the client's `messages` array empty, so the learner's next answer reaches the
+    // Prober with none of their history behind it. An empty read and a failed read
+    // call for opposite responses, so they cannot share a return value.
     async function loadPriorTurns() {
       try {
         const res = await window.authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/transcript');
-        if (!res.ok) return [];
+        if (!res.ok) return null;
         const j = await res.json();
         return (j.turns || []).filter((t) => t
           && (t.role === 'user' || t.role === 'assistant')
           && typeof t.content === 'string' && t.content.trim());
-      } catch (e) { return []; }
+      } catch (e) { return null; }   // network failure — NOT an empty transcript
     }
 
     // resume — enter an ALREADY-converted probe session (first-session-probe flow),
@@ -3176,11 +3197,28 @@
       // problem back — even with NO persisted turns, because an unanswered close is
       // still the live step and re-opening the diagnostic would discard it.
       if (transferProblem) {
-        for (const t of prior) {
+        for (const t of (prior || [])) {
           messages.push({ role: t.role, content: t.content });
           addMsg(t.role === 'user' ? 'user' : 'bot', t.content);
         }
         poseTransferProblem(transferProblem);   // arms the seal + focuses the composer
+        return;
+      }
+
+      // THE READ FAILED — we do not know whether this session has answers in it, so
+      // the one thing we must not do is generate. Re-opening on a transcript that
+      // already has turns is worse than showing nothing: it corrupts the record and
+      // strands the learner in a session whose history the model can no longer see.
+      // The composer stays sealed for the same reason — an answer typed here would be
+      // sent with an empty `messages` array. A refresh is what recovers it, and a
+      // refresh is cheap because the url now carries ?sessionId (stampSessionUrl).
+      //
+      // The closing problem above is deliberately NOT gated on this: its answer is
+      // POSTed to /transfer-answer and scored from the DB transcript, never from the
+      // client array, so posing it on a failed read costs only the on-screen history.
+      if (prior === null) {
+        addMsg('bot', '(Could not load your previous answers. Please refresh the page to pick up where you left off — your work is saved.)');
+        $('sendBtn').disabled = true;
         return;
       }
 
