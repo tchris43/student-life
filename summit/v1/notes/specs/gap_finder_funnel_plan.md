@@ -233,3 +233,46 @@ from pairs;
 
 For two levels down, self-join `e` (`e2.dependent = e1.prereq`) before the pair
 join. Recorded 2026-08-24: 220 pairs / 68 solid / 78% / worst 15.
+
+---
+
+## 7. Half A, built 2026-08-24 — `lib/probe-apex.js` (commit follows)
+
+Apex + cluster + reach computation only. **No inference** — that half still waits
+on the threshold §3 could not settle. 17 unit tests.
+
+Run over the seven live materials, which corrected two things this doc asserted
+earlier:
+
+| Material | Concepts | Apexes | Best apex reaches | Shape |
+|---|---|---|---|---|
+| Monopolies | 10 | 3 | 7 | ladder |
+| Maze | 11 | 5 | 6 | ladder |
+| DFS with Memoization | 13 | 5 | 8 | ladder |
+| Economics 30 + 31 | 18 | 7 | 5 | fan |
+| UI | 21 | 10 | 6 | fan |
+| AI building | 24 | 7 | 13 | ladder |
+| Interview Prep | 31 | 15 | 5 | fan |
+
+**Correction 1 — Interview Prep is not a star of independent families.** Every
+real material is a SINGLE cluster (Economics is the only one with two). Interview
+Prep is one root fanning into fifteen shallow tops. The connected-components
+theory this doc and the 2026-08-21 registry note both leaned on does not survive
+contact with the data.
+
+**Correction 2 — the discriminator is APEX COUNT and REACH, not cluster count.**
+DFS has 5 apexes and its best one implicates 8 of 13 concepts, so a handful of
+questions speaks for most of the map. Interview Prep has 15 apexes whose best
+reach is 5, so no question speaks for much and a short scan can only sample it.
+
+**What that means for the pilot.** A scan runs 8–10 questions. On lecture-sized
+material the apexes FIT — 3, 5, 5, 7 — so opening at them can cover every top of
+the map in one session, which is a real improvement over landing wherever the
+model chooses. On a 31-concept review upload with 15 apexes they do not fit, and
+apex-first turns into "spend the scan on the 8 highest-reach tops" — better than
+today, still a sample. That is the honest ceiling of half A, and it is an argument
+for splitting big uploads rather than against apex-first.
+
+**Still not built:** the Prober does not receive the apex list yet. That is a
+prompt change (Taylor's lane) and runs the four-step prompt process, replay
+harness included.
