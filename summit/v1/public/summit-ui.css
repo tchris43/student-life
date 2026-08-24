@@ -45,17 +45,38 @@
      Deliberately near-white rather than a tinted neutral: the institutional
      read comes from rules and squared edges, not from a colored page. */
   --su-bg:        #FFFFFF;
-  --su-bg-alt:    #F2F4F6;   /* secondary column / zebra / inset */
-  --su-bg-sunk:   #E8EBEE;
+  --su-bg-alt:    #FAFCFF;   /* secondary column / zebra / inset */
+  --su-bg-sunk:   #EFF5FF;
 
-  /* Two rule weights, and the difference is the whole look. The HARD rule
-     separates major regions; the hairline separates rows within one. */
-  --su-rule:      #1B1B1B;
-  --su-hair:      #D3D7DB;
+  /* ── WARMED TOWARD THE PROBE (2026-08-21) ──────────────────────────────
+     The dashboards and the probe session had drifted into two design
+     languages: neutral grey, near-black rules and square corners here; a
+     blue-biased, soft, slightly rounded surface there. The probe is the one
+     that has had real learners in front of it, and it is the one Taylor kept
+     responding to — so the STRUCTURE stays (left-aligned, dense, full-bleed,
+     one accent for actions) and the SURFACE comes from the probe.
 
-  --su-ink:       #111417;
-  --su-mid:       #42484E;
-  --su-mute:      #6B7278;
+     Every neutral now carries the probe's blue bias, taken from its own values
+     (#0f1b2d / #4a5568 / #68758a / #d9e2f0 / #fafcff). A grey with a hue bias
+     toward the accent reads as chosen; a pure neutral grey reads as default.
+
+     ⚠ THE ONE PLACE THE PROBE'S VALUES ARE NOT COPIED: its #d9e2f0 border is
+     1.31:1 against white. That is fine for a row separator, which is
+     decorative, and it FAILS the 3:1 a control boundary needs — an input whose
+     edge you cannot see is not a soft design, it is an invisible form field. So
+     the hairline keeps the probe's softness and --su-line-strong (3.30:1)
+     carries any edge that has to be findable. Same reasoning as the two-step
+     state palette above: one value cannot do both jobs.
+
+     #94a1b8, which the probe uses for hint text, is 2.61:1 and is NOT adopted
+     for text anywhere. */
+  --su-rule:      #1A1A3E;   /* was #1B1B1B near-black — now the brand navy */
+  --su-hair:      #D9E2F0;   /* decorative separators only */
+  --su-line-strong: #7D8FA8; /* control boundaries — 3.30:1 on white */
+
+  --su-ink:       #0F1B2D;
+  --su-mid:       #4A5568;
+  --su-mute:      #68758A;   /* 4.67:1 — the floor for small text */
 
   /* ── identity ───────────────────────────────────────────────────────────
      Summit blue — the brand navy the rest of the product already uses for the
@@ -118,8 +139,12 @@
   --su-1: 4px;  --su-2: 8px;  --su-3: 12px; --su-4: 16px;
   --su-5: 24px; --su-6: 32px; --su-7: 48px; --su-8: 64px;
 
-  /* Squared, not rounded. 2px is the maximum anywhere in this system. */
+  /* PANELS stay squared — that is the density and the institutional read, and
+     a stack of soft-rounded cards is the second generated-look tell. CONTROLS
+     round, because a 0px input next to a 0px button is the harshest thing on a
+     form and the probe's 8-11px is most of why it feels approachable. */
   --su-radius: 2px;
+  --su-r-control: 6px;
   /* Touch target floor. Below this a control is unusable on a phone, which is
      how half of a pilot cohort will open Summit. */
   --su-tap: 44px;
@@ -188,7 +213,10 @@
 /* ── page header — the hard rule under the title is the signature ───────── */
 .su-pagehead {
   padding: var(--su-5) var(--su-5) var(--su-4);
-  border-bottom: 3px solid var(--su-rule);
+  /* Was 3px of #1B1B1B. That single rule under every heading was doing most of
+     the coldness — it reads as a ruled form, not a product. 2px of the brand
+     navy keeps the structure it was drawn for and stops shouting. */
+  border-bottom: 2px solid var(--su-rule);
 }
 .su-pagehead h1 {
   margin: 0 0 var(--su-1);
@@ -224,7 +252,7 @@
    last row runs into the viewport edge and the page reads as cut off (Taylor,
    2026-08-20). The border is what says "this ended" rather than "this scrolled". */
 .su-end {
-  border-bottom: 3px solid var(--su-rule);
+  border-bottom: 2px solid var(--su-rule);
   margin-bottom: var(--su-6);
 }
 
@@ -248,12 +276,23 @@
   font: inherit; font-size: 16px;   /* 16px stops iOS Safari zooming on focus */
   min-height: var(--su-tap);
   padding: var(--su-2) var(--su-3);
-  border: 2px solid var(--su-rule);
-  border-radius: 0;
+  /* Was 2px of near-black. The probe's field is a 1px blue-grey with a soft
+     focus glow, and that is the friendlier shape — but at its own #d9e2f0 the
+     edge is invisible (1.31:1), so this uses the strong line instead. */
+  border: 1px solid var(--su-line-strong);
+  border-radius: var(--su-r-control);
   background: var(--su-bg);
   color: var(--su-ink);
 }
-.su-input::placeholder { color: #8D949A; }
+.su-input::placeholder { color: var(--su-mute); }
+/* The probe's focus treatment: the border takes the accent and a soft ring
+   spreads behind it. Additive — the keyboard outline below is untouched,
+   because a glow is a nicety and the outline is the accessibility guarantee. */
+.su-input:focus {
+  outline: none;
+  border-color: var(--su-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--su-accent) 14%, transparent);
+}
 .su-input.su-mono { font-family: var(--su-mono); font-size: 15px; }
 .su-input[aria-invalid="true"] { border-color: var(--su-gap); }
 
@@ -275,7 +314,7 @@
   min-height: var(--su-tap);
   padding: var(--su-2) var(--su-5);
   border: 2px solid var(--su-accent);
-  border-radius: 0;
+  border-radius: var(--su-r-control);
   background: var(--su-accent);
   color: var(--su-on-accent);
   cursor: pointer;
@@ -336,6 +375,7 @@ a.su-row:hover { background: var(--su-bg-alt); }
   font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
   padding: 2px var(--su-2);
   border: 1px solid currentColor;
+  border-radius: 3px;
   flex: 0 0 auto;
 }
 .su-badge.gap { color: var(--su-gap); background: var(--su-gap-wash); }
