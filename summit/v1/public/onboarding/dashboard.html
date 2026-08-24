@@ -15,6 +15,8 @@
        file, so they read as separate pages without new routes). The old inline
        courses/projects/sessions sections + the Driver.js tour were removed; all
        the load/modal/rename/delete machinery below is preserved. -->
+  <link rel="stylesheet" href="/summit-ui.css">
+  <script src="/probe-join.js"></script>
   <style>
     html, body { height: 100%; }
     body {
@@ -141,6 +143,39 @@
     }
 
     /* ---- Launchpad (home view) ---- */
+    /* ======================================================================
+       STUDENT FRONT DOOR (2026-08-21).
+
+       ⚠ THIS IS THE LIVE STUDENT DASHBOARD. onboarding/signin.html:147 sends
+       every student here. public/student.html is a SECOND, diverged copy — the
+       2026-08-20 front-door rebuild went into that one by mistake and no student
+       ever saw it. If you are about to edit a student dashboard, check which.
+
+       A pilot student's job is "log in, join with the code, see my last result."
+       Reaching the first took Begin -> modal -> Join a probe -> paste. The second
+       did not exist on this page AT ALL: it had no probes list of any kind, so a
+       student who finished a probe had no way back to their report.
+
+       `Begin` survives as a secondary action — projects and course creation still
+       open from it, and the paid path is untouched.
+       ====================================================================== */
+    .home-greeting {
+      margin: 0 0 var(--su-2); font-size: 13px; font-weight: 700;
+      letter-spacing: .1em; text-transform: uppercase; color: var(--su-mute);
+    }
+    /* The field and its button read as ONE control: a student with a code in the
+       clipboard should see a single place to put it. */
+    .join-row { display: flex; align-items: stretch; max-width: 520px; }
+    .join-row .su-input { border-right-width: 1px; }
+    .join-row .su-btn { flex: 0 0 auto; }
+    /* Hidden while empty — a "Your probes" heading over nothing reads as a broken
+       page on a new account, not a fresh one. */
+    .home-results.empty { display: none; }
+    .home-results .hr-head {
+      display: flex; align-items: baseline; gap: var(--su-3); margin-bottom: var(--su-2);
+    }
+    .home-results .hr-head .su-label { margin-bottom: 0; }
+
     .launch {
       text-align: center;
       padding: 24px 0 8px;
@@ -170,26 +205,7 @@
     .ghost-btn:hover { border-color: #3d3570; color: #3d3570; }
 
     /* ---- Continue card (resume) — dark, stands out against the white page ---- */
-    a.continue-card {
-      display: flex; align-items: center; gap: 16px;
-      max-width: 560px; margin: 40px auto 0;
-      background: linear-gradient(135deg, #1a1a3e 0%, #2a2a52 100%);
-      border: 1px solid #2a2a52; border-radius: 12px;
-      padding: 18px 20px; text-decoration: none; color: #fff;
-      box-shadow: 0 8px 22px rgba(26,26,62,0.20);
-      transition: box-shadow 0.15s, transform 0.15s;
-    }
-    a.continue-card:hover { box-shadow: 0 12px 30px rgba(26,26,62,0.30); transform: translateY(-1px); }
-    .continue-card .cc-icon {
-      flex-shrink: 0; width: 44px; height: 44px; border-radius: 10px;
-      background: rgba(255,255,255,0.12); color: #ffffff; display: flex; align-items: center;
-      justify-content: center; font-size: 1.3em;
-    }
-    .continue-card .cc-body { flex-grow: 1; min-width: 0; }
-    .continue-card .cc-label { font-size: 0.82em; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; color: #ffb89a; margin: 0 0 3px 0; }
-    .continue-card .cc-name { font-weight: 600; color: #ffffff; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .continue-card .cc-meta { font-size: 0.85em; color: #a0a0c0; margin: 2px 0 0 0; }
-    .continue-card .cc-resume { flex-shrink: 0; color: #ffb89a; font-weight: 600; font-size: 0.92em; }
+    /* .continue-card styles removed 2026-08-21 with the card itself. */
 
     /* ---- Full-page views (projects / courses) ---- */
     .back-link {
@@ -409,24 +425,58 @@
 
     <!-- ===== HOME (launchpad) ===== -->
     <section class="view" id="view-home">
-      <div class="launch">
-        <p class="greeting" id="greeting">Welcome back</p>
-        <div class="hero-mountain" id="hero-mountain"></div>
-        <h2>Start your climb</h2>
-        <button class="begin-btn" id="begin-btn">Begin</button>
+      <div class="su su-end">
+        <div class="su-band">
+          <b>Summit</b>
+          <span>Your diagnostics</span>
+          <span class="su-band-end" id="home-band-user"></span>
+        </div>
+
+        <div class="su-pagehead">
+          <p class="home-greeting" id="greeting">Welcome back</p>
+          <h1>Join a probe</h1>
+          <p>Enter the code your instructor shared, or review a diagnostic you've already finished.</p>
+        </div>
+
+        <div class="su-cell">
+          <form id="home-join-form" autocomplete="off">
+            <div class="su-field">
+              <label for="home-join-input">Probe link or code</label>
+              <p class="su-help">Paste the full link from your course announcement, or just the code.</p>
+              <div class="join-row">
+                <input id="home-join-input" name="probe" type="text" class="su-input su-mono"
+                       placeholder="Paste your probe link or code"
+                       spellcheck="false" autocapitalize="off" autocorrect="off">
+                <button type="submit" class="su-btn" id="home-join-btn">Start</button>
+              </div>
+              <p class="su-error" id="home-join-error" role="alert"></p>
+            </div>
+          </form>
+          <p style="margin:0; font-size:14px; color:var(--su-mid);">
+            Not here for a probe?
+            <button type="button" class="su-link" id="begin-btn">Start something else</button>
+          </p>
+        </div>
       </div>
 
-      <!-- Continue where you left off (most recent non-closed session). Hidden
-           until loadContinue() confirms there's an active session. -->
-      <a class="continue-card" id="continue-card" href="#" style="display:none;">
-        <div class="cc-icon">&#8635;</div>
-        <div class="cc-body">
-          <p class="cc-label">Continue where you left off</p>
-          <p class="cc-name" id="continue-name"></p>
-          <p class="cc-meta" id="continue-meta"></p>
+      <!-- The "Continue where you left off" card was REMOVED 2026-08-21: a dark
+           gradient panel with coral accents and an icon glyph, and the most
+           generated-looking element on the page. Resuming is not lost — Your
+           probes below lists UNFINISHED probes first with a Resume badge, which
+           is what keeps removing this card from stranding anyone mid-probe.
+           loadContinue() is deleted rather than hidden, so no dead fetch on boot. -->
+
+      <!-- Your probes. THIS PAGE HAD NO PROBES LIST AT ALL before 2026-08-21, so a
+           student who finished a diagnostic had no route back to their report —
+           and "see my previous results" is a stated fall-pilot requirement. -->
+      <div class="su su-end home-results empty" id="home-results">
+        <div class="su-cell">
+          <div class="hr-head">
+            <span class="su-label">Your probes</span>
+          </div>
+          <div class="su-rows" id="home-results-list"></div>
         </div>
-        <span class="cc-resume">Resume &rarr;</span>
-      </a>
+      </div>
 
     </section>
 
@@ -786,46 +836,82 @@
       });
     });
 
-    // ---- Continue where you left off ----
-    async function loadContinue() {
-      const card = document.getElementById('continue-card');
-      try {
-        const res = await authedFetch('/api/my-sessions');
-        if (!res.ok) { card.style.display = 'none'; return; }
-        const data = await res.json();
-        const sessions = (data && Array.isArray(data.sessions)) ? data.sessions : [];
-        // FIXED 2026-08-03, in two parts — this card had the SAME bug as the project
-        // page's Resume button, and the first pass only fixed half of it.
-        //
-        // (1) The exclusion list was just 'closed', so a FINISHED curriculum-design
-        // step ('design_closed') or a delivered diagnostic ('probe_v2_report') could
-        // become the Continue card — and design_closed is the exact dead end todo #133
-        // closed on the project page (re-entering it routes a teaching message to a
-        // gameplan-less session). Shared list with /session-resume.js.
-        //
-        // (2) THE HALF THAT WAS MISSED: filtering first and sorting the survivors
-        // still resumes the newest UNFINISHED session, which after finishing a lesson
-        // is an abandoned one — on Taylor's account, a dead design session from three
-        // days earlier. Same rule as pickResumeTarget now: sort EVERYTHING, look at
-        // the single most recent session, and show nothing if it is finished. You can
-        // only be in the middle of the last thing you did.
-        const TERMINAL = (typeof RESUME_TERMINAL_PHASES !== 'undefined')
-          ? RESUME_TERMINAL_PHASES
-          : ['closed', 'design_closed', 'probe_v2_report'];
-        if (!sessions.length) { card.style.display = 'none'; return; }
-        const byRecency = sessions.slice().sort(
-          (a, b) => new Date(b.lastActivity || b.createdAt) - new Date(a.lastActivity || a.createdAt),
-        );
-        const s = byRecency[0];
-        if (!s || !s.phase || TERMINAL.indexOf(s.phase) !== -1) { card.style.display = 'none'; return; }
-        const name = s.title || s.preview || 'Your last session';
-        const meta = [phaseLabel(s.phase), formatDate(s.lastActivity || s.createdAt)].filter(Boolean).join(' · ');
-        document.getElementById('continue-name').textContent = name;
-        document.getElementById('continue-meta').textContent = meta;
-        card.href = '/?sessionId=' + encodeURIComponent(s.sessionId);
-        card.style.display = '';
-      } catch (e) { card.style.display = 'none'; }
+    // ---- Probes ----
+    // This page had no probe code at all before 2026-08-21. Probes are just
+    // sessions with a probe_v2_* phase, so /api/my-sessions already returns them.
+    function isProbeSession(x) { return x && typeof x.phase === 'string' && x.phase.indexOf('probe_v2') === 0; }
+    function probeStatusLabel(phase) {
+      const map = {
+        probe_v2_report: 'Completed', probe_v2_active: 'In progress',
+        probe_v2_scoring: 'Scoring\u2026', probe_v2_incomplete: 'Incomplete',
+      };
+      return map[phase] || 'Probe';
     }
+
+    // ---- /api/my-sessions, deduped ----
+    // Boot fires loadSidebarProjects + loadSessions + loadHomeResults back to
+    // back without awaiting. Dedupe by IN-FLIGHT promise only — the entry clears
+    // the moment the request settles, so the boot burst collapses to one request
+    // while any later call still gets fresh data. A page-lifetime cache would
+    // instead show a stale list to someone who finished a probe in another tab.
+    let _mySessionsInFlight = null;
+    function fetchMySessions() {
+      if (_mySessionsInFlight) return _mySessionsInFlight;
+      _mySessionsInFlight = authedFetch('/api/my-sessions')
+        .then(async (res) => {
+          if (!res.ok) throw new Error('my-sessions ' + res.status);
+          const data = await res.json();
+          return (data && Array.isArray(data.sessions)) ? data.sessions : [];
+        })
+        .finally(() => { _mySessionsInFlight = null; });
+      return _mySessionsInFlight;
+    }
+
+    // ---- Your probes (home) ----
+    // IN-PROGRESS FIRST, then finished. Unfinished leads because it is the more
+    // urgent action, and it carries a Resume badge so the two kinds never look
+    // alike. This ordering is also what makes removing the continue-card safe:
+    // without it, a student mid-probe would have no route back to their session.
+    async function loadHomeResults() {
+      const wrap = document.getElementById('home-results');
+      const list = document.getElementById('home-results-list');
+      try {
+        const sessions = await fetchMySessions();
+        const recency = (x) => new Date(x.lastActivity || x.createdAt);
+        const probes = sessions.filter(isProbeSession);
+        const active = probes.filter((x) => x.phase === 'probe_v2_active').sort((a, b) => recency(b) - recency(a));
+        const finished = probes.filter((x) => x.phase === 'probe_v2_report').sort((a, b) => recency(b) - recency(a));
+        const rows = active.concat(finished);
+        // Hidden rather than empty-stated: a "Your probes" heading over nothing
+        // reads as a broken page on a brand-new account, not as a fresh one.
+        if (!rows.length) { wrap.classList.add('empty'); return; }
+        // AUDIT: /api/my-sessions carries no SCORE, so these rows show name +
+        // status + date only. A score column means widening that payload — worth
+        // doing, but a server change, and never faked from the phase.
+        list.innerHTML = rows.slice(0, 8).map((x) => {
+          const name = x.title || x.preview || 'Probe';
+          const unfinished = x.phase === 'probe_v2_active';
+          return ''
+            + '<a class="su-row" href="/probe.html?sessionId=' + encodeURIComponent(x.sessionId) + '">'
+            +   '<span class="su-row-name">' + escapeHtml(name)
+            +     '<span class="su-row-sub">' + escapeHtml(probeStatusLabel(x.phase)) + '</span>'
+            +   '</span>'
+            +   (unfinished ? '<span class="su-badge shaky">Resume</span>' : '')
+            +   '<span class="su-row-end su-row-date">' + escapeHtml(formatDate(x.lastActivity || x.createdAt)) + '</span>'
+            + '</a>';
+        }).join('');
+        wrap.classList.remove('empty');
+      } catch (err) {
+        // The join field above is the point of this screen and does not depend on
+        // this call — a failed list must not take the page with it.
+        console.error('[dashboard] loadHomeResults failed:', err);
+        wrap.classList.add('empty');
+      }
+    }
+
+    // loadContinue() was REMOVED 2026-08-21 with the continue-card it fed. Its
+    // element no longer exists, so keeping it would mean a boot-time fetch whose
+    // only consumer is a getElementById returning null.
 
     // ---- Fluency (revised 2026-07-30) ----
     // Same destination as the hamburger's "Fluency mode" — the scope picker.
@@ -1398,12 +1484,49 @@
       m.addEventListener('click', (e) => { if (e.target === m) m.hidden = true; });
       document.getElementById('join-probe-form').addEventListener('submit', (e) => {
         e.preventDefault();
-        const v = (e.target.probe.value || '').trim();
-        const match = v.match(/materialId=([^&\s]+)/);
-        const id = match ? decodeURIComponent(match[1]) : v;
-        if (!id) { err.textContent = 'Enter a probe link or ID.'; err.style.display = ''; return; }
-        window.location.href = '/probe.html?materialId=' + encodeURIComponent(id);
+        // Shared with the home-screen field (public/probe-join.js). Both entry
+        // points must accept the same things and fail the same way — a student who
+        // pastes a link should not be told it is invalid by one of them.
+        const target = window.resolveProbeTarget(e.target.probe.value);
+        if (!target) {
+          err.textContent = "That doesn't look like a probe link or code. Paste the whole link your instructor shared.";
+          err.style.display = '';
+          return;
+        }
+        window.location.href = window.probeTargetUrl(target);
       });
+    })();
+
+    // ---- Home join field (the front door) ----
+    // Same parser as the modal (public/probe-join.js) so the two entry points can
+    // never disagree about what a valid code is.
+    (function () {
+      const form = document.getElementById('home-join-form');
+      const input = document.getElementById('home-join-input');
+      const btn = document.getElementById('home-join-btn');
+      const err = document.getElementById('home-join-error');
+      if (!form) return;
+
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const target = window.resolveProbeTarget(input.value);
+        if (!target) {
+          err.textContent = "That doesn't look like a probe link or code. Paste the whole link your instructor shared.";
+          err.style.display = 'block';
+          input.focus();
+          return;
+        }
+        err.style.display = 'none';
+        // Disabled on the way out: navigation is not instant, and a second press
+        // mid-navigation is the obvious thing an impatient student does.
+        btn.disabled = true;
+        btn.textContent = 'Starting\u2026';
+        window.location.href = window.probeTargetUrl(target);
+      });
+
+      // Clear the error as soon as they start fixing it — leaving it up while they
+      // retype reads as though the new value is already rejected too.
+      input.addEventListener('input', () => { err.style.display = 'none'; });
     })();
 
     // Sign out now lives in Settings (the header links there instead).
@@ -1447,7 +1570,7 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title }),
       });
-      if (res.ok) { renameSessionModal.hidden = true; await loadSessions(); await loadContinue(); }
+      if (res.ok) { renameSessionModal.hidden = true; await loadSessions(); await loadHomeResults(); }
       else { alert('Rename failed.'); }
     });
     document.getElementById('cancel-rename-session').addEventListener('click', () => { renameSessionModal.hidden = true; });
@@ -1456,7 +1579,7 @@
     document.getElementById('confirm-delete-session').addEventListener('click', async () => {
       if (!pendingDeleteSessionId) return;
       const res = await authedFetch('/api/my-sessions/' + encodeURIComponent(pendingDeleteSessionId), { method: 'DELETE' });
-      if (res.ok) { deleteSessionModal.hidden = true; pendingDeleteSessionId = null; await loadSessions(); await loadContinue(); }
+      if (res.ok) { deleteSessionModal.hidden = true; pendingDeleteSessionId = null; await loadSessions(); await loadHomeResults(); }
       else { alert('Delete failed.'); }
     });
     document.getElementById('cancel-delete-session').addEventListener('click', () => { deleteSessionModal.hidden = true; pendingDeleteSessionId = null; });
@@ -1488,15 +1611,20 @@
       const name = email.split('@')[0];
       document.getElementById('greeting').textContent = 'Welcome back, ' + name;
       document.getElementById('user-info').textContent = email;
-      // Hero mountain (bare — it's a launch surface, not progress).
-      try { document.getElementById('hero-mountain').innerHTML = mountainSVG({ fillPercent: 0, size: 'large' }); } catch (e) { /* mountain.js missing — skip */ }
+      // The band carries the signed-in address and nothing else. NEVER an
+      // institution's name, logo, or domain — see CLAUDE.md "No real institutions
+      // in mockups, demos, or screenshots".
+      const bandUser = document.getElementById('home-band-user');
+      if (bandUser) bandUser.textContent = email;
+      // The hero mountain went with the centered hero: a decorative graphic above
+      // the fold was one of the four "looks AI" tells.
 
       // Home essentials (continue + recent sessions). Projects/courses load
       // lazily when their view is opened. Consent is guaranteed by signup; the
       // chat page still enforces it at session start, so no gate redirect here.
-      loadContinue();
       loadSidebarProjects();
       loadSessions();
+      loadHomeResults();
 
       // Open the view named in the hash (so a refresh/back keeps the "page").
       const initial = (location.hash || '').replace('#', '');
