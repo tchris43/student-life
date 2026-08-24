@@ -224,6 +224,26 @@
     .s-awaiting_text { background: #e8f0f7; color: #3f6a97; }
     .s-failed { background: #f6e9e7; color: #c14b3e; }
     .mat-meta { font-size: 12.5px; color: #8a8a82; margin-top: 5px; }
+    /* ---- Completion strip (2026-08-24) ----
+       The fall pilot could not tell a professor what fraction of his class took
+       a probe, nor that the Scorer had died on a batch. This is that answer, on
+       the card, at a glance.
+
+       Deliberately NOT a row of rounded cards: left-aligned figures on a hairline
+       rule, mono for the numerals so the digits align in a column the eye can
+       scan. Every number counts PEOPLE (see shapeCompletionCounts). */
+    .mat-strip { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 26px; margin-top: 13px; padding-top: 11px; border-top: 1px solid #ececea; }
+    .strip-cell { min-width: 62px; }
+    .strip-n { display: block; font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; font-size: 19px; font-weight: 600; color: #2a2a2a; line-height: 1.15; font-variant-numeric: tabular-nums; }
+    .strip-l { display: block; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.5px; color: #8a8a82; margin-top: 3px; }
+    /* Stuck is the one figure that means something is WRONG, so it is the only
+       one that gets colour — and only when it is non-zero (see renderStrip). */
+    .strip-bad .strip-n { color: #c14b3e; }
+    .strip-bad .strip-l { color: #c14b3e; }
+    .mat-strip-note { flex-basis: 100%; font-size: 11.5px; color: #a3a39b; margin-top: 9px; }
+    /* Empty / unpublished / sharing-off. An empty state that reads as broken is
+       worse than no state at all, so these say which of the three it is. */
+    .mat-strip-msg { margin-top: 13px; padding-top: 11px; border-top: 1px solid #ececea; font-size: 12.5px; color: #8a8a82; }
     .mat-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
     .act { font-size: 13px; font-weight: 600; padding: 7px 13px; border-radius: 8px; text-decoration: none; border: none; cursor: pointer; font-family: inherit; }
     .act-primary { background: #1a1a3e; color: #fff; }
@@ -509,7 +529,16 @@
         <!-- Mode is the INSTRUCTOR's call, not the student's (Taylor 2026-07-29).
              Forced pick, no default — same rule as project-creation probes — so a
              probe can't silently ship on the generic base Prober. -->
-        <label>How should students be probed?
+        <!-- ⚠ AUTO-SELECTED WHEN THERE IS ONLY ONE (Taylor, 2026-08-21: "get rid of
+             this for now"). Pre-Test is commented out below and Lecture Mode is
+             appended by JS only while its flag is on, so in practice this select
+             holds ONE option and forces a professor to pick it. A required choice
+             with a single answer is friction, not a decision.
+             NOT DELETED, because the flag can flip: openProbeModal hides the whole
+             label and selects the only mode when there is one, and shows it again
+             the moment a second appears. Deleting it would make Lecture Mode
+             uncreatable the day someone turns it on. -->
+        <label id="pProbeModeBlock">How should students be probed?
           <select id="pProbeMode">
             <option value="">Choose one…</option>
             <option value="gapfinder">Quick scope — a fast read on where they're solid and where they're thin</option>
@@ -522,15 +551,14 @@
 
           </select>
         </label>
-        <!-- Scan size (Taylor 2026-07-31). This box existed only on the student
-             project wizard, so every professor-made Quick scope silently took a
-             server default. Blank = Auto: the count is DERIVED from the material's
-             dependency depth after the decompose (#210) — it can't be computed
-             here, the material hasn't been read yet. A typed number always wins. -->
-        <label id="pScanBlock" hidden>How many areas should it scan?
-          <input type="number" id="pScanAreas" min="1" max="10" step="1" placeholder="Auto — based on the material">
-          <span style="display:block; margin-top:4px; color:#888; font-weight:400; font-size:0.9em;">Leave blank and Summit picks a number from how deep the material goes.</span>
-        </label>
+        <!-- The scan-size box was REMOVED 2026-08-21 (Taylor: "get rid of this").
+             Blank always meant Auto — the count is DERIVED from the material's
+             dependency depth after the decompose (#210), which is the better answer
+             than a number a professor guesses before Summit has read the material.
+             Leaving the field out means every probe takes that derived value, which
+             is what blank did anyway. The server still accepts an explicit count if
+             a caller sends one; nothing on the server changed. -->
+
         <details class="adv">
           <summary>Advanced options</summary>
           <div style="margin-top:12px;">
@@ -778,6 +806,119 @@
       btn.disabled = false;
     }
 
+
+    // ---- Completion strip (2026-08-24) ----
+    // THE PROBLEM IT SOLVES: the fall pilot produced no evidence. There was no way
+    // to tell a professor what fraction of his class took the probe, and no way to
+    // notice the Scorer had silently failed on a batch of students.
+    //
+    // Populated by loadMaterials from ONE call to /api/probe/v2/materials/completion
+    // — deliberately a list endpoint, because the standing AUDIT note on this page
+    // said a per-card count must not become an N+1 fetch. Keyed by materialId.
+    //
+    // Empty map = the counts fetch failed or has not landed. renderStrip then draws
+    // NOTHING, and the card is exactly the card it was before this feature. The
+    // strip is evidence, not structure; it must never take a professor's page down
+    // with it.
+    let completionByMaterial = {};
+
+    function stripCell(n, label, bad) {
+      const cell = document.createElement('div');
+      cell.className = 'strip-cell' + (bad ? ' strip-bad' : '');
+      const num = document.createElement('span'); num.className = 'strip-n'; num.textContent = String(n);
+      const lab = document.createElement('span'); lab.className = 'strip-l'; lab.textContent = label;
+      cell.appendChild(num); cell.appendChild(lab);
+      return cell;
+    }
+
+    function stripMessage(text) {
+      const el = document.createElement('div');
+      el.className = 'mat-strip-msg';
+      el.textContent = text;   // textContent = XSS-safe
+      return el;
+    }
+
+    // (materialId, status) -> the strip element, or null to render nothing.
+    function renderStrip(materialId, status) {
+      const c = completionByMaterial[materialId];
+      if (!c) return null;
+
+      // 'sharing_off' comes from the SERVER, which returns no numbers at all for a
+      // probe configured to share nothing — the same refusal the class report makes.
+      // The gate is not re-decided here; this branch only words it.
+      if (c.state === 'sharing_off') {
+        return stripMessage('Sharing is off for this probe, so no completion data is collected.');
+      }
+      if (c.state === 'unpublished') {
+        // NOT "no one yet" — nobody can reach an unpublished probe, and implying
+        // they could sends a professor hunting for a bug that is not there.
+        return stripMessage(status === 'failed'
+          ? 'This probe never finished building, so no one has been able to take it.'
+          : 'Not published yet — publish it to share the link with your class.');
+      }
+      if (c.state === 'empty') {
+        return stripMessage('No one has taken this yet. Use “Copy student link” below to share it.');
+      }
+
+      const n = c.counts || {};
+      const strip = document.createElement('div');
+      strip.className = 'mat-strip';
+      strip.appendChild(stripCell(n.started, 'Started'));
+      strip.appendChild(stripCell(n.finished, 'Finished'));
+      strip.appendChild(stripCell(n.scored, 'Scored'));
+      strip.appendChild(stripCell(n.sawReport, 'Saw report'));
+      // Zero-suppressed on purpose: these two are exception figures, and a row of
+      // permanent zeros trains a professor to stop reading the line that is
+      // supposed to catch his eye the one time it is not zero.
+      if (n.incomplete) strip.appendChild(stripCell(n.incomplete, 'Gave up'));
+      if (n.scoringStuck) strip.appendChild(stripCell(n.scoringStuck, 'Stuck scoring', true));
+
+      const notes = [];
+      // Shown only when it differs from the head count. Duplicate (user, material)
+      // rows predate the resume fix and still sit in prod, so the two numbers do
+      // diverge on real materials — and a professor who sees only "24 started"
+      // deserves to know 31 sessions were minted behind it.
+      if (typeof c.attempts === 'number' && c.attempts !== n.started) {
+        notes.push(c.attempts + ' total attempt' + (c.attempts === 1 ? '' : 's'));
+      }
+      if (n.scoringStuck) {
+        notes.push('scoring failed for ' + n.scoringStuck
+          + (n.scoringStuck === 1 ? ' student — their result never arrived' : ' students — their results never arrived'));
+      }
+      if (c.lastActivity) {
+        const d = new Date(c.lastActivity);
+        // A bad timestamp must not print "Invalid Date" on a professor's dashboard.
+        if (!isNaN(d.getTime())) {
+          notes.push('last activity ' + d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }));
+        }
+      }
+      if (notes.length) {
+        const note = document.createElement('div');
+        note.className = 'mat-strip-note';
+        // Sentence-case the joined clause without upper-casing the rest.
+        note.textContent = notes.join(' · ');
+        strip.appendChild(note);
+      }
+      return strip;
+    }
+
+    // Fetch the counts for every card in one call. NEVER throws: a failed or
+    // unauthenticated counts fetch leaves the map empty and the cards render
+    // without strips, which is the pre-2026-08-24 page.
+    async function loadCompletionCounts() {
+      try {
+        const res = await authedFetch('/api/probe/v2/materials/completion');
+        if (!res.ok) throw new Error('completion ' + res.status);
+        const { materials } = await res.json();
+        const map = {};
+        for (const m of materials || []) map[m.materialId] = m;
+        completionByMaterial = map;
+      } catch (err) {
+        console.error('[professor] loadCompletionCounts failed:', err);
+        completionByMaterial = {};
+      }
+    }
+
     function renderMaterial(m) {
       const card = document.createElement('div'); card.className = 'mat';
       card.id = 'probe-' + m.materialId;   // scroll target for the sidebar's Recent probes
@@ -799,6 +940,11 @@
         warn.textContent = 'Taking a while — you can leave and check back later. If it didn’t finish, it’ll show as failed with a Try again option.';
         card.appendChild(warn);
       }
+
+      // Completion strip — how far the class actually got. Null (counts not
+      // loaded / fetch failed) simply appends nothing.
+      const strip = renderStrip(m.materialId, m.status);
+      if (strip) card.appendChild(strip);
 
       const actions = document.createElement('div'); actions.className = 'mat-actions';
       const mid = encodeURIComponent(m.materialId);
@@ -995,6 +1141,10 @@
           return;
         }
         setProbeState('', false);
+        // Awaited BEFORE the cards render so the strips are there on first paint
+        // rather than popping in. It cannot reject (see loadCompletionCounts), so
+        // it cannot delay the list indefinitely on its own.
+        await loadCompletionCounts();
         const c = $('materials');
         materials.forEach((m) => c.appendChild(renderMaterial(m)));
         focusPendingProbe();
@@ -1065,18 +1215,19 @@
       probeSubmit.disabled = false;
       probeSubmit.textContent = 'Create probe';
       probeModal.hidden = false;
-      // form.reset() clears the value but not our visibility state — a reopened
-      // modal would otherwise show the scan box with no mode picked.
-      $('pScanBlock').hidden = true;
+      // A single mode is not a question. Hide the picker and select it; show it
+      // again only when a second mode exists (Lecture Mode's flag).
+      const modeSel = $('pProbeMode');
+      const real = Array.from(modeSel.options).filter((o) => o.value);
+      const block = $('pProbeModeBlock');
+      if (real.length === 1) {
+        modeSel.value = real[0].value;
+        if (block) block.hidden = true;
+      } else if (block) {
+        block.hidden = false;
+      }
       $('pTitle').focus();
     }
-    // Scan size only means something for Quick scope. Lecture Mode deliberately has no
-    // configured length — the probe covers the material's assumed_knowledge set and
-    // nothing else (spec A6), so a second number here could only drift against it.
-    // (Pre-Test also had none; its option is hidden as of 2026-08-17.)
-    $('pProbeMode').addEventListener('change', () => {
-      $('pScanBlock').hidden = $('pProbeMode').value !== 'gapfinder';
-    });
     $('open-new-probe').addEventListener('click', openProbeModal);
     $('cancel-new-probe').addEventListener('click', () => { probeModal.hidden = true; });
     probeModal.addEventListener('click', (e) => { if (e.target === probeModal) probeModal.hidden = true; });
@@ -1089,22 +1240,14 @@
       const file = $('pFile').files[0];
       const text = $('pText').value.trim();
       const probeMode = $('pProbeMode').value;
-      // Scan size is Gap-Finder-only and optional. Blank → omit the key entirely
-      // so the server derives it after the decompose; a typed number is validated
-      // here AND server-side (1-10) rather than trusted.
-      const scanRaw = $('pScanAreas').value.trim();
-      let scanAreas = null;
-      if (probeMode === 'gapfinder' && scanRaw !== '') {
-        scanAreas = Number(scanRaw);
-        if (!Number.isInteger(scanAreas) || scanAreas < 1 || scanAreas > 10) {
-          probeFormError.style.display = 'block'; probeFormError.style.color = '#c0392b';
-          probeFormError.textContent = 'Areas to scan must be a whole number from 1 to 10 — or leave it blank for Auto.';
-          return;
-        }
-      }
-      const probeConfig = scanAreas === null
-        ? { mode: probeMode }
-        : { mode: probeMode, gapfinder_target_areas: scanAreas };
+      // The scan-size field was removed 2026-08-21, so the key is never sent and
+      // the server derives the count from the material's dependency depth after
+      // the decompose (#210) — which is what a blank field always did. The
+      // server-side 1-10 validation stays for any other caller.
+      // ⚠ Removing the field left this reading $('pScanAreas').value, which throws
+      // on a missing element. node --check cannot see a dangling id and the gate
+      // does not execute this file. Grep every id after deleting markup.
+      const probeConfig = { mode: probeMode };
       if (!file && !text) {
         probeFormError.style.display = 'block'; probeFormError.style.color = '#c0392b';
         probeFormError.textContent = 'Upload a file or paste some text.';
