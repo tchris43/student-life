@@ -9378,7 +9378,9 @@ app.get('/api/fluency/plan', async (req, res) => {
 });
 
 // POST /api/probe/v2/start — STUB entry gate (option b). Mints a probe_v2_active
-// session for a material so the Prober (via /api/chat) can run against it.
+// session for a material so the Prober (via /api/chat) can run against it — or,
+// since 2026-08-24, hands back the learner's existing unfinished scan for that
+// material (resumed:true) so re-opening the professor's link never restarts them.
 // STUB: enrollment check is deferred to the real entry-gate slice; this verifies
 // a PUBLISHED payload exists (prevents no_payload cause C) + sets material_id
 // (prevents cause B).
@@ -9392,11 +9394,33 @@ app.post('/api/probe/v2/start', async (req, res) => {
       return res.status(409).json({ error: 'probe_not_ready' });
     }
     // TODO(real-entry-gate): enrollment check (probe_enrollments) before minting.
+
+    // RESUME BEFORE MINT (2026-08-24). A learner who closed the tab and re-opened
+    // the professor's link arrives with no ?sessionId, and before this we minted a
+    // fresh probe and orphaned the half-finished one — restarting them at question 1
+    // and double-counting them in the pilot's completion numbers. An unfinished scan
+    // for this (user, material) is handed back instead; a finished one still mints,
+    // because that re-entry is a genuinely new attempt.
+    const existing = await db.getActiveProbeSessionForMaterial(req.user_id, materialId);
+    if (existing) {
+      // PRIVACY INVARIANT — echo the mode this session was LOCKED to at its own
+      // mint, NOT payloadRow.reportMode. The professor may have raised the
+      // material's report mode since; applying that here would retroactively widen
+      // what the learner already consented to. Same rule mintProbeV2Session states
+      // for the column itself (db.js), enforced on the resume path.
+      const lockedMode = existing.disclosedMode || 'none';
+      const out = { ok: true, sessionId: existing.sessionId, resumed: true };
+      if (lockedMode !== 'none' && probeV2.DISCLOSURE_NOTICES[lockedMode]) {
+        out.disclosure = { mode: lockedMode, notice: probeV2.DISCLOSURE_NOTICES[lockedMode] };
+      }
+      return res.status(200).json(out);
+    }
+
     const reportMode = payloadRow.reportMode || 'none';
     const sessionId = 'probe-v2-' + require('crypto').randomUUID();
     // LOCK the disclosure level at probe start (privacy invariant — never updated).
     await db.mintProbeV2Session({ sessionId, userId: req.user_id, materialId, disclosedMode: reportMode });
-    const out = { ok: true, sessionId };
+    const out = { ok: true, sessionId, resumed: false };
     // Mode-dependent learner notice (spec A2). 'none' → no notice shown.
     if (reportMode !== 'none') out.disclosure = { mode: reportMode, notice: probeV2.DISCLOSURE_NOTICES[reportMode] };
     return res.status(200).json(out);

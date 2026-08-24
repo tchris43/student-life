@@ -1420,6 +1420,22 @@
     // session ALREADY converted to probe_v2_active (no /start mint needed).
     const resumeSessionId = qs.get('sessionId');
     let sessionId = null;
+    // Stamp the live session id into THIS page's URL, so a reload — or a re-click of
+    // the professor's link out of a browser's history — arrives with ?sessionId and
+    // takes the resume path instead of the start screen. Before 2026-08-24 only
+    // index.html ever supplied ?sessionId (the first-session-probe redirect), so a
+    // learner who refreshed a standalone probe had nothing identifying their scan.
+    // replaceState, not pushState: the scan is one place, and a Back button that
+    // walked backwards through session ids would be a worse map than no map.
+    function stampSessionUrl(id) {
+      if (!id) return;
+      try {
+        const next = new URLSearchParams(window.location.search);
+        if (next.get('sessionId') === id) return;      // already stamped — no-op
+        next.set('sessionId', id);
+        history.replaceState(null, '', window.location.pathname + '?' + next.toString());
+      } catch (e) { /* history unavailable (sandboxed frame) — resume still works via /start */ }
+    }
     const messages = [];   // the client-side conversation, sent to /api/chat each turn
     let busy = false;
     // Learner-chosen probe MODE (set by the start-screen buttons). Sent to
@@ -3063,7 +3079,16 @@
           $('startState').textContent = j.error === 'probe_not_ready' ? 'This isn’t available yet.' : 'Could not start. Please try again.';
           $('startState').className = 'state-msg err'; setModeButtonsDisabled(false); return;
         }
+        // RESUMED — /start found this learner's unfinished scan for the material and
+        // handed it back rather than minting (server.js). Hand off to the resume
+        // path, which asks /result and replays the persisted turns; do NOT fall
+        // through, because the code below pushes 'Begin.' and streams, which is
+        // exactly the re-open-from-scratch bug 9b22e85 fixed arriving by another
+        // door. shareMode is deliberately left alone here — /result's adoptShareState
+        // is the authority on a resumed session's consent state.
+        if (j.resumed) { stampSessionUrl(j.sessionId); await enterResumedSession(j.sessionId); return; }
         sessionId = j.sessionId;
+        stampSessionUrl(sessionId);
         // The ask is keyed off /start's disclosure, which IS this session's locked
         // disclosed_mode — so a probe that shares nothing shows no control at all.
         shareMode = (j.disclosure && j.disclosure.mode) || 'none';
@@ -3122,8 +3147,9 @@
     // sealed composer. Without it the close is stranded: the problem is streamed
     // over SSE and never persisted, so the replay ends at the last SCAN question,
     // the learner answers that instead, and the Scorer reads "(no answer given)".
-    async function resume({ transferProblem = null } = {}) {
-      sessionId = resumeSessionId;
+    async function resume({ transferProblem = null, sessionId: resumeId = resumeSessionId } = {}) {
+      sessionId = resumeId;
+      stampSessionUrl(sessionId);
       sessionStorage.removeItem('summitProbeDisclosure');   // clear any stale disclosure carryover
       hide($('startScreen')); show($('chatScreen')); $('input').focus(); refreshSpine();
       // adoptShareState already ran on the /result probe that routed us here, so
@@ -3170,8 +3196,9 @@
     // firewall-safe /result first; only an active/unknown session falls through to
     // resume() — so a finished probe never hits the Prober at a non-active phase
     // (which 409s) and a learner can always get back to their report.
-    async function enterResumedSession() {
-      sessionId = resumeSessionId;
+    async function enterResumedSession(resumeId = resumeSessionId) {
+      sessionId = resumeId;
+      stampSessionUrl(sessionId);
       try {
         const res = await window.authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/result');
         // SIGNED OUT ON A REPORT LINK. Before this, a 401 fell through to resume(),
@@ -3206,12 +3233,12 @@
           // transferPending means the scan is already over and the CLOSING problem is
           // still unanswered; resume re-poses it instead of returning to the scan.
           if (j.status === 'in_progress' && j.transferPending && j.transferProblem) {
-            resume({ transferProblem: j.transferProblem });
+            resume({ transferProblem: j.transferProblem, sessionId });
             return;
           }
         }
       } catch (e) { /* network — fall through to resume(), unchanged behavior */ }
-      resume();
+      resume({ sessionId });
     }
 
     // Why Summit entry — POST /api/why-summit/start mints (or resumes) the one free

@@ -414,3 +414,81 @@ test('a resume with no pending close still replays the scan normally', async ({ 
   await expect(page.locator('#chatScreen')).not.toHaveAttribute('data-mode', 'transfer');
   await expect(page.locator('#sendBtn')).not.toHaveText('Submit my answer');
 });
+
+// ── RESUME ENTRY (2026-08-24): re-opening the professor's link must not restart ──
+// The bug: a learner opened the link, answered four questions, closed the tab and
+// re-opened the SAME link. Nothing had ever stamped ?sessionId into probe.html's own
+// URL, so they arrived with no session id and /start minted a second probe -- back at
+// question 1, with the half-finished scan orphaned in the DB and double-counted in the
+// pilot's completion numbers.
+//
+// Two halves, one per test below: stamp the id into the URL so a reload resumes, and
+// honour /start's resumed:true so a re-click of the link resumes too.
+
+// Counter-example: delete the `stampSessionUrl(sessionId)` call in begin() -> the URL
+// still reads ?materialId=m1 alone, a reload has nothing to resume from, and this fails.
+test('starting a scan stamps ?sessionId into the URL so a reload resumes it', async ({ page }) => {
+  await page.route('**/@supabase/supabase-js@*', (r) => r.fulfill(SUPA_STUB));
+  await page.route('**/api/probe/v2/start', (r) => r.fulfill({ json: { ok: true, sessionId: 'probe-v2-fresh-1', resumed: false } }));
+  await page.route('**/api/probe/v2/*/spine', (r) => r.fulfill({ json: spineAt('p1', 'Base case') }));
+  await page.route('**/api/chat', (r) => r.fulfill({
+    status: 200, contentType: 'text/event-stream',
+    body: 'data: {"type":"token","content":"Walk me through the base case."}\n\ndata: {"type":"done"}\n\n',
+  }));
+
+  await page.goto('/probe.html?materialId=m1');
+  await page.locator('#beginBtn').click();
+  await expect(page.locator('#messages')).toContainText('Walk me through the base case');
+
+  const url = new URL(page.url());
+  expect(url.searchParams.get('sessionId')).toBe('probe-v2-fresh-1');
+  expect(url.searchParams.get('materialId')).toBe('m1');   // the material must survive the stamp
+
+  // ...and the stamp is only worth anything if RELOADING it resumes. This is the
+  // literal user story: answer a question, close the tab, come back. Both params are
+  // now on the URL, so this also pins that ?sessionId wins over ?materialId at boot —
+  // otherwise the learner lands on the 'Join a session' start screen and begins again.
+  await page.route('**/api/probe/v2/*/result', (r) => r.fulfill({ json: { status: 'in_progress' } }));
+  await page.route('**/api/probe/v2/*/transcript', (r) => r.fulfill({ json: { turns: [
+    { id: 1, role: 'assistant', content: 'Walk me through the base case.' },
+    { id: 2, role: 'user', content: 'It returns without recursing.' },
+  ] } }));
+  await page.reload();
+  await expect(page.locator('#startScreen')).toBeHidden();
+  await expect(page.locator('#turnNow')).toContainText('It returns without recursing.');
+});
+
+// The other door into the same bug. Even with the URL stamped, a learner who re-clicks
+// the professor's link out of their history/email arrives at ?materialId only and
+// presses Begin -- so /start hands back the unfinished scan (resumed:true) and begin()
+// MUST route into the resume path instead of streaming a fresh opener.
+// Counter-example: delete the `if (j.resumed)` branch in begin() -> it falls through to
+// the 'Begin.' push, chatCalls becomes 1, "RE-ASKED OPENER" renders over the learner's
+// own history, and this fails. That is exactly the bug 9b22e85 fixed, arriving by a
+// different route.
+test('re-clicking the link on an unfinished scan resumes it instead of re-opening', async ({ page }) => {
+  let chatCalls = 0;
+  await page.route('**/@supabase/supabase-js@*', (r) => r.fulfill(SUPA_STUB));
+  await page.route('**/api/probe/v2/start', (r) => r.fulfill({ json: { ok: true, sessionId: 'probe-v2-existing-9', resumed: true } }));
+  await page.route('**/api/probe/v2/*/result', (r) => r.fulfill({ json: { status: 'in_progress' } }));
+  await page.route('**/api/probe/v2/*/spine', (r) => r.fulfill({ json: spineAt('p1', 'Base case') }));
+  await page.route('**/api/probe/v2/*/transcript', (r) => r.fulfill({ json: { turns: [
+    { id: 1, role: 'assistant', content: 'What stops the recursion?' },
+    { id: 2, role: 'user', content: 'The base case returns without calling itself.' },
+  ] } }));
+  await page.route('**/api/chat', (r) => { chatCalls += 1; return r.fulfill({
+    status: 200, contentType: 'text/event-stream',
+    body: 'data: {"type":"token","content":"RE-ASKED OPENER"}\n\ndata: {"type":"done"}\n\n',
+  }); });
+
+  await page.goto('/probe.html?materialId=m1');
+  await page.locator('#beginBtn').click();
+
+  // Their own work is back on screen...
+  await expect(page.locator('#turnNow')).toContainText('The base case returns without calling itself.');
+  // ...and nothing was generated, so nothing was re-asked.
+  await expect(page.locator('#messages')).not.toContainText('RE-ASKED OPENER');
+  expect(chatCalls).toBe(0);
+  // And the resumed id is stamped too, so the NEXT reload skips /start entirely.
+  expect(new URL(page.url()).searchParams.get('sessionId')).toBe('probe-v2-existing-9');
+});
