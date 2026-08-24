@@ -276,7 +276,17 @@ async function main() {
       messages: [{ role: 'user', content: `CONCEPTS:\n${conceptList(fx._analysis, fx)}\n\nQUESTION:\n${question}` }],
     });
     const out = (resp.content.find((c) => c.type === 'text') || {}).text || '';
-    return out.trim().split(/\s+/)[0].replace(/[^\w-]/g, '') || 'NONE';
+    const first = out.trim().split(/\s+/)[0].replace(/[^\w-]/g, '') || 'NONE';
+    // VALIDATE THE LABEL AGAINST THE MAP. Caught by the first --validate run: the
+    // labeller sometimes answers in prose despite the instruction, and taking the
+    // leading token then yielded "The", which scored silently as an ordinary miss.
+    // A label that names no real concept is a LABELLER failure and must be visible
+    // as one, not folded into the result it is supposed to be measuring.
+    if (first === 'NONE') return 'NONE';
+    const known = new Set((fx.payload.principle_hierarchy || []).map((n) => n && n.id).filter(Boolean));
+    if (known.has(first)) return first;
+    const ci = [...known].find((id) => id.toLowerCase() === first.toLowerCase());
+    return ci || 'UNPARSED';
   };
 
   for (const fx of fixtures) {
@@ -287,7 +297,7 @@ async function main() {
       const recorded = (fx.messages || []).find((m) => m.role === 'assistant');
       if (!recorded) continue;
       const pickedId = await label(fx, recorded.content);
-      const score = scoreOpening(fx._analysis, pickedId === 'NONE' ? null : pickedId, fx.payload);
+      const score = scoreOpening(fx._analysis, (pickedId === 'NONE' || pickedId === 'UNPARSED') ? null : pickedId, fx.payload);
       run.results.push({ fixture: fx.file, variant: 'RECORDED', score, question: recorded.content.slice(0, 300) });
       console.log(`  ${fx.file} — recorded opening -> ${pickedId} `
         + `${score.isApex ? `APEX rank ${score.rank}/${score.apexCount}` : 'not an apex'} reach ${score.reach}/${score.maxReach}`);
@@ -304,7 +314,7 @@ async function main() {
         });
         const question = (resp.content.find((c) => c.type === 'text') || {}).text || '';
         const pickedId = await label(fx, question);
-        const score = scoreOpening(fx._analysis, pickedId === 'NONE' ? null : pickedId, fx.payload);
+        const score = scoreOpening(fx._analysis, (pickedId === 'NONE' || pickedId === 'UNPARSED') ? null : pickedId, fx.payload);
         const recited = recitalCheck(fx, question, pickedId);
         run.results.push({ fixture: fx.file, variant: v.name, sha: v.sha, score, recited, question: question.slice(0, 500) });
         console.log(`  ${v.name}/${fx.file} -> ${pickedId} `
@@ -327,6 +337,7 @@ async function main() {
     const acc = byArm.get(k) || { n: 0, apex: 0, share: 0, recited: 0 };
     acc.n += 1; acc.apex += r.score.isApex ? 1 : 0; acc.share += r.score.share;
     acc.recited += (r.recited && r.recited.length) ? 1 : 0;
+    acc.unparsed += r.score.pickedId === null ? 0 : 0;
     byArm.set(k, acc);
   }
   console.log('');
