@@ -492,3 +492,59 @@ test('re-clicking the link on an unfinished scan resumes it instead of re-openin
   // And the resumed id is stamped too, so the NEXT reload skips /start entirely.
   expect(new URL(page.url()).searchParams.get('sessionId')).toBe('probe-v2-existing-9');
 });
+
+// A FAILED transcript read must never look like an EMPTY one (2026-08-24, follow-up
+// to 2d08e1b). loadPriorTurns returned [] on any non-ok response, and resume()'s
+// empty-transcript branch treats [] as "the first exchange never landed" and re-opens
+// the diagnostic with the 'Begin.' opener. On a session that already HAS answers that
+// is corruption, not recovery: a second opener is appended to a real transcript, and
+// because the client's `messages` array is empty the learner's next answer is sent to
+// the Prober with none of their history behind it.
+//
+// The invariant: a transcript read that FAILS generates nothing and sends nothing. It
+// says so and stops; a refresh is what recovers it.
+// Counter-example: restore `if (!res.ok) return [];` in loadPriorTurns -> chatCalls
+// becomes 1, "RE-ASKED OPENER" renders, the composer is live, and this fails.
+test('a FAILED transcript read stops — it never re-opens the probe as if empty', async ({ page }) => {
+  let chatCalls = 0;
+  await page.route('**/@supabase/supabase-js@*', (r) => r.fulfill(SUPA_STUB));
+  await page.route('**/api/probe/v2/*/result', (r) => r.fulfill({ json: { status: 'in_progress' } }));
+  await page.route('**/api/probe/v2/*/spine', (r) => r.fulfill({ json: spineAt('p1', 'Base case') }));
+  await page.route('**/api/probe/v2/*/transcript', (r) => r.fulfill({ status: 500, json: { error: 'internal' } }));
+  await page.route('**/api/chat', (r) => { chatCalls += 1; return r.fulfill({
+    status: 200, contentType: 'text/event-stream',
+    body: 'data: {"type":"token","content":"RE-ASKED OPENER"}\n\ndata: {"type":"done"}\n\n',
+  }); });
+
+  await page.goto('/probe.html?sessionId=probe-v2-00000000-0000-0000-0000-000000000002');
+
+  // The message first: it is the assertion that WAITS, so it gives a re-opening
+  // stream time to arrive rather than racing it. Asserting chatCalls first would
+  // read 0 before the request was even made and pass on a broken build.
+  await expect(page.locator('#messages')).toContainText('refresh'); // it says what to do
+  await expect(page.locator('#messages')).not.toContainText('RE-ASKED OPENER');
+  await expect(page.locator('#sendBtn')).toBeDisabled();            // no answering into an empty history
+  expect(chatCalls).toBe(0);                                        // nothing generated
+});
+
+// The genuinely-empty case is the OLD behaviour and must survive the guard above:
+// a transcript read that SUCCEEDS and returns zero turns means the first exchange
+// never landed, so there is no question to hand back and resume opens the probe.
+// Counter-example: treat [] like a failed read -> the learner lands on a dead screen
+// with nothing to answer, and this fails.
+test('an EMPTY-but-successful transcript read still opens the probe', async ({ page }) => {
+  let chatCalls = 0;
+  await page.route('**/@supabase/supabase-js@*', (r) => r.fulfill(SUPA_STUB));
+  await page.route('**/api/probe/v2/*/result', (r) => r.fulfill({ json: { status: 'in_progress' } }));
+  await page.route('**/api/probe/v2/*/spine', (r) => r.fulfill({ json: spineAt('p1', 'Base case') }));
+  await page.route('**/api/probe/v2/*/transcript', (r) => r.fulfill({ json: { turns: [] } }));
+  await page.route('**/api/chat', (r) => { chatCalls += 1; return r.fulfill({
+    status: 200, contentType: 'text/event-stream',
+    body: 'data: {"type":"token","content":"Walk me through the base case."}\n\ndata: {"type":"done"}\n\n',
+  }); });
+
+  await page.goto('/probe.html?sessionId=probe-v2-00000000-0000-0000-0000-000000000003');
+
+  await expect(page.locator('#messages')).toContainText('Walk me through the base case');
+  expect(chatCalls).toBe(1);
+});
