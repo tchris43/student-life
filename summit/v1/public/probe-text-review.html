@@ -78,6 +78,39 @@
     .retry-box p { margin: 0 0 10px; font-size: 0.9rem; opacity: 0.75; line-height: 1.5; }
     .retry-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
     [hidden] { display: none !important; }
+  
+    /* ⚠ THESE CLASSES WERE NEVER DEFINED (2026-08-21). The markup uses .btn,
+       .btn-primary and .linkish; this page links summit-ui.css, which provides
+       .su-btn. Nothing bridged the two, so every control on the review stop
+       rendered as a raw browser default — a bare bordered string of text. Taylor
+       screenshotted it as "does not match the vibe"; it was not styled at all.
+
+       Mapped rather than renamed: the markup and its JS keep working, and the one
+       action a professor is here to take reads as the primary. */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      font: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
+      min-height: 44px; padding: 8px 20px; text-decoration: none;
+      border: 2px solid var(--su-accent, #2A2A52); border-radius: var(--su-r-control, 6px);
+      background: transparent; color: var(--su-accent, #2A2A52);
+    }
+    .btn:hover { background: var(--su-accent-soft, #ECEDF5); }
+    .btn:focus-visible { outline: 3px solid var(--su-accent, #2A2A52); outline-offset: 2px; }
+    .btn[disabled] { opacity: .55; cursor: default; }
+    .btn-primary {
+      background: var(--su-accent, #2A2A52); color: var(--su-on-accent, #fff);
+    }
+    .btn-primary:hover {
+      background: var(--su-accent-deep, #1A1A3E); border-color: var(--su-accent-deep, #1A1A3E);
+    }
+    /* "Something looks wrong — show the full text" is an escape hatch, not a
+       command. It should read as a link so it never competes with Accept. */
+    .linkish {
+      background: none; border: 0; padding: 0; font: inherit; font-size: 14px;
+      color: var(--su-accent, #2A2A52); font-weight: 600; cursor: pointer;
+      text-decoration: underline; text-underline-offset: 2px;
+    }
+    .linkish:hover { color: var(--su-accent-deep, #1A1A3E); }
   </style>
 </head>
 <body>

@@ -77,8 +77,18 @@
     }
     .menu-dropdown .menu-item:hover { background: rgba(232, 93, 74, 0.18); color: #ffffff; }
 
-    .dashboard-container { padding: 40px 24px; flex: 1; overflow-y: auto; }
-    .dashboard-container > .view { max-width: 960px; margin: 0 auto; }
+    /* ── FULL-BLEED (2026-08-21) ───────────────────────────────────────────
+       Same fix the student dashboard got: this was `padding: 40px 24px` plus
+       `.view { max-width: 960px; margin: 0 auto }`, which squeezed the instructor
+       app into a centred document column. The band ran wall to wall above a
+       960px page. The gutter moves INSIDE so the band, the rules and the material
+       rows all reach both edges. Prose stays capped in `ch` where it matters. */
+    .dashboard-container { padding: 0; flex: 1; overflow-y: auto; }
+    .dashboard-container > .view { max-width: none; margin: 0; }
+    .dashboard-container > .view > * { padding-left: clamp(20px, 4vw, 56px); padding-right: clamp(20px, 4vw, 56px); }
+    /* The su blocks carry their own gutter; do not double it. */
+    .dashboard-container > .view > .su { padding-left: 0; padding-right: 0; }
+    .dashboard-container > .view > *:first-child { padding-top: 24px; }
     .view.hidden { display: none; }
 
     /* ---- Sidebar (recent courses / probes) ---- */
@@ -172,22 +182,34 @@
     .demo-link:hover { text-decoration: underline; }
 
     /* ---- Buttons ---- */
+    /* ── ON THE SHARED SYSTEM (2026-08-21) ─────────────────────────────────
+       The instructor side went onto summit-ui.css a screen at a time and only its
+       HOME got there; everything below was still coral #e85d4a primaries, #ececea
+       grey chips and 10px cards. Taylor found four of these one screenshot at a
+       time. Retargeted onto the tokens rather than rewritten: the class names stay,
+       so every call site and every JS reference keeps working. */
     button.primary {
-      padding: 10px 18px; font-size: 0.95em; background: #e85d4a; color: white;
-      border: none; border-radius: 6px; cursor: pointer; font-weight: 500; min-height: 40px;
+      padding: 10px 18px; font-size: 0.95em;
+      background: var(--su-accent, #2A2A52); color: var(--su-on-accent, #fff);
+      border: 2px solid var(--su-accent, #2A2A52); border-radius: var(--su-r-control, 6px);
+      cursor: pointer; font-weight: 600; min-height: 40px;
     }
-    button.primary:hover { background: #d04a37; }
-    button.primary:disabled { background: #ccc; cursor: not-allowed; }
+    button.primary:hover {
+      background: var(--su-accent-deep, #1A1A3E); border-color: var(--su-accent-deep, #1A1A3E);
+    }
+    button.primary:disabled { opacity: .55; cursor: not-allowed; }
     button.secondary {
-      padding: 10px 18px; font-size: 0.95em; background: white; color: #444;
-      border: 1px solid #cfcfd6; border-radius: 6px; cursor: pointer; min-height: 40px;
+      padding: 10px 18px; font-size: 0.95em; background: transparent;
+      color: var(--su-accent, #2A2A52);
+      border: 2px solid var(--su-accent, #2A2A52); border-radius: var(--su-r-control, 6px);
+      cursor: pointer; font-weight: 600; min-height: 40px;
     }
-    button.secondary:hover { background: #f5f5f8; }
+    button.secondary:hover { background: var(--su-accent-soft, #ECEDF5); }
 
     /* ---- Course cards ---- */
     .course-card {
       display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
-      background: white; border: 1px solid #e5e5e5; border-radius: 10px;
+      background: var(--su-bg, #fff); border: 1px solid var(--su-hair, #e5e5e5); border-radius: 0;
       padding: 16px 20px; margin-bottom: 10px;
     }
     a.course-card { text-decoration: none; color: inherit; cursor: pointer; }
@@ -211,7 +233,7 @@
     .courses-empty { color: #888; background: #f9fafb; border-radius: 8px; padding: 24px 20px; text-align: center; }
 
     /* ---- Material (probe) cards — ported from the old materials manager ---- */
-    .mat { border: 1px solid #ececea; border-radius: 10px; padding: 16px 18px; margin-top: 12px; background: #fbfbf8; }
+    .mat { border: 1px solid var(--su-hair, #ececea); border-radius: 0; padding: 16px 18px; margin-top: 12px; background: var(--su-bg, #fff); }
     /* Flash the card you arrived at from the sidebar so it's obvious which probe you clicked. */
     .mat-focus { border-color: #cf5b4e; box-shadow: 0 0 0 3px rgba(207, 91, 78, 0.15); }
     .mat-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
@@ -232,7 +254,7 @@
        Deliberately NOT a row of rounded cards: left-aligned figures on a hairline
        rule, mono for the numerals so the digits align in a column the eye can
        scan. Every number counts PEOPLE (see shapeCompletionCounts). */
-    .mat-strip { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 26px; margin-top: 13px; padding-top: 11px; border-top: 1px solid #ececea; }
+    .mat-strip { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 26px; margin-top: 13px; padding-top: 11px; border-top: 1px solid var(--su-hair, #ececea); }
     .strip-cell { min-width: 62px; }
     .strip-n { display: block; font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; font-size: 19px; font-weight: 600; color: #2a2a2a; line-height: 1.15; font-variant-numeric: tabular-nums; }
     .strip-l { display: block; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.5px; color: #8a8a82; margin-top: 3px; }
@@ -243,17 +265,39 @@
     .mat-strip-note { flex-basis: 100%; font-size: 11.5px; color: #a3a39b; margin-top: 9px; }
     /* Empty / unpublished / sharing-off. An empty state that reads as broken is
        worse than no state at all, so these say which of the three it is. */
-    .mat-strip-msg { margin-top: 13px; padding-top: 11px; border-top: 1px solid #ececea; font-size: 12.5px; color: #8a8a82; }
+    .mat-strip-msg { margin-top: 13px; padding-top: 11px; border-top: 1px solid var(--su-hair, #ececea); font-size: 12.5px; color: var(--su-mute, #8a8a82); }
     .mat-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
-    .act { font-size: 13px; font-weight: 600; padding: 7px 13px; border-radius: 8px; text-decoration: none; border: none; cursor: pointer; font-family: inherit; }
-    .act-primary { background: #1a1a3e; color: #fff; }
-    .act-primary:hover { background: #2a2a52; }
-    .act-secondary { background: #ececea; color: #4a4a52; }
-    .act-secondary:hover { background: #e0e0db; }
-    .act-publish { background: #cf5b4e; color: #fff; }
-    .act-publish:hover { background: #b94d41; }
-    .state-msg { font-size: 14.5px; line-height: 1.55; color: #6a6a62; padding: 14px 0; }
-    .state-msg.err { color: #c14b3e; }
+    /* The per-material actions. These were six chips of near-equal weight — a
+       navy one, four greys and a red — so nothing said which mattered. Now the
+       accent marks the ONE action a professor came for (the class report), publish
+       carries the state scale because publishing is a state change, and the rest
+       are quiet outlines. */
+    .act {
+      font-size: 13px; font-weight: 600; padding: 7px 13px;
+      border-radius: var(--su-r-control, 6px); text-decoration: none;
+      border: 1px solid transparent; cursor: pointer; font-family: inherit;
+    }
+    .act-primary {
+      background: var(--su-accent, #1a1a3e); color: var(--su-on-accent, #fff);
+      border-color: var(--su-accent, #1a1a3e);
+    }
+    .act-primary:hover {
+      background: var(--su-accent-deep, #2a2a52); border-color: var(--su-accent-deep, #2a2a52);
+    }
+    .act-secondary {
+      background: transparent; color: var(--su-mid, #4a4a52);
+      border-color: var(--su-hair, #ececea);
+    }
+    .act-secondary:hover {
+      background: var(--su-bg-alt, #e0e0db); color: var(--su-ink, #111417);
+    }
+    .act-publish {
+      background: var(--su-held-fill, #cf5b4e); color: #fff;
+      border-color: var(--su-held-fill, #cf5b4e);
+    }
+    .act-publish:hover { background: var(--su-held, #b94d41); border-color: var(--su-held, #b94d41); }
+    .state-msg { font-size: 14.5px; line-height: 1.55; color: var(--su-mid, #6a6a62); padding: 14px 0; }
+    .state-msg.err { color: var(--su-gap, #c14b3e); }
 
     /* decomposing indicator */
     #decomposing { display: none; padding: 22px 6px 18px; margin-top: 10px; }
@@ -330,7 +374,9 @@
     }
 
     @media (max-width: 600px) {
-      .dashboard-container { padding: 28px 18px; }
+      .dashboard-container { padding: 0; }
+      .dashboard-container > .view > * { padding-left: 18px; padding-right: 18px; }
+      .dashboard-container > .view > .su { padding-left: 0; padding-right: 0; }
       .dashboard-header { flex-wrap: wrap; gap: 12px; }
       .dashboard-header .user-info { display: none; }
       .launch h2 { font-size: 1.5em; }

@@ -49,7 +49,20 @@
        scale instead of this file's own near-misses of it.
        ====================================================================== */
     body { display: flex; flex-direction: column; background: var(--su-bg-alt); }
-    .gapmap-main { width: 100%; max-width: 860px; margin: 0 auto; padding: 0; box-sizing: border-box; }
+    /* FULL-BLEED (2026-08-21), matching every other surface. Was a centred 860px
+       column, so the band floated in the middle of the window with page-grey
+       either side. The gutter lives on the sections instead; prose is capped in
+       `ch` where it matters, and the concept rows use the width — which is the
+       point of a map. */
+    .gapmap-main { width: 100%; max-width: none; margin: 0; padding: 0; box-sizing: border-box; }
+    .gm-back{
+      display:inline-flex; align-items:center; gap:6px; flex:0 0 auto;
+      font-size:13px; font-weight:600; text-decoration:none;
+      color:var(--su-on-accent, #fff); opacity:.85;
+      padding:4px 8px; border-radius:var(--su-r-control, 6px);
+    }
+    .gm-back:hover{opacity:1; background:rgba(255,255,255,.12);}
+    .gm-back:focus-visible{outline:2px solid var(--su-on-accent, #fff); outline-offset:2px;}
     .demo-ribbon {
       font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
       color: var(--su-shaky); background: var(--su-shaky-wash);
@@ -435,25 +448,18 @@
   </style>
 </head>
 <body>
-  <header class="header">
-    <div class="header-left">
-      <svg class="header-logo" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Summit logo">
-        <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.6"/>
-        <polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
-      </svg>
-      <h1>SUMMIT</h1>
-      <span class="header-subtitle">Class Insight</span>
-    </div>
-    <div class="header-actions">
-      <button class="header-btn" onclick="window.location.href='/professor.html'">← Materials</button>
-    </div>
-  </header>
+  <!-- ⚠ ONE NAV. The old .header (wordmark + "Class Insight" + a Materials
+       button) sat directly above the su-band, which carries the same wordmark —
+       two dark bars stacked, saying the same thing twice (Taylor, 2026-08-21).
+       The band wins because it belongs to the page's own system; the escape route
+       moved into it, the way the probe report's did. -->
 
   <main class="gapmap-main su">
     <div class="su-band">
       <b>Summit</b>
       <span>Class report</span>
       <span class="su-band-end" id="gm-band-context"></span>
+      <a class="gm-back" href="/professor.html">&larr; Materials</a>
     </div>
     <div class="demo-ribbon" id="ribbon" style="display:none">Illustrative example · mocked data</div>
     <div class="gapmap-card">
