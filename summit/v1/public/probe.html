@@ -174,11 +174,41 @@
       .chat-screen[data-mode="transfer"] .chat-col {
         display: flex; flex-direction: column;
       }
+      /* WHO SHRINKS FIRST, and it was the wrong one. The problem pane was
+         `flex: 0 0 auto` and the answer area `flex: 1 1 auto`, so on a short screen
+         the ANSWER BOX absorbed every missing pixel — measured 34px tall at a
+         480px viewport, with its own row overflowing it. Inverted: the answer box
+         is content-sized and always whole, and the problem pane shrinks and
+         scrolls. A learner can re-read the problem by scrolling; they cannot type
+         into a box that is not there. */
       .chat-screen[data-mode="transfer"] .messages {
-        border-right: 0; border-bottom: 1px solid #d9e2f0; flex: 0 0 auto; max-height: 45vh;
+        border-right: 0; border-bottom: 1px solid #d9e2f0;
+        flex: 1 1 auto; min-height: 0; max-height: 45vh; overflow-y: auto;
       }
-      .chat-screen[data-mode="transfer"] .input-area { flex: 1 1 auto; padding: 0 18px 16px; }
+      .chat-screen[data-mode="transfer"] .input-area { flex: 0 0 auto; padding: 0 18px 16px; }
       .chat-screen[data-mode="transfer"] .spine { flex-basis: auto; }
+
+      /* ⚠ THE STRETCH RULES MUST COME BACK OFF HERE (fixed 2026-08-21).
+         Above this breakpoint the answer box is the RIGHT-HAND PANE of a grid, so
+         `.input-row { flex: 1 1 auto; min-height: 0 }` and `.composer { min-height:
+         0; max-height: none }` are correct — they fill a tall column.
+
+         Below it the grid is gone (see .chat-col above) and there is no tall column
+         to fill. Those same rules then hand the composer NO FLOOR: measured at
+         771px the row came out 22px tall and the composer 4px, the placeholder was
+         clipped mid-sentence, "+" fell out of the bottom of the box and "Submit my
+         answer" drew on top of the label. A learner reaching the last and most
+         important turn of the probe found nowhere to type.
+
+         So the narrow layout reverts to the ordinary composer: content-sized row,
+         and the base 62px floor / 220px ceiling back. Verified in a browser at 771
+         and 860 — tests/browser/transfer-composer.spec.js. */
+      .chat-screen[data-mode="transfer"] .input-row {
+        flex: 0 0 auto; align-items: flex-end;
+      }
+      .chat-screen[data-mode="transfer"] .composer {
+        min-height: 62px; max-height: 220px; overflow-y: auto;
+      }
     }
 
     /* ── THE FOCUSED CARD (2026-08-20, stage 2) ───────────────────────────
