@@ -183,6 +183,29 @@ test('screen: incomplete', async ({ page }) => {
   await shoot(page, '5-incomplete');
 });
 
+// A FINISHED REPORT MUST NOT BE A DEAD END. The card's escape link is painted
+// over by .rep (position:fixed, full viewport), so "there is a link in the DOM" was
+// not the same as "a learner can leave". Counter-example: remove .rep-back from
+// either header and this fails — including the click, which is what proves the
+// link is reachable rather than merely present.
+test('screen: report is not a dead end', async ({ page }) => {
+  await stub(page, { result: READY });
+  await page.goto('/probe.html?sessionId=s1');
+  await page.waitForTimeout(700);
+
+  const back = page.locator('.arr .rep-back');
+  await expect(back, 'no way back from the arrival screen').toBeVisible();
+
+  // And it survives the hand-off into the note stepper, which is the screen that
+  // covers everything else.
+  await page.locator('#arrGo').click();
+  await page.waitForTimeout(400);
+  const stepperBack = page.locator('.rep .rep-back');
+  await expect(stepperBack, 'no way back from the note stepper').toBeVisible();
+  await stepperBack.click();
+  await expect(page).toHaveURL(/onboarding\/dashboard\.html$/);
+});
+
 test('screen: report', async ({ page }) => {
   await stub(page, { result: READY });
   await page.goto('/probe.html?sessionId=s1');
