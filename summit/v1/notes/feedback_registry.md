@@ -558,6 +558,41 @@ frontend/navigation defects, not pedagogy — they are Taylor's builds, not Scot
 
 ## Probe Mode (Gap-Finder / Pre-Test — Prober, Scorer, report card)
 
+### CORRECTION — the coverage problem is a LABELING problem, and the funnel was never built (2026-08-24, Taylor + Claude)
+Source: every scored probe-v2 session, read from the DB. Full write-up +
+re-runnable query: `notes/specs/gap_finder_funnel_plan.md`.
+
+**Retires the primary root cause filed on 2026-08-21** (*"the Gap-Finder cannot ask
+about a concept that has no seed problem"*). Seeds are not consumed one per concept:
+one seed covered all 10 concepts of Monopolies, two carried DFS to ten, and Interview
+Prep had MORE seeds than DFS while measuring fewer concepts. **Concepts measured lands
+on 8–10 regardless of map size or seed count** — session length is the binding
+constraint, and it matches `probe-spine.js`'s independent `TYPICAL_SCAN` (median 8).
+Coverage reads fine at 10 concepts and terrible at 31 because the numerator is fixed
+and the denominator is not.
+
+**The deeper finding: `gap_finder_intent_spec.md` v2 (2026-08-07) decided a FUNNEL —
+probe the apex of each cluster, infer downward, label every principle measured /
+inferred / defaulted — and none of it is implemented.** "apex" and "funnel" appear in
+no prompt; there is no inference step in `lib/`; `agent_scorer.md:31` says the
+opposite (only probed principles appear). So Interview Prep probing
+`topological_sort` and skipping `graphs_bfs_dfs` beneath it was the funnel working as
+designed, and we logged it as a defect — the report simply has no way to say
+"skipped because you had the concept above it."
+
+**New evidence for the one number the funnel rests on.** Backtest over every
+prerequisite pair where both ends were probed: at dependent ≥70, the prerequisite was
+also ≥70 only **78%** of the time (68 pairs), with one prerequisite at **15** under a
+solid dependent — the hollow-apex case the spec predicted. At ≥80 it was 100%, but on
+13 pairs. Capping inference at one level buys nothing (two levels down scored 83%).
+**Rules 70 out; does not ratify 80.**
+
+**Status: ⏳ Scott-pending** on the inference threshold + whether an inferred concept
+ever shows the learner a number; **🛠 Taylor owns** whether the professor's coverage
+line counts inferred as covered (send Reynolds a yes/no). No build started — nothing
+in the plan doc is approved.
+
+
 ### The scan covers a quarter of the material because there are 5 seed problems for 31 concepts (2026-08-21, Taylor + Claude)
 Source: live material "Interview Prep" + scored session `probe-v2-439b8672`, read directly from the DB.
 
