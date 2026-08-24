@@ -136,14 +136,60 @@ const PICK_PROBLEM_TOOL = {
           + 'PROBLEM because of the belief they stated. It hints at nothing and gives no answer — '
           + 'they find out by attempting it. Empty string when problem_id is empty.',
       },
+      no_misconception: {
+        type: 'boolean',
+        // THE NULL EXIT. Without it this tool cannot say "nothing is wrong here":
+        // every other field is required, so a matcher handed a gap the scorer
+        // described as CORRECT ("Correct answer produced but only after the Prober
+        // scaffolded the argument") has no move except to INVENT a belief. That is
+        // what shipped in session probe-v2-49667e77. looksLikeAbsence() is the other
+        // defense and it has been widened twice (2026-08-17, 2026-08-19) without
+        // catching this shape - a closed keyword list cannot enumerate the Scorer's
+        // phrasings, so the model needs a way to decline for itself.
+        description: [
+          'TRUE when the scorer note does not describe a WRONG BELIEF the learner asserted.',
+          'Set it when the note says the answer was correct, when it records something the',
+          'learner never produced or never reached, or when their words are correct FOR THE',
+          'QUESTION THEY WERE ASKED. When true, leave every other field empty - the card is',
+          'dropped and the principle is reported as a gap instead.',
+          'Declining is a CORRECT and expected outcome, not a failure to find something.',
+          'A correction aimed at a belief the learner does not hold is worse than silence.',
+        ].join(' '),
+      },
     },
-    required: ['belief_short', 'explanation', 'belief_restated', 'quote', 'quote_turn', 'problem_id', 'connection'],
+    required: ['no_misconception', 'belief_short', 'explanation', 'belief_restated', 'quote', 'quote_turn', 'problem_id', 'connection'],
   },
 };
 
 function buildMatcherPrompt() {
   return [
     "You do THREE things with a learner's stated misconception. None is optional.",
+    '',
+    'FIRST, decide whether there IS a misconception. A misconception is something the learner',
+    'ASSERTED that is FALSE. Not a weakness, not a silence, not a thing they never got to.',
+    'If you cannot point to words of theirs that are wrong, set no_misconception TRUE, leave',
+    'every other field empty, and stop. Declining is a correct answer; inventing a belief to',
+    'fill the required fields is the failure.',
+    '',
+    'The scorer note is your evidence, and it often describes NO misconception. Judge it',
+    'against these, which are real notes:',
+    '',
+    '  DECLINE - "Correct answer produced but only after the Prober scaffolded the argument."',
+    '    It says the answer was CORRECT. Slow is not wrong.',
+    '  DECLINE - "Implicit in memoization discussion; not articulated as a distinct strategy."',
+    '    Never stated is not stated wrongly.',
+    '  DECLINE - "Mechanism understood for seen problems; did not transfer to uniquePaths or',
+    '    produce the 2D memo key." They did not REACH the new problem. Silence on new ground',
+    '    is not a false belief about it, and their words about the OLD problem were correct.',
+    '',
+    '  CARD - "Named the symptom (same work over and over) but not the structural property."',
+    '    They asserted a trigger for DP, and that trigger is wrong.',
+    '  CARD - "Failed to transfer: claimed O(1) space for a 2D grid." They ASSERTED something',
+    '    about the new problem and it is false.',
+    '',
+    'The last two pairs are the whole test: DID NOT PRODUCE IT on the new problem declines;',
+    'SAID SOMETHING FALSE about it cards. Check the question above each turn before deciding -',
+    'an answer that is correct for the question asked is never a misconception.',
     '',
     '0. NAME IT, then RESTATE IT. belief_short is a headline of at most 8 words naming the wrong',
     '   idea ("Base case counts 0, not 1") — it is what the learner reads first, and ten of them',
@@ -174,11 +220,15 @@ function buildMatcherInput(gap, problems, learnerTurns) {
     .map((p) => `- id: ${p.id}\n  title: ${p.title}\n  discriminates: ${p.discriminates}`)
     .join('\n');
   // The learner's own turns, so the quote can be copied rather than invented.
-  // Capped: a long scan would otherwise dominate the call, and a belief lives in
-  // what they SAID, so only their turns are sent - never the Prober's questions.
+  // Capped: a long scan would otherwise dominate the call. Each turn is preceded
+  // by the question it answered, UNLABELLED, so the answer is read in the context
+  // it was given in. Only the LEARNER line carries an [id] and is quotable.
   const turns = (learnerTurns || [])
     .slice(0, 40)
-    .map((t) => `[${t.id}] ${String(t.content).slice(0, 600)}`)
+    .map((t) => (t.asked
+      ? `asked: "${String(t.asked).slice(0, 300)}"
+[${t.id}] LEARNER: ${String(t.content).slice(0, 600)}`
+      : `[${t.id}] LEARNER: ${String(t.content).slice(0, 600)}`))
     .join('\n');
   return [
     `PRINCIPLE: ${gap.name || gap.principle_id}`,
@@ -189,7 +239,10 @@ function buildMatcherInput(gap, problems, learnerTurns) {
     'THE CLOSED LIST OF PROBLEMS:',
     list || '(none authored for this principle — return an empty problem_id)',
     '',
-    "THE LEARNER'S OWN TURNS (copy the quote from ONE of these, verbatim, with its [id]):",
+    "THE LEARNER'S OWN TURNS. Each is preceded by the question it answered, for context",
+    'only - an answer that is CORRECT for the question asked is not a misconception, and',
+    'gets no card. Copy the quote from ONE of the [id] LEARNER lines, verbatim, with its',
+    '[id]. Never quote an "asked:" line - it has no [id] and will not render.',
     turns || '(no learner turns supplied — return an empty quote)',
   ].join('\n');
 }
@@ -279,11 +332,27 @@ function looksLikeStrength(gap) {
 async function buildMisconceptionCards({
   gaps, materialId, callModelWithTool, sessionId, transcript, principleHierarchy,
 }) {
-  // Only the learner's turns: a belief lives in what THEY said, and sending the
-  // Prober's questions back would invite quoting the question instead.
-  const learnerTurns = (Array.isArray(transcript) ? transcript : [])
-    .filter((t) => t && t.role === 'user' && typeof t.content === 'string')
-    .map((t) => ({ id: t.id, content: t.content }));
+  // Only the learner's turns are QUOTABLE - a belief lives in what THEY said,
+  // and the quote is highlighted inside their own bubble. But a bare answer is
+  // not a belief: "O(n) and O(1)" is CORRECT when the question asked about SPACE
+  // and wrong when it asked about time. Session probe-v2-49667e77 (2026-08-24)
+  // shipped three cards that read space answers as time claims. So each learner
+  // turn carries `asked` - the Prober question it answered - as CONTEXT only.
+  //
+  // AUDIT: `asked` is context, NEVER quotable. It is rendered without an [id] so
+  // the quote verification below cannot resolve it. If a future edit gives it an
+  // [id], the model can quote a question and the transcript highlight will
+  // silently fail to render.
+  const rows = Array.isArray(transcript) ? transcript : [];
+  const learnerTurns = rows
+    .map((t, i) => ({ t, prev: rows[i - 1] }))
+    .filter(({ t }) => t && t.role === 'user' && typeof t.content === 'string')
+    .map(({ t, prev }) => ({
+      id: t.id,
+      content: t.content,
+      asked: (prev && prev.role === 'assistant' && typeof prev.content === 'string')
+        ? prev.content : null,
+    }));
   if (!Array.isArray(gaps) || gaps.length === 0) return [];
   // Concept tags written onto the carve at decompose time (lib/concept-tagger.js).
   // Absent on every carve made before the tagger shipped, which is exactly why
@@ -363,6 +432,25 @@ async function buildMisconceptionCards({
       );
       let block = resp && resp.content && resp.content.find((b) => b.type === 'tool_use');
       let out = (block && block.input) || {};
+      // THE DECLINE, honoured BEFORE anything else reads the fields. It has to
+      // come first: the empty-explanation retry below treats blank fields as a
+      // matcher that failed, so checking this later would bully a correct
+      // decline into inventing the belief it just declined to invent.
+      // The principle still reaches the learner - as a gap, which is what the
+      // scorer actually described.
+      if (out && out.no_misconception === true) {
+        cards.push({
+          kind: 'gap',
+          principle_id: gap.principle_id,
+          principle: gap.name || null,
+          scorer_note: gap.blurb,
+          belief: null, quote: null, quote_turn: null,
+          problem: null, connection: null, explanation: null,
+          score: typeof gap.score === 'number' ? gap.score : null,
+          match_status: 'absence',
+        });
+        continue;
+      }
       explanation = trimClean(out.explanation, MAX_EXPLANATION_CHARS);
       // ROOT CAUSE of the grader-note beliefs in session probe-v2-3a1f561d: the
       // field was added to the tool and the prompt, and never read off the first

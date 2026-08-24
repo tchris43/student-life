@@ -319,3 +319,59 @@ test('P8 is covered, and its pair is the discriminator', () => {
   // "exponential growth is the trigger" belief.
   assert.match(probs.find((p) => p.id === 'LC46').discriminates, /never repeats|no subproblem/i);
 });
+
+// ---------------------------------------------------------------------------
+// Session probe-v2-49667e77 (2026-08-24). Taylor got three cards correcting
+// beliefs he never held. Root cause was TWO defects, one per test below.
+// ---------------------------------------------------------------------------
+
+// DEFECT 1 — the matcher was handed the learner's answers with the Prober's
+// questions stripped, so it re-read a SPACE answer as a TIME claim.
+// Counter-example: revert buildMatcherInput to `[id] content` and this fails.
+test('the question that prompted each answer is sent as context', async () => {
+  const model = fakeModel({
+    problem_id: '', connection: '', explanation: 'x', belief_restated: 'You said x.',
+  });
+  await buildMisconceptionCards({
+    gaps: [gap()],
+    materialId: MATERIAL,
+    callModelWithTool: model,
+    sessionId: 's1',
+    transcript: [
+      { id: 1, role: 'assistant', content: 'both O(n) time — what is the space difference?' },
+      { id: 2, role: 'user', content: 'recursive is O(n) and bottom up is O(1)' },
+    ],
+  });
+  const sent = model.calls[0].messages[0].content;
+  assert.match(sent, /what is the space difference/,
+    'the Prober question must reach the matcher as context');
+  assert.match(sent, /\[2\] LEARNER: recursive is O\(n\)/,
+    'only the learner line carries the [id] and is quotable');
+  assert.doesNotMatch(sent, /\[1\]/,
+    'the question must NOT carry an [id] — it would become quotable');
+});
+
+// DEFECT 2 — a gap the scorer described as CORRECT still reached the matcher,
+// whose schema required a belief, so it invented one. The matcher needs a way
+// to decline. Counter-example: drop the no_misconception check and this fails.
+test('the matcher can decline: no_misconception drops the card', async () => {
+  const model = fakeModel({
+    no_misconception: true,
+    problem_id: '', connection: '', explanation: '', belief_restated: '', belief_short: '',
+  });
+  const cards = await buildMisconceptionCards({
+    // P7's real blurb from the session: the scorer said the answer was CORRECT.
+    gaps: [gap({
+      principle_id: 'P7',
+      name: 'Naive recursive Fibonacci runtime: O(2^n)',
+      blurb: 'Correct answer produced but only after the Prober scaffolded the argument; derivation not owned.',
+      score: 45,
+    })],
+    materialId: MATERIAL, callModelWithTool: model, sessionId: 's1',
+  });
+  assert.strictEqual(cards.length, 1);
+  assert.strictEqual(cards[0].kind, 'gap', 'a declined belief is a gap, not a misconception');
+  assert.strictEqual(cards[0].belief, null);
+  assert.strictEqual(cards[0].match_status, 'absence');
+  assert.strictEqual(model.calls.length, 1, 'declining must NOT trigger the empty-field retry');
+});

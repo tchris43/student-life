@@ -871,6 +871,12 @@ inherits it, so never add per-call-site provider branches.
 - If a layout test passes but the page is unscrollable by hand: the test used `scrollIntoView`. `overflow:hidden` still accepts programmatic `scrollTop` — only `page.mouse.wheel` reproduces a user. Use `tests/browser/helpers/scroll.js`.
 - Repro/regression: `npx playwright test tests/browser/scroll-reachability.spec.js`
 
+## Misconception cards correcting a belief the learner never held
+- If a card says the learner claimed X but the transcript shows they answered a DIFFERENT question correctly: the matcher used to see learner turns with the Prober's questions stripped. Each turn now carries `asked` (`lib/misconception-cards.js`, learnerTurns). If a card is still context-blind, check that `transcript` was actually passed to `buildMisconceptionCards` — it is optional, and without it `asked` is null everywhere.
+- If a card exists for a principle whose scorer note says the answer was CORRECT, or that the learner never produced/reached something: the matcher must set `no_misconception` and be dropped to a `kind:'gap'` row. Check the decline branch fires BEFORE the empty-explanation retry — checking it after lets the retry bully a correct decline into inventing a belief. `looksLikeAbsence()` is only a keyword screen and cannot catch phrasings like "Correct answer produced" or "did not transfer"; the model's own decline is the real defense.
+- If two cards quote the SAME turn id: there is no dedup on `quote_turn`. Nothing prevents it structurally — verify with `experiments/misconception/sweep_cards.js`, which reports duplicate quote turns across N runs.
+- To measure any of the above: `node experiments/misconception/sweep_cards.js 8` re-runs the card build over a recorded session and prints per-principle fire rates. A single run cannot see an intermittent defect — the memo-key bug fixed 2026-08-24 showed up 1 run in 4.
+
 ## Concept tagger / misconception-card coverage
 - If a card shows a belief but NO problem on a topic the catalog covers: the carve has no concept tags. Check `probe_materials.probe_payload.principle_hierarchy[].concepts` — absent on every carve made before 2026-08-20, and the material-keyed fallback in `lib/misconception-catalog.js` only covers Reynolds' DFS material. Re-carve to tag.
 - If cards lost coverage after a catalog edit: check `lib/concept-bank.js` — a renamed concept id orphans every carve already tagged with the old one. Ids are persisted; add, never rename.
