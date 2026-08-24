@@ -6251,6 +6251,75 @@ async function listProbeMaterials(ownerUserId) {
   }));
 }
 
+// Owner-scoped: the raw rows behind the professor's completion strip, for ALL of
+// his materials in TWO queries rather than one per card.
+//
+// IN ONE LINE: "how far did my class actually get, and did the Scorer quietly die
+// on any of them" — the question the fall pilot had no way to answer.
+//
+// The OWNER GATE is the first query: material ids come only from rows already
+// filtered by owner_user_id, and the session query is scoped to that id list. A
+// caller therefore cannot reach a session belonging to a material they do not own,
+// even by guessing a material id — there is no id to pass in. Same posture as
+// getProbeReportsForMaterial, widened from one material to the caller's own set.
+//
+// AUDIT: N+1 avoidance is the whole point (professor.html carried an AUDIT note
+// saying a per-card count would mean one fetch per material). If a professor ever
+// accumulates enough materials that the .in() list gets unwieldy, page the FIRST
+// query — never fall back to a loop over materials.
+//
+// AUDIT: returns RAW rows. The disclosure ladder is NOT applied here; it lives in
+// the pure probeV2.shapeCompletionCounts so it is unit-testable. Any new caller of
+// this helper must run the shaper — reading these rows directly would hand a
+// professor sessions from students who were promised invisibility.
+async function getProbeCompletionCounts(ownerUserId) {
+  const client = getClient();
+  if (!client) throw new Error('getProbeCompletionCounts requires Supabase to be configured');
+  if (!ownerUserId) throw new Error('getProbeCompletionCounts: ownerUserId is required');
+
+  const { data: mats, error: e1 } = await client
+    .from('probe_materials')
+    .select('material_id, title, payload_status, report_mode, created_at')
+    .eq('owner_user_id', ownerUserId)
+    .order('created_at', { ascending: false });
+  if (e1) throw new Error(`getProbeCompletionCounts failed: ${e1.message}`);
+  if (!mats || !mats.length) return [];
+
+  const ids = mats.map((m) => m.material_id);
+  const { data: rows, error: e2 } = await client
+    .from('sessions')
+    // disclosed_mode is load-bearing, not decorative: it is what keeps a student
+    // who was told nothing would be shared out of the counts.
+    .select('material_id, user_id, probe_completion, phase, disclosed_mode, probe_scored_at, probe_scoring_started_at, last_activity')
+    .in('material_id', ids);
+  if (e2) throw new Error(`getProbeCompletionCounts failed: ${e2.message}`);
+
+  const byMaterial = new Map(ids.map((id) => [id, []]));
+  for (const r of rows || []) {
+    const bucket = byMaterial.get(r.material_id);
+    // Defensive: .in() cannot return a foreign material_id, but a null one would
+    // land nowhere and must not throw.
+    if (!bucket) continue;
+    bucket.push({
+      userId: r.user_id,
+      completion: r.probe_completion,
+      phase: r.phase,
+      disclosedMode: r.disclosed_mode,
+      probeScoredAt: r.probe_scored_at,
+      probeScoringStartedAt: r.probe_scoring_started_at,
+      lastActivity: r.last_activity,
+    });
+  }
+
+  return mats.map((m) => ({
+    materialId: m.material_id,
+    title: m.title,
+    status: m.payload_status,
+    reportMode: m.report_mode,
+    sessions: byMaterial.get(m.material_id) || [],
+  }));
+}
+
 // ============================================================
 // Dev-prompt drafts (migration 035) — durable replacement for the
 // ephemeral prompts/<agent>.dev.md files. server.js mirrors this table in an
@@ -6352,6 +6421,7 @@ module.exports = {
   getProbeReportsForMaterial,
   setStudentShareLevel,
   listProbeMaterials,
+  getProbeCompletionCounts,
   deleteProbeMaterial,
   setProbeMaterialTitle,
   sweepStrandedDecomposes,

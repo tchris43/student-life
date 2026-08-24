@@ -10051,6 +10051,44 @@ app.get('/api/probe/v2/materials', async (req, res) => {
   }
 });
 
+// GET /api/probe/v2/materials/completion — the professor's completion strip.
+//
+// IN ONE LINE: how far his class got on each material, plus whether the Scorer
+// silently failed on a batch. The fall pilot could answer neither.
+//
+// OWNER-SCOPED, and the gate is structural rather than a check: db returns only
+// materials whose owner_user_id is this caller, and only sessions belonging to
+// that id set, so there is no material id to guess at. Auth is the first
+// statement in the handler, before any read or write. Mirrors the /reports
+// endpoint's shape (owner-gate in db, privacy ladder in the pure shaper).
+//
+// AUDIT: ONE fetch for every card. professor.html carried a standing AUDIT note
+// that a per-material count would be an N+1 smuggled into a UI pass — that is
+// why this is a list endpoint and not /material/:id/completion. Do not add a
+// single-material variant without a reason; the list is what the page needs.
+//
+// AUDIT: the counts are NOT the class report. shapeCompletionCounts deliberately
+// exposes no score and no student name, at any report mode — the strip is a
+// glance, and the roster stays behind the already-gated /reports endpoint.
+app.get('/api/probe/v2/materials/completion', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const raw = await db.getProbeCompletionCounts(req.user_id);
+    const materials = raw.map((m) => ({
+      materialId: m.materialId,
+      title: m.title,
+      status: m.status,
+      ...probeV2.shapeCompletionCounts({
+        reportMode: m.reportMode, status: m.status, sessions: m.sessions,
+      }),
+    }));
+    return res.status(200).json({ materials });
+  } catch (err) {
+    console.error('[probe-v2/materials-completion] failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
 // DELETE /api/probe/v2/material/:materialId — owner-scoped delete (clear a stuck
 // or unwanted material). Idempotent: deleting a non-existent/non-owned row is a no-op.
 app.delete('/api/probe/v2/material/:materialId', async (req, res) => {
