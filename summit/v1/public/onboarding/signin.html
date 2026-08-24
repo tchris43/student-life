@@ -149,10 +149,17 @@
     // looking cosmetic the moment they didn't.
     //
     // profiles.is_instructor (migration 061) has been the durable answer all
-    // along, and GET /api/me/landing already resolves the whole destination from
-    // it via lib/landing.js decideLanding — consent -> welcome -> professor /
-    // chat / dashboard. Nothing new was needed server-side; sign-in simply never
-    // asked. Mirrors the call that onboarding/account-success.html already makes.
+    // along; GET /api/me/role returns it, and that endpoint exists for exactly this
+    // — reconciling the browser hint against the authoritative value.
+    //
+    // ⚠ IT ASKS FOR THE ROLE, NOT FOR A LANDING. The first version of this fix
+    // called GET /api/me/landing, which was wrong in a way that only shows on a
+    // REAL account: decideLanding is the FIRST-RUN router (consent -> welcome ->
+    // dashboard), so an existing user whose profile predates onboarding tracking
+    // got walked through the whole onboarding flow again on every login. Correct
+    // after a brand-new signup — which is why account-success.html uses it — and
+    // wrong here, where the account already exists. Sign-in needs one bit: which
+    // dashboard. Do not "simplify" this back to /api/me/landing.
     //
     // FAILURE MODES, per CLAUDE.md's auth-boundary rule. The gate states here are
     // "the server answered", "it didn't", and "there is no session":
@@ -175,13 +182,17 @@
           const ctrl = new AbortController();
           const timer = setTimeout(() => ctrl.abort(), 6000);
           try {
-            const res = await fetch('/api/me/landing', {
+            const res = await fetch('/api/me/role', {
               headers: { Authorization: 'Bearer ' + session.access_token },
               signal: ctrl.signal,
             });
             if (res.ok) {
               const body = await res.json();
-              if (body && body.landing) dest = body.landing;
+              // Only an explicit boolean decides. A malformed body must fall
+              // through to the hint rather than silently reading as 'student'.
+              if (body && typeof body.instructor === 'boolean') {
+                dest = body.instructor ? '/professor.html' : '/onboarding/dashboard.html';
+              }
             }
           } finally { clearTimeout(timer); }
         }
@@ -190,11 +201,8 @@
       if (dest) {
         // SELF-HEAL the browser hint from the authoritative answer, so the
         // fallback path above is right next time even if the API is down then.
-        // Only these two pages imply a role; anything else (consent, welcome)
-        // says nothing about it and must leave the hint alone.
         try {
-          if (dest === '/professor.html') localStorage.setItem('summit_role', 'instructor');
-          else if (dest === '/onboarding/dashboard.html') localStorage.setItem('summit_role', 'student');
+          localStorage.setItem('summit_role', dest === '/professor.html' ? 'instructor' : 'student');
         } catch (e) { /* a browser that refuses storage still routes correctly */ }
         window.location.href = dest;
         return;

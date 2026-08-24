@@ -38,11 +38,24 @@ function routeAfterAuthSource() {
 
 // Counter-example: reverting to the old body — read the key, branch, redirect —
 // turns this red. That revert is the whole bug.
-test('sign-in asks the SERVER where to land', () => {
+test('sign-in asks the SERVER for the role', () => {
   const fn = routeAfterAuthSource();
-  assert.ok(fn.includes('/api/me/landing'),
-    'routeAfterAuth must call GET /api/me/landing — profiles.is_instructor is the '
+  assert.ok(fn.includes('/api/me/role'),
+    'routeAfterAuth must call GET /api/me/role — profiles.is_instructor is the '
     + 'authoritative role, and a browser key is not');
+});
+
+// THE SECOND BUG, pinned so it cannot come back. The first fix called
+// /api/me/landing, which is the FIRST-RUN router (consent -> welcome ->
+// dashboard). On a real existing account whose profile predates onboarding
+// tracking, that walked the user through the whole onboarding flow again on every
+// login — Taylor hit it on the first try. Sign-in needs exactly one bit, which
+// dashboard, and /api/me/role is the endpoint for that.
+test('sign-in does NOT route through the first-run landing decision', () => {
+  const fn = routeAfterAuthSource();
+  assert.ok(!fn.includes('/api/me/landing'),
+    'routeAfterAuth calls /api/me/landing again — that sends EXISTING users back '
+    + 'through consent and welcome on every login');
 });
 
 // The hint may survive as a FALLBACK, but never as the primary decision. Order in
@@ -51,7 +64,7 @@ test('sign-in asks the SERVER where to land', () => {
 // while keeping the endpoint call present, which would otherwise pass.
 test('the localStorage hint is only a fallback, never the decision', () => {
   const fn = routeAfterAuthSource();
-  const server = fn.indexOf('/api/me/landing');
+  const server = fn.indexOf('/api/me/role');
   const hint = fn.indexOf("getItem('summit_role')");
   if (hint !== -1) {
     assert.ok(server < hint,
