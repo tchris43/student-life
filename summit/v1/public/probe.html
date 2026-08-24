@@ -362,7 +362,8 @@
     .spine .step[data-state="upcoming"] .step-name { color: var(--sp-muted); }
     .spine .step-sub { display: block; font-size: 11.5px; color: var(--sp-faint); margin-top: 2px; }
     /* The one place mid-session a learner is told they were solid. Never a number. */
-    .spine .spared-note { color: var(--sp-good); font-weight: 600; }
+    /* .spared-note removed 2026-08-21 with the "Closed in 1" label it styled —
+       it had exactly one consumer and no other rule references it. */
     .spine .step-pending { color: var(--sp-faint); font-style: italic; }
     /* ── THE MAP (2026-08-20, after the first live walk) ───────────────────
        The stepper assumed a fixed-length pass in hierarchy order. The real walk
@@ -1549,10 +1550,16 @@
         if (n.state === 'current') {
           sub = spent ? 'Back here again' : 'In progress';
           if (spent) subClass = 'step-sub step-again';
-        } else if (n.state === 'closed') {
-          if (spent === 1) { sub = 'Closed in 1'; subClass = 'step-sub spared-note'; }
-          else if (spent > 1) { sub = spent + ' questions'; }
         }
+        // A CLOSED concept carries no count (Taylor, 2026-08-21: "I don't think we
+        // need to have closed in 2 or closed in 1"). The number was answering a
+        // question nobody asked — a learner does not care that a concept took two
+        // questions, and on a re-probed concept it had already been wrong twice
+        // (stale "Closed in 1", then a count that argued with the stated cap).
+        // What the rail is for is WHERE YOU ARE, not how much each stop cost.
+        //
+        // spine.closedIn is still read above, for "Back here again" — so this
+        // leaves nothing dead in lib/probe-spine.js and needs no change there.
         if (sub) {
           const sb = document.createElement('span');
           sb.className = subClass;
