@@ -159,6 +159,40 @@
        `Begin` survives as a secondary action — projects and course creation still
        open from it, and the paid path is untouched.
        ====================================================================== */
+    /* ── the ONE nav bar (2026-08-21) ──────────────────────────────────────
+       There were two dark headers stacked: the old .dashboard-header (SUMMIT +
+       email + hamburger) and the su-band right under it (SUMMIT + email again).
+       Same wordmark, same address, twice. The band wins because it belongs to the
+       page's own system; the old header is deleted and its menu moved here.
+
+       The sidebar went with it. "Recent projects" duplicated the menu's My
+       projects, and "Recent sessions" sat directly beside Your probes showing the
+       same kind of row. */
+    .su-band-menu { position: relative; display: flex; align-items: center; }
+    .su-band-menu .hamburger {
+      background: none; border: 0; padding: 0 2px; cursor: pointer;
+      color: var(--su-on-accent); font-size: 20px; line-height: 1;
+      opacity: .85;
+    }
+    .su-band-menu .hamburger:hover { opacity: 1; }
+    .su-band-menu .hamburger:focus-visible { outline: 2px solid var(--su-on-accent); outline-offset: 3px; }
+    .su-band-menu .menu-dropdown {
+      position: absolute; top: calc(100% + 10px); right: 0; z-index: 60;
+      min-width: 190px; padding: var(--su-1) 0;
+      background: var(--su-bg); color: var(--su-ink);
+      border: 1px solid var(--su-rule); border-radius: 0;
+      box-shadow: 0 8px 24px rgba(0,0,0,.18);
+      display: flex; flex-direction: column;
+    }
+    .su-band-menu .menu-dropdown.hidden { display: none; }
+    .su-band-menu .menu-item {
+      background: none; border: 0; text-align: left; cursor: pointer;
+      font: inherit; font-size: 14px; color: var(--su-ink);
+      padding: var(--su-2) var(--su-4); text-decoration: none;
+      min-height: 40px; display: flex; align-items: center;
+    }
+    .su-band-menu .menu-item:hover { background: var(--su-accent-soft); color: var(--su-accent-deep); }
+
     .home-greeting {
       margin: 0 0 var(--su-2); font-size: 13px; font-weight: 700;
       letter-spacing: .1em; text-transform: uppercase; color: var(--su-mute);
@@ -380,46 +414,17 @@
 </head>
 <body>
 
-  <header class="dashboard-header">
-    <div class="dh-left">
-      <button class="sidebar-toggle" id="sidebar-toggle" aria-label="Toggle sessions">&#9776;</button>
-      <div class="brand">
-        <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Summit logo">
-          <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.6"/>
-          <polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
-          <polygon points="14,4 17,10 11,10" fill="#ffffff"/>
-          <line x1="14" y1="4" x2="14" y2="1" stroke="#ffffff" stroke-width="0.8"/>
-          <polygon points="14,1 19,2.5 14,4" fill="#e85d4a"/>
-        </svg>
-        <h1>SUMMIT</h1>
-      </div>
-      <!-- Card Mode plan §3: one-click "drill everything due today" (top-left,
-           Taylor's ruling). Walks the cross-project plan through cards.html. -->
-      <button class="fluency-go" id="fluency-go" title="Fluency mode">🔁 Fluency</button>
-      <span class="fluency-go-note" id="fluency-go-note"></span>
-    </div>
-    <div class="header-actions">
-      <span class="user-info" id="user-info"></span>
-      <div class="menu-wrap">
-        <button class="hamburger" id="menu-toggle" aria-label="Menu" aria-haspopup="true" aria-expanded="false">&#9776;</button>
-        <div class="menu-dropdown hidden" id="menu-dropdown">
-          <button class="menu-item" id="nav-projects">My projects</button>
-          <a class="menu-item" href="/fluency.html">Fluency mode</a>
-          <a class="menu-item" href="/faq.html">FAQ</a>
-          <a class="menu-item" href="/settings.html">Settings</a>
-        </div>
-      </div>
-    </div>
-  </header>
+  <!-- The old .dashboard-header was DELETED 2026-08-21. It stacked a second dark
+       bar above the su-band carrying the same wordmark and the same email address,
+       and its hamburger now lives in the band itself. The Fluency shortcut went
+       with it: the menu already links to /fluency.html, which is all the button
+       did. -->
 
   <div class="dashboard-body">
 
-    <aside class="sidebar" id="sidebar">
-      <div class="sidebar-head">Recent projects</div>
-      <div id="sidebar-projects-list" class="sidebar-list"></div>
-      <div class="sidebar-head sidebar-head-secondary">Recent sessions</div>
-      <div id="sessions-list" class="sidebar-list"></div>
-    </aside>
+    <!-- The sidebar was DELETED 2026-08-21. "Recent projects" duplicated the
+         menu's My projects; "Recent sessions" sat beside Your probes rendering the
+         same kind of row for the same account. -->
 
   <main class="dashboard-container">
 
@@ -430,6 +435,16 @@
           <b>Summit</b>
           <span>Your diagnostics</span>
           <span class="su-band-end" id="home-band-user"></span>
+          <div class="su-band-menu">
+            <button class="hamburger" id="menu-toggle" aria-label="Menu"
+                    aria-haspopup="true" aria-expanded="false">&#9776;</button>
+            <div class="menu-dropdown hidden" id="menu-dropdown">
+              <button class="menu-item" id="nav-projects">My projects</button>
+              <a class="menu-item" href="/fluency.html">Fluency mode</a>
+              <a class="menu-item" href="/faq.html">FAQ</a>
+              <a class="menu-item" href="/settings.html">Settings</a>
+            </div>
+          </div>
         </div>
 
         <div class="su-pagehead">
@@ -778,7 +793,6 @@
       document.querySelectorAll('.view').forEach(v => v.classList.add('hidden'));
       document.getElementById('view-' + name).classList.remove('hidden');
       // Recent-sessions sidebar shows only on the home/launchpad view.
-      document.body.classList.toggle('hide-sidebar', name !== 'home');
       if (name === 'projects') loadProjects();
       if (name === 'courses') loadCourses();
       const newHash = name === 'home' ? ' ' : '#' + name;
@@ -789,9 +803,7 @@
     document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', () => showView('home')));
 
     // Sidebar toggle (mobile off-canvas).
-    document.getElementById('sidebar-toggle').addEventListener('click', () => {
-      document.body.classList.toggle('sidebar-open');
-    });
+
 
     // ---- Hamburger nav menu ----
     const menuToggle = document.getElementById('menu-toggle');
@@ -917,9 +929,6 @@
     // Same destination as the hamburger's "Fluency mode" — the scope picker.
     // Taylor: Fluency must be the SAME experience no matter how you get there;
     // the conversational one-turn drill is primary, card mode is dormant.
-    document.getElementById('fluency-go').addEventListener('click', () => {
-      window.location.href = '/fluency.html';
-    });
 
     // ---- Projects ----
     async function loadProjects() {
@@ -967,39 +976,21 @@
     }
 
     // ---- Recent projects (sidebar) ----
-    async function loadSidebarProjects() {
-      const list = document.getElementById('sidebar-projects-list');
-      try {
-        const res = await authedFetch('/api/projects');
-        if (!res.ok) { list.innerHTML = '<div class="sidebar-empty">Couldn\'t load projects.</div>'; return; }
-        const { projects } = await res.json();
-        if (!projects || projects.length === 0) {
-          list.innerHTML = '<div class="sidebar-empty">No projects yet.</div>';
-          return;
-        }
-        // Anchor items navigate natively to the project page — no click handler
-        // needed, and no collision with the session-row delegated click (which
-        // keys off data-session-id, absent here).
-        list.innerHTML = projects.slice(0, 5).map(p => {
-          const meta = (p.sessionCount === 0 ? 'No sessions yet' : p.sessionCount + ' session' + (p.sessionCount === 1 ? '' : 's'))
-            + (p.lastActivity ? ' · ' + formatDate(p.lastActivity) : '');
-          return '' +
-            '<a class="sidebar-item" href="/onboarding/project.html?id=' + encodeURIComponent(p.id) + '">' +
-              '<div class="si-main">' +
-                '<span class="si-name">' + escapeHtml(p.name) + '</span>' +
-                '<span class="si-meta">' + meta + '</span>' +
-              '</div>' +
-            '</a>';
-        }).join('');
-      } catch (err) {
-        console.error('[dashboard] loadSidebarProjects failed:', err);
-        list.innerHTML = '<div class="sidebar-empty">Couldn\'t load projects.</div>';
-      }
-    }
+    // loadSidebarProjects() and loadSessions() were REMOVED 2026-08-21 with the
+    // sidebar they filled. Their elements no longer exist, so keeping them would
+    // mean boot-time fetches whose only consumers are getElementById nulls.
 
+    // ---- 
     // ---- Recent standalone sessions (home) ----
+    // DORMANT since 2026-08-21. Its only surface was the sidebar's Recent-sessions
+    // list, which was removed as duplicate of Your probes. Kept, guarded, and
+    // flagged rather than deleted: pulling the sidebar was a LAYOUT call, and
+    // dropping chat rename/delete is a PRODUCT one that has not been made.
+    // ⚠ If it stays dormant, delete it and its two modals — dead reachable-looking
+    // code is exactly how the second student dashboard survived for months.
     async function loadSessions() {
       const list = document.getElementById('sessions-list');
+      if (!list) return;   // no sidebar to fill
       try {
         const res = await authedFetch('/api/my-sessions?standalone=1');
         if (!res.ok) { list.innerHTML = '<div class="sidebar-empty">Couldn\'t load sessions.</div>'; return; }
@@ -1538,7 +1529,11 @@
     const renameSessionForm = document.getElementById('rename-session-form');
     const deleteSessionModal = document.getElementById('delete-session-modal');
 
-    document.getElementById('sessions-list').addEventListener('click', (e) => {
+    // Guarded for the same reason as loadSessions above — without this the page
+    // throws on load, because addEventListener on a missing element is fatal, not
+    // silent. node --check cannot see it and the gate does not execute this file.
+    const sessionsListEl = document.getElementById('sessions-list');
+    if (sessionsListEl) sessionsListEl.addEventListener('click', (e) => {
       const renameBtn = e.target.closest('[data-rename]');
       if (renameBtn) {
         renameSessionForm.title.value = renameBtn.getAttribute('data-current-title') || '';
@@ -1610,7 +1605,6 @@
       const email = session.user.email;
       const name = email.split('@')[0];
       document.getElementById('greeting').textContent = 'Welcome back, ' + name;
-      document.getElementById('user-info').textContent = email;
       // The band carries the signed-in address and nothing else. NEVER an
       // institution's name, logo, or domain — see CLAUDE.md "No real institutions
       // in mockups, demos, or screenshots".
@@ -1622,8 +1616,6 @@
       // Home essentials (continue + recent sessions). Projects/courses load
       // lazily when their view is opened. Consent is guaranteed by signup; the
       // chat page still enforces it at session start, so no gate redirect here.
-      loadSidebarProjects();
-      loadSessions();
       loadHomeResults();
 
       // Open the view named in the hash (so a refresh/back keeps the "page").
