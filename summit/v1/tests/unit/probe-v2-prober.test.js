@@ -20,6 +20,21 @@ const assert = require('node:assert/strict');
 
 const { handleProbeV2Chat, buildProberMessages, sealProberPayload, stripSeedInstructionTail, _shouldKeepBridgeValue, END_PROBE_TOOL, PROBE_V2_PHASES } = require('../../lib/probe-v2.js');
 
+// THE PAYLOAD BLOCK, selected by its cache marker rather than by position.
+//
+// These assertions used to read `content.slice(-1)[0]` — "the last block is the
+// payload". That stopped being true on 2026-08-24, when the Gap-Finder started
+// receiving a <scan_order> block AFTER the payload. Two of them went red; the other
+// two kept passing while silently reading the wrong block, which is the worse
+// outcome. sealProberPayload's block is the one carrying cache_control, and that
+// marker identifies it no matter what gets appended next.
+const payloadBlockOf = (call) => {
+  const blocks = call.messages[0].content;
+  const payload = blocks.find((b) => b.cache_control);
+  return (payload || blocks[blocks.length - 1]).text;
+};
+
+
 // Fake res that captures SSE writes (parses `data: {...}\n\n`) + status/json.
 function makeRes() {
   const res = {
@@ -255,14 +270,14 @@ test('handleProbeV2Chat: EVERY mode strips the bridge premise', async () => {
   const pt = makeDeps({ getPayload: async () => withBridge });
   const req1 = { user_id: 'u1', body: { sessionId: 'probe-v2-session-001', messages: [{ role: 'user', content: 'a' }], probeMode: 'pretest' } };
   await handleProbeV2Chat(req1, makeRes(), pt.deps);
-  const ptPayloadBlock = pt.calls.callModel[0].messages[0].content.slice(-1)[0].text;
+  const ptPayloadBlock = payloadBlockOf(pt.calls.callModel[0]);
   assert.doesNotMatch(ptPayloadBlock, /\$15 per unit/, 'Pre-Test must not receive the bridge premise');
 
   // Gap-Finder → ALSO stripped as of 2026-08-13 (was the one mode that kept it)
   const gf = makeDeps({ getPayload: async () => withBridge });
   const req2 = { user_id: 'u1', body: { sessionId: 'probe-v2-session-001', messages: [{ role: 'user', content: 'a' }], probeMode: 'gapfinder' } };
   await handleProbeV2Chat(req2, makeRes(), gf.deps);
-  const gfPayloadBlock = gf.calls.callModel[0].messages[0].content.slice(-1)[0].text;
+  const gfPayloadBlock = payloadBlockOf(gf.calls.callModel[0]);
   assert.doesNotMatch(gfPayloadBlock, /\$15 per unit/, 'Gap-Finder must not receive the bridge premise either');
 });
 
@@ -284,7 +299,7 @@ test('the Gap-Finder receives NO seed instruction tail; the deep Prober and Pre-
       { user_id: 'u1', body: { sessionId: 'probe-v2-session-001', messages: [{ role: 'user', content: 'a' }], probeMode } },
       makeRes(), h.deps,
     );
-    return h.calls.callModel[0].messages[0].content.slice(-1)[0].text;
+    return payloadBlockOf(h.calls.callModel[0]);
   };
 
   assert.doesNotMatch(await blockFor('gapfinder'), /Before coding/,
@@ -306,7 +321,7 @@ test('the Gap-Finder receives NO seed rubric; the deep Prober and Pre-Test still
       { user_id: 'u1', body: { sessionId: 'probe-v2-session-001', messages: [{ role: 'user', content: 'a' }], probeMode } },
       makeRes(), h.deps,
     );
-    return h.calls.callModel[0].messages[0].content.slice(-1)[0].text;
+    return payloadBlockOf(h.calls.callModel[0]);
   };
 
   const gf = await send('gapfinder');

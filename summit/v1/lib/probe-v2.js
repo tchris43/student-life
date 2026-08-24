@@ -1208,7 +1208,7 @@ function _shouldKeepBridgeValue() {
 
 // stripSeedTail: forwarded to the seal. Default false so every existing caller
 // (and every test) keeps today's behaviour; only the Gap-Finder path opts in.
-function buildProberMessages(payload, clientMessages, probeConfig, keepBridgeValue, stripRubric = false, stripSeedTail = false) {
+function buildProberMessages(payload, clientMessages, probeConfig, keepBridgeValue, stripRubric = false, stripSeedTail = false, withScanOrder = false) {
   // ANSWER-SEAL: strip the answer key before it can reach the model. This is the
   // single chokepoint — every caller is sealed by construction, so no call site
   // can forget. The cache prefix changes once vs. the pre-seal payload (cost only).
@@ -1222,6 +1222,27 @@ function buildProberMessages(payload, clientMessages, probeConfig, keepBridgeVal
   const cfg = _formatProbeConfig(probeConfig);
   if (cfg) firstBlocks.push({ type: 'text', text: cfg });
   firstBlocks.push({ type: 'text', text: _formatProberPayload(sealed), cache_control: { type: 'ephemeral' } });
+  // <scan_order> — GAP-FINDER ONLY, same scoping as stripRubric/stripSeedTail above.
+  // The ranked apexes of this material: the concepts nothing else depends on, with
+  // how many concepts sit beneath each. agent_gapfinder.md's Breadth-first bullet
+  // points at this block by name; no other mode's prompt mentions it, so shipping it
+  // to them would be unreferenced data in the context window.
+  //
+  // AFTER the payload's cache_control breakpoint ON PURPOSE, and this is fidelity,
+  // not an oversight: the arm that was measured (agent_fix_attempts 22) placed it
+  // here, and source doc s7 puts instructions AFTER long data for exactly this
+  // reason. Two consequences, both accepted: it is re-sent each turn rather than
+  // cached (~600 chars), and every existing material's cached prefix is untouched.
+  //
+  // Empty string when the map has no readable apexes — the block is then omitted
+  // and the prompt's reference dangles. AUDIT: that is the one degraded state; it
+  // needs a hierarchy so broken the probe has bigger problems, but if dangling
+  // references ever turn out to cost anything, emit a one-line block saying the
+  // order is unavailable rather than nothing.
+  if (withScanOrder) {
+    const block = require('./probe-apex.js').formatScanOrder(payload);
+    if (block) firstBlocks.push({ type: 'text', text: block });
+  }
   return [
     { role: 'user', content: firstBlocks },
     ...(clientMessages || []),
@@ -1421,7 +1442,9 @@ ${CLOSING_PROBLEM_NOTICE}`;
     // tree case (agent_fix_attempts 60/4); three attempts to fix it with an
     // instruction instead all failed (60/1-3).
     const stripSeedTail = effectiveMode === 'gapfinder';
-    const modelMessages = buildProberMessages(payload, cleanMessages, probeConfig, keepBridge, stripRubric, stripSeedTail);
+    // GAP-FINDER ONLY (see the block's note in buildProberMessages).
+    const withScanOrder = effectiveMode === 'gapfinder';
+    const modelMessages = buildProberMessages(payload, cleanMessages, probeConfig, keepBridge, stripRubric, stripSeedTail, withScanOrder);
 
     // ── Probe counter (feedback 47, migration 076) ────────────────────────
     // The model cannot reliably count its own questions across a 90-message
@@ -1818,12 +1841,129 @@ function shapeProfReport({ reportMode, sessions, principleLabels }) {
   return out;
 }
 
+// ============================================================
+// Completion strip (2026-08-24) — the fall pilot's evidence problem.
+//
+// IN ONE LINE: per-material counts of how far a class actually got, so a
+// professor can answer "how many of my 30 took it" and notice that the Scorer
+// died on a batch — neither of which was observable before.
+//
+// EVERY NUMBER IS DISTINCT STUDENTS, never session rows. Taylor ruled
+// 2026-08-24: the professor's question is about people. 31 orphaned duplicate
+// (user, material) pairs predate the resume fix and sit in prod right now, so a
+// row count would overstate a class on the one number he repeats out loud — and
+// mixing units across the strip ("24 started, 26 completed") discredits all of
+// them at once. A student counts at a stage if ANY of their sessions reached it,
+// which is also the forgiving reading: a learner who abandoned one attempt and
+// finished another has finished. The raw mint count survives as `attempts`.
+//
+// WHY THIS IS NOT THE OBVIOUS SQL: a LEFT JOIN + count(*) returns 1 for a
+// material nobody has taken, because the outer join emits one all-null row.
+//
+// PRIVACY: this reuses the SAME ladder as shapeProfReport, deliberately, because
+// a count is not exempt from a promise made to a learner. Two rules carry over:
+//   * report_mode 'none' -> no numbers at all. The professor configured this
+//     probe to share nothing, and "14 students completed" is something.
+//   * a session whose disclosed_mode was 'none' is invisible even if the mode
+//     was later raised. That student was told nothing would reach their
+//     professor, and a later config bump does not reach back and break it. Same
+//     write-once provenance rule shapeProfReport documents at length.
+// The student's own student_share_level is NOT consulted: completion is the
+// FLOOR of that ladder (a student may move ABOVE completion, never below), so
+// anyone visible at all is visible at completion level. If that floor ever
+// changes, this function has to change with it.
+// ============================================================
+
+// The funnel, in true pipeline order. Each stage is a superset of the next, so
+// the displayed numbers can only ever descend — a strip that reads "20 finished,
+// 22 scored" would be read as a bug in Summit rather than a bug in the data.
+//
+// Real order is close -> score -> report, NOT the intuitive close -> report ->
+// score: probe_completion is stamped at close, atomic_begin_scoring runs next,
+// and phase only becomes REPORT once results exist. Listing "saw their report"
+// last is therefore correct even though it reads backwards at a glance.
+const _COMPLETION_STAGES = [
+  ['started', () => true],
+  ['finished', (s) => s.completion != null],
+  ['scored', (s) => !!s.probeScoredAt],
+  ['sawReport', (s) => s.phase === PHASES.REPORT],
+];
+
+// shapeCompletionCounts — (reportMode, status, sessions) -> the strip's numbers.
+//   sessions: [{ userId, completion, phase, disclosedMode,
+//                probeScoredAt, probeScoringStartedAt, lastActivity }]
+//
+// Returns { mode, state, attempts, counts, lastActivity }.
+//   state:  'sharing_off' | 'unpublished' | 'empty' | 'live'
+//   counts: { started, finished, incomplete, scored, sawReport, scoringStuck }
+//           — all distinct-student figures.
+function shapeCompletionCounts({ reportMode, status, sessions }) {
+  const mat = REPORT_MODE_ORDER[reportMode] ?? 0;
+  // F3 parity: the report endpoint refuses entirely at 'none', so the strip does
+  // too. Zeros here would still leak "nobody has taken it" — a fact about the
+  // class the professor opted out of seeing.
+  if (mat === 0) return { mode: 'none', state: 'sharing_off' };
+
+  const visible = (sessions || []).filter(
+    (s) => (REPORT_MODE_ORDER[s.disclosedMode] ?? 0) > 0,
+  );
+
+  // Group by student. AUDIT: a null user_id (anonymous / pre-auth mint) cannot be
+  // deduped, so each gets its own synthetic key. Collapsing them into one phantom
+  // learner would UNDER-report a real class, the worse of the two directions.
+  const byStudent = new Map();
+  visible.forEach((s, i) => {
+    const key = s.userId || `anon:${i}`;
+    const bucket = byStudent.get(key);
+    if (bucket) bucket.push(s); else byStudent.set(key, [s]);
+  });
+
+  const counts = { started: 0, finished: 0, incomplete: 0, scored: 0, sawReport: 0, scoringStuck: 0 };
+  for (const attempts of byStudent.values()) {
+    for (const [stage, reached] of _COMPLETION_STAGES) {
+      if (attempts.some(reached)) counts[stage] += 1;
+    }
+    // Finished but gave up rather than completing — and not rescued by another
+    // attempt. Reported alongside the funnel, not inside it.
+    if (attempts.some((s) => s.completion === 'incomplete')
+        && !attempts.some((s) => s.completion === 'complete')) counts.incomplete += 1;
+    // THE POINT OF THE STRIP: scoring claimed, never finished, on every attempt
+    // this student made. A silent Scorer failure has to be visible, not quietly
+    // absorbed into "finished".
+    //
+    // AUDIT: no time grace period, deliberately. atomic_begin_scoring (migration
+    // 028:123) re-claims any lease older than 1 minute, so a genuinely in-flight
+    // scan clears within seconds and a row still standing is a real failure. If
+    // that lease interval ever changes, a healthy scan could flash as stuck — the
+    // fix then is a grace window here, not a wider bucket.
+    if (!attempts.some((s) => s.probeScoredAt)
+        && attempts.some((s) => s.probeScoringStartedAt)) counts.scoringStuck += 1;
+  }
+
+  // String compare is safe and intentional: these are ISO-8601 timestamptz values
+  // from Postgres, which sort lexicographically the same as chronologically.
+  let lastActivity = null;
+  for (const s of visible) {
+    if (s.lastActivity && (!lastActivity || s.lastActivity > lastActivity)) lastActivity = s.lastActivity;
+  }
+
+  // 'unpublished' outranks 'empty': a material nobody can reach yet has not failed
+  // to attract anyone, and "No one yet" about an unpublished probe sends a
+  // professor hunting for a bug that is not there.
+  const state = counts.started === 0
+    ? (status === 'published' ? 'empty' : 'unpublished')
+    : 'live';
+
+  return { mode: reportMode, state, attempts: visible.length, counts, lastActivity };
+}
+
 module.exports = {
   runScoringTrigger,
   _withTimeout: withTimeout,   // exported for the enrichment-ordering test only
   runScorer,
   runDecomposer,
   shapeProfReport,
+  shapeCompletionCounts,
   REPORT_MODE_ORDER,
   DISCLOSURE_NOTICES,
   EMIT_REPORTS_TOOL,

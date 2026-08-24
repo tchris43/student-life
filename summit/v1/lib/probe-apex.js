@@ -274,8 +274,12 @@ function analyzeMap(payload) {
 // (principle_hierarchy). Only ids, labels and a count cross this boundary — the
 // same allowlist as everything else in this module.
 //
-// The block is per-material and stable for a whole session, so it belongs BEFORE
-// the payload's cache_control breakpoint and costs nothing per turn.
+// PLACED AFTER the payload block, not before it. The first draft of this comment
+// said the opposite — cache it with the payload — and that was wrong twice over:
+// the arm that was actually measured put it after, and source doc s7 says a short
+// instruction-bearing block is better attended to AFTER long data. Shipping a
+// different arrangement than the one that produced the number would make the number
+// a claim about something else.
 const LABEL_MAX = 110;   // a ranked list is scannable; a wall of prose is not
 
 function formatScanOrder(payload, limit = 8) {
