@@ -47,10 +47,44 @@ async function openReview(page) {
   }));
   await page.route('**/api/probe/v2/material/*/review', (r) => r.fulfill({ json: REVIEW }));
   await page.goto('/probe-text-review.html?material=m-1');
-  await expect(page.locator('#text')).toBeVisible();
-  // Wait for the fetch to land, or we would be measuring an empty box.
+  // Wait for the fetch to land, or we would be measuring an empty box. The
+  // textarea holds the whole chapter even while it is folded away.
   await expect(page.locator('#text')).toHaveValue(/LINE 90\./);
+  await expect(page.locator('#preview')).toBeVisible();
 }
+
+/** Open the escape hatch — the editor and re-read controls live behind it. */
+async function showFullText(page) {
+  await page.locator('#showAll').click();
+  await expect(page.locator('#text')).toBeVisible();
+}
+
+// ── the default screen is a GLANCE, not an editor ─────────────────────
+//
+// The first version of this page showed the whole chapter in a monospace editor
+// and Taylor's first real run came back "looks kinda overwhelming" — the spec's
+// accept-not-edit divergence being violated by the implementation. These two
+// pin the shape of the fix so it cannot quietly regress.
+//
+// Counter-example: un-hide #full by default (or drop the `hidden` attribute) and
+// the first test fails.
+test('review: the editor and re-read controls are folded away until asked for', async ({ page }) => {
+  await page.setViewportSize(SHORT);
+  await openReview(page);
+  await expect(page.locator('#text')).toBeHidden();
+  await expect(page.locator('#retryBox')).toBeHidden();
+  await expect(page.locator('#accept')).toBeVisible();
+});
+
+// Counter-example: raise PREVIEW_LINES to something like 200 and this fails —
+// the preview would once again be the whole chapter.
+test('review: the preview is a sample, not the whole chapter', async ({ page }) => {
+  await page.setViewportSize(SHORT);
+  await openReview(page);
+  const shown = (await page.locator('#preview').innerText()).trim().split('\n').length;
+  expect(shown, 'the preview should show a dozen-ish lines, not the document').toBeLessThan(25);
+  await expect(page.locator('#more')).toHaveText(/more lines/);
+});
 
 // ── the accept button must be reachable ───────────────────────────────
 // Counter-example (this is what makes the test real): add
@@ -71,9 +105,10 @@ test('review on a phone: the accept button is still reachable', async ({ page })
 
 // The retry box sits below Accept and is the recovery path when OCR is garbled.
 // If it is unreachable, a professor with bad text has no way out but re-upload.
-test('review: the re-read controls below the accept bar are reachable', async ({ page }) => {
+test('review: the re-read controls are reachable once the full text is shown', async ({ page }) => {
   await page.setViewportSize(SHORT);
   await openReview(page);
+  await showFullText(page);
   await expectBottomReachable(page, 'body', '#retry');
 });
 
@@ -83,6 +118,7 @@ test('review: the re-read controls below the accept bar are reachable', async ({
 test('review: the text pane scrolls to the end of the chapter', async ({ page }) => {
   await page.setViewportSize(SHORT);
   await openReview(page);
+  await showFullText(page);
   const atEnd = await page.evaluate(() => {
     const t = document.getElementById('text');
     t.scrollTop = t.scrollHeight;

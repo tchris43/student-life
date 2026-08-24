@@ -16,24 +16,55 @@
        DESIGN INTENT — this screen optimizes for ACCEPT, not for editing.
        The whole point of the feature is removing work from Reynolds; a stop that
        implicitly asks him to proofread a chapter he already knows would add the
-       work back. So: text on screen, one obvious Accept, correction available if
-       he happens to spot something wrong. Editing is the escape hatch, never the
-       expected path. Any future change that makes this feel like a proofreading
-       task contradicts notes/specs/scanned_source_ocr_spec.md. -->
+       work back. Editing is the escape hatch, never the expected path.
+
+       THE FIRST VERSION GOT THIS WRONG (Taylor, 2026-08-20, first real run:
+       "looks kinda overwhelming. But it did work."). It showed the entire chapter
+       in a monospace editor, which reads as a proofreading assignment no matter
+       what the lede says. So now: a short preview, the Accept button, and the
+       full text + re-read controls folded behind one link.
+
+       If you are about to surface more of the text by default, or make the
+       editor the first thing on the page, you are re-introducing that bug.
+       See notes/specs/scanned_source_ocr_spec.md, DIVERGENCES. -->
   <style>
     html, body { height: 100%; }
     body { margin: 0; display: flex; flex-direction: column; }
     .wrap { width: min(880px, 92vw); margin: 0 auto; padding: 28px 0 64px; flex: 1 1 auto; }
     h1 { margin: 0 0 6px; font-size: 1.5rem; }
     .lede { margin: 0 0 20px; opacity: 0.75; line-height: 1.5; }
-    /* The text pane scrolls INSIDE itself so the accept bar is always reachable
-       without scrolling past a chapter. */
+    /* THE PREVIEW is what he actually looks at: a dozen lines, set in prose
+       type, faded at the bottom so it reads as "a sample of" rather than "the
+       document". Read-only on purpose — clicking into it would be the start of
+       proofreading. */
+    .preview {
+      position: relative; padding: 16px 18px 22px; border-radius: 10px;
+      border: 1px solid var(--su-hair, rgba(128,128,128,0.24));
+      line-height: 1.65; font-size: 0.95rem; white-space: pre-wrap;
+      max-height: 34vh; overflow: hidden;
+    }
+    .preview::after {
+      content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 56px;
+      /* Fades into the page's own background token, not a hardcoded white —
+         summit-ui.css owns --su-bg. */
+      background: linear-gradient(to bottom, transparent, var(--su-bg, #fff));
+      pointer-events: none;
+    }
+    .preview.is-short::after { display: none; }
+    .more { margin: 8px 2px 0; font-size: 0.85rem; opacity: 0.55; }
+
+    /* The editor and the re-read controls: present, but behind a click. */
     #text {
       width: 100%; box-sizing: border-box; min-height: 320px; max-height: 52vh;
       overflow-y: auto; resize: vertical; padding: 14px 16px; line-height: 1.6;
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 0.92rem; border-radius: 10px;
     }
+    .linkish {
+      background: none; border: none; padding: 0; font: inherit; font-size: 0.9rem;
+      color: inherit; opacity: 0.65; text-decoration: underline; cursor: pointer;
+    }
+    .linkish:hover { opacity: 0.95; }
     .bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 18px; }
     .bar .spacer { flex: 1 1 auto; }
     .save-state { font-size: 0.85rem; opacity: 0.6; min-height: 1.2em; }
@@ -53,11 +84,12 @@
   <div class="wrap">
     <h1 id="title">Check the text</h1>
     <p class="lede" id="lede">
-      Some of these pages were pictures, so Summit read them for you. Give it a
-      glance — if it looks right, accept it and Summit will build the probe.
+      Some of those pages were pictures, so Summit read them. Here's the start of
+      what it got.
     </p>
 
-    <textarea id="text" spellcheck="false" aria-label="Text read from your pages"></textarea>
+    <div class="preview" id="preview" aria-label="The beginning of the text Summit read"></div>
+    <p class="more" id="more"></p>
 
     <div class="bar">
       <button id="accept" class="btn btn-primary" type="button">Looks right — build the probe</button>
@@ -68,17 +100,29 @@
 
     <div class="msg" id="msg"></div>
 
-    <div class="retry-box" id="retryBox">
-      <h2>Badly garbled?</h2>
-      <p>
-        Summit can read the pages again — a second pass often comes out cleaner.
-        Pick the same file and page range you uploaded.
-        <span id="retriesLeft"></span>
-      </p>
-      <div class="retry-row">
-        <input type="file" id="retryFile" accept=".pdf">
-        <input type="text" id="retryPages" maxlength="60" placeholder="Pages, e.g. 61-78" autocomplete="off">
-        <button id="retry" class="btn" type="button">Read again</button>
+    <!-- Everything below is the escape hatch: only opened by someone who spotted
+         a problem in the preview. Hidden by default is the whole point. -->
+    <p style="margin-top:16px;">
+      <button id="showAll" class="linkish" type="button" aria-expanded="false" aria-controls="full">
+        Something looks wrong — show the full text
+      </button>
+    </p>
+
+    <div id="full" hidden>
+      <textarea id="text" spellcheck="false" aria-label="Text read from your pages"></textarea>
+
+      <div class="retry-box" id="retryBox">
+        <h2>Badly garbled?</h2>
+        <p>
+          Summit can read the pages again — a second pass often comes out cleaner.
+          Pick the same file and page range you uploaded.
+          <span id="retriesLeft"></span>
+        </p>
+        <div class="retry-row">
+          <input type="file" id="retryFile" accept=".pdf">
+          <input type="text" id="retryPages" maxlength="60" placeholder="Pages, e.g. 61-78" autocomplete="off">
+          <button id="retry" class="btn" type="button">Read again</button>
+        </div>
       </div>
     </div>
   </div>
@@ -106,6 +150,21 @@
 
     const materialId = new URLSearchParams(window.location.search).get('material');
 
+    // How much of the chapter the preview shows. Deliberately small: this is a
+    // sample he glances at, not the document. Raising it re-creates the wall.
+    const PREVIEW_LINES = 12;
+
+    // Keep the preview in step with the textarea, which stays the single source
+    // of truth for what gets saved and accepted.
+    function paintPreview() {
+      const all = ($('text').value || '').split('\n');
+      const shown = all.slice(0, PREVIEW_LINES).join('\n').trim();
+      $('preview').textContent = shown || '(Summit found no text on those pages.)';
+      $('preview').classList.toggle('is-short', all.length <= PREVIEW_LINES);
+      const rest = all.length - PREVIEW_LINES;
+      $('more').textContent = rest > 0 ? `+ ${rest} more lines` : '';
+    }
+
     function say(text, isError) {
       const el = $('msg');
       el.textContent = text || '';
@@ -132,10 +191,12 @@
         $('accept').hidden = true;
         $('retryBox').hidden = true;
         $('lede').textContent = 'This probe has already moved past the text check.';
+        paintPreview();
         return;
       }
 
       $('text').value = j.sourceText || '';
+      paintPreview();
       const left = typeof j.retriesLeft === 'number' ? j.retriesLeft : null;
       if (left !== null) {
         $('retriesLeft').textContent = left > 0
@@ -176,6 +237,7 @@
     }
 
     $('text').addEventListener('input', () => {
+      paintPreview();
       $('saveState').textContent = '';
       clearTimeout(saveTimer);
       saveTimer = setTimeout(postText, 900);
@@ -233,6 +295,7 @@
         const j = await res.json().catch(() => ({}));
         if (res.ok) {
           $('text').value = j.sourceText || '';
+          paintPreview();
           $('saveState').textContent = 'Saved';
           const left = typeof j.retriesLeft === 'number' ? j.retriesLeft : null;
           if (left !== null) {
@@ -251,6 +314,17 @@
       $('retry').textContent = 'Read again';
       // Stays disabled only when the ceiling is spent.
       $('retry').disabled = $('retriesLeft').textContent.indexOf('no re-reads') !== -1;
+    });
+
+    // The one click that turns this from a glance into an edit.
+    $('showAll').addEventListener('click', () => {
+      const opening = $('full').hidden;
+      $('full').hidden = !opening;
+      $('showAll').setAttribute('aria-expanded', String(opening));
+      $('showAll').textContent = opening
+        ? 'Hide the full text'
+        : 'Something looks wrong — show the full text';
+      if (opening) $('text').focus();
     });
 
     load();

@@ -15,6 +15,15 @@
 
 ---
 
+## Scanned-source OCR — the text review stop (2026-08-20)
+
+| Date | Finding | Status |
+|---|---|---|
+| 08-20 | **Taylor, first real run:** the flow WORKED end to end (upload -> pages -> OCR -> review -> accept -> carve), but the review screen "looks kinda overwhelming." Verbatim: *"looks kinda overwhelming. But it did work."* This is the accept-not-edit divergence failing in practice: the spec says the stop optimizes for ACCEPT and that editing is the escape hatch, but a full chapter in a monospace pane reads as a proofreading assignment. Shipped as `568bc14`. | 🛠 ready-to-ship |
+
+Source doc: `notes/specs/scanned_source_ocr_spec.md` (see the DIVERGENCES section — this
+is that divergence being violated by the implementation, not a new decision).
+
 ## Agent 1 (Intake)
 
 - **2026-05-14 — A1 doesn't exit fast enough when verified-domain lands early.** Japanese session (`73ccb19b`): verified domain (golf) was confirmed by turn 5; A1 probed 9 more turns. User asked for content 3× and was deflected each time, then disengaged. Proposed rule: verified-domain pass succeeded + user has asked for content 2+ times → A1 hands off. **Status: ⏳ Scott-pending.** Source: `demo1_for_scott.md` § "Diagnostic findings 2026-05-14" finding 1.
