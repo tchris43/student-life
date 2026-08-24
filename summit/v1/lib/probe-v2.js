@@ -1608,6 +1608,38 @@ function _knownGaps(principleGaps, principleLabels) {
   return out;
 }
 
+// A Gap-Finder scans a SUBSET of the hierarchy and the lecture score is a mean over
+// only what it probed (agent_scorer.md:121). The report used to hand a professor a
+// score plus a teaching list with that denominator invisible: the live "Interview
+// Prep" scan probed 8 of 31 concepts and reported 38/100 with no line saying over
+// what. This states it.
+//
+// COMPUTED here, not asked of the Scorer (Taylor ruled 2026-08-20). The Scorer's own
+// count was wrong on that report — 8 scored plus 22 listed unprobed is 30, not 31 —
+// so the arithmetic belongs where the numbers already are, not in a prompt rule.
+//
+// AUDIT: read-time on purpose, so it repairs sessions ALREADY scored rather than only
+// future ones. The stored probe_prof_report row is never rewritten.
+// AUDIT: PLAIN TEXT, no markdown. The consumer renders it with textContent
+// (public/class-gap-map.html:532), so a `**bold**` header would reach the professor
+// as literal asterisks. Do not "improve" this into markdown without changing that.
+// AUDIT: a null report stays null. class-gap-map.html:554 keys its "No gap detail
+// recorded" fallback on a falsy `gaps`; returning a bare coverage header for a
+// student who has no report would silently retire that branch.
+function _withCoverage(profReport, probedCount, totalConcepts) {
+  if (!profReport || !totalConcepts) return profReport ?? null;
+  const unprobed = Math.max(0, totalConcepts - probedCount);
+  const header = `Coverage: ${probedCount} of ${totalConcepts} concepts scanned.`
+    + (unprobed
+      // Singular matters: "1 were never asked about" in a professor-facing report
+      // reads as a bug and costs the line its authority.
+      ? ` ${unprobed} ${unprobed === 1 ? 'was' : 'were'} never asked about and ${unprobed === 1 ? 'is' : 'are'} not reflected in the scores below.`
+      : '');
+  return `${header}
+
+${profReport}`;
+}
+
 // shapeProfReport — (reportMode, sessions, principleLabels) → the prof response.
 //   sessions: [{ sessionId, name, completion, phase, disclosedMode, studentShareLevel,
 //                principleGaps, profReport }]
@@ -1673,13 +1705,20 @@ function shapeProfReport({ reportMode, sessions, principleLabels }) {
   // Named per-student gaps — sessions at eff>=3 ONLY (the firewall: anonymous mode
   // never reaches this branch, so no student is ever attached to a gap below named).
   if (mat >= 3) {
-    out.students = visible.filter((x) => x.eff >= 3).map(({ s }) => ({
-      sessionId: s.sessionId,
-      name: s.name || 'Anonymous',
-      status: _probeSessionStatus(s),
-      gaps: s.profReport ?? null,
-      principleGaps: _knownGaps(s.principleGaps, principleLabels),
-    }));
+    const totalConcepts = Object.keys(principleLabels || {}).length;
+    out.students = visible.filter((x) => x.eff >= 3).map(({ s }) => {
+      // The numerator is the KNOWN gaps, not the raw array — a Scorer that drifts and
+      // emits a phantom id must not inflate coverage toward "all covered", which is
+      // the one direction that hides the gap this line exists to surface.
+      const known = _knownGaps(s.principleGaps, principleLabels);
+      return {
+        sessionId: s.sessionId,
+        name: s.name || 'Anonymous',
+        status: _probeSessionStatus(s),
+        gaps: _withCoverage(s.profReport, known.length, totalConcepts),
+        principleGaps: known,
+      };
+    });
   }
   return out;
 }

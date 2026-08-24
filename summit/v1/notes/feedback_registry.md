@@ -558,6 +558,54 @@ frontend/navigation defects, not pedagogy — they are Taylor's builds, not Scot
 
 ## Probe Mode (Gap-Finder / Pre-Test — Prober, Scorer, report card)
 
+### The scan covers a quarter of the material because there are 5 seed problems for 31 concepts (2026-08-21, Taylor + Claude)
+Source: live material "Interview Prep" + scored session `probe-v2-439b8672`, read directly from the DB.
+
+**The finding, plainly: the Gap-Finder cannot ask about a concept that has no seed
+problem, and the Decomposer wrote 5 seeds for 31 principles.** The 8 concepts that got
+scored map exactly onto 4 of those 5 seeds; the 5th (a meeting-rooms/intervals problem)
+was never reached before the session ended. The other 22 principles had no question to
+pose, which is why the report listed them "unprobed."
+
+**What this is NOT — and this was the session's main correction.** It is not
+`gapfinder_target_areas`. That is derived from the longest dependency chain, clamped 3–8
+(`deriveGapfinderTargetAreas`, `lib/probe-v2.js`), and Interview Prep got 5. **The count
+and the actual coverage are not coupled at any point:** the derived chain's node ids are
+discarded (`lib/probe-v2.js`, only the length survives), the number reaches the model as
+advisory prose inside the config block, nothing enforces it, and the Prober does not even
+choose a principle — `probe_meta` is off and a Haiku classifier labels each turn
+afterwards. Live proof of the decoupling: the target was 5 and the report scored 8.
+Raising the clamp would change nothing.
+
+**Two structural observations from the same read:**
+- Interview Prep is a **star, not a ladder** — one root with 13 near-independent families.
+  "Longest chain" on a star measures an arbitrary sub-branch. The 5-deep chain the number
+  came from (backtracking → DP) was never probed at all.
+- The scan probed `topological_sort` while skipping `graphs_bfs_dfs` and `bfs_level_order`
+  underneath it. Whatever it optimises, it is not the dependency structure.
+
+**Root cause in the prompt:** `agent_decomposer.md:61` says only *"Supply one or more."*
+Nothing ties seed count to the hierarchy, so 5-for-31 satisfies the prompt as written.
+
+**Shipped same session:** the professor report now computes and states its own coverage
+("Coverage: 8 of 31 concepts scanned…") at read time in `shapeProfReport`, so every
+already-scored session shows it. Computed rather than asked of the Scorer because the
+Scorer's own count was wrong on the live report — 8 scored + 22 listed unprobed = 30, on
+a 31-concept map.
+
+**Taylor ruled 2026-08-21:** the general fix is not worth pre-pilot time — no professor has
+seen a report yet, the honest-coverage line defuses the dangerous part, and more seeds
+raises cost and failure rate on an already-fragile carve. The pilot material gets seeds by
+hand instead. Scott's ruling on the general rule = **shared-todo #311**, four options:
+per-family seeds / a floor tied to hierarchy size / leave it to the Decomposer / **use one
+triage question to route and spend seeds where it points** (Taylor's preference).
+**Open pedagogy question inside (d):** triage measures recognition, not production — the
+same stated-vs-applied gap Taylor's 2026-08-17 hand-run found — so what a triage turn may
+conclude about a learner is Scott's call, not an engineering one.
+
+**Status: ⏳ Scott-pending (#311)** for the general rule; report half ✅ shipped.
+
+
 ### Session-screen redesign — SECOND live walk (2026-08-20, Taylor, Maze)
 Source: live session `probe-v2-3838165c`. After the map shipped.
 

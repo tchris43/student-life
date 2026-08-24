@@ -78,7 +78,10 @@ test('named_gaps → roster + aggregate + per-student scores', () => {
   assert.ok(r.aggregate, 'named mode still has the class map');
   assert.equal(r.students.length, 1);
   assert.equal(r.students[0].name, 'Alex');
-  assert.equal(r.students[0].gaps, 'Alex stalled at the revenue link.');
+  // The Scorer's text now rides under a computed coverage header (see the coverage
+  // block at the bottom); this test is about the named-mode SHAPE, so it pins that
+  // the report survives, not the exact string.
+  assert.ok(r.students[0].gaps.endsWith('Alex stalled at the revenue link.'));
   assert.deepEqual(r.students[0].principleGaps, [
     { principleId: 'p1', label: 'Elasticity', score: 80 },
     { principleId: 'p2', label: 'Revenue direction', score: 40 },
@@ -314,4 +317,80 @@ test('OPT-IN: material none still shows nothing, whatever the student opted into
     principleLabels: LABELS,
   });
   assert.deepEqual(r, { mode: 'none', reportsDisabled: true });
+});
+
+// ── Coverage denominator (2026-08-20) ─────────────────────────────────
+// A Gap-Finder scans a SUBSET of the hierarchy — 8 of 31 on the live "Interview
+// Prep" material — and the lecture score is a mean over only what it probed. The
+// prof report never said so: it handed over a score and a teaching list with the
+// denominator invisible. Taylor ruled 2026-08-20 that the line is COMPUTED here
+// rather than asked of the Scorer, because the Scorer's own arithmetic was wrong
+// on the live report (8 scored + 22 listed unprobed = 30, on a 31-concept map).
+//
+// Read-time on purpose: it repairs every already-scored session, not just future
+// ones. Plain text on purpose: the only consumer renders via textContent
+// (public/class-gap-map.html:532), so markdown would surface as literal asterisks.
+test('coverage line states probed-of-total and is prepended to the report', () => {
+  const r = shapeProfReport({
+    reportMode: 'named_gaps',
+    sessions: [sess()],                       // probes p1, p2 — of p1/p2/p3
+    principleLabels: LABELS,
+  });
+  const gaps = r.students[0].gaps;
+  assert.match(gaps, /^Coverage: 2 of 3 concepts scanned\./,
+    'coverage header leads the report');
+  assert.match(gaps, /1 was never asked about/, 'singular for exactly one unprobed');
+  assert.ok(gaps.endsWith('Alex stalled at the revenue link.'),
+    "the Scorer's own report survives intact underneath");
+  assert.ok(!gaps.includes('**'), 'plain text — the consumer renders textContent');
+});
+
+test('coverage line omits the unprobed clause at full coverage', () => {
+  const r = shapeProfReport({
+    reportMode: 'named_gaps',
+    sessions: [sess({ principleGaps: [
+      { principle_id: 'p1', score: 80 }, { principle_id: 'p2', score: 40 }, { principle_id: 'p3', score: 60 },
+    ] })],
+    principleLabels: LABELS,
+  });
+  assert.match(r.students[0].gaps, /^Coverage: 3 of 3 concepts scanned\./);
+  assert.ok(!/never asked about/.test(r.students[0].gaps),
+    'nothing was skipped, so nothing is claimed skipped');
+});
+
+// The numerator must be the KNOWN gaps, not the raw array — a Scorer that drifts
+// and emits a phantom id would otherwise inflate coverage toward "all covered",
+// which is the exact direction that hides the problem this line exists to show.
+test('a phantom principle_id does not inflate the numerator', () => {
+  const r = shapeProfReport({
+    reportMode: 'named_gaps',
+    sessions: [sess({ principleGaps: [
+      { principle_id: 'p1', score: 80 }, { principle_id: 'ghost', score: 99 },
+    ] })],
+    principleLabels: LABELS,
+  });
+  assert.match(r.students[0].gaps, /^Coverage: 1 of 3 concepts scanned\./);
+});
+
+// NEGATIVE case. class-gap-map.html:554 shows "No gap detail recorded" only when
+// gaps is falsy AND there are no principle scores. Turning null into a coverage
+// string would silently kill that branch for a student who has no report at all.
+test('no prof report → gaps stays null, never a bare coverage header', () => {
+  const r = shapeProfReport({
+    reportMode: 'named_gaps',
+    sessions: [sess({ profReport: null })],
+    principleLabels: LABELS,
+  });
+  assert.equal(r.students[0].gaps, null);
+});
+
+// No hierarchy = no denominator = no opinion. Same null-is-load-bearing rule as
+// deriveGapfinderTargetAreas: never invent a total to divide by.
+test('empty principleLabels → report passes through unchanged', () => {
+  const r = shapeProfReport({
+    reportMode: 'named_gaps',
+    sessions: [sess()],
+    principleLabels: {},
+  });
+  assert.equal(r.students[0].gaps, 'Alex stalled at the revenue link.');
 });
