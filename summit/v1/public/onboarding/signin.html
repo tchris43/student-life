@@ -139,9 +139,67 @@
       }
     } catch (e) { /* ignore */ }
 
-    function routeAfterAuth() {
-      // Login lands on the role's dashboard (the launchpad). Role is
-      // client-side for now; defaults to the student dashboard.
+    // THE SERVER DECIDES WHERE YOU LAND. Rewritten 2026-08-21.
+    //
+    // This used to route off localStorage['summit_role'] alone. That key is
+    // per-BROWSER, so a professor signing in on a second machine, in a private
+    // window, after clearing site data, or on an account created before the key
+    // existed was sent to the STUDENT dashboard — every time. It looked like a
+    // cosmetic annoyance while the two dashboards resembled each other; it stopped
+    // looking cosmetic the moment they didn't.
+    //
+    // profiles.is_instructor (migration 061) has been the durable answer all
+    // along, and GET /api/me/landing already resolves the whole destination from
+    // it via lib/landing.js decideLanding — consent -> welcome -> professor /
+    // chat / dashboard. Nothing new was needed server-side; sign-in simply never
+    // asked. Mirrors the call that onboarding/account-success.html already makes.
+    //
+    // FAILURE MODES, per CLAUDE.md's auth-boundary rule. The gate states here are
+    // "the server answered", "it didn't", and "there is no session":
+    //   * no session right after auth -> the localStorage hint, then the dashboard.
+    //     Never a dead end, and never the signin page again (that is the loop).
+    //   * network error / non-200 -> same fallback. A professor lands one page
+    //     off, which is what happens today anyway; they are not stranded.
+    //   * a HUNG request -> aborted at 6s. Without this the user sits on a signin
+    //     screen whose button already said it worked, which reads as a crash.
+    //   * a STALE hint -> self-healed below, so the fallback gets truer over time
+    //     instead of staying wrong forever. This is what /api/me/role was built
+    //     for and what settings.html already does.
+    async function routeAfterAuth() {
+      // The hint is now only a fallback, never the decision.
+      let dest = null;
+      try {
+        const { data } = await client.auth.getSession();
+        const session = data && data.session;
+        if (session && session.access_token) {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 6000);
+          try {
+            const res = await fetch('/api/me/landing', {
+              headers: { Authorization: 'Bearer ' + session.access_token },
+              signal: ctrl.signal,
+            });
+            if (res.ok) {
+              const body = await res.json();
+              if (body && body.landing) dest = body.landing;
+            }
+          } finally { clearTimeout(timer); }
+        }
+      } catch (e) { /* fall through to the hint */ }
+
+      if (dest) {
+        // SELF-HEAL the browser hint from the authoritative answer, so the
+        // fallback path above is right next time even if the API is down then.
+        // Only these two pages imply a role; anything else (consent, welcome)
+        // says nothing about it and must leave the hint alone.
+        try {
+          if (dest === '/professor.html') localStorage.setItem('summit_role', 'instructor');
+          else if (dest === '/onboarding/dashboard.html') localStorage.setItem('summit_role', 'student');
+        } catch (e) { /* a browser that refuses storage still routes correctly */ }
+        window.location.href = dest;
+        return;
+      }
+
       let role = 'student';
       try { role = localStorage.getItem('summit_role') || 'student'; } catch (e) { /* ignore */ }
       window.location.href = role === 'instructor' ? '/professor.html' : '/onboarding/dashboard.html';
