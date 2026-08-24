@@ -149,10 +149,10 @@
 
       <!-- Role-neutral back link: history.back() returns to wherever they came
            from (student dashboard, instructor page, or mid-session chat) instead
-           of hardcoding a student route. Falls back to /student.html when the
+           of hardcoding a student route. Falls back to the student dashboard when the
            page was opened in a fresh tab (the composer-menu case) and there is
            no history to go back to. -->
-      <a class="faq-back" href="/student.html" id="faq-back">&larr; Back to Summit</a>
+      <a class="faq-back" href="/onboarding/dashboard.html" id="faq-back">&larr; Back to Summit</a>
 
     </div>
   </main>
@@ -179,7 +179,7 @@
     // ---- Back link ----
     // history.length > 1 means this page was navigated to, not opened cold in a
     // new tab; only then is history.back() meaningful. Otherwise the href
-    // fallback (/student.html) stands.
+    // fallback (/onboarding/dashboard.html) stands.
     document.getElementById('faq-back').addEventListener('click', (e) => {
       if (window.history.length > 1) { e.preventDefault(); window.history.back(); }
     });

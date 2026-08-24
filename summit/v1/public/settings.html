@@ -222,11 +222,15 @@
         <a class="mode-link" href="/onboarding/dashboard.html">
           <span>Dashboard<span class="mode-sub">Your Summit home</span></span><span class="arrow">&rarr;</span>
         </a>
-        <a class="mode-link" href="/student.html#courses">
+        <a class="mode-link" href="/onboarding/dashboard.html#courses">
           <span>Courses<span class="mode-sub">Browse and continue courses</span></span><span class="arrow">&rarr;</span>
         </a>
-        <a class="mode-link" href="/student.html#probes">
-          <span>Probes<span class="mode-sub">Gap-finding probe sessions</span></span><span class="arrow">&rarr;</span>
+        <!-- Probes have no view of their own on the dashboard — showView's valid
+             list is home/projects/courses — and since 2026-08-21 they live ON home,
+             under the join field. So this points at home, not a hash that would
+             silently fall back to it. -->
+        <a class="mode-link" href="/onboarding/dashboard.html">
+          <span>Probes<span class="mode-sub">Join one, or reopen a past result</span></span><span class="arrow">&rarr;</span>
         </a>
         <a class="mode-link" href="/onboarding/dashboard.html#projects">
           <span>My projects<span class="mode-sub">Multi-session projects</span></span><span class="arrow">&rarr;</span>

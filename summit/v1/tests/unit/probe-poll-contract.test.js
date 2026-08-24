@@ -1,5 +1,13 @@
 // Contract test for pollProbeReady — the probe-build poll that lives INLINE in
-// two creation pages (public/student.html + public/onboarding/dashboard.html).
+// the student creation page (public/onboarding/dashboard.html).
+//
+// IT USED TO COVER TWO PAGES. public/student.html was a second, diverged student
+// dashboard that no student ever reached: signin sent them to onboarding/dashboard,
+// and signup sent NEW students to student.html — so a student's first screen and
+// every later one were different pages. student.html was deleted 2026-08-21 and
+// every link repointed, which is why the byte-identical test below is gone: there
+// is nothing left to diverge FROM. That is the fix the old test asked for
+// ("fix both or extract to a shared file"), taken to its conclusion.
 //
 // WHY THIS EXISTS (2026-07-31). The poll used to return a bare boolean, collapsing
 // "the server said it failed" and "I got bored waiting" into the same `false`. The
@@ -22,8 +30,8 @@
 //     (DECOMPOSER_MAX_ATTEMPTS × ~100-120s) → test 4 fails.
 //   * Either page's call site printing the couldn't-finish copy on a non-'failed'
 //     outcome → test 6 fails.
-//   * One page fixed and the other left to rot (the real risk of a duplicated
-//     inline function) → test 5 fails.
+//   * (Retired) One page fixed and the other left to rot — the duplicate page is
+//     gone, so the risk it guarded against no longer exists.
 
 const { test } = require('node:test');
 const assert = require('node:assert');
@@ -31,7 +39,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const PAGES = {
-  'student.html': path.join(__dirname, '../../public/student.html'),
   'onboarding/dashboard.html': path.join(__dirname, '../../public/onboarding/dashboard.html'),
 };
 
@@ -138,11 +145,20 @@ for (const [label, file] of Object.entries(PAGES)) {
   });
 }
 
-// The function is duplicated verbatim across both pages. That duplication is how
-// one copy gets fixed and the other silently rots — pin them equal so a one-sided
-// edit fails here instead of in production on whichever page nobody tested.
-test('both inline copies of pollProbeReady are identical', () => {
-  const [a, b] = Object.values(PAGES).map(extractPoll);
-  assert.equal(a, b,
-    'student.html and onboarding/dashboard.html have diverged — fix both or extract to a shared file');
+// The both-copies-identical test was REMOVED 2026-08-21 with the second page. It
+// existed because pollProbeReady was duplicated verbatim and one copy could be
+// fixed while the other rotted. There is one copy now.
+//
+// ⚠ IF A SECOND STUDENT DASHBOARD EVER APPEARS, PUT THIS TEST BACK — or better,
+// extract pollProbeReady to a shared file the way the old failure message asked.
+// The duplication was not caught by this test in the end: it pinned one FUNCTION
+// while the two pages drifted ~675 lines apart everywhere else, and the divergence
+// that actually bit was a whole rebuilt home screen landing on the dead page.
+// A contract test on one function does not protect a duplicated PAGE.
+test('there is exactly one student creation page carrying this poll', () => {
+  assert.equal(Object.keys(PAGES).length, 1,
+    'a second page now carries pollProbeReady — restore the identical-copies check, '
+    + 'or extract the function to a shared file');
+  assert.ok(fs.existsSync(PAGES['onboarding/dashboard.html']),
+    'the live student dashboard moved — update PAGES');
 });

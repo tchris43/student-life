@@ -221,12 +221,17 @@
     function routeToDashboard() {
       // Role is client-side for now; decides which experience you land on.
       //   instructor → /professor.html   (existing)
-      //   student    → /student.html     (in progress)
+      //   student    → /onboarding/dashboard.html
+      // REPOINTED 2026-08-21. This said /student.html, which is a SECOND,
+      // diverged student dashboard that signin.html has never used — so a
+      // brand-new student's FIRST screen was a different page from the one
+      // they got on every later sign-in. student.html is deleted; this is
+      // now the same destination signin uses.
       //   learner    → /onboarding/dashboard.html  (the current basic flow)
       try { localStorage.setItem('summit_role', selectedRole); } catch (e) { /* ignore */ }
       let dest = '/onboarding/dashboard.html';
       if (selectedRole === 'instructor') dest = '/professor.html';
-      else if (selectedRole === 'student') dest = '/student.html';
+      else if (selectedRole === 'student') dest = '/onboarding/dashboard.html';
       window.location.href = dest;
     }
 
