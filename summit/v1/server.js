@@ -8837,6 +8837,10 @@ function buildProbeScoringDeps(req) {
     setIncomplete: db.setProbeIncomplete,
     markResultsDelayed: db.markProbeResultsDelayed,
     persistReports: db.persistProbeReports,
+    // Keeps the scoring claim from looking abandoned while the card build and
+    // closing read run under it (both now finish BEFORE the report goes 'ready').
+    // Fail-soft by contract — see db.touchProbeScoringLease.
+    touchScoringLease: db.touchProbeScoringLease,
     // Transfer close (081). Read-only here: the Scorer receives the posed problem
     // and the learner's unaided answer as separate tagged inputs. Absent column /
     // no close run → null → the Scorer sees exactly today's inputs.

@@ -5781,6 +5781,44 @@ async function markProbeResultsDelayed(sessionId) {
   if (error) throw new Error(`markProbeResultsDelayed failed: ${error.message}`);
 }
 
+// Restart the scoring LEASE clock (2026-08-24).
+//
+// atomic_begin_scoring lets any caller re-claim a session that has sat in
+// 'probe_v2_scoring' for over a minute, on the theory that the claimant died.
+// That minute was sized against the Scorer alone. The report-completeness fix
+// moved the card build and the closing read INSIDE the claim (they have to land
+// before the phase flips, or the learner renders a report without them), so the
+// work under one claim is now minutes, not seconds — and a still-running score
+// would look abandoned. Re-stamping here says "still alive", restarting the
+// clock without widening the window for a genuinely dead claimant.
+//
+// NEVER THROWS. A failed re-stamp costs the anti-double-run guarantee for one
+// session (worst case: a second finish-click pays for a second score, which is
+// exactly today's behavior). It must not cost the learner their report.
+//
+// AUDIT: phase-guarded to 'probe_v2_scoring' so this can never resurrect the
+// lease stamp on a session that has already moved on — in particular it cannot
+// undo markProbeResultsDelayed's deliberate NULL and re-block a retry.
+async function touchProbeScoringLease(sessionId) {
+  try {
+    const client = getClient();
+    if (!client) return false;
+    const { error } = await client
+      .from('sessions')
+      .update({ probe_scoring_started_at: new Date().toISOString() })
+      .eq('session_id', sessionId)
+      .eq('phase', 'probe_v2_scoring');
+    if (error) {
+      console.error(`[touchProbeScoringLease] session=${sessionId} failed:`, error.message);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error(`[touchProbeScoringLease] session=${sessionId} threw:`, err && err.message);
+    return false;
+  }
+}
+
 // ── Decomposer / configure-probe write side (migration 028) ───────────
 // Create a new probe material in 'decomposing' status, owned by the prof.
 // material_id is DB-generated (gen_random_uuid default) and returned so the
@@ -6273,6 +6311,7 @@ module.exports = {
   saveProbeState,
   persistProbeReports,
   persistProbeCards,
+  touchProbeScoringLease,
   getProbeTranscriptForOwner,
   insertGenerationFailure,
   appendPendingRecarveRequests,

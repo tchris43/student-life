@@ -20,6 +20,27 @@ const SCORER_MAX_ATTEMPTS = 3;
 // Spec: ">5 exchanges → Scorer runs; ≤5 → incomplete, no Scorer".
 const MIN_EXCHANGES_TO_SCORE = 5;
 
+// Ceilings on the two post-Scorer enrichment steps, which now run BEFORE the
+// session flips to probe_v2_report (see the long note at 6a). They bound how long
+// a learner can be held on the scoring screen by an enrichment that is, by
+// contract, optional. The card build is one serial model call per probed
+// principle, so its ceiling is the looser of the two.
+const CARD_BUILD_TIMEOUT_MS = 150000;
+const CLOSING_READ_TIMEOUT_MS = 60000;
+
+// Bound a promise WITHOUT cancelling it: on expiry this rejects, the caller's
+// catch swallows it, and the underlying model call is simply no longer awaited.
+// The timer is always cleared so a fast path cannot hold the event loop open —
+// which in a test run would leave the process hanging after the last assertion.
+function withTimeout(promise, ms, label) {
+  let timer = null;
+  const expiry = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+    if (timer && typeof timer.unref === 'function') timer.unref();
+  });
+  return Promise.race([promise, expiry]).finally(() => { if (timer) clearTimeout(timer); });
+}
+
 // runScoringTrigger — fired when a probe session ends (Prober's end_probe OR the
 // finish button). The race-safe, idempotent core of plan §2.4.
 //
@@ -107,8 +128,93 @@ async function runScoringTrigger(deps, { sessionId, userId, endId }) {
     return { scored: false, reason: 'results_delayed', error: lastErr && lastErr.message };
   }
 
-  // 6. FIREWALL: the two reports go to SEPARATE fields, never co-mingled. The
+  // 6a. ENRICHMENT BEFORE THE PHASE FLIP (2026-08-24).
+  //
+  // Both blocks below write columns the report RENDERS FROM, and both used to run
+  // AFTER persistReports — which is what flips the session to probe_v2_report and
+  // therefore what makes /result answer 'ready'. The client polls, takes the first
+  // 'ready', and renders once: so on a real probe (13 principles = 13 serial
+  // matcher calls, a minute-plus) it reliably caught probe_cards still NULL and
+  // fell back to the Scorer's plain prose. The learner never saw the card report
+  // at all unless they happened to reload afterwards.
+  //
+  // Moving them ahead of the flip makes 'ready' mean "the whole report is here".
+  // The fail-soft contract is UNCHANGED — a card build is still an enhancement to
+  // a report the learner has already earned, and must never be able to turn a
+  // successful score into a failure. That is now held by three things instead of
+  // by ordering: errors are swallowed here (as before), the deps are optional (as
+  // before), and each block is bounded by a timeout so a hung matcher costs the
+  // enrichment and not the report.
+  //
+  // AUDIT: withTimeout stops WAITING; it cannot cancel the in-flight model call.
+  // A build that overruns may still land its write later, after the session has
+  // gone to probe_v2_report — which is exactly today's behavior for that session
+  // (prose fallback now, real report on reload). The timeout bounds the learner's
+  // wait, it does not abort the work.
+
+  // LEASE REFRESH. atomic_begin_scoring treats a session that has been in
+  // 'probe_v2_scoring' for over a minute as an abandoned claim and lets anyone
+  // re-take it — a one-minute figure sized when the Scorer was the only work done
+  // under the claim. The two blocks below are now inside it, so without this
+  // re-stamp a live score looks dead a minute in, and a second finish-click buys a
+  // whole second Scorer + card build. Optional dep and never throws: a caller that
+  // doesn't inject it gets exactly today's behavior.
+  if (deps.touchScoringLease) {
+    try { await deps.touchScoringLease(sessionId); }
+    catch (err) { console.error(`[runScoringTrigger] lease refresh failed session=${sessionId}:`, err && err.message); }
+  }
+
+  // Misconception cards (2026-08-17, migration 080). Fully optional: both deps
+  // absent (flag off, or a caller that does not inject them) → exactly today's
+  // behavior. Errors are swallowed inside buildCards and persistCards, and guarded
+  // again here.
+  if (deps.buildCards && deps.persistCards) {
+    try {
+      const cards = await withTimeout(deps.buildCards({
+        gaps: reports.principle_gaps,
+        sessionId,
+        // The transcript lets the matcher COPY the learner's own sentence (the
+        // report highlights it in their session pane); the hierarchy is what makes
+        // "never probed" distinguishable from "held".
+        transcript,
+        principleHierarchy: (payload && payload.principle_hierarchy) || null,
+      }), CARD_BUILD_TIMEOUT_MS, 'card build');
+      if (Array.isArray(cards) && cards.length) await deps.persistCards(sessionId, cards);
+    } catch (err) {
+      console.error(`[runScoringTrigger] card build failed session=${sessionId}:`, err && err.message);
+    }
+  }
+
+  // Closing-answer read (2026-08-17). Walks the closing problem's rubric against
+  // the learner's unaided answer so the report can say what the answer did and did
+  // not do, instead of a bare number. Optional dep, fail-soft, and runs only when a
+  // close actually happened. Same race as the cards: probe_transfer.read is read by
+  // the report renderer, so it has to be in place before 'ready' too.
+  if (deps.buildClosingRead && deps.setTransfer && transferClose && transferClose.problem) {
+    // Re-stamp again: the card build above may have burned most of a lease on its
+    // own, so one refresh at the top of the enrichment phase is not enough.
+    if (deps.touchScoringLease) {
+      try { await deps.touchScoringLease(sessionId); }
+      catch (err) { console.error(`[runScoringTrigger] lease refresh failed session=${sessionId}:`, err && err.message); }
+    }
+    try {
+      const read = await withTimeout(deps.buildClosingRead({
+        problem: transferClose.problem,
+        rubric: transferClose.rubric,
+        answer: transferClose.learner_answer,
+        sessionId,
+      }), CLOSING_READ_TIMEOUT_MS, 'closing read');
+      if (read) await deps.setTransfer(sessionId, { read });
+    } catch (err) {
+      console.error(`[runScoringTrigger] closing read failed session=${sessionId}:`, err && err.message);
+    }
+  }
+
+  // 6b. FIREWALL: the two reports go to SEPARATE fields, never co-mingled. The
   //    student endpoint reads `student` only; the prof endpoint reads `prof`.
+  //    THIS is the commit point — it flips the phase to probe_v2_report, which is
+  //    what makes /result say 'ready'. Everything the report renders from is
+  //    already written above.
   await deps.persistReports(sessionId, {
     student: reports.student_report,
     prof: reports.prof_report,
@@ -122,46 +228,6 @@ async function runScoringTrigger(deps, { sessionId, userId, endId }) {
     // freezing labels here would go stale if the material is re-decomposed.
     gapClasses: reports.gap_classes,
   });
-  // Misconception cards (2026-08-17, migration 080). Runs AFTER the reports are
-  // committed and is fully optional: both deps absent (flag off, or a caller that
-  // does not inject them) → exactly today's behavior. Errors are swallowed inside
-  // buildCards and persistCards, and guarded again here, because a card is an
-  // enhancement to a report the learner has ALREADY earned — it must never be able
-  // to turn a successful score into a failure.
-  if (deps.buildCards && deps.persistCards) {
-    try {
-      const cards = await deps.buildCards({
-        gaps: reports.principle_gaps,
-        sessionId,
-        // The transcript lets the matcher COPY the learner's own sentence (the
-        // report highlights it in their session pane); the hierarchy is what makes
-        // "never probed" distinguishable from "held".
-        transcript,
-        principleHierarchy: (payload && payload.principle_hierarchy) || null,
-      });
-      if (Array.isArray(cards) && cards.length) await deps.persistCards(sessionId, cards);
-    } catch (err) {
-      console.error(`[runScoringTrigger] card build failed session=${sessionId}:`, err && err.message);
-    }
-  }
-
-  // Closing-answer read (2026-08-17). Walks the closing problem's rubric against
-  // the learner's unaided answer so the report can say what the answer did and did
-  // not do, instead of a bare number. Optional dep, fail-soft, and runs only when a
-  // close actually happened.
-  if (deps.buildClosingRead && deps.setTransfer && transferClose && transferClose.problem) {
-    try {
-      const read = await deps.buildClosingRead({
-        problem: transferClose.problem,
-        rubric: transferClose.rubric,
-        answer: transferClose.learner_answer,
-        sessionId,
-      });
-      if (read) await deps.setTransfer(sessionId, { read });
-    } catch (err) {
-      console.error(`[runScoringTrigger] closing read failed session=${sessionId}:`, err && err.message);
-    }
-  }
 
   // Optional post-score hook (first-session-probe bridge — Mechanism B). Injected
   // ONLY for project-bound probes via buildProbeScoringDeps; standalone probes pass
@@ -1754,6 +1820,7 @@ function shapeProfReport({ reportMode, sessions, principleLabels }) {
 
 module.exports = {
   runScoringTrigger,
+  _withTimeout: withTimeout,   // exported for the enrichment-ordering test only
   runScorer,
   runDecomposer,
   shapeProfReport,
