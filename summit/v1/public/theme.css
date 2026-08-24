@@ -26,13 +26,22 @@ body {
 /* ============================================================
    HEADER — dark navy matching marketing sky
    ============================================================ */
+/* FLAT, AND THE SAME NAVY AS su-band (2026-08-21). This was
+   linear-gradient(135deg, #1a1a3e, #2a2a52), which read as a different colour
+   from the dashboard's band sitting one navigation away — Taylor spotted it
+   between the dashboard and the probe session. A gradient hero bar is also on
+   the generated-default list; flat is both more consistent and less templated.
+
+   The token has a literal fallback because theme.css is linked by 22 pages and
+   only some of them load summit-ui.css. Where the token is absent this resolves
+   to exactly the value the token holds, so the two can never disagree. */
 .header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 12px 20px;
-  background: linear-gradient(135deg, #1a1a3e 0%, #2a2a52 100%);
-  border-bottom: 1px solid #3a3a5e;
+  background: var(--su-accent-deep, #1A1A3E);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.10);
   flex-shrink: 0;
 }
 
