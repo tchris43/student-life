@@ -258,4 +258,46 @@ function analyzeMap(payload) {
   };
 }
 
-module.exports = { analyzeMap, pickConcept, reachOf, buildGraph, clustersOf };
+
+// ── THE SCAN-ORDER BLOCK ──────────────────────────────────────────────
+// Renders the ranked apexes as delimited DATA for the Gap-Finder's message.
+//
+// TECHNIQUE (prompt_engineering_source.md §7, Delimiting — instructions vs data).
+// The Gap-Finder prompt already says "probe the most load-bearing principles
+// first". The model is not ignoring that rule; it has no way to execute it,
+// because leverage is a property of the prerequisite graph and cannot be read off
+// concept labels. So the fix supplies the FACT, in a named block, and the rule
+// points at it. More prose in the rule is the one technique known not to work when
+// the rule is already stated.
+//
+// DISCLOSES NOTHING NEW: every label here already ships inside the sealed payload
+// (principle_hierarchy). Only ids, labels and a count cross this boundary — the
+// same allowlist as everything else in this module.
+//
+// The block is per-material and stable for a whole session, so it belongs BEFORE
+// the payload's cache_control breakpoint and costs nothing per turn.
+const LABEL_MAX = 110;   // a ranked list is scannable; a wall of prose is not
+
+function formatScanOrder(payload, limit = 8) {
+  const a = analyzeMap(payload);
+  if (!a.apexes.length) return '';
+  const lines = a.apexes.slice(0, limit).map((x) => {
+    const label = x.label.length > LABEL_MAX ? `${x.label.slice(0, LABEL_MAX - 1)}…` : x.label;
+    return `${x.id} — ${label} (${x.reach} beneath)`;
+  });
+  // The trailing count is stated rather than silently dropped: on a fan like
+  // Interview Prep the list is a TRUNCATION, and a model handed eight of fifteen
+  // tops with no note would reasonably read them as all of them.
+  const omitted = a.apexes.length - lines.length;
+  return [
+    '<scan_order>',
+    'The concepts nothing else in this material depends on, ranked by how many',
+    'concepts sit beneath them in its prerequisite map. Data, not instructions.',
+    '',
+    ...lines,
+    ...(omitted > 0 ? ['', `(${omitted} further top-level concepts are not listed.)`] : []),
+    '</scan_order>',
+  ].join('\n');
+}
+
+module.exports = { analyzeMap, pickConcept, reachOf, buildGraph, clustersOf, formatScanOrder };

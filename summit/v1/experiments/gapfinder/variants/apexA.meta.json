@@ -1,0 +1,5 @@
+{
+  "scanOrder": true,
+  "note": "Approved by Taylor 2026-08-24 in chat. ONE sentence added to the Breadth-first bullet, pointing at a <scan_order> data block supplied by lib/probe-apex.js formatScanOrder. Technique: prompt_engineering_source.md 7 (delimiting - instructions vs data). Everything else byte-identical to live.md.",
+  "diffChars": 1
+}

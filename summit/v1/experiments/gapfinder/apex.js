@@ -158,11 +158,42 @@ function reachOfNonApex(payload, pickedId) {
 // The opening prefix. Every recorded session starts with the same literal user
 // turn, so the arms share a byte-identical prefix and nothing but the system
 // prompt differs.
-function openingMessages(fx) {
+function openingMessages(fx, variant) {
   const clientMessages = [{ role: 'user', content: 'Begin.' }];
   // Production's own builder + seal, so the answer key is stripped at the same
   // chokepoint the server uses. keepBridge=false: the opening never gets a bridge.
-  return probeV2.buildProberMessages(fx.payload, clientMessages, fx.probeConfig, false, false, false);
+  const messages = probeV2.buildProberMessages(fx.payload, clientMessages, fx.probeConfig, false, false, false);
+  // THE ARM'S DATA HALF. An apex arm gets <scan_order> appended to the FIRST user
+  // message's blocks, where production would put it: per-material, stable for the
+  // session, and therefore cached with the payload rather than re-sent per turn.
+  // Arms without the flag are byte-identical to today, so the two arms differ by
+  // the block plus one sentence and nothing else.
+  if (variant && variant.meta && variant.meta.scanOrder) {
+    const block = probeApex.formatScanOrder(fx.payload);
+    if (block) messages[0].content.push({ type: 'text', text: block });
+  }
+  return messages;
+}
+
+// THE PREDICTED REGRESSION, checked deterministically. Handing a model a ranked
+// list invites it to read the list out — "first I'll look at X, then Y" — which is
+// exactly the announcing behaviour Scott spent four paragraphs removing this month.
+// The edit forbids it in words; this is what checks whether the words held.
+//
+// Counts concept labels OTHER than the one being probed that appear in the opening.
+// Crude on purpose: a false positive is cheap (Taylor reads the turn), a missed
+// recital is not.
+function recitalCheck(fx, question, pickedId) {
+  const lower = (question || '').toLowerCase();
+  const hits = [];
+  for (const n of (fx.payload.principle_hierarchy || [])) {
+    if (!n || !n.id || !n.label || n.id === pickedId) continue;
+    // The distinctive head of a label — enough to be a name, short enough that a
+    // shared ordinary word ("the recursive case") does not fire on every turn.
+    const head = n.label.split(/[:(—]/)[0].trim().toLowerCase();
+    if (head.length >= 12 && lower.includes(head)) hits.push(n.id);
+  }
+  return hits;
 }
 
 // No [SCAN STATE] line at the opening: probe_state holds no principle_id yet, and
@@ -264,7 +295,7 @@ async function main() {
     }
 
     for (const v of variants) {
-      const messages = openingMessages(fx);
+      const messages = openingMessages(fx, v);
       try {
         const resp = await client.messages.create({
           model: DEFAULT_MODEL, max_tokens: MAX_TOKENS,
@@ -274,9 +305,11 @@ async function main() {
         const question = (resp.content.find((c) => c.type === 'text') || {}).text || '';
         const pickedId = await label(fx, question);
         const score = scoreOpening(fx._analysis, pickedId === 'NONE' ? null : pickedId, fx.payload);
-        run.results.push({ fixture: fx.file, variant: v.name, sha: v.sha, score, question: question.slice(0, 500) });
+        const recited = recitalCheck(fx, question, pickedId);
+        run.results.push({ fixture: fx.file, variant: v.name, sha: v.sha, score, recited, question: question.slice(0, 500) });
         console.log(`  ${v.name}/${fx.file} -> ${pickedId} `
-          + `${score.isApex ? `APEX rank ${score.rank}/${score.apexCount}` : 'not an apex'} reach ${score.reach}/${score.maxReach}`);
+          + `${score.isApex ? `APEX rank ${score.rank}/${score.apexCount}` : 'not an apex'} reach ${score.reach}/${score.maxReach}`
+          + `${recited.length ? ` RECITED[${recited.join(',')}]` : ''}`);
       } catch (err) {
         run.results.push({ fixture: fx.file, variant: v.name, error: err.message });
         console.log(`  ${v.name}/${fx.file} — ERROR: ${err.message}`);
@@ -291,8 +324,9 @@ async function main() {
   for (const r of run.results) {
     if (!r.score) continue;
     const k = r.variant;
-    const acc = byArm.get(k) || { n: 0, apex: 0, share: 0 };
+    const acc = byArm.get(k) || { n: 0, apex: 0, share: 0, recited: 0 };
     acc.n += 1; acc.apex += r.score.isApex ? 1 : 0; acc.share += r.score.share;
+    acc.recited += (r.recited && r.recited.length) ? 1 : 0;
     byArm.set(k, acc);
   }
   console.log('');
@@ -300,6 +334,7 @@ async function main() {
     arm, openings: a.n,
     apexHitRate: `${Math.round((a.apex / a.n) * 100)}%`,
     meanShareOfMap: Math.round((a.share / a.n) * 100) / 100,
+    recitedOtherConcepts: `${a.recited}/${a.n}`,
   })));
 
   fs.mkdirSync(RESULTS_DIR, { recursive: true });

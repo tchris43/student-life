@@ -388,6 +388,16 @@ async function main() {
     // vary per arm.
     const messages = probeV2.buildProberMessages(casePayload, clientMessages, cfx.probeConfig, args.stripBridge ? false : keepBridgeForReplay(cfx.probeConfig), false, !!v.meta.seedNotScript);
 
+    // scanOrder (2026-08-24): an apex arm carries a <scan_order> DATA block beside
+    // the payload, and its prompt sentence points at that block. The regression
+    // suite has to run the SHIPPING pair — prompt plus block — or it measures a
+    // prompt referring to something that is not there, which is not the thing under
+    // test. Gated on the arm's meta, so every existing variant is byte-identical.
+    if (v.meta.scanOrder) {
+      const block = require('../../lib/probe-apex.js').formatScanOrder(casePayload);
+      if (block) messages[0].content.push({ type: 'text', text: block });
+    }
+
     // [SCAN STATE] — production injects a per-turn counter line before the Prober
     // sees the learner. Omitting it made this harness replay a DIFFERENT context
     // than the one the defect occurred in: term-1 came back 8/8 clean here while
