@@ -10387,8 +10387,22 @@ async function notifyDiscordSignup({ email, notes, source }) {
       signal: controller.signal,
     });
     if (!res.ok) {
-      // AUDIT: log status only — never the email (PII). Email is already in the DB.
-      console.error(`[interest] Discord alert failed: HTTP ${res.status}`);
+      // AUDIT: log status + Discord's own error body — never the email (PII).
+      // Email is already in the DB. Discord's response carries no user data; on a
+      // 429 it carries `retry_after` and `global`, which is the ONLY way to tell a
+      // per-webhook burst limit (global:false) apart from Cloudflare throttling
+      // Render's shared outbound IP (global:true). Sliced to 300 chars because a
+      // Cloudflare-level block returns an HTML page, not JSON, and would otherwise
+      // dump a full document into the logs.
+      let detail = '';
+      try {
+        detail = (await res.text()).slice(0, 300).replace(/\s+/g, ' ').trim();
+      } catch (_) {
+        // Body already consumed or connection died — status alone still logs.
+      }
+      console.error(
+        `[interest] Discord alert failed: HTTP ${res.status}${detail ? ` body=${detail}` : ''}`,
+      );
     }
   } catch (err) {
     console.error(
