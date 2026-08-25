@@ -197,6 +197,29 @@ body.chat-page {
 .ip-seg.current .ip-label { color: #e85d4a; font-weight: 600; animation: ip-pulse 1.6s ease-in-out infinite; }
 @keyframes ip-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
 
+/* WITHIN-PRINCIPLE fill (shared-todo #328) — the current segment fills
+   PARTIALLY, in proportion to how many of the principle's elements the learner
+   has actually produced. A second bar was the obvious layout and this is better:
+   the segment already means "the principle you are on", so the partial fill
+   answers "how far into it am I" in the place the learner is already looking.
+
+   --gen is set inline by renderLoopBar and only ever on the current segment. It
+   is a GENERATED count, never the posture slot — posture falls as Agent 3
+   descends, so a bar driven off it empties as the learner nears the finish.
+
+   The gradient (not a nested element) keeps this a one-property change: no new
+   DOM, and a client that never sets --gen renders exactly the old flat bar,
+   because the fallback stop is 0%. */
+.ip-seg.current .ip-bar {
+  background-image: linear-gradient(
+    to right,
+    #f0a08f 0%,
+    #f0a08f var(--gen, 0%),
+    transparent var(--gen, 0%)
+  );
+  transition: background-image 0.4s ease;
+}
+
 /* ============================================================
    MESSAGE BUBBLES
    ============================================================ */

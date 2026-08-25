@@ -49,6 +49,33 @@ When switching from the direct Anthropic API to any cloud provider:
 
 ---
 
+## Within-principle progress bar (#328 — 2026-08-25)
+
+The current segment of the session progress bar fills PARTIALLY, off Agent 3's
+hidden `<g/n>` marker counting elements the learner has GENERATED.
+
+- If **the bar runs backwards**: something is driving it off the `<k/n>` POSTURE
+  slot in A3's identifier tag instead of the generation marker. Posture counts
+  elements in play and FALLS as A3 descends -- on Scott's Isaiah run it read 2/5
+  at the turn the learner had generated 4/5. Two different markers, opposite
+  directions. See `lib/generated-count.js`.
+- If **the bar never moves**: A3 is not emitting the marker. Every prompt older
+  than #328 omits it and that is not an error -- `parseGeneratedCount` returns
+  null and nothing is written. Confirm with
+  `select count(*) from principle_generation where session_id = '...'`.
+- If **the marker text leaks into the chat**: `stripGenMarker` fell out of the
+  strip chain in `public/index.html`. It must wrap INSIDE stripLoopMarker at both
+  call sites (the streaming path and the history replay path).
+- If **the fill lingers on a completed segment**: `renderLoopBar` must
+  `removeProperty('--gen')` on every non-current segment. The CSS only paints the
+  gradient under `.ip-seg.current`, so a stale value is invisible until that
+  segment becomes current again.
+- If **logs show `[generation-progress] CLAMPED ... reason=monotonic` repeatedly**:
+  that is the real signal, not noise. A3 is emitting a FALLING count and Scott's
+  prompt needs the fix; the clamp is only stopping the bar from rendering it.
+- If **`principle_generation` rows never appear**: migration 093 was never
+  applied. The insert fail-softs by design, so the only symptom is silence.
+
 ## Minted open question (#320 — 2026-08-25)
 
 The question Agent 3 opens each principle on is minted OFFLINE by the Decomposer

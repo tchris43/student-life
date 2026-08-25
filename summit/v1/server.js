@@ -60,6 +60,8 @@ const masterGameplanSchema = require('./lib/master-gameplan-schema.js');
 const { truncateSourceAtBoundary, truncationNotice } = require('./lib/source-truncate.js');
 const { makeThinkingStripper } = require('./lib/thinking-stripper.js');
 const closeDetector = require('./lib/close-detector.js');
+// #328 — the elements-generated marker: parse, clamp, strip. Pure + unit-tested.
+const generatedCount = require('./lib/generated-count.js');
 const { isProjectTrackSession } = require('./lib/project-track.js');
 const outboundWrites = require('./lib/outbound-writes.js');
 const projectSessionContext = require('./lib/project-session-context.js');
@@ -2312,6 +2314,70 @@ function posedProblemVisible(visibleText, applicationProblem) {
 function isEmptyA3Turn(phase, visibleText) {
   if (phase !== 'loop') return false;
   return String(visibleText == null ? '' : visibleText).trim().length === 0;
+}
+
+// ============================================================
+// #328 — record one turn's within-principle generation progress
+// ============================================================
+// The I/O shell around lib/generated-count.js: read the previous accepted count,
+// reconcile this turn's marker against it, append the row. All the judgment is in
+// the pure module and unit-tested there; this function only fetches and writes.
+//
+// EVERY PATH RETURNS RATHER THAN THROWS. It is called fire-and-forget after
+// res.end() — the learner already has their turn, and a progress bar must never
+// be able to surface as an error on a session that went fine.
+//
+// AUDIT: the read and the write are not atomic, so two concurrent A3 turns on one
+// session could both read the same floor and append out of order. That is
+// tolerable here and only here: a session is one learner typing one message at a
+// time, the rows are append-only with an id ordering, and the cost of a rare
+// out-of-order row is a bar that lags one turn. Do NOT reuse this pattern for
+// anything where the read is a gate.
+async function recordGenerationProgress({ sessionId, userId, text }) {
+  const parsed = generatedCount.parseGeneratedCount(text);
+  // No marker: every prompt older than #328 and every salvaged turn. Silence, not
+  // a warning — the same posture the ⟦n/N⟧ marker already takes when absent.
+  if (!parsed) return;
+
+  const marker = generatedCount.parsePrincipleMarker(text);
+  const prevRow = await db.getLatestPrincipleGeneration(sessionId);
+
+  // A principle ADVANCE is the only thing that distinguishes a legitimate reset
+  // from a count running backwards. Both look identical from the numbers alone.
+  // Unknown on either side (no marker this turn, or no prior row) => NOT advanced,
+  // which leaves the monotonic floor in force. That is the conservative direction:
+  // the worst case is a bar that lags, versus one that visibly runs backwards.
+  const principleAdvanced = !!(marker && prevRow
+    && Number.isInteger(prevRow.principle_index)
+    && marker.index > prevRow.principle_index);
+
+  const result = generatedCount.reconcileGeneratedCount({
+    prev: prevRow && Number.isInteger(prevRow.g) ? prevRow.g : 0,
+    parsed,
+    principleAdvanced,
+  });
+  if (!result) return;
+
+  if (result.adjusted) {
+    // The clamp is a floor, not a cure (Taylor ruled 2026-08-25). A RUN of these
+    // means Scott's A3 prompt is emitting a falling count and needs the real fix —
+    // which is only visible if the disagreement is logged rather than swallowed.
+    console.warn(
+      `[generation-progress] CLAMPED session=${sessionId} `
+      + `emitted=${parsed.g}/${parsed.n} stored=${result.g}/${result.n} reason=${result.reason}`,
+    );
+  }
+
+  await db.insertPrincipleGeneration({
+    sessionId,
+    userId,
+    principleIndex: marker ? marker.index : null,
+    principleTotal: marker ? marker.total : null,
+    g: result.g,
+    n: result.n,
+    gEmitted: parsed.g,
+    reason: result.reason,
+  });
 }
 
 // SALVAGE (2026-08-05): should this empty A3 turn's posed problem be promoted from
@@ -4810,6 +4876,29 @@ app.post('/api/chat', async (req, res) => {
         } catch (err) {
           console.error('Session log write failed:', err.message);
         }
+      }
+
+      // ============================================================
+      // #328 — within-principle generation progress
+      // ============================================================
+      // Read Agent 3's elements-generated marker off this turn, refuse to let it
+      // run backwards, and append it to the session's series.
+      //
+      // FIRE-AND-FORGET, after res.end(), and gated on the same !a3EmptyTurn +
+      // valid-session conditions as the transcript write above. A progress bar is
+      // worth nothing next to the learner's turn: every failure path here logs
+      // and returns. It also runs on the LOOP phase only — an intake turn has no
+      // principle to be partway through.
+      //
+      // NOT A SCORE: this is A3's live best-read and A4 may discount at close an
+      // element A3 credited. See migration 093's header before wiring it anywhere
+      // near scoring.
+      if (!a3EmptyTurn && phase !== 'intake' && isValidSessionId(sessionId) && db.isEnabled()) {
+        recordGenerationProgress({
+          sessionId,
+          userId: req.user_id || null,
+          text: fullResponse,
+        }).catch((e) => console.error(`[generation-progress] session=${sessionId}:`, e && e.message));
       }
 
       // Close-detector safety-net (todo #121 W6). Fire-and-forget AFTER 'done'

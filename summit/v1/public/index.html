@@ -1282,7 +1282,7 @@
       hideLoopBar();
       if (loadedSessionPhase === 'loop') {
         for (const msg of conversationHistory) {
-          if (msg.role === 'assistant') updateLoopProgress(msg.content);
+          if (msg.role === 'assistant') { updateLoopProgress(msg.content); updateGenProgress(msg.content); }
         }
       }
 
@@ -1848,6 +1848,10 @@
       // Session-progress: once this turn's ⟦n/N⟧ marker is captured, stop
       // re-parsing every token (the marker rides at the very start of the turn).
       let loopMarkerFoundThisTurn = false;
+      // #328 — same idea for the ⟨g/n⟩ generation marker. A SEPARATE flag rather
+      // than reusing the one above: the two markers are independent, and a turn
+      // carrying only one of them must not stop the parser looking for the other.
+      let genMarkerFoundThisTurn = false;
 
       // 3-agent: track the synthesis loader element so we can remove it on
       // 'done' or 'error'. `synthesisFailed` is set true if the server sent
@@ -2016,6 +2020,12 @@
                 if (!loopMarkerFoundThisTurn && updateLoopProgress(fullResponse)) {
                   loopMarkerFoundThisTurn = true;
                 }
+                // #328 within-principle fill. AFTER updateLoopProgress on purpose:
+                // it reads loopFurthestN to decide whether this reading belongs to
+                // the principle it is already tracking or to a new one.
+                if (!genMarkerFoundThisTurn && updateGenProgress(fullResponse)) {
+                  genMarkerFoundThisTurn = true;
+                }
                 // Remove cursor, update text, re-add cursor. Display is tag-stripped
                 // (Why Summit A23; Master-Intake tag; loop ⟦n/N⟧ marker; #195 item 12
                 // internal principle-ID leak); fullResponse stays raw for the server.
@@ -2023,7 +2033,7 @@
                 // first token arrived — the caret takes over from here (clearDots is
                 // paired with every cursorSpan removal in this handler, so every branch
                 // that tears the turn down drops the dots too)
-                assistantBubble.textContent = stripCoreLoopTag(stripInternalPrincipleId(stripLoopMarker(stripIntakeTag(stripWhySummitTags(fullResponse)))));
+                assistantBubble.textContent = stripCoreLoopTag(stripInternalPrincipleId(stripGenMarker(stripLoopMarker(stripIntakeTag(stripWhySummitTags(fullResponse))))));
                 assistantBubble.appendChild(cursorSpan);
                 scrollToBottom();
               } else if (data.type === 'ping') {
@@ -4125,6 +4135,45 @@
     let loopFurthestN = 0; // furthest principle index reached (0 = none yet)
     let loopTotalN = 0;    // total principles (from the latest marker)
 
+    // ---- Within-principle progress (shared-todo #328) ---------------------
+    // A3's SECOND hidden marker, ⟨g/n⟩: g = how many of this principle's elements
+    // the learner has PRODUCED, n = the principle's total (scoring_n). It fills
+    // the current segment partially, so the bar answers "how far into this
+    // principle am I" and not only "which principle am I on".
+    //
+    // NOT the `<k/n>` posture slot inside A3's identifier tag, and this is the
+    // whole point of a separate marker. Posture counts elements IN PLAY and FALLS
+    // as A3 descends to isolate fewer of them. On Scott's Isaiah 45 run the
+    // learner had generated 4 of 5 elements while posture read 2/5 — a bar on
+    // posture shows nearly empty at the learner's strongest moment. The two
+    // numbers move in opposite directions.
+    //
+    // Monotonic within a principle, resetting when the principle index advances —
+    // same rule the server enforces in lib/generated-count.js. Both sides clamp
+    // because they are independent consumers of the same untrusted model output:
+    // the server owns the stored series, this owns the pixels, and a client that
+    // trusted the wire would render a backwards bar on a turn the server later
+    // corrected.
+    const GEN_MARKER_RE = /⟨\s*(\d+)\s*\/\s*(\d+)\s*⟩/;
+    let genForPrinciple = 0;  // furthest generated count within the CURRENT principle
+    let genTotal = 0;         // that principle's element total (0 = no reading yet)
+    let genPrincipleIdx = 0;  // which principle genForPrinciple belongs to
+
+    function parseGenMarker(text) {
+      if (typeof text !== 'string') return null;
+      // Head-bounded for the same reason as parseLoopMarker: A3 emits its markers
+      // first, and an unbounded scan would match a fraction in body prose.
+      const m = (text.length > 200 ? text.slice(0, 200) : text).match(GEN_MARKER_RE);
+      if (!m) return null;
+      const g = parseInt(m[1], 10);
+      const n = parseInt(m[2], 10);
+      // n < 1 has no honest rendering (a 0-denominator bar), and g > n is a
+      // miscount — clamp rather than reject, so a garbled marker costs accuracy
+      // and never the whole signal.
+      if (!Number.isInteger(g) || !Number.isInteger(n) || n < 1 || g < 0) return null;
+      return { g: Math.min(g, n), n };
+    }
+
     function parseLoopMarker(text) {
       if (typeof text !== 'string') return null;
       // The marker rides at the very START of every loop turn — scan only the
@@ -4166,8 +4215,49 @@
       // mid-work.
       track.querySelectorAll('.ip-seg').forEach((seg, i) => {
         seg.classList.toggle('filled', i < n - 1);
-        seg.classList.toggle('current', i === n - 1);
+        const isCurrent = (i === n - 1);
+        seg.classList.toggle('current', isCurrent);
+        // #328 — the within-principle fill, only ever on the current segment.
+        // Cleared everywhere else so a stale --gen can't linger on a segment that
+        // has since been passed (it would show as a half-filled completed step).
+        const bar = seg.querySelector('.ip-bar');
+        if (bar) {
+          if (isCurrent && genTotal > 0 && genPrincipleIdx === n) {
+            bar.style.setProperty('--gen', `${Math.round((genForPrinciple / genTotal) * 100)}%`);
+          } else {
+            bar.style.removeProperty('--gen');
+          }
+        }
       });
+    }
+
+    // Advance the within-principle fill off `text`. Called alongside
+    // updateLoopProgress, and AFTER it, so loopFurthestN already names the
+    // principle this reading belongs to.
+    //
+    // The reset is keyed off the PRINCIPLE INDEX changing, never off the count
+    // dropping — those look identical from the numbers, and treating a legitimate
+    // Bridge Forward as a backwards jump would pin the new principle's fill at the
+    // old principle's total for the rest of the session.
+    function updateGenProgress(text) {
+      const gen = parseGenMarker(text);
+      if (gen == null) return false;
+      if (genPrincipleIdx !== loopFurthestN) {
+        genPrincipleIdx = loopFurthestN;
+        genForPrinciple = 0;
+      }
+      genTotal = gen.n;
+      if (gen.g > genForPrinciple) genForPrinciple = gen.g;
+      if (genForPrinciple > genTotal) genForPrinciple = genTotal;
+      if (loopTotalN) renderLoopBar(Math.min(loopFurthestN, loopTotalN), loopTotalN);
+      return true;
+    }
+
+    // Strip a leading ⟨g/n⟩ marker from displayed text. Same contract as
+    // stripLoopMarker: the raw text still goes to the server as the transcript.
+    function stripGenMarker(text) {
+      if (typeof text !== 'string') return text;
+      return text.replace(/⟨\s*\d+\s*\/\s*\d+\s*⟩\s*/, '');
     }
 
     function hideLoopBar() {
@@ -4178,6 +4268,12 @@
       }
       loopFurthestN = 0;
       loopTotalN = 0;
+      // #328 — the within-principle state resets with the bar it draws on. Left
+      // behind, a stale genForPrinciple would half-fill the first segment of the
+      // NEXT session before that session has produced anything.
+      genForPrinciple = 0;
+      genTotal = 0;
+      genPrincipleIdx = 0;
     }
 
     // The session ENDED — fill every segment, including the last.
@@ -4291,7 +4387,7 @@
         bubble.textContent = '';
         return;
       }
-      content = stripCoreLoopTag(stripInternalPrincipleId(stripLoopMarker(stripIntakeTag(stripWhySummitTags(content)))));
+      content = stripCoreLoopTag(stripInternalPrincipleId(stripGenMarker(stripLoopMarker(stripIntakeTag(stripWhySummitTags(content))))));
       if (typeof window.marked === 'undefined') {
         bubble.textContent = content;
         return;

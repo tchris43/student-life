@@ -5422,6 +5422,72 @@ async function getPendingRecarveRequests(projectId) {
   }
 }
 
+// ----- within-principle generation progress (shared-todo #328, migration 093) -----
+//
+// One row per Agent 3 turn that emitted the elements-generated marker. FIRE-AND-
+// FORGET, same contract as insertGenerationFailure below: a progress bar is worth
+// nothing next to the learner's turn, so a missing migration or a dead connection
+// costs the row and never the response.
+//
+// NOT A SCORE. Every row is A3's live best-read; A4 may discount at close an
+// element A3 credited. Do not join this into scoring — see migration 093's header.
+async function insertPrincipleGeneration(row) {
+  try {
+    const client = getClient();
+    if (!client) return false;
+    const { error } = await client.from('principle_generation').insert({
+      session_id: row.sessionId ?? null,
+      user_id: row.userId ?? null,
+      principle_index: row.principleIndex ?? null,
+      principle_total: row.principleTotal ?? null,
+      g: row.g ?? null,
+      n: row.n ?? null,
+      g_emitted: row.gEmitted ?? null,
+      reason: row.reason ?? null,
+      meta: row.meta ?? null,
+    });
+    if (error) {
+      console.error('[insertPrincipleGeneration] failed:', error.message);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error('[insertPrincipleGeneration] threw:', err && err.message);
+    return false;
+  }
+}
+
+// The previous accepted reading for a session, which is what the monotonic floor
+// is measured against. Returns null when there is none — a first turn, a session
+// on the older prompt, or a read that failed.
+//
+// A FAILED READ RETURNS null, NOT 0, and the caller must treat the two the same
+// way here: with no prior reading there is no floor to enforce, so the turn's own
+// number stands. That is the safe direction. Inventing a floor of 0 from a failed
+// read would be identical in effect, but inventing one from a STALE cached value
+// would clamp a legitimate reset — which is why nothing is cached.
+async function getLatestPrincipleGeneration(sessionId) {
+  try {
+    const client = getClient();
+    if (!client || !sessionId) return null;
+    const { data, error } = await client
+      .from('principle_generation')
+      .select('principle_index, g, n')
+      .eq('session_id', sessionId)
+      .order('id', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error) {
+      console.error(`[getLatestPrincipleGeneration] session=${sessionId} failed:`, error.message);
+      return null;
+    }
+    return data || null;
+  } catch (err) {
+    console.error(`[getLatestPrincipleGeneration] session=${sessionId} threw:`, err && err.message);
+    return null;
+  }
+}
+
 // ----- generation failures (shared-todo #282, migration 083) -----
 //
 // One row per generation that failed before reaching the learner. FIRE-AND-FORGET
@@ -6414,6 +6480,8 @@ module.exports = {
   touchProbeScoringLease,
   getProbeTranscriptForOwner,
   insertGenerationFailure,
+  insertPrincipleGeneration,      // #328, migration 093 — the within-principle bar's series
+  getLatestPrincipleGeneration,   // #328 — the monotonic floor's source of truth
   appendPendingRecarveRequests,
   getPendingRecarveRequests,
   setPendingRecarveRequests,
