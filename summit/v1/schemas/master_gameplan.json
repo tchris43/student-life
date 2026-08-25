@@ -170,6 +170,11 @@
               }
             }
           },
+          "open_question": {
+            "type": "string",
+            "pattern": "\\S",
+            "description": "THE MINTED OPEN QUESTION (shared-todo #320, Scott 2026-08-25). The single question Agent 3 opens this principle on, VERBATIM. It must put the unit's FULL element set in front of the learner at once -- the entry posture -- and it is minted here, offline, by the Decomposer, because the Decomposer runs on Opus holding the whole element set and dependency map while Agent 3 runs on Sonnet, live. It is the hardest and most important question in the session, so it is authored once and locked. AGENT 3 NEVER AUTHORS ITS OWN: treating this as optional-with-a-fallback is the obvious implementation and it is the one Scott explicitly rules out -- 'the open question is the fixed entry, never authored live.' The failure it exists to prevent is on record (session 67eab3f1, msg 17566): A3 improvised a one-element identification question to open a five-element movement. OPTIONAL HERE, REQUIRED ON THE CARVE. The base schema stays permissive so masters carved before this field existed still promote (Taylor ruled 2026-08-25); the requirement lives on the Decomposer's payload -- see _strictDecompositionItemsSchema in lib/master-gameplan-schema.js and DECOMPOSE_SOURCE_TOOL_SCHEMA. A promotion-time gate would 409 every project in production the moment it deployed."
+          },
           "scoring_n": {
             "type": "integer",
             "minimum": 0,

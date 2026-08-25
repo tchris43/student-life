@@ -96,7 +96,7 @@ function indexDecomposition(masterGameplan) {
 // Never throws on shape. A synthesis that succeeded must not be lost to a defect
 // in an additive enrichment pass; the caller wraps this too.
 function attachElementSubstrate(gameplan, masterGameplan) {
-  const stats = { principles: 0, withUnitId: 0, attached: 0, unresolved: 0 };
+  const stats = { principles: 0, withUnitId: 0, attached: 0, unresolved: 0, openQuestions: 0 };
   if (!gameplan || !Array.isArray(gameplan.principle_hierarchy)) return { gameplan, stats };
 
   const byUnitId = indexDecomposition(masterGameplan);
@@ -112,6 +112,19 @@ function attachElementSubstrate(gameplan, masterGameplan) {
 
     const node = byUnitId.get(principle.unit_id);
     if (!node) { stats.unresolved += 1; continue; }
+
+    // #320 — the minted open question, forward-copied on the SAME join as the
+    // substrate but on PURPOSE not behind the same guard. It is attached here,
+    // ABOVE the scoring_path check below, because the two fields are independent:
+    // a node can carry a minted question and no element set (every carve the
+    // currently-published Decomposer produces), and folding this into the guard
+    // would silently strip the question from exactly those nodes — the ones Agent
+    // 3 is most likely to improvise on, which is the whole failure #320 exists to
+    // close. Forward-copy, never re-derive: same rule as scoring_path.
+    if (typeof node.open_question === 'string' && node.open_question.trim() !== '') {
+      principle.open_question = node.open_question;
+      stats.openQuestions += 1;
+    }
 
     // A master node with no scoring_path is a legal carve — it is every carve
     // the currently-published Decomposer produces (item 1's additive rule). It

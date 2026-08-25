@@ -49,6 +49,33 @@ When switching from the direct Anthropic API to any cloud provider:
 
 ---
 
+## Minted open question (#320 — 2026-08-25)
+
+The question Agent 3 opens each principle on is minted OFFLINE by the Decomposer
+and forward-copied into the session brief. A3 deploys it verbatim and never
+authors its own.
+
+- If **A3 improvises an opening question anyway**: check the principle actually
+  carries one -- `gameplan.principle_hierarchy[i].open_question`. It is attached in
+  `lib/element-substrate-brief.js` on the `unit_id` join and NOTHING else, so a
+  principle A2 emitted without a `unit_id` gets no question and A3 falls back.
+  Measured 2026-08-20: 475 live principles, zero carried a unit_id.
+- If **the question is missing only on some principles**: the master node was
+  carved before the field existed. The requirement is enforced at DECOMPOSE time,
+  not at promotion, so legacy masters keep running -- re-carve to mint them.
+- If **every carve suddenly fails with `decompose_payload_shape`**: someone turned
+  `OPEN_QUESTION_REQUIRED` on before Scott's Decomposer prompt publishes. His
+  prompt cannot emit a field it has never been told about. Turn the flag back off;
+  the field is ACCEPTED with the flag off and only REQUIRED with it on.
+- If **Agent 2 starts emitting its own open_question**: the strip in
+  `server.js#getGameplanTool` lost the `delete stripped.open_question` line. The
+  field stays declared in `schemas/gameplan.json` (that object is
+  additionalProperties:false) and is hidden from the model only. Two answer keys
+  for one principle is worse than none.
+- If **a stored gameplan fails Ajv on `open_question`**: it was removed from
+  `schemas/gameplan.json` principle_hierarchy items. It must stay declared there
+  even though A2 never emits it -- the backend writes it after synthesis.
+
 ## Probe session screen — the question LANDS (2026-08-24)
 
 Tokens are buffered for the whole Prober turn and revealed in ONE paint by

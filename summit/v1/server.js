@@ -1073,7 +1073,20 @@ function getGameplanTool() {
   // is the one part of this A2 does emit (#297).
   try {
     const stripped = schemaForAnthropic.properties?.principle_hierarchy?.items?.properties;
-    if (stripped) { delete stripped.scoring_path; delete stripped.scoring_n; }
+    //
+    // #320 (Scott 2026-08-25) — `open_question` joins the strip, for the SAME
+    // reason and it is the sharper case: the minted open question IS the entry to
+    // the principle, so an A2 that can see the field can author a competing entry,
+    // and A3 would open on whichever one won. Scott's rule is that the question is
+    // minted once, offline, by the Decomposer — a model authoring one live is the
+    // exact failure #320 closes. The field stays declared in schemas/gameplan.json
+    // (that object is additionalProperties:false and the backend writes the field
+    // after synthesis); it is only hidden from the model.
+    if (stripped) {
+      delete stripped.scoring_path;
+      delete stripped.scoring_n;
+      delete stripped.open_question;
+    }
   } catch { /* a shape change here must never break the tool definition */ }
   return {
     name: 'produce_gameplan',

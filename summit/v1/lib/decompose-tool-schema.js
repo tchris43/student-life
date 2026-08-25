@@ -32,6 +32,7 @@
 // -----------------------------------------------------------------------------
 
 const MASTER_GAMEPLAN_SCHEMA = require('../schemas/master_gameplan.json');
+const { isFlagOn } = require('./feature-flags');
 
 // AUDIT: built ONCE at require time and exported as a shared frozen-by-convention
 // object. Every consumer deep-copies out of MASTER_GAMEPLAN_SCHEMA below, so this
@@ -41,6 +42,18 @@ const MASTER_GAMEPLAN_SCHEMA = require('../schemas/master_gameplan.json');
 const DECOMPOSE_SOURCE_TOOL_SCHEMA = (() => {
   const items = JSON.parse(JSON.stringify(MASTER_GAMEPLAN_SCHEMA.properties.decomposition.items));
   items.required = ['unit_id', 'label', 'depends_on', 'canonical_branch', 'leaves'];
+  // #320 (Scott 2026-08-25) — `open_question` is ACCEPTED unconditionally (it rides
+  // in from the base schema's properties) and REQUIRED only behind
+  // OPEN_QUESTION_REQUIRED, matching the gate in lib/master-gameplan-schema.js.
+  //
+  // It has to be named in the TOOL CONTRACT and not only in the prompt prose: a
+  // field the model is merely told about in prose is one it omits under load, and
+  // an omitted open question is the exact condition that makes Agent 3 improvise.
+  // But requiring it before Scott's Decomposer publishes would fail every carve —
+  // his prompt cannot emit a field it has never been told about. Scott's gate:
+  // "current prompts stay live until the decompose_source tool schema ACCEPTS both
+  // fields." Accepting ships now; requiring flips with his publish.
+  if (isFlagOn('OPEN_QUESTION_REQUIRED')) items.required.push('open_question');
   if (items.properties && items.properties.canonical_branch) {
     items.properties.canonical_branch.required = ['label', 'canonical_text'];
   }

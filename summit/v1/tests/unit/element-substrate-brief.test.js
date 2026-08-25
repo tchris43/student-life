@@ -294,5 +294,10 @@ test('each principle is resolved independently', () => {
   assert.strictEqual(g.principle_hierarchy[1].scoring_path, undefined);
   assert.strictEqual(g.principle_hierarchy[2].scoring_path, undefined);
   assert.strictEqual(g.principle_hierarchy[3].scoring_path, undefined);
-  assert.deepStrictEqual(stats, { principles: 4, withUnitId: 3, attached: 1, unresolved: 1 });
+  // openQuestions (#320) counts a SECOND, independent forward-copy on the same
+  // join — 0 here because none of these fixtures carry a minted question. It is
+  // deliberately not folded into `attached`, which counts element substrates: a
+  // node can carry one and not the other, and one log line that conflated them
+  // could not tell "no substrate" from "no open question".
+  assert.deepStrictEqual(stats, { principles: 4, withUnitId: 3, attached: 1, unresolved: 1, openQuestions: 0 });
 });

@@ -85,6 +85,10 @@ test('getGameplanTool: input_schema matches gameplan.json on disk except for top
   // drift check on everything else. See the second test below for the intent.
   delete expected.properties.principle_hierarchy.items.properties.scoring_path;
   delete expected.properties.principle_hierarchy.items.properties.scoring_n;
+  // #320: open_question is the third backend-written field, withheld for the same
+  // reason and the sharpest case of it — it IS the entry to the principle, so an
+  // A2 that can see it can author a competing entry for A3 to open on.
+  delete expected.properties.principle_hierarchy.items.properties.open_question;
   assert.deepStrictEqual(tool.input_schema, expected);
 
   // Belt-and-suspenders: confirm top-level keys are NOT present in tool input_schema.

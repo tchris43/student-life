@@ -22,6 +22,7 @@
 const fs = require('fs');
 const path = require('path');
 const Ajv = require('ajv');
+const { isFlagOn } = require('./feature-flags');
 
 // =====================================================================
 // Ajv setup — compile the master_gameplan schema once at module load.
@@ -583,22 +584,65 @@ const _strictDecompositionItemsSchema = (() => {
   }
   return item;
 })();
-const _decomposePayloadSchema = {
-  type: 'object',
-  additionalProperties: true, // the turn also carries decomposed_source_material
-  required: ['decomposition'],   // NOT 'links' — see the note above (Scott emits links as prose)
-  properties: {
-    decomposition: { type: 'array', minItems: 1, items: _strictDecompositionItemsSchema },
-    links: JSON.parse(JSON.stringify(_masterSchema.properties.links)),
-  },
-};
+function _payloadSchema(items) {
+  return {
+    type: 'object',
+    additionalProperties: true, // the turn also carries decomposed_source_material
+    required: ['decomposition'],   // NOT 'links' — see the note above (Scott emits links as prose)
+    properties: {
+      decomposition: { type: 'array', minItems: 1, items },
+      links: JSON.parse(JSON.stringify(_masterSchema.properties.links)),
+    },
+  };
+}
+const _decomposePayloadSchema = _payloadSchema(_strictDecompositionItemsSchema);
 const _validateDecomposePayloadFn = _ajv.compile(_decomposePayloadSchema);
+
+// =====================================================================
+// The #320 open-question requirement — SAME schema, one extra required key,
+// behind OPEN_QUESTION_REQUIRED (default OFF).
+// =====================================================================
+// WHY IT IS REQUIRED HERE AND NOWHERE ELSE (Taylor ruled 2026-08-25). Scott's
+// sentence — "a master missing open_question on any unit is rejected" — is
+// absolute, and read at approve-time promotion it would 409 every project in
+// production, because every master alive today was carved before the field
+// existed. On the DECOMPOSE payload instead, a new or re-carved master must carry
+// it on every unit or the carve fails, while existing masters keep running Agent
+// 3's current behavior until re-carved. Same placement as canonical_branch/leaves.
+//
+// WHY IT IS ALSO BEHIND A FLAG. Requiring it the moment this deploys would fail
+// EVERY carve until Scott publishes the Decomposer prompt that emits it — his
+// prompt cannot emit a field it has never been told about. Scott's own deploy
+// gate says it the other way round: "current prompts stay live until the
+// decompose_source tool schema ACCEPTS both fields." Accepting is not requiring.
+// So: the field is declared and accepted unconditionally (that ships now), and
+// the requirement flips on with OPEN_QUESTION_REQUIRED=1 the day his Decomposer
+// publishes. Turning the flag on before that takes decompose down for everyone.
+//
+// WHOLE-CARVE, not per-unit: one unit missing it fails the payload. Scott's
+// wording, and the safe direction — a partially-minted master means A3 improvises
+// on exactly the units nobody minted, silently.
+//
+// The non-blank check rides on the base schema's `pattern: \S`, so an empty or
+// whitespace-only question fails here too. A blank entry is not an entry.
+const _strictItemsRequiringOpenQuestion = (() => {
+  const item = JSON.parse(JSON.stringify(_strictDecompositionItemsSchema));
+  item.required = [...item.required, 'open_question'];
+  return item;
+})();
+const _validateDecomposePayloadOQFn = _ajv.compile(_payloadSchema(_strictItemsRequiringOpenQuestion));
+
 function validateDecomposePayload(payload) {
   const p = payload && typeof payload === 'object' ? payload : {};
-  if (!_validateDecomposePayloadFn(p)) {
+  // Read at CALL time, not at require time, so flipping the flag does not depend
+  // on which module loaded first — and so a test can exercise both sides.
+  const fn = isFlagOn('OPEN_QUESTION_REQUIRED')
+    ? _validateDecomposePayloadOQFn
+    : _validateDecomposePayloadFn;
+  if (!fn(p)) {
     return {
       valid: false,
-      errors: (_validateDecomposePayloadFn.errors || []).map((e) => ({ code: 'decompose_payload_shape', detail: e })),
+      errors: (fn.errors || []).map((e) => ({ code: 'decompose_payload_shape', detail: e })),
     };
   }
   // Semantic invariants, from the SAME walk the master uses (empty curriculum →
