@@ -106,6 +106,22 @@ test('the COMPUTED half IS behind the flag — deploy is not cutover', () => {
   );
 });
 
+test('a cutover that never takes is LOGGED, not silent', () => {
+  // Intent-check finding, 2026-08-25. With the flag ON but nothing computable —
+  // A4 emitting the counts under a different key, say — the row persists with the
+  // legacy version and the typed number, byte-identical to a flag-off row. A
+  // cutover that silently never fires would then look exactly like one nobody
+  // switched on, and `_score_model_typed` (kept precisely to answer "how far off
+  // is the model?") would have nothing to explain the silence.
+  const fs = require('fs');
+  const path = require('path');
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', 'server.js'), 'utf8');
+  assert.ok(
+    /COMPUTE SKIPPED/.test(src),
+    'the flag-on-but-not-computable branch must announce itself',
+  );
+});
+
 test('the three client-facing sites report the ROW\'s version, not the global', () => {
   // Consumers: the SSE score event on the end_loop path, the SSE score event on
   // the tool-dispatch path, and the /api/score JSON response. All three used to

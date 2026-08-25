@@ -4242,6 +4242,17 @@
     function updateGenProgress(text) {
       const gen = parseGenMarker(text);
       if (gen == null) return false;
+      // DO NOT LATCH BEFORE THE PRINCIPLE INDEX IS KNOWN (intent-check 2026-08-25).
+      // The reset below is keyed off loopFurthestN, which updateLoopProgress sets
+      // from the ⟦n/N⟧ marker. A3 is supposed to emit that marker FIRST, but this
+      // runs per streamed chunk: if the generation marker lands in a chunk where
+      // the principle marker has not arrived yet, we would latch against the
+      // PREVIOUS principle's index and inherit its high-water mark for the whole
+      // turn. Intermittent, chunk-boundary dependent, and the server — which
+      // parses the finished message once — would disagree with the screen.
+      // Returning false leaves the caller's flag unlatched, so the next chunk
+      // retries once the principle marker has landed.
+      if (!loopFurthestN) return false;
       if (genPrincipleIdx !== loopFurthestN) {
         genPrincipleIdx = loopFurthestN;
         genForPrinciple = 0;

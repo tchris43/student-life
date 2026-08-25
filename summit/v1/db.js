@@ -5422,6 +5422,42 @@ async function getPendingRecarveRequests(projectId) {
   }
 }
 
+// checkPrincipleGenerationTable — boot-time tripwire for migration 093.
+//
+// WHY IT NEEDS ONE. insertPrincipleGeneration is fire-and-forget by contract, so
+// a deploy against a database without migration 093 loses every row and the ONLY
+// symptom is an empty table. Nothing errors, no learner notices, the bar still
+// renders off the live stream — and the series three later features are supposed
+// to read is quietly never accumulating. Same failure shape as the agent-label
+// drift above, and the same answer: shout once at boot.
+//
+// Non-fatal, like its neighbour: a Supabase hiccup at boot must never brick the
+// app, so every path fail-softs to a warning.
+async function checkPrincipleGenerationTable() {
+  if (!isEnabled()) return;
+  try {
+    const client = getClient();
+    // head:true fetches no rows — this is an existence probe, not a read.
+    const { error } = await client
+      .from('principle_generation')
+      .select('id', { count: 'exact', head: true });
+    if (error) {
+      console.error(
+        '\n⚠⚠⚠ [SCHEMA-DRIFT] principle_generation is UNREADABLE: '
+        + `${error.message}\n`
+        + '    Within-principle progress rows (#328) WILL be silently dropped —\n'
+        + '    insertPrincipleGeneration is fire-and-forget, so the only symptom is an empty table.\n'
+        + '    Apply migration 093 (and its GRANTs), then redeploy.\n'
+        + '⚠⚠⚠\n',
+      );
+      return;
+    }
+    console.log('[schema-check] principle_generation OK (migration 093 applied).');
+  } catch (err) {
+    console.warn(`[schema-check] could not verify principle_generation (skipping): ${err && err.message}`);
+  }
+}
+
 // ----- within-principle generation progress (shared-todo #328, migration 093) -----
 //
 // One row per Agent 3 turn that emitted the elements-generated marker. FIRE-AND-
@@ -6481,6 +6517,8 @@ module.exports = {
   getProbeTranscriptForOwner,
   insertGenerationFailure,
   insertPrincipleGeneration,      // #328, migration 093 — the within-principle bar's series
+  checkPrincipleGenerationTable,  // #328 — boot tripwire: the insert is fire-and-forget, so a
+                                  // missing migration 093 is otherwise completely silent
   getLatestPrincipleGeneration,   // #328 — the monotonic floor's source of truth
   appendPendingRecarveRequests,
   getPendingRecarveRequests,

@@ -119,6 +119,29 @@ test('garbage in principle_scores does not crash or poison the sum', () => {
   assert.strictEqual(r.score, 50);
 });
 
+test('unreadable entries are COUNTED, because dropping them inflates the score', () => {
+  // Intent-check finding, 2026-08-25. A skipped entry leaves the denominator as
+  // well as the numerator, so a principle the learner produced NOTHING on — whose
+  // n came back unreadable — silently raises the score. Here: 2/4 alone reads
+  // 50%, when the honest picture is 2 of 8. The arithmetic still can't include
+  // what it can't read, so the fix is to make the omission ATTRIBUTABLE.
+  //
+  // COUNTER-EXAMPLE: drop `malformed` from the return. This test goes red, and in
+  // production an inflated score becomes indistinguishable from an honest one.
+  const r = computeSessionScore({
+    principle_scores: [{ k: 2, n: 4 }, { k: 0, n: 'four' }, null],
+  });
+  assert.strictEqual(r.malformed, 2);
+  assert.strictEqual(r.sumN, 4);
+});
+
+test('a fully readable array reports zero malformed', () => {
+  // The negative half — `malformed` must not fire on the normal path, or the
+  // warning it drives becomes noise and stops being read.
+  const r = computeSessionScore({ principle_scores: [{ k: 2, n: 4 }, { k: 1, n: 2 }] });
+  assert.strictEqual(r.malformed, 0);
+});
+
 test('k greater than n is clamped, not discarded', () => {
   // A miscount should cost accuracy on one principle, never drop the whole
   // session to the legacy path.

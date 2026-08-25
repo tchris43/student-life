@@ -67,11 +67,18 @@ function computeSessionScore(scoreInput) {
 
   let sumK = 0;
   let sumN = 0;
+  let malformed = 0;
   for (const p of parts) {
-    if (!p || typeof p !== 'object') continue;
+    if (!p || typeof p !== 'object') { malformed += 1; continue; }
     const k = _int(p.k);
     const n = _int(p.n);
-    if (k === null || n === null || n < 0 || k < 0) continue;
+    // A MALFORMED ENTRY IS COUNTED, NOT JUST SKIPPED (intent-check, 2026-08-25).
+    // Skipping drops the principle from the DENOMINATOR as well as the numerator,
+    // so a principle the learner produced nothing on, whose `n` came back
+    // non-integer, silently RAISES the score. Same inflation shape as the
+    // application_score salvage case, on a path salvage never touches — and
+    // invisible, because a partly-readable array looks exactly like a short one.
+    if (k === null || n === null || n < 0 || k < 0) { malformed += 1; continue; }
     // A principle cannot yield more elements than it has. Clamping rather than
     // discarding keeps a miscount costing accuracy on one principle instead of
     // dropping the whole computation to the legacy path.
@@ -114,6 +121,10 @@ function computeSessionScore(scoreInput) {
     transferUsed,
     j: transferUsed ? j : null,
     m: transferUsed ? m : null,
+    // How many principle entries could not be read at all. NOT used in the
+    // arithmetic — it is the caller's signal that this score was computed over a
+    // partial array, so an inflated number is attributable instead of mysterious.
+    malformed,
     rubricVersion: RUBRIC_VERSION_COMPUTED,
   };
 }

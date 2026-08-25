@@ -6418,6 +6418,15 @@ async function scoreSession({
       _score_model_typed: typed,
     };
     rubricVersionForRow = computed.rubricVersion;
+    if (computed.malformed) {
+      // Computed over a PARTIAL array: some principle entries were unreadable and
+      // contributed to neither k nor n, which biases the score upward. Logged so
+      // an inflated number is attributable rather than mysterious.
+      console.warn(
+        `[score] PARTIAL parts session=${sessionId} unreadable=${computed.malformed} `
+        + `of=${scoreInput.principle_scores.length}`,
+      );
+    }
     if (typed !== computed.score) {
       console.warn(
         `[score] COMPUTED session=${sessionId} typed=${typed} computed=${computed.score} `
@@ -6425,6 +6434,19 @@ async function scoreSession({
         + (computed.transferUsed ? ` transfer=${computed.j}/${computed.m}` : ' transfer=absent'),
       );
     }
+  } else if (isFlagOn('COMPUTED_SCORE_ENABLED')) {
+    // THE CUTOVER DID NOT TAKE, AND WITHOUT THIS LINE THAT IS INVISIBLE
+    // (intent-check, 2026-08-25). Flag ON but nothing computable: the row
+    // persists with the legacy version and A4's typed number, byte-identical to
+    // a flag-off row. So a cutover that silently never fires — A4 emitting the
+    // counts under a different key, every session quietly falling back — looks
+    // exactly like a cutover that was never switched on, and the drift query
+    // `_score_model_typed` exists to serve would return nothing to explain it.
+    console.warn(
+      `[score] COMPUTE SKIPPED session=${sessionId} flag=on but no usable parts `
+      + `(principle_scores=${Array.isArray(scoreInput.principle_scores)
+        ? `len=${scoreInput.principle_scores.length}` : typeof scoreInput.principle_scores})`,
+    );
   }
 
   // Score ALWAYS persists. User must be able to see their own score history
@@ -11030,6 +11052,11 @@ if (require.main === module) {
       // 033/047). Non-fatal — fail-softs so a Supabase hiccup never bricks boot.
       db.checkAgentLabelDrift()
         .catch((err) => console.warn('[boot] agent-label drift check errored (skipped):', err.message));
+      // Same tripwire for migration 093 (#328): insertPrincipleGeneration is
+      // fire-and-forget, so without the table every within-principle row is lost
+      // and the only symptom is an empty table nobody is looking at.
+      db.checkPrincipleGenerationTable()
+        .catch((err) => console.warn('[boot] principle_generation check errored (skipped):', err.message));
 
       // Replay worker: polls the shared-todos queue for prompt-variant replays
       // Scott or Taylor queued from Claude Desktop, runs them against recorded
