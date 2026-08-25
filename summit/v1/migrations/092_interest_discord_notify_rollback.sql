@@ -1,0 +1,44 @@
+-- =====================================================
+-- 092 — Roll back 091: the database does not send the signup alert
+-- =====================================================
+--
+-- IN ONE LINE: drop the pg_net trigger from 091, because it could not send and
+-- it broke signups while failing.
+--
+-- WHAT WENT WRONG
+-- 091 moved the Discord alert into an AFTER INSERT trigger to dodge Discord
+-- throttling Render's outbound IP. Two problems, found by testing it live:
+--
+-- 1. pg_net cannot send on this project. Every net.http_post raised
+--    "XX000: Out of memory" from its own queue insert, on an EMPTY 16 kB queue
+--    with a 200-byte payload, with the worker up (pg_net 0.20.0, pid alive).
+--    net.worker_restart() did not clear it. The failure is in how pg_net is
+--    provisioned here, not in the calling SQL. Supabase Database Webhooks are
+--    built on pg_net, so they inherit this and are not an alternative.
+--
+-- 2. The trigger took signups down with it. 091's own comment claimed AFTER
+--    INSERT meant a failed alert "can never roll back a signup" -- that is
+--    FALSE. An exception in an AFTER trigger aborts the transaction exactly
+--    like a BEFORE one. POST /api/interest returned 500 and wrote no row.
+--    Caught by a test signup minutes after applying; no real signup hit the
+--    window, but the demo form was broken for as long as it was enabled.
+--
+-- THE LESSON WORTH KEEPING: a best-effort alert must be structurally incapable
+-- of failing the thing it reports on. In-transaction is the wrong place for it
+-- no matter how the sending is done. The alert now lives back in server.js as
+-- fire-and-forget, where a failed ping loses a ping and nothing else.
+--
+-- WHERE ALERTS GO NOW: email, via Resend, from server.js (notifyEmailSignup).
+-- Render reaches Resend fine -- only Discord throttles its shared IP.
+--
+-- pg_net is left INSTALLED but unused: dropping an extension nothing else
+-- references buys nothing, and re-adding it would need another migration if a
+-- future Supabase fix makes it usable.
+
+DROP TRIGGER IF EXISTS trg_notify_discord_interest ON public.interest_signups;
+DROP FUNCTION IF EXISTS public.notify_discord_interest();
+
+-- The Vault secret is intentionally LEFT IN PLACE. It holds the Discord
+-- webhook URL, which server.js still uses if DISCORD_INTEREST_WEBHOOK_URL is
+-- set in Render. To remove it entirely:
+--   delete from vault.secrets where name = 'discord_interest_webhook_url';

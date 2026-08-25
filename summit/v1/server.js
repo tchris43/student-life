@@ -10413,6 +10413,85 @@ async function notifyDiscordSignup({ email, notes, source }) {
   }
 }
 
+// Fire-and-forget EMAIL alert on a new demo signup, via Resend's REST API.
+//
+// WHY EMAIL AND NOT DISCORD (2026-08-25): Discord's edge rate-limits Render's
+// SHARED outbound IP, so notifyDiscordSignup() below returns 429 on every
+// attempt and two real prof signups alerted nobody. Proven at the network
+// layer -- the same webhook URL succeeds from a laptop and fails from Render.
+// Nothing is wrong with Render's network generally (Supabase, Anthropic and
+// Stripe all work), so the fix is a different DESTINATION, not another path to
+// Discord. Both notifiers are kept and each is independently gated by its own
+// env var, so Discord resumes on its own if that block ever lifts.
+//
+// Best-effort ONLY, exactly like the Discord path: it must never block or fail
+// the signup. interest_signups is the authoritative record; this is convenience.
+//
+// - RESEND_API_KEY + SIGNUP_ALERT_EMAIL both unset = alerts disabled (no-op).
+// - PII: the email + note are sent to Resend (an external service), which is
+//   why it is opt-in via env var. Same tradeoff the Discord path documented.
+// - The note is user-typed, so the body is sent as PLAIN TEXT, never HTML --
+//   there is no markup for an injected <script> or <img onerror> to live in.
+async function notifyEmailSignup({ email, notes, source }) {
+  const apiKey = process.env.RESEND_API_KEY;
+  const to = process.env.SIGNUP_ALERT_EMAIL;
+  if (!apiKey || !to) return; // alerts disabled when either is unset
+
+  // Resend's shared sender needs no DNS setup but can ONLY deliver to the
+  // address that owns the Resend account. Set SIGNUP_ALERT_FROM to a verified
+  // domain sender if these ever need to reach anyone else.
+  const from = process.env.SIGNUP_ALERT_FROM || 'Summit <onboarding@resend.dev>';
+
+  // AUDIT: 5s timeout via AbortController so a slow/hung Resend never piles up
+  // pending requests. Tied to the fetch cancellation seam.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const lines = [
+      `Email:  ${email}`,
+      notes ? `Note:   ${notes}` : null,
+      `Source: ${source || 'unknown'}`,
+      '',
+      'Full list: interest_signups in Supabase.',
+    ].filter(Boolean);
+
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        from,
+        to: [to],
+        subject: `New Summit demo signup: ${email}`,
+        text: lines.join('\n'),
+      }),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      // AUDIT: log status + Resend's error body, never the signup email (PII).
+      // Resend's errors name the cause outright (unverified sender, bad key),
+      // which is the diagnostic the Discord path originally lacked.
+      let detail = '';
+      try {
+        detail = (await res.text()).slice(0, 300).replace(/\s+/g, ' ').trim();
+      } catch (_) {
+        // Body already consumed or connection died -- status alone still logs.
+      }
+      console.error(
+        `[interest] Email alert failed: HTTP ${res.status}${detail ? ` body=${detail}` : ''}`,
+      );
+    }
+  } catch (err) {
+    console.error(
+      `[interest] Email alert error: ${err.name === 'AbortError' ? 'timeout' : err.message}`,
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 app.post('/api/interest', async (req, res) => {
   try {
     const { email, source, notes, declined } = req.body || {};
@@ -10454,7 +10533,12 @@ app.post('/api/interest', async (req, res) => {
     // Fire-and-forget Discord alert on real signups (skip declines — no email).
     // Not awaited: a slow webhook must not delay the user's response.
     if (!isDecline && email) {
-      notifyDiscordSignup({ email, notes, source: source || 'paywall_v1' }).catch(() => {});
+      const alert = { email, notes, source: source || 'paywall_v1' };
+      // Independent notifiers: each no-ops unless its own env var is set, and
+      // neither can fail the request. Email is the working path as of
+      // 2026-08-25; Discord stays wired for whenever its IP block lifts.
+      notifyEmailSignup(alert).catch(() => {});
+      notifyDiscordSignup(alert).catch(() => {});
     }
 
     return res.status(200).json({
