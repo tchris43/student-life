@@ -62,6 +62,8 @@ const { makeThinkingStripper } = require('./lib/thinking-stripper.js');
 const closeDetector = require('./lib/close-detector.js');
 // #328 — the elements-generated marker: parse, clamp, strip. Pure + unit-tested.
 const generatedCount = require('./lib/generated-count.js');
+// #321 — the session score, computed from A4's emitted counts. Pure + unit-tested.
+const { computeSessionScore, RUBRIC_VERSION_LEGACY } = require('./lib/computed-score.js');
 const { isProjectTrackSession } = require('./lib/project-track.js');
 const outboundWrites = require('./lib/outbound-writes.js');
 const projectSessionContext = require('./lib/project-session-context.js');
@@ -3339,7 +3341,7 @@ app.post('/api/chat', async (req, res) => {
           payload: result.scoreInput,
           score_id: result.scoreRowId,
           persisted: result.persisted,
-          rubric_version: RUBRIC_VERSION,
+          rubric_version: result.rubricVersion,
           // Server-decided, never model-authored: 'prior_session' | 'probe' | 'estimated'.
           // The card draws a delta only off a MEASURED baseline (2026-08-03).
           baseline_source: result.baselineSource,
@@ -4436,7 +4438,7 @@ app.post('/api/chat', async (req, res) => {
                 payload: result.scoreInput,
                 score_id: result.scoreRowId,
                 persisted: result.persisted,
-                rubric_version: RUBRIC_VERSION,
+                rubric_version: result.rubricVersion,
                 baseline_source: result.baselineSource,
               })}\n\n`);
             } else {
@@ -5716,6 +5718,35 @@ const SCORING_TOOL_SCHEMA = {
         required: ['node_key', 'k', 'n'],
       },
     },
+    // #321 (Scott 2026-08-25) — the CLOSING TRANSFER PROBLEM's element posture,
+    // j of m, and the 0.30 term of the computed score. Same raw-integer contract
+    // as principle_scores above: j is elements the learner produced on the close,
+    // m is how many it had. NOT 0-100.
+    //
+    // OPTIONAL, and here the optionality is not just schema hygiene — it is the
+    // normal case. Scott: the transfer response is "frequently ABSENT (the
+    // session ends before the close is posed) — this is normal, not an error."
+    // An absent application_score renormalises the score to coverage alone; it is
+    // NEVER read as 0/m, which would cut every timed-out learner's score to 70%
+    // of itself for something they were never asked to do.
+    //
+    // And, as with every other optional field on this tool: record_score is a
+    // FORCED tool call, so a field the schema does not accept fails validation
+    // and NO SCORE IS WRITTEN AT ALL. This must land BEFORE Scott's new prompt
+    // goes live or his scorer emits a field that takes the whole card down — the
+    // #290 bug, exactly.
+    application_score: {
+      type: 'object',
+      description: 'Element posture on the CLOSING TRANSFER PROBLEM. j = elements the '
+        + 'learner produced unaided and correct; m = the total the close asked for. Raw '
+        + 'counts, NOT 0-100. OMIT ENTIRELY if no transfer problem was posed or answered '
+        + '— that is normal and is scored as coverage alone, not as a zero.',
+      properties: {
+        j: { type: 'integer', minimum: 0, description: 'Elements produced on the close.' },
+        m: { type: 'integer', minimum: 0, description: 'Elements the close asked for.' },
+      },
+      required: ['j', 'm'],
+    },
     reasoning:      { type: 'string',  pattern: '\\S' },
     gaps:           { type: 'string',  pattern: '\\S' },
     // application_read (2026-08-03) — OPTIONAL. The learner-facing read of how they
@@ -5926,7 +5957,13 @@ const validateMarkGapClosedFn = _scoringAjv.compile(MARK_GAP_CLOSED_TOOL_SCHEMA)
 // Rubric version string. Bumped manually when Scott's prompt encodes a
 // materially different rubric (curve shift, new dimensions, etc.). Stored
 // on each score row so re-score history is interpretable across revisions.
-const RUBRIC_VERSION = 'scott-v1-2026-05-22';
+//
+// #321: this is now the LEGACY value only — the version a row gets when the
+// score could NOT be computed from parts. Computed rows carry
+// RUBRIC_VERSION_COMPUTED instead, decided per row in scoreSession. Re-exported
+// from lib/computed-score.js rather than re-typed here, because two string
+// literals meaning one constant is precisely how a version stamp drifts.
+const RUBRIC_VERSION = RUBRIC_VERSION_LEGACY;
 
 // ============================================================
 // scoreSession — shared A4 scoring helper
@@ -6333,6 +6370,63 @@ async function scoreSession({
     );
   }
 
+  // ============================================================
+  // #321 — the backend computes the score from the parts A4 emitted
+  // ============================================================
+  // A4 emits per-principle element counts AND separately types a 0-100 number,
+  // and the typed number drifts. Session 67eab3f1 emitted counts summing to 8/18
+  // — 44% coverage — and typed 62; two other Isaiah sessions at 67% and 71%
+  // coverage ALSO typed 62. The counting engine already holds the real
+  // measurement, so the machine sets the number.
+  //
+  // This is the ONLY place the score's value is decided. Everything downstream —
+  // the card, the professor's view, the history — reads scoreInput.score.
+  //
+  // RUNS AFTER the degradation stamp on purpose: salvage may have DROPPED
+  // principle_scores, and computing from parts that are no longer there would be
+  // computing from a lie. With them gone, computeSessionScore returns null and
+  // the legacy path stands, already marked by `_degraded` (Taylor ruled).
+  //
+  // AFTER Ajv too, and necessarily: SCORING_TOOL_SCHEMA is
+  // additionalProperties:false, so `_score_model_typed` cannot exist while the
+  // object is being validated. Same constraint, same workaround, as `_degraded`.
+  // BEHIND COMPUTED_SCORE_ENABLED, DEFAULT OFF — deploy is not cutover.
+  //
+  // The schema half above is unconditional and has to be: record_score is a
+  // FORCED tool call, so Scott's new scorer emitting `application_score` into a
+  // schema that rejects it writes NO SCORE AT ALL. That half must be live BEFORE
+  // his prompt publishes. But flipping the NUMBER is a different act — it changes
+  // what every learner and every professor sees, silently, on rows that look
+  // identical either way, and the currently-live A4 already emits
+  // principle_scores. So the computation waits for the joint cutover with his
+  // prompt, and for Scott's acceptance test: hand-recompute the formula from the
+  // emitted parts on the next Isaiah session and confirm the stored score matches.
+  //
+  // Turning this on and turning his prompt on are the same decision.
+  let rubricVersionForRow = RUBRIC_VERSION;
+  const computed = isFlagOn('COMPUTED_SCORE_ENABLED') ? computeSessionScore(scoreInput) : null;
+  if (computed) {
+    const typed = scoreInput.score;
+    scoreInput = {
+      ...scoreInput,
+      score: computed.score,
+      // A4's typed number, KEPT AND UNUSED. Nothing renders it and nothing
+      // computes from it — it exists so a query weeks from now can answer "how
+      // far off was the model each time?" Discarding it would mean never
+      // learning that the prompt is drifting; we would simply stop looking.
+      // Scott's "short shadow period"; it ends when Taylor says so, not on a timer.
+      _score_model_typed: typed,
+    };
+    rubricVersionForRow = computed.rubricVersion;
+    if (typed !== computed.score) {
+      console.warn(
+        `[score] COMPUTED session=${sessionId} typed=${typed} computed=${computed.score} `
+        + `coverage=${computed.sumK}/${computed.sumN}`
+        + (computed.transferUsed ? ` transfer=${computed.j}/${computed.m}` : ' transfer=absent'),
+      );
+    }
+  }
+
   // Score ALWAYS persists. User must be able to see their own score history
   // regardless of consent state. Consent governs DOWNSTREAM read access (research
   // export, prof analytics) which must filter `WHERE consent = true` at the query
@@ -6344,7 +6438,11 @@ async function scoreSession({
     const newRow = await db.createScore({
       sessionId,
       scoreData: scoreInput,
-      rubricVersion: RUBRIC_VERSION,
+      // PER ROW, not the global constant (Taylor ruled 2026-08-25). A global bump
+      // would stamp v2-computed on rows that fell back to the legacy path and
+      // were never computed — destroying the exact distinction the bump exists to
+      // draw. A legacy row keeps the legacy version.
+      rubricVersion: rubricVersionForRow,
       consent: !!session.meta.consent,
     });
     persisted = true;
@@ -6504,6 +6602,11 @@ async function scoreSession({
     // Travels to the client on the score event so the card can refuse to draw a
     // delta off an estimated baseline.
     baselineSource,
+    // #321 — the version stamped on THIS row: computed, or legacy when the parts
+    // were absent. Returned rather than read off the global constant, because
+    // the three response sites would otherwise each have to re-derive which path
+    // ran — and would each be free to get it wrong.
+    rubricVersion: rubricVersionForRow,
   };
 }
 
@@ -6800,7 +6903,7 @@ app.post('/api/session/score', async (req, res) => {
     score: result.scoreInput,
     score_id: result.scoreRowId,
     persisted: result.persisted,
-    rubric_version: RUBRIC_VERSION,
+    rubric_version: result.rubricVersion,
     baseline_source: result.baselineSource,
   });
 });

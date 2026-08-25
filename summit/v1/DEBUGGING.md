@@ -49,6 +49,35 @@ When switching from the direct Anthropic API to any cloud provider:
 
 ---
 
+## Computed session score (#321 — 2026-08-25)
+
+The backend computes the score from Agent 4's emitted element counts; A4's typed
+number is kept as `score->'_score_model_typed'` and is never used.
+Formula: `round(100 x [0.70 x SUM_k/SUM_n + 0.30 x j/m])`, renormalised to
+`round(100 x SUM_k/SUM_n)` when no transfer was posed.
+
+- If **scores still look model-typed**: `COMPUTED_SCORE_ENABLED` is off. That is
+  the shipping default -- deploy is deliberately not cutover. Turning it on and
+  publishing Scott's new A4 prompt are the same decision.
+- If **every learner's score dropped by ~30%**: an absent transfer is being read
+  as `0/m` instead of renormalising. Absent is the NORMAL case (the session ends
+  before the close is posed). Check `transferUsed` in `lib/computed-score.js` --
+  only `m > 0` counts as posed.
+- If **a score reads 0 that should not**: a zero denominator must return `null`
+  (fall back to the typed score), never 0. `SUM_n = 0` means nothing could be
+  measured, not that the learner produced nothing.
+- If **NO SCORE IS WRITTEN AT ALL after an A4 prompt change**: `record_score` is
+  a FORCED tool call, so any field the schema does not accept fails validation
+  and kills the whole card. Check the new prompt's fields against
+  `SCORING_TOOL_SCHEMA`. This is bug #290's shape and it recurs on every A4
+  prompt edit.
+- If **`rubric_version` looks wrong on a row**: it is PER ROW now, not global --
+  `scott-v2-computed-2026-08-25` when computed, `scott-v1-2026-05-22` when the
+  legacy path ran. Downstream SQL hardcoding the v1 string matches NOTHING on
+  computed rows; that is the known gap in the contract test.
+- To **audit drift**: `select score->>'score', score->>'_score_model_typed' from
+  scores where score ? '_score_model_typed'`.
+
 ## Within-principle progress bar (#328 — 2026-08-25)
 
 The current segment of the session progress bar fills PARTIALLY, off Agent 3's
