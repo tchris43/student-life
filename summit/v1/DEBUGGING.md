@@ -132,6 +132,40 @@ authors its own.
   `schemas/gameplan.json` principle_hierarchy items. It must stay declared there
   even though A2 never emits it -- the backend writes it after synthesis.
 
+## The minted tension — the opening bet (#332, 2026-08-26)
+
+Before the learner meets the source, A3 hands them a real-life instance of the
+same tension and takes a guess. Minted by the Decomposer on every unit; the
+Architect copies ONE onto the session's episode and adds `lead_instance`.
+
+- If **A3 opens with a question aimed at the TEXT** ("what is he arguing?"):
+  that is the #332 wrong-case. Check the unit actually carries `tension` --
+  masters carved before 2026-08-26 have none, and the requirement is enforced at
+  DECOMPOSE time only, so legacy projects keep running. Re-carve to mint them.
+- If **every carve fails with `decompose_payload_shape` after a flag flip**:
+  `tension` rides on `OPEN_QUESTION_REQUIRED`, the SAME flag as the open question
+  (Taylor 2026-08-26). Flipping it before Scott's 2026-08-26 Decomposer publishes
+  fails every carve for both fields at once. Turn it back off.
+- If **a CHUNKED (map-reduce) carve fails but a single-pass one succeeds**: the
+  final merge pass in `lib/decompose-runner.js:792` re-validates the merged units
+  through the same gate. The merge prompt must RE-EMIT `tension` on every
+  surviving unit -- a merge that keeps the richer canonical_branch but drops the
+  tension fails the whole carve, not just that unit.
+- If **the Architect invents a tension instead of copying one**: check that
+  `units_this_session` is actually in the Mode 2 payload
+  (`lib/architect-mode2.js#buildMode2Messages`). Before #332 it received only the
+  unit_id STRINGS, and a model asked for something unsatisfiable invents it.
+- If **the Architect's `lead_instance` is not one of `instances`**: nothing
+  enforces that yet, on purpose. Taylor is holding the check until Scott answers
+  shared-todo #329 Q1 -- it decides heal-vs-reject, and a rejected episode writes
+  NOTHING, so the learner returns days later to a session with no episode.
+- If **A3 picks a different instance than the Architect chose**: expected today.
+  A3's project context ships the whole decomposition unit
+  (`lib/project-session-context.js:98`), so it sees every instance. Taylor ruled
+  the tension STAYS visible (2026-08-26) because session 1 has no episode at all
+  -- hiding it would mean the first session of every project gets no bet. The
+  "do not re-pick" rule lives in Scott's A3 prompt.
+
 ## Probe session screen — the question LANDS (2026-08-24)
 
 Tokens are buffered for the whole Prober turn and revealed in ONE paint by

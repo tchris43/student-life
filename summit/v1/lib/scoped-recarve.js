@@ -106,7 +106,11 @@ const GRAFT_UNIT_SCHEMA = (() => {
   // it is held to the same open-question rule as any other mint — behind the same
   // flag, flipping on the same day Scott's Decomposer publishes. Accepted always
   // (it rides in from the master's properties), required only with the flag on.
-  if (isFlagOn('OPEN_QUESTION_REQUIRED')) unit.required.push('open_question');
+  // #332 — and `tension` with it, on the same flag. A graft is minted for exactly
+  // the material the original carve MISSED, which is where an improvised opening bet
+  // is least affordable. The field itself rides in free (this schema derives from the
+  // master); only the requirement needs stating.
+  if (isFlagOn('OPEN_QUESTION_REQUIRED')) unit.required.push('open_question', 'tension');
   return unit;
 })();
 

@@ -625,9 +625,16 @@ const _validateDecomposePayloadFn = _ajv.compile(_decomposePayloadSchema);
 //
 // The non-blank check rides on the base schema's `pattern: \S`, so an empty or
 // whitespace-only question fails here too. A blank entry is not an entry.
+//
+// #332 (Scott 2026-08-26) — `tension` rides on the SAME flag, not its own. Scott's
+// 2026-08-26 Decomposer emits open_question AND tension in one publish, so one
+// flip covers both; a second flag would only be a second chance to half-flip, and
+// either half flipped early fails every carve for every user. Taylor ruled this
+// 2026-08-26. If Scott ever publishes the two fields on different days, this is
+// the line that has to split first.
 const _strictItemsRequiringOpenQuestion = (() => {
   const item = JSON.parse(JSON.stringify(_strictDecompositionItemsSchema));
-  item.required = [...item.required, 'open_question'];
+  item.required = [...item.required, 'open_question', 'tension'];
   return item;
 })();
 const _validateDecomposePayloadOQFn = _ajv.compile(_payloadSchema(_strictItemsRequiringOpenQuestion));

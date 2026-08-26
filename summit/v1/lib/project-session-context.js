@@ -77,6 +77,38 @@ function buildProjectSessionContext({
     warnings.push('curriculum names units that appear nowhere in the decomposition');
   }
 
+  // #332 — ONE BET PER SESSION. Taylor ruled 2026-08-26.
+  //
+  // Scott: "One tension per SESSION, not per principle... if the episode carried
+  // every node's tension, A3 would open a bet at each principle and the settle
+  // beat would multiply." The episode does carry only one — but `relevant` above
+  // is this session's units PLUS every transitive dependency, which means units
+  // from PRIOR sessions, each with its own minted tension. So the multiply case
+  // arrives through the decomposition even though the episode is clean.
+  //
+  // WHY IT IS FILTERED HERE AND NOT LEFT TO THE PROMPT. Scott's A3 prompt does
+  // say "fire it once at open, never re-take a bet at Bridge Forward" — but a
+  // rule the model can violate silently, on a surface where the failure looks
+  // like a normal session, is exactly the shape #332 exists to close. Stripping
+  // it makes the failure structurally impossible instead of prompt-dependent.
+  //
+  // FIRST = THE CURRICULUM'S FIRST, not the decomposition's. `relevant` is built
+  // in decomposition order, so its [0] is whichever of the session's units the
+  // Decomposer happened to emit earliest — which need not be the one the
+  // Architect selected off `units_this_session` (that reads curriculum order).
+  // Reading a different "first" on the two sides is a silent disagreement about
+  // which bet the session is on.
+  //
+  // COPY, NEVER DELETE IN PLACE. The master object is loaded once per session and
+  // handed to several assemblers; `delete node.tension` would empty the field for
+  // every later reader in the same process, including the Architect's own payload.
+  const firstUnitId = entry && Array.isArray(entry.units) ? entry.units[0] : undefined;
+  const decompositionForA3 = relevant.map((node) => {
+    if (!node.tension || node.unit_id === firstUnitId) return node;
+    const { tension: _tension, ...rest } = node;   // omit-by-destructure; the copy is the point
+    return rest;
+  });
+
   if (!episode) {
     // NOT an error here. What happens when the episode is missing is Scott's call
     // (#308 q1 — block the session, or open without it), and it is session state,
@@ -95,7 +127,7 @@ function buildProjectSessionContext({
     standard_of_mastery: m.standard_of_mastery,
     session_length_target_minutes: m.session_length_target_minutes,
     curriculum_this_session: entry,
-    decomposition: relevant,
+    decomposition: decompositionForA3,   // #332 — tension survives on the session's first unit only
     episode: episode || null,
     cross_session_record: {
       owned_principles: Array.isArray(cs.ownedPrinciples) ? cs.ownedPrinciples : [],

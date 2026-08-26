@@ -36,7 +36,8 @@
           "type": "string"
         },
         "tension": {
-          "type": "string"
+          "type": "string",
+          "description": "The world's DRAMATIC tension -- the pressure the learner's role is under inside the spine. NOT the same field as decomposition[].tension (shared-todo #332), which is an OBJECT holding the minted life-instance bet Agent 3 opens the session on. Both names ride in the same payload to the Architect and to Agent 3; this one is a string and belongs to the world, that one is an object and belongs to the learner's life."
         },
         "stakes": {
           "type": "string"
@@ -224,6 +225,43 @@
                   "type": "string",
                   "description": "The leaf_key this GIVEN hands over. On kind:'input' only."
                 }
+              }
+            }
+          },
+          "tension": {
+            "type": "object",
+            "additionalProperties": true,
+            "required": [
+              "payoff_withheld",
+              "instances",
+              "pointer",
+              "hypothesis_line"
+            ],
+            "description": "THE MINTED TENSION (shared-todo #332, Scott 2026-08-26). The bet Agent 3 opens the session on, BEFORE the learner meets the source. Scott: 'the tension lives in life, never in the source; the hypothesis line aims at the instance, never the text.' The bet is generation before exposure -- the learner's schema testing itself before the material arrives -- which is what makes the settle at Close a reconstruction instead of a reception. Minted here, offline, by the Decomposer on Opus holding the whole source and the central thesis, because Agent 3 runs on Sonnet, live: Scott's wrong-case (session 35c0b7e1, msg 17762) is an A3 that improvised the opener aimed at the TEXT -- 'what is the case he's building?' -- from zero, with no instances, and got a three-word guess back. ONE TENSION PER SESSION, NOT PER PRINCIPLE: the Decomposer mints one on EVERY unit because it does not know where sessions cut, and the Architect selects the session's first principle's. If the episode carried every node's tension, A3 would open a bet at each principle and the settle beat would multiply. OPTIONAL HERE, REQUIRED ON THE CARVE -- identical placement to open_question, and for the same reason: the base schema stays permissive so masters carved before this field existed still promote, and the requirement lives on the Decomposer's payload behind OPEN_QUESTION_REQUIRED. A promotion-time gate would 409 every project in production. NAME COLLISION, DELIBERATELY NOT RENAMED: `spine.tension` is a separate, older STRING field holding the world's dramatic tension. Scott named this field `tension` in #332 and renaming it would fork the vocabulary between his prompts and the schema; the two are told apart by type and by nesting, and both descriptions say so.",
+            "properties": {
+              "payoff_withheld": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "WHAT is held back until the bet settles. Distinct from the episode's bet_settling_beat, which is WHERE it lands -- see shared-todo #329 Q5."
+              },
+              "instances": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "description": "Instances of the tension IN LIFE -- 'something you carried that was supposed to carry you' -- never in the source. The Architect SELECTS one of these as the episode's lead_instance and never rewrites it. minItems is 1 because an empty array leaves the Architect nothing to select and its only remaining options are to author an instance (which Scott forbids) or emit nothing."
+              },
+              "pointer": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "The one line naming where in the source this lands WITHOUT surfacing a word of it. Read as a VERBATIM line Agent 3 speaks, same as open_question -- confirmation pending, shared-todo #329 Q4."
+              },
+              "hypothesis_line": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "The line that takes the learner's guess, aimed at the INSTANCE and never at the text. Read as verbatim -- #329 Q4. A3 receives the guess without grading it, then fires the open_question."
               }
             }
           }

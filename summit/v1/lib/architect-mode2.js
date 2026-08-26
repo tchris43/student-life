@@ -80,6 +80,44 @@ const EPISODE_TOOL = {
           rubric: { type: 'array', items: { type: 'string' } },
         },
       },
+      // #332 — the session's tension, COPIED WHOLE off the decomposition unit, plus
+      // the Architect's one authored addition: which instance to lead with.
+      //
+      // NAMED IN THE CONTRACT, not only in Scott's prompt prose — a field a model is
+      // merely told about in prose is one it omits under load, and an omitted tension
+      // is the condition that makes Agent 3 improvise (the #320 reasoning, verbatim).
+      //
+      // NOT REQUIRED, and not yet enforced. Requiring it would fail every episode
+      // authored against a master carved before 2026-08-26, which is all of them.
+      // Enforcing "lead_instance must be one of instances" and "the tension matches
+      // the source unit's" is a SEPARATE step Taylor is holding until Scott answers
+      // shared-todo #329 Q1 — it decides whether a mismatched episode is healed or
+      // thrown away, and a thrown-away episode writes NOTHING (see runEpisodeAuthoring
+      // below), so the learner returns days later to a session with no episode at all.
+      //
+      // The four inner fields ARE required and blanks ARE rejected — that is not
+      // part of the deferral above, which covers only lead_instance membership and
+      // the verbatim-copy check. Without these an Architect can emit `tension: {}`,
+      // the episode validates, it persists, and Agent 3 opens on nothing.
+      tension: {
+        type: 'object',
+        additionalProperties: true,
+        required: ['payoff_withheld', 'instances', 'pointer', 'hypothesis_line'],
+        properties: {
+          payoff_withheld: { type: 'string', pattern: '\S' },
+          instances: {
+            type: 'array', minItems: 1, items: { type: 'string', pattern: '\S' },
+          },
+          pointer: { type: 'string', pattern: '\S' },
+          hypothesis_line: { type: 'string', pattern: '\S' },
+          lead_instance: {
+            type: 'string',
+            description:
+              'One of `instances`, copied verbatim. SELECT it — do not reword it, and '
+              + 'do not write a new one. This is the only field the Architect adds.',
+          },
+        },
+      },
       analogical_map: { type: 'array', items: { type: 'object' } },
       moves: { type: 'array', items: { type: 'object' } },
     },
@@ -111,11 +149,53 @@ function buildMode2Messages({ master, worldState, gaps, score, nextSessionIndex 
   const curriculum = Array.isArray(master && master.curriculum) ? master.curriculum : [];
   const entry = curriculum.find((c) => c && c.session_index === nextSessionIndex) || null;
 
+  // #332 — the session's units, WITH their minted tensions.
+  //
+  // WHY THIS EXISTS AT ALL. `curriculum_next_session.units` is an array of unit_id
+  // STRINGS. Asking the Architect to "copy the session's first principle's tension
+  // onto the episode" while handing it no tension is not a prompt problem — it is
+  // unsatisfiable, and a model asked for something unsatisfiable invents it. That
+  // is precisely the seam Scott closed: "the Architect selects, never authors."
+  //
+  // THREE FIELDS, NOT THE WHOLE UNIT (Taylor ruled 2026-08-26). The Architect
+  // selects an instance; it has no business holding canonical_branch or the
+  // scoring_path answer key. Same reasoning as the #320 strip on Agent 2's tool —
+  // a model that can see an answer key is a model that can author a competing one.
+  //
+  // ORDER IS THE CURRICULUM'S. The backend deliberately does NOT compute "the
+  // first principle" — the ordering that exists is curriculum[].units[], and
+  // picking the session's tension is a pedagogy call that lives in Scott's prompt,
+  // not a topological sort in here.
+  //
+  // AUDIT: tension is normalized to null rather than left undefined, so a legacy
+  // master (every project alive today) shows the Architect an explicit absence
+  // instead of a missing key it has to reason about. An empty units_this_session
+  // and a master that predates the field must not look the same.
+  const byId = new Map(
+    (Array.isArray(master && master.decomposition) ? master.decomposition : [])
+      .filter((u) => u && u.unit_id)
+      .map((u) => [u.unit_id, u]),
+  );
+  //
+  // AUDIT: an id that resolves to NO node keeps its slot rather than being filtered
+  // out. Dropping it would silently re-rank the list, so if the session's FIRST
+  // principle is the unresolvable one (re-carved out, renamed, grafted with a
+  // changed id) the Architect would select the SECOND unit's tension and the whole
+  // session would open on the wrong bet with nothing logged.
+  const unitsThisSession = (Array.isArray(entry && entry.units) ? entry.units : [])
+    .map((id) => {
+      const u = byId.get(id);
+      return u
+        ? { unit_id: u.unit_id, label: u.label, tension: u.tension ?? null }
+        : { unit_id: id, label: null, tension: null };
+    });
+
   const payload = {
     next_session_index: nextSessionIndex,
     mastery_archetype: master && master.mastery_archetype,
     spine: master && master.spine,
     curriculum_next_session: entry,
+    units_this_session: unitsThisSession,
     world_state: worldState ?? null,
     carried_gaps: gaps || [],
     last_session_score: score ?? null,

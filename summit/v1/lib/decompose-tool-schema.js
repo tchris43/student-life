@@ -53,7 +53,10 @@ const DECOMPOSE_SOURCE_TOOL_SCHEMA = (() => {
   // his prompt cannot emit a field it has never been told about. Scott's gate:
   // "current prompts stay live until the decompose_source tool schema ACCEPTS both
   // fields." Accepting ships now; requiring flips with his publish.
-  if (isFlagOn('OPEN_QUESTION_REQUIRED')) items.required.push('open_question');
+  // #332 — `tension` rides the SAME flag (Taylor 2026-08-26). One Decomposer
+  // publish emits both fields, so one flip covers both; two flags would only be two
+  // chances to half-flip, and either half flipped early takes decompose down.
+  if (isFlagOn('OPEN_QUESTION_REQUIRED')) items.required.push('open_question', 'tension');
   if (items.properties && items.properties.canonical_branch) {
     items.properties.canonical_branch.required = ['label', 'canonical_text'];
   }

@@ -25,7 +25,9 @@
     "authored_contents": {
       "type": "object",
       "additionalProperties": true,
-      "required": ["archetype"],
+      "required": [
+        "archetype"
+      ],
       "description": "The archetype-specific script. Which sibling keys are present depends on the archetype; the schema does not require them individually because the set is Scott's pedagogy and adding an archetype must not require a backend deploy.",
       "properties": {
         "archetype": {
@@ -33,13 +35,27 @@
           "minLength": 1,
           "description": "master | produce | apply-realistic | apply-live | case | analogy. NOT an enum on purpose — a new archetype is a prompt change, and rejecting one here would fail the write rather than the pedagogy."
         },
-        "pinned_path": { "description": "master" },
-        "backbone": { "description": "produce, apply-realistic" },
-        "question_sequence": { "description": "apply-live" },
-        "elicitation_targets": { "description": "apply-live" },
-        "case_walk": { "description": "case" },
-        "reveal_gates": { "description": "case" },
-        "lens_spec": { "description": "analogy" }
+        "pinned_path": {
+          "description": "master"
+        },
+        "backbone": {
+          "description": "produce, apply-realistic"
+        },
+        "question_sequence": {
+          "description": "apply-live"
+        },
+        "elicitation_targets": {
+          "description": "apply-live"
+        },
+        "case_walk": {
+          "description": "case"
+        },
+        "reveal_gates": {
+          "description": "case"
+        },
+        "lens_spec": {
+          "description": "analogy"
+        }
       }
     },
     "bet_settling_beat": {
@@ -50,15 +66,28 @@
     "close_spec": {
       "type": "object",
       "additionalProperties": true,
-      "required": ["form", "scope", "rubric"],
+      "required": [
+        "form",
+        "scope",
+        "rubric"
+      ],
       "properties": {
-        "form": { "type": "string", "minLength": 1 },
-        "scope": { "type": "string", "minLength": 1 },
+        "form": {
+          "type": "string",
+          "minLength": 1
+        },
+        "scope": {
+          "type": "string",
+          "minLength": 1
+        },
         "rubric": {
           "type": "array",
           "minItems": 1,
           "description": "Rests only on ground the session generates.",
-          "items": { "type": "string", "minLength": 1 }
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       }
     },
@@ -67,11 +96,21 @@
       "items": {
         "type": "object",
         "additionalProperties": true,
-        "required": ["unit_id", "rating", "bridge"],
+        "required": [
+          "unit_id",
+          "rating",
+          "bridge"
+        ],
         "properties": {
-          "unit_id": { "type": "string", "minLength": 1 },
+          "unit_id": {
+            "type": "string",
+            "minLength": 1
+          },
           "rating": {},
-          "bridge": { "type": "string", "minLength": 1 }
+          "bridge": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       }
     },
@@ -80,10 +119,45 @@
       "items": {
         "type": "object",
         "additionalProperties": true,
-        "required": ["unit_id", "move"],
+        "required": [
+          "unit_id",
+          "move"
+        ],
         "properties": {
-          "unit_id": { "type": "string", "minLength": 1 },
-          "move": { "type": "string", "minLength": 1 }
+          "unit_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "move": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "tension": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "THE SESSION'S MINTED TENSION (shared-todo #332), copied WHOLE off the decomposition unit of the session's first principle, plus the Architect's one authored addition: lead_instance. Scott: 'the Architect selects, never authors.' DECLARED BUT NOT REQUIRED -- every master alive today was carved before the field existed, so requiring it would fail every episode authored against one. Declared rather than left to additionalProperties because architect-mode2.js calls this file the validator's source of truth for the episode shape; a field living only on additionalProperties is dropped the day anyone tightens this object, silently and with nothing to catch it. NOT the same thing as spine.tension on the master, which is the world's dramatic tension and a string.",
+      "properties": {
+        "payoff_withheld": {
+          "type": "string"
+        },
+        "instances": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "pointer": {
+          "type": "string"
+        },
+        "hypothesis_line": {
+          "type": "string"
+        },
+        "lead_instance": {
+          "type": "string",
+          "description": "One of `instances`, copied verbatim -- the Architect's only addition. Membership is NOT yet enforced: see shared-todo #329 Q1."
         }
       }
     }
