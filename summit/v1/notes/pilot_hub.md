@@ -71,11 +71,13 @@ up for a demo on 2026-07-22 and was never contacted.
       reached the screen either (`loadMaterials()` wiped it every time), and it must not
       talk over a reload that itself failed. Pinned by
       `tests/browser/decompose-spinner.spec.js`, 7 specs, counter-examples proven by
-      injection. **Two things it does NOT cover, both pre-existing and still open:**
-      `#decomposing` is ONE shared box, so with two materials carving at once the first
-      to finish blanks it for the second; and a watch resumed by a page REFRESH never
-      calls `startDz`, so it shows nothing at all until the six-minute notice reveals
-      the box. Neither is new, neither was touched.
+      injection. **Both remaining gaps closed 2026-08-26, `2de9b0c`** — the shared
+      `#decomposing` box is no longer blanked by one probe finishing while another is
+      still carving, and a refresh mid-carve now shows the indicator immediately. Three
+      further rulings landed with it: the wait is dated from the material so a refresh
+      cannot restart the six minutes, the notice names its probe only when two are
+      building, and a pinned notice outranks a sibling's pass-N message. Spec is 13
+      cases, every counter-example proven by injection.
       *(Claude, on ruling)*
 - [x] **Reply to casey@byu.edu** — second BYU professor, signed up 2026-08-25 16:04
       off Reynolds' faculty email. Answered by Taylor 2026-08-25.
