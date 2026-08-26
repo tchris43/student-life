@@ -286,6 +286,47 @@ test('OPT-IN: a student may lower again — the prof view follows immediately', 
   assert.deepEqual(shapeProfReport({ reportMode: 'named_gaps', sessions: [lowered], principleLabels: LABELS }).students, []);
 });
 
+// CONTRACT (2026-08-26, fall-pilot Tier 2 — student-initiated sharing). REVOCATION
+// IS RETROACTIVE. shapeProfReport reads the student's CURRENT stored level on every
+// call — nothing anywhere in the prof read path snapshots it — so lowering the level
+// strips already-shared material from the very NEXT professor read, including the
+// pre-rendered probe_prof_report prose. It stops at the completion FLOOR and no
+// lower; that half is deliberate and is why the student-facing copy cannot say
+// "your professor will see nothing."
+//
+// COUNTER-EXAMPLE (both proven red by running them, 2026-08-26): in shapeProfReport,
+// either raise the floor — Math.max(1, student) -> Math.max(3, student) — or make the
+// effective level read the write-once snapshot instead of the live value —
+// REPORT_MODE_ORDER[s.studentShareLevel] -> REPORT_MODE_ORDER[s.disclosedMode].
+// The second is the shape a real regression would take. (Dropping the material cap,
+// Math.min(mat, ...), does NOT fail here — that is the prof-ceiling invariant, pinned
+// by the 'a prof LOWERING their level' test below, not this one.)
+//
+// "The student can take it back" is what makes the pilot legal without a BYU FERPA
+// review. Do not weaken this test; rule on the behavior first.
+test('CONTRACT: lowering the share level retroactively clears the prof view, down to the completion floor', () => {
+  const shared = sess({ studentShareLevel: 'named_gaps' });
+  const revoked = { ...shared, studentShareLevel: 'completion' };   // SAME session, level lowered
+
+  const before = shapeProfReport({ reportMode: 'named_gaps', sessions: [shared], principleLabels: LABELS });
+  assert.equal(before.students.length, 1, 'precondition: this session was fully visible');
+  assert.match(before.students[0].gaps, /stalled at the revenue link/);
+  assert.equal(before.aggregate.find((a) => a.principleId === 'p1').n, 1);
+
+  const after = shapeProfReport({ reportMode: 'named_gaps', sessions: [revoked], principleLabels: LABELS });
+  assert.deepEqual(after.students, [], 'named per-student gaps are gone');
+  assert.equal(after.aggregate.find((a) => a.principleId === 'p1').n, 0,
+    'and the session no longer feeds the anonymous aggregate either');
+  assert.equal(after.aggregate.find((a) => a.principleId === 'p1').meanScore, null);
+  assert.ok(!/stalled at the revenue link/.test(JSON.stringify(after)),
+    'the stored prof-facing prose must not reach the response by ANY other path');
+
+  // THE FLOOR, pinned deliberately: revocation stops at 'completion'. The professor
+  // still sees that this student completed the scan.
+  assert.equal(after.roster.length, 1);
+  assert.equal(after.roster[0].status, 'completed');
+});
+
 test('OPT-IN: a prof LOWERING their level still caps a fully opted-in student', () => {
   const r = shapeProfReport({
     reportMode: 'aggregate_gaps',

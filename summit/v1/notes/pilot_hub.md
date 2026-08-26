@@ -44,9 +44,7 @@ Anything that serves neither is not pilot-blocking, however good an idea it is.
 Reynolds is discussing Summit with the whole CS faculty at their retreat. He signed
 up for a demo on 2026-07-22 and was never contacted.
 
-- [ ] **Reply to Reynolds** — propose a demo before the retreat; answer "will it be
-      ready this fall" honestly; give him the one-paragraph tiered plan he can repeat
-      at the retreat. *(Taylor)*
+- [x] **Reply to Reynolds** — sent by Taylor 2026-08-25.
 - [x] **Decompose spinner silent death** — DONE 2026-08-25, `df44f5a`. Taylor ruled
       fork A: `watchDecomposing` never stops on time. At six minutes of wall clock it
       pins "This is taking longer than usual — still working" and drops the poll from
@@ -68,17 +66,56 @@ up for a demo on 2026-07-22 and was never contacted.
 
 ## BEFORE STUDENTS TOUCH IT
 
-- [ ] **Probe-v2 records nothing on turn failure.** `lib/generation-failures.js` +
-      migration 083 are wired into `fluency-drill.js` and `probe-chat.js` but NOT
-      `probe-v2`, which is the pilot's path. Also `persist()` sits inside the try (a
-      failed turn writes no transcript row), and the client reads `evt.error` while
-      the server sends `{type:'error', message}`, so the learner always gets the
-      generic "(Something went wrong.)". **With 30 students on Sonnet at once, 429s
-      are likely and you would be blind to all of them.** ~15 min. Highest value on
-      the board.
-- [ ] **Confirm revocation is retroactive** — lowering a student's share level must
-      clear the professor's view, not just future reads. `share-level` endpoint +
-      `shapeProfReport`.
+- [x] **Probe-v2 records nothing on turn failure.** DONE 2026-08-26, `b4a581a`.
+      All three defects closed in `lib/probe-v2.js`'s chat catch. It now writes the
+      `generation_failures` row (fire-and-forget, never awaited, `PHASE.STREAM`, the
+      same posture as `fluency-drill.js:813` / `probe-chat.js:580`); it writes the
+      TURN down, which the old code lost because `await persist(...)` sat inside the
+      same try; and it emits `rate_limited` for 429/529/503 instead of collapsing
+      every failure into `handler_failed`, so `probe.html` can tell the learner
+      "wait a moment, then send that again" rather than "Something went wrong."
+      `handler_failed` stays the default code -- this only ADDS one, so nothing that
+      already reads it changed. Pinned by `tests/unit/generation-failures.test.js`
+      (probe-v2.js added to the calls-the-recorder and does-not-await lists);
+      counter-example proven by removing the call and watching it go red. Unit gate
+      2227/2227.
+
+      **Three things it does NOT cover -- the first needs a ruling:**
+      1. **The failed turn counts toward the scoring gate.** The transcript row is a
+         USER row and `countProbeExchanges` (`db.js:5880`) counts user rows only, so
+         a failure plus the learner's re-send each add +1 toward the ">5 exchanges =
+         worth scoring" bar in `runScoringTrigger`. A student who hits three 429s can
+         clear it on two real answers. Under 30-students-on-Sonnet that is the
+         expected case, not the edge. **Taylor to rule: accept, or exclude the failed
+         pair from the count.**
+      2. **The marker reaches the Scorer**, not only the learner's transcript pane --
+         paired with a question that then appears a second time verbatim on retry.
+      3. **The empty-turn path still records nothing.** `probe-v2.js:1676` refuses to
+         persist an empty response and does not throw, so it never reaches the catch:
+         no transcript row, no failure row, no error code. Pre-existing, untouched,
+         and now the LAST silent path -- which makes it easy to believe it is covered.
+- [x] **Confirm revocation is retroactive — VERIFIED 2026-08-26, no leak found.**
+      Re-derived the server path end to end (`/api/probe/v2/material/:id/reports`
+      -> `db.getProbeReportsForMaterial` -> `probeV2.shapeProfReport`): the endpoint
+      is a straight read-shape-respond with no memoization, and the student's level
+      is re-read from `sessions` on every request. The stored `probe_prof_report`
+      prose IS pre-rendered, but it reaches the response only inside
+      `shapeProfReport`'s `mat >= 3` / `eff >= 3` branch — no path around the ladder,
+      and `getProbeReportsForMaterial` is its only reader outside the writer. Pinned
+      by a contract test in `tests/unit/probe-v2-prof-report.test.js`, counter-example
+      proven red twice: raise the floor, and swap the live level read for the
+      write-once snapshot.
+      **Two things the walk turned up — Taylor rules, nothing was changed:**
+      (a) `class-gap-map.html` fetches `/reports` ONCE at boot and never refetches,
+      and `/reports` sends no `Cache-Control`. A professor holding the tab open
+      across a revocation keeps the rendered old view until reload. Bounded (nothing
+      persists), but it means "retroactive" is *next read*, not *immediately*.
+      (b) The FLOOR: `Math.max(1, student)` means a student can never drop below
+      `completion` — the professor always sees that they completed. Deliberate, and
+      it belongs in the student-facing disclosure copy; "students can revoke" is not
+      the whole truth without it.
+      The open AUDIT privacy fork in `shapeProfReport` (told-nothing students stay
+      fully invisible vs. the spec read literally) is still unruled.
 - [ ] **Walk the pilot script end to end, fixing nothing.** Log every break, then
       sort into blocks-the-walk / ugly-but-walkable / never-hit-it, and fix only the
       blockers. Script is below. **Nobody has watched a live scan** — every probe
