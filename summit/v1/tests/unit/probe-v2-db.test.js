@@ -817,7 +817,37 @@ test('getProbeReportsForMaterial owner-gates, builds labels, maps sessions', asy
   assert.equal(r.reportMode, 'named_gaps');
   assert.deepEqual(r.principleLabels, { p1: 'Elasticity' });
   assert.equal(r.sessions.length, 1);
-  assert.deepEqual(r.sessions[0], { sessionId: 's1', name: 'Alex', completion: 'complete', phase: 'probe_v2_report', disclosedMode: 'named_gaps', studentShareLevel: 'aggregate_gaps', principleGaps: [{ principle_id: 'p1', score: 35 }], profReport: 'gap text', cards: undefined });
+  // studentKey/createdAt added 2026-08-26 for the one-student-one-row dedupe. This row
+  // has no user_id, so studentKey is null -- an unkeyed row is never collapsed.
+  assert.deepEqual(r.sessions[0], { sessionId: 's1', studentKey: null, createdAt: undefined, name: 'Alex', completion: 'complete', phase: 'probe_v2_report', disclosedMode: 'named_gaps', studentShareLevel: 'aggregate_gaps', principleGaps: [{ principle_id: 'p1', score: 35 }], profReport: 'gap text', cards: undefined });
+});
+
+// CONTRACT: repeat attempts by ONE learner must arrive carrying the SAME
+// studentKey, and two learners must differ. shapeProfReport groups on this to keep
+// a re-taker from counting as a whole cohort -- including toward the 5-student
+// misconception gate, which one student with nine sessions cleared in prod before
+// this (2026-08-26). If keyFor ever returns a fresh key per ROW, nothing errors:
+// the roster silently re-inflates and the gate silently re-opens.
+//
+// COUNTER-EXAMPLE (proven red 2026-08-26): change keyFor to
+// `return `st${studentKeys.size}`` without the has()/get() reuse -- both rows get
+// distinct keys and the first assertion fails.
+test("getProbeReportsForMaterial: one learner's repeat attempts share one studentKey", async () => {
+  const { client } = buildFakeClient({
+    selectSingleReturn: { data: { report_mode: 'named_gaps', probe_payload: { principle_hierarchy: [] } }, error: null },
+    selectListReturn: { data: [
+      { session_id: 's1', user_id: 'u1', probe_completion: 'complete' },
+      { session_id: 's2', user_id: 'u1', probe_completion: 'complete' },
+      { session_id: 's3', user_id: 'u2', probe_completion: 'complete' },
+      { session_id: 's4', user_id: null, probe_completion: 'complete' },
+    ], error: null },
+  });
+  db.__setMockClient(client);
+  const r = await db.getProbeReportsForMaterial('m1', 'prof1');
+  const [a, b, c, anon] = r.sessions;
+  assert.equal(a.studentKey, b.studentKey, 'same learner, same key');
+  assert.notEqual(a.studentKey, c.studentKey, 'different learners, different keys');
+  assert.equal(anon.studentKey, null, 'an anonymous row is never collapsible');
 });
 
 // CONTRACT: the student's opt-in level must reach shapeProfReport. If this select

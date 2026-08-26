@@ -1977,12 +1977,77 @@ function _aggregateMisconceptions(completers, principleLabels) {
 //   includeMisconceptions: opt-in for the aggregate-misconception block (blocker 7).
 //     PASSED IN rather than read from the environment so this stays a pure function
 //     and both states are unit-testable. server.js supplies the flag.
+// _latestPerStudent — collapse a student's repeat attempts to the ONE that counts.
+//
+// WHY THIS EXISTS: shapeProfReport counted SESSIONS everywhere, so a learner who
+// re-took a scan appeared once per attempt -- N roster rows, N in completerCount
+// (the denominator of every mean), and N toward MIN_MISCONCEPTION_CLASS_SIZE.
+// Measured in prod 2026-08-26 on material a440311c: ONE student with NINE complete
+// named_gaps sessions, which cleared the 5-student "crowd to hide in" gate by
+// itself. That gate is the promise that a professor cannot read a small class's
+// beliefs back to an individual, so this is a consent fix, not a cosmetic one.
+// Taylor ruled 2026-08-26: dedupe by student, keep the LATEST attempt -- the same
+// call shapeCompletionCounts already implements for the strip.
+//
+// WHICH ATTEMPT WINS: a COMPLETED attempt outranks an unfinished one, then newest
+// createdAt. A student who finished and later re-opened the professor's link has
+// still finished; ordering on time alone would silently un-finish them.
+//
+// IDENTITY DOES NOT REACH HERE. studentKey is an opaque per-report key minted in
+// db.js (getProbeReportsForMaterial), never the user_id -- so a future edit that
+// spills it into the response leaks an index, not a person.
+//
+// AUDIT: a session with NO studentKey is never collapsed -- legacy callers and
+// anonymous mints each stay their own row. Folding them into one phantom learner
+// would UNDER-report a real class and, worse here, could push a genuine cohort
+// below the gate and hide findings the class consented to share. Same direction
+// shapeCompletionCounts documents.
+//
+// AUDIT: the winning attempt keeps ITS OWN eff level, which may be LOWER than a
+// discarded older one (a student who re-took the scan after lowering their sharing
+// level). That is deliberate and is the conservative side: the attempt on display
+// governs what may cross.
+// AUDIT: input order is PRESERVED -- a student holds the slot of their first
+// attempt rather than being appended after the unkeyed rows. The roster had no
+// documented sort before this and the UI renders it as given, so reordering it
+// would have been a silent, unrelated change to what a professor sees.
+function _latestPerStudent(entries) {
+  const winnerFor = new Map();
+  for (const e of entries) {
+    const key = e.s.studentKey;
+    if (!key) continue;
+    const held = winnerFor.get(key);
+    if (!held || _outranks(e.s, held.s)) winnerFor.set(key, e);
+  }
+  const emitted = new Set();
+  const out = [];
+  for (const e of entries) {
+    const key = e.s.studentKey;
+    if (!key) { out.push(e); continue; }   // unkeyed rows are never collapsed
+    if (emitted.has(key)) continue;
+    emitted.add(key);
+    out.push(winnerFor.get(key));
+  }
+  return out;
+}
+
+// Completed beats unfinished; then newest first. String compare is safe on the
+// ISO-8601 timestamptz values Postgres returns (same reasoning as the strip's
+// lastActivity). A missing createdAt sorts oldest, so a row that predates the
+// column never displaces a dated one.
+function _outranks(candidate, held) {
+  const done = (x) => (x.completion === 'complete' ? 1 : 0);
+  if (done(candidate) !== done(held)) return done(candidate) > done(held);
+  return (candidate.createdAt || '') > (held.createdAt || '');
+}
+
 function shapeProfReport({ reportMode, sessions, principleLabels, includeMisconceptions = false }) {
   const mat = REPORT_MODE_ORDER[reportMode] ?? 0;
   if (mat === 0) return { mode: 'none', reportsDisabled: true };       // F3
 
-  // Effective level per session (spec § Consent).
-  const visible = (sessions || [])
+  // Effective level per session (spec § Consent). Still one entry per ATTEMPT here;
+  // the dedupe to one-per-student happens immediately below, once eff is known.
+  const visibleAttempts = (sessions || [])
     .map((s) => {
       // EXCEPTION to completion-is-always-visible: a student who probed while the
       // material shared NOTHING was affirmatively told nothing would reach their
@@ -2000,6 +2065,11 @@ function shapeProfReport({ reportMode, sessions, principleLabels, includeMisconc
       return { s, eff: Math.min(mat, Math.max(1, student)) };
     })
     .filter((x) => x.eff >= 1);
+
+  // ONE STUDENT = ONE ROW. Everything below counts people from here on: the roster,
+  // the aggregate denominator, and the misconception cohort gate. See
+  // _latestPerStudent -- this line is the consent fix, not a tidy-up.
+  const visible = _latestPerStudent(visibleAttempts);
 
   const out = {
     mode: reportMode,

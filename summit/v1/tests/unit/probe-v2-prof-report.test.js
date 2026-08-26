@@ -721,3 +721,101 @@ test('cohort gate: the mean scores are untouched in a small class', () => {
   assert.equal(p1.completerCount, 2, 'F8 still holds for scores');
   assert.equal(r.roster.length, 2);
 });
+
+// ══════════════════════════════════════════════════════════════════════
+// ONE STUDENT = ONE ROW (2026-08-26). shapeProfReport counted SESSIONS end to
+// end, so a learner who re-took a scan appeared once per attempt: N roster rows,
+// N in completerCount (the mean's denominator), and N toward the misconception
+// cohort gate. Measured in prod on material a440311c — ONE student, NINE complete
+// sessions at named_gaps, which clears the 5-student "crowd to hide in" gate by
+// itself. Taylor ruled 2026-08-26: dedupe by student, keep the LATEST attempt,
+// matching the ruling shapeCompletionCounts already implements.
+//
+// studentKey is an OPAQUE per-report key minted in db.js, never the user_id --
+// identity still does not reach this function. A session WITHOUT one (legacy
+// caller, anonymous mint) is never collapsed: under-reporting a real class is the
+// worse direction, same call shapeCompletionCounts documents.
+// ══════════════════════════════════════════════════════════════════════
+
+// Two attempts by the same student, oldest first.
+const attempt = (key, n, over = {}) => sess({
+  studentKey: key, sessionId: `${key}-a${n}`, createdAt: `2026-08-0${n}T00:00:00Z`, ...over,
+});
+
+test('dedupe: nine attempts by one student are ONE roster row', () => {
+  const nine = Array.from({ length: 9 }, (_, i) => attempt('stu1', i + 1));
+  const r = shapeProfReport({ reportMode: 'named_gaps', sessions: nine, principleLabels: LABELS });
+  assert.equal(r.roster.length, 1, 'one student, one row');
+  assert.equal(r.students.length, 1, 'and one named-gaps entry');
+});
+
+test('dedupe: completerCount counts students, not attempts', () => {
+  const nine = Array.from({ length: 9 }, (_, i) => attempt('stu1', i + 1));
+  const r = shapeProfReport({ reportMode: 'named_gaps', sessions: nine, principleLabels: LABELS });
+  assert.equal(r.aggregate.find((a) => a.principleId === 'p1').completerCount, 1);
+  assert.equal(r.aggregate.find((a) => a.principleId === 'p1').n, 1, 'the mean is over one student');
+});
+
+// THE PRIVACY ONE. The gate exists so a professor cannot read a small class's
+// beliefs back to an individual. Counting sessions let one person be the crowd.
+test('dedupe: one student with nine attempts does NOT clear the 5-student cohort gate', () => {
+  const nine = Array.from({ length: 9 }, (_, i) => attempt('stu1', i + 1, {
+    disclosedMode: 'aggregate_gaps', studentShareLevel: 'aggregate_gaps', cards: [card('p1', 'DP is just repetition')],
+  }));
+  const r = agg(nine);
+  assert.deepEqual(r.misconceptions, [], 'nothing crosses');
+  assert.equal(r.misconceptionsWithheld.reason, 'cohort_too_small');
+  assert.equal(r.misconceptionsWithheld.have, 1, 'the class is one person, not nine');
+});
+
+test('dedupe: the LATEST attempt is the one shown', () => {
+  const older = attempt('stu1', 1, { profReport: 'OLD narrative', principleGaps: [{ principle_id: 'p1', score: 10 }] });
+  const newer = attempt('stu1', 2, { profReport: 'NEW narrative', principleGaps: [{ principle_id: 'p1', score: 90 }] });
+  // Passed oldest-last on purpose: the pick must come from createdAt, not array order.
+  const r = shapeProfReport({ reportMode: 'named_gaps', sessions: [newer, older], principleLabels: LABELS });
+  assert.equal(r.students[0].sessionId, 'stu1-a2');
+  // .gaps carries the coverage banner ahead of the narrative -- match, don't equal.
+  assert.match(r.students[0].gaps, /NEW narrative/);
+  assert.doesNotMatch(r.students[0].gaps, /OLD narrative/);
+  assert.equal(r.aggregate.find((a) => a.principleId === 'p1').meanScore, 90, 'the old score is not averaged in');
+});
+
+test('dedupe: a completed attempt outranks a later abandoned one', () => {
+  const done = attempt('stu1', 1, { completion: 'complete' });
+  const quit = attempt('stu1', 2, { completion: null, phase: 'probe_v2_active' });
+  const r = shapeProfReport({ reportMode: 'named_gaps', sessions: [done, quit], principleLabels: LABELS });
+  assert.equal(r.roster.length, 1);
+  assert.equal(r.roster[0].status, 'completed', 'the student finished; a later restart does not un-finish them');
+});
+
+// NEGATIVE — the over-collapse direction. Five real students must still be five.
+test('dedupe: five distinct students still clear the gate', () => {
+  const five = ['a', 'b', 'c', 'd', 'e'].map((k) => attempt(k, 1, {
+    disclosedMode: 'aggregate_gaps', studentShareLevel: 'aggregate_gaps', cards: [card('p1', 'DP is just repetition')],
+  }));
+  const r = agg(five);
+  assert.equal(r.roster.length, 5);
+  assert.equal(r.misconceptions.length, 1, 'a real cohort is not suppressed');
+  assert.equal(r.misconceptions[0].studentCount, 5);
+});
+
+// Legacy/anonymous rows carry no key and must NOT be folded into one phantom learner.
+test('dedupe: sessions with no studentKey are never collapsed', () => {
+  const anon = [sess({ sessionId: 'x1' }), sess({ sessionId: 'x2' }), sess({ sessionId: 'x3' })];
+  const r = shapeProfReport({ reportMode: 'named_gaps', sessions: anon, principleLabels: LABELS });
+  assert.equal(r.roster.length, 3, 'three unkeyed rows stay three');
+});
+
+// The roster had no documented sort before the dedupe, and the UI renders it as
+// given. COUNTER-EXAMPLE (proven red 2026-08-26): return
+// `[...winnerFor.values(), ...loose]` from _latestPerStudent and the unkeyed row
+// jumps to the end, silently reordering what a professor sees.
+test('dedupe: input order is preserved, keyed and unkeyed alike', () => {
+  const r = shapeProfReport({
+    reportMode: 'named_gaps',
+    sessions: [attempt('a', 1), sess({ sessionId: 'anon' }), attempt('b', 1), attempt('a', 2)],
+    principleLabels: LABELS,
+  });
+  assert.deepEqual(r.roster.map((x) => x.sessionId), ['a-a2', 'anon', 'b-a1'],
+    'student a holds their FIRST slot, showing their LATEST attempt');
+});

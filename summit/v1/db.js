@@ -6477,14 +6477,30 @@ async function getProbeReportsForMaterial(materialId, ownerUserId) {
     // column holds the learner's full cards, VERBATIM QUOTES INCLUDED -- only
     // shapeProfReport decides what crosses, and at aggregate it takes `label` and
     // nothing else. Never hand this column to a professor-facing response raw.
-    .select('session_id, user_id, tester_name, probe_completion, phase, disclosed_mode, student_share_level, probe_principle_gaps, probe_prof_report, probe_cards')
+    .select('session_id, user_id, created_at, tester_name, probe_completion, phase, disclosed_mode, student_share_level, probe_principle_gaps, probe_prof_report, probe_cards')
     .eq('material_id', materialId);
   if (e2) throw new Error(`getProbeReportsForMaterial failed: ${e2.message}`);
   const principleLabels = {};
   const hierarchy = (mat.probe_payload && mat.probe_payload.principle_hierarchy) || [];
   for (const p of hierarchy) principleLabels[p.id] = p.label;
+  // ONE STUDENT = ONE ROW (2026-08-26). shapeProfReport now collapses a learner's
+  // repeat attempts, which needs a per-student identity -- but user_id must not
+  // reach it (see the note above: it is read and dropped here). So mint an OPAQUE
+  // key, stable only within this one report: enough to group by, useless as an
+  // identifier if it ever escapes into the response.
+  //
+  // AUDIT: a null user_id gets NO key, so anonymous rows are never collapsed into
+  // one phantom learner -- the direction _latestPerStudent documents.
+  const studentKeys = new Map();
+  const keyFor = (userId) => {
+    if (!userId) return null;
+    if (!studentKeys.has(userId)) studentKeys.set(userId, `st${studentKeys.size}`);
+    return studentKeys.get(userId);
+  };
   const sessions = (rows || []).filter(isNotOwnersOwnSession(ownerUserId)).map((r) => ({
     sessionId: r.session_id,
+    studentKey: keyFor(r.user_id),
+    createdAt: r.created_at,
     name: r.tester_name,
     completion: r.probe_completion,
     phase: r.phase,
