@@ -527,6 +527,13 @@
     }
     .share-btn:disabled { opacity: .55; cursor: default; }
     .share-ask-state { font-size: 12px; color: #6a6a62; margin-top: 8px; min-height: 1em; }
+    /* The delete control is deliberately QUIETER than the share ask: it is an escape
+       hatch, not the thing we want a learner reaching for by reflex. Same shell so it
+       reads as the same family of control. */
+    .delete-scan { margin-top: 12px; }
+    .delete-scan #deleteScanText { font-size: 13px; color: #6a6a62; }
+    .delete-scan .share-ask-row { margin-top: 8px; }
+    .delete-scan.is-confirming #deleteScanBtn { border-color: #a2392f; color: #a2392f; }
     .share-ask-state.err { color: #a2392f; }
     /* Collapsed summary — shown ONLY once the learner has actually answered
        (shareLevel !== null). It still states the current choice, because a consent
@@ -1476,6 +1483,21 @@
           </div>
           <div class="share-ask-state" id="shareAskResultState"></div>
         </div>
+      </div>
+      <!-- DELETE THIS SCAN (2026-08-26). Sits directly under the share ask because
+           the two are the same kind of control — what your instructor sees, and
+           whether the scan exists at all — and this is the moment the learner can
+           actually judge both, having just read the report.
+           Wording is bounded by what db.deleteMySession provably removes; see the
+           deletion audit in notes/pilot_hub.md. It does NOT claim "every trace",
+           because a session delete does not reach learner_style_nodes. -->
+      <div class="disclosure delete-scan" id="deleteScan" hidden>
+        <div id="deleteScanText">Deleting this scan removes your conversation, your results, and everything your instructor can see about it. This can’t be undone.</div>
+        <div class="share-ask-row">
+          <button type="button" class="share-btn" id="deleteScanBtn">Delete this scan</button>
+          <button type="button" class="share-btn" id="deleteScanCancel" hidden>Keep it</button>
+        </div>
+        <div class="share-ask-state" id="deleteScanState"></div>
       </div>
       <!-- Why Summit entry: revealed once a COMPLETE probe report renders. The probe
            is the hard prerequisite, so this is the natural click-in to the one free
@@ -3049,7 +3071,7 @@
         const res = await window.authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/result');
         const j = await res.json().catch(() => ({}));
         adoptShareState(j);
-        if (j.status === 'ready') { renderReport(j.studentReport, j.projectId, j.principleGaps, j.gapClasses, j.cards, j.transfer, j.lectureScore, j.headline); renderShareAsk('result'); return; }
+        if (j.status === 'ready') { renderReport(j.studentReport, j.projectId, j.principleGaps, j.gapClasses, j.cards, j.transfer, j.lectureScore, j.headline); renderShareAsk('result'); renderDeleteScan(); return; }
         if (j.status === 'incomplete') { renderIncomplete(); return; }
         // 'results_delayed' (scoring in flight) or 'in_progress' → keep polling.
       } catch (e) { /* transient — keep trying */ }
@@ -3176,6 +3198,68 @@
       // always reopen — the copy promises "you can change this any time".
       el.collapsed.onclick = () => { shareExpanded[where] = !shareExpanded[where]; paintShareAsk(where); };
       paintShareAsk(where);
+    }
+
+    // ---- Delete this scan (2026-08-26) ----
+    // A learner-initiated deletion path. Lowering the share level stops SHARING;
+    // this removes the scan itself. The privacy policy (§9.1) promises deletion on
+    // request; this is the in-product version of that promise for the one object a
+    // probe learner actually has.
+    //
+    // Two clicks, never one: the first arms it, the second does it. There is no undo
+    // on the server, so an accidental single click must not be able to destroy a
+    // report the learner just spent twenty minutes producing.
+    //
+    // Reuses DELETE /api/my-sessions/:id — already owner-scoped (server.js:7264), so
+    // a session that isn't theirs 404s. Not a new consent surface, a new door to an
+    // existing one.
+    let deleteArmed = false;
+    function renderDeleteScan() {
+      const box = $('deleteScan');
+      // No session id = nothing this page can name to delete. Better to show no
+      // control than one that 404s.
+      if (!box || !sessionId) return;
+      box.hidden = false;
+      paintDeleteScan();
+      $('deleteScanBtn').onclick = () => { if (deleteArmed) { doDeleteScan(); } else { deleteArmed = true; paintDeleteScan(); } };
+      $('deleteScanCancel').onclick = () => { deleteArmed = false; paintDeleteScan(); };
+    }
+
+    function paintDeleteScan() {
+      $('deleteScan').classList.toggle('is-confirming', deleteArmed);
+      $('deleteScanBtn').textContent = deleteArmed ? 'Yes, delete it' : 'Delete this scan';
+      $('deleteScanCancel').hidden = !deleteArmed;
+      $('deleteScanState').className = 'share-ask-state';
+      $('deleteScanState').textContent = deleteArmed ? 'This cannot be undone.' : '';
+    }
+
+    async function doDeleteScan() {
+      const btn = $('deleteScanBtn'), cancel = $('deleteScanCancel'), state = $('deleteScanState');
+      btn.disabled = true; cancel.disabled = true;
+      state.className = 'share-ask-state'; state.textContent = 'Deleting…';
+      try {
+        const res = await window.authedFetch('/api/my-sessions/' + encodeURIComponent(sessionId), { method: 'DELETE' });
+        if (!res.ok) throw new Error('delete failed');
+        // The report on screen is now describing something that no longer exists.
+        // Clearing it matters: leaving it rendered reads as "the delete didn't work".
+        $('report').innerHTML = '';
+        $('shareAskResult').hidden = true;
+        $('summitCta').style.display = 'none';
+        $('projectCta').style.display = 'none';
+        $('emailCta').style.display = 'none';
+        $('deleteScanText').textContent = 'This scan has been deleted. Your conversation, your results, and everything your instructor could see about it are gone.';
+        btn.hidden = true; cancel.hidden = true;
+        state.textContent = '';
+      } catch (e) {
+        // AUDIT: a failed delete must not paint as deleted, and must not leave the
+        // control armed — a learner who clicks again on a network blip should get
+        // the two-click confirmation over, not a one-click delete.
+        deleteArmed = false;
+        btn.disabled = false; cancel.disabled = false;
+        paintDeleteScan();
+        state.className = 'share-ask-state err';
+        state.textContent = 'Could not delete that — your scan is unchanged. Try again.';
+      }
     }
 
     async function submitShareLevel(where, level) {
@@ -3417,7 +3501,7 @@
         if (res.ok) {
           const j = await res.json().catch(() => ({}));
           adoptShareState(j);
-          if (j.status === 'ready') { hide($('startScreen')); show($('resultScreen')); renderReport(j.studentReport, j.projectId, j.principleGaps, j.gapClasses, j.cards, j.transfer, j.lectureScore, j.headline); renderShareAsk('result'); return; }
+          if (j.status === 'ready') { hide($('startScreen')); show($('resultScreen')); renderReport(j.studentReport, j.projectId, j.principleGaps, j.gapClasses, j.cards, j.transfer, j.lectureScore, j.headline); renderShareAsk('result'); renderDeleteScan(); return; }
           if (j.status === 'incomplete') { hide($('startScreen')); show($('resultScreen')); renderIncomplete(); return; }
           if (j.status === 'results_delayed') { toScoring(); return; }   // scoring in flight → poll
           // 'in_progress' → fall through to resume() (the active first-session probe).

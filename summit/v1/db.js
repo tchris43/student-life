@@ -546,6 +546,27 @@ async function deleteSession(sessionId) {
 // Returns { deleted: boolean } — false when no owned row matched
 // (foreign/missing), so the endpoint can answer 404 without leaking existence.
 // ✅ COLD-READ VERIFIED 2026-05-28 — security boundary (owner-scoped delete)
+// Tables that carry a session_id but have NO foreign key onto sessions, so the
+// CASCADE below cannot reach them. Audited against the LIVE schema 2026-08-26 (not
+// the migrations — they lag): messages, scores, learner_memories and
+// fluency_node_traces all cascade; these three do not, and each carries either the
+// learner's user_id or a fragment of what the model saw. Leaving them behind would
+// make the delete button a promise we don't keep.
+//
+// DELIBERATELY NOT PURGED, and each for a reason:
+//   token_usage           — metering only. No user_id, no content, and it is the
+//                           cost number the pilot is measured on.
+//   credit_refunds_owed   — financial audit row; its FK already SET NULLs.
+//   empty_turn_diagnostics, experiment_events — FK'd, already SET NULL. The first
+//                           holds no learner text; the second keeps its own user_id
+//                           and is cohort telemetry, not session content.
+//   learner_style_nodes   — SET NULL, but the node itself SURVIVES and holds style
+//                           inferences drawn from the learner. A session delete does
+//                           not reach it. See the deletion audit in pilot_hub.md.
+// AUDIT: this list is keyed by NAME, so a new table with a session_id and no FK
+// joins the leak silently. Re-run the audit query in pilot_hub.md when adding one.
+const SESSION_ORPHAN_TABLES = ['generation_failures', 'principle_generation', 'synthesis_retry_diagnostics'];
+
 async function deleteMySession({ userId, sessionId }) {
   const client = getClient();
   if (!client) throw new Error('deleteMySession requires Supabase to be configured');
@@ -561,7 +582,26 @@ async function deleteMySession({ userId, sessionId }) {
     console.error(`[db] deleteMySession failed user=${userId} session=${sessionId}:`, error.message);
     throw new Error(`deleteMySession failed: ${error.message}`);
   }
-  return { deleted: !!data };
+  if (!data) return { deleted: false, orphansPurged: false };
+
+  // ORDER IS LOAD-BEARING: the ownership-scoped session delete runs FIRST and is
+  // what proves the session is theirs. These tables have no user_id to scope on —
+  // purging before the ownership check would let anyone erase another learner's
+  // diagnostics by guessing a session id.
+  //
+  // Best-effort, and it does NOT fail the request: the content the learner was
+  // promised is gone the moment the row above is deleted, and reporting failure
+  // after an irreversible delete would tell them nothing useful. It logs loudly
+  // instead, and the caller gets orphansPurged=false so it never claims more.
+  let orphansPurged = true;
+  for (const table of SESSION_ORPHAN_TABLES) {
+    const { error: e } = await client.from(table).delete().eq('session_id', sessionId);
+    if (e) {
+      orphansPurged = false;
+      console.error(`[db] deleteMySession: orphan purge of ${table} failed for session=${sessionId}:`, e.message);
+    }
+  }
+  return { deleted: true, orphansPurged };
 }
 
 // Owner-scoped session rename. Same .eq('user_id', userId) boundary as

@@ -39,21 +39,58 @@ Anything that serves neither is not pilot-blocking, however good an idea it is.
 
 ---
 
-## BEFORE FRIDAY 2026-08-28 — a professor meeting
+## BEFORE FRIDAY 2026-08-28 — meeting Casey (BYU CS)
 
-Taylor is meeting a professor Friday, the day after the retreat. **This moves the
-walk up**: it is the only item that catches what breaks in front of a live
-audience, and nobody has watched a live scan yet.
+**This is DISCOVERY, not a demo.** Casey signed up 2026-08-25 off Reynolds'
+faculty email and said so plainly: *"Not sure yet whether or not I want or will
+use it, but I'm interested in learning."* Taylor has replied. Nobody knows what
+Casey teaches yet.
 
+- [x] **What Casey teaches: computer networks and systems programming** (Taylor,
+      2026-08-26). **ZERO overlap with the 42-concept bank**, which is entirely
+      algorithms — nothing on TCP, congestion control, sockets, concurrency,
+      memory management, processes, or caching.
+
+      **What that does and does NOT break.** The probe itself still works on
+      Casey's material: the scan, the misconception naming, and the class gap map
+      are all driven by the decomposed material, not by the catalog. Only the
+      *practice problem* half degrades — cards fall back to belief-only with
+      nowhere to send the student next.
+
+      **Do NOT demo the report on a networks PDF.** Uploading Casey's own material
+      live would render belief-only cards and read as broken. Demo on the DFS
+      material; talk about theirs.
+
+      **The real question for Friday, and it is one Casey can answer and Taylor
+      cannot: what does practice look like in a networks course?** If the answer is
+      labs, packet traces, and implementation projects rather than discrete
+      problems, then the LeetCode model does not port at all and the fix is a
+      different problem model — not 42 more authored concepts. Worth knowing before
+      building anything.
+
+      **This is now the SECOND request for systems coverage.** Reynolds' CS452 asks
+      for scaling, concurrency, race conditions, and auth — the same missing domain.
+      Two independent professors pointing at one gap moves a systems concept bank
+      from "tier 3 someday" to the most-requested thing Summit does not have. Still
+      not before the pilot.
 - [ ] **Walk the script before Friday** *(Taylor, ~45 min)* — see the row below.
-- [ ] **Score copy line** *(Taylor, ~10 min)* — it is literally what a professor
-      sees on the arrival screen.
-- Known rough edges that could surface in a demo, both pre-existing and unfixed:
-  the shared `#decomposing` box clobbers if two materials carve at once (low risk
-  with one upload), and the **empty-turn path records nothing and shows nothing** —
-  `probe-v2.js:1676` refuses to persist an empty response without throwing, so it
-  never reaches the catch. If that fires mid-demo the learner pane simply stalls
-  with no error at all.
+      Still worth it even for discovery: nobody has watched a live scan, and a
+      discovery call usually turns into "can you show me."
+- [ ] **Score copy line** *(Taylor, ~10 min)* — it is what a professor sees on the
+      arrival screen.
+- One known rough edge that could surface live: the **empty-turn path records
+  nothing and shows nothing** — `probe-v2.js:1676` refuses to persist an empty
+  response without throwing, so it never reaches the catch. If it fires the
+  learner pane simply stalls with no error at all. (The shared `#decomposing` box
+  problem was closed 2026-08-26, `2de9b0c`.)
+
+**Signup check 2026-08-26: no new real signups** — only Taylor's own test rows
+since Casey. The retreat is Thursday, so any surge lands Thursday/Friday.
+
+⚠ **`notified_at` is still NULL on every row in the table.** Nobody who signs up
+is contacted by anything. That is what left Reynolds waiting five weeks. If the
+retreat produces ten signups into the same silence, it repeats at scale — with an
+audience that just heard about Summit from a colleague.
 
 ---
 
@@ -177,9 +214,51 @@ Tier 3 and the section at the bottom of this doc applies instead.
 - [x] **Student privacy statement — Scott wrote it.** Not yet linked from any Summit
       surface; `public/` has no `privacy.html`. **Open: where does it live, and which
       screens link to it?** The probe consent surfaces are the ones that need it.
-- [ ] **Student-facing deletion path.** Nothing in the product lets a student delete
-      their probe data. Revocation stops sharing, which is a different promise. First
-      thing a BYU reviewer asks for; cheap now, expensive under review.
+- [x] **Student-facing deletion path — BUILT `<HASH>`.** "Delete this scan" on the
+      probe result screen, under the share ask. Two clicks (the second one arms
+      nothing back — there is no undo server-side). Reuses the owner-scoped
+      `DELETE /api/my-sessions/:id` that already existed; the work was reach, not
+      mechanism. Wording is bounded by the audit below and by the privacy policy
+      draft §9.1 ("request access to, correction of, or deletion of your personal
+      information").
+
+      **DELETION AUDIT — run against the LIVE schema 2026-08-26, not the migrations.**
+      Re-run this query before changing what the button claims:
+      ```sql
+      select c.conrelid::regclass::text as child_table, a.attname as child_col,
+             case c.confdeltype when 'c' then 'CASCADE' when 'n' then 'SET NULL'
+                  when 'a' then 'NO ACTION' end as on_delete
+      from pg_constraint c
+      join unnest(c.conkey) with ordinality k(attnum, ord) on true
+      join pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.attnum
+      where c.contype='f' and c.confrelid='public.sessions'::regclass;
+      ```
+      - **CASCADES (gone automatically):** `messages`, `scores`, `learner_memories`,
+        `fluency_node_traces`. This is the transcript, the scores, and the memories
+        drawn from the session — the substance of the promise.
+      - **NO FK AT ALL (nothing would have deleted them):** `generation_failures`,
+        `principle_generation`, `synthesis_retry_diagnostics`. Each carries the
+        learner's `user_id` or a fragment of what the model saw.
+        `deleteMySession` now purges these explicitly, AFTER the ownership-scoped
+        session delete — they have no `user_id` to scope on, so purging first would
+        let anyone erase another learner's rows by guessing a session id. Pinned by
+        SDB6/SDB7/SDB8 in `tests/unit/sessions-crud-db.test.js`, all three
+        counter-examples proven red.
+      - **DELIBERATELY KEPT:** `token_usage` (metering, no content, no user_id, and
+        it is the pilot's cost number), `credit_refunds_owed` (financial audit),
+        `empty_turn_diagnostics` + `experiment_events` (already SET NULL; the first
+        holds no learner text, the second is cohort telemetry with its own user_id).
+      - **⚠ SURVIVES, AND THE BUTTON DOES NOT CLAIM OTHERWISE:** `learner_style_nodes`
+        SET NULLs its `source_session_id` but the NODE REMAINS, holding style
+        inferences drawn from the learner. **This is why the copy says "your
+        conversation, your results, and everything your instructor can see" and NOT
+        "every trace."** An account-level delete has to reach it. Taylor's call
+        whether that is pilot-scope.
+      - **The honest floor:** the orphan list is keyed BY NAME in `db.js`, so a new
+        table with a `session_id` and no FK joins the leak silently. Re-run the query
+        when adding one.
+- [ ] **Account-level deletion** — packet §5 marks it "[verify this path exists /
+      build if not]". It does not exist. Per-session delete is the only path today.
 - [x] **Revocation is retroactive — verified `7b744bd`.** See the row above.
 - [x] **Share-ask copy states the floor** — `39bf879`. The status line used to read
       "you can change this any time", which a learner can only read as "I can take
