@@ -586,12 +586,32 @@ Tier 3 and the section at the bottom of this doc applies instead.
       **over**-credit — the worse direction, since the product claim is that the
       probe finds what you do not know.
 
-      ⚠ **STILL OPEN, and Taylor asked for it explicitly:** *"I would rather know
-      if it is because it was not probed or because I was correct."* The branch
-      cannot know — the tool returns one boolean. The split needs the matcher to
-      report WHICH reason it declined for, which is **model-facing text**, so it
-      goes through the prompt process against the replay rig in
-      `experiments/misconception/`. Not started.
+      ⚠ **STILL OPEN — RULED, NOT BUILT. Pick this up next.** Taylor: *"I would
+      rather know if it is because it was not probed or because I was correct."*
+      The branch cannot know: `no_misconception` is ONE boolean covering all three
+      of the schema's decline cases, and the reason is discarded.
+
+      **RULED 2026-08-26 (Taylor): THREE buckets, not two.** Two would force the
+      mixed rows into "correct" and rebuild the over-credit problem one level down
+      — three of the four walk rows are that middle case (*"Correct O(log n)
+      stated. Halving derivation not produced."*). The three, in his framing:
+      **you had it** · **you got the answer but not the reasoning** · **never came
+      up**.
+
+      **Technique named (`prompt_engineering_source.md` §8, Structured Output):**
+      the model already works the reason out — the prompt walks it through all
+      three cases — there is simply no field to write it in. So this is an ENUM,
+      not more prose. And the few-shot half is already written: the three existing
+      DECLINE examples (`lib/misconception-cards.js:181-187`) each already name
+      their own reason, so they get TAGGED rather than rewritten. **No new prompt
+      wording.**
+
+      **Next step is step 2b of the prompt process:** show Taylor the exact edit
+      text and get approval BEFORE any replay runs. Then replay against the two
+      walk sessions on the rig in `experiments/misconception/`. Ships only if the
+      reasons come back right; a missing reason must fail soft to today's bare
+      "No wrong belief". Nothing under `prompts/` or `prompt_drafts` is involved —
+      this schema lives in `lib/`.
 
       **(4) the duplicate gap — the matcher was right both times.** One sentence
       (turn 17851) was scored under two principles. One candidate list held LC509,
