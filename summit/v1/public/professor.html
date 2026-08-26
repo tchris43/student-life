@@ -1208,6 +1208,9 @@
       'Setting the exam-relevant depth…', 'Refining the plan…',
     ];
     let dzTimer = null;
+    // True while a message is PINNED (see dzHold). The rotator holds on its last
+    // message forever, so without this flag it repaints over an announcement 6s later.
+    let dzPinned = false;
     function dzSwap(text) {
       const el = $('dzMsg');
       el.classList.add('fading');
@@ -1215,23 +1218,68 @@
     }
     function startDz(firstMsg) {
       let i = firstMsg ? -1 : 0;
+      dzPinned = false;
       $('decomposing').style.display = 'block'; $('dzMsg').textContent = firstMsg || DECOMP_MSGS[0];
       $('decomposing').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       if (dzTimer) clearInterval(dzTimer);
       dzTimer = setInterval(() => { i = Math.min(i + 1, DECOMP_MSGS.length - 1); dzSwap(DECOMP_MSGS[i]); }, 6000);
     }
-    function stopDz() { if (dzTimer) clearInterval(dzTimer); dzTimer = null; $('decomposing').style.display = 'none'; }
+    // Pin one message and stop the rotation. Also REVEALS the box: a watch resumed
+    // after a page refresh (loadMaterials) never called startDz, so without this the
+    // long-wait notice would have nowhere to land.
+    function dzHold(text) {
+      if (dzTimer) clearInterval(dzTimer);
+      dzTimer = null;
+      dzPinned = true;
+      $('decomposing').style.display = 'block';
+      $('dzMsg').textContent = text;
+    }
+    function stopDz() { if (dzTimer) clearInterval(dzTimer); dzTimer = null; dzPinned = false; $('decomposing').style.display = 'none'; }
 
     // Watch a decomposing material → refresh the list when it finishes. Tracked in
     // a Set so a refresh-resumed watch can't double-run.
+    //
+    // IT NEVER GIVES UP — ruled by Taylor 2026-08-25 (fork A).
+    // This used to stop at `tries > 120` — 6 minutes — and call stopDz() with NO
+    // message, because the error copy only fires on status 'failed' and a timed-out
+    // material is still 'decomposing'. The professor watched the spinner vanish and
+    // got nothing. But nothing had failed: a map-reduce decompose on a large source
+    // can legitimately run past 6 min, and the BROWSER was the thing that quit, not
+    // the server. So six minutes is now a copy change plus a slower poll, never a
+    // terminal state. Only ready / published / failed end the watch.
+    //
+    // AUDIT: unbounded by design. A genuinely wedged material polls a cheap GET every
+    // 10s until the tab closes. That is the price of never stranding a professor
+    // mid-demo. If this ever needs a ceiling, the ceiling must still leave a message
+    // on screen — a silent stop is the whole bug being fixed here.
+    const DZ_POLL = {
+      fastMs: 3000,        // normal cadence
+      slowMs: 10000,       // cadence after the long-wait notice
+      slowAfterMs: 360000, // 6 minutes of WALL CLOCK before announcing + slowing
+    };
+    // Wall clock, not a poll count. The old code counted to 120 and called it six
+    // minutes, but each tick also waits on an awaited fetch, and a backgrounded tab
+    // throttles timers to about one a minute -- so 120 polls is six minutes only on
+    // a fast connection in a focused tab. Those are exactly the conditions under
+    // which nobody needs the reassurance. professor.html:986 already reads real
+    // elapsed time off m.createdAt for its 4-minute card hint; this matches it.
+    // Test seam: tests/browser/decompose-spinner.spec.js shrinks these via
+    // addInitScript so the threshold is reachable in seconds. Read at watch START,
+    // not at definition, so the production defaults above stay the real path.
+    function dzPollCfg() { return Object.assign({}, DZ_POLL, window.__DZ_POLL_OVERRIDE || {}); }
+
+    const DZ_LONG_WAIT_MSG = 'This is taking longer than usual — still working.';
     const watching = new Set();
     function watchDecomposing(materialId) {
       if (watching.has(materialId)) return;
       watching.add(materialId);
-      let tries = 0;
+      const cfg = dzPollCfg();
+      const startedAt = Date.now();
       let lastAttempt = 0;
-      const timer = setInterval(async () => {
-        tries += 1;
+      let announced = false;
+      let timer = null;
+      const stop = () => { if (timer) clearTimeout(timer); timer = null; watching.delete(materialId); };
+      const poll = async () => {
         try {
           const res = await authedFetch('/api/probe/v2/material/' + encodeURIComponent(materialId) + '/status');
           const j = await res.json().catch(() => ({}));
@@ -1239,14 +1287,34 @@
             if (lastAttempt && j.attempt > lastAttempt) startDz('Refining the plan (pass ' + j.attempt + ')…');
             lastAttempt = j.attempt;
           }
-          if (['ready', 'published', 'failed'].includes(j.status) || tries > 120) {
-            clearInterval(timer); watching.delete(materialId);
+          if (['ready', 'published', 'failed'].includes(j.status)) {
+            stop();
             stopDz();
-            if (j.status === 'failed') setProbeState('A probe didn’t finish building — use “Try again” on it below.', true);
-            loadMaterials();
+            // ORDER MATTERS, and it used to be backwards. loadMaterials() opens by
+            // writing 'Loading your probes…' into #probe-state and clears it when the
+            // list lands, so setting the failure copy FIRST meant it was always wiped
+            // before a professor could read it. Same silent-death defect as the
+            // timeout above, three lines apart. Await the reload, then speak.
+            await loadMaterials();
+            // ...but do NOT talk over it. If the reload itself failed, #probe-state
+            // already holds 'Could not reach the server' and the list never
+            // rendered -- pointing at a “Try again” button that is not on screen
+            // is worse than saying nothing. Only speak into a quiet slot.
+            if (j.status === 'failed' && !$('probe-state').classList.contains('err')) {
+              setProbeState('A probe didn’t finish building — use “Try again” on it below.', true);
+            }
+            return;
           }
         } catch (e) { /* transient — keep polling */ }
-      }, 3000);
+        if (Date.now() - startedAt >= cfg.slowAfterMs) {
+          // Re-pin, not just pin once: a later 'pass N' startDz above restarts the
+          // rotation, which would silently bury the notice.
+          if (!announced || !dzPinned) dzHold(DZ_LONG_WAIT_MSG);
+          announced = true;
+        }
+        timer = setTimeout(poll, announced ? cfg.slowMs : cfg.fastMs);
+      };
+      timer = setTimeout(poll, cfg.fastMs);
     }
 
     // ---- New probe (material) modal ----
