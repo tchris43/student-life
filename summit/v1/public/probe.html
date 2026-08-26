@@ -2047,7 +2047,15 @@
               if (rb) rb.addEventListener('click', () => { startScoringCycle(); finishProbe(); });
             } else {
               stopIdle(); clearThinking();
-              bot.textContent = '(' + (evt.error === 'probe_not_ready' ? 'This isn’t ready yet.' : 'Something went wrong.') + ')';
+              // A rate limit is DIFFERENT ADVICE from a crash: one says wait and send it
+              // again, the other says this is broken. probe-v2 used to emit
+              // 'handler_failed' for both, so a 429 during the fall pilot (30 students on
+              // Sonnet at once) read to the learner as "Summit is broken".
+              bot.textContent = '(' + (
+                evt.error === 'probe_not_ready' ? 'This isn’t ready yet.'
+                  : evt.error === 'rate_limited' ? 'Summit is busy right now — wait a moment, then send that again.'
+                    : 'Something went wrong.'
+              ) + ')';
               // Claim the bubble so the reveal at stream close cannot paint partial
               // buffered prose over the error the learner needs to read.
               landed = true;

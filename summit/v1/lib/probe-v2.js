@@ -15,6 +15,13 @@
 // module is read-side and never called from this file.
 const spine = require('./probe-spine.js');
 
+// #282 / migration 083 — the instrument that writes down a turn that did not
+// happen. probe-v2 is the FALL PILOT's path and was the last of the three
+// generating surfaces still recording nothing on failure (fluency-drill.js:813
+// and probe-chat.js:580 were already wired). With ~30 students on Sonnet at
+// once, 429s are likely and every one of them was invisible.
+const { recordGenerationFailure, PHASE } = require('./generation-failures.js');
+
 // Spec: Scorer "retries twice; on final failure → results_delayed" → 3 attempts.
 const SCORER_MAX_ATTEMPTS = 3;
 // Spec: ">5 exchanges → Scorer runs; ≤5 → incomplete, no Scorer".
@@ -1011,6 +1018,28 @@ const END_PROBE_TOOL = {
 };
 
 // ── SSE helpers (mirror probe-chat.js) ──
+// What stands in for the assistant turn when the generation died before producing
+// one. NOT '': recordChatExchange always inserts the PAIR, and an empty assistant
+// message is re-sent on every later turn and rejected by Anthropic, which bricks
+// the session permanently (probe-v2-aff5e753 msg 14680). A non-empty marker makes
+// the failed turn diagnosable without being fatal.
+const TURN_FAILED_MARKER = '(No reply - this turn failed. The learner saw an error message here.)';
+
+// Which SSE error code the learner's client gets. The point is that a rate limit
+// and a crash are DIFFERENT ADVICE: one says wait and send it again, the other
+// says this is broken. Until now probe-v2 collapsed both into 'handler_failed'
+// and the client rendered "(Something went wrong.)" for each. 429 = rate limit,
+// 529 = Anthropic 'overloaded', 503 = upstream unavailable - all three mean
+// "try that again in a moment".
+// AUDIT: 'handler_failed' stays the default on purpose. It is the code the
+// existing client branch and tests/browser/probe-ui.spec.js:150 already read;
+// this only ADDS a code, it never renames one.
+function _sseErrorCode(err) {
+  const status = err && (err.status ?? err.statusCode ?? (err.response && err.response.status));
+  if (status === 429 || status === 529 || status === 503) return 'rate_limited';
+  return 'handler_failed';
+}
+
 function _writeSse(res, payload) { res.write(`data: ${JSON.stringify(payload)}\n\n`); }
 function _openSse(res) {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'Connection': 'keep-alive' });
@@ -1374,6 +1403,14 @@ async function handleProbeV2Chat(req, res, deps) {
   // Only an in-progress probe session chats. scoring/report/incomplete → 409.
   if (session.phase !== PHASES.ACTIVE) return res.status(409).json({ error: 'wrong_phase', phase: session.phase });
 
+  // Hoisted OUT of the try so the catch below can describe the failure: which
+  // prompt variant ran, how big its system prompt was, and whether the turn had
+  // already been written down. Reading them from inside the catch is the whole
+  // reason the failure row is worth having.
+  let effectiveMode = null;
+  let systemPrompt = null;
+  let turnPersisted = false;
+
   _openSse(res);
   try {
     const payload = await getPayload(session.materialId);
@@ -1405,13 +1442,13 @@ async function handleProbeV2Chat(req, res, deps) {
     const hasConfigMode = !!(probeConfig && probeConfig.mode != null);
     const configMode = (probeConfig && (probeConfig.mode === 'gapfinder' || probeConfig.mode === 'pretest'))
       ? probeConfig.mode : null;
-    const effectiveMode = hasConfigMode ? configMode : (req.body && req.body.probeMode);
+    effectiveMode = hasConfigMode ? configMode : (req.body && req.body.probeMode);
 
     // #185: keep the Gap-Finder bridge premise ONLY for a process-focused run;
     // strip it for Pre-Test / base Prober / exact-answer Gap-Finder (secure default).
     const keepBridge = _shouldKeepBridgeValue(effectiveMode, probeConfig);
 
-    let systemPrompt = loadProberPrompt(effectiveMode);
+    systemPrompt = loadProberPrompt(effectiveMode);
     // CLOSING-PROBLEM NOTICE (2026-08-17). The Gap-Finder ends its scan by
     // announcing that it is assembling the map — correctly, because nothing tells
     // it otherwise. When a transfer close is armed there IS a step between its last
@@ -1638,6 +1675,7 @@ ${CLOSING_PROBLEM_NOTICE}`;
     // backstop, because the cost of being wrong is a dead session, not a bad turn.
     if (String(result.fullResponse || '').trim()) {
       await persist({ sessionId, messages, fullResponse: result.fullResponse, systemPromptChars: systemPrompt.length, probeMode: effectiveMode });
+      turnPersisted = true;
     } else {
       console.error(`[probe-v2] refusing to persist an empty turn for ${sessionId}`);
     }
@@ -1680,7 +1718,49 @@ ${CLOSING_PROBLEM_NOTICE}`;
     // else: no tool → next turn re-enters this phase; or the user clicks finish.
   } catch (err) {
     console.error(`[probe-v2] chat handler failed session=${sessionId}:`, err.message);
-    try { _writeSse(res, { type: 'error', error: 'handler_failed' }); } catch (_) { /* closed */ }
+    // #282 - record the turn that did not happen. Fire-and-forget and NOT awaited,
+    // same posture as fluency-drill.js and probe-chat.js: the learner is already
+    // staring at an error, so logging must not add latency to it or turn one
+    // failed turn into a crashed handler.
+    // PHASE.STREAM because this single catch spans the model call and its stream,
+    // which is where essentially every failure here lands - the same bucket the
+    // other two callers use for the same shape of catch.
+    recordGenerationFailure(deps, {
+      sessionId,
+      userId: req.user_id || null,
+      endpoint: 'probe-v2-chat',
+      agent: `probe_v2:${effectiveMode || 'base'}`,
+      model: process.env.PROBER_MODEL || 'claude-sonnet-4-6',
+      phase: PHASE.STREAM,
+      error: err,
+      systemPromptChars: systemPrompt ? systemPrompt.length : null,
+      meta: { turnPersisted },
+    });
+    // The learner's own question is otherwise lost too: the persist above sits
+    // inside this same try, so anything that throws before it takes the turn with
+    // it. That is precisely the gap that made the 2026-08-18 drill incident
+    // undiagnosable - message ids ran consecutive with no gap to find, so four
+    // failures left one accidental clue between them.
+    // Not awaited, for the same reason the recorder is not.
+    // AUDIT: the marker is visible in the learner's own transcript pane and reaches
+    // the Scorer as a turn, and a retry re-sends the same question, so the failed
+    // exchange shows up beside the successful one. Honest and diagnosable, but it
+    // IS a transcript the learner and the Scorer both read - the wording is a
+    // judgement call, not a mechanical one.
+    if (!turnPersisted) {
+      try {
+        Promise.resolve(persist({
+          sessionId,
+          messages,
+          fullResponse: TURN_FAILED_MARKER,
+          systemPromptChars: systemPrompt ? systemPrompt.length : 0,
+          probeMode: effectiveMode,
+        })).catch((e) => console.error(`[probe-v2] failed-turn persist lost session=${sessionId}: ${e && e.message}`));
+      } catch (e) {
+        console.error(`[probe-v2] failed-turn persist threw session=${sessionId}: ${e && e.message}`);
+      }
+    }
+    try { _writeSse(res, { type: 'error', error: _sseErrorCode(err) }); } catch (_) { /* closed */ }
   } finally {
     try { _writeSse(res, { type: 'done' }); res.end(); } catch (_) { /* closed */ }
   }
