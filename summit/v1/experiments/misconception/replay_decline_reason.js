@@ -10,7 +10,15 @@
 // EXPECTATIONS are asserted, not eyeballed. They come from the scorer notes stored
 // on those sessions, read before the run:
 //   P7  "Correct answer stated. Reasoning stopped at 'each subproblem computed
-//        once'..."                                              -> had_it
+//        once' without connecting to the pruned recursion tree node count."
+//                                                               -> answer_only
+//        CORRECTED 2026-08-26, mid-run, and worth saying plainly: this file first
+//        asserted had_it here and the model returned answer_only. The MODEL was
+//        right -- the note says in its own second sentence that the reasoning
+//        stopped short, which is the definition of answer_only. The wrong
+//        expectation was the same over-crediting instinct the intent-check already
+//        caught once on the word "Correct". Changed because the note says so, not
+//        to turn a row green.
 //   P10 "Correct direction logic and correct O(log n) runtime stated. Halving
 //        derivation not produced."                              -> answer_only
 //   P11 "Recurrence produced implicitly but never written formally. Base cases not
@@ -47,7 +55,7 @@ const RUNS = [
     sid: 'probe-v2-6fc4ccd3-b4c3-412d-910d-31639b650267',
     label: 'RUN A — competent, scored 68',
     // Only the rows that declined live. A row that cards is not this test's business.
-    expect: { P6: 'answer_only', P7: 'had_it', P10: 'answer_only', P11: 'answer_only' },
+    expect: { P6: 'answer_only', P7: 'answer_only', P10: 'answer_only', P11: 'answer_only' },
   },
   {
     sid: 'probe-v2-43daf5e5-3112-4f78-9dc1-50a11eb8db34',
@@ -76,6 +84,10 @@ const RUNS = [
       callModelWithTool,
       sessionId: 'replay-decline-reason',
       transcript: msgs,
+      // OPT IN. The flag is off in production (the reason is dark until this file
+      // passes), so without this every row comes back null and the run is vacuous
+      // rather than failing -- which it did, once, and looked like a total collapse.
+      declineReason: true,
     });
 
     console.log(`\n${'='.repeat(78)}\n${run.label}\n${'='.repeat(78)}`);
