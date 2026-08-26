@@ -586,7 +586,37 @@ Tier 3 and the section at the bottom of this doc applies instead.
       **over**-credit — the worse direction, since the product claim is that the
       probe finds what you do not know.
 
-      ⚠ **STILL OPEN — RULED, NOT BUILT. Pick this up next.** Taylor: *"I would
+      **THE THREE-BUCKET SPLIT — BUILT AND SHIPPED DARK 2026-08-26, `844adb5`.**
+      Its replay FAILED, so the flag is off and the report renders exactly what it
+      rendered this morning. **Do not flip `DECLINE_REASON_ENABLED` until the
+      replay passes.**
+
+      **What failed, and it is diagnosable.**
+      `experiments/misconception/replay_decline_reason.js` runs the real matcher
+      over both walk sessions and checks each reason against the scorer note it
+      came from. **5 of 6 asserted rows came back wrong.** The failure has one
+      shape: the model reads a note's NEGATIVE clause and ignores the positive
+      one, so *"Correct direction logic and correct O(log n) runtime stated.
+      Halving derivation not produced."* returned `never_reached`.
+
+      **The cause is the tagging, not the technique.** The `never_reached` example
+      that was tagged — *"Mechanism understood for seen problems; did not transfer
+      to uniquePaths…"* — carries that same positive-then-negative shape, so the
+      model generalised the SURFACE FORM instead of the distinction. Few-shot
+      examples have to be contrastive on the dimension that matters
+      (`prompt_engineering_source.md` §2) and these are not. **Next edit is better
+      examples, and it runs the process again: wording approved first, then replay.**
+
+      **What DID land is the instrument** — the enum, the closed-set validation,
+      the renderer, and the replay that measures it. The next attempt is a prompt
+      edit and a re-run, not a build.
+
+      Fail-soft throughout: absent, unrecognised or invented reason → null → the
+      chip reads the shipped phrase. Never blank, never a guessed word.
+
+      ---
+
+      **Original ask, for the record.** Taylor: *"I would
       rather know if it is because it was not probed or because I was correct."*
       The branch cannot know: `no_misconception` is ONE boolean covering all three
       of the schema's decline cases, and the reason is discarded.
