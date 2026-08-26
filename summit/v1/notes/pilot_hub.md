@@ -190,8 +190,8 @@ up for a demo on 2026-07-22 and was never contacted.
       |---|---|---|---|---|---|---|
       | Prober (scan) | Sonnet 4.6 | 21.4 | 16.2k | 138k | 1.35k | spread over ~35 min, 3.2s/turn |
       | probe-score | Sonnet 4.6 | 1 | 11.1k | 0 | 3.3k | one 68s burst at the end |
-      | misconception-match | Sonnet 4.6 | 7.4 | 10.2k | 5.4k | 1.9k | same end burst, 47s each |
-      | transfer-read | Sonnet 4.6 | 1 | 1.6k | 0 | 0.5k | same end burst |
+      | misconception-match | Sonnet 4.6 | 3.9 | 5.4k | 2.8k | 1.0k | same end burst, 47s each; fires in only 10 of 19 |
+      | transfer-read | Sonnet 4.6 | 0.32 | 0.5k | 0 | 0.16k | same end burst; fires in only 6 of 19 |
       | probe_meta | Haiku 4.5 | 8.3 | 18.8k | 0 | 0.7k | separate model = separate limit pool |
 
       Only UNCACHED input counts toward ITPM; `cache_read_input_tokens` does not.
@@ -199,26 +199,35 @@ up for a demo on 2026-07-22 and was never contacted.
       input. `max_tokens` does not factor into OTPM — OTPM is metered on tokens
       actually generated.
 
-      **Headroom against the LOWEST published standard tier (Start: 1,000 RPM /
-      2M ITPM / 400k OTPM for Sonnet 4.x):**
+      **Headroom against the ACTUAL account limits** (Taylor read these off the
+      Console 2026-08-26 -- Scale tier for Sonnet 4.x: **10,000 RPM / 10M ITPM
+      (excl. cache reads) / 2M OTPM**):
       - **Scan phase:** 30 students scanning at once = ~18 RPM steady, ~30 RPM if
-        every student happens to send a turn in the same minute. That is 3% of the
-        RPM limit; ITPM ~23k (1%), OTPM ~1.9k (0.5%). Ceiling is RPM-bound at
-        several hundred concurrent students.
+        every student happens to send a turn in the same minute. That is 0.3% of
+        the RPM limit; ITPM ~23k (0.2%), OTPM ~1.9k (0.1%). Ceiling is RPM-bound
+        in the thousands of concurrent students -- not a real constraint.
       - **End-of-class scoring stampede** (score + misconception-match +
-        transfer-read fired together): 30 students = ~282 requests, ~690k ITPM,
-        ~171k OTPM if fully compressed into one minute. **43% of the OTPM limit.**
-        Ceiling ≈ **70 concurrent students** on that pessimistic one-minute
-        compression, ~140 at the real ~2-minute span.
+        transfer-read fired together): 30 students = ~157 requests, ~510k ITPM,
+        ~133k OTPM if fully compressed into one minute. **6.7% of the OTPM limit.**
+        Ceiling ≈ **450 concurrent students** on that pessimistic one-minute
+        compression, ~900 at the real ~2-minute span. Reynolds' 30+ class clears
+        by ~15x.
       - **The binding limit is OUTPUT TOKENS PER MINUTE, at the scoring burst.**
         Not requests, not input. A mitigation would therefore be about spreading
         scoring in time, never about batching or caching.
 
       **Cost, from the same rows** (Sonnet 4.6 $3/$15 per Mtok, cache write 1.25x,
-      cache read 0.1x; Haiku 4.5 $1/$5): **~$0.30 per completed probe session**
-      (Prober $0.12, score $0.09, misconception-match $0.06, transfer-read $0.01,
-      probe_meta $0.02). **A 30-student class run is ~$9.** This is the number the
-      price-and-SKU decision was blocked on.
+      cache read 0.1x; Haiku 4.5 $1/$5): **~$0.25-0.30 per completed probe session**
+      (Prober $0.12, score $0.09, misconception-match $0.03, transfer-read $0.004,
+      probe_meta $0.02). **A 30-student class run is ~$8.** Probe is planned as FREE
+      to the learner, so this is acquisition cost, not a pricing input.
+
+      **Sample caveat -- read before treating $0.26 as a planning number.** n=19
+      completed sessions, and **15 of the 19 are `is_internal` (Taylor/Scott), only
+      4 are genuinely external.** The 4 external ones cost *less* ($0.22 vs $0.25;
+      14.8 prober turns vs 21.8), so the internal-heavy sample biases this HIGH --
+      the error direction is safe, but it is still n=4 of real users. Re-run this
+      query after the first real class.
 
       **Honest floor.** This is arithmetic over recorded usage, so it settles the
       Anthropic ceiling and the cost, and nothing else. It does NOT prove the
@@ -458,12 +467,11 @@ Tier 3 and the section at the bottom of this doc applies instead.
       the Decomposer `name` field above. Nothing under `prompts/` or
       `prompt_drafts` was touched.
 
-      **→ ONE OPEN RULING for Taylor:** on the 72 concepts with no derivable name,
-      the heading is suppressed entirely. The concept-change break was built
-      2026-08-24 *because* a new-concept question looked identical to a follow-up,
-      so on ~1 concept in 5 this fix restores that older confusion. A nameless
-      marker (`New area`, or a plain rule) would keep the seam and disclose
-      nothing. Taylor rules; not decided here.
+      **RULED 2026-08-26 (Taylor): nameless marker, not silence.** On the 72
+      concepts with no derivable name the break still draws — `New area` /
+      `Back to an earlier area` — carrying no concept text. Suppressing it was the
+      first draft and would have restored, on ~1 concept in 5, the exact confusion
+      the 2026-08-24 break was built to fix. Group A is CLOSED.
 
       **B — the report misreports what happened.**
       (3) `nothing produced` on a concept the learner did produce (4 rows marked so;
@@ -472,7 +480,16 @@ Tier 3 and the section at the bottom of this doc applies instead.
       practice problem. (5) A concept went unprobed entirely — *"why was 1 not
       probed?"*
 
-      **C — the professor's numbers and view.**
+      **C — the professor's numbers and view. ✅ BOTH FIXED 2026-08-26.**
+      (6) shipped live — `isNotOwnersOwnSession` in `db.js` drops the owner's own
+      session from BOTH counting sites (the completion strip and the roster/gap
+      map); 50 such rows across 25 materials exist in prod and simply stop counting,
+      nothing deleted. (7) BUILT AND DARK behind `PROF_MISCONCEPTIONS_ENABLED` —
+      Taylor ruled the aggregate_gaps rung, label only, minimum 2 students; the
+      learner's verbatim quote never crosses. Spec gap in both cases, now written
+      down as A11/F10 and A12/F11-13 in `specs/probe_prof_read_spec.md`.
+      **⚠ ONE FLAG TO FLIP: `PROF_MISCONCEPTIONS_ENABLED`.**
+
       (6) Preview-as-student counts as a started session in the professor's
       completion numbers — *"I see one started, but that was me. That shouldn't
       count."* (7) The professor sees principles but never the class's actual

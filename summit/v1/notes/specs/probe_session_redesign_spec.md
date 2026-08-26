@@ -153,8 +153,16 @@ not learner-facing at any point during a scan.** The name is derived server-side
 
 **Derivation (deterministic, no model call):** take the label up to the first `:`, `—`,
 `–` or `;`, drop a trailing parenthetical, trim. If what remains is empty or longer than
-six words, there is **no name** — the rail says `Area N` and the concept-change heading
-is suppressed entirely. Nothing is fabricated and nothing long is shown.
+six words, or carries a relational operator or an unbalanced parenthesis, there is
+**no name** — the rail says `Area N` and the concept-change marker goes **nameless**
+(`New area` / `Back to an earlier area`). Nothing is fabricated and nothing long is
+shown.
+
+**The marker is never suppressed** (Taylor ruled 2026-08-26). Dropping it was the first
+draft, and it was wrong: no name derives on 72 of 373 published concepts, and the marker
+exists (2026-08-24) precisely because a new-concept question looked identical to a
+follow-up. Silence on one concept in five would restore the bug the marker was built to
+fix. The seam is visible; the concept is not disclosed.
 
 ### Acceptance criteria
 
@@ -162,8 +170,8 @@ is suppressed entirely. Nothing is fabricated and nothing long is shown.
    **then** neither the heading nor the rail contains any text after the label's first
    separator.
 2. **Given** a label with no separator and more than six words, **when** the scan moves
-   onto it, **then** no concept-change heading is drawn at all and the rail row reads
-   `Area N`.
+   onto it, **then** the concept-change marker reads `New area` — present, carrying no
+   concept text — and the rail row reads `Area N`.
 3. **Given** any scan, **when** the `/spine` response is read off the wire, **then** no
    concept object carries text from after the label's first separator. (Stated this
    way, not as *"never contains the full label"* — a label that is already a short

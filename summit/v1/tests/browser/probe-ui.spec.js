@@ -606,10 +606,13 @@ test('the concept-change heading never carries the answer', async ({ page }) => 
   expect(pane).not.toContain('O(n) time because');
 });
 
-// Counter-example, verified by running it: change conceptName's over-length branch to
-// return the truncated head instead of '' and this fails — a heading appears reading
-// "Now: The shortage is the gap between quantity …", handing over the same claim.
-test('a label with no name draws NO heading and a positional rail row', async ({ page }) => {
+// TWO counter-examples, both verified by running them:
+//   - change conceptName's over-length branch to return the truncated head instead of
+//     '' -> the heading reads "Now: The shortage is the gap between quantity …",
+//     handing over the same claim, and the not.toContain at the bottom goes red;
+//   - restore `if (b.label) drawBreak(...)` in probe.html -> no marker is drawn at all
+//     and the toHaveText goes red. That is the seam Taylor ruled must stay.
+test('a label with no name draws a NAMELESS marker and a positional rail row', async ({ page }) => {
   // Verbatim from probe_materials "Price Ceiling" — no separator, states the answer.
   const SENTENCE_HIERARCHY = [
     { id: 'P1', label: 'Price ceiling: a legal maximum price below equilibrium', depends_on: [], kind: 'conceptual' },
@@ -642,8 +645,9 @@ test('a label with no name draws NO heading and a positional rail row', async ({
   await page.locator('#sendBtn').click();
   await expect(page.locator('#turnNow .message.assistant')).toHaveClass(/landed/);
 
-  // Silence, not a truncated claim.
-  await expect(page.locator('#turnNow .turn-break')).toHaveCount(0);
+  // A NAMELESS marker, not silence and not a truncated claim. Taylor ruled
+  // 2026-08-26: the seam has to stay visible even when the concept cannot be named.
+  await expect(page.locator('#turnNow .turn-break')).toHaveText('New area');
   await expect(page.locator('#spineSteps')).toContainText('Area 2');
   const pane = await page.locator('body').innerText();
   expect(pane).not.toContain('quantity demanded and quantity supplied');
