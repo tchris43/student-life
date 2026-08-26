@@ -104,7 +104,7 @@ up for a demo on 2026-07-22 and was never contacted.
       and `getProbeReportsForMaterial` is its only reader outside the writer. Pinned
       by a contract test in `tests/unit/probe-v2-prof-report.test.js`, counter-example
       proven red twice: raise the floor, and swap the live level read for the
-      write-once snapshot.
+      write-once snapshot. Landed 7b744bd.
       **Two things the walk turned up — Taylor rules, nothing was changed:**
       (a) `class-gap-map.html` fetches `/reports` ONCE at boot and never refetches,
       and `/reports` sends no `Cache-Control`. A professor holding the tab open
