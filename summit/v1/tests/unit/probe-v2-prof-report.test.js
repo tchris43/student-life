@@ -435,3 +435,289 @@ test('empty principleLabels → report passes through unchanged', () => {
   });
   assert.equal(r.students[0].gaps, 'Alex stalled at the revenue link.');
 });
+
+// ══════════════════════════════════════════════════════════════════════
+// AGGREGATE MISCONCEPTIONS (walk 2026-08-26, blocker 7 — spec A12/F11)
+//
+// Taylor: "It is cool to see these principles, but it would also be helpful to
+// actually see the specific misconceptions that the class has if they opt in to
+// share." Ruled 2026-08-26: aggregate_gaps rung, label only, minimum 2 students.
+//
+// These are CONSENT tests. Every one of them is the promise made to a learner in
+// the aggregate_gaps disclosure notice, written as a check.
+// ══════════════════════════════════════════════════════════════════════
+
+const { MIN_MISCONCEPTION_COHORT } = require('../../lib/probe-v2.js');
+
+// A card as the matcher actually writes it — a clean paraphrase label ON TOP of
+// verbatim learner prose in `quote`, `explanation` and `belief`. The shape is
+// copied from prod (24 of 25 misconception cards carry a quote).
+function card(principleId, label, over = {}) {
+  return {
+    kind: 'misconception',
+    principle_id: principleId,
+    label,
+    belief: 'You said "the same work over and over again" is what makes it DP.',
+    explanation: 'You said "the same work over and over again" — but repetition alone is not enough.',
+    quote: 'the same work over and over again',
+    quote_turn: '4021',
+    ...over,
+  };
+}
+
+const agg = (sessions, extra = {}) => shapeProfReport({
+  reportMode: 'aggregate_gaps', sessions, principleLabels: LABELS, includeMisconceptions: true, ...extra,
+});
+
+// A completer who shared at aggregate level, holding the given cards.
+const holder = (cards, over = {}) => sess({
+  completion: 'complete', disclosedMode: 'aggregate_gaps', studentShareLevel: 'aggregate_gaps', cards, ...over,
+});
+
+// Sharing completers who missed NOTHING. Present only to lift the cohort over
+// MIN_MISCONCEPTION_CLASS_SIZE so a test about the per-concept floor is not
+// silently answered by the cohort gate instead. The gate has its own tests below.
+const filler = (n = 3) => Array.from({ length: n }, (_, i) => holder([], { sessionId: 'fill' + i }));
+
+test('aggregate misconceptions: a concept two students missed is reported, with its beliefs', () => {
+  const r = agg([
+    holder([card('p1', 'Recursive Fibonacci is O(n)')], { sessionId: 'a' }),
+    holder([card('p1', 'One index is enough to key the memo')], { sessionId: 'b' }),
+    ...filler(),
+  ]);
+  assert.equal(r.misconceptions.length, 1);
+  assert.equal(r.misconceptions[0].principleId, 'p1');
+  assert.equal(r.misconceptions[0].studentCount, 2);
+  assert.deepEqual(r.misconceptions[0].beliefs,
+    ['One index is enough to key the memo', 'Recursive Fibonacci is O(n)']);
+});
+
+// THE PRIVACY FLOOR. One student's belief, unpooled, is very nearly a name in a
+// small class — F8's no-suppression rule was ruled about SCORES and is
+// deliberately not inherited here.
+// Counter-example: change the `< MIN_MISCONCEPTION_COHORT` guard to `< 1` → red.
+test('aggregate misconceptions: ONE student is below the floor and is suppressed entirely', () => {
+  const r = agg([holder([card('p1', 'Recursive Fibonacci is O(n)')], { sessionId: 'a' })]);
+  assert.deepEqual(r.misconceptions, []);
+  assert.equal(r.misconceptionFloor, MIN_MISCONCEPTION_COHORT);
+});
+
+// THE FIELD FIREWALL — the single most load-bearing test here. Verbatim learner
+// prose lives on every card and NONE of it may cross at an anonymous rung.
+// Counter-example: spread `...c` into the belief entry instead of taking `label` → red.
+test('aggregate misconceptions: NO verbatim learner text crosses — label only', () => {
+  const r = agg([
+    holder([card('p1', 'Recursive Fibonacci is O(n)')], { sessionId: 'a' }),
+    holder([card('p1', 'Repeated work alone triggers DP')], { sessionId: 'b' }),
+    ...filler(),
+  ]);
+  const blob = JSON.stringify(r.misconceptions);
+  assert.ok(!blob.includes('the same work over and over again'), 'no verbatim quote');
+  assert.ok(!blob.includes('You said'), 'no second-person belief written for the learner');
+  assert.ok(!blob.includes('4021'), 'no transcript turn id');
+  for (const m of r.misconceptions) {
+    assert.deepEqual(Object.keys(m).sort(), ['beliefs', 'label', 'principleId', 'studentCount']);
+  }
+});
+
+// Source order is completer order is roster order. Unsorted, a professor could line
+// the two lists up and re-attribute a belief to a student.
+// Counter-example: drop the `.sort()` on beliefs → red.
+test('aggregate misconceptions: beliefs are SORTED, not in student order', () => {
+  const r = agg([
+    holder([card('p1', 'zzz belief')], { sessionId: 'a' }),
+    holder([card('p1', 'aaa belief')], { sessionId: 'b' }),
+    ...filler(),
+  ]);
+  assert.deepEqual(r.misconceptions[0].beliefs, ['aaa belief', 'zzz belief']);
+});
+
+// A student below the aggregate rung is not in the cohort — the same ladder that
+// governs the mean scores governs the beliefs, or the two halves of one map
+// disagree about who is in the class.
+test('aggregate misconceptions: a completion-only student contributes nothing', () => {
+  const r = agg([
+    holder([card('p1', 'Recursive Fibonacci is O(n)')], { sessionId: 'a' }),
+    holder([card('p1', 'Repeated work alone triggers DP')], { sessionId: 'b', studentShareLevel: 'completion' }),
+  ]);
+  assert.deepEqual(r.misconceptions, [], 'only one qualifying student left → below the floor');
+});
+
+// disclosed_mode 'none' outranks everything, here as everywhere.
+test('aggregate misconceptions: a told-nothing student is invisible even at the floor', () => {
+  const r = agg([
+    holder([card('p1', 'a belief')], { sessionId: 'a' }),
+    holder([card('p1', 'b belief')], { sessionId: 'b', disclosedMode: 'none' }),
+  ]);
+  assert.deepEqual(r.misconceptions, []);
+});
+
+// Only completers. An in-flight student's half-formed cards are not class data.
+test('aggregate misconceptions: an unfinished student is not in the cohort', () => {
+  const r = agg([
+    holder([card('p1', 'a belief')], { sessionId: 'a' }),
+    holder([card('p1', 'b belief')], { sessionId: 'b', completion: null, phase: 'probe_v2_active' }),
+  ]);
+  assert.deepEqual(r.misconceptions, []);
+});
+
+// F9 parity: a matcher that drifts must never invent a concept the material lacks.
+test('aggregate misconceptions: a card on an unknown principle is dropped', () => {
+  const r = agg([
+    holder([card('ghost', 'a belief'), card('p1', 'real belief one')], { sessionId: 'a' }),
+    holder([card('ghost', 'b belief'), card('p1', 'real belief two')], { sessionId: 'b' }),
+    ...filler(),
+  ]);
+  assert.deepEqual(r.misconceptions.map((m) => m.principleId), ['p1']);
+});
+
+// Only kind==='misconception'. 'held'/'gap'/'unprobed' rows describe an ABSENCE,
+// not a belief — reporting them as beliefs the class holds would be a false claim.
+test('aggregate misconceptions: held / gap / unprobed cards are not beliefs', () => {
+  const notBeliefs = [
+    card('p1', 'x', { kind: 'held' }), card('p1', 'y', { kind: 'gap' }), card('p1', 'z', { kind: 'unprobed' }),
+  ];
+  const r = agg([
+    holder(notBeliefs, { sessionId: 'a' }),
+    holder(notBeliefs, { sessionId: 'b' }),
+  ]);
+  assert.deepEqual(r.misconceptions, []);
+});
+
+// DARK BY DEFAULT. Without the flag the response must be byte-identical to today's.
+// Counter-example: default `includeMisconceptions` to true → red.
+test('aggregate misconceptions: absent entirely unless explicitly included', () => {
+  const sessions = [
+    holder([card('p1', 'a belief')], { sessionId: 'a' }),
+    holder([card('p1', 'b belief')], { sessionId: 'b' }),
+  ];
+  const off = shapeProfReport({ reportMode: 'aggregate_gaps', sessions, principleLabels: LABELS });
+  assert.equal('misconceptions' in off, false);
+  assert.equal('misconceptionFloor' in off, false);
+});
+
+// The block rides the aggregate branch, so 'completion' must never carry it — that
+// rung's notice promises the professor sees completion and nothing else.
+test('aggregate misconceptions: never present at the completion rung', () => {
+  const r = shapeProfReport({
+    reportMode: 'completion', includeMisconceptions: true, principleLabels: LABELS,
+    sessions: [
+      holder([card('p1', 'a belief')], { sessionId: 'a', disclosedMode: 'completion' }),
+      holder([card('p1', 'b belief')], { sessionId: 'b', disclosedMode: 'completion' }),
+    ],
+  });
+  assert.equal('misconceptions' in r, false);
+});
+
+// A cohort that clears the floor but whose cards carry no usable label says nothing.
+test('aggregate misconceptions: a concept with no label text is omitted, not shown blank', () => {
+  const r = agg([
+    holder([card('p1', '   ')], { sessionId: 'a' }),
+    holder([card('p1', null)], { sessionId: 'b' }),
+  ]);
+  assert.deepEqual(r.misconceptions, []);
+});
+
+// A session that never got cards (flag was off, matcher died) must not throw.
+test('aggregate misconceptions: null / non-array cards are tolerated', () => {
+  const r = agg([
+    holder(null, { sessionId: 'a' }), holder(undefined, { sessionId: 'b' }),
+    holder('nonsense', { sessionId: 'c' }), holder([null, 42], { sessionId: 'd' }),
+  ]);
+  assert.deepEqual(r.misconceptions, []);
+});
+
+// Most-missed first — the concept a professor should spend Thursday on.
+test('aggregate misconceptions: ordered by how many students missed the concept', () => {
+  const r = agg([
+    holder([card('p1', 'one'), card('p2', 'alpha')], { sessionId: 'a' }),
+    holder([card('p1', 'two'), card('p2', 'beta')], { sessionId: 'b' }),
+    holder([card('p2', 'gamma')], { sessionId: 'c' }),
+    ...filler(2),
+  ]);
+  assert.deepEqual(r.misconceptions.map((m) => [m.principleId, m.studentCount]), [['p2', 3], ['p1', 2]]);
+});
+
+// One student holding two cards on the same concept is ONE student. A per-card
+// count would clear the floor with a single learner behind it — the exact
+// re-identification the floor exists to prevent.
+// Counter-example: count cards instead of students → red.
+test('aggregate misconceptions: the count is STUDENTS, never cards', () => {
+  const r = agg([holder([card('p1', 'one'), card('p1', 'two')], { sessionId: 'a' })]);
+  assert.deepEqual(r.misconceptions, [], 'two cards, one student → still below the floor');
+});
+
+// ══════════════════════════════════════════════════════════════════════
+// THE COHORT GATE (intent-check finding 2026-08-26, ruled the same day)
+//
+// MIN_MISCONCEPTION_COHORT alone protects a class of thirty and does nothing for a
+// class of three: the roster ships in the SAME response, by name, so "2 students
+// missed this" beside a two-person roster names both of them. These pin the second,
+// independent gate — the pool must be big enough to hide in.
+// ══════════════════════════════════════════════════════════════════════
+
+const { MIN_MISCONCEPTION_CLASS_SIZE } = require('../../lib/probe-v2.js');
+
+// N students who all share at aggregate level and all missed p1.
+const cohortOf = (n) => Array.from({ length: n }, (_, i) =>
+  holder([card('p1', 'belief ' + i)], { sessionId: 's' + i }));
+
+// THE FINDING, as a test. Two students out of two is not anonymous.
+// Counter-example (proven red 2026-08-26): delete the completerCount guard → red.
+test('cohort gate: a two-person class gets NO beliefs, however many missed the concept', () => {
+  const r = agg(cohortOf(2));
+  assert.deepEqual(r.misconceptions, []);
+  assert.deepEqual(r.misconceptionsWithheld, { reason: 'cohort_too_small', need: MIN_MISCONCEPTION_CLASS_SIZE, have: 2 });
+});
+
+test('cohort gate: withheld at one student below the line, released at the line', () => {
+  const below = agg(cohortOf(MIN_MISCONCEPTION_CLASS_SIZE - 1));
+  assert.deepEqual(below.misconceptions, [], 'one short → nothing');
+  assert.equal(below.misconceptionsWithheld.have, MIN_MISCONCEPTION_CLASS_SIZE - 1);
+
+  const at = agg(cohortOf(MIN_MISCONCEPTION_CLASS_SIZE));
+  assert.equal(at.misconceptions.length, 1, 'at the line → released');
+  assert.equal(at.misconceptions[0].studentCount, MIN_MISCONCEPTION_CLASS_SIZE);
+  assert.equal('misconceptionsWithheld' in at, false, 'and no withheld marker once released');
+});
+
+// THE DENOMINATOR IS THE WHOLE SHARING COHORT, not the students who missed it.
+// A large class where only 2 people held a belief must still show it — that is the
+// case the feature exists for.
+test('cohort gate: counts everyone who shared, not everyone who missed', () => {
+  const missed = [holder([card('p1', 'x')], { sessionId: 'a' }), holder([card('p1', 'y')], { sessionId: 'b' })];
+  const clean = Array.from({ length: 4 }, (_, i) => holder([], { sessionId: 'c' + i }));
+  const r = agg([...missed, ...clean]);
+  assert.equal(r.misconceptions.length, 1, '6 sharing completers clears the gate');
+  assert.equal(r.misconceptions[0].studentCount, 2, 'and only the 2 who missed it are counted');
+});
+
+// A student who did not opt in is not in the pool — so they cannot be used to prop
+// a small class over the gate. Consent gates the denominator too.
+// Counter-example: count `visible` instead of `completers` → red.
+test('cohort gate: non-sharing students do not count toward the pool', () => {
+  const r = agg([
+    ...cohortOf(3),
+    ...Array.from({ length: 4 }, (_, i) => holder([card('p1', 'z' + i)], { sessionId: 'n' + i, studentShareLevel: 'completion' })),
+  ]);
+  assert.deepEqual(r.misconceptions, [], '7 completers but only 3 shared → still withheld');
+  assert.equal(r.misconceptionsWithheld.have, 3);
+});
+
+// The withheld marker must never carry the suppressed data — the whole point is
+// that it did not leave the shaper.
+test('cohort gate: the withheld marker carries no beliefs', () => {
+  const r = agg(cohortOf(2));
+  const blob = JSON.stringify(r.misconceptionsWithheld);
+  assert.ok(!blob.includes('belief'), 'no suppressed belief text rides along');
+  assert.deepEqual(Object.keys(r.misconceptionsWithheld).sort(), ['have', 'need', 'reason']);
+});
+
+// The gate is about beliefs only. Scores were ruled long ago under F8 (no
+// small-class suppression) and must not start disappearing in small classes.
+test('cohort gate: the mean scores are untouched in a small class', () => {
+  const r = agg(cohortOf(2));
+  const p1 = r.aggregate.find((a) => a.principleId === 'p1');
+  assert.equal(p1.completerCount, 2, 'F8 still holds for scores');
+  assert.equal(r.roster.length, 2);
+});

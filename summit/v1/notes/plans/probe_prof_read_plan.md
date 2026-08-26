@@ -152,6 +152,17 @@ Plus: `agent_scorer.md` (placeholder note), the `emit_reports` mock branch, and
 | F7 publish unready | `publishProbeMaterial` already guards `payload_status='ready'`; 0 rows → 409 `not_ready`. |
 | F8 small class | no threshold anywhere — shown as-is (Taylor's call; logged to pilot_risks). |
 | F9 unknown concept | aggregate skips `principle_id` not in the decomposition's hierarchy + `console.warn`. |
+| A11 owner's own session (2026-08-26) | `isNotOwnersOwnSession(ownerUserId)` in `db.js`, applied in **both** `getProbeReportsForMaterial` and `getProbeCompletionCounts`. Plain JS filter, not a PostgREST `.neq()` — `user_id <> owner` is NULL for a NULL `user_id`, which would drop unattributed sessions (F10). |
+| F10 unattributed session still counts | the predicate keeps `user_id === null`; only a positive owner match is removed. |
+| A12 class misconceptions (2026-08-26) | `_aggregateMisconceptions` in `lib/probe-v2.js`, called from the `mat >= 2` branch of `shapeProfReport` over the SAME `completers` cohort as the means. Source is `sessions.probe_cards` (`kind === 'misconception'`), now selected by `getProbeReportsForMaterial`. Rendered by `renderBeliefs` in `public/class-gap-map.html` as a sibling block under each concept row. |
+| A12a label only | the entry is built field-by-field — `{principleId, label, studentCount, beliefs}` — never spread from the card. `quote` / `explanation` / `belief` / `quote_turn` are never read. |
+| A12b floor of 2 | `MIN_MISCONCEPTION_COHORT`; a principle whose `students` set is smaller is dropped before the response is built, so the suppressed data never leaves the shaper. |
+| A12c concept is the unit | grouped by `principle_id`; students counted by a `Set` of cohort INDEX (no identifier enters the function), beliefs collected in a `Set` of label strings. |
+| A12d cohort gate (2026-08-26) | `MIN_MISCONCEPTION_CLASS_SIZE = 5` checked against `completerCount` (the eff>=2 completers, i.e. the OPTED-IN pool) BEFORE `_aggregateMisconceptions` is called — suppressed data never enters the response. Emits `misconceptionsWithheld {reason,need,have}`; `renderLive` turns that into a `.belief-withheld` line. `have` is not a new disclosure (`completerCount` already ships on every aggregate row). |
+| F11 order | `[...beliefs].sort()` — a privacy control, not tidiness. |
+| F12 empty concept | a principle with no non-empty label is dropped; the renderer also returns early on an empty `beliefs`. |
+| F13 unknown concept | `!(pid in principleLabels)` → skipped, F9 parity. |
+| **FLAG** | `PROF_MISCONCEPTIONS_ENABLED`, read in `server.js` and passed to the pure shaper as `includeMisconceptions`. OFF ⇒ the field is absent and the response is byte-identical to before. |
 
 ---
 
@@ -164,6 +175,25 @@ Plus: `agent_scorer.md` (placeholder note), the `emit_reports` mock branch, and
 - F3: mode `none` → `reportsDisabled`. F2: empty sessions → empty. F4: scoring session → pending.
 - F8: 2 completers in `named_gaps` → both shown (no suppression).
 - F9: a gap with an unknown `principle_id` → excluded from the aggregate.
+- A12/F11/F12/F13 (`tests/unit/probe-v2-prof-report.test.js`, 15 tests): the floor, the
+  field firewall (a card carrying verbatim prose in every other field → assert the
+  response JSON contains none of it), the belief sort, ladder + completion gating,
+  card-kind filtering, dark-by-default, students-not-cards counting. Four
+  counter-examples proven red 2026-08-26: floor→1, spread the whole card, count cards
+  instead of students, drop the sort.
+- A12a end-to-end (`tests/browser/class-misconceptions.spec.js`, 6 tests): the SAME
+  firewall asserted against the RENDERED PAGE with a quote planted in the response, so
+  a future frontend edit that reads a richer field cannot pass. Plus SHORT/PHONE
+  reachability-by-wheel and horizontal overflow, per the layout rule. Counter-examples
+  proven red 2026-08-26: append `m.quote` in `renderBeliefs`; `html,body{overflow:hidden}`.
+- A12d (6 unit + 1 browser): withheld at 2, at need-1, released at need; the pool
+  counts opted-in students only; the marker carries no suppressed text; scores and
+  roster untouched (F8 parity); the page explains rather than going silent.
+  Counter-examples proven red 2026-08-26: delete the gate; count `visible` instead
+  of `completers`; delete the withheld branch in `renderLive`.
+- A11/F10: a three-row fixture (owner / student / null user_id) through each db reader
+  → owner dropped, other two kept. Contract tests, `tests/unit/probe-v2-db.test.js`;
+  counter-example (deleting either `.filter(...)`) proven red 2026-08-26.
 - Aggregate math: `gapPct` = gaps / completers-in-aggregate, per principle; labels joined.
 
 **Unit — db helpers (`__setMockClient` fake):** `setProbeReportMode` (owner-scoped),

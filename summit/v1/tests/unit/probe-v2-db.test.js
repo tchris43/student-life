@@ -817,7 +817,7 @@ test('getProbeReportsForMaterial owner-gates, builds labels, maps sessions', asy
   assert.equal(r.reportMode, 'named_gaps');
   assert.deepEqual(r.principleLabels, { p1: 'Elasticity' });
   assert.equal(r.sessions.length, 1);
-  assert.deepEqual(r.sessions[0], { sessionId: 's1', name: 'Alex', completion: 'complete', phase: 'probe_v2_report', disclosedMode: 'named_gaps', studentShareLevel: 'aggregate_gaps', principleGaps: [{ principle_id: 'p1', score: 35 }], profReport: 'gap text' });
+  assert.deepEqual(r.sessions[0], { sessionId: 's1', name: 'Alex', completion: 'complete', phase: 'probe_v2_report', disclosedMode: 'named_gaps', studentShareLevel: 'aggregate_gaps', principleGaps: [{ principle_id: 'p1', score: 35 }], profReport: 'gap text', cards: undefined });
 });
 
 // CONTRACT: the student's opt-in level must reach shapeProfReport. If this select
@@ -836,6 +836,71 @@ test('getProbeReportsForMaterial selects student_share_level (opt-in reaches the
   assert.ok(sessionsSelect, 'the sessions query ran');
   assert.ok(sessionsSelect.fields.includes('student_share_level'), 'must select the student opt-in level');
   assert.ok(sessionsSelect.fields.includes('disclosed_mode'), 'and still the told-nothing provenance');
+});
+
+// ── THE PREVIEW FILTER (walk 2026-08-26, blocker 6) ───────────────────
+// Taylor, walking the pilot: "I see one started, but that was me. That shouldn't
+// count." "Preview as student" mints a REAL session under the PROFESSOR's user_id,
+// and it reaches him through BOTH readers. These are the CONTRACT TESTS on that
+// surface: they pin the invariant for the roster AND for the strip, because
+// filtering one and not the other is how the number ends up right in one view and
+// wrong in the next.
+//
+// COUNTER-EXAMPLE (proven red by running it): delete the
+// `.filter(isNotOwnersOwnSession(ownerUserId))` from either db.js reader and the
+// matching test below goes red.
+
+test("getProbeReportsForMaterial drops the professor's own preview session", async () => {
+  const { client } = buildFakeClient({
+    selectSingleReturn: { data: { report_mode: 'named_gaps', probe_payload: { principle_hierarchy: [{ id: 'p1', label: 'Elasticity' }] } }, error: null },
+    selectListReturn: {
+      data: [
+        { session_id: 'prof-preview', user_id: 'prof1', tester_name: 'Prof', probe_completion: 'complete', phase: 'probe_v2_report', disclosed_mode: 'named_gaps', student_share_level: 'named_gaps', probe_principle_gaps: [], probe_prof_report: null },
+        { session_id: 's1', user_id: 'student9', tester_name: 'Alex', probe_completion: 'complete', phase: 'probe_v2_report', disclosed_mode: 'named_gaps', student_share_level: 'named_gaps', probe_principle_gaps: [], probe_prof_report: null },
+        { session_id: 'anon', user_id: null, tester_name: null, probe_completion: 'complete', phase: 'probe_v2_report', disclosed_mode: 'named_gaps', student_share_level: 'named_gaps', probe_principle_gaps: [], probe_prof_report: null },
+      ],
+      error: null,
+    },
+  });
+  db.__setMockClient(client);
+  const r = await db.getProbeReportsForMaterial('m1', 'prof1');
+  assert.deepEqual(r.sessions.map((x) => x.sessionId), ['s1', 'anon'],
+    "the owner's own session is dropped; a NULL user_id session is KEPT");
+});
+
+// The select has to CARRY user_id or the filter above can never fire — it would
+// compare undefined to the owner id, match nothing, and silently keep counting the
+// preview. Same shape as the student_share_level contract test above.
+// Counter-example: remove `user_id` from the select list → red.
+test('getProbeReportsForMaterial selects user_id (the preview filter can fire)', async () => {
+  const { client, calls } = buildFakeClient({
+    selectSingleReturn: { data: { report_mode: 'named_gaps', probe_payload: {} }, error: null },
+    selectListReturn: { data: [], error: null },
+  });
+  db.__setMockClient(client);
+  await db.getProbeReportsForMaterial('m1', 'prof1');
+  const sessionsSelect = calls.selects.find((c) => c.table === 'sessions');
+  assert.ok(sessionsSelect.fields.includes('user_id'), 'must select user_id');
+});
+
+test("getProbeCompletionCounts drops the professor's own preview session", async () => {
+  const { client } = buildFakeClient({
+    selectListReturn: (ctx) => (ctx.table === 'probe_materials'
+      ? { data: [{ material_id: 'm1', title: 'DFS', payload_status: 'published', report_mode: 'named_gaps', created_at: '2026-08-01' }], error: null }
+      : {
+        data: [
+          { material_id: 'm1', user_id: 'prof1', probe_completion: 'complete', phase: 'probe_v2_report', disclosed_mode: 'named_gaps', probe_scored_at: 'x', probe_scoring_started_at: 'x', last_activity: 'x' },
+          { material_id: 'm1', user_id: 'student9', probe_completion: 'complete', phase: 'probe_v2_report', disclosed_mode: 'named_gaps', probe_scored_at: 'x', probe_scoring_started_at: 'x', last_activity: 'x' },
+          { material_id: 'm1', user_id: null, probe_completion: null, phase: 'probe_v2_active', disclosed_mode: 'named_gaps', probe_scored_at: null, probe_scoring_started_at: null, last_activity: 'x' },
+        ],
+        error: null,
+      }),
+  });
+  db.__setMockClient(client);
+  const r = await db.getProbeCompletionCounts('prof1');
+  assert.equal(r.length, 1);
+  assert.deepEqual(r[0].sessions.map((x) => x.userId), ['student9', null],
+    "the owner's own session is dropped; a NULL user_id session is KEPT");
 });
 
 test('getProbeReportsForMaterial returns null for non-owner / unknown material', async () => {

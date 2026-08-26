@@ -328,6 +328,41 @@
       .concept-row.cmap-row .dstrip, .concept-row.cmap-row .bar-track { grid-area: strip; }
     }
 
+    /* ── what the class actually believes (walk 2026-08-26, blocker 7) ──
+       A SIBLING of the concept row, not a child: the row is a 3-column grid on a
+       shared ruler and anything placed inside it would have to claim one of those
+       columns. This spans the full width under the row it belongs to, indented to
+       the name column so the ownership reads without a box.
+       Left-aligned and unboxed on purpose — a stack of soft cards is the first
+       tell on the "it still looks AI" list. */
+    .belief-block {
+      margin: calc(var(--su-2) * -1) 0 var(--su-4) 0;
+      padding-left: var(--su-4);
+      border-left: 2px solid var(--su-gap-fill);
+    }
+    .belief-block .bb-head {
+      font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase;
+      color: var(--su-mute); margin-bottom: var(--su-2);
+    }
+    .belief-block .bb-item {
+      font-size: 13.5px; line-height: 1.45; color: var(--su-ink);
+      padding: 2px 0 2px 14px; position: relative;
+    }
+    /* A dash, not a bullet or an emoji — these are claims a professor reads, and
+       a bullet list of beliefs reads like a quiz. */
+    .belief-block .bb-item::before {
+      content: "4"; position: absolute; left: 0; color: var(--su-mute);
+    }
+    /* The cohort gate's explanation. Deliberately NOT styled as a warning or an
+       error -- nothing is wrong; the class is small. Same muted register as the
+       other "here is why this is empty" states on this page. */
+    .belief-withheld {
+      margin-top: var(--su-4); padding: var(--su-3) var(--su-4);
+      border-left: 2px solid var(--su-hair);
+      font-size: 12.5px; line-height: 1.5; color: var(--su-mute); max-width: 62ch;
+    }
+    .belief-block .bb-foot { font-size: 11.5px; color: var(--su-mute); margin-top: var(--su-2); }
+
     /* ── distribution drill-down (mock-only) ──────────────────────────── */
     .concept-row.expandable { cursor: pointer; }
     .concept-row.expandable:hover { background: var(--su-bg-alt); border-radius: 0; }
@@ -743,6 +778,50 @@
       container.appendChild(row);
     }
 
+    // Render the beliefs the class holds about ONE concept, as a block under its
+    // row. `m` is a shapeProfReport `misconceptions[]` entry: { principleId, label,
+    // studentCount, beliefs[] }.
+    //
+    // ⚠ CONSENT SURFACE. The payload carries `beliefs` — the matcher's own short
+    // paraphrase — and NOTHING ELSE by design (lib/probe-v2.js
+    // _aggregateMisconceptions). The learner's verbatim quote, the second-person
+    // belief sentence and the explanation all exist on the stored card and are all
+    // withheld at this rung. Do NOT add a field here because it "would be more
+    // useful" — widening what an anonymous view shows is Taylor's ruling, not a
+    // rendering choice. Same posture as the anonymous-distribution warning below.
+    //
+    // AUDIT: textContent everywhere. These strings are MODEL OUTPUT derived from
+    // learner input — the one place on this page where an injected <img onerror>
+    // could ride in from a student's answer.
+    function renderBeliefs(container, m) {
+      const beliefs = (m && Array.isArray(m.beliefs)) ? m.beliefs : [];
+      if (!beliefs.length) return;
+      const box = document.createElement('div');
+      box.className = 'belief-block';
+
+      const head = document.createElement('div');
+      head.className = 'bb-head';
+      head.textContent = 'What students got wrong here';
+      box.appendChild(head);
+
+      beliefs.forEach((b) => {
+        const it = document.createElement('div');
+        it.className = 'bb-item';
+        it.textContent = b;          // XSS-safe — see AUDIT above
+        box.appendChild(it);
+      });
+
+      // Says WHO this is about without saying who. The count is STUDENTS, never
+      // beliefs, so "3 students" beside 5 lines is correct and not a bug.
+      const foot = document.createElement('div');
+      foot.className = 'bb-foot';
+      foot.textContent = m.studentCount + ' student' + (m.studentCount === 1 ? '' : 's')
+        + ' missed this concept · shown without names';
+      box.appendChild(foot);
+
+      container.appendChild(box);
+    }
+
     // The column header and the single shared ruler. Called around the rows, not
     // per row — seven copies of the same 0-100 ruler was the main thing wrong with
     // the stacked version.
@@ -907,8 +986,30 @@
         // histogram drill-down does not apply to real data)
         const anyDots = rows.some((a) => (byConcept[a.principleId] || []).length);
         renderMapChrome(c, anyDots ? 'Below 70' : 'Class mean', anyDots);
-        rows.forEach((a) => renderConcept(
-          c, a.label, a.meanScore, 'n=' + a.n + ' scored', false, byConcept[a.principleId]));
+        // Beliefs, keyed by concept, rendered under the row they belong to.
+        // Absent when the flag is off (the field simply is not in the payload),
+        // and absent per-concept when fewer than the floor of students missed it.
+        const beliefsByConcept = {};
+        (data.misconceptions || []).forEach((m) => { beliefsByConcept[m.principleId] = m; });
+        // THE COHORT GATE, said out loud. An empty beliefs section on a class that
+        // is simply too small to anonymise reads as a broken feature and sends a
+        // professor hunting a bug that is not there -- the same reason the
+        // nobody-opted-in branch above names its own cause instead of rendering a
+        // map of blanks. Named as a PROPERTY of the class, never as a limitation
+        // of Summit.
+        const withheld = data.misconceptionsWithheld;
+        rows.forEach((a) => {
+          renderConcept(c, a.label, a.meanScore, 'n=' + a.n + ' scored', false, byConcept[a.principleId]);
+          if (beliefsByConcept[a.principleId]) renderBeliefs(c, beliefsByConcept[a.principleId]);
+        });
+        if (withheld && withheld.reason === 'cohort_too_small') {
+          const note = document.createElement('div');
+          note.className = 'belief-withheld';
+          note.textContent = 'What students specifically got wrong is held back until '
+            + withheld.need + ' have shared their results — ' + withheld.have + ' so far. '
+            + 'Below that, a shared mistake would point at particular students rather than the class.';
+          c.appendChild(note);
+        }
       }
 
       // Named drill-down.

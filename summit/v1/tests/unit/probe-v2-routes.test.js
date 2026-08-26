@@ -507,3 +507,62 @@ test('delete material: no auth → 401, nothing deleted', async (t) => {
   assert.equal(res.status, 401);
   assert.equal(calls, 0);
 });
+
+// ── AGGREGATE MISCONCEPTIONS AT THE ENDPOINT (walk 2026-08-26, blocker 7) ──
+//
+// The SHAPING is unit-tested in probe-v2-prof-report.test.js, which drives the pure
+// function directly with includeMisconceptions:true. These two pin the thing that
+// test cannot see: what the ENDPOINT decides to pass.
+//
+// Taylor ruled twice on 2026-08-26 — first the rung (aggregate_gaps, label only,
+// min 2 students), then "ship it on instead" rather than dark. So the flag is a
+// KILL SWITCH with an inverted name: absent means ON.
+
+// SIX sharing completers: two who missed p1 and four who did not. The cohort gate
+// (MIN_MISCONCEPTION_CLASS_SIZE) needs the pool to be big enough to hide in, so a
+// two-person fixture would test the gate rather than the endpoint's flag decision.
+const twoHolders = () => ({
+  reportMode: 'aggregate_gaps',
+  principleLabels: { p1: 'Elasticity' },
+  sessions: [1, 2, 3, 4, 5, 6].map((i) => ({
+    sessionId: 's' + i, name: 'Anonymous', completion: 'complete', phase: 'probe_v2_report',
+    disclosedMode: 'aggregate_gaps', studentShareLevel: 'aggregate_gaps',
+    principleGaps: [{ principle_id: 'p1', score: 30 }], profReport: null,
+    cards: i > 2 ? [] : [{
+      kind: 'misconception', principle_id: 'p1', label: 'belief ' + i,
+      // Verbatim learner prose, on the fields the shaper must not read. If the
+      // endpoint ever hands raw cards to the response, this string surfaces.
+      quote: 'MY OWN WORDS ' + i, explanation: 'You said "MY OWN WORDS ' + i + '"',
+      belief: 'You said something', quote_turn: '900' + i,
+    }],
+  })),
+});
+
+// LIVE BY DEFAULT. Counter-example: change isFlagOff back to isFlagOn in the
+// /reports handler → red.
+test('reports: misconceptions are ON with no flag set, and carry no verbatim text', async (t) => {
+  t.after(restoreDb);
+  delete process.env.PROF_MISCONCEPTIONS_DISABLED;
+  db.getProbeReportsForMaterial = async () => twoHolders();
+  const res = await get('/api/probe/v2/material/m1/reports', { headers: AUTH });
+  const j = await res.json();
+  assert.equal(j.misconceptions.length, 1, 'two students missed p1 → it clears the floor');
+  assert.deepEqual(j.misconceptions[0].beliefs, ['belief 1', 'belief 2']);
+  const blob = JSON.stringify(j);
+  assert.ok(!blob.includes('MY OWN WORDS'), 'a learner\'s own words must never leave the server here');
+  assert.ok(!blob.includes('9001'), 'nor a pointer into their transcript');
+});
+
+// THE KILL SWITCH — the reason the flag survived at all. On a consent surface the
+// failure that matters is "we cannot withdraw it in a hurry".
+// Counter-example: drop the flag read and hardcode true → red.
+test('reports: PROF_MISCONCEPTIONS_DISABLED withdraws the block entirely', async (t) => {
+  t.after(() => { restoreDb(); delete process.env.PROF_MISCONCEPTIONS_DISABLED; });
+  process.env.PROF_MISCONCEPTIONS_DISABLED = 'true';
+  db.getProbeReportsForMaterial = async () => twoHolders();
+  const res = await get('/api/probe/v2/material/m1/reports', { headers: AUTH });
+  const j = await res.json();
+  assert.equal('misconceptions' in j, false, 'gone, not empty');
+  assert.equal('misconceptionFloor' in j, false);
+  assert.ok(j.aggregate.length, 'and the rest of the report is untouched');
+});

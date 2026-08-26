@@ -6396,6 +6396,59 @@ async function getProbeMaterialStatusById(materialId) {
   return data ? { status: data.payload_status, reportMode: data.report_mode, config: data.probe_config || null } : null;
 }
 
+// THE PREVIEW FILTER (walk 2026-08-26, blocker 6). Taylor, walking the pilot:
+// "I see one started, but that was me. That shouldn't count."
+//
+// IN ONE LINE: a professor's own session on their own material is not a student,
+// so it is dropped before any professor-facing number or roster is built.
+//
+// "Preview as student" (professor.html:1014) opens /probe.html?materialId=... and
+// that mints a REAL session through /api/probe/v2/start under the PROFESSOR's
+// user_id -- indistinguishable, in the sessions table, from a student's. There is
+// no preview flag to key on and this deliberately does not add one: ownership is
+// already recorded, already load-bearing elsewhere, and needs no migration.
+//
+// SHARED BY BOTH READERS ON PURPOSE. getProbeCompletionCounts feeds the strip and
+// getProbeReportsForMaterial feeds the roster + gap map; the SAME session reaches
+// the professor through both. Filtering one and not the other is how a number ends
+// up right in one view and wrong in the next, so the predicate lives here once.
+//
+// AUDIT: NOT a PostgREST .neq(). `user_id <> owner` is NULL for a NULL user_id, so
+// a .neq() would silently drop every anonymous / pre-auth session from a real
+// class -- under-reporting, the worse direction. In JS, `null !== owner` is true
+// and the row is KEPT, which is what shapeCompletionCounts' `anon:i` bucketing
+// already assumes.
+//
+// AUDIT: EXPORTED so a THIRD reader can inherit A11. The disclosure ladder lives
+// in the pure shapers and the owner-exclusion lives here, so a future reader that
+// dutifully "runs the shaper" (as getProbeCompletionCounts' AUDIT instructs)
+// inherits the ladder and does NOT inherit this. Any new professor-facing reader
+// of `sessions` must call BOTH.
+//
+// AUDIT: ASSUMES a session under the owner's account was made by the owner. A
+// shared lab/department login, or a professor signing a student in on their own
+// account, would silently delete a REAL student from the roster, the counts and
+// the gap-map denominator -- the under-report direction. Judged not real for the
+// pilot (the probe link requires each learner to sign in as themselves), and
+// recorded here rather than defended against, because there is nothing in the row
+// that could tell the two apart.
+//
+// AUDIT: FAILS OPEN on a falsy ownerUserId -- the row is kept. Unreachable today
+// (getProbeCompletionCounts throws without an owner id, and getProbeReportsForMaterial's
+// owner gate returns null first), and open is the right direction anyway: failing
+// closed would blank an entire class rather than over-count by one.
+//
+// AUDIT: a professor who genuinely takes their OWN probe as a learner is now
+// invisible in their own report. This also costs the completion strip its one
+// self-test: `scoringStuck` can no longer fire on a session the professor drove
+// end-to-end himself, so a dead Scorer is now only visible once a real student
+// hits it. That is the ruled behaviour, not an oversight --
+// their own session is not class data. Someone else's material is unaffected
+// (different owner), so a professor taking a colleague's probe still counts.
+function isNotOwnersOwnSession(ownerUserId) {
+  return (row) => !ownerUserId || !row || row.user_id !== ownerUserId;
+}
+
 // Owner-scoped: everything shapeProfReport needs for a material's class report.
 // Step 1 OWNER-GATES (and pulls report_mode + the decomposition for principle
 // labels); a non-owner / unknown id → null → the handler 404s. Step 2 fetches the
@@ -6417,13 +6470,20 @@ async function getProbeReportsForMaterial(materialId, ownerUserId) {
     // student_share_level added 2026-08-03 — the student's own opt-in level, now the
     // ceiling shapeProfReport caps against (disclosed_mode is provenance + the
     // told-nothing suppressor only). Migration 064.
-    .select('session_id, tester_name, probe_completion, phase, disclosed_mode, student_share_level, probe_principle_gaps, probe_prof_report')
+    // user_id added 2026-08-26 for THE OWNER'S-OWN-SESSION FILTER below. It is
+    // read and dropped here -- it never reaches shapeProfReport and never leaves
+    // the server.
+    // probe_cards added 2026-08-26 for the AGGREGATE MISCONCEPTIONS block. The
+    // column holds the learner's full cards, VERBATIM QUOTES INCLUDED -- only
+    // shapeProfReport decides what crosses, and at aggregate it takes `label` and
+    // nothing else. Never hand this column to a professor-facing response raw.
+    .select('session_id, user_id, tester_name, probe_completion, phase, disclosed_mode, student_share_level, probe_principle_gaps, probe_prof_report, probe_cards')
     .eq('material_id', materialId);
   if (e2) throw new Error(`getProbeReportsForMaterial failed: ${e2.message}`);
   const principleLabels = {};
   const hierarchy = (mat.probe_payload && mat.probe_payload.principle_hierarchy) || [];
   for (const p of hierarchy) principleLabels[p.id] = p.label;
-  const sessions = (rows || []).map((r) => ({
+  const sessions = (rows || []).filter(isNotOwnersOwnSession(ownerUserId)).map((r) => ({
     sessionId: r.session_id,
     name: r.tester_name,
     completion: r.probe_completion,
@@ -6432,6 +6492,7 @@ async function getProbeReportsForMaterial(materialId, ownerUserId) {
     studentShareLevel: r.student_share_level,
     principleGaps: r.probe_principle_gaps,
     profReport: r.probe_prof_report,
+    cards: r.probe_cards,
   }));
   return { reportMode: mat.report_mode, principleLabels, sessions };
 }
@@ -6510,6 +6571,9 @@ async function listProbeMaterials(ownerUserId) {
 // the pure probeV2.shapeCompletionCounts so it is unit-testable. Any new caller of
 // this helper must run the shaper — reading these rows directly would hand a
 // professor sessions from students who were promised invisibility.
+// AUDIT: ...and the ladder is not the only rule. A11 (the owner's own preview) is
+// applied HERE, not in the shaper, so a new reader needs isNotOwnersOwnSession too.
+// Running only the shaper gets you privacy and still counts the professor.
 async function getProbeCompletionCounts(ownerUserId) {
   const client = getClient();
   if (!client) throw new Error('getProbeCompletionCounts requires Supabase to be configured');
@@ -6533,7 +6597,7 @@ async function getProbeCompletionCounts(ownerUserId) {
   if (e2) throw new Error(`getProbeCompletionCounts failed: ${e2.message}`);
 
   const byMaterial = new Map(ids.map((id) => [id, []]));
-  for (const r of rows || []) {
+  for (const r of (rows || []).filter(isNotOwnersOwnSession(ownerUserId))) {
     const bucket = byMaterial.get(r.material_id);
     // Defensive: .in() cannot return a foreign material_id, but a null one would
     // land nowhere and must not throw.
@@ -6664,6 +6728,7 @@ module.exports = {
   setStudentShareLevel,
   listProbeMaterials,
   getProbeCompletionCounts,
+  isNotOwnersOwnSession,   // A11 -- any new professor-facing sessions reader must apply it
   deleteProbeMaterial,
   setProbeMaterialTitle,
   sweepStrandedDecomposes,

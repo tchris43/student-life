@@ -1859,11 +1859,125 @@ function _withCoverage(profReport, probedCount, totalConcepts) {
 ${profReport}`;
 }
 
+// ============================================================
+// AGGREGATE MISCONCEPTIONS (walk 2026-08-26, blocker 7)
+//
+// Taylor, walking the pilot: "It is cool to see these principles, but it would
+// also be helpful to actually see the specific misconceptions that the class has
+// if they opt in to share."
+//
+// IN ONE LINE: a mean score of 62 tells a professor nothing to teach to; "students
+// believe recursive Fibonacci is O(n)" does.
+//
+// SPEC GAP, not a bug. A8 says a scored probe produces exactly two things -- a
+// per-concept score and a per-student written summary. Misconception cards shipped
+// 2026-08-17, months after this spec locked, and the professor-visibility ladder
+// was never re-asked about them. A11/A12 are that question answered.
+//
+// ==== WHAT CROSSES, AND WHAT NEVER DOES ====
+// ONLY `label` -- the matcher's own <=80-char paraphrase ("Recursive Fibonacci is
+// O(n)"). Deliberately NOT:
+//   * `quote`       -- VERBATIM learner prose. 24 of the 25 misconception cards in
+//                      prod carry one. Verbatim writing is re-identifying in a
+//                      small class in a way a number is not.
+//   * `explanation` -- the matcher is instructed to "quote what they said", so it
+//                      carries verbatim text too.
+//   * `belief`      -- second person ("You said the same work over and over"), and
+//                      embeds learner fragments. Written FOR the learner.
+// A future edit that adds a field here is a CONSENT change, not a display change.
+//
+// ==== WHY THE FLOOR IS A PRINCIPLE, NOT A BELIEF STRING ====
+// Grouping identical label STRINGS would essentially never cluster -- the matcher
+// writes free prose, so "Recursive Fibonacci is O(n)" and "Recursive is O(n),
+// bottom-up is O(1)" are the same belief and never the same key. A per-label
+// threshold would therefore suppress everything and the feature would read as
+// broken. The category is the CONCEPT (Taylor's own framing, 2026-08-26): a
+// principle qualifies once >=MIN_MISCONCEPTION_COHORT distinct completers missed
+// it, and the beliefs are listed unattributed underneath. Pooling >=2 students'
+// beliefs under one concept is what makes an individual belief unattributable --
+// stronger than a per-label count, which would print "1" beside a lone belief.
+//
+// AUDIT: F8 (no small-class suppression) is deliberately NOT inherited here. F8
+// was ruled about SCORES. A belief is closer to a quotation than to a number, and
+// "one student believes X" in a class of four is very nearly a name. If F8 is ever
+// widened to cover this, that is a consent decision, not a consistency cleanup.
+//
+// ==== THE COHORT GATE, AND WHY THE PER-CONCEPT FLOOR IS NOT ENOUGH ====
+// Found by the intent-check 2026-08-26, ruled by Taylor the same day.
+//
+// MIN_MISCONCEPTION_COHORT alone protects a class of thirty and does NOTHING for a
+// class of three. The roster ships in the SAME response, by name, at every rung >=1
+// -- so "2 students missed this concept" beside a two-person roster names both of
+// them with certainty. The material Taylor walked had exactly 2 sharing completers.
+// The consent was real; the anonymity it promised is what breaks.
+//
+// So a second, independent gate: the whole block is withheld until the cohort is
+// large enough that knowing 2 of them missed something does not identify anyone.
+// The two gates answer different questions -- "is this belief pooled?" and "is the
+// pool big enough to hide in?" -- and neither implies the other.
+//
+// AUDIT: 5 is a judgement, not a derivation. It is the smallest cohort where a
+// 2-student block leaves real ambiguity (3 of 5 unaccounted for). Raising it is
+// always safe; LOWERING it is a consent change and must be ruled, not tuned.
+//
+// AUDIT: the withheld case reports `have` -- the cohort size. That is NOT a new
+// disclosure: completerCount already ships on every aggregate row. It exists so the
+// professor is told WHY the section is empty; silence there reads as a broken
+// feature and sends him looking for a bug that is not there.
+//
+// AUDIT: beliefs are SORTED, not left in source order. Source order is completer
+// order is roster order -- a professor could line the two up and re-attribute a
+// belief to a student. The sort is a privacy control, not tidiness. Do not
+// "improve" it into a frequency or recency ordering.
+// ============================================================
+const MIN_MISCONCEPTION_COHORT = 2;      // per CONCEPT: how many students must have missed it
+const MIN_MISCONCEPTION_CLASS_SIZE = 5;  // per MATERIAL: how big the pool must be to hide in
+
+function _aggregateMisconceptions(completers, principleLabels) {
+  const labels = principleLabels || {};
+  // principle_id -> { students:Set, beliefs:Set }
+  const byPrinciple = new Map();
+  completers.forEach((s, studentIdx) => {
+    const cards = Array.isArray(s.cards) ? s.cards : [];
+    for (const c of cards) {
+      if (!c || c.kind !== 'misconception') continue;
+      const pid = c.principle_id;
+      // F9 parity: a Scorer/matcher that drifts must never surface a concept the
+      // material does not contain.
+      if (!pid || !(pid in labels)) continue;
+      let e = byPrinciple.get(pid);
+      if (!e) { e = { students: new Set(), beliefs: new Set() }; byPrinciple.set(pid, e); }
+      // Keyed by INDEX, not by any student identifier -- the count must be
+      // "how many people", and no id needs to enter this function to get it.
+      e.students.add(studentIdx);
+      const label = typeof c.label === 'string' ? c.label.trim() : '';
+      if (label) e.beliefs.add(label);
+    }
+  });
+  const out = [];
+  for (const [pid, e] of byPrinciple) {
+    if (e.students.size < MIN_MISCONCEPTION_COHORT) continue;   // the floor
+    if (!e.beliefs.size) continue;                              // nothing to say
+    out.push({
+      principleId: pid,
+      label: labels[pid],
+      studentCount: e.students.size,
+      beliefs: [...e.beliefs].sort(),   // AUDIT: sorted = un-orderable back to students
+    });
+  }
+  // Most-missed concept first -- the one a professor should spend Thursday on.
+  // Ties broken by label so the order is stable across reloads.
+  return out.sort((a, b) => b.studentCount - a.studentCount || String(a.label).localeCompare(String(b.label)));
+}
+
 // shapeProfReport — (reportMode, sessions, principleLabels) → the prof response.
 //   sessions: [{ sessionId, name, completion, phase, disclosedMode, studentShareLevel,
 //                principleGaps, profReport }]
 //   principleLabels: { principle_id: label }  (from the decomposition, for the map)
-function shapeProfReport({ reportMode, sessions, principleLabels }) {
+//   includeMisconceptions: opt-in for the aggregate-misconception block (blocker 7).
+//     PASSED IN rather than read from the environment so this stays a pure function
+//     and both states are unit-testable. server.js supplies the flag.
+function shapeProfReport({ reportMode, sessions, principleLabels, includeMisconceptions = false }) {
   const mat = REPORT_MODE_ORDER[reportMode] ?? 0;
   if (mat === 0) return { mode: 'none', reportsDisabled: true };       // F3
 
@@ -1919,6 +2033,25 @@ function shapeProfReport({ reportMode, sessions, principleLabels }) {
       n: scoreCount[pid] || 0,
       completerCount,
     }));
+
+    // The beliefs behind the numbers (blocker 7). SAME cohort as the means above --
+    // eff>=2 and actually completed -- so the two halves of the map can never
+    // disagree about who is in the class.
+    if (includeMisconceptions) {
+      out.misconceptionFloor = MIN_MISCONCEPTION_COHORT;
+      if (completerCount < MIN_MISCONCEPTION_CLASS_SIZE) {
+        // THE COHORT GATE. Withheld, and said so -- see the AUDIT above on why the
+        // count is reported rather than the section simply being absent.
+        out.misconceptions = [];
+        out.misconceptionsWithheld = {
+          reason: 'cohort_too_small',
+          need: MIN_MISCONCEPTION_CLASS_SIZE,
+          have: completerCount,
+        };
+      } else {
+        out.misconceptions = _aggregateMisconceptions(completers, principleLabels);
+      }
+    }
   }
 
   // Named per-student gaps — sessions at eff>=3 ONLY (the firewall: anonymous mode
@@ -2066,6 +2199,8 @@ module.exports = {
   shapeProfReport,
   shapeCompletionCounts,
   REPORT_MODE_ORDER,
+  MIN_MISCONCEPTION_COHORT,
+  MIN_MISCONCEPTION_CLASS_SIZE,
   DISCLOSURE_NOTICES,
   EMIT_REPORTS_TOOL,
   DECOMPOSE_TOOL,

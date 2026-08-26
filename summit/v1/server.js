@@ -1,4 +1,4 @@
-const { isFlagOn } = require('./lib/feature-flags.js');  // one flag reader: 1/true/yes/on all mean on
+const { isFlagOn, isFlagOff } = require('./lib/feature-flags.js');  // one flag reader: 1/true/yes/on all mean on
 // Load environment variables from .env FIRST — before any require or constant
 // reads process.env. (Bug 2026-07-21: CURRICULUM_DESIGNER_ENABLED was read at
 // module-eval below, but dotenv.config() ran after it, so the .env value was
@@ -10462,7 +10462,27 @@ app.get('/api/probe/v2/material/:materialId/reports', async (req, res) => {
     if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
     const data = await db.getProbeReportsForMaterial(req.params.materialId, req.user_id);
     if (!data) return res.status(404).json({ error: 'material_not_found' });
-    return res.status(200).json(probeV2.shapeProfReport(data));
+    // AGGREGATE MISCONCEPTIONS (blocker 7) are ON. Taylor ruled the rung
+    // (aggregate_gaps), the field set (the short label only) and the floor (2
+    // students per concept) on 2026-08-26, then ruled again to ship live rather
+    // than dark. What crosses is constrained in the pure shaper, not here.
+    //
+    // A KILL SWITCH, NOT AN OPT-IN -- note isFlagOff, and note the INVERTED name.
+    // This is the PAYWALL_DISABLED shape, used here for the same reason: on a
+    // consent surface the failure that matters is "we cannot turn it off in a
+    // hurry", not "it did not turn on". Setting PROF_MISCONCEPTIONS_DISABLED to
+    // any of 1/true/yes/on withdraws the whole block from every professor
+    // immediately, with no deploy, and the response reverts to byte-identical to
+    // its pre-2026-08-26 shape.
+    //
+    // AUDIT: the block is empty in practice unless MISCONCEPTION_CARDS_ENABLED was
+    // on at SCORING time -- that flag is what writes sessions.probe_cards, and a
+    // session scored without it has no cards and never will. Both flags are one
+    // system; see DEBUGGING.md.
+    return res.status(200).json(probeV2.shapeProfReport({
+      ...data,
+      includeMisconceptions: isFlagOff('PROF_MISCONCEPTIONS_DISABLED'),
+    }));
   } catch (err) {
     console.error('[probe-v2/material-reports] failed:', err.message);
     return res.status(500).json({ error: 'internal' });
