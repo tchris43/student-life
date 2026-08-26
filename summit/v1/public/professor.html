@@ -1195,7 +1195,7 @@
         materials.forEach((m) => c.appendChild(renderMaterial(m)));
         focusPendingProbe();
         // Resume polling any still-decomposing material — survives a page refresh.
-        materials.forEach((m) => { if (m.status === 'decomposing') watchDecomposing(m.materialId); });
+        materials.forEach((m) => { if (m.status === 'decomposing') watchDecomposing(m.materialId, m); });
       } catch (e) {
         setProbeState('Could not reach the server. Refresh to try again.', true);
       }
@@ -1216,17 +1216,22 @@
       el.classList.add('fading');
       setTimeout(() => { el.textContent = text; el.classList.remove('fading'); }, 240);
     }
-    function startDz(firstMsg) {
+    // `scroll` is opt-OUT, not opt-in: every pre-existing caller is a deliberate
+    // hand-off the professor just triggered (an upload, a new pass), where yanking
+    // the page to the indicator is the point. Only the silent re-arm below passes
+    // false -- a watch resumed by a page refresh must never move the page under
+    // someone who is reading a different card.
+    function startDz(firstMsg, { scroll = true } = {}) {
       let i = firstMsg ? -1 : 0;
       dzPinned = false;
       $('decomposing').style.display = 'block'; $('dzMsg').textContent = firstMsg || DECOMP_MSGS[0];
-      $('decomposing').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      if (scroll) $('decomposing').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       if (dzTimer) clearInterval(dzTimer);
       dzTimer = setInterval(() => { i = Math.min(i + 1, DECOMP_MSGS.length - 1); dzSwap(DECOMP_MSGS[i]); }, 6000);
     }
-    // Pin one message and stop the rotation. Also REVEALS the box: a watch resumed
-    // after a page refresh (loadMaterials) never called startDz, so without this the
-    // long-wait notice would have nowhere to land.
+    // Pin one message and stop the rotation. Reveals the box too -- dzEnsureVisible
+    // below should already have done that, and this is the belt to its braces: a
+    // notice with nowhere to land is the exact failure being designed out.
     function dzHold(text) {
       if (dzTimer) clearInterval(dzTimer);
       dzTimer = null;
@@ -1235,6 +1240,26 @@
       $('dzMsg').textContent = text;
     }
     function stopDz() { if (dzTimer) clearInterval(dzTimer); dzTimer = null; dzPinned = false; $('decomposing').style.display = 'none'; }
+
+    // #decomposing is ONE box, but a professor can have several materials carving at
+    // once -- loadMaterials arms a watch per decomposing row. So the first material
+    // to finish used to blank the indicator for every other one still building: the
+    // same vanishing-spinner defect as the six-minute timeout, reached through a
+    // different door. Hide the box only when nothing is left to watch; otherwise
+    // leave it exactly as it stands, still rotating or still pinned, because it now
+    // belongs to the material that is still going.
+    function stopDzUnlessWatching() { if (!watching.size) stopDz(); }
+
+    // Show the box for a watch that nobody announced. A watch armed by loadMaterials
+    // -- a page REFRESH mid-carve, which is what a professor does when a demo looks
+    // stuck -- never went through startDz, so the page showed no indicator at all
+    // until the six-minute notice finally revealed it. Never scrolls, and never
+    // speaks over a pinned notice.
+    function dzEnsureVisible() {
+      if (dzPinned) return;
+      if ($('decomposing').style.display === 'block') return;
+      startDz(null, { scroll: false });
+    }
 
     // Watch a decomposing material → refresh the list when it finishes. Tracked in
     // a Set so a refresh-resumed watch can't double-run.
@@ -1269,12 +1294,36 @@
     function dzPollCfg() { return Object.assign({}, DZ_POLL, window.__DZ_POLL_OVERRIDE || {}); }
 
     const DZ_LONG_WAIT_MSG = 'This is taking longer than usual — still working.';
-    const watching = new Set();
-    function watchDecomposing(materialId) {
+
+    // id → title. A Map rather than a Set because the box has to be able to say
+    // WHOSE wait it is describing (see dzLabel).
+    const watching = new Map();
+
+    // One box, possibly several carves. With a single material the copy stays
+    // exactly as it always read -- that is the case Reynolds sees, and it is not
+    // ambiguous, so it pays nothing for a clarification it does not need. Name the
+    // material only once a second carve makes "this is taking longer" genuinely
+    // unclear. Read live, not at watch-arm time: the count changes underneath.
+    function dzLabel(materialId) {
+      if (watching.size < 2) return '';
+      const title = watching.get(materialId);
+      return title ? title + ' — ' : '';
+    }
+
+    function watchDecomposing(materialId, material) {
       if (watching.has(materialId)) return;
-      watching.add(materialId);
+      watching.set(materialId, (material && material.title) || '');
+      dzEnsureVisible();
       const cfg = dzPollCfg();
-      const startedAt = Date.now();
+      // Date the wait from when the MATERIAL was created, not from when this watch
+      // armed. Refreshing mid-carve is exactly what a professor does when a demo
+      // looks stuck, and a watch-arm clock silently restarts the six minutes every
+      // time he does it -- deferring the one message that explains the wait for as
+      // long as he keeps asking for it. professor.html:986 already dates its
+      // 4-minute card hint this way. Falls back to now if the stamp is missing or
+      // unparseable, which is the old behaviour and never worse than it.
+      const created = material && material.createdAt ? Date.parse(material.createdAt) : NaN;
+      const startedAt = Number.isNaN(created) ? Date.now() : created;
       let lastAttempt = 0;
       let announced = false;
       let timer = null;
@@ -1284,12 +1333,19 @@
           const res = await authedFetch('/api/probe/v2/material/' + encodeURIComponent(materialId) + '/status');
           const j = await res.json().catch(() => ({}));
           if (typeof j.attempt === 'number') {
-            if (lastAttempt && j.attempt > lastAttempt) startDz('Refining the plan (pass ' + j.attempt + ')…');
+            // A pinned notice WINS. Without this guard a second material's new pass
+            // clears the pin, the announcing watch re-pins on its next tick, and the
+            // box swaps text every few seconds -- which reads as broken, the exact
+            // opposite of the reassurance the notice exists to give. Pass-N is
+            // nice-to-have detail; "still working" is the load-bearing message.
+            if (lastAttempt && j.attempt > lastAttempt && !dzPinned) {
+              startDz(dzLabel(materialId) + 'Refining the plan (pass ' + j.attempt + ')…');
+            }
             lastAttempt = j.attempt;
           }
           if (['ready', 'published', 'failed'].includes(j.status)) {
             stop();
-            stopDz();
+            stopDzUnlessWatching();
             // ORDER MATTERS, and it used to be backwards. loadMaterials() opens by
             // writing 'Loading your probes…' into #probe-state and clears it when the
             // list lands, so setting the failure copy FIRST meant it was always wiped
@@ -1309,7 +1365,7 @@
         if (Date.now() - startedAt >= cfg.slowAfterMs) {
           // Re-pin, not just pin once: a later 'pass N' startDz above restarts the
           // rotation, which would silently bury the notice.
-          if (!announced || !dzPinned) dzHold(DZ_LONG_WAIT_MSG);
+          if (!announced || !dzPinned) dzHold(dzLabel(materialId) + DZ_LONG_WAIT_MSG);
           announced = true;
         }
         timer = setTimeout(poll, announced ? cfg.slowMs : cfg.fastMs);
@@ -1403,7 +1459,7 @@
         }
         const j = await res.json().catch(() => ({}));
         if (res.status !== 202) {
-          stopDz();
+          stopDzUnlessWatching();
           // Every page-selection refusal carries a plain sentence saying what to
           // type instead (lib/ocr.js pageRangeMessage) — show it verbatim and
           // reopen the form, because this is the professor's to fix in one edit.
@@ -1434,7 +1490,7 @@
         }
         loadMaterials();   // shows the new probe as "decomposing"; its watcher stops the indicator when done
       } catch (err) {
-        stopDz();
+        stopDzUnlessWatching();
         setProbeState('Upload failed. Try again.', true);
       }
     });

@@ -10,6 +10,10 @@
 // Taylor ruled fork A on 2026-08-25: never stop polling. Six minutes becomes a
 // copy change ("still working") plus a slower cadence, never a terminal state.
 //
+// Every spec below is one way the professor ends up looking at nothing, or at
+// something that reads as broken. They are the same defect wearing different
+// clothes, which is why they live in one file.
+//
 // WHAT IT PINS:
 //   1. Past the threshold the notice is VISIBLE. This is the whole bug -- the
 //      old code showed nothing at all.
@@ -21,11 +25,18 @@
 //      spinner hidden, list reloaded. Never giving up must not mean never landing.
 //   5. A genuine 'failed' still says failed. Fork C was rejected, but the real
 //      failure path must not have been softened into silence on the way past it.
-//   6. The rotating build copy cannot repaint over the notice. The rotator holds
-//      on its last message forever, so this is a live overwrite hazard.
-//
-//   7. A reload that itself fails is not talked over. The failure copy points at
+//   6. The rotating build copy cannot repaint over the notice.
+//   7. A reload that itself failed is not talked over. The failure copy points at
 //      a "Try again" button, which is not on screen if the list never rendered.
+//   8. A watch armed by a page REFRESH shows the indicator immediately, rather
+//      than nothing at all until the six-minute notice reveals the box.
+//   9. One material finishing does not blank the box for another still carving.
+//      #decomposing is a single shared box and every carve shares it.
+//  10. The wait is dated from the material, not from when the watch armed, so
+//      refreshing mid-carve cannot defer the notice indefinitely.
+//  11. With more than one carve the notice names its material; with one it does
+//      not, because the single-probe copy is not ambiguous and pays nothing.
+//  12. A pinned notice outranks a sibling's pass-N progress message.
 //
 // TEST SEAM: the page reads window.__DZ_POLL_OVERRIDE at watch start, so the
 // six-minute threshold is reachable in seconds. The production defaults (3s /
@@ -38,37 +49,48 @@
 
 const { test, expect } = require('@playwright/test');
 
-/** Scaled-down cadence: poll every 120ms, announce after 500ms, then 400ms apart. */
+/** Scaled-down cadence: poll every 120ms, announce after 500ms, then 600ms apart. */
 const FAST = 120;
-const SLOW = 400;
+const SLOW = 600;
 const SLOW_AFTER_MS = 500;
-
-const MATERIAL = {
-  materialId: 'm0',
-  title: 'Lecture 1 - dynamic programming over trees',
-  reportMode: 'named_gaps',
-  courseId: null,
-  createdAt: '2026-08-25T10:00:00Z',
-};
+/** Midpoint the two phases are judged against -- see the cadence spec. */
+const MID = (FAST + SLOW) / 2;
 
 const NOTICE = 'This is taking longer than usual';
+const TITLE_A = 'Lecture 1 - dynamic programming over trees';
+const TITLE_B = 'Lecture 2 - amortized analysis';
+
+/** A material whose carve started `ageMs` ago. Default: just now. */
+function mat(materialId, title, ageMs = 0) {
+  return {
+    materialId,
+    title,
+    status: 'decomposing',
+    reportMode: 'named_gaps',
+    courseId: null,
+    ageMs,
+  };
+}
 
 /**
- * Stub everything professor.html touches on load. The status endpoint reads from
- * a mutable box so a test can flip the outcome mid-flight, and every poll is
- * timestamped in Node (never via page.evaluate inside a route handler, which
- * would contend with the very request being served).
+ * Stub everything professor.html touches on load.
  *
- * `listStatus` is deliberately separate from `status`: the LIST is what arms the
- * watch, so it must stay 'decomposing' even in the test where the status
- * endpoint reports a failure.
+ * The status endpoint reads per-material from a mutable box so a test can flip
+ * one carve's outcome mid-flight while another keeps running. Polls are
+ * timestamped in Node, never via page.evaluate inside a route handler, which
+ * would contend with the very request being served.
+ *
+ * createdAt is stamped at stub time rather than hardcoded, because the page now
+ * dates the wait from the MATERIAL -- a fixed date in the past would trip the
+ * threshold on the first poll and erase the fast phase these tests measure.
  */
-async function stub(page, { status = 'decomposing' } = {}) {
-  const box = { status, listStatus: 'decomposing', polls: 0, times: [], listFetches: 0, listDown: false };
+async function stub(page, { mats = [mat('m0', TITLE_A)], slowAfterMs = SLOW_AFTER_MS } = {}) {
+  const box = { mats, polls: {}, times: {}, listFetches: 0, listDown: false, attempt: null };
+  mats.forEach((m) => { box.polls[m.materialId] = 0; box.times[m.materialId] = []; });
 
-  await page.addInitScript(([fastMs, slowMs, slowAfterMs]) => {
-    window.__DZ_POLL_OVERRIDE = { fastMs, slowMs, slowAfterMs };
-  }, [FAST, SLOW, SLOW_AFTER_MS]);
+  await page.addInitScript(([fastMs, slowMs, after]) => {
+    window.__DZ_POLL_OVERRIDE = { fastMs, slowMs, slowAfterMs: after };
+  }, [FAST, SLOW, slowAfterMs]);
 
   await page.route('**/@supabase/supabase-js@*', (r) => r.fulfill({
     contentType: 'application/javascript',
@@ -86,30 +108,44 @@ async function stub(page, { status = 'decomposing' } = {}) {
     box.listFetches += 1;
     if (box.listDown) return r.abort();   // the reload itself fails
     return r.fulfill({
-    json: {
-      materials: [{ ...MATERIAL, status: box.listStatus }],
-      availableModes: ['gapfinder'],
-    },
-  });
+      json: {
+        materials: box.mats.map((m) => ({
+          materialId: m.materialId,
+          title: m.title,
+          status: m.status,
+          reportMode: m.reportMode,
+          courseId: m.courseId,
+          createdAt: new Date(Date.now() - m.ageMs).toISOString(),
+        })),
+        availableModes: ['gapfinder'],
+      },
+    });
   });
   await page.route('**/api/probe/v2/materials/completion', (r) => r.fulfill({ json: { materials: [] } }));
   await page.route('**/api/probe/v2/material/*/status', (r) => {
-    box.polls += 1;
-    box.times.push(Date.now());
-    return r.fulfill({ json: { status: box.status } });
+    const id = (r.request().url().match(/material\/([^/]+)\/status/) || [])[1];
+    const m = box.mats.find((x) => x.materialId === id);
+    box.polls[id] = (box.polls[id] || 0) + 1;
+    (box.times[id] = box.times[id] || []).push(Date.now());
+    const body = { status: m ? m.status : 'decomposing' };
+    if (box.attempt !== null) body.attempt = box.attempt;
+    return r.fulfill({ json: body });
   });
   await page.route('**/api/courses**', (r) => r.fulfill({ json: { courses: [] } }));
 
   return box;
 }
 
-/** Land on the probes view with a material decomposing and its watch armed. */
-async function openWatching(page) {
+/**
+ * Land on the probes view. Note there is no upload here -- loadMaterials arms the
+ * watch directly, which IS the page-refresh-mid-carve path.
+ */
+async function openWatching(page, ids = ['m0']) {
   await page.goto('/professor.html#probes');
-  await expect(page.locator('#probe-m0')).toBeVisible();
+  for (const id of ids) await expect(page.locator('#probe-' + id)).toBeVisible();
 }
 
-test.describe('past the 6-minute threshold', () => {
+test.describe('past the six-minute threshold', () => {
   test('the professor is told it is still working, instead of the spinner vanishing', async ({ page }) => {
     await stub(page);
     await openWatching(page);
@@ -126,18 +162,18 @@ test.describe('past the 6-minute threshold', () => {
     await openWatching(page);
     await expect(page.locator('#dzMsg')).toContainText(NOTICE, { timeout: 15_000 });
 
-    const atNotice = box.polls;
+    const atNotice = box.polls.m0;
     const listAtNotice = box.listFetches;
     await page.waitForTimeout(SLOW * 4);
 
     // COUNTER-EXAMPLE (proven by injection): make the threshold terminal again --
-    // stop(); stopDz(); loadMaterials(); -- and the list re-fetch below goes to 1.
+    // stop(); stopDz(); loadMaterials(); -- and the list re-fetch below goes up.
     //
     // Counting POLLS alone is not enough and was the first draft's mistake: the
     // old code's loadMaterials() re-armed a fresh watch, so polls kept climbing
     // even though the browser HAD given up and hidden the spinner. The giving-up
     // is what re-fetches the list, so that is the honest signal.
-    expect(box.polls).toBeGreaterThan(atNotice);
+    expect(box.polls.m0).toBeGreaterThan(atNotice);
     expect(box.listFetches).toBe(listAtNotice);
     await expect(page.locator('#decomposing')).toBeVisible();
   });
@@ -148,12 +184,18 @@ test.describe('past the 6-minute threshold', () => {
     await expect(page.locator('#dzMsg')).toContainText(NOTICE, { timeout: 15_000 });
     await page.waitForTimeout(SLOW * 4);
 
-    const gaps = box.times.slice(1).map((t, i) => t - box.times[i]);
+    const t = box.times.m0;
+    const gaps = t.slice(1).map((x, i) => x - t[i]);
     expect(gaps.length).toBeGreaterThan(4);
-    // Index-free on purpose: the threshold is wall clock now, so exactly WHICH poll
-    // trips it is not fixed. Assert the shape only -- it starts fast and ends slow.
-    expect(Math.min(...gaps.slice(0, 2))).toBeLessThan(SLOW);
-    expect(Math.min(...gaps.slice(-2))).toBeGreaterThan(FAST);
+    // Index-free AND contention-tolerant, both learned the hard way. The threshold
+    // is wall clock, so exactly which poll trips it is not fixed -- and asserting on
+    // the FIRST gaps flaked under six parallel workers, where page-load contention
+    // stretches exactly the early gaps this was reading. So: the fastest gap
+    // anywhere must belong to the fast phase, and the tail must be slow. Judged
+    // against the midpoint, which contention has to cross by 2x to produce a false
+    // red rather than merely brushing a boundary.
+    expect(Math.min(...gaps)).toBeLessThan(MID);
+    expect(Math.min(...gaps.slice(-2))).toBeGreaterThan(MID);
   });
 
   test('the rotating build copy cannot repaint over the notice', async ({ page }) => {
@@ -167,14 +209,122 @@ test.describe('past the 6-minute threshold', () => {
   });
 });
 
+test.describe('the indicator belongs to whoever is still carving', () => {
+  test('a watch armed by a page refresh shows the indicator right away', async ({ page }) => {
+    // No upload happened here -- loadMaterials armed the watch, which is what a
+    // refresh mid-carve does. Before dzEnsureVisible the page showed NOTHING at
+    // all until the six-minute notice finally revealed the box.
+    //
+    // COUNTER-EXAMPLE (proven by injection): delete the dzEnsureVisible() call at
+    // the top of watchDecomposing and this goes red.
+    await stub(page, { slowAfterMs: 60_000 });   // threshold far off; only the reveal is under test
+    await openWatching(page);
+    await expect(page.locator('#decomposing')).toBeVisible({ timeout: 5_000 });
+    // ...and it is the ordinary build copy, not the long-wait notice.
+    await expect(page.locator('#dzMsg')).not.toContainText(NOTICE);
+  });
+
+  test('one probe finishing does not blank the box for another still building', async ({ page }) => {
+    const box = await stub(page, {
+      mats: [mat('m0', TITLE_A), mat('m1', TITLE_B)],
+      slowAfterMs: 60_000,
+    });
+    await openWatching(page, ['m0', 'm1']);
+    await expect(page.locator('#decomposing')).toBeVisible();
+
+    box.mats[0].status = 'published';   // the first carve lands; the second is still going
+
+    // COUNTER-EXAMPLE (proven by injection): change stopDzUnlessWatching() back to
+    // an unconditional stopDz() and this goes red -- m0 finishing hides the box
+    // while m1 is still carving, which is the vanishing spinner by another door.
+    await page.waitForTimeout(SLOW * 3);
+    await expect(page.locator('#decomposing')).toBeVisible();
+
+    const stillPolling = box.polls.m1;
+    await page.waitForTimeout(SLOW * 2);
+    expect(box.polls.m1).toBeGreaterThan(stillPolling);
+  });
+
+  test('the wait is dated from the material, so a refresh cannot defer the notice', async ({ page }) => {
+    // A carve that started 30s ago, with a 10s threshold. Dating from the material
+    // means the notice is already due and lands on the first poll. Dating from
+    // when the watch armed -- the old behaviour -- would make the professor wait
+    // another full 10s, and every further refresh would reset it again.
+    //
+    // COUNTER-EXAMPLE (proven by injection): set `const startedAt = Date.now()`
+    // and this goes red on the 3s deadline below.
+    await stub(page, { mats: [mat('m0', TITLE_A, 30_000)], slowAfterMs: 10_000 });
+    await openWatching(page);
+    await expect(page.locator('#dzMsg')).toContainText(NOTICE, { timeout: 3_000 });
+  });
+});
+
+test.describe('whose wait is it', () => {
+  test('one carve is not named, because one carve is not ambiguous', async ({ page }) => {
+    await stub(page);
+    await openWatching(page);
+    await expect(page.locator('#dzMsg')).toContainText(NOTICE, { timeout: 15_000 });
+    // The copy Reynolds sees on Thursday is unchanged.
+    await expect(page.locator('#dzMsg')).not.toContainText(TITLE_A);
+  });
+
+  test('two carves name the material the notice is about', async ({ page }) => {
+    await stub(page, { mats: [mat('m0', TITLE_A), mat('m1', TITLE_B)] });
+    await openWatching(page, ['m0', 'm1']);
+
+    // COUNTER-EXAMPLE (proven by injection): make dzLabel return '' unconditionally
+    // and this goes red -- the box says "this is taking longer" about neither.
+    await expect(page.locator('#dzMsg')).toContainText(NOTICE, { timeout: 15_000 });
+    await expect(page.locator('#dzMsg')).toContainText(/Lecture [12] /);
+  });
+
+  test('a pinned notice outranks a sibling pass-N message', async ({ page }) => {
+    const box = await stub(page, { mats: [mat('m0', TITLE_A), mat('m1', TITLE_B)] });
+    box.attempt = 1;
+    await openWatching(page, ['m0', 'm1']);
+    await expect(page.locator('#dzMsg')).toContainText(NOTICE, { timeout: 15_000 });
+
+    // Record every WRITE, not every repaint and not the final state.
+    //
+    // Two instruments were wrong before this one. A final-state assertion passes on
+    // the broken build, because the announcing watch re-pins within one interval and
+    // the flicker has healed by the time you look. A MutationObserver is also wrong:
+    // its callback is microtask-batched and reads textContent at callback time, so a
+    // value written and overwritten in the same tick never appears -- which is
+    // exactly the shape of this defect. Both were green against the un-guarded
+    // build. Shadowing the instance's textContent setter catches every assignment,
+    // including the ones that are immediately painted over.
+    await page.evaluate(() => {
+      window.__dzSeen = [];
+      const el = document.getElementById('dzMsg');
+      const desc = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent');
+      Object.defineProperty(el, 'textContent', {
+        configurable: true,
+        get() { return desc.get.call(this); },
+        set(v) { window.__dzSeen.push(String(v)); desc.set.call(this, v); },
+      });
+    });
+
+    // A new decompose pass starts while the notice is pinned.
+    box.attempt = 2;
+    await page.waitForTimeout(SLOW * 4);
+
+    // COUNTER-EXAMPLE (proven by injection): drop the `&& !dzPinned` guard on the
+    // pass-N startDz and this goes red -- the box swaps to "Refining the plan",
+    // the announcing watch re-pins seconds later, and it flickers between the two.
+    const seen = await page.evaluate(() => window.__dzSeen);
+    expect(seen.join(' | ')).not.toContain('Refining the plan');
+    await expect(page.locator('#dzMsg')).toContainText(NOTICE);
+  });
+});
+
 test('a slow decompose that eventually finishes still lands', async ({ page }) => {
   const box = await stub(page);
   await openWatching(page);
   await expect(page.locator('#dzMsg')).toContainText(NOTICE, { timeout: 15_000 });
 
   // The server finishes at minute nine. Never giving up must not mean never landing.
-  box.status = 'published';
-  box.listStatus = 'published';
+  box.mats[0].status = 'published';
   await expect(page.locator('#decomposing')).toBeHidden({ timeout: 15_000 });
   await expect(page.locator('#probe-m0')).toBeVisible();
   await expect(page.locator('#probe-state')).not.toContainText('finish building');
@@ -183,8 +333,12 @@ test('a slow decompose that eventually finishes still lands', async ({ page }) =
 test('a genuine failure still reports as a failure', async ({ page }) => {
   // Fork C (call the timeout a failure) was rejected -- but the REAL failure path
   // must not have been softened into silence on the way past it.
-  await stub(page, { status: 'failed' });
+  //
+  // It has to fail MID-carve: a material already 'failed' in the list never arms a
+  // watch at all, so setting it up front would test nothing and quietly pass.
+  const box = await stub(page);
   await openWatching(page);
+  box.mats[0].status = 'failed';
   await expect(page.locator('#probe-state')).toContainText('finish building', { timeout: 15_000 });
   await expect(page.locator('#decomposing')).toBeHidden();
 });
@@ -197,7 +351,7 @@ test('a failure message never talks over a reload that itself failed', async ({ 
   await openWatching(page);
 
   box.listDown = true;
-  box.status = 'failed';
+  box.mats[0].status = 'failed';
 
   // COUNTER-EXAMPLE (proven by injection): drop the
   // `!$('probe-state').classList.contains('err')` guard and this goes red -- the

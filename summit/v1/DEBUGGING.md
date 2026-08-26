@@ -692,7 +692,12 @@ Chunked decompose turns + a final reconcile, so a source too big to decompose in
 - If **the long-wait notice appears and then gets replaced by build copy a few seconds later**: `dzPinned` was cleared and the `DECOMP_MSGS` rotator repainted `#dzMsg`. The rotator holds on its last message forever, and `startDz()` (including the `Refining the plan (pass N)…` call inside the watch) clears the pin by design. The watch re-pins on its next tick, so a flicker is expected; a PERMANENT loss means the re-pin (`if (!announced || !dzPinned)`) is gone.
 - If **the threshold seems to take far longer than six minutes**: it is wall clock now, not a poll count, so it should not — but a backgrounded tab throttles `setTimeout` to roughly one call a minute, so the next POLL after the deadline can be up to a minute late. Counting polls (the pre-2026-08-25 shape) made this much worse, which is why it changed.
 - If **"A probe didn't finish building — use Try again" never appears on a genuinely failed probe**: it used to be written BEFORE `loadMaterials()`, which opens by putting 'Loading your probes…' into `#probe-state` and clears it when the list lands — so the copy was always wiped unread. Fixed 2026-08-25: `await loadMaterials()` first, then speak, and only into a `#probe-state` that is not already showing an error (a reload that itself failed must not be talked over, since the "Try again" button it names is not on screen).
-- Pinned by `tests/browser/decompose-spinner.spec.js` (7 specs, counter-examples proven by injection). The 6-minute threshold is reachable in seconds there via `window.__DZ_POLL_OVERRIDE`, read by `dzPollCfg()` at watch start.
+- If **one probe finishing makes the spinner disappear while ANOTHER is still building**: `#decomposing` is a single shared box and `loadMaterials` arms a watch per decomposing row, so an unconditional `stopDz()` in the terminal branch blanks the indicator for every other carve. Fixed 2026-08-26: the watch and both upload-error paths call `stopDzUnlessWatching()`, which hides only when `watching.size` is 0. If it recurs, something went back to calling `stopDz()` directly.
+- If **a page refresh mid-carve shows no indicator at all**: `dzEnsureVisible()` at the top of `watchDecomposing` is what reveals the box for a watch armed by `loadMaterials` rather than by an upload (which goes through `startDz`). It deliberately does not scroll and does not overwrite a pinned notice.
+- If **the six-minute notice is late after a refresh**: it should not be — the wait is dated from `material.createdAt`, not from when the watch armed, so a refresh cannot restart the clock. If it IS restarting, `startedAt` fell back to `Date.now()`, which happens when the list row carries no parseable `createdAt`.
+- If **the box says "Lecture 3 — this is taking longer…" for a single probe**, or says nothing about which probe when two are building: `dzLabel()` prefixes the material title only when `watching.size >= 2`. Single-carve copy is deliberately unchanged.
+- If **the box flickers between "still working" and "Refining the plan (pass N)…"**: the `&& !dzPinned` guard on the pass-N `startDz` is gone. A pinned notice outranks pass-N progress (Taylor ruled 2026-08-26) precisely because the announcing watch re-pins seconds later and the swap reads as broken.
+- Pinned by `tests/browser/decompose-spinner.spec.js` (13 specs, counter-examples proven by injection). The 6-minute threshold is reachable in seconds there via `window.__DZ_POLL_OVERRIDE`, read by `dzPollCfg()` at watch start. **Note on instrumenting `#dzMsg` in a test:** a `MutationObserver` is NOT sufficient — its callback is microtask-batched and reads `textContent` at callback time, so a value written and immediately overwritten never appears, which is the exact shape of the flicker defects here. Shadow the element's `textContent` setter instead.
 
 ## Curriculum Designer — design session (intake→architect, lib/curriculum-designer.js)
 - If **Approve always says "Could not start — please try again" and no retry ever works** — specifically on a session the learner RESUMED (project page → Continue, i.e. `/?sessionId=…`) rather than started fresh (`/?projectId=…&new=1`): the button had no project id. `window.__projectIdFromUrl` is URL-only by design (it is the first-turn signal that writes `sessions.project_id`), and a resume URL carries no `projectId`, so the POST went to `/api/projects/null/curriculum/approve` and could never succeed. Fixed 2026-08-03 (`public/index.html`): a separate `window.__activeProjectId` is seeded from the URL and BACKFILLED in `loadSession` from `meta.projectId`; the Approve handler reads it and shows "Missing project — reopen this session from your project page" if it is genuinely absent. If this recurs, check that the backfill still runs (it sits next to the `showProjectIndicator(loadedProjectId)` call) and that the handler reads `__activeProjectId`, NOT `__projectIdFromUrl`. Note the sibling limitation two entries below: a mid-architect resume does not re-draw the approve card at all, so this only bites once the Architect re-proposes.
@@ -1079,3 +1084,27 @@ inherits it, so never add per-call-site provider branches.
   reaches the deck only via `merged.dropped_leaf_keys` at approve (server.js →
   db.writeCanonicalFluencyNodes). Check the entry carries a real `leaf_key`; the word
   bank matches on that alone and ignores `source`.
+
+## Fluency chunk grain — leaf | movement | session (#326, migration 094 — 2026-08-26)
+- If a movement or session rep is REJECTED by the DB with a not-null violation on
+  `node_id`: migration 094 has not been applied to that environment. It is the
+  migration that drops the NOT NULL so a cumulative-session production — which
+  spans every trunk and has no node of its own — can be stored at all.
+- If every `fluency_reps.level` is NULL on rows written after 094: the caller is not
+  passing `level`. `appendFluencyRep` deliberately OMITS the column when the
+  argument is absent (so legacy leaf callers write the row they always did), which
+  means a forgetful new caller looks exactly like a legacy one. Check the call site,
+  not the schema.
+- If a resent SESSION-grain turn banks twice: check `db.js` `appendFluencyRep` —
+  `onConflict` must switch to `drill_session_id,scope_id,turn_index` when
+  `node_id` is null. 084's index cannot see node-less rows because NULLs are
+  DISTINCT in a unique index, so the node-keyed target finds no conflict and
+  inserts a second row. Silent; corrupts the consolidation curve.
+- If `latency_ms` is NULL on every rep: that is the CURRENT deterministic-drill
+  behaviour, not a bug in the write path — `lib/fluency-drill-deterministic.js`
+  passes `latencyMs: null` on purpose (timing was scoped to the speed round). Scott's
+  #326/#324 ask for latency at movement and session grain; capturing it needs a clock
+  OUTSIDE `lib/fluency-drill-machine.js`, which is pure by design (#271 replay).
+- If leaf strength math suddenly moves after 094: it should not. `getFluencyRepsByNodeIds`
+  filters `.in('node_id', nodeIds)`, so node-less session rows can never match a leaf
+  query. If it did move, something started reading reps without that filter.
