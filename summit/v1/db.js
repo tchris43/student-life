@@ -15,6 +15,9 @@
 
 const { createClient } = require('@supabase/supabase-js');
 const { providerTag } = require('./lib/llm-provider.js');
+// The assistant-side stand-in probe-v2 writes when a turn failed. Read here so
+// countProbeExchanges can keep those rows OUT of the scoring gate - see there.
+const { TURN_FAILED_MARKER } = require('./lib/generation-failures.js');
 
 let _client = null;
 
@@ -3947,20 +3950,33 @@ async function getEncodingStatus(sessionId) {
 //
 // Callers with no turn concept (lib/fluency-cards.js, the pre-#283 LLM drill) omit
 // it, land outside the partial unique index, and behave exactly as before.
+// `level` + `scopeId` (#326, migration 094) are the CHUNK GRAIN. A leaf rep points
+// at its leaf, a movement rep points at its trunk, and a cumulative-session rep
+// points at NOTHING — it spans every trunk and no node represents it, so it
+// carries scope_id and a null node_id instead. That is the one case where nodeId
+// may be absent, and it is required to be accompanied by a scope: a rep that
+// identifies neither a node nor a scope is unattributable and is refused here
+// rather than written as an orphan.
 async function appendFluencyRep({
   nodeId, drillSessionId = null, assistanceLevel = null, latencyMs = null, outcome = null,
-  turnIndex = null,
+  turnIndex = null, level = null, scopeId = null,
 }) {
   const client = getClient();
   if (!client) throw new Error('appendFluencyRep requires Supabase to be configured');
-  if (!nodeId) throw new Error('appendFluencyRep: nodeId required');
+  // Session grain is the ONLY node-less rep. Spelling the exemption out this way
+  // (rather than `if (!nodeId && !scopeId)`) keeps a leaf caller that simply lost
+  // its node from silently landing as a scope-wide row.
+  if (!nodeId && level !== 'session') throw new Error('appendFluencyRep: nodeId required');
+  if (!nodeId && !scopeId) throw new Error('appendFluencyRep: session-grain rep requires scopeId');
   const row = {
-    node_id: nodeId,
+    node_id: nodeId || null,
     drill_session_id: drillSessionId,
     assistance_level: assistanceLevel,
     latency_ms: latencyMs,
     outcome,
   };
+  if (level !== null && level !== undefined) row.level = level;
+  if (scopeId !== null && scopeId !== undefined) row.scope_id = scopeId;
   if (turnIndex !== null && turnIndex !== undefined) row.turn_index = turnIndex;
 
   // The keyed path UPSERTS against the partial unique index and ignores the
@@ -3973,11 +3989,16 @@ async function appendFluencyRep({
   // error on the exact path this exists to make succeed. maybeSingle() + the null
   // guard below is that case, and it is a SUCCESS — see the return.
   const keyed = row.turn_index !== undefined;
+  // TWO dedupe keys, because a node-less row cannot use the first one. 084's index
+  // is (drill_session_id, node_id, turn_index) and NULLs are DISTINCT in a unique
+  // index, so a session-grain row would slip past it and bank twice on a resend —
+  // the exact failure 084 exists to stop. Migration 094 adds the node-less
+  // counterpart keyed on scope instead; pick whichever matches this row.
+  const onConflict = row.node_id
+    ? 'drill_session_id,node_id,turn_index'
+    : 'drill_session_id,scope_id,turn_index';
   const q = keyed
-    ? client.from('fluency_reps').upsert(row, {
-      onConflict: 'drill_session_id,node_id,turn_index',
-      ignoreDuplicates: true,
-    })
+    ? client.from('fluency_reps').upsert(row, { onConflict, ignoreDuplicates: true })
     : client.from('fluency_reps').insert(row);
 
   const { data, error } = keyed
@@ -4010,18 +4031,28 @@ async function appendFluencyRep({
 
 // Appends one speed-round item (timing + accuracy). Automaticity derives from
 // these. Separate from reps — no assistance factors.
-async function appendFluencySpeedItem({ nodeId, speedRoundId = null, latencyMs = null, correct = null }) {
+// Same chunk-grain contract as appendFluencyRep (#326, migration 094). Scott
+// certifies at the TWO ENDS — the leaf speed round that exists today, and a timed
+// whole-session production — so this helper has to be able to record a timed item
+// that belongs to a scope rather than to any one node.
+async function appendFluencySpeedItem({
+  nodeId, speedRoundId = null, latencyMs = null, correct = null, level = null, scopeId = null,
+}) {
   const client = getClient();
   if (!client) throw new Error('appendFluencySpeedItem requires Supabase to be configured');
-  if (!nodeId) throw new Error('appendFluencySpeedItem: nodeId required');
+  if (!nodeId && level !== 'session') throw new Error('appendFluencySpeedItem: nodeId required');
+  if (!nodeId && !scopeId) throw new Error('appendFluencySpeedItem: session-grain item requires scopeId');
+  const row = {
+    node_id: nodeId || null,
+    speed_round_id: speedRoundId,
+    latency_ms: latencyMs,
+    correct,
+  };
+  if (level !== null && level !== undefined) row.level = level;
+  if (scopeId !== null && scopeId !== undefined) row.scope_id = scopeId;
   const { data, error } = await client
     .from('fluency_speed_items')
-    .insert({
-      node_id: nodeId,
-      speed_round_id: speedRoundId,
-      latency_ms: latencyMs,
-      correct,
-    })
+    .insert(row)
     .select('id, created_at')
     .single();
   if (error) {
@@ -5886,7 +5917,31 @@ async function countProbeExchanges(sessionId) {
     .eq('session_id', sessionId)
     .eq('role', 'user');
   if (error) throw new Error(`countProbeExchanges failed: ${error.message}`);
-  return count || 0;
+
+  // Subtract the turns that FAILED. probe-v2 writes the learner's question down
+  // even when the generation died (so a 429 is not invisible), but that row is a
+  // USER row and would otherwise push the session toward the >5 bar. A student
+  // who hit three rate limits and re-sent each time would clear "worth scoring"
+  // on two real answers - under 30-students-on-Sonnet that is the expected case,
+  // not the edge. Taylor ruled 2026-08-26: exclude them.
+  //
+  // The marker is matched exactly and only on ASSISTANT rows, which no learner can
+  // author, so this cannot be spoofed from the client.
+  //
+  // FAIL-SOFT: a failure here falls back to the raw count rather than throwing.
+  // This function is the gate that decides whether a finished scan gets scored at
+  // all; a refinement to it must never become a new way for scoring to die.
+  const { count: failedTurns, error: failedErr } = await client
+    .from('messages')
+    .select('*', { count: 'exact', head: true })
+    .eq('session_id', sessionId)
+    .eq('role', 'assistant')
+    .eq('content', TURN_FAILED_MARKER);
+  if (failedErr) {
+    console.error(`[probe-v2] could not exclude failed turns from the count for ${sessionId}: ${failedErr.message} - using the raw count`);
+    return count || 0;
+  }
+  return Math.max(0, (count || 0) - (failedTurns || 0));
 }
 
 // Thin/abandoned session (≤5 exchanges): no Scorer ran.

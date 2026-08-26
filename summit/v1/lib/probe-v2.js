@@ -20,7 +20,7 @@ const spine = require('./probe-spine.js');
 // generating surfaces still recording nothing on failure (fluency-drill.js:813
 // and probe-chat.js:580 were already wired). With ~30 students on Sonnet at
 // once, 429s are likely and every one of them was invisible.
-const { recordGenerationFailure, PHASE } = require('./generation-failures.js');
+const { recordGenerationFailure, PHASE, TURN_FAILED_MARKER } = require('./generation-failures.js');
 
 // Spec: Scorer "retries twice; on final failure → results_delayed" → 3 attempts.
 const SCORER_MAX_ATTEMPTS = 3;
@@ -1018,13 +1018,6 @@ const END_PROBE_TOOL = {
 };
 
 // ── SSE helpers (mirror probe-chat.js) ──
-// What stands in for the assistant turn when the generation died before producing
-// one. NOT '': recordChatExchange always inserts the PAIR, and an empty assistant
-// message is re-sent on every later turn and rejected by Anthropic, which bricks
-// the session permanently (probe-v2-aff5e753 msg 14680). A non-empty marker makes
-// the failed turn diagnosable without being fatal.
-const TURN_FAILED_MARKER = '(No reply - this turn failed. The learner saw an error message here.)';
-
 // Which SSE error code the learner's client gets. The point is that a rate limit
 // and a crash are DIFFERENT ADVICE: one says wait and send it again, the other
 // says this is broken. Until now probe-v2 collapsed both into 'handler_failed'
@@ -1742,11 +1735,13 @@ ${CLOSING_PROBLEM_NOTICE}`;
     // undiagnosable - message ids ran consecutive with no gap to find, so four
     // failures left one accidental clue between them.
     // Not awaited, for the same reason the recorder is not.
-    // AUDIT: the marker is visible in the learner's own transcript pane and reaches
-    // the Scorer as a turn, and a retry re-sends the same question, so the failed
-    // exchange shows up beside the successful one. Honest and diagnosable, but it
-    // IS a transcript the learner and the Scorer both read - the wording is a
-    // judgement call, not a mechanical one.
+    // The marker row does NOT count toward the >5-exchanges scoring gate:
+    // db.countProbeExchanges subtracts these back out (Taylor ruled 2026-08-26).
+    // Otherwise a student who hit three 429s and re-sent would clear the bar on
+    // two real answers and be scored on a scan they never really did.
+    // AUDIT: the marker is still visible in the learner's own transcript pane and
+    // still reaches the Scorer as a turn, and a retry re-sends the same question,
+    // so the failed exchange shows up beside the successful one.
     if (!turnPersisted) {
       try {
         Promise.resolve(persist({

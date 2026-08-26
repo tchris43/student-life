@@ -80,17 +80,23 @@ up for a demo on 2026-07-22 and was never contacted.
       counter-example proven by removing the call and watching it go red. Unit gate
       2227/2227.
 
-      **Three things it does NOT cover -- the first needs a ruling:**
-      1. **The failed turn counts toward the scoring gate.** The transcript row is a
-         USER row and `countProbeExchanges` (`db.js:5880`) counts user rows only, so
-         a failure plus the learner's re-send each add +1 toward the ">5 exchanges =
-         worth scoring" bar in `runScoringTrigger`. A student who hits three 429s can
-         clear it on two real answers. Under 30-students-on-Sonnet that is the
-         expected case, not the edge. **Taylor to rule: accept, or exclude the failed
-         pair from the count.**
-      2. **The marker reaches the Scorer**, not only the learner's transcript pane --
+      **Scoring gate: RULED and closed.** Taylor ruled 2026-08-26 to exclude the
+      failed turns, and `db.countProbeExchanges` now does — it subtracts a second
+      count of ASSISTANT rows carrying the marker, so a student who hits three 429s
+      and re-sends no longer clears the ">5 exchanges = worth scoring" bar on two
+      real answers. The marker moved into `lib/generation-failures.js` so `db.js` and
+      `probe-v2.js` share ONE string; two copies would have put failed turns back in
+      the count silently. Matching only assistant rows means it cannot be spoofed by
+      a learner typing the marker into the chat box, and the exclusion query is
+      fail-soft to the raw count — this function decides whether a finished scan is
+      scored at all, so a refinement to it must never become a new way for scoring to
+      die. Pinned by `tests/unit/probe-v2-db.test.js`, counter-example proven by
+      deleting the subtraction.
+
+      **Two things it still does NOT cover:**
+      1. **The marker reaches the Scorer**, not only the learner's transcript pane --
          paired with a question that then appears a second time verbatim on retry.
-      3. **The empty-turn path still records nothing.** `probe-v2.js:1676` refuses to
+      2. **The empty-turn path still records nothing.** `probe-v2.js:1676` refuses to
          persist an empty response and does not throw, so it never reaches the catch:
          no transcript row, no failure row, no error code. Pre-existing, untouched,
          and now the LAST silent path -- which makes it easy to believe it is covered.

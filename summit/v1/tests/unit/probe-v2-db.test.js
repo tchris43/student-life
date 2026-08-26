@@ -14,6 +14,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const db = require('../../db.js');
+const { TURN_FAILED_MARKER } = require('../../lib/generation-failures.js');
 
 // Minimal fake client tailored to these helpers. Records calls for assertions.
 function buildFakeClient({ rpcReturn = { data: null, error: null }, updateReturn = /** @type {any} */ ({ error: null }), selectSingleReturn = { data: null, error: null }, selectListReturn = { data: [], error: null }, upsertReturn = { error: null }, insertReturn = { data: null, error: null }, deleteReturn = { error: null } } = {}) {
@@ -351,7 +352,11 @@ test('markProbeResultsDelayed nulls the lease stamp for immediate re-claim', asy
 // Counter-example: counting ALL messages (incl. assistant) → 2× the real
 // count → a thin session wrongly clears the >5 bar and gets scored. Using
 // role='user' (not message_count/2) avoids the counter's race window too.
-function buildCountFakeClient({ count = 0, error = null } = {}) {
+// `count` is the learner-turn count; `failed` is how many of them died before the
+// model answered (probe-v2 writes the question down anyway, so a 429 is not
+// invisible — those rows must NOT count toward the >5 scoring bar). The fake
+// answers the second query by role, so a test can set them independently.
+function buildCountFakeClient({ count = 0, failed = 0, error = null, failedError = null } = {}) {
   const calls = { selects: [] };
   const client = {
     from(table) {
@@ -360,7 +365,11 @@ function buildCountFakeClient({ count = 0, error = null } = {}) {
           const ctx = { table, fields, opts, where: {} };
           const builder = {
             eq(col, val) { ctx.where[col] = val; return builder; },
-            then(resolve) { calls.selects.push(ctx); resolve({ count, error, data: null }); },
+            then(resolve) {
+              calls.selects.push(ctx);
+              if (ctx.where.role === 'assistant') return resolve({ count: failed, error: failedError, data: null });
+              return resolve({ count, error, data: null });
+            },
           };
           return builder;
         },
@@ -378,6 +387,43 @@ test('countProbeExchanges counts user-role messages for the session', async () =
   assert.equal(sel.table, 'messages');
   assert.deepEqual(sel.opts, { count: 'exact', head: true });
   assert.deepEqual(sel.where, { session_id: 's1', role: 'user' });
+});
+
+// ── failed turns are excluded from the scoring gate (Taylor ruled 2026-08-26) ──
+// probe-v2 writes the learner's question down even when the generation died, so a
+// 429 leaves a trace instead of nothing. That row is a USER row, so without this
+// subtraction a student who hit three rate limits and re-sent each time would clear
+// the ">5 exchanges = worth scoring" bar on two real answers and be scored on a scan
+// they never really did. With 30 students on Sonnet that is the expected case.
+// Counter-example: drop the second query in db.countProbeExchanges and return
+// `count` → this returns 8 instead of 5 and the thin session gets scored.
+test('countProbeExchanges subtracts the turns that failed', async () => {
+  const { client, calls } = buildCountFakeClient({ count: 8, failed: 3 });
+  db.__setMockClient(client);
+  assert.equal(await db.countProbeExchanges('s1'), 5);
+  const failedSel = calls.selects[1];
+  assert.equal(failedSel.table, 'messages');
+  // ASSISTANT rows only — a learner cannot author one, so the marker can't be spoofed
+  // by typing it into the chat box.
+  assert.equal(failedSel.where.role, 'assistant');
+  assert.equal(failedSel.where.content, TURN_FAILED_MARKER);
+  assert.equal(failedSel.where.session_id, 's1');
+});
+
+test('countProbeExchanges never goes negative', async () => {
+  const { client } = buildCountFakeClient({ count: 1, failed: 4 });
+  db.__setMockClient(client);
+  assert.equal(await db.countProbeExchanges('s1'), 0);
+});
+
+// FAIL-SOFT: this function decides whether a finished scan is scored at all, so a
+// refinement to it must never become a new way for scoring to die.
+// Counter-example: throw on failedErr instead of falling back → runScoringTrigger's
+// step 1 rejects and the session is never scored.
+test('countProbeExchanges falls back to the raw count if the exclusion query fails', async () => {
+  const { client } = buildCountFakeClient({ count: 7, failedError: { message: 'boom' } });
+  db.__setMockClient(client);
+  assert.equal(await db.countProbeExchanges('s1'), 7);
 });
 
 test('countProbeExchanges returns 0 when count is null', async () => {

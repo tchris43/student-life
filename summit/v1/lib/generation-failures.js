@@ -122,4 +122,17 @@ function recordGenerationFailure(deps, {
   }
 }
 
-module.exports = { recordGenerationFailure, describeError, PHASE };
+// What stands in for the assistant turn when a generation died before producing
+// one, so the learner's question is still written down instead of vanishing.
+//
+// NOT '': recordChatExchange always inserts the PAIR, and an empty assistant
+// message is re-sent on every later turn and rejected by Anthropic, which bricks
+// the session permanently (probe-v2-aff5e753 msg 14680).
+//
+// It lives HERE, not in probe-v2.js, because db.countProbeExchanges must
+// recognise these rows to keep them OUT of the scoring gate (Taylor ruled
+// 2026-08-26). Two copies of the string in two files is exactly the drift that
+// would put failed turns back into the count silently.
+const TURN_FAILED_MARKER = '(No reply - this turn failed. The learner saw an error message here.)';
+
+module.exports = { recordGenerationFailure, describeError, PHASE, TURN_FAILED_MARKER };
