@@ -370,8 +370,186 @@ test('the matcher can decline: no_misconception drops the card', async () => {
     materialId: MATERIAL, callModelWithTool: model, sessionId: 's1',
   });
   assert.strictEqual(cards.length, 1);
-  assert.strictEqual(cards[0].kind, 'gap', 'a declined belief is a gap, not a misconception');
+  // CHANGED 2026-08-26 (walk blocker 3): a decline is 'no_belief', not 'gap'.
+  // The matcher found nothing false to correct. That is NOT the same claim as
+  // "the learner was right" — see the schema note in lib/misconception-cards.js.
+  assert.strictEqual(cards[0].kind, 'no_belief', 'a declined belief is not a blank');
   assert.strictEqual(cards[0].belief, null);
-  assert.strictEqual(cards[0].match_status, 'absence');
+  assert.strictEqual(cards[0].match_status, 'no_misconception');
   assert.strictEqual(model.calls.length, 1, 'declining must NOT trigger the empty-field retry');
+});
+
+// ══════════════════════════════════════════════════════════════════════════
+// WALK 2026-08-26 — the report misreported what happened. Blockers 3 / 4 / 5.
+// ══════════════════════════════════════════════════════════════════════════
+
+// BLOCKER 3 — THE CONTRACT. Two opposite outcomes must not share a kind.
+// probe.html renders every kind:'gap' as "nothing produced", so collapsing these
+// told a learner who answered in his own words that he had said nothing. Session
+// probe-v2-6fc4ccd3 shipped FOUR such rows.
+//
+// COUNTER-EXAMPLE (proven red before this landed): change the no_misconception
+// branch in lib/misconception-cards.js back to kind:'gap' / 'absence' and the
+// notStrictEqual below fails.
+test('BLOCKER 3: a keyword blank and a matcher decline are DIFFERENT kinds', async () => {
+  // Path 1 — the Scorer recorded a blank. Screened textually, no model call.
+  const blankModel = fakeModel({});
+  const blank = await buildMisconceptionCards({
+    gaps: [gap({ principle_id: 'P4', blurb: 'No production. Could not name it.', score: 10 })],
+    materialId: MATERIAL, callModelWithTool: blankModel, sessionId: 's1',
+  });
+
+  // Path 2 — P7's REAL blurb from the walk. The Scorer said he produced the
+  // answer; the matcher declined because there was no wrong belief in it.
+  const declineModel = fakeModel({
+    no_misconception: true,
+    problem_id: '', connection: '', explanation: '', belief_restated: '', belief_short: '',
+  });
+  const answered = await buildMisconceptionCards({
+    gaps: [gap({
+      principle_id: 'P7',
+      name: 'Memoized runtime O(n)',
+      blurb: "Correct answer stated. Reasoning stopped at 'each subproblem computed once' "
+        + 'without connecting to the pruned recursion tree node count.',
+      score: 62,
+    })],
+    materialId: MATERIAL, callModelWithTool: declineModel, sessionId: 's1',
+  });
+
+  assert.strictEqual(blank[0].kind, 'gap');
+  assert.strictEqual(blank[0].match_status, 'absence');
+  assert.strictEqual(blankModel.calls.length, 0, 'a textual blank must not cost a model call');
+
+  assert.strictEqual(answered[0].kind, 'no_belief');
+  assert.strictEqual(answered[0].match_status, 'no_misconception');
+
+  assert.notStrictEqual(blank[0].kind, answered[0].kind,
+    'the report cannot say "nothing produced" for both — that is blocker 3');
+  // The label is what the chip and the arrival row read. A decline used to carry
+  // none, so it fell through to whatever the next fallback happened to be.
+  assert.strictEqual(answered[0].label, 'Memoized runtime O(n)');
+});
+
+// BLOCKER 4 — ONE MOMENT, ONE NOTE. Turn 17851 of session probe-v2-6fc4ccd3 was
+// scored under two principles; the report drew the same sentence twice, and only
+// the copy whose catalog covered the belief carried a problem.
+//
+// COUNTER-EXAMPLE (proven red before this landed): drop the dedupeByQuote() call
+// at the end of buildMisconceptionCards and cards.length is 2.
+test('BLOCKER 4: one quoted moment yields one card, and it is the one with a problem', async () => {
+  const TURN = '17851';
+  const QUOTE = 'well it would be O(2^n) because there are n levels each with 2 options';
+  const transcript = [
+    { id: '17850', role: 'assistant', content: 'What would the runtime look like?' },
+    { id: TURN, role: 'user', content: QUOTE },
+  ];
+  // The matcher answers differently per principle, exactly as it did live: one
+  // list covered the belief, the other's candidate discriminated something else.
+  const calls = [];
+  const model = async (system, messages) => {
+    calls.push(messages);
+    // Keyed on what the model can actually SEE: the candidate list it was handed.
+    // The principle id is not in the prompt; the authored problems are.
+    const covered = /LC518/.test(JSON.stringify(messages));
+    return {
+      content: [{
+        type: 'tool_use',
+        input: {
+          problem_id: covered ? 'LC518' : '',
+          connection: covered ? 'It will count 9 here instead of 4.' : '',
+          explanation: 'You said each level has two options, but the problem gives three.',
+          belief_restated: 'You said the recursion branches two ways.',
+          belief_short: 'Recursion branches two ways',
+          quote: QUOTE,
+          quote_turn: TURN,
+        },
+      }],
+    };
+  };
+
+  const cards = await buildMisconceptionCards({
+    gaps: [
+      gap({ principle_id: 'P2', name: 'Naive Fibonacci runtime', score: 60 }),
+      gap({ principle_id: 'P10', name: 'Recursion tree analysis', score: 52 }),
+    ],
+    materialId: MATERIAL, callModelWithTool: model, sessionId: 's1', transcript,
+  });
+
+  assert.strictEqual(cards.length, 1, 'the same sentence must not be drawn twice');
+  assert.ok(cards[0].problem, 'the surviving copy is the one with somewhere to go');
+  assert.strictEqual(cards[0].problem.id, 'LC518');
+  assert.strictEqual(calls.length, 2, 'both principles are still SCORED and still asked about');
+
+  // BLAST-RADIUS PIN. lib/probe-v2.js _aggregateMisconceptions counts one student
+  // per (principle_id, misconception card) toward MIN_MISCONCEPTION_COHORT for the
+  // professor's view. Dedupe therefore REMOVES this student from the losing
+  // principle's count -- accepted, and small. What must never happen is the
+  // survivor carrying a merged, invented or null principle_id, which would credit
+  // the belief to a concept nobody was scored on. It keeps the id it was born with.
+  assert.strictEqual(cards[0].principle_id, 'P10');
+});
+
+// THE NEGATIVE HALF. Deduping on quote_turn alone would collapse two genuinely
+// different beliefs stated inside one long answer. Counter-example: drop `quote`
+// from the key in dedupeByQuote and this drops to 1.
+test('BLOCKER 4 (negative): two different sentences in ONE turn stay two cards', async () => {
+  const TURN = '17851';
+  const A = 'each level has 2 options';
+  const B = 'the base case is zero ways';
+  const transcript = [{ id: TURN, role: 'user', content: A + ', and ' + B }];
+  let n = 0;
+  const model = async () => {
+    n += 1;
+    return {
+      content: [{
+        type: 'tool_use',
+        input: {
+          problem_id: '', connection: '',
+          explanation: 'That claim fails on the smallest case.',
+          belief_restated: 'You said something.',
+          belief_short: 'A belief',
+          quote: n === 1 ? A : B,
+          quote_turn: TURN,
+        },
+      }],
+    };
+  };
+  const cards = await buildMisconceptionCards({
+    gaps: [gap({ principle_id: 'P2' }), gap({ principle_id: 'P10' })],
+    materialId: MATERIAL, callModelWithTool: model, sessionId: 's1', transcript,
+  });
+  assert.strictEqual(cards.length, 2, 'different sentences are different notes');
+});
+
+// BLOCKER 5 (the leak folded in with it) — an unprobed row is the ONE card kind
+// with no Scorer name of its own, so it used to fall back to the Decomposer's raw
+// label, which states the answer. Group A closed this on the session rail and
+// never reached the report.
+//
+// COUNTER-EXAMPLE (proven red before this landed): put `pr.label` back in place
+// of conceptName(pr.label) and the raw assertion reappears.
+test('BLOCKER 5: an unprobed row shows a NAME, never the raw answer key', async () => {
+  const hierarchy = [
+    { id: 'P7', label: 'Memoized Fibonacci runtime: O(n) time because each of the O(n) distinct subproblems is computed exactly once' },
+    { id: 'P10', label: 'Half-and-half approach: divide the data set in half and recurse on the relevant half (e.g., binary search, merge sort)' },
+    { id: 'P11', label: 'ways(n) = ways(n-1) + ways(n-2) + ways(n-3)' },
+  ];
+  const cards = await buildMisconceptionCards({
+    gaps: [gap({ principle_id: 'P7', blurb: 'No production.' })],
+    materialId: MATERIAL, callModelWithTool: fakeModel({}), sessionId: 's1',
+    principleHierarchy: hierarchy,
+  });
+  const un = cards.filter((c) => c.kind === 'unprobed');
+  assert.strictEqual(un.length, 2, 'P7 was probed; P10 and P11 were not');
+
+  const p10 = un.find((c) => c.principle_id === 'P10');
+  assert.strictEqual(p10.label, 'Half-and-half approach');
+  assert.doesNotMatch(p10.label, /binary search/, 'the gloss is the answer key');
+  assert.strictEqual(p10.principle, p10.label, 'both fields the report reads are shortened');
+
+  // No name derivable (bare notation) => the positional name the rail already
+  // uses, never a truncated half-answer.
+  const p11 = un.find((c) => c.principle_id === 'P11');
+  assert.strictEqual(p11.label, 'Area 3');
+  assert.doesNotMatch(p11.label, /ways/);
 });

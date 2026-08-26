@@ -25,6 +25,10 @@
 // report. See lib/probe-v2.js: the scoring path throws; this must not.
 
 const { lookupProblems } = require('./misconception-catalog');
+// The SAME shortener the session rail uses (group A, 2026-08-26). Imported rather
+// than reimplemented so the report and the rail can never disagree about what a
+// concept is called. probe-spine.js has no requires of its own, so this cannot cycle.
+const { conceptName } = require('./probe-spine');
 
 // Cap on the model's one sentence. Not cosmetic: an unbounded "connection" turns
 // into an explanation, and the probe's whole posture is that it never explains.
@@ -436,18 +440,52 @@ async function buildMisconceptionCards({
       // come first: the empty-explanation retry below treats blank fields as a
       // matcher that failed, so checking this later would bully a correct
       // decline into inventing the belief it just declined to invent.
-      // The principle still reaches the learner - as a gap, which is what the
-      // scorer actually described.
+      //
+      // `kind: 'no_belief'`, NOT 'gap' (walk 2026-08-26, blocker 3). These two
+      // outcomes are different and shipped under one word for weeks:
+      //
+      //   looksLikeAbsence above  -> the Scorer recorded a BLANK, by keyword.
+      //   this branch             -> the MATCHER read the note and found nothing
+      //                              false in it to correct.
+      //
+      // Both used to write kind:'gap' + match_status:'absence', and probe.html
+      // renders every 'gap' as "nothing produced". Session
+      // probe-v2-6fc4ccd3-b4c3-412d-910d-31639b650267 shipped FOUR rows saying
+      // "nothing produced" for concepts the learner answered in his own words at
+      // turns 17855/17857/17859 -- and the Scorer's own note on one of them read
+      // "Correct answer stated." looksLikeAbsence returns FALSE on all four, so
+      // every one of them came through here.
+      //
+      // THE WORD IS "no wrong belief", NOT "correct" (Taylor, 2026-08-26, ruling on
+      // the intent-check). The first draft of this fix said "Correct" and would have
+      // OVER-credited, which is the worse direction: the whole product claim is that
+      // the probe finds what you do not know. PICK_PROBLEM_TOOL's own schema (:154)
+      // tells the model to decline in THREE cases, not one:
+      //   1. the answer was correct
+      //   2. the learner never produced it or never reached it
+      //   3. their words were correct FOR THE QUESTION THEY WERE ASKED
+      // Only case 1 is "correct". Of the four walk rows only P7 ("Correct answer
+      // stated") was unambiguously that; the other three read like "produced
+      // implicitly but never written formally". "No wrong belief" is the one phrase
+      // true of all three, and it is literally what this branch decided.
+      //
+      // AUDIT: this deliberately does NOT separate case 1 from case 2, which Taylor
+      // asked for and which this branch CANNOT know -- the tool returns one boolean.
+      // The finer split needs the matcher to report WHICH reason it declined for.
+      // That is model-facing text, so it goes through the prompt process against the
+      // replay rig in experiments/misconception/. Until then the scorer_note carried
+      // on the card is the only place the difference survives.
       if (out && out.no_misconception === true) {
         cards.push({
-          kind: 'gap',
+          kind: 'no_belief',
           principle_id: gap.principle_id,
           principle: gap.name || null,
+          label: gap.name || null,
           scorer_note: gap.blurb,
           belief: null, quote: null, quote_turn: null,
           problem: null, connection: null, explanation: null,
           score: typeof gap.score === 'number' ? gap.score : null,
-          match_status: 'absence',
+          match_status: 'no_misconception',
         });
         continue;
       }
@@ -530,14 +568,29 @@ async function buildMisconceptionCards({
   // report distinguishes "you are fine here" from "we never asked", which a
   // score alone cannot. Derived rather than stored twice - the hierarchy belongs
   // to the material and can change under a re-decompose.
+  //
+  // THE LABEL IS NOT A NAME here either (walk 2026-08-26). Every OTHER card kind
+  // takes its name from `gap.name`, which the Scorer writes short ("Memoized
+  // runtime O(n)"). An unprobed row has no Scorer read at all, so it used to fall
+  // back to the raw hierarchy label -- the Decomposer's ground truth, complete
+  // with the answer. Session probe-v2-43daf5e5 printed, on the report:
+  //   "Half-and-half approach: divide the data set in half and recurse on the
+  //    relevant half (e.g., binary search, merge sort)"
+  // Group A closed this on the rail (lib/probe-spine.js conceptName) and never
+  // reached this surface. Post-scan, so it does not invalidate a diagnostic the
+  // way the "Now:" heading did -- but it is the same leak and the same fix.
+  // No name derivable => a positional "Area N", exactly as the rail says it.
   const seen = new Set(cards.map((c) => c.principle_id));
-  for (const pr of (Array.isArray(principleHierarchy) ? principleHierarchy : [])) {
+  const hierarchy = Array.isArray(principleHierarchy) ? principleHierarchy : [];
+  for (let i = 0; i < hierarchy.length; i++) {
+    const pr = hierarchy[i];
     if (!pr || !pr.id || seen.has(pr.id)) continue;
+    const name = conceptName(pr.label) || `Area ${i + 1}`;
     cards.push({
       kind: 'unprobed',
       principle_id: pr.id,
-      principle: pr.label || null,
-      label: pr.label || null,
+      principle: name,
+      label: name,
       scorer_note: null,
       belief: null, quote: null, quote_turn: null,
       problem: null, connection: null, explanation: null,
@@ -545,7 +598,58 @@ async function buildMisconceptionCards({
       match_status: 'unprobed',
     });
   }
-  return cards;
+  return dedupeByQuote(cards);
+}
+
+// ── ONE MOMENT, ONE NOTE (walk 2026-08-26, blocker 4) ────────────────────────
+//
+// Taylor: "The two gaps were the exact same thing. One of them says there is no
+// problem to practice though."
+//
+// He was right, and the duplicate is NOT the matcher's fault. Session
+// probe-v2-6fc4ccd3 filed ONE sentence -- turn 17851, "well it would be O(2^n)
+// because there are n levels each with 2 options" -- under two principles the
+// carve keeps separate: P2 (recurrence-solving) and P3 (asymptotic-notation).
+// The Scorer is REQUIRED to emit one row per probed principle; that feeds the
+// class gap map, and nothing here touches it. But the report then drew the same
+// belief twice.
+//
+// WHY ONE COPY HAD NO PROBLEM, and why that is reassuring rather than alarming:
+// each principle's candidate list is its own. P2's list held LC509 Fibonacci
+// Number, which punishes exactly this belief -- matched. P3's list held only LC1
+// Two Sum, which discriminates something else entirely, and the matcher DECLINED
+// rather than force it. Both calls were correct. The match key is stable; the
+// duplication is upstream of it.
+//
+// THE KEY IS THE QUOTE, not the principle. Two cards are the same note when they
+// point at the same verbatim sentence in the same turn -- which is what the
+// learner actually sees, since the report highlights that sentence in the
+// transcript. Both halves are required: quote_turn alone would collapse two
+// genuinely different beliefs stated in one long answer.
+//
+// AUDIT: this drops a card from the LEARNER'S report only. probe_principle_gaps
+// is untouched, so the per-principle score, the lecture score and the professor's
+// class map all still see both rows. If a future reader counts cards to derive
+// coverage, it will now undercount by the number of collapsed duplicates.
+function dedupeByQuote(cards) {
+  const bestAt = new Map();   // key -> index in `out` of the copy we are keeping
+  const out = [];
+  for (const c of cards) {
+    const turn = c && c.quote_turn ? String(c.quote_turn) : '';
+    const quote = c && c.quote ? String(c.quote).trim() : '';
+    // No quote => nothing to compare. Held, unprobed, correct and belief-only
+    // cards all land here and are never deduped, which is right: an absence has
+    // no moment to be a duplicate of.
+    if (!turn || !quote) { out.push(c); continue; }
+    const key = `${turn}\u0000${quote}`;
+    if (!bestAt.has(key)) { bestAt.set(key, out.length); out.push(c); continue; }
+    // KEEP THE ONE WITH SOMEWHERE TO GO. A card carrying a matched problem is
+    // strictly more useful than the same belief with nothing attached, and it was
+    // the copy whose catalog actually covered the belief.
+    const at = bestAt.get(key);
+    if (!out[at].problem && c.problem) out[at] = c;
+  }
+  return out;
 }
 
 function toCard(gap, problem, connection, matchStatus, explanation, restated, shortLabel, quote, quoteTurn) {
@@ -581,6 +685,7 @@ function toCard(gap, problem, connection, matchStatus, explanation, restated, sh
 
 module.exports = {
   buildMisconceptionCards,
+  dedupeByQuote,
   looksLikeAbsence,
   looksLikeStrength,
   hasErrorLanguage,

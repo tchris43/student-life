@@ -972,6 +972,11 @@
       border-radius:999px; padding:4px 11px; display:inline-flex; align-items:center; gap:7px;
     }
     .rep .chip::before{content:''; width:5px; height:5px; border-radius:50%; background:var(--r-green);}
+    .rep .cov{
+      margin:12px 0 0; font-size:12.5px; line-height:1.55; color:var(--r-faint);
+      max-width:62ch;
+    }
+    .rep .cov b, .rep .cov i{color:var(--r-ink); font-style:normal;}
     .rep .chip.unprobed{color:var(--r-faint);}
     .rep .chip.unprobed::before{background:var(--r-rule);}
 
@@ -2635,6 +2640,19 @@
     function repBuild(cards, title, turnCount) {
       repNotes = (cards || []).filter((c) => c && c.kind === 'misconception');
       repHeld = (cards || []).filter((c) => c && (c.kind === 'held' || c.kind === 'unprobed'));
+      // THREE OUTCOMES, THREE WORDS (walk 2026-08-26, blocker 3). 'correct' and
+      // 'gap' both used to arrive as kind:'gap' and both rendered "nothing
+      // produced" - on a scan where the learner had answered in his own words.
+      // See lib/misconception-cards.js for which branch writes which.
+      //   no_belief -> the matcher read the note and found nothing false in it
+      //   gap       -> the Scorer recorded a blank; nothing was said
+      // AUDIT: 'no_belief' does NOT mean the learner was right. It also covers
+      // 'never reached it' — see the schema note in lib/misconception-cards.js.
+      // Do not shorten this word to "Correct" without that split existing.
+      // AUDIT: a report scored BEFORE 2026-08-26 has no 'no_belief' cards at all -
+      // its declines are stored as 'gap', and nothing here can tell them apart
+      // after the fact. Old reports keep reading "nothing produced".
+      const noBelief = (cards || []).filter((c) => c && c.kind === 'no_belief');
       const gapsOnly = (cards || []).filter((c) => c && c.kind === 'gap');
 
       const glist = repNotes.map((c, i) =>
@@ -2649,6 +2667,9 @@
         '<span class="chip' + (c.kind === 'unprobed' ? ' unprobed' : '') + '">'
         + gvEsc(c.label || c.principle || '')
         + (c.kind === 'unprobed' ? ' — not probed' : '') + '</span>').join('')
+        + noBelief.map((c) =>
+          '<span class="chip">' + gvEsc(c.label || c.principle || '')
+          + ' — no wrong belief</span>').join('')
         + gapsOnly.map((c) =>
           '<span class="chip unprobed">' + gvEsc(c.label || c.principle || '')
           + ' — nothing produced</span>').join('');
@@ -2669,8 +2690,15 @@
         +   '<div class="stats">'
         +     '<div class="stat bad"><span class="n">' + repNotes.length + '</span>'
         +       '<span class="k">Notes</span></div>'
-        +     '<div class="stat warn"><span class="n">' + gapsOnly.length + '</span>'
-        +       '<span class="k">Nothing produced</span></div>'
+        +     '<div class="stat"><span class="n">' + noBelief.length + '</span>'
+        +       '<span class="k">No wrong belief</span></div>'
+        // Rendered ONLY when it is not zero. A real blank is rare - neither run of
+        // the 2026-08-26 walk produced one - and a permanent "0 Nothing produced"
+        // tile is a fourth number to read carrying no information.
+        +     (gapsOnly.length
+          ? '<div class="stat warn"><span class="n">' + gapsOnly.length + '</span>'
+            + '<span class="k">Nothing produced</span></div>'
+          : '')
         +     '<div class="stat"><span class="n">'
         +       repHeld.filter((c) => c.kind === 'unprobed').length + '</span>'
         +       '<span class="k">Not probed</span></div>'
@@ -2682,7 +2710,7 @@
         +       '<div class="tabs" role="tablist">'
         +         '<button class="tab" type="button" role="tab" data-panel="note" aria-selected="true">The note</button>'
         +         '<button class="tab" type="button" role="tab" data-panel="gaps" aria-selected="false">'
-        +           'Everything probed <span class="badge">' + (repNotes.length + repHeld.length + gapsOnly.length) + '</span>'
+        +           'Everything probed <span class="badge">' + (repNotes.length + repHeld.length + noBelief.length + gapsOnly.length) + '</span>'
         +         '</button>'
         +       '</div></div>'
         +     '<div class="panels">'
@@ -2714,7 +2742,17 @@
         +         (chips
           ? '<div class="held"><span class="lab">Held under questioning &mdash; '
             + repHeld.filter((c) => c.kind === 'held').length + '</span>'
-            + '<div class="row">' + chips + '</div></div>'
+            + '<div class="row">' + chips + '</div>'
+            // Same sentence as the arrival screen's foot, for the same reason: the
+            // "Not probed" tile in the header above is a number with no account of
+            // itself, and this panel is where its chips are actually read.
+            + (repHeld.some((c) => c.kind === 'unprobed')
+              ? '<p class="cov"><b>A scan samples.</b> It asks a set number of '
+                + 'questions and stops, so it reaches most of the map and never all of '
+                + 'it. Anything marked <i>not probed</i> never came up &mdash; it '
+                + 'isn&rsquo;t scored, and a blank there isn&rsquo;t a zero.</p>'
+              : '')
+            + '</div>'
           : '')
         +       '</div></div>'
         +     '</div>'
@@ -2860,10 +2898,20 @@
           + '</' + tag + '>';
       }).join('');
 
+      // WHY, not just WHAT (walk 2026-08-26, blocker 5). This line already said a
+      // blank is not a zero. Taylor still asked "why was 1 not probed?" - because
+      // nothing on either report surface says a scan SAMPLES. It asks a set number
+      // of questions and stops, so on a map with more principles than that it
+      // reaches most and never all. That is the design, not a miss.
+      //
+      // AUDIT: deliberately states no numbers. lib/probe-spine.js TYPICAL_SCAN
+      // (7-10, measured 2026-08-20) is the real range, and a second hand-typed copy
+      // of it here would silently drift the day that constant moves.
       const foot = counts.none
-        ? '<p class="a-foot">' + counts.none + ' principle' + (counts.none === 1 ? '' : 's')
-          + ' never came up in your conversation &mdash; they aren\'t scored, and a blank '
-          + 'here isn\'t a zero.</p>'
+        ? '<p class="a-foot"><b>A scan samples.</b> It asks a set number of questions '
+          + 'and stops, so on a map this size it reaches most principles and never all '
+          + 'of them. ' + counts.none + ' never came up in your conversation '
+          + '&mdash; they aren&rsquo;t scored, and a blank here isn&rsquo;t a zero.</p>'
         : '';
 
       const noteCount = Object.keys(noteIndex).length;
