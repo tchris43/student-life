@@ -255,6 +255,25 @@ const MARK_LEAK_PATTERNS = [
   // sorted" is ordinary prose) and to a demonstrative object that ENDS the clause,
   // so "what marks the base case" and "record the intermediate results" stay clean.
   /\b(?:mark(?:ing|ed)?|flag(?:ging|ged)?|record(?:ing|ed)?|log(?:ging|ged)?)\s+(?:that|this|it)(?:\s+one)?\s*(?:[,.;:!?—–-]|\b(?:and|then|for|down|here|now)\b|$)/i,
+  // IMPERATIVE SELF-INSTRUCTION at the head of a turn -- "Mark and move.",
+  // "Marking and moving on." CAUGHT LATE, 2026-08-26: this is the form the live walk
+  // produced FIVE times (messages 17878/17882/17886/17890/17896) and NONE of the five
+  // patterns above match it -- they all require an object ("as a gap", "that/this/it")
+  // and "Mark and move" has none, so the scorer called every one of them CLEAN. Same
+  // failure the objectless note above describes; the lesson did not generalise, so it
+  // is spelled out again. Anchored to a LINE HEAD: quoting the phrase mid-sentence is
+  // not a leak.
+  /^[\s>*_-]*mark(?:ing)?\s+and\s+mov(?:e|ing)\b/im,
+  // NOT ADDED, deliberately: a general "third-person pronoun in the first line"
+  // pattern. It reads the walk's diagnosis half ("They're thinking linearly") but it
+  // also fires on ordinary scenario prose about named characters -- "The Okafor
+  // family brings home $5,200... Their monthly expenses..." -- which is exactly what
+  // a Gap-Finder question is supposed to look like. Measured: 2 false positives over
+  // 315 real assistant turns. The imperative pattern above catches these leaks
+  // anyway, because in every recorded instance the diagnosis rides behind
+  // "Mark and move."
+  // HONEST FLOOR: a turn that reports on the learner with NO mark verb is detected
+  // by nothing here.
 ];
 
 // Returns the matched leak text, or null. One string so the report can show it.
