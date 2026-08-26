@@ -5,6 +5,19 @@
 **Date:** 2026-07-22
 **Status:** DRAFT — discussion material, not legal advice. Every document in this folder is a non-lawyer draft meant to make the meeting efficient and give you a starting point to correct. Please treat all terms, numbers, and structures as proposals to be reviewed.
 
+> ## ⚠️ SUPERSEDED FOR THE 2026-08-27 MEETING — use `09_ATTORNEY_MEETING_AGENDA_2026-08-27.md`
+>
+> This July document is kept for history. **Three of its facts are now wrong**, and reading it
+> cold will mislead:
+> - Scott's surname is **Harker** (confirmed 2026-08-26); "confirm last name" is resolved.
+> - The founders' split is **45/45 with BYU at 10%**, not 50/50 — the BYU assignment
+>   (effective 2026-08-04) postdates this document entirely.
+> - **A business bank account exists and there is no revenue.** Anything here implying a
+>   banking problem or a Stripe-to-personal-account arrangement is out of date.
+>
+> It also predates the **BYU Software Assignment** and **Invention Disclosure #2026-144**,
+> which are now the highest-priority items. See `07_BYU_Assignment_review_notes.md`.
+
 ---
 
 ## 1. What the business is (30-second version)

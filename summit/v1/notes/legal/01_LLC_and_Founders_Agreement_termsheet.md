@@ -2,6 +2,16 @@
 
 **Status:** DRAFT for attorney review. Not legal advice. This captures the founders' intentions so the lawyer can turn them into a proper Operating Agreement + formation filings. Bracketed items need confirmation.
 
+> ## ⚠️ SUPERSEDED — use `05_Operating_Agreement_termsheet_DECIDED.md`
+>
+> The founders ruled on all open terms on **2026-08-26**, including the three vesting knobs
+> this document left blank. The successor carries the decisions; this file is kept for the
+> reasoning behind them.
+>
+> **Two facts here are now wrong:** the split is **45/45/10** (BYU holds 10% under the pending
+> assignment), not 50/50; and the **business bank account exists with no revenue collected**,
+> so the banking sequence in §5 is resolved rather than pending.
+
 ---
 
 ## 1. The entity
