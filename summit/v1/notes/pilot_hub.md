@@ -179,6 +179,66 @@ up for a demo on 2026-07-22 and was never contacted.
       the whole truth without it.
       The open AUDIT privacy fork in `shapeProfReport` (told-nothing students stay
       fully invisible vs. the spec read literally) is still unruled.
+- [x] **Load, concurrency, and 429 behavior under a whole class at once.**
+      **ANSWERED 2026-08-26 by arithmetic over recorded `token_usage`, not by a
+      harness. Anthropic rate limits are not the constraint. Row closed.**
+
+      **Measured, per COMPLETED probe session** (18-19 real scored sessions, test
+      rows excluded), split by the two workload shapes:
+
+      | phase | model | reqs | uncached in | cached in | out | shape |
+      |---|---|---|---|---|---|---|
+      | Prober (scan) | Sonnet 4.6 | 21.4 | 16.2k | 138k | 1.35k | spread over ~35 min, 3.2s/turn |
+      | probe-score | Sonnet 4.6 | 1 | 11.1k | 0 | 3.3k | one 68s burst at the end |
+      | misconception-match | Sonnet 4.6 | 7.4 | 10.2k | 5.4k | 1.9k | same end burst, 47s each |
+      | transfer-read | Sonnet 4.6 | 1 | 1.6k | 0 | 0.5k | same end burst |
+      | probe_meta | Haiku 4.5 | 8.3 | 18.8k | 0 | 0.7k | separate model = separate limit pool |
+
+      Only UNCACHED input counts toward ITPM; `cache_read_input_tokens` does not.
+      The Prober is 87% cache-read, so its ITPM cost is ~1/10th of its apparent
+      input. `max_tokens` does not factor into OTPM — OTPM is metered on tokens
+      actually generated.
+
+      **Headroom against the LOWEST published standard tier (Start: 1,000 RPM /
+      2M ITPM / 400k OTPM for Sonnet 4.x):**
+      - **Scan phase:** 30 students scanning at once = ~18 RPM steady, ~30 RPM if
+        every student happens to send a turn in the same minute. That is 3% of the
+        RPM limit; ITPM ~23k (1%), OTPM ~1.9k (0.5%). Ceiling is RPM-bound at
+        several hundred concurrent students.
+      - **End-of-class scoring stampede** (score + misconception-match +
+        transfer-read fired together): 30 students = ~282 requests, ~690k ITPM,
+        ~171k OTPM if fully compressed into one minute. **43% of the OTPM limit.**
+        Ceiling ≈ **70 concurrent students** on that pessimistic one-minute
+        compression, ~140 at the real ~2-minute span.
+      - **The binding limit is OUTPUT TOKENS PER MINUTE, at the scoring burst.**
+        Not requests, not input. A mitigation would therefore be about spreading
+        scoring in time, never about batching or caching.
+
+      **Cost, from the same rows** (Sonnet 4.6 $3/$15 per Mtok, cache write 1.25x,
+      cache read 0.1x; Haiku 4.5 $1/$5): **~$0.30 per completed probe session**
+      (Prober $0.12, score $0.09, misconception-match $0.06, transfer-read $0.01,
+      probe_meta $0.02). **A 30-student class run is ~$9.** This is the number the
+      price-and-SKU decision was blocked on.
+
+      **Honest floor.** This is arithmetic over recorded usage, so it settles the
+      Anthropic ceiling and the cost, and nothing else. It does NOT prove the
+      Render instance survives ~30 concurrent SSE streams, and it does NOT prove
+      `runScoringTrigger`'s lease behaves under contention -- and note the
+      scoring burst is exactly where both of those would
+      fail, which is the same moment the OTPM limit is tightest. Those two remain
+      untested by anything.
+
+      **STILL OPEN, carried over as its own row below:** the scoring-lease and
+      Render-SSE questions. Neither is load-harness-against-Anthropic work.
+
+- [ ] **The scoring burst on OUR side: lease contention + ~30 SSE streams on one
+      Render process.** Carved out of the rate-limit row above once that row proved
+      Anthropic is not the constraint. `runScoringTrigger` holds and refreshes a
+      lease -- confirm what happens when ~30 contend, and whether any scan is
+      silently left unscored. Separately, check the Render instance size against
+      ~30 long-lived SSE streams plus any decompose in flight. Both fail at the
+      same moment, the end-of-class burst. Nothing has tested either.
+
 - [ ] **Walk the pilot script end to end, fixing nothing.** Log every break, then
       sort into blocks-the-walk / ugly-but-walkable / never-hit-it, and fix only the
       blockers. Script is below. **Nobody has watched a live scan** — every probe
@@ -268,10 +328,157 @@ Tier 3 and the section at the bottom of this doc applies instead.
 
 ## BEFORE ANYONE IS CHARGED
 
-- [ ] **Founder agreement.** The LLC exists; there is no signed agreement between
-      Scott and Taylor, and payments route to Scott's personal bank. This blocks
-      taking student money regardless of what BYU does. *(Scott + Taylor, Monday
-      2026-08-31)*
+- [ ] **LEGAL AGREEMENTS — make the missing ones, verify the existing ones.**
+      Split deliberately: some of these do not exist and must be drafted; the rest
+      exist but were written before the pilot was designed and may no longer be
+      true. **The second half is the dangerous half — a stale policy looks
+      identical to a current one.**
+
+      **MUST EXIST (none of these are written):**
+      - **Founder agreement** between Scott and Taylor. The LLC exists; there is no
+        signed agreement, and payments route to Scott's personal bank. Blocks taking
+        student money regardless of what BYU does. *(Scott + Taylor, Monday
+        2026-08-31)*
+      - **IP assignment** from both founders to the LLC. Without it the company does
+        not clearly own the prompts and pedagogy encoding, which is the actual asset.
+      - **LLC operating agreement**, if one was never executed at formation.
+      - **A written pilot understanding with Reynolds** — one page naming what the
+        pilot is, what data is collected, what he will and will not see, and that use
+        is voluntary and ungraded. Not a DPA and not a BYU process; it exists so
+        tier-1/tier-2 scope is on paper rather than in two people's memory.
+
+      **MUST BE VERIFIED — audited 2026-08-26, and they do NOT currently match:**
+      All three of `public/legal/terms.html`, `privacy.html`, and
+      `refund-policy.html` are dated **2026-05-21** — three months before the
+      professor-facing design existed. **None of the three mentions a professor,
+      instructor, or faculty member anywhere.** The privacy policy therefore does not
+      describe the most consequential data flow in the entire pilot: a student's own
+      work being shown to the person who grades them. Specifically check:
+      - the professor-visibility ladder (completion / aggregate / named) and the fact
+        that revocation has a FLOOR — a student can never drop below `completion`
+      - Anthropic named as a subprocessor, with what is and is not sent (uploaded
+        file content IS sent verbatim; no identifying field is)
+      - retention schedule and the deletion right, matching what the code actually does
+      - FERPA is not mentioned in any of the three
+      - refund terms that fit a student purchase made off a probe report
+
+      **Vendor-side, confirm rather than draft:** Anthropic's commercial terms on
+      retention and training, Supabase's DPA, Stripe's terms. Scott needs these
+      confirmed before he can answer a BYU security review, per shared-todo #330.
+
+- [ ] **Lawyer review of the whole legal package.** Everything in the row above is
+      drafted by founders and by Claude. **None of it has been read by an attorney**,
+      and the combination here — minors-adjacent student data, FERPA, a two-founder
+      equity split, and taking payment — is exactly where do-it-yourself gets
+      expensive. Scope for counsel: the founder agreement + IP assignment (the
+      costliest thing to get wrong, because it is hardest to unwind later), the
+      privacy policy against the actual data flow, and whether the tier-1/tier-2
+      read of BYU's GenAI policy holds.
+
+      ⏰ **LEAD TIME IS THE PROBLEM, not cost.** Engaging counsel and getting redlines
+      back is weeks; the pilot is roughly one week out. So this is a FORK for Taylor
+      and Scott, not a task to queue and forget:
+      (a) start counsel now and accept that the pilot ships before it finishes;
+      (b) delay student-facing launch until review lands;
+      (c) split it — get the founder agreement + IP assignment reviewed (no deadline
+          pressure, highest long-term cost) and ship the student-facing pilot on the
+          founders' own judgment with the policies corrected.
+      **Recommendation: (c).** The founder documents are the ones that are painful to
+      fix retroactively; the policy pages can be corrected the day counsel flags them
+      because they bind going forward, not backward. **Raise at Monday's meeting.**
+
+- [ ] **Walk the script again on NEW material — a PDF Summit has never seen.**
+      *(If this is not what "new material" meant, say so.)* The 2026-08-26 walk used
+      the DFS material, which is the most-tested file in the system: it has been
+      carved many times and it is **the only material with hand-authored catalog
+      coverage** (`lib/misconception-catalog.js` has exactly one material id in it).
+      A real professor uploads something arbitrary, and that exercises four things
+      the DFS walk could not: OCR on an unfamiliar layout, decompose quality on
+      untuned input, whether the extracted principles are ones a professor would
+      recognize as his own, and whether concept tagging finds catalog coverage or
+      degrades to belief-only.
+
+      **Use a real CS393 lecture PDF** — Reynolds named BigO, memory efficiency,
+      DFS/BFS/DP, and all of those ARE in the 42-concept bank, so it is the honest
+      best case for a fresh upload. If it degrades there, it degrades everywhere.
+      A networks PDF is the worst case and is already known to have zero coverage —
+      do not use one to judge the system.
+
+- [ ] **Make the fixes the walk turned up.** Walked 2026-08-26; full log at
+      `summit/v1/notes/walk_2026-08-26.md`. **7 blockers, ~28 ugly-but-walkable.**
+      Fix the blockers only. Ugly-but-walkable is explicitly NOT pilot work — it is
+      long, it is real, and it is mostly UX polish that costs trust rather than
+      correctness.
+
+      **Both reads the walk existed to produce came back positive:** the planted
+      belief was "totally named it" (weakened — Taylor self-corrected mid-scan, so
+      the probe may have been reading a partly-corrected student), and the professor
+      map clearly separates a competent student from a lost one **once both share
+      results**. At completion-only sharing the map shows nothing — worth knowing,
+      since completion-only is the conservative default a student is likely to pick.
+
+      **The 7 blockers group into three conversations, in this order:**
+
+      **A — the probe leaks its own internals to the learner. DO THIS FIRST.**
+      (1) Scorer reasoning printed mid-scan, hit three times in Run B: *"Mark and
+      move. The recurrence is incomplete — they see the structure but don't connect
+      all three hop sizes."* (2) The `Now:` heading STATES THE ANSWER to the concept
+      being probed: *"Now: Memoized Fibonacci runtime: O(n) time because each of the
+      O(n) distinct subproblems is computed exactly once."* **(2) is the worst finding
+      in the log — it hands the learner the answer before asking, which invalidates
+      the diagnostic itself.** Everything else is downstream of having a valid scan.
+      ✅ **ROUTED + HALF CLOSED 2026-08-26 — `dbfe559`.** The two leaks route
+      differently, as suspected.
+
+      **(2) the `Now:` heading — DISPLAY, and the SPEC caused it. FIXED.**
+      `probe_session_redesign_spec.md` asked the rail for *"concept names, in
+      order"* and pointed at `principle_hierarchy[].label`. But
+      `agent_decomposer.md` tells the Decomposer everything it produces is
+      *"confidential ground truth — never shown to a learner"* and to *"be fully
+      explicit: state the correct answer."* It obeyed; the spec routed it to the
+      screen. Design bug, not implementation — `server.js:9378` lets `label`
+      through the firewall *because this spec declared it safe*. Spec amended
+      first, then the code: `pickConcept` now derives a short name, so the full
+      assertion no longer crosses the wire at all (the rail leaked it too, and
+      `/spine` in devtools read the whole answer key). No name derivable → rail
+      says `Area N`, heading suppressed entirely — never a truncated half-answer.
+      5 unit + 2 browser tests, each counter-example run red.
+      **Honest floor:** of 373 published labels, 301 derive a clean name and 72
+      fall back to `Area N`; a handful of the 301 are still six-word claims with
+      no notation to key on (`Elasticity is not slope`). **Nothing needs
+      re-carving** — the 72 degrade safely. The complete fix is a Decomposer
+      `name` field, which is a prompt edit.
+
+      **(1) "Mark and move." — PROMPT OUTPUT. NOT FIXED, deliberately.**
+      Verified against `messages` 17878 / 17882 / 17886: it is the Gap-Finder's
+      own first line, in the same block as the question, no bracket tag and no
+      delimiter a display strip could key on. `agent_gapfinder.md:34` is where the
+      phrase comes from — the model is narrating its instruction back out loud.
+      **→ Needs the four-step prompt process in its own conversation**, alongside
+      the Decomposer `name` field above. Nothing under `prompts/` or
+      `prompt_drafts` was touched.
+
+      **→ ONE OPEN RULING for Taylor:** on the 72 concepts with no derivable name,
+      the heading is suppressed entirely. The concept-change break was built
+      2026-08-24 *because* a new-concept question looked identical to a follow-up,
+      so on ~1 concept in 5 this fix restores that older confusion. A nameless
+      marker (`New area`, or a plain rule) would keep the seam and disclose
+      nothing. Taylor rules; not decided here.
+
+      **B — the report misreports what happened.**
+      (3) `nothing produced` on a concept the learner did produce (4 rows marked so;
+      Taylor: *"it says nothing produced for memoized runtime but I did"*).
+      (4) Two gaps in one report were the SAME gap, and one duplicate carried no
+      practice problem. (5) A concept went unprobed entirely — *"why was 1 not
+      probed?"*
+
+      **C — the professor's numbers and view.**
+      (6) Preview-as-student counts as a started session in the professor's
+      completion numbers — *"I see one started, but that was me. That shouldn't
+      count."* (7) The professor sees principles but never the class's actual
+      misconceptions, even when students opted in to share them.
+
+      Re-walk after A/B/C land.
 - [ ] **Price and SKU** for the gap-closing course — decide what a student actually
       buys and for how much. Stripe checkout, webhook, credits, and the free-taste
       entitlement are all already built.
