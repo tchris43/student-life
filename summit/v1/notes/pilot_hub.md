@@ -214,7 +214,7 @@ Tier 3 and the section at the bottom of this doc applies instead.
 - [x] **Student privacy statement — Scott wrote it.** Not yet linked from any Summit
       surface; `public/` has no `privacy.html`. **Open: where does it live, and which
       screens link to it?** The probe consent surfaces are the ones that need it.
-- [x] **Student-facing deletion path — BUILT `<HASH>`.** "Delete this scan" on the
+- [x] **Student-facing deletion path — BUILT `cab07f8`.** "Delete this scan" on the
       probe result screen, under the share ask. Two clicks (the second one arms
       nothing back — there is no undo server-side). Reuses the owner-scoped
       `DELETE /api/my-sessions/:id` that already existed; the work was reach, not
