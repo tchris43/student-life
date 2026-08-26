@@ -5925,12 +5925,22 @@ async function countProbeExchanges(sessionId) {
   // on two real answers - under 30-students-on-Sonnet that is the expected case,
   // not the edge. Taylor ruled 2026-08-26: exclude them.
   //
-  // The marker is matched exactly and only on ASSISTANT rows, which no learner can
-  // author, so this cannot be spoofed from the client.
+  // NOT spoof-proof, and do not let the assistant-role filter read as though it is.
+  // A learner cannot author an assistant row, but they CAN ask the Prober to reply
+  // with the sentence verbatim, and persistProbeExchange writes the model's words
+  // through unchanged (lib/probe-chat.js:176 strips only a leading [Probe] tag).
+  // Nothing here distinguishes an induced echo from a real failure — that would
+  // need a column of its own, not a string match. What makes it tolerable is that
+  // the exploit is self-defeating: driving your own count DOWN marks your scan
+  // incomplete and you get no report. Revisit if a reason to WANT that ever exists.
   //
-  // FAIL-SOFT: a failure here falls back to the raw count rather than throwing.
-  // This function is the gate that decides whether a finished scan gets scored at
-  // all; a refinement to it must never become a new way for scoring to die.
+  // FAIL-SOFT, and the direction is "score anyway". A failure here falls back to
+  // the raw count rather than throwing, because this function is the gate that
+  // decides whether a finished scan gets scored at all and a refinement to it must
+  // never become a new way for scoring to die. The cost of that choice: this gate
+  // runs ONCE per session close with no retry, so one transient error at that
+  // instant permanently scores a 429-padded thin scan, and the log line below is
+  // the only trace. Keep the tag LOUD and greppable, same as [PERSIST-FAILURE].
   const { count: failedTurns, error: failedErr } = await client
     .from('messages')
     .select('*', { count: 'exact', head: true })
@@ -5938,7 +5948,7 @@ async function countProbeExchanges(sessionId) {
     .eq('role', 'assistant')
     .eq('content', TURN_FAILED_MARKER);
   if (failedErr) {
-    console.error(`[probe-v2] could not exclude failed turns from the count for ${sessionId}: ${failedErr.message} - using the raw count`);
+    console.error(`[SCORE-GATE-DEGRADED] could not exclude failed turns from the count session=${sessionId}: ${failedErr.message} — scored on the RAW count, which may include turns that failed`);
     return count || 0;
   }
   return Math.max(0, (count || 0) - (failedTurns || 0));

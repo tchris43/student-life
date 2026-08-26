@@ -403,8 +403,9 @@ test('countProbeExchanges subtracts the turns that failed', async () => {
   assert.equal(await db.countProbeExchanges('s1'), 5);
   const failedSel = calls.selects[1];
   assert.equal(failedSel.table, 'messages');
-  // ASSISTANT rows only — a learner cannot author one, so the marker can't be spoofed
-  // by typing it into the chat box.
+  // ASSISTANT rows only. That stops a learner typing the marker into the chat box,
+  // but NOT a learner talking the Prober into echoing it — see db.js. The filter is
+  // narrowing, not a security boundary; don't let this test read as though it is.
   assert.equal(failedSel.where.role, 'assistant');
   assert.equal(failedSel.where.content, TURN_FAILED_MARKER);
   assert.equal(failedSel.where.session_id, 's1');
