@@ -9099,6 +9099,12 @@ function buildProbeScoringDeps(req) {
           sessionId,
           transcript: args.transcript,
           principleHierarchy: args.principleHierarchy,
+          // WHICH of the three declines a "no wrong belief" row was (Taylor,
+          // 2026-08-26). DARK: its replay came back 5 of 6 wrong, so the word is
+          // collected only when this is deliberately switched on. Off => the report
+          // renders exactly what it rendered before the enum existed. See
+          // experiments/misconception/replay_decline_reason.js.
+          declineReason: isFlagOn('DECLINE_REASON_ENABLED'),
         });
       },
       persistCards: db.persistProbeCards,

@@ -31,14 +31,47 @@ const CARDS = [
     connection: 'It will predict 25 calls where the recursion makes 242,785.',
     match_status: 'matched',
   },
-  // THE ONE THIS FILE EXISTS FOR. The matcher found nothing false to correct.
+  // THE ONE THIS FILE EXISTS FOR. The matcher found nothing false to correct --
+  // and now says WHICH of the three declines it was (Taylor, 2026-08-26).
   {
     kind: 'no_belief',
+    decline_reason: 'had_it',
     principle_id: 'P7',
     label: 'Memoized runtime O(n)',
     principle: 'Memoized runtime O(n)',
     score: 62,
     scorer_note: 'Correct answer stated. Reasoning stopped short of the node count.',
+    match_status: 'no_misconception',
+  },
+  {
+    kind: 'no_belief',
+    decline_reason: 'answer_only',
+    principle_id: 'P3',
+    label: 'Binary search halving',
+    principle: 'Binary search halving',
+    score: 58,
+    scorer_note: 'Correct O(log n) stated. Halving derivation not produced.',
+    match_status: 'no_misconception',
+  },
+  {
+    kind: 'no_belief',
+    decline_reason: 'never_reached',
+    principle_id: 'P5',
+    label: 'Triple Step recurrence',
+    principle: 'Triple Step recurrence',
+    score: 30,
+    scorer_note: 'Never got to it.',
+    match_status: 'no_misconception',
+  },
+  // NO reason at all -- the fail-soft row. It must read the bare phrase that
+  // shipped on 2026-08-26, never blank and never a guessed word.
+  {
+    kind: 'no_belief',
+    principle_id: 'P6',
+    label: 'Top-down DP',
+    principle: 'Top-down DP',
+    score: 68,
+    scorer_note: 'Described at the conclusion level.',
     match_status: 'no_misconception',
   },
   // The genuine blank — the Scorer recorded that nothing was said.
@@ -101,17 +134,51 @@ test('a matcher decline reads "no wrong belief", not "nothing produced"', async 
 
   const stat = (label) => page.locator('.rep .stat', { has: page.locator(`.k:text-is("${label}")`) });
 
-  await expect(stat('No wrong belief').locator('.n')).toHaveText('1');
+  await expect(stat('No wrong belief').locator('.n')).toHaveText('4');
   await expect(stat('Nothing produced').locator('.n')).toHaveText('1');
   await expect(stat('Not probed').locator('.n')).toHaveText('1');
 
   // The chips are the sentence-level version of the same claim.
   await expect(page.locator('.rep .chip', { hasText: 'Memoized runtime O(n)' }))
-    .toContainText('no wrong belief');
-  await expect(page.locator('.rep .chip', { hasText: 'Memoized runtime O(n)' }))
     .not.toContainText('nothing produced');
-  await expect(page.locator('.rep .chip', { hasText: 'Binary search halving' }))
-    .toContainText('nothing produced');
+  await expect(page.locator('.rep .chip', { hasText: 'Bottom-up DP' }))
+    .not.toContainText('nothing produced');
+  // The one genuine blank still says so.
+  await expect(page.locator('.rep .chip', { hasText: 'Binary search halving' }).first())
+    .toBeVisible();
+});
+
+// WHICH DECLINE (Taylor, 2026-08-26): "I would rather know if it is because it was
+// not probed or because I was correct." Three buckets, ruled -- two would force
+// "produced the answer but not the reasoning" into "you had it".
+//
+// COUNTER-EXAMPLE (proven red before this landed): point every chip back at the
+// bare 'no wrong belief' string and the first three assertions fail.
+//
+// THIS TESTS THE RENDERER, NOT PRODUCTION. In prod the reason is DARK --
+// DECLINE_REASON_ENABLED is off, because the replay over the two real walk
+// sessions came back 5 of 6 wrong (experiments/misconception/replay_decline_reason.js).
+// Every live card therefore carries no reason and takes the fallback row below,
+// which is exactly what the last assertion pins.
+test('each decline says WHICH of the three it was, and a missing one falls back', async ({ page }) => {
+  await page.setViewportSize(SHORT);
+  await openReport(page);
+  await enterStepper(page);
+
+  const chip = (name) => page.locator('.rep .chip', { hasText: name }).first();
+
+  await expect(chip('Memoized runtime O(n)')).toContainText('you had it');
+  await expect(chip('Binary search halving')).toContainText('answer, not the reasoning');
+  await expect(chip('Triple Step recurrence')).toContainText('never came up');
+
+  // No reason on the card => the wording that shipped on 2026-08-26, not a blank
+  // and not a guess. This is the row that keeps a model omission cheap.
+  await expect(chip('Top-down DP')).toContainText('no wrong belief');
+  await expect(chip('Top-down DP')).not.toContainText('undefined');
+
+  // The tile still counts all four together -- one number, the reason on the chip.
+  const stat = (label) => page.locator('.rep .stat', { has: page.locator(`.k:text-is("${label}")`) });
+  await expect(stat('No wrong belief').locator('.n')).toHaveText('4');
 });
 
 // The tile is suppressed rather than rendered as a zero — a fourth number that

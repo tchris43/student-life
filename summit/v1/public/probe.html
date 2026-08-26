@@ -1854,6 +1854,17 @@
 
     function stripProbeTags(text) {
       if (typeof text !== 'string') return text;
+      // 0) THE MARK CHANNEL (agent_feedback #64, 2026-08-26). The Gap-Finder records
+      //    which principle just closed in <mark principle=".." value="..">..</mark>,
+      //    because forbidding the mark three times in the prompt did not stop it from
+      //    saying it out loud -- the 08-26 walk printed "Mark and move. The recurrence
+      //    is incomplete -- they see the structure..." to a learner five times.
+      //    Global: a turn that closes two principles emits two tags.
+      //    BELT AND BRACES. The server already strips this before persist
+      //    (stripMarkTag in lib/probe-chat.js), so it should never arrive here -- but
+      //    the whole point of the channel is that its contents are the Scorer's
+      //    reasoning about the learner, and a stripping bug on the server would put
+      //    it back on the screen. Two independent strips, same as the bracket family.
       // 1) completed tags anywhere: [Probe SEED — Probe] etc.
       // 2) the SAME tag still mid-stream — the closing ] hasn't arrived yet, so
       //    the completed-tag regex above can't match and the partial [Probe SEED…
@@ -1862,8 +1873,11 @@
       //    in real prose is left alone. The model emits the tag first, so during
       //    the gap there is no real content after it to eat.
       return text
+        .replace(/<mark\b[^>]*>[\s\S]*?<\/mark>\s*/gi, '')
+        .replace(/^\s*<mark\b[^>]*>[\s\S]*$/i, '')
         .replace(/\[\s*(?:Probe|Gap[- ]?Finder|Pre[- ]?Test)\b[^\]]*\]\s*/gi, '')
-        .replace(/^\s*\[\s*(?:Probe|Gap[- ]?Finder|Pre[- ]?Test)\b[^\]]*$/i, '');
+        .replace(/^\s*\[\s*(?:Probe|Gap[- ]?Finder|Pre[- ]?Test)\b[^\]]*$/i, '')
+        .trimStart();
     }
 
     function addMsg(role, text) {
@@ -2637,6 +2651,17 @@
       repRenderNote(scrollSession);
     }
 
+    // Machine reason -> what the learner reads. Deliberately NOT symmetrical with
+    // the enum names: 'had_it' is a grader's word, 'you had it' is a person's.
+    const DECLINE_WORD = {
+      had_it: 'you had it',
+      answer_only: 'answer, not the reasoning',
+      never_reached: 'never came up',
+    };
+    // A missing key lands here on purpose — see repBuild.
+    DECLINE_WORD[undefined] = 'no wrong belief';
+    DECLINE_WORD[null] = 'no wrong belief';
+
     function repBuild(cards, title, turnCount) {
       repNotes = (cards || []).filter((c) => c && c.kind === 'misconception');
       repHeld = (cards || []).filter((c) => c && (c.kind === 'held' || c.kind === 'unprobed'));
@@ -2653,6 +2678,11 @@
       // its declines are stored as 'gap', and nothing here can tell them apart
       // after the fact. Old reports keep reading "nothing produced".
       const noBelief = (cards || []).filter((c) => c && c.kind === 'no_belief');
+      // WHICH decline, in the learner's words (Taylor, 2026-08-26): "I would rather
+      // know if it is because it was not probed or because I was correct." An
+      // unknown or absent reason falls through to the bare phrase that shipped
+      // earlier the same day, so the worst case is last week's wording rather than
+      // a wrong claim. See DECLINE_REASONS in lib/misconception-cards.js.
       const gapsOnly = (cards || []).filter((c) => c && c.kind === 'gap');
 
       const glist = repNotes.map((c, i) =>
@@ -2669,7 +2699,7 @@
         + (c.kind === 'unprobed' ? ' — not probed' : '') + '</span>').join('')
         + noBelief.map((c) =>
           '<span class="chip">' + gvEsc(c.label || c.principle || '')
-          + ' — no wrong belief</span>').join('')
+          + ' — ' + DECLINE_WORD[c.decline_reason] + '</span>').join('')
         + gapsOnly.map((c) =>
           '<span class="chip unprobed">' + gvEsc(c.label || c.principle || '')
           + ' — nothing produced</span>').join('');

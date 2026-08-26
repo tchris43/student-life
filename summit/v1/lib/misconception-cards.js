@@ -30,6 +30,10 @@ const { lookupProblems } = require('./misconception-catalog');
 // concept is called. probe-spine.js has no requires of its own, so this cannot cycle.
 const { conceptName } = require('./probe-spine');
 
+// The closed set for decline_reason. Kept beside the tool that declares it so the
+// two cannot drift; a value outside it is dropped rather than shown to a learner.
+const DECLINE_REASONS = new Set(['had_it', 'answer_only', 'never_reached']);
+
 // Cap on the model's one sentence. Not cosmetic: an unbounded "connection" turns
 // into an explanation, and the probe's whole posture is that it never explains.
 const MAX_CONNECTION_CHARS = 300;
@@ -160,6 +164,40 @@ const PICK_PROBLEM_TOOL = {
           'A correction aimed at a belief the learner does not hold is worse than silence.',
         ].join(' '),
       },
+      // WHICH decline this is (Taylor, 2026-08-26). `no_misconception` is ONE
+      // boolean covering THREE cases the description above lists, and the report
+      // showed all three with one word. Taylor, reading his own report: "I would
+      // rather know if it is because it was not probed or because I was correct."
+      // The model already works the reason out - it is walked through all three in
+      // buildMatcherPrompt - there was simply nowhere to write it. So this is
+      // STRUCTURED OUTPUT (prompt_engineering_source.md section 8), an enum, NOT
+      // more prose telling it to explain itself. The few-shot half was already
+      // written: the three DECLINE examples below each named their own reason and
+      // are now tagged with it rather than rewritten.
+      //
+      // THREE buckets, not two - Taylor ruled 2026-08-26. Two would force the mixed
+      // rows ("Correct O(log n) stated. Halving derivation not produced.") into
+      // had_it and rebuild the over-credit problem one level down. Three of the four
+      // rows on session probe-v2-6fc4ccd3 are that middle case.
+      //
+      // AUDIT: deliberately NOT in `required`. A missing or unrecognised reason
+      // falls back to the bare "no wrong belief" the report shipped on 2026-08-26,
+      // so the worst case is today's behaviour rather than a wrong word in front of
+      // a learner. Never add this to required without re-reading that.
+      decline_reason: {
+        type: 'string',
+        enum: ['had_it', 'answer_only', 'never_reached'],
+        description: [
+          'ONLY when no_misconception is true; empty otherwise. WHICH of the three declines',
+          'this is. The report shows the learner this, so read it off the scorer note rather',
+          'than guessing:',
+          'had_it - the note says they got it right.',
+          'answer_only - they produced the answer or named the thing, but not the reasoning',
+          'underneath it.',
+          'never_reached - the note records something they never produced, or never got to',
+          'at all.',
+        ].join(' '),
+      },
     },
     required: ['no_misconception', 'belief_short', 'explanation', 'belief_restated', 'quote', 'quote_turn', 'problem_id', 'connection'],
   },
@@ -174,17 +212,21 @@ function buildMatcherPrompt() {
     'If you cannot point to words of theirs that are wrong, set no_misconception TRUE, leave',
     'every other field empty, and stop. Declining is a correct answer; inventing a belief to',
     'fill the required fields is the failure.',
+    'When you decline, ALSO set decline_reason to which of the three it is - the learner is',
+    'shown that word, so it has to come off the note in front of you.',
     '',
     'The scorer note is your evidence, and it often describes NO misconception. Judge it',
     'against these, which are real notes:',
     '',
-    '  DECLINE - "Correct answer produced but only after the Prober scaffolded the argument."',
-    '    It says the answer was CORRECT. Slow is not wrong.',
-    '  DECLINE - "Implicit in memoization discussion; not articulated as a distinct strategy."',
-    '    Never stated is not stated wrongly.',
-    '  DECLINE - "Mechanism understood for seen problems; did not transfer to uniquePaths or',
-    '    produce the 2D memo key." They did not REACH the new problem. Silence on new ground',
-    '    is not a false belief about it, and their words about the OLD problem were correct.',
+    '  DECLINE (had_it) - "Correct answer produced but only after the Prober scaffolded',
+    '    the argument." It says the answer was CORRECT. Slow is not wrong.',
+    '  DECLINE (answer_only) - "Implicit in memoization discussion; not articulated as a',
+    '    distinct strategy." Never stated is not stated wrongly - but they DID produce it,',
+    '    just not the reasoning.',
+    '  DECLINE (never_reached) - "Mechanism understood for seen problems; did not transfer',
+    '    to uniquePaths or produce the 2D memo key." They did not REACH the new problem.',
+    '    Silence on new ground is not a false belief about it, and their words about the',
+    '    OLD problem were correct.',
     '',
     '  CARD - "Named the symptom (same work over and over) but not the structural property."',
     '    They asserted a trigger for DP, and that trigger is wrong.',
@@ -335,6 +377,8 @@ function looksLikeStrength(gap) {
 // Returns [] rather than throwing, always.
 async function buildMisconceptionCards({
   gaps, materialId, callModelWithTool, sessionId, transcript, principleHierarchy,
+  // OFF unless the caller says otherwise -- see the DARK note at the decline branch.
+  declineReason = false,
 }) {
   // Only the learner's turns are QUOTABLE - a belief lives in what THEY said,
   // and the quote is highlighted inside their own bubble. But a bare answer is
@@ -476,8 +520,24 @@ async function buildMisconceptionCards({
       // replay rig in experiments/misconception/. Until then the scorer_note carried
       // on the card is the only place the difference survives.
       if (out && out.no_misconception === true) {
+        // Unrecognised or absent => null => the report says the bare "no wrong
+        // belief" it shipped on 2026-08-26. Validated against the enum HERE rather
+        // than trusted, for the same reason problem_id is: a value outside the
+        // closed set is a fabrication, and this one is shown to the learner.
+        // DARK (Taylor, 2026-08-26). The wiring is proven; the model's JUDGMENT is
+        // not. replay_decline_reason.js over the two walk sessions came back 5 of 6
+        // WRONG -- it reads a note's negative clause and ignores the positive one,
+        // so "Correct O(log n) runtime stated. Halving derivation not produced."
+        // came back never_reached. Per the fix-flow rule for LLM-judgment fixes,
+        // this ships behind a flag that is OFF, so deploy is not live: the reason
+        // stays null and the report says the bare "no wrong belief" that shipped
+        // earlier the same day. Flip `declineReason` on only when the replay passes.
+        const reason = (declineReason && DECLINE_REASONS.has(out.decline_reason))
+          ? out.decline_reason
+          : null;
         cards.push({
           kind: 'no_belief',
+          decline_reason: reason,
           principle_id: gap.principle_id,
           principle: gap.name || null,
           label: gap.name || null,
@@ -686,6 +746,8 @@ function toCard(gap, problem, connection, matchStatus, explanation, restated, sh
 module.exports = {
   buildMisconceptionCards,
   dedupeByQuote,
+  DECLINE_REASONS,
+  buildMatcherPrompt,
   looksLikeAbsence,
   looksLikeStrength,
   hasErrorLanguage,

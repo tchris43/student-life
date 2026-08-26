@@ -4,6 +4,8 @@ const assert = require('node:assert');
 const {
   buildMisconceptionCards,
   looksLikeAbsence,
+  DECLINE_REASONS,
+  buildMatcherPrompt,
 } = require('../../lib/misconception-cards');
 const { lookupProblems, DFS_WITH_MEMOIZATION } = require('../../lib/misconception-catalog');
 
@@ -428,6 +430,83 @@ test('BLOCKER 3: a keyword blank and a matcher decline are DIFFERENT kinds', asy
   // The label is what the chip and the arrival row read. A decline used to carry
   // none, so it fell through to whatever the next fallback happened to be.
   assert.strictEqual(answered[0].label, 'Memoized runtime O(n)');
+});
+
+// WHICH DECLINE (Taylor, 2026-08-26): "I would rather know if it is because it
+// was not probed or because I was correct." One boolean covered three cases; the
+// enum carries which one onto the card. Three buckets rather than two, ruled --
+// two would force "produced the answer but not the reasoning" into had_it.
+//
+// COUNTER-EXAMPLE (proven red before this landed): drop `decline_reason: reason`
+// from the pushed card and every assertion below reads undefined.
+//
+// NOTE the explicit `declineReason: true`. In production the flag is OFF -- the
+// replay over the real walk sessions came back 5 of 6 wrong. These tests pin the
+// WIRING so it is ready when the prompt earns the switch; they say nothing about
+// whether the model picks the right bucket. That is what the replay is for.
+test('a decline carries WHICH of the three reasons it was', async () => {
+  for (const reason of ['had_it', 'answer_only', 'never_reached']) {
+    const model = fakeModel({
+      no_misconception: true, decline_reason: reason,
+      problem_id: '', connection: '', explanation: '', belief_restated: '', belief_short: '',
+    });
+    const cards = await buildMisconceptionCards({
+      gaps: [gap({ principle_id: 'P7', blurb: 'Correct answer stated; derivation absent.', score: 62 })],
+      materialId: MATERIAL, callModelWithTool: model, sessionId: 's1', declineReason: true,
+    });
+    assert.strictEqual(cards[0].kind, 'no_belief');
+    assert.strictEqual(cards[0].decline_reason, reason);
+  }
+});
+
+// THE DARK DEFAULT. A caller that does not ask for the reason must not get one --
+// this is what makes "deploy is not live" true rather than a claim in a comment.
+// Counter-example: default `declineReason` to true and this goes red.
+test('the decline reason is OFF unless the caller opts in', async () => {
+  const model = fakeModel({
+    no_misconception: true, decline_reason: 'had_it',
+    problem_id: '', connection: '', explanation: '', belief_restated: '', belief_short: '',
+  });
+  const cards = await buildMisconceptionCards({
+    gaps: [gap({ principle_id: 'P7', blurb: 'Correct answer stated.', score: 62 })],
+    materialId: MATERIAL, callModelWithTool: model, sessionId: 's1',
+  });
+  assert.strictEqual(cards[0].kind, 'no_belief');
+  assert.strictEqual(cards[0].decline_reason, null, 'the word must not reach a learner yet');
+});
+
+// THE CLOSED SET, for the same reason problem_id has one: this word is SHOWN TO
+// THE LEARNER, so a value the model invented must never reach them. It degrades
+// to null, which the report renders as the bare "no wrong belief" that shipped
+// earlier the same day -- last week's wording, never a wrong claim.
+//
+// COUNTER-EXAMPLE (proven red before this landed): trust out.decline_reason
+// directly instead of filtering through DECLINE_REASONS.
+test('an invented or missing decline reason degrades to null, never to a wrong word', async () => {
+  for (const bad of ['definitely_correct', 'HAD_IT', '', undefined, 42, null]) {
+    const model = fakeModel({
+      no_misconception: true, decline_reason: bad,
+      problem_id: '', connection: '', explanation: '', belief_restated: '', belief_short: '',
+    });
+    const cards = await buildMisconceptionCards({
+      gaps: [gap({ principle_id: 'P7', blurb: 'Correct answer stated.', score: 62 })],
+      materialId: MATERIAL, callModelWithTool: model, sessionId: 's1', declineReason: true,
+    });
+    assert.strictEqual(cards[0].kind, 'no_belief', String(bad));
+    assert.strictEqual(cards[0].decline_reason, null, String(bad));
+  }
+  // And the set itself is exactly the three Taylor ruled -- no silent fourth.
+  assert.deepStrictEqual([...DECLINE_REASONS].sort(), ['answer_only', 'had_it', 'never_reached']);
+});
+
+// The prompt must teach all three, or the enum is a field the model cannot fill.
+// Counter-example: untag any DECLINE example and its bucket disappears here.
+test('the matcher prompt shows one worked example per bucket', () => {
+  const p = buildMatcherPrompt();
+  for (const r of DECLINE_REASONS) {
+    assert.ok(p.includes(`DECLINE (${r})`), `no worked example for ${r}`);
+  }
+  assert.match(p, /ALSO set decline_reason/);
 });
 
 // BLOCKER 4 — ONE MOMENT, ONE NOTE. Turn 17851 of session probe-v2-6fc4ccd3 was
