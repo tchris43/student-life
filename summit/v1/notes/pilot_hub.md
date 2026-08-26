@@ -39,6 +39,24 @@ Anything that serves neither is not pilot-blocking, however good an idea it is.
 
 ---
 
+## BEFORE FRIDAY 2026-08-28 — a professor meeting
+
+Taylor is meeting a professor Friday, the day after the retreat. **This moves the
+walk up**: it is the only item that catches what breaks in front of a live
+audience, and nobody has watched a live scan yet.
+
+- [ ] **Walk the script before Friday** *(Taylor, ~45 min)* — see the row below.
+- [ ] **Score copy line** *(Taylor, ~10 min)* — it is literally what a professor
+      sees on the arrival screen.
+- Known rough edges that could surface in a demo, both pre-existing and unfixed:
+  the shared `#decomposing` box clobbers if two materials carve at once (low risk
+  with one upload), and the **empty-turn path records nothing and shows nothing** —
+  `probe-v2.js:1676` refuses to persist an empty response without throwing, so it
+  never reaches the catch. If that fires mid-demo the learner pane simply stalls
+  with no error at all.
+
+---
+
 ## BEFORE THURSDAY 2026-08-27 (the faculty retreat)
 
 Reynolds is discussing Summit with the whole CS faculty at their retreat. He signed
@@ -131,6 +149,39 @@ up for a demo on 2026-07-22 and was never contacted.
       than a school grade" framing to come back with it, and it did not. ~10 min.
 - [ ] **Clean the 31 orphaned duplicate (user, material) pairs** in prod, left from
       before the resume fix. They will inflate pilot completion counts.
+
+---
+
+## LEGAL — what the pilot rests on
+
+**Ruled 2026-08-26.** Tier 1 + Tier 2 are lawful this term WITHOUT the BYU FERPA
+process for exactly one reason: student use is **voluntary and ungraded**, and
+everything above completion is **shared by the student's own choice**. Every row
+below exists to keep that true. If use becomes required or graded, the pilot is
+Tier 3 and the section at the bottom of this doc applies instead.
+
+- [ ] **Put the optional-and-ungraded clause in the professor agreement.** Terms for
+      any professor to sign before their class touches Summit:
+      1. Use of Summit is **optional** for students. Not required, not assigned.
+      2. Results are **not graded** and do not factor into any grade.
+      3. No penalty, and no participation credit, for declining.
+      4. What the professor sees is set by **each student's own sharing choice**, and
+         the student may lower it at any time. The professor gets no roster linkage.
+      5. Completion is the **floor** — a professor at any sharing level above "none"
+         always sees which students finished a scan, whatever the student later
+         chooses. Say so plainly; do not let a professor believe otherwise.
+      This is the load-bearing document. Reynolds' CS452 idea ("I'd literally make
+      using Summit the assignment") violates clause 1 and is why CS452 is Tier 3.
+- [x] **Student privacy statement — Scott wrote it.** Not yet linked from any Summit
+      surface; `public/` has no `privacy.html`. **Open: where does it live, and which
+      screens link to it?** The probe consent surfaces are the ones that need it.
+- [ ] **Student-facing deletion path.** Nothing in the product lets a student delete
+      their probe data. Revocation stops sharing, which is a different promise. First
+      thing a BYU reviewer asks for; cheap now, expensive under review.
+- [x] **Revocation is retroactive — verified `7b744bd`.** See the row above.
+- [x] **Share-ask copy states the floor** — `<HASH>`. The status line used to read
+      "you can change this any time", which a learner can only read as "I can take
+      all of it back". It now says the completion half cannot be switched off.
 
 ---
 

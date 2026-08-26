@@ -3135,11 +3135,17 @@
       el.yes.setAttribute('aria-pressed', String(shareLevel !== null && shareLevel !== 'completion'));
       el.no.setAttribute('aria-pressed', String(shareLevel === 'completion'));
       el.state.className = 'share-ask-state';
+      // The FLOOR, said out loud (2026-08-26). shapeProfReport caps the effective
+      // level at Math.max(1, student), so 'completion' is the lowest a learner can
+      // go — there is no off. The old wording here was 'you can change this any
+      // time', which a learner can only read as 'I can take all of it back'. Taking
+      // it back IS real and IS retroactive (contract test, 7b744bd); it just stops
+      // at completion, and the sentence has to stop there too.
       el.state.textContent = shareLevel === null
         ? 'You haven’t answered yet — for now, only your completion is shared.'
         : shareLevel === 'completion'
-          ? 'Only your completion is shared. You can change this any time.'
-          : 'Your results are shared with your instructor. You can change this any time.';
+          ? 'Only your completion is shared. Your instructor always sees that you finished this — that part can’t be switched off — but nothing else is shared. You can share more any time.'
+          : 'Your results are shared with your instructor. You can stop sharing them any time, and they’ll disappear from what your instructor sees — apart from the fact that you finished.';
 
       // AUDIT: the collapse gate is `shareLevel !== null` and nothing else. An
       // UNANSWERED ask must never fold away — null is not a choice, the server reads
