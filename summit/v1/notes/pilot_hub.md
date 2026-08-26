@@ -179,7 +179,7 @@ Tier 3 and the section at the bottom of this doc applies instead.
       their probe data. Revocation stops sharing, which is a different promise. First
       thing a BYU reviewer asks for; cheap now, expensive under review.
 - [x] **Revocation is retroactive — verified `7b744bd`.** See the row above.
-- [x] **Share-ask copy states the floor** — `<HASH>`. The status line used to read
+- [x] **Share-ask copy states the floor** — `39bf879`. The status line used to read
       "you can change this any time", which a learner can only read as "I can take
       all of it back". It now says the completion half cannot be switched off.
 
