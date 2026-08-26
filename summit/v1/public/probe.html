@@ -468,6 +468,8 @@
       border-style: dashed; background: none;
     }
     .spine .step-frontier { font-size: 12px; color: var(--sp-faint); font-style: italic; }
+    /* A concept whose label carried no short name — positional, not anonymous-looking. */
+    .spine .step-unnamed { color: var(--sp-faint); }
     /* Returning to a concept is normal here, so it is labelled rather than hidden. */
     .spine .step-again { color: var(--sp-blue); font-weight: 600; }
 
@@ -1734,7 +1736,12 @@
           name.textContent = 'Not yet reached';
         } else {
           name.className = 'step-name';
-          name.textContent = n.label || n.id;
+          // n.label is the DERIVED SHORT NAME (lib/probe-spine.js conceptName), never
+          // the Decomposer's full assertion. Empty means the label was a sentence with
+          // no name in it, so the row is positional. NOT n.id — "P7" tells a learner
+          // nothing, and the raw label is the answer to the question about to be asked.
+          if (n.label) name.textContent = n.label;
+          else { name.textContent = 'Area ' + (i + 1); name.classList.add('step-unnamed'); }
         }
         wrap.appendChild(name);
 
@@ -1996,7 +2003,12 @@
         bot.classList.add('landed');
         if (pendingBreak) {
           const b = pendingBreak; pendingBreak = null;
-          drawBreak((b.back ? 'Back to ' : 'Now: ') + b.label, false, bot);
+          // NO HEADING WITHOUT A NAME. b.label is the derived short name; empty means
+          // the concept's only text is its ground-truth assertion, which is the answer
+          // to the question directly below this line. Drawing "Now: <assertion>" is
+          // what the 2026-08-26 walk caught, and it invalidates the scan rather than
+          // merely blemishing it. Silence is the correct degradation.
+          if (b.label) drawBreak((b.back ? 'Back to ' : 'Now: ') + b.label, false, bot);
         }
         // Read the area counter off the RAW text — stripProbeTags removes the tag
         // it lives in, so this reads `full`, not what is displayed.

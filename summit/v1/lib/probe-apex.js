@@ -27,7 +27,15 @@
 // 80, so inference waits for the pilot's score pairs. `reach` below is reported so
 // a short scan can be SPENT well; it is never a claim about what a learner knows.
 //
-// ── THE PRIVACY LINE (same rule as lib/probe-spine.js) ────────────────
+// ── THE PRIVACY LINE (DIFFERENT rule from lib/probe-spine.js) ─────────
+// DO NOT SYNC THESE TWO pickConcepts. They share a name and do opposite things,
+// deliberately, since 2026-08-26. THIS one keeps the FULL label because its output
+// goes to the PROBER'S PROMPT, which needs the ground truth to probe against.
+// probe-spine's derives a short NAME because its output goes to the LEARNER'S
+// SCREEN, where the full label is the answer to the question about to be asked
+// (the 2026-08-26 walk leak). Making this one derive a name blinds the Prober's
+// scan-order block; making that one return the raw label re-opens the leak. No
+// test spans both files — this comment is the guard.
 // probe_payload IS THE ANSWER KEY — seed answers, rubrics, bridge_value. This
 // module's output reaches a PROMPT and may reach a browser, so `pickConcept` is an
 // ALLOWLIST: two named fields, everything else dropped. A denylist leaks by

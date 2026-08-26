@@ -548,3 +548,103 @@ test('an EMPTY-but-successful transcript read still opens the probe', async ({ p
   await expect(page.locator('#messages')).toContainText('Walk me through the base case');
   expect(chatCalls).toBe(1);
 });
+
+// ─────────────────────────────────────────────────────────────────────
+// THE ANSWER MUST NEVER REACH THE LEARNER PANE — the 2026-08-26 walk leak.
+//
+// The Decomposer's `label` is ground truth. The session-redesign spec called it a
+// "concept name" and the rail + the "Now:" heading printed it, so the learner read
+// the answer immediately above the question asking for it. These two drive the REAL
+// server shaping (shapeSessionSpine) over the REAL leaky payload rather than a
+// hand-written fixture, so a regression anywhere in the chain shows up here.
+// ─────────────────────────────────────────────────────────────────────
+const { shapeSessionSpine } = require('../../lib/probe-spine');
+
+// Verbatim from probe_materials 4b9e41bc ("DFS"), the material Taylor walked.
+const WALK_HIERARCHY = [
+  { id: 'P3', label: 'Naive recursive Fibonacci runtime: O(2^n) due to exponential branching in the recursion tree', depends_on: [], kind: 'conceptual' },
+  { id: 'P7', label: 'Memoized Fibonacci runtime: O(n) time because each of the O(n) distinct subproblems is computed exactly once', depends_on: ['P3'], kind: 'conceptual' },
+];
+
+// Counter-example, verified by running it: restore `return { id: p.id, label: p.label }`
+// in lib/probe-spine.js pickConcept and this fails on the first assertion — the
+// heading reads "Now: Memoized Fibonacci runtime: O(n) time because …".
+test('the concept-change heading never carries the answer', async ({ page }) => {
+  let chatCalls = 0;
+  await page.route('**/@supabase/supabase-js@*', (r) => r.fulfill(SUPA_STUB));
+  await page.route('**/api/probe/v2/start', (r) => r.fulfill({ json: { ok: true, sessionId: 's1' } }));
+  await page.route('**/api/probe/v2/*/spine', (r) => r.fulfill({
+    json: shapeSessionSpine({
+      payload: { principle_hierarchy: WALK_HIERARCHY },
+      probeState: chatCalls >= 2
+        ? { principle_id: 'P7', seen: ['P3', 'P7'], probes: 1 }
+        : { principle_id: 'P3', seen: ['P3'], probes: 1 },
+    }),
+  }));
+  await page.route('**/api/chat', (r) => {
+    chatCalls += 1;
+    return r.fulfill({
+      status: 200, contentType: 'text/event-stream',
+      body: 'data: {"type":"token","content":"How many distinct subproblems are there?"}\n\ndata: {"type":"done"}\n\n',
+    });
+  });
+
+  await page.goto('/probe.html?materialId=m1');
+  await page.locator('#beginBtn').click();
+  await expect(page.locator('#turnNow .message.assistant')).toHaveClass(/landed/);
+
+  await page.locator('#input').evaluate((el) => { el.value = 'Exponential, I think.'; });
+  await page.locator('#sendBtn').click();
+
+  const brk = page.locator('#turnNow .turn-break');
+  await expect(brk).toHaveText('Now: Memoized Fibonacci runtime');
+
+  // Nothing the learner can see anywhere on the session screen carries the answer.
+  const pane = await page.locator('body').innerText();
+  expect(pane).not.toContain('computed exactly once');
+  expect(pane).not.toContain('exponential branching');
+  expect(pane).not.toContain('O(n) time because');
+});
+
+// Counter-example, verified by running it: change conceptName's over-length branch to
+// return the truncated head instead of '' and this fails — a heading appears reading
+// "Now: The shortage is the gap between quantity …", handing over the same claim.
+test('a label with no name draws NO heading and a positional rail row', async ({ page }) => {
+  // Verbatim from probe_materials "Price Ceiling" — no separator, states the answer.
+  const SENTENCE_HIERARCHY = [
+    { id: 'P1', label: 'Price ceiling: a legal maximum price below equilibrium', depends_on: [], kind: 'conceptual' },
+    { id: 'P2', label: 'The shortage is the gap between quantity demanded and quantity supplied at the forced price', depends_on: ['P1'], kind: 'conceptual' },
+  ];
+  let chatCalls = 0;
+  await page.route('**/@supabase/supabase-js@*', (r) => r.fulfill(SUPA_STUB));
+  await page.route('**/api/probe/v2/start', (r) => r.fulfill({ json: { ok: true, sessionId: 's1' } }));
+  await page.route('**/api/probe/v2/*/spine', (r) => r.fulfill({
+    json: shapeSessionSpine({
+      payload: { principle_hierarchy: SENTENCE_HIERARCHY },
+      probeState: chatCalls >= 2
+        ? { principle_id: 'P2', seen: ['P1', 'P2'], probes: 1 }
+        : { principle_id: 'P1', seen: ['P1'], probes: 1 },
+    }),
+  }));
+  await page.route('**/api/chat', (r) => {
+    chatCalls += 1;
+    return r.fulfill({
+      status: 200, contentType: 'text/event-stream',
+      body: 'data: {"type":"token","content":"What happens to quantity supplied?"}\n\ndata: {"type":"done"}\n\n',
+    });
+  });
+
+  await page.goto('/probe.html?materialId=m1');
+  await page.locator('#beginBtn').click();
+  await expect(page.locator('#turnNow .message.assistant')).toHaveClass(/landed/);
+
+  await page.locator('#input').evaluate((el) => { el.value = 'It falls.'; });
+  await page.locator('#sendBtn').click();
+  await expect(page.locator('#turnNow .message.assistant')).toHaveClass(/landed/);
+
+  // Silence, not a truncated claim.
+  await expect(page.locator('#turnNow .turn-break')).toHaveCount(0);
+  await expect(page.locator('#spineSteps')).toContainText('Area 2');
+  const pane = await page.locator('body').innerText();
+  expect(pane).not.toContain('quantity demanded and quantity supplied');
+});

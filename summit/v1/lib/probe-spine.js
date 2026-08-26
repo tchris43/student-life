@@ -92,14 +92,78 @@ const TRANSFER_SLOTS = 1;
 // a fraction of a concept per month.
 const TYPICAL_SCAN = { low: 7, high: 10, measuredOn: '2026-08-20', sampleSize: 43 };
 
+// ── conceptName — THE LABEL IS NOT A NAME (2026-08-26) ────────────────
+// `principle_hierarchy[].label` is GROUND TRUTH, not a heading. agent_decomposer.md
+// tells the Decomposer everything it produces is "confidential ground truth — never
+// shown to a learner" and to "be fully explicit: state the correct answer and the
+// reasoning plainly", and it obeys:
+//
+//   P7  "Memoized Fibonacci runtime: O(n) time because each of the O(n) distinct
+//        subproblems is computed exactly once"
+//   P11 "Triple Step recurrence: ways(n) = ways(n-1) + ways(n-2) + ways(n-3), with
+//        base cases ways(0)=1, ways(1)=1, ways(2)=2"
+//
+// The session redesign spec asked for "concept names, in order" and pointed at this
+// field, so the rail and the "Now:" heading printed the answer to the learner before
+// the question was asked. The 2026-08-26 walk caught it live. That does not degrade
+// the diagnostic — it invalidates it, along with every score from a scan that did it.
+//
+// So the name is DERIVED here, at the allowlist, and only the name crosses the wire.
+// Deterministic on purpose: a model call to shorten a label would put an LLM on the
+// rail's hot path to solve a string problem.
+//
+// AUDIT: the rule cannot tell a short NAME from a short CLAIM. "Total revenue = P × Q"
+// is six words and is still the answer. Measured over the 373 published labels this
+// leaves a handful; the complete fix is a Decomposer `name` field (a prompt edit, so
+// it follows the four-step process). Do not read this as closing the leak — see the
+// honest-floor section of notes/specs/probe_session_redesign_spec.md.
+const NAME_MAX_WORDS = 6;
+
+// Separators the Decomposer actually uses to hang an explanation off a name. The
+// hyphen is matched ONLY when spaced — "Half-and-half" and "Top-down" are names,
+// " - Qd minus Qs" is an explanation. The comma is in: it fronts a gloss far more
+// often than it appears inside a real name, and cutting early only ever SHORTENS.
+const NAME_SEPARATORS = /\s+[-—–]\s+|[:;,]/;
+
+// Notation is a claim in six words or fewer. "Total revenue = P × Q" and
+// "Cost = O(n log n)" pass a word count and ARE the answer, so a head carrying a
+// relational operator is suppressed rather than shown.
+const CLAIM_NOTATION = /[=<>≤≥≈≠]/;
+
+function conceptName(label) {
+  if (typeof label !== 'string') return '';
+  // Everything after the first separator is the explanation. Cut it.
+  let head = label.split(NAME_SEPARATORS)[0];
+  // Parenthetical glosses, ALL of them, innermost-out. Anchoring to the end (the
+  // first version of this) missed "Runtime (O(n))" entirely — the outer group
+  // cannot match because [^)] stops at the inner ")" — and shipped the gloss.
+  let prev;
+  do { prev = head; head = head.replace(/\s*\([^()]*\)\s*/g, ' '); } while (head !== prev);
+  head = head.replace(/[\s.,]+$/, '').trim();
+  if (!head) return '';
+  // A paren still standing means the strip could not balance it — an unmatched
+  // fragment like "Recursion tree (n calls". Fail to no-name, never to a fragment.
+  if (/[()]/.test(head)) return '';
+  if (CLAIM_NOTATION.test(head)) return '';
+  // Still a sentence? Then there is no name in here. '' means the caller shows a
+  // positional "Area N" and draws no heading — never a truncated half-answer, which
+  // would be worse than saying nothing.
+  if (head.split(/\s+/).length > NAME_MAX_WORDS) return '';
+  return head;
+}
+
 // pickConcept — THE ALLOWLIST. Two fields, named explicitly. Returns null for
 // anything that isn't a usable concept, so a half-formed hierarchy row is dropped
 // rather than rendered as a blank step in the rail.
+//
+// `label` on the way OUT is the derived short name, never the raw assertion — see
+// conceptName above. A raw label is still REQUIRED on the way in: a hierarchy row
+// with no label is malformed and gets dropped, exactly as before.
 function pickConcept(p) {
   if (!p || typeof p !== 'object') return null;
   if (typeof p.id !== 'string' || !p.id.trim()) return null;
   if (typeof p.label !== 'string' || !p.label.trim()) return null;
-  return { id: p.id, label: p.label };
+  return { id: p.id, label: conceptName(p.label) };
 }
 
 function conceptsFrom(payload) {
@@ -357,7 +421,7 @@ function shapeSessionSpine({ payload, probeState, onTransfer = false, scanTarget
   };
 }
 
-module.exports = { shapeSessionSpine, mergeSeen, mergeClosedIn, buildMap, pickConcept, CAP, TRANSFER_SLOTS, TYPICAL_SCAN };
+module.exports = { shapeSessionSpine, mergeSeen, mergeClosedIn, buildMap, pickConcept, conceptName, CAP, TRANSFER_SLOTS, TYPICAL_SCAN };
 
 // ── The endpoint handler ──────────────────────────────────────────────
 // GET /api/probe/v2/:sessionId/spine — the rail's read.

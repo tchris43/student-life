@@ -523,3 +523,91 @@ test('the typical range is NOT used as a denominator anywhere', () => {
   });
   assert.equal(spine.progress, null, 'the expectation got turned back into a fraction');
 });
+
+// ─────────────────────────────────────────────────────────────────────
+// THE LABEL IS NOT A NAME — the 2026-08-26 walk leak.
+//
+// A Decomposer label is ground truth (agent_decomposer.md: "be fully explicit:
+// state the correct answer"). The session-redesign spec routed it to the rail and
+// to the "Now:" heading as if it were a title, so the learner read the answer to
+// the question about to be asked. See the AMENDMENT section of
+// notes/specs/probe_session_redesign_spec.md.
+//
+// COUNTER-EXAMPLE for every test below: make pickConcept return `p.label` again
+// (the pre-2026-08-26 line) and all four go red.
+// ─────────────────────────────────────────────────────────────────────
+
+const { conceptName } = require('../../lib/probe-spine');
+
+// Verbatim from probe_materials 4b9e41bc ("DFS"), the material Taylor walked.
+const LEAKY_HIERARCHY = [
+  { id: 'P7', label: 'Memoized Fibonacci runtime: O(n) time because each of the O(n) distinct subproblems is computed exactly once', depends_on: [], kind: 'conceptual' },
+  { id: 'P11', label: 'Triple Step recurrence: ways(n) = ways(n-1) + ways(n-2) + ways(n-3), with base cases ways(0)=1, ways(1)=1, ways(2)=2', depends_on: ['P7'], kind: 'conceptual' },
+];
+
+test('a concept name carries no text from after the label separator', () => {
+  const spine = shapeSessionSpine({
+    payload: { principle_hierarchy: LEAKY_HIERARCHY },
+    probeState: { principle_id: 'P7', seen: ['P7'] },
+  });
+  const names = spine.concepts.map((c) => c.label)
+    .concat(spine.map.nodes.map((n) => n.label || ''));
+  for (const n of names) {
+    assert.ok(!/O\(n\)/.test(n), `an answer leaked into a concept name: ${n}`);
+    assert.ok(!/ways\(n-1\)/.test(n), `a recurrence leaked into a concept name: ${n}`);
+    assert.ok(!/because/i.test(n), `an explanation leaked into a concept name: ${n}`);
+  }
+  assert.equal(spine.concepts[0].label, 'Memoized Fibonacci runtime');
+});
+
+test('nothing in the wire payload contains the full label', () => {
+  const spine = shapeSessionSpine({
+    payload: { principle_hierarchy: LEAKY_HIERARCHY },
+    probeState: { principle_id: 'P11', seen: ['P7', 'P11'] },
+  });
+  const wire = JSON.stringify(spine);
+  assert.ok(!wire.includes('computed exactly once'), 'the full label crossed the firewall');
+  assert.ok(!wire.includes('ways(n-2)'), 'the recurrence crossed the firewall');
+});
+
+test('a label that is a sentence with no name yields NO name, not a truncation', () => {
+  // Verbatim from probe_materials "Price Ceiling" — no separator, states the answer.
+  const spine = shapeSessionSpine({
+    payload: {
+      principle_hierarchy: [
+        { id: 'P1', label: 'The shortage is the gap between quantity demanded and quantity supplied at the forced price', depends_on: [], kind: 'conceptual' },
+      ],
+    },
+    probeState: { principle_id: 'P1', seen: ['P1'] },
+  });
+  // Empty, NOT the first six words — a half-sentence still hands over the claim, and
+  // the client renders "Area N" and draws no heading when the name is empty.
+  assert.equal(spine.concepts[0].label, '');
+});
+
+test('conceptName leaves a real short name alone', () => {
+  assert.equal(conceptName('Recursion tree'), 'Recursion tree');
+  assert.equal(conceptName('Base cases and recursive case definition'), 'Base cases and recursive case definition');
+  assert.equal(conceptName('Top-down recursive approach (divide case N into subproblems)'), 'Top-down recursive approach');
+  assert.equal(conceptName(''), '');
+  assert.equal(conceptName(null), '');
+});
+
+// The four holes the 2026-08-26 intent-check found in the first derivation. Each
+// line below leaked a claim past the word count. COUNTER-EXAMPLE for all of them:
+// revert conceptName to `split(/[:—–;]/)` + a $-anchored parenthetical strip and
+// every assertion here goes red with the gloss still attached.
+test('conceptName suppresses a claim the word count cannot catch', () => {
+  // Nested parens: the $-anchored strip could not match the outer group at all.
+  assert.equal(conceptName('Runtime (O(n))'), 'Runtime');
+  // Unbalanced fragment left by splitting inside a parenthetical.
+  assert.equal(conceptName('Recursion tree (n calls: one per node)'), '');
+  // A SPACED hyphen is a separator; an unspaced one is part of a name.
+  assert.equal(conceptName('Shortage - Qd minus Qs'), 'Shortage');
+  assert.equal(conceptName('Half-and-half approach'), 'Half-and-half approach');
+  // Relational notation is an answer in five words.
+  assert.equal(conceptName('Total revenue = P × Q'), '');
+  assert.equal(conceptName('Cost = O(n log n)'), '');
+  // A comma fronts a gloss; cutting there only ever shortens.
+  assert.equal(conceptName('Base cases, one per hop size'), 'Base cases');
+});
