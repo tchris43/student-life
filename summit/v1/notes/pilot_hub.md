@@ -255,8 +255,46 @@ up for a demo on 2026-07-22 and was never contacted.
 - [ ] **Bare score on the arrival screen** — needs one line of copy from Taylor. The
       2026-08-20 ruling that restored the number requires the "deliberately harder
       than a school grade" framing to come back with it, and it did not. ~10 min.
-- [ ] **Clean the 31 orphaned duplicate (user, material) pairs** in prod, left from
-      before the resume fix. They will inflate pilot completion counts.
+- [x] **The 31-orphaned-duplicates row — CLOSED 2026-08-26 with NO data change.**
+      Re-measured in prod: **14 duplicate (user, material) pairs, 61 sessions, 47
+      surplus rows** — not 31. Nothing here is deletable and the premise had gone
+      stale two ways:
+      - **They are not orphans anymore.** The resume fix (`2d08e1b`) made
+        `/api/probe/v2/start` hand back an unfinished scan for a (user, material)
+        instead of minting; `getActiveProbeSessionForMaterial` (db.js:5750) returns
+        any row in `probe_v2_active`/`probe_v2_scoring`. Every one of the 33
+        unfinished rows (2026-06-15 → 2026-08-24) is in one of those two phases, so
+        they are **resumable in-flight scans**, not garbage. Deleting them destroys
+        exactly what that fix rescued.
+      - **26 are `complete` AND scored** — real learner work, and a duplicate here is
+        deliberate: a re-entry after a FINISHED scan is a genuinely new attempt and
+        is supposed to mint.
+      - **The completion strip was already correct**, and c85786c finished the job.
+        `shapeCompletionCounts` (probe-v2.js:2134) groups by `userId` and counts a
+        student once per stage; `getProbeCompletionCounts` drops the owner's own
+        sessions. **11 of the 14 pairs are the professor's own sessions on their own
+        material**, and 3 more point at a `material_id` with no `probe_materials` row
+        — so 14 of 14 are already invisible to the strip. The number Reynolds repeats
+        out loud never was inflated.
+      - **⚠ One real counting bug survives, and it is in the REPORT, not the strip.**
+        `shapeProfReport` (probe-v2.js:1980) is per-SESSION end to end: `roster`
+        emits one row per session, and `completerCount` — the denominator of every
+        aggregate mean and the input to the 5-student misconception gate — counts
+        sessions too. On `a440311c` ("DFS with Memoization") that is **9 complete
+        sessions from 1 student**; on `97f516b9` ("Recursion"), 1 from 1. Both
+        cohorts are a single student today, so nothing user-visible is wrong yet, and
+        both sit below the misconception gate either way. At class scale a repeat
+        completer would appear N times in the roster and weight the mean N×.
+        **The fix is the count, not a DELETE** — Taylor already ruled 2026-08-24 that
+        the professor's numbers are about people, and `shapeProfReport` simply never
+        got that ruling applied. Reversible; a DELETE is not.
+      - **Open, and it is Scott's:** when a student has several complete attempts,
+        which one does the professor's roster show — latest, or best? The dedupe fix
+        cannot be written without that answer.
+      - Stale copies of the old "31" claim remain in `db.js:5733` (accurate as
+        history — it narrates the 2026-08-24 measurement) and `probe-v2.js:2085`
+        (says duplicates "sit in prod right now", now misleading). Left untouched;
+        neither changes behaviour.
 
 ---
 
@@ -278,6 +316,16 @@ Tier 3 and the section at the bottom of this doc applies instead.
       5. Completion is the **floor** — a professor at any sharing level above "none"
          always sees which students finished a scan, whatever the student later
          chooses. Say so plainly; do not let a professor believe otherwise.
+      6. **If use is ever required or graded, two things switch off together:** the
+         professor sees no Summit-side results at all, and students see no purchase
+         prompt. Proof of completion travels through BYU's own system (a screenshot
+         submitted to Learning Suite), never through Summit. Ruled 2026-08-26. This is
+         what makes assigned use possible without a FERPA process — cutting the
+         Summit→professor data path is what keeps Summit a textbook rather than a
+         school official. **The pay-CTA half is not merely ethics: conversion measured
+         on a captive class is contaminated data, since a required purchase is not
+         evidence of demand.** No flag built — Tier 3, no consumer this term. The rule
+         is written down here so it is not re-derived under deadline pressure.
       This is the load-bearing document. Reynolds' CS452 idea ("I'd literally make
       using Summit the assignment") violates clause 1 and is why CS452 is Tier 3.
 - [x] **Student privacy statement — Scott wrote it.** Not yet linked from any Summit
@@ -343,18 +391,43 @@ Tier 3 and the section at the bottom of this doc applies instead.
       true. **The second half is the dangerous half — a stale policy looks
       identical to a current one.**
 
-      **MUST EXIST (none of these are written):**
-      - **Founder agreement** between Scott and Taylor. The LLC exists; there is no
-        signed agreement, and payments route to Scott's personal bank. Blocks taking
-        student money regardless of what BYU does. *(Scott + Taylor, Monday
-        2026-08-31)*
-      - **IP assignment** from both founders to the LLC. Without it the company does
-        not clearly own the prompts and pedagogy encoding, which is the actual asset.
-      - **LLC operating agreement**, if one was never executed at formation.
-      - **A written pilot understanding with Reynolds** — one page naming what the
-        pilot is, what data is collected, what he will and will not see, and that use
-        is voluntary and ungraded. Not a DPA and not a BYU process; it exists so
-        tier-1/tier-2 scope is on paper rather than in two people's memory.
+      **MUST EXIST — ALL FOUR NOW DRAFTED 2026-08-26** (in `notes/legal/`, for the
+      2026-08-27 attorney consultation; agenda = `09_ATTORNEY_MEETING_AGENDA_2026-08-27.md`):
+      - [x] **Founder terms → `05_Operating_Agreement_termsheet_DECIDED.md`.** No operating
+        agreement was executed at formation (Taylor confirmed 2026-08-26), so this is a
+        drafting job. **All ten open terms ruled by Taylor 2026-08-26:** cap table
+        **45/45/10**, 3-yr vesting (one confirm outstanding — see below), start backdated to
+        ~April 2026, 15% immediate vest, no cliff, buyback at company's option, deadlock via
+        split decision domains + mediation (no shotgun), Momentum excluded, expenses
+        reimbursed, no founder salary.
+        **⚠️ CORRECTION: payments do NOT route to Scott's personal bank.** Taylor confirmed
+        2026-08-26 that a business account exists and **no revenue has been collected**.
+        Shared-todo #330 and §8 of Scott's compliance packet both still carry the wrong fact
+        and need correcting.
+      - [x] **IP assignment → `06_IP_Assignment_founders_to_LLC_draft.md`.** Drafted, with the
+        *Thaler* AI-authorship limitation handled by under-claiming rather than overclaiming.
+        Surfaces the **three-leg ownership chain** (Taylor→LLC, Scott→LLC, **BYU→LLC**).
+      - [x] **LLC operating agreement — confirmed NONE was executed.** Covered by `05`.
+      - [x] **Reynolds pilot understanding → `08_Reynolds_Pilot_Understanding_draft.md`.**
+        One page: voluntary + ungraded, the visibility ladder, the completion floor, the
+        next-read lag, tier 3 explicitly deferred.
+
+      **🔴 NEW AND OUTRANKS ALL OF THE ABOVE — the BYU assignment.** Surfaced 2026-08-26 from
+      Scott's `shared_files`: a **real, signature-pending** BYU → LLC Software Assignment
+      (eff. 2026-08-04) transferring "Summit Proficiency" for **10% of units, 2% anti-dilution
+      floor, no royalty**, plus BYU Invention Disclosure #2026-144. Review notes at
+      `07_BYU_Assignment_review_notes.md`. Three things counsel must rule on:
+      - **Does BYU own it at all?** §6.1 warrants BYU ownership, but the disclosure the
+        founders filed says they were RAs and **"no IP-assignment agreement was signed."**
+        If BYU does not own it, the company is paying 10% for a release it may not need.
+      - **§3.2 reversion clock — 2027-08-04.** Reverts to BYU absent a *"Commercial Release"*
+        (**undefined in the document**) or **$100 gross revenue**. Revenue is currently $0.
+      - **Cleanup from the deleted royalty:** §1.1 cross-references the wrong section for the
+        equity assignment; §7.2 and §2.1 still reference payments that no longer exist.
+
+      **CLOSED 2026-08-26 — vesting period confirmed at 3 years** (Taylor, explicitly).
+      **No founder decisions remain open.** Every business term in the operating agreement is
+      settled; what is left is counsel's to answer.
 
       **MUST BE VERIFIED — audited 2026-08-26, and they do NOT currently match:**
       All three of `public/legal/terms.html`, `privacy.html`, and
@@ -384,17 +457,32 @@ Tier 3 and the section at the bottom of this doc applies instead.
       privacy policy against the actual data flow, and whether the tier-1/tier-2
       read of BYU's GenAI policy holds.
 
-      ⏰ **LEAD TIME IS THE PROBLEM, not cost.** Engaging counsel and getting redlines
-      back is weeks; the pilot is roughly one week out. So this is a FORK for Taylor
-      and Scott, not a task to queue and forget:
-      (a) start counsel now and accept that the pilot ships before it finishes;
-      (b) delay student-facing launch until review lands;
-      (c) split it — get the founder agreement + IP assignment reviewed (no deadline
-          pressure, highest long-term cost) and ship the student-facing pilot on the
-          founders' own judgment with the policies corrected.
-      **Recommendation: (c).** The founder documents are the ones that are painful to
-      fix retroactively; the policy pages can be corrected the day counsel flags them
-      because they bind going forward, not backward. **Raise at Monday's meeting.**
+      🔴 **REOPENED 2026-08-26 — THE 08-27 COUNSEL MEETING IS OFF (Taylor).** Nothing is
+      unblocked by it any more. The agreements stay founder-drafted and UNREVIEWED, the
+      BYU assignment stays signature-pending, and the **2027-08-04 reversion clock in §3.2
+      keeps running** — that clock is the reason this cannot simply wait for a convenient
+      week. Rebook, or pick a different counsel. The agenda file is still current; only its
+      date is stale.
+
+      ⏰ *Superseded, kept for history — 2026-08-26: the fork collapsed; counsel was booked for 2026-08-27.*
+      Taylor booked counsel for the day after, which effectively executes option (c): the
+      agreements go to counsel now, the student-facing pages get corrected on the founders'
+      own judgment. The agenda is ranked so that if time runs short, the BYU assignment and
+      its reversion clock are what gets the hour — see
+      `notes/legal/09_ATTORNEY_MEETING_AGENDA_2026-08-27.md` §§3–4.
+
+      **Considered and set aside: the BYU Community Legal Clinic.** Free, and it lists
+      contracts among its practice areas — but it is **run by BYU**, and BYU is the
+      counterparty on the assignment agreement. That is a direct conflict of interest on the
+      most consequential document, and clinic eligibility ("those in need") is unlikely to
+      extend to an LLC with a pending university equity stake. Worth a call to ask, but the
+      BYU assignment specifically needs **independent** counsel.
+
+      **STILL OPEN after the meeting:** the three stale policy pages
+      (`public/legal/terms.html`, `privacy.html`, `refund-policy.html`, all dated 2026-05-21).
+      Not touched 2026-08-26 — the session was scoped to the agreements. The audited fact list
+      for rewriting them is in the row above, and `terms.html`'s **13+ age gate is wrong**
+      (users must be 18+ because the model provider's terms require it).
 
 - [ ] **Walk the script again on NEW material — a PDF Summit has never seen.**
       *(If this is not what "new material" meant, say so.)* The 2026-08-26 walk used
@@ -473,12 +561,61 @@ Tier 3 and the section at the bottom of this doc applies instead.
       first draft and would have restored, on ~1 concept in 5, the exact confusion
       the 2026-08-24 break was built to fix. Group A is CLOSED.
 
-      **B — the report misreports what happened.**
-      (3) `nothing produced` on a concept the learner did produce (4 rows marked so;
-      Taylor: *"it says nothing produced for memoized runtime but I did"*).
-      (4) Two gaps in one report were the SAME gap, and one duplicate carried no
-      practice problem. (5) A concept went unprobed entirely — *"why was 1 not
-      probed?"*
+      **B — the report misreports what happened. ✅ ALL THREE FIXED 2026-08-26,
+      `e809237`.** Every one was a DISPLAY defect — the Scorer and the matcher were
+      right in all three, and the words on the screen were what lied. Worked from
+      the two walk sessions in the DB (`probe-v2-6fc4ccd3` competent/68 and
+      `probe-v2-43daf5e5` planted-belief/48), not from the log's summary.
+
+      **(3) `nothing produced` — CONFOUND CLEARED, then fixed.** Checked the
+      group-A leak first as instructed: he did NOT echo a `Now:` heading. Turns
+      17855 / 17857 / 17859 are his own words. **Root cause: one card kind carried
+      two opposite outcomes.** `looksLikeAbsence` (the Scorer recorded a blank) and
+      the matcher returning `no_misconception` (nothing false in the note to
+      correct) both wrote `kind:'gap'`, and `probe.html` renders every gap as
+      "nothing produced". `looksLikeAbsence` returns **false on all four** blurbs,
+      so all four came through the matcher — on notes reading *"Correct answer
+      stated."* The decline now gets its own kind and its own tile, and the
+      "Nothing produced" tile renders only when it is non-zero.
+
+      **RULED 2026-08-26 (Taylor): the word is "No wrong belief", not "Correct".**
+      He first ruled "correct"; the intent-check caught that `PICK_PROBLEM_TOOL`
+      tells the model to decline in **three** cases, one of which is *"never
+      produced or never reached"*. Of the four walk rows only P7 was unambiguously
+      correct. "Correct" would have flipped blocker 3 from under-credit to
+      **over**-credit — the worse direction, since the product claim is that the
+      probe finds what you do not know.
+
+      ⚠ **STILL OPEN, and Taylor asked for it explicitly:** *"I would rather know
+      if it is because it was not probed or because I was correct."* The branch
+      cannot know — the tool returns one boolean. The split needs the matcher to
+      report WHICH reason it declined for, which is **model-facing text**, so it
+      goes through the prompt process against the replay rig in
+      `experiments/misconception/`. Not started.
+
+      **(4) the duplicate gap — the matcher was right both times.** One sentence
+      (turn 17851) was scored under two principles. One candidate list held LC509,
+      which punishes exactly that belief; the other held only LC1, which
+      discriminates something else, and the matcher **declined rather than force
+      it**. So the match key is stable and the duplication is upstream of it.
+      Cards sharing a `quote_turn` AND a verbatim `quote` now collapse, keeping
+      the copy with somewhere to go. `probe_principle_gaps` untouched — the class
+      mean map still sees both rows. **Accepted consequence, recorded in code:** a
+      deduped card removes that student from the losing principle's
+      `MIN_MISCONCEPTION_COHORT` count in the professor view.
+
+      **(5) the unprobed concept — BY DESIGN, so the fix is display.** A scan asks
+      a set number of questions (`probe-spine.js` `TYPICAL_SCAN` 7–10) against an
+      11-concept map. **Coverage deliberately unchanged.** Neither surface said
+      why, which is why he asked; both now do. Folded in on Taylor's ruling: an
+      unprobed row used to label itself with the raw Decomposer assertion —
+      *"Half-and-half approach: divide the data set in half and recurse on the
+      relevant half…"* — because group A's `conceptName()` never reached the
+      report. It does now, falling back to a positional `Area N`.
+
+      Passes: intent-check RAN (it is what changed the ruling above) · blast-radius
+      RAN · contract-tests 5 unit + 4 browser, every counter-example proven RED by
+      injection, including the layout one at 480px driven by wheel. Gate 2302/2302.
 
       **C — the professor's numbers and view. ✅ BOTH FIXED 2026-08-26.**
       (6) shipped live — `isNotOwnersOwnSession` in `db.js` drops the owner's own
@@ -488,7 +625,9 @@ Tier 3 and the section at the bottom of this doc applies instead.
       Taylor ruled the aggregate_gaps rung, label only, minimum 2 students; the
       learner's verbatim quote never crosses. Spec gap in both cases, now written
       down as A11/F10 and A12/F11-13 in `specs/probe_prof_read_spec.md`.
-      **⚠ ONE FLAG TO FLIP: `PROF_MISCONCEPTIONS_ENABLED`.**
+      Shipped `c85786c`. LIVE — `PROF_MISCONCEPTIONS_DISABLED` is the kill switch,
+      not an opt-in. **Still open, Taylor's to write:** the aggregate_gaps learner
+      notice was never updated for what the professor now sees (spec A2).
 
       (6) Preview-as-student counts as a started session in the professor's
       completion numbers — *"I see one started, but that was me. That shouldn't
@@ -496,9 +635,60 @@ Tier 3 and the section at the bottom of this doc applies instead.
       misconceptions, even when students opted in to share them.
 
       Re-walk after A/B/C land.
-- [ ] **Price and SKU** for the gap-closing course — decide what a student actually
-      buys and for how much. Stripe checkout, webhook, credits, and the free-taste
-      entitlement are all already built.
+- [x] **Price and SKU** — **RULED 2026-08-26 (Taylor): $10 for 5 sessions, a
+      one-time credit pack.** Sold as *"5 sessions on the gaps your scan found."*
+
+      **Price is an instrument, not revenue.** Hypothesis 2 is "students pay to
+      close their gaps," which only produces a reading if a refusal means *"I
+      don't want this"* rather than *"I can't afford this."* $10 puts
+      affordability fully off the table, so a "no" is clean product signal. The
+      accepted cost of that choice: a *yes* at $10 proves little willingness-to-pay.
+      Copy should call it a pilot price so the number is not a permanent anchor.
+
+      **Why $10 and not the comparable.** The wiki's comparable for the probe is
+      the mock interview, not a content subscription — interviewing.io charges
+      $179/session (`coding-interview-prep`). $10 is deliberately below that
+      because Reynolds has already told students *"the ~$10 conversion is optional
+      and probably recommended."* Re-anchoring upward after the one professor in
+      the channel quoted a number costs trust for money this pilot is not trying
+      to make. $25–30 was the considered alternative (stronger yes, muddier no).
+
+      **Cost floor.** Probe (free half) ~$0.25–0.30/session, ~$8 per 30-student
+      class — measured above. Paid half was NOT recorded anywhere and was computed
+      2026-08-26 over `token_usage` joined to `sessions.project_id is not null`:
+      a project session averages **$0.65**, median $0.23, **p90 $1.60**, max $3.85
+      (n=175, list pricing). A 5-session pack therefore costs ~**$3.25 average,
+      ~$8 at p90, ~$19 worst tail**. Near break-even at $10, negative on a tail user.
+      ⚠️ **All 175 sessions are `is_internal`** — zero external paid sessions have
+      ever run. Same bias shape as the probe number, which ran high on
+      internal-heavy data, so the error direction is probably safe. Re-run after
+      the first real cohort.
+
+      **The SKU fits what is already built — no new Stripe shape.** 1 credit = 1
+      session, decremented at intake→loop (`server.js:3098`); one-time
+      `mode: 'payment'` checkout (`server.js:10825`) reads the credit count off the
+      price metadata; `atomic_grant_credits` webhook is idempotent; free-taste
+      entitlement is gated on a completed probe (`server.js:9705`). **Remaining work
+      is a Stripe price object plus the `STRIPE_PRICE_5CREDITS` env var.** A
+      subscription would have been days of new webhook/renewal plumbing.
+
+      **What the student actually buys.** `seed_project_from_probe`
+      (`migrations/027_seed_project_from_probe.sql:36`) creates one project and one
+      session-1 stub with **no gap rows** — gaps come from session 1's refine. The
+      project is open-ended; the bound is the credit balance, which is why the
+      bounded framing sits on top of a metered mechanism.
+
+      **Free probe stays free.** ~$8 per class against the $500 Rollins grant, and
+      it is both the instrument for hypothesis 1 and the entire top of Reynolds'
+      mandated funnel.
+
+      **Refunds: keep the existing policy.** `public/legal/refund-policy.html` was
+      written 2026-05-21 for this same credit-pack product (30 days, no questions,
+      consumed credits forgiven). Needs only an effective-date bump and a line
+      naming the session as the refunded unit.
+
+      ⚠️ **A settled price is not a launch-ready one.** No founder agreement yet.
+      Tracked separately.
 - [ ] **Pay CTA on the probe report**, seeded from THAT probe. The route exists
       (`server.js:7175`) but nothing in `probe.html` or `index.html` calls it, and it
       seeds from `getMostRecentProbeWithGaps` — the newest probe, not the one on
