@@ -1100,11 +1100,14 @@ inherits it, so never add per-call-site provider branches.
   `node_id` is null. 084's index cannot see node-less rows because NULLs are
   DISTINCT in a unique index, so the node-keyed target finds no conflict and
   inserts a second row. Silent; corrupts the consolidation curve.
-- If `latency_ms` is NULL on every rep: that is the CURRENT deterministic-drill
-  behaviour, not a bug in the write path — `lib/fluency-drill-deterministic.js`
-  passes `latencyMs: null` on purpose (timing was scoped to the speed round). Scott's
-  #326/#324 ask for latency at movement and session grain; capturing it needs a clock
-  OUTSIDE `lib/fluency-drill-machine.js`, which is pure by design (#271 replay).
+- If `latency_ms` is NULL on every rep: THAT IS CORRECT AND DELIBERATE (ruled
+  2026-08-26). Nothing reads it — `computeRetention` folds only `created_at`,
+  `outcome` and `assistance_level`, and the "timing" in its half-life is SPACING
+  between reps, not time-to-produce. The only latency consumer is
+  `computeAutomaticity`, which reads `fluency_speed_items`. Do not "fix" this by
+  adding a clock to `lib/fluency-drill-machine.js` — it is pure on purpose and that
+  purity is what makes a resent turn reproduce the same rep (#271). A passively-timed
+  movement belongs in `fluency_speed_items` at `level='movement'`.
 - If leaf strength math suddenly moves after 094: it should not. `getFluencyRepsByNodeIds`
   filters `.in('node_id', nodeIds)`, so node-less session rows can never match a leaf
   query. If it did move, something started reading reps without that filter.
