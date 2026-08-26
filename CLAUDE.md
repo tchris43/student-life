@@ -183,7 +183,40 @@ Plus **verifiable fact** — anything readable from the repo, schema, or an exis
 
 **Don't block on Scott.** Build against the recommended fork and let his answers correct it — except in the silent-expensive slice (scoring, consent, session state, auth), which waits.
 
+**Route the FINDINGS the same way you routed the spec (Origin: Taylor 2026-08-25).** The intent-check and blast-radius passes on a Scott-originated build produce a decision list, and that list splits exactly the way the SPEC's tags did — but the routing gets skipped, because by the time the code exists the work *feels* like Taylor's. It isn't; the intent author has not changed.
+
+- **A finding about what the product should DO goes to Scott** — appended to the existing reply todo, never a new one, stated as a fork with Claude's recommendation. What a number measures, what the learner sees, what counts as done, whether a default is pedagogically right.
+- **A finding about HOW the code gets there is Taylor's**, surfaced in-session, never sent to Scott. Schema shape, where a check fires, what gets stored, consent columns, flag mechanics, sequencing.
+- **When it is genuinely both, it is Taylor's** — he rules, and Scott sees the outcome rather than the question.
+
+Do the routing *for* Taylor. Handing him a ruling he then has to relay to Scott himself is the integration work this whole protocol exists to move off him — and it is the tell the rule was violated.
+
+**This generalizes past intent-check.** Every artifact a Scott-originated build produces — the spec, the plan, the intent-check list, the blast-radius list, a surprise found mid-build — gets routed on the same test: *would the answer change what the learner experiences pedagogically?* Route every artifact, not just the first one.
+
 **The honest floor:** this catches decisions with a visible fork. It does NOT catch the one where the obvious default is wrong *only* because of Scott's pedagogy — the same correlated residue the rest of the protocol can't reach. Speedup, not a gap-closer.
+
+### Front-loading a build — decide everything first, then run (Origin: Taylor 2026-08-25)
+
+When Taylor says a variant of *"let's make all the decisions before building and
+then you just go do it"*, run **`/build-gaps`**. It enumerates every decision the
+build needs, sources what the repo/wiki/his own words already settle, and hands
+back ONE batch of forks to rule on — then the build runs uninterrupted.
+
+Two things make it work rather than just feel efficient:
+
+- **"Ask me if you have questions" is not the rule.** It fires on *felt*
+  uncertainty, and the expensive misses are the ones that feel certain. The rule
+  is a **mandatory-stop list**: anything touching **scoring · consent/privacy ·
+  session state · auth or paywall · prompt content** is surfaced as a fork even
+  when a confident answer was found. Everywhere else, take the obvious default,
+  tag it `[ASSUMED]`, and keep going — do not manufacture forks out of plumbing.
+- **Front-loading is not zero supervision.** Two rulings still land after the
+  code: the intent-check decision-list, and the blast-radius list if a shared
+  surface moved. Say that at hand-off. The failure mode is Taylor believing every
+  call was already made and rubber-stamping the post-build lists.
+
+`/scott-todo-gaps` is the same move pointed at a Scott-authored todo; both carry
+the same mandatory-stop list.
 
 ### Prompt edits — technique first, replay-tested, then edited (Origin: Taylor 2026-08-07)
 

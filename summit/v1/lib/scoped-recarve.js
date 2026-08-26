@@ -42,6 +42,7 @@ const fs = require('fs');
 const path = require('path');
 
 const { isFlagOn } = require('./feature-flags.js');
+const MASTER_GAMEPLAN_SCHEMA = require('../schemas/master_gameplan.json');
 
 const BASE_PROMPT_PATH = path.join(__dirname, '..', 'prompts', 'agent_master_decomposer.md');
 const ADDENDUM_PATH = path.join(__dirname, '..', 'prompts', 'agent_master_decomposer_scoped_recall.md');
@@ -53,6 +54,61 @@ const TOOL_NAME = 'scoped_recarve';
 // telling you the material is not there, and a third call is unlikely to disagree.
 // [SCOTT-tunable]
 const MAX_ATTEMPTS = 3;
+
+// =====================================================================
+// GRAFT_UNIT_SCHEMA — DERIVED from master_gameplan.json, never hand-rolled.
+// =====================================================================
+// This block used to be a hand-typed copy of the decomposition-unit shape whose
+// own description said "same shape as a decomposition unit" — and it wasn't. It
+// silently fell behind the master schema, and the intent-check pass on #320
+// caught the cost: `open_question` had been added to every other path that mints
+// a node, and a graft could never carry one. Grafts are minted for exactly the
+// material the original carve MISSED, which is where Agent 3 improvising an
+// opening question is least affordable.
+//
+// Deriving means the next field added to a unit arrives here for free. The two
+// local departures below are deliberate and each says why; everything else
+// follows the master.
+const GRAFT_UNIT_SCHEMA = (() => {
+  const unit = JSON.parse(JSON.stringify(
+    MASTER_GAMEPLAN_SCHEMA.properties.decomposition.items,
+  ));
+  unit.description = 'The single new unit. Same shape as a decomposition unit — '
+    + 'this schema is derived from that one, so it cannot drift out of step.';
+
+  // Local: the collision rule a graft has and a fresh carve does not. It is being
+  // inserted into a decomposition that already exists.
+  unit.properties.unit_id = {
+    ...unit.properties.unit_id,
+    description: 'Must not collide with any existing unit_id or leaf_key.',
+  };
+  unit.properties.depends_on = {
+    ...unit.properties.depends_on,
+    description: 'unit_ids that already exist in the decomposition. Do not invent dependencies.',
+  };
+  // Local: not on the master unit (which is additionalProperties:true, so this has
+  // always been legal — just undeclared). Declared here because the scoped-recall
+  // addendum asks for it by name.
+  unit.properties.teaching_text = { type: 'string' };
+
+  unit.required = ['unit_id', 'label', 'depends_on'];
+  if (unit.properties.canonical_branch) {
+    unit.properties.canonical_branch.required = ['label', 'canonical_text'];
+  }
+  // Local: STRICTER than the master, and kept that way. A graft is generated to
+  // fill a known gap, so a leaf arriving with no canonical_text is a leaf nothing
+  // can ever be graded against — worth rejecting here even though the master
+  // tolerates it for legacy carves.
+  if (unit.properties.leaves && unit.properties.leaves.items) {
+    unit.properties.leaves.items.required = ['leaf_key', 'label', 'canonical_text'];
+  }
+  // #320, and the whole reason this block was rewritten: a graft mints a node, so
+  // it is held to the same open-question rule as any other mint — behind the same
+  // flag, flipping on the same day Scott's Decomposer publishes. Accepted always
+  // (it rides in from the master's properties), required only with the flag on.
+  if (isFlagOn('OPEN_QUESTION_REQUIRED')) unit.required.push('open_question');
+  return unit;
+})();
 
 const RECARVE_TOOL = {
   name: TOOL_NAME,
@@ -73,44 +129,7 @@ const RECARVE_TOOL = {
         description: 'On out_of_scope: one plain sentence the learner can be shown about why '
           + 'this is not in the material. Never a guess at what the answer would be.',
       },
-      unit: {
-        type: 'object',
-        description: 'The single new unit. Same shape as a decomposition unit.',
-        properties: {
-          unit_id: { type: 'string', description: 'Must not collide with any existing unit_id or leaf_key.' },
-          label: { type: 'string' },
-          depends_on: {
-            type: 'array',
-            items: { type: 'string' },
-            description: 'unit_ids that already exist in the decomposition. Do not invent dependencies.',
-          },
-          teaching_text: { type: 'string' },
-          canonical_branch: {
-            type: 'object',
-            properties: {
-              label: { type: 'string' },
-              canonical_text: { type: 'string' },
-              reasoning: { type: 'string' },
-            },
-            required: ['label', 'canonical_text'],
-          },
-          leaves: {
-            type: 'array',
-            items: {
-              type: 'object',
-              properties: {
-                leaf_key: { type: 'string' },
-                label: { type: 'string' },
-                canonical_text: { type: 'string' },
-                kind: { type: 'string', enum: ['conceptual', 'recall'] },
-                input: { type: 'boolean' },
-              },
-              required: ['leaf_key', 'label', 'canonical_text'],
-            },
-          },
-        },
-        required: ['unit_id', 'label', 'depends_on'],
-      },
+      unit: GRAFT_UNIT_SCHEMA,
       links: {
         type: 'array',
         description: 'Build-layer links from the new unit to existing ones (#258 shape).',
