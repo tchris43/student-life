@@ -33,6 +33,35 @@
 -- the score card shows the scorer's number, never this one. Do NOT join this
 -- table into scoring. It is evidence about the session, not a measurement of it.
 --
+-- CONSENT: THERE IS NO `consent` COLUMN HERE, AND THAT IS DELIBERATE
+-- READ THIS BEFORE BUILDING ANY VIEW OVER THIS TABLE.
+--
+-- These rows ARE per-learner performance data -- the same kind `scores` and
+-- `messages` hold -- so consent governs who may read them in bulk. The reason
+-- there is no flag on the row is that copying the `scores` pattern would
+-- reproduce a signal we already know is wrong.
+--
+-- Measured 2026-06-05: of 151 sessions, 145 carried consent=true, but 88 were
+-- anonymous legacy rows blanket-flagged (no identifiable person consented) and
+-- 42 belonged to users whose server-side toggle was never set. Roughly 20 were
+-- backed by real consent. `sessions.consent` / `scores.consent` all inherit that
+-- same loose per-session snapshot.
+--
+-- THE AUTHORITATIVE SIGNAL IS `profiles.consent_research` (migration 018) --
+-- current, revocable, and what the scott_research views (migration 024) already
+-- gate on. A snapshot column here would give the next person something that
+-- LOOKS authoritative and is not, which is worse than nothing.
+--
+-- So: this table carries `user_id`, and ANY research / professor / bulk read over
+-- it MUST join profiles and filter on consent_research, the way migration 024's
+-- views do. An unfiltered view over this table is a privacy defect even though
+-- nothing in the schema will stop you writing one -- which is exactly why this
+-- note is here rather than in a doc.
+--
+-- Own-data reads (a learner seeing their own bar) are unaffected: consent governs
+-- downstream bulk access, never a user's access to themselves. Same rule the
+-- score path already states.
+--
 -- SCHEMA-CHOICE NOTES
 --   - NO CHECK CONSTRAINTS, following 083's reasoning: a wrong value must be
 --     visibly wrong in a query, never a silently dropped row. Transcript loss
