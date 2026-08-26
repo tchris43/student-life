@@ -154,9 +154,43 @@ function openSse(res) {
 // AND pollute the Scorer transcript. Separators optional so "[Gap Finder …]" /
 // "[GapFinder …]" / "[Pre Test …]" are caught too. Safe to broaden: a probe
 // learner turn never legitimately opens with one of these bracketed mode labels.
+// stripMarkTag -- the Gap-Finder's PRIVATE MARK CHANNEL (agent_feedback #64,
+// attempt 3, 2026-08-26). The prompt now hands the agent a designated place to
+// record which principle just closed and why:
+//
+//   <probe_mark principle="P7" value="gap">has the structure, misses the three hop sizes</probe_mark>
+//
+// It exists because FORBIDDING the mark did not work. The rule was stated three
+// times in the live prompt (:33, :36, :98) and ignored all three times; the
+// 2026-08-26 pilot walk put "Mark and move. The recurrence is incomplete -- they
+// see the structure but don't connect all three hop sizes." on a learner's screen
+// five times in one session. The agent is told to "mark it and move" and had no
+// channel to mark INTO, so it marked in the prose. This is the channel.
+//
+// GLOBAL, not leading-anchored: a turn that closes two principles emits two tags
+// (measured on 3 of 28 replayed turns). Anchoring to the start would strip the
+// first and ship the second to the learner.
+//
+// RUNS BEFORE PERSIST, so neither the learner NOR the Scorer sees it -- the Scorer
+// reads its transcript straight from these rows, and its verdict must come from the
+// learner's answers, never from the Prober's own annotations. The after-the-turn
+// classifier is unaffected: it reads the RAW turn before any of this (probe-v2.js:1559).
+//
+// AUDIT: the tag is DISCARDED, not stored. If a later change wants the agent's own
+// principle_id to be authoritative, it must read it from the live turn BEFORE this
+// strip -- it cannot be recovered from the transcript, where it no longer exists.
+const MARK_TAG_RE = /<probe_mark\b[^>]*>[\s\S]*?<\/probe_mark>\s*/gi;
+
+function stripMarkTag(text) {
+  if (typeof text !== 'string') return text;
+  return text.replace(MARK_TAG_RE, '');
+}
+
 function stripLeadingProbeTag(text) {
   if (typeof text !== 'string') return text;
-  return text.replace(/^\s*\[\s*(?:Probe|Gap[- ]?Finder|Pre[- ]?Test)\b[^\]]*\]\s*/i, '');
+  return stripMarkTag(text)
+    .replace(/^\s*\[\s*(?:Probe|Gap[- ]?Finder|Pre[- ]?Test)\b[^\]]*\]\s*/i, '')
+    .trimStart();
 }
 
 function persistProbeExchange(deps, { sessionId, messages, fullResponse, systemPromptChars, agent, consent, testerName }) {
@@ -791,5 +825,6 @@ module.exports = {
   streamWithToolDetection,
   persistProbeExchange,
   stripLeadingProbeTag,
+  stripMarkTag,
   loadPrompt,
 };

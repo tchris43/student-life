@@ -1855,7 +1855,7 @@
     function stripProbeTags(text) {
       if (typeof text !== 'string') return text;
       // 0) THE MARK CHANNEL (agent_feedback #64, 2026-08-26). The Gap-Finder records
-      //    which principle just closed in <mark principle=".." value="..">..</mark>,
+      //    which principle just closed in <probe_mark principle=".." value="..">..</probe_mark>,
       //    because forbidding the mark three times in the prompt did not stop it from
       //    saying it out loud -- the 08-26 walk printed "Mark and move. The recurrence
       //    is incomplete -- they see the structure..." to a learner five times.
@@ -1873,8 +1873,8 @@
       //    in real prose is left alone. The model emits the tag first, so during
       //    the gap there is no real content after it to eat.
       return text
-        .replace(/<mark\b[^>]*>[\s\S]*?<\/mark>\s*/gi, '')
-        .replace(/^\s*<mark\b[^>]*>[\s\S]*$/i, '')
+        .replace(/<probe_mark\b[^>]*>[\s\S]*?<\/probe_mark>\s*/gi, '')
+        .replace(/^\s*<probe_mark\b[^>]*>[\s\S]*$/i, '')
         .replace(/\[\s*(?:Probe|Gap[- ]?Finder|Pre[- ]?Test)\b[^\]]*\]\s*/gi, '')
         .replace(/^\s*\[\s*(?:Probe|Gap[- ]?Finder|Pre[- ]?Test)\b[^\]]*$/i, '')
         .trimStart();
