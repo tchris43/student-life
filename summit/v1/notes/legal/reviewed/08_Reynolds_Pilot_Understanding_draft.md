@@ -29,6 +29,14 @@ students work through it in conversation with the tool.
 The purpose of the pilot is to learn whether Summit is useful to students and to the
 instructor. It is an evaluation, not a deployment.
 
+**Summit is a commercial product, and students will be offered a paid version.** The scan this
+pilot uses is free and stays free. Inside the product a student who wants more than that -- more
+sessions, the deeper work of closing the gaps the scan finds -- will see a paid upgrade, and some
+will buy it. That is stated here in plain sight rather than buried, because the professor is
+recommending a tool built by people he knows to students who pay their own tuition, and he should
+be able to say all of that out loud to a student or a colleague who asks. What keeps it clean is
+section 2.4: nothing a student pays for is ever required, assigned, expected, or graded.
+
 The professor may run the pilot in any one, any two, or all three of those courses, and the job
 Summit does may differ by course - checking readiness before an exam in CS111, checking where
 students stand before the final in CS393, showing what students actually understand behind work
