@@ -423,6 +423,13 @@ async function main() {
     // the real turn on the same prefix asked for a label. Derived by replaying the
     // real classifier over the prefix, then rendered with production's own
     // buildScanStateLine so the two can never drift apart again.
+    // AUDIT: NOT gated on --dry-run, deliberately — the dry run's job is to build
+    // the REAL request, and the scan-state line is part of it. Consequence: --dry-run
+    // IS NOT FREE. It still fires one Haiku classifier call per completed exchange in
+    // every prefix (order 10-15 per case), and the cache is per-process, so a dry run
+    // followed by the real run pays that twice. The ledger's per-run cost counts the
+    // main model calls only, so this spend is invisible there. Use it to check request
+    // shape, never as a free smoke test.
     const scanState = await deriveProbeState(cfx, prefix);
     const scanLine = probeV2.buildScanStateLine(scanState);
     if (scanLine) messages.push({ role: 'user', content: scanLine });
@@ -451,11 +458,23 @@ async function main() {
       // Per-variant overrides (see loadVariants). Recorded on the row so a result
       // always says which model and which tool description produced it.
       const model = v.meta.model || args.model;
-      const endProbeTool = v.meta.endProbeDescription
-        ? { ...probeV2.END_PROBE_TOOL, description: v.meta.endProbeDescription }
+      // endProbeSchema lets a variant test a TOOL-CONTRACT change (requiring a
+      // justification argument) rather than a prompt change. Added 2026-08-27 for the
+      // tag-shape investigation: three snake_case tags fired end_probe with no prose
+      // (44/112 turns) while a bare-word tag never did (0/84), so the tool being
+      // zero-argument -- free to fire, nothing to justify -- is the thing under test.
+      // AUDIT: overrides REPLACE input_schema wholesale, they do not deep-merge. A
+      // variant that sets it owns the whole schema.
+      const endProbeTool = (v.meta.endProbeDescription || v.meta.endProbeSchema)
+        ? {
+          ...probeV2.END_PROBE_TOOL,
+          ...(v.meta.endProbeDescription ? { description: v.meta.endProbeDescription } : {}),
+          ...(v.meta.endProbeSchema ? { input_schema: v.meta.endProbeSchema } : {}),
+        }
         : probeV2.END_PROBE_TOOL;
       row.model = model;
       row.toolDescriptionOverridden = !!v.meta.endProbeDescription;
+      row.toolSchemaOverridden = !!v.meta.endProbeSchema;
 
       if (args.dryRun) {
         row.output = null;
@@ -546,6 +565,9 @@ async function main() {
           const toolUses = resp.content.filter((b) => b.type === 'tool_use').map((b) => b.name);
           row.output = textBlocks.join('\n');
           row.toolUses = toolUses;
+          // Capture the tool INPUT, not just the name: when end_probe requires a
+          // justification, what the model wrote to justify it is the evidence.
+          row.toolInputs = resp.content.filter((b) => b.type === 'tool_use').map((b) => b.input);
           row.firedEndProbe = toolUses.includes('end_probe');
           row.stopReason = resp.stop_reason;
           row.usage = resp.usage;
@@ -618,6 +640,7 @@ submitting ${requests.length} requests as a batch (50% rate)...`);
       const toolUses = msg.content.filter((b) => b.type === 'tool_use').map((b) => b.name);
       row.output = textBlocks.join('\n');
       row.toolUses = toolUses;
+      row.toolInputs = msg.content.filter((x) => x.type === 'tool_use').map((x) => x.input);
       row.firedEndProbe = toolUses.includes('end_probe');
       row.stopReason = msg.stop_reason;
       row.usage = msg.usage;

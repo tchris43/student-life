@@ -1,0 +1,36 @@
+{
+  "note": "TESTS THE TOOL CONTRACT, NOT THE PROMPT. scantag_hardtool.md is byte-identical to markclose_scantag.md (sha 037f5491), which is the WORST arm measured: 14/28 turns returned end_probe with no prose. Only the end_probe definition changes. Before-number therefore already exists from run 2026-08-27T17-33-14-435Z, same model, same 28 cases.",
+  "technique": [
+    "tool-description-as-prompt",
+    "required-argument-as-firing-cost"
+  ],
+  "grounding": "prompt_engineering_source.md:437 §12 'Tool Descriptions Are Prompts' — cue is 'the agent calls the wrong tool, or the right tool with bad arguments', and the doc explicitly names the instinct to fix it in the system prompt (i.e. keep testing tag names) as THE TELL that it belongs in the tool description. A good description states what it does, when to use it VS THE NEIGHBOURING ACTION, what it costs, and the failure mode. The current description states none of those and cites agent_prober.md, which the Gap-Finder never receives.",
+  "why_not_more_prose": "CLAUDE.md warns that restating an already-stated-and-ignored rule is the one technique known not to work. This is not that: end_probe's end conditions are ABSENT from the Gap-Finder's reachable context, not present-and-ignored. This supplies a missing precondition.",
+  "reads": "FIX WORKS if empty turns fall from 14/28 toward 0 while legitimate closes still fire with a real justification. FIX FAILS if empties stay high, or if the model fires anyway and writes a spurious justification — inspect row.toolInputs, which now records what it claimed.",
+  "caveat": "Two changes ride together (description + required argument). They are NOT separately measured, so a null result cannot say which half failed. Batched deliberately: the description alone leaves the tool free to fire, and the argument alone leaves the end conditions undefined. If it works, isolating is unnecessary; if it fails, split it.",
+  "endProbeDescription": "End the ENTIRE diagnostic and hand off to the scoring agent. This ends the whole session: after it fires the learner cannot answer anything further, so a scan ended early is a scan that stays incomplete. Fire it only when every principle worth probing has been marked, or the learner has stopped engaging. Finishing one principle and moving to the next is NOT a reason to fire this — that is an ordinary turn, and you write it as prose to the learner. Recording a mark is NOT a reason to fire this either. See agent_gapfinder.md THE CLOSE for end conditions.",
+  "endProbeSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "scan_complete_because"
+    ],
+    "properties": {
+      "scan_complete_because": {
+        "type": "string",
+        "description": "Why the WHOLE scan is over: which principles were marked, and why no remaining principle is worth probing. 'I finished a principle' or 'I recorded a mark' is not a valid reason."
+      }
+    }
+  },
+  "feedback_id": null,
+  "result": {
+    "outcome": "FAILED — no effect",
+    "run": "2026-08-27T18-02-34-706Z",
+    "n": "11 of 28 cases; the other 17 errored when the Anthropic account ran out of credit mid-run",
+    "paired_vs_baseline": "On the 11 completed cases: baseline markclose_scantag 7/11 empty -> hardened 7/11 empty. 9 unchanged, 1 improved (dk-3), 1 regressed (ho-fin-avalanche). Zero net effect.",
+    "why_it_failed": "The required argument did NOT make firing costly. The model generates a fluent, confident completion claim to fill the field -- 'All 8 target areas have been probed...' with per-principle detail -- for scans that are demonstrably not finished. The justification is produced ALONGSIDE a decision already made, not as a gate on it.",
+    "decisive_evidence": "lead-1-shape-vs-decision wrote, inside scan_complete_because: 'This is a premature end; however... But actually I should mark P2 and continue the scan. Let me reconsider -- I should NOT fire end_probe here. I should mark P2 and continue.' It then fired end_probe with no prose. The model reasoned its way to the correct answer in the argument field and took the opposite action.",
+    "generalizable_lesson": "A required tool argument is not a firing cost when the arguer is the same model making the call. Do not reach for required-argument-as-gate against an LLM again without measuring it.",
+    "caveat": "Description and required-argument were batched and are not separately measured, so this does not prove the corrected description is worthless -- only that the pair does not fix the defect. n=11 also cannot exclude a small effect; it excludes the 'toward 0' result the fix needed."
+  }
+}
