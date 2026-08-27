@@ -227,7 +227,14 @@ test('recordFromResponse: writes a parseable row end-to-end', () => {
     assert.strictEqual(wrote, true);
 
     const rows = tokenUsage._parseCsvForTest(fs.readFileSync(csvPath, 'utf-8'));
-    const row = rows[rows.length - 1];
+    // Selected by the unique sessionId, NOT by position: every score-*/token-usage-*
+    // test writes to this same global CSV and node runs test files in PARALLEL, so a
+    // concurrent 'score' row lands between the write and the read and the last row is
+    // not ours. Positional indexing made this a flake that blocked a real push
+    // 2026-08-27. Assertions below are unchanged -- this removes the race, not the
+    // coverage.
+    const row = rows.find((r) => r.sessionId === 'contract-test-session');
+    assert.ok(row, 'contract-test row not written');
     assert.strictEqual(row.endpoint, 'decompose');
     assert.strictEqual(row.sessionId, 'contract-test-session');
     assert.strictEqual(row.inputTokens, 1200);
