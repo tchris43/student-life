@@ -50,12 +50,22 @@ and the Tier 3 process in `pilot_hub.md` applies instead.
 
 Clauses 1–6 of the professor agreement (see `pilot_hub.md` § LEGAL). In short:
 
-- [ ] Use is **optional**; not required, not assigned.
-- [ ] Results are **not graded** and factor into no grade.
-- [ ] **No penalty and no participation credit** for declining.
-- [ ] If use ever becomes required or graded, **clause 6 fires**: professor sees no
-      Summit-side results, students see no purchase prompt, proof travels through BYU's
-      own system.
+- [ ] Use is **optional** — either unassigned, or assigned alongside an **alternative
+      assignment of comparable effort and equal credit**. The alternative is what keeps
+      it optional once credit is attached; without one, use is required.
+- [ ] **Results are not graded.** No score, gap, or report factors into any grade.
+      **Credit for COMPLETION only is fine** and does not trip anything below — what a
+      student *understands* is what must never be graded.
+- [ ] **No penalty** for declining. A student who takes the alternative loses nothing.
+- [ ] **Paid features are never part of the credit** — credit attaches to the free scan
+      only, and nothing a student would have to pay for is required, assigned, or
+      expected.
+- [ ] If use ever becomes **required with no alternative, or its RESULTS graded**,
+      **clause 6 fires**: professor sees no Summit-side results, students see no purchase
+      prompt, proof travels through BYU's own system.
+      **Credit-for-completion-with-an-alternative does NOT fire it** — the class is not
+      captive, so the pay CTA stays on and the conversion data stays clean. Drawing the
+      line at "graded" alone was the earlier wording, and it was too broad.
 
 ## D. Student-controlled disclosure — with the two exceptions stated honestly
 
@@ -75,7 +85,9 @@ The checklist above is not a permanent state. Re-open the whole question the mom
 any of these becomes true:
 
 1. **BYU (or any department) pays.** Contract ⇒ school official ⇒ FERPA attaches.
-2. **Use becomes required or graded** without clause 6's switches thrown.
+2. **Use becomes required with no alternative, or its RESULTS become graded** —
+   without clause 6's switches thrown. Credit for completion alongside a real
+   alternative is not this.
 3. **Roster linkage is added** — importing a class list, or matching students to a
    BYU-supplied identifier.
 4. **SSO or LMS integration** is added for convenience. This is the likeliest
