@@ -56,12 +56,69 @@ asks "how is this allowed?" If you only fully internalize one document, this one
 **Status:** predates today's rulings — check it against the ten points above.
 **Taylor read:** ☐
 
-### `04_Privacy_Policy_draft.md`
+### `CANONICAL_privacy_policy.md` ⭐
 **Purpose:** the student-facing description of what happens to their data.
-**Goes to:** every student. **This one ships publicly.**
-**Lives:** must be deployed to `public/legal/privacy.html`, which currently holds a
-version dated 2026-05-21 that never mentions a professor at all.
-**Status:** draft only — NOT yet deployed. The live page is the stale one.
+**Goes to:** every student. **Ships publicly.**
+**Lives:** must be deployed to `public/legal/privacy.html`, which still holds a version
+dated 2026-05-21 that never mentions a professor at all.
+**Status:** RECONCILED 2026-08-27 from Scott's draft as base. **Supersedes
+`04_Privacy_Policy_draft.md` and Scott's `shared_files` version** — read only this one.
+The in-file reconciliation note was deleted 2026-08-27 so the file is publish-clean; the
+provenance and the blockers it carried are preserved here instead.
+
+**Provenance:** base is Scott's draft (more complete on subprocessors, retention, EU/UK
+and California rights, COPPA, cookies, international transfers). His §5.2 and §7.1
+described an enrollment-based sharing model the code does not implement; that was
+rewritten. Three facts he omitted are now stated: the professor sees **NAMES**,
+revocation takes effect **on next load** not instantly, and a student who began while a
+material shared nothing stays **permanently invisible**.
+
+**Blockers before it can be published:**
+1. Effective date, site URL, **notice address** — still open. Privacy contact email
+   ✅ RESOLVED 2026-08-27: `taychris2014@gmail.com`, a personal Gmail used as a
+   stopgap. A business address on a real domain should replace it before the pilot
+   ships; a legal notice channel that is a founder's personal Gmail is the kind of
+   detail a department reviewer notices.
+2. **Retention numbers** in §8 — pick what you actually keep to, not a range. STILL OPEN.
+3. ~~Analytics~~ ✅ RESOLVED 2026-08-27: **none.** Verified in code — no GA/gtag,
+   Plausible, PostHog, Mixpanel, or any analytics vendor; the only cookie in the
+   codebase is the admin-only `summit_draft_optin`, and auth rides Supabase local
+   storage. §5.1 and §10 now state plainly that there is nothing to opt out of.
+4. ~~Zero Data Retention~~ ✅ RESOLVED 2026-08-27: **not available to us.** §4.3 now
+   says so affirmatively rather than promising a discard we cannot deliver.
+5. ~~§7.2 asserts a name the probe never collected~~ ✅ RESOLVED 2026-08-27 — but note
+   it resolved to a **third** answer, not either of the two anticipated. The probe now
+   asks on the start screen and blocks until answered, with **name or Anonymous** as a
+   deliberate two-option choice (`public/probe.html` `#testerNameInput`; roster fallback
+   pinned by `tests/unit/probe-roster-name.test.js`). So "your professor always sees
+   your name" was false in the *other* direction too. §7.2 was rewritten to describe
+   the actual choice, and the completion-rung table row now reads *"the name you gave —
+   or 'Anonymous' if you chose that."*
+
+   ⚠ **This creates a live interaction with the Reynolds credit term** (`08` §2.3): an
+   anonymous completion cannot be credited, because the professor cannot award credit to
+   a row he cannot identify. §7.2 now says so plainly and routes those students to the
+   alternative assignment. **`08` should say the same thing** — right now it does not,
+   and a professor who reads only `08` will not know that some completions arrive
+   uncreditable. Check that before Reynolds signs.
+
+**§7 was re-reconciled 2026-08-27** against the class-misconceptions rulings of
+2026-08-26: a new **§7.3** states that the aggregate rung carries the class
+misconception map, that only a short neutral label crosses (never the learner's own
+words), and that it is withheld below **2 students per concept / 5 opted-in completers
+per material**. Subsections renumbered accordingly. Lowering either threshold, or adding
+a field to that view, is a **consent change** — re-rule it, do not treat it as display.
+
+**Taylor read:** ☐
+
+### `CANONICAL_terms_of_service.md` ⭐
+**Purpose:** the terms students accept. **Ships publicly** to `public/legal/terms.html`
+(live version also dated 2026-05-21).
+**Status:** RECONCILED 2026-08-27 from Scott's draft as base. **Supersedes
+`03_Terms_of_Service_draft.md` and Scott's `shared_files` version.** Five decisions
+listed at the top, two of which are real: the **notice address is currently a home
+address**, and the **arbitration / class-action waiver** needs a deliberate keep-or-drop
+now that no attorney is reviewing it.
 **Taylor read:** ☐
 
 ---
@@ -114,6 +171,76 @@ Without it the company does not clearly own what it sells.
   question was raised. There are real arguments both ways — good faith and durable
   goodwill on one side, an avoidable "no" on the other. **This is a decision for
   Taylor and Scott, not a task to complete.**
+
+---
+
+## FROM SCOTT — the BYU IP track, and it is a SEPARATE CHAIN
+
+`from_scott/` was missing from the first version of this index. It is not a subset of
+the pilot work — it is a different track with its own clock, and it is unfinished.
+
+**The short version: BYU has a claim on Summit, and unwinding it is in flight.**
+
+- **BYU Invention Disclosure #2026-144 — "Summit Proficiency."** Filed with BYU's
+  Technology Transfer Office. Inventors: Scott Harker, Taylor Christensen.
+- **Software Assignment Agreement, BYU → Christensen Harker LLC.** Sent by Dave Brown
+  (BYU Tech Transfer) 2026-08-17, effective 4 August 2026. The 5% perpetual
+  commercialization fee was **deleted** — it assigns royalty-free. **Circulating for
+  BYU approvals; NOT yet signed**, and to be signed only once the disclosure completes.
+- **Funding of record: the BYU donor-backed Experiential Learning Fund, RA payroll,
+  routed via Prof. Reynolds.**
+
+### Why this matters more than it looks
+
+**1. The IP chain has TWO links, and the founder assignment is only one of them.**
+`06_IP_Assignment_founders_to_LLC` covers founders → LLC. But the work was BYU-funded,
+so BYU → LLC is the *other* link, and it is the one still unsigned. Until it is, the
+LLC does not cleanly own what it is selling — no matter what the founders sign between
+themselves. **Do not treat `06` as closing the ownership question.**
+
+**2. Reynolds is not a neutral evaluator, and it is more concrete than "he knows the
+founders."** The funding that paid to build Summit was routed through him. A professor
+offering course credit for a tool he helped fund is a conflict a department would want
+disclosed by the founders rather than discovered later. It does not stop the pilot, and
+nothing here is improper — but §2.4 of `08` should say it plainly, and Reynolds should
+hear it from Taylor before he signs, not after someone else notices.
+
+**3. Both primaries are missing from this repo.** What is here are Scott's summaries.
+The real documents live on his machine:
+  - `BYU  Scott and Taylor  draft assignment 2026-08-17.docx` — the actual agreement
+  - `BYU_Invention_Disclosure_2026-144_Summit_Proficiency_FILLED.pdf` — the filed form
+**Ask Scott for both.** Taylor should read the assignment he is a party to, in full,
+before it is signed — with no attorney reviewing it, his own eyes are the only check.
+
+**Files:** `from_scott/README.md` · `from_scott/byu_assignment_SUMMARY.md` ·
+`from_scott/invention_disclosure_2026-144.md`
+**Goes to:** nobody new — it is between Scott, Taylor, and BYU TTO.
+**Taylor read:** ☐ summaries ☐ the two primaries
+
+### ⚠ THREE MORE OF SCOTT'S DOCUMENTS ARE NOT IN THIS REPO AT ALL
+
+Sent 2026-08-26, living only in the `shared_files` table of the shared-todos project:
+
+| `shared_files` name | Size | What it competes with |
+|---|---|---|
+| `summit/v1/legal/summit_privacy_policy_DRAFT_2026-08-26.md` | 14.8k | `04_Privacy_Policy_draft.md` |
+| `summit/v1/legal/summit_terms_of_service_DRAFT_2026-08-26.md` | 24.4k | `03_Terms_of_Service_draft.md` |
+| `summit/v1/legal/summit_compliance_security_packet_2026-08-26.md` | 10.2k | nothing — new material |
+
+**THE PROBLEM: there are now TWO privacy policies and TWO terms of service**, drafted
+independently on each side, and nobody has reconciled them. Only one of each can ship,
+and shipping the wrong one — or worse, shipping one while the other is what Scott
+believes is live — is exactly the kind of thing that makes a policy unenforceable and
+embarrassing at the same time.
+
+**Resolve before anything is deployed to `public/legal/`.** Do not merge them by
+instinct: pick a base, diff the other against it, and keep the differences
+deliberately. Scott's are substantially longer, which usually means they cover more,
+not that they are better fitted to what the code actually does.
+
+The compliance/security packet has no counterpart here and is worth reading on its own
+— it is the artifact list a BYU security review would ask for, which is tier-3 work
+but useful to have banked.
 
 ---
 
