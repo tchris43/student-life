@@ -76,8 +76,9 @@ Casey teaches yet.
 - [ ] **Walk the script before Friday** *(Taylor, ~45 min)* — see the row below.
       Still worth it even for discovery: nobody has watched a live scan, and a
       discovery call usually turns into "can you show me."
-- [ ] **Score copy line** *(Taylor, ~10 min)* — it is what a professor sees on the
-      arrival screen.
+- [ ] **Score copy line — PARKED for Reynolds 2026-08-27.** It is what a professor
+      sees on the arrival screen. Now blocked on a bigger question than copy: whether
+      the 0–100 scale itself moves toward a familiar school scale. See the row below.
 - One known rough edge that could surface live: the **empty-turn path records
   nothing and shows nothing** — `probe-v2.js:1676` refuses to persist an empty
   response without throwing, so it never reaches the catch. If it fires the
@@ -122,6 +123,71 @@ up for a demo on 2026-07-22 and was never contacted.
 ---
 
 ## BEFORE STUDENTS TOUCH IT
+
+- [x] **The professor is OUT of the student's privacy decision — DONE 2026-08-27.**
+      He set a "student score privacy" level on the create-probe form, which capped
+      every student underneath it. That is trigger (d) in
+      `notes/legal/08_Reynolds_Pilot_Understanding_draft.md` §2 — *"the professor sets
+      a sharing level on students' behalf rather than each student setting their own"* —
+      one of the four things that would push this pilot into BYU's formal FERPA and
+      security review. He read it as wrong himself on the 08-26 walk: *"I can also
+      choose the privacy, but that is weird because I thought my students had to choose
+      that."*
+
+      **Shipped, the cheap version (not a refactor):** `/api/probe/v2/configure` no
+      longer reads `reportMode` off the body — every professor material is pinned to
+      `probeV2.PROF_MATERIAL_REPORT_MODE`, derived as the TOP of `REPORT_MODE_ORDER`
+      so a rung added later cannot leave the pin one short. The picker is gone from
+      `public/professor.html` (a hidden input keeps the form's shape). The
+      `report_mode` column and `shapeProfReport`'s `Math.min` ceiling are UNTOUCHED —
+      tier 3 may want them. The student's own `student_share_level` is now the only
+      thing that decides what he sees. The learner-project probe still mints at
+      `'none'`: it has no professor audience and pinning it would invent one.
+
+      **Live data checked BEFORE the change, and it changes nothing:** all 25
+      professor-created materials were ALREADY `named_gaps` — not one professor had
+      picked a lower rung. Every `report_mode='none'` material (7) is a learner project.
+      Session locks: 63 `named_gaps` unanswered, 22 `named_gaps` shared, 14 `'none'`;
+      **zero** at `completion` or `aggregate_gaps`, so no session sits anywhere the pin
+      could have moved it. The 14 at `'none'` stay invisible — that is the write-once
+      invariant, and it is what the new contract test exists for.
+
+      **The pre-begin notice is one string now, not three** (`lib/probe-v2.js`
+      `DISCLOSURE_NOTICE`). With him out of it there is nothing to vary on at mint
+      time — the student has not chosen yet — so it states the FLOOR. Two things the
+      old copy got wrong: it never said the professor sees the student's **name** (he
+      does, at every visible level — `shapeProfReport` builds the roster from
+      `tester_name`), and it never stated that floor before the student committed. It
+      renders BEFORE the Begin click and the persistent in-chat banner is GONE, which
+      answers the walk twice over: *"kinda annoying to see the entire time"* /
+      *"annoying because it blocks the question."* The new copy is longer, so leaving
+      it in the chat column would have been a straight regression.
+
+      **Passes:** intent-check RAN; blast-radius RAN (`report_mode` readers,
+      `DISCLOSURE_NOTICES` call sites, `/configure` callers, the removed element);
+      contract test RAN — `tests/unit/probe-prof-picker-removed.test.js` (10 cases) and
+      a rewritten `tests/browser/probe-disclosure.spec.js` (5 cases at 1280x480 and
+      390x620), every counter-example injected and observed red before reverting.
+      Gate 2333/2333, browser suite 126/126.
+
+      **THREE THINGS TAYLOR STILL RULES — none are shipped:**
+      1. **The anonymous middle rung is now unreachable in the UI.** The share ask
+         offers `shareMode` vs `completion`, and `shareMode` is now always
+         `named_gaps` — so the three rungs Taylor ruled on 08-27 are two on screen.
+         The middle rung is what makes the class map work without identifying anyone.
+         It survives in the data model and in `shapeProfReport`; it has no button.
+      2. **The course-fork learner is now told nothing.** A first-session probe minted
+         through intake (`server.js:4546`) has no Begin screen, and the banner that
+         used to carry the notice there is gone. 2 live sessions came in that way at
+         `named_gaps`. Rare, but it is exactly the FERPA-adjacent bug this area exists
+         to fix, re-opened at a different door.
+      3. **`PUT /api/probe/v2/material/:id/report-mode` still exists** and still lets
+         an owner set a level after the fact — the same §2(d) trigger, with no UI
+         reaching it. Left deliberately (tier 3), flagged so the decision is on record.
+
+      Plus one document: `notes/legal/reviewed/08_Reynolds_Pilot_Understanding_draft.md:113`
+      still lists *"the sharing setting he sets on it"* among what the professor
+      controls. That is the signable copy, and it now contradicts the code.
 
 - [x] **Probe-v2 records nothing on turn failure.** DONE 2026-08-26, `b4a581a`.
       All three defects closed in `lib/probe-v2.js`'s chat catch. It now writes the
@@ -252,9 +318,40 @@ up for a demo on 2026-07-22 and was never contacted.
       sort into blocks-the-walk / ugly-but-walkable / never-hit-it, and fix only the
       blockers. Script is below. **Nobody has watched a live scan** — every probe
       surface shipped since 08-20 says so in its gameplan flag. No agent can do this.
-- [ ] **Bare score on the arrival screen** — needs one line of copy from Taylor. The
-      2026-08-20 ruling that restored the number requires the "deliberately harder
-      than a school grade" framing to come back with it, and it did not. ~10 min.
+- [ ] **Bare score on the arrival screen — PARKED 2026-08-27, waiting on Reynolds.**
+      The 2026-08-20 ruling that restored the number requires the "deliberately harder
+      than a school grade" framing to come back with it, and it did not. The framing
+      line was scoped and ready to write when Taylor changed the question: he wants the
+      number to stay but the SCALE moved toward a familiar school scale. **Reynolds
+      rules on it**, and Scott owns the scale itself, so no copy gets written until
+      both have spoken.
+
+      **What the framing line was going to have to do**, kept so it does not get
+      re-derived: state a fact about the SCALE, not about the score — any line that
+      anticipates a low number hands the number the learner's attention, which is the
+      exact harm the 2026-07-29 removal was reacting to. And it must not soften the
+      harshness into a disclaimer; the anti-grade-inflation posture is a pitch asset.
+      It renders at 91 as well as at 35. Placement: `.a-verdict`'s right column under
+      the `<h2>`, styled as chrome not prose, under ~120 characters so it holds two
+      lines beside the dial at 390px. Second, separable ruling still open: whether the
+      small per-principle numerals in `.a-row .sc` come out entirely and leave the bar.
+
+      **Removing the dial is NOT an available fix** — `agent_scorer.md:113` makes the
+      Scorer write `Overall lecture score: NN` into the learner-facing report, and
+      `parseStudentReport` scrapes the band out of that heading. Hiding the ring loses
+      the framing without losing the number. That is Scott's shared-todo #206.
+
+      **Cost of the scale shift, scoped 2026-08-27 (~half a day, code is the cheap
+      part):** Scott edits the scale at `prompts/agent_scorer.md:87-93`; our side is
+      four spots — the two band cutoffs at `public/probe.html:2279` and `:2291`, and
+      the professor map's cutoffs, legend and footnote at
+      `public/class-gap-map.html:533`, `:768`, `:519`. **The real cost is data, not
+      code:** every stored `sessions.probe_lecture_score` is on the old scale with
+      nothing recording which, so old and new rows would average together silently in
+      the class map. Stamp a scale version on the rows BEFORE the switch, not after —
+      same silent-drift shape as migrations 033 and 047. Second real cost is the pitch:
+      "harsher than a university curve because we have no grade-inflation incentives"
+      is an argument currently made to Reynolds, and moving the scale changes it.
 - [x] **The 31-orphaned-duplicates row — CLOSED 2026-08-26 with NO data change.**
       Re-measured in prod: **14 duplicate (user, material) pairs, 61 sessions, 47
       surplus rows** — not 31. Nothing here is deletable and the premise had gone
@@ -308,15 +405,24 @@ Tier 3 and the section at the bottom of this doc applies instead.
 
 - [ ] **Put the optional-and-ungraded clause in the professor agreement.** Terms for
       any professor to sign before their class touches Summit:
-      1. Use of Summit is **optional** for students. Not required, not assigned.
-      2. Results are **not graded** and do not factor into any grade.
-      3. No penalty, and no participation credit, for declining.
+      1. Use of Summit is **optional** for students — either unassigned, or assigned
+         alongside an **alternative assignment of comparable effort and equal credit**.
+         The alternative is what keeps use voluntary once credit is attached; without
+         one, use is required.
+      2. **Results are not graded** and do not factor into any grade. **Credit for
+         COMPLETION only is permitted** — what a student *understands* is what must
+         never be graded.
+      3. No penalty for declining. A student who takes the alternative loses nothing.
+      3b. **Paid features are never part of the credit.** Credit attaches to the free
+         scan only; nothing a student would have to pay for is required, assigned, or
+         expected.
       4. What the professor sees is set by **each student's own sharing choice**, and
          the student may lower it at any time. The professor gets no roster linkage.
       5. Completion is the **floor** — a professor at any sharing level above "none"
          always sees which students finished a scan, whatever the student later
          chooses. Say so plainly; do not let a professor believe otherwise.
-      6. **If use is ever required or graded, two things switch off together:** the
+      6. **If use is ever required with no alternative, or its RESULTS graded, two
+         things switch off together:** the
          professor sees no Summit-side results at all, and students see no purchase
          prompt. Proof of completion travels through BYU's own system (a screenshot
          submitted to Learning Suite), never through Summit. Ruled 2026-08-26. This is
@@ -326,6 +432,10 @@ Tier 3 and the section at the bottom of this doc applies instead.
          on a captive class is contaminated data, since a required purchase is not
          evidence of demand.** No flag built — Tier 3, no consumer this term. The rule
          is written down here so it is not re-derived under deadline pressure.
+      **Credit-for-completion-with-an-alternative does NOT fire clause 6** — the class
+      is not captive, so the pay CTA stays on and the conversion data stays clean. The
+      earlier wording drew the line at "graded" alone and was too broad; §2.3 of the
+      Reynolds understanding is the route this pilot actually takes.
       This is the load-bearing document. Reynolds' CS452 idea ("I'd literally make
       using Summit the assignment") violates clause 1 and is why CS452 is Tier 3.
 - [x] **Student privacy statement — Scott wrote it.** Not yet linked from any Summit
