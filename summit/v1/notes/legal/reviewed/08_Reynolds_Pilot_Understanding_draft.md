@@ -73,6 +73,15 @@ These four points are the foundation of the entire pilot. Everything else depend
    > noticeably **harder**, students choose Summit to escape it and the choice is not really
    > free. If it is noticeably **easier**, nobody uses Summit and the pilot produces nothing.
    > Matching the existing assignment avoids both.
+   >
+   > **One operational consequence, spelled out here because it lands on the professor
+   > rather than on us.** Summit asks each student, before they begin, whether to give a
+   > name or stay anonymous — and an anonymous completion **cannot be credited**, because
+   > there is no way to tell whose it is. So a professor offering completion credit should
+   > expect some completions to arrive uncreditable, and should say up front that credit
+   > requires putting a name on it. A student who wants the credit has to be identifiable;
+   > a student who would rather not be named takes the alternative assignment and loses
+   > nothing. §4 sets out the mechanism in full.
 4. **Summit's PAID features are never part of the credit.** Credit attaches only to the free
    scan. The professor does not require, assign, recommend as expected, or grade anything a
    student would have to pay for. Students may discover Summit's paid offering on their own
@@ -149,7 +158,7 @@ or any individual result a student has not chosen to share.
 At the baseline level the professor sees **a list of participating students and whether each
 completed a scan** — not gaps, not content. The identity on that list is **a name the student
 enters themselves**; Summit has no roster and no student ID to draw one from. A student who
-enters nothing appears as "Anonymous."
+chooses not to give one appears as "Anonymous."
 
 This is deliberate and it is what makes credit for completion workable at all: the professor
 needs to know who did it. But it must be said out loud in three places — here, in the
@@ -159,8 +168,10 @@ because "your professor sees that you took it" reads as anonymous, and it is not
 A student who does not want their name on that list has two routes, and both are real:
 
 - **Take the alternative assignment in §2.3.** They use Summit not at all, and lose nothing.
-- **Participate anonymously.** The display name is optional free text, so a student may leave it
-  blank or use a pseudonym and still take a scan. They appear on the completion list as
+- **Participate anonymously.** The start screen puts the question directly and will not let a
+  student past without answering it: give the name their professor knows them by, or choose to
+  stay anonymous. There is no default and nothing to drift into — a name nobody chose is never
+  sent. A student who picks anonymity appears on the completion list as
   "Anonymous," and their gaps still feed the class-level patterns in the table above. **The cost is
   that the professor cannot give them completion credit** - he has no way to tell who they are,
   which is exactly what makes it anonymous. A student who wants the credit has to be identifiable;

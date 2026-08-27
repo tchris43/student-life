@@ -193,10 +193,10 @@ only to provide the Service and not for advertising.
 We keep personal information for as long as your account is active and as needed to
 provide the Service. **You can delete any individual scan yourself from your dashboard at
 any time.** After you close your account or ask us to delete your data, we delete or
-de-identify it within **[30–90 — PICK ONE]** days, except where we must keep it to comply
-with law, resolve disputes, or enforce our agreements. Residual copies may persist in
-routine backups for up to **[30–90 — PICK ONE]** days before being overwritten. We may
-retain de-identified or aggregated data indefinitely.
+de-identify it within **30 days**, except where we must keep it to comply with law,
+resolve disputes, or enforce our agreements. Residual copies may persist in routine
+backups for up to **30 days** before being overwritten. We may retain de-identified or
+aggregated data indefinitely.
 
 ## 9. Your Rights and Choices
 

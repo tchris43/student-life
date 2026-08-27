@@ -281,15 +281,29 @@ secure, and we cannot guarantee absolute security.
 
 **14.1 The Learner controls it, not the Instructor.** An Instructor who publishes a scan
 does not set what he can see about any Learner. Each Learner chooses their own level and
-may change it in either direction at any time: **completion** (name and the fact of
-completion only), **aggregate** (results folded into class totals with no individual
-attribution), or **named** (specific gaps attached to that Learner).
+may change it in either direction at any time: **completion** (the name they gave, or
+"Anonymous," and the fact of completion only), **aggregate** (results folded into class
+totals with no individual attribution, including the class misconception map described in
+14.3), or **named** (specific gaps attached to that Learner).
 
-**14.2 Completion is a floor.** Once a Learner begins a scan, they may lower what they
+**14.2 Name or anonymous — the Learner decides before beginning.** The start screen asks
+directly and does not permit a Learner past without answering: give a name, or stay
+anonymous. There is no default. A Learner who stays anonymous appears as "Anonymous" and
+cannot be identified by the Instructor — which also means **an anonymous completion
+cannot be awarded completion credit**, since the Instructor cannot tell whose it is.
+
+**14.3 The class misconception map.** At the aggregate level and above, an Instructor is
+shown the mistaken ideas held across the class. Only a short neutral label crosses —
+never a Learner's own words, never a quotation, never text written to a Learner about
+their own answer. A misconception is shown only where at least two Learners hold it and
+at least five Learners have completed the scan and opted in; below that the Instructor is
+shown nothing and told the cohort is too small.
+
+**14.4 Completion is a floor.** Once a Learner begins a scan, they may lower what they
 share but cannot conceal that they took it. This is disclosed to the Learner before they
-begin.
+begin. Changes take effect on the Instructor's next page load.
 
-**14.3 No roster, no institutional agreement.** We do not receive class rosters or
+**14.5 No roster, no institutional agreement.** We do not receive class rosters or
 enrollment lists. We do not offer required or graded use, or a roster-linked dashboard
 identifying individual students, unless an Institution and the Company have entered a
 written agreement and completed the Institution's required review. **No such agreement is
@@ -297,7 +311,7 @@ in place.** Where one exists, and where applicable, we would act as the Institut
 service provider and "school official" under FERPA, and that agreement would control over
 these Terms for the data it covers.
 
-**14.4 Instructor obligations.** An Instructor receiving any Learner information is
+**14.6 Instructor obligations.** An Instructor receiving any Learner information is
 responsible for using it appropriately and lawfully, and for complying with their
 institution's policies.
 
