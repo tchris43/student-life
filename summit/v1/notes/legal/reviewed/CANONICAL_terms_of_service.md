@@ -393,13 +393,26 @@ conflict-of-laws rules, and, where applicable, by U.S. federal law.
 contact us at **taychris2014@gmail.com** and try in good faith to resolve the dispute
 informally for at least 30 days. Most problems are faster to fix this way than any other.
 
-**21.3 Where disputes go.** The state and federal courts located in Utah have exclusive
-jurisdiction over any dispute arising out of or related to these Terms or the Service, and
-you consent to venue there. Either party may instead bring an individual claim in
+**21.3 Binding arbitration.** If the dispute is not resolved, you and we agree that any
+dispute arising out of or related to these Terms or the Service will be resolved by final
+and binding arbitration administered by a recognized arbitration provider under its
+consumer rules, rather than in court, except as provided below. The arbitration will be
+conducted in Utah or by video/telephone, or, for smaller claims, by documents only.
+Judgment on the award may be entered in any court with jurisdiction.
+
+**21.4 Class-action waiver.** You and we agree to bring claims only in an individual
+capacity, and not as a plaintiff or class member in any class, collective, consolidated,
+or representative action. The arbitrator may not consolidate more than one person's
+claims. If this waiver is found unenforceable as to a particular claim, that claim (and
+only that claim) will proceed in court under Section 21.5.
+
+**21.5 Court proceedings and carve-outs.** Either party may bring an individual claim in
 small-claims court, and either party may seek injunctive or equitable relief for actual or
 threatened infringement or misuse of intellectual property or confidential information.
+For any matter not subject to arbitration, the state and federal courts located in Utah
+will have exclusive jurisdiction, and you consent to venue there.
 
-**21.4 Time to bring a claim.** To the extent permitted by law, any claim arising out of or
+**21.6 Time to bring a claim.** To the extent permitted by law, any claim arising out of or
 related to the Service or these Terms must be brought within one (1) year after it arises,
 or it is permanently barred.
 

@@ -161,6 +161,26 @@ to share. Inaccurate output (§5, §16) and no-grade-guarantee (§6) were alread
    together — keeping §21.4 alone is incoherent), and §21.5 still leaves small-claims
    court open so a student with a genuine grievance has a forum. This is the
    conventional consumer-app default. **Not a blocker anymore.**
+
+   ⚠ **The ruling did not match the file, and nobody noticed for a day.** Scott's draft
+   carried an instruction — *"if you drop arbitration, delete §21.2–21.4 and keep
+   §21.5."* The reconciliation took that path: binding arbitration and the class-action
+   waiver were deleted and the remainder renumbered. So when Taylor ruled "keep
+   §21.2–21.4 as written" the numbers pointed at informal-resolution, Utah-courts, and
+   the one-year limit — the fallback clauses, not the thing he was ruling on. The ruling
+   read as a no-op change and was committed as one (`baa12a2` touches only this index).
+   **Restored 2026-08-27** from Scott's draft verbatim: §21.3 binding arbitration, §21.4
+   class-action waiver, §21.5 court carve-outs, §21.6 one-year limit. §21.1 had invoked
+   the Federal Arbitration Act the whole time with no arbitration clause to invoke —
+   that dangling reference was the tell.
+
+   **Generalize it:** a blocker written as a section *number* survives an edit that
+   changes what the number points to. Quote the clause, not the numeral.
+
+   **Open, not blocking:** Scott's draft has **no 30-day arbitration opt-out**. Consumer
+   arbitration clauses are meaningfully more enforceable with one, and it costs almost
+   nothing at pilot scale since nobody will use it. Left out because Taylor ruled "as
+   written" and adding it is a new decision, not execution of that one.
 5. **Under-18 users.** §3.1 sets 18+, with 13–17 only under adult consent. University
    students are almost all adults, so this is likely fine — but if Summit is ever
    pointed at a high-school course, this section breaks first.
