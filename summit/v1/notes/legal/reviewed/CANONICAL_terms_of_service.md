@@ -2,7 +2,7 @@
 
 **Operated by Christensen Harker LLC**
 
-Effective date: **[EFFECTIVE DATE]** · Last updated: **[DATE]**
+Effective date: **2026-08-28** · Last updated: **2026-08-28**
 
 ---
 
@@ -12,7 +12,7 @@ These Terms of Service (the "Terms") are a binding agreement between you ("you,"
 or "User") and **Christensen Harker LLC**, a Utah limited liability company ("Company,"
 "we," "us," or "our"), governing your access to and use of Summit — our AI-assisted
 learning platform, together with the associated websites, applications, features, and
-services (collectively, the "Service") available at **[SITE URL]** (the "Site").
+services (collectively, the "Service") available at **summitproficiency.com** (the "Site").
 
 By creating an account, clicking to accept, purchasing credits, or otherwise accessing or
 using the Service, you agree to these Terms and to our Privacy Policy, which is
@@ -210,7 +210,7 @@ our side, we will credit the affected Credits back to your balance. This is your
 remedy for a failed or interrupted session.
 
 **10.5 Refunds.** Except where required by law or expressly stated here, purchases are
-final. You may request a refund of unused, unconsumed Credits within **[14 — CONFIRM]**
+final. You may request a refund of unused, unconsumed Credits within **30**
 days of purchase by contacting us; Credits already consumed are not refundable. Refunds,
 when granted, are made to the original payment method. We may decline refund requests that
 we reasonably believe are abusive or fraudulent.
@@ -381,40 +381,25 @@ updated Terms.
 ## 20. Notices
 
 We may give you notices through the Service, by email, or by posting on the Site. You may
-send legal notices to us at **taychris2014@gmail.com** and, where a mailing address is
-required, to **[COMPANY NOTICE ADDRESS]**.
+send legal notices to us by email at **taychris2014@gmail.com**.
 
 ## 21. Governing Law and Dispute Resolution
 
 **21.1 Governing law.** These Terms and any dispute arising out of or related to them or
 the Service are governed by the laws of the State of Utah, without regard to its
-conflict-of-laws rules, and, where applicable, by U.S. federal law (including the Federal
-Arbitration Act).
+conflict-of-laws rules, and, where applicable, by U.S. federal law.
 
 **21.2 Informal resolution first.** Before starting a formal proceeding, you agree to
 contact us at **taychris2014@gmail.com** and try in good faith to resolve the dispute
-informally for at least 30 days.
+informally for at least 30 days. Most problems are faster to fix this way than any other.
 
-**21.3 Binding arbitration.** If the dispute is not resolved, you and we agree that any
-dispute arising out of or related to these Terms or the Service will be resolved by final
-and binding arbitration administered by a recognized arbitration provider under its
-consumer rules, rather than in court, except as provided below. The arbitration will be
-conducted in Utah or by video/telephone, or, for smaller claims, by documents only.
-Judgment on the award may be entered in any court with jurisdiction.
-
-**21.4 Class-action waiver.** You and we agree to bring claims only in an individual
-capacity, and not as a plaintiff or class member in any class, collective, consolidated, or
-representative action. The arbitrator may not consolidate more than one person's claims. If
-this waiver is found unenforceable as to a particular claim, that claim (and only that
-claim) will proceed in court under Section 21.5.
-
-**21.5 Court proceedings and carve-outs.** Either party may bring an individual claim in
+**21.3 Where disputes go.** The state and federal courts located in Utah have exclusive
+jurisdiction over any dispute arising out of or related to these Terms or the Service, and
+you consent to venue there. Either party may instead bring an individual claim in
 small-claims court, and either party may seek injunctive or equitable relief for actual or
-threatened infringement or misuse of intellectual property or confidential information. For
-any matter not subject to arbitration, the state and federal courts located in Utah will
-have exclusive jurisdiction, and you consent to venue there.
+threatened infringement or misuse of intellectual property or confidential information.
 
-**21.6 Time to bring a claim.** To the extent permitted by law, any claim arising out of or
+**21.4 Time to bring a claim.** To the extent permitted by law, any claim arising out of or
 related to the Service or these Terms must be brought within one (1) year after it arises,
 or it is permanently barred.
 
@@ -446,6 +431,5 @@ partnership, agency, or employment relationship.
 ## 23. Contact
 
 **Christensen Harker LLC**
-Summit — **[SITE URL]**
+Summit — **summitproficiency.com**
 Email: **taychris2014@gmail.com**
-Mail: **[COMPANY NOTICE ADDRESS]**

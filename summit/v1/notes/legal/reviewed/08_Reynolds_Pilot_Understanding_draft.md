@@ -115,9 +115,11 @@ These four points are the foundation of the entire pilot. Everything else depend
 **About a student:**
 
 - The student's account email and sign-in identity (used to log in, and for nothing else here)
-- **A display name the student types in themselves.** It is optional and free-text - Summit never
-  asks for a student ID and never receives one. This self-entered name is what appears on the
-  completion list in section 4; a student who leaves it blank appears as "Anonymous."
+- **A display name the student types in themselves.** Summit asks for it on the start screen and
+  will not let a student past without an answer - a name, or a deliberate choice to stay
+  anonymous. It is free text; Summit never asks for a student ID and never receives one. This
+  self-entered name is what appears on the completion list in section 4; a student who chooses
+  anonymity appears there as "Anonymous."
 - The conversation transcript - what the student writes and what Summit responds
 - Derived results: an understanding score, a gap report, and learner memory
 - If a student chooses to buy something, a payment record - handled by **Stripe**, which processes
@@ -226,6 +228,33 @@ route.**
 - **Summit may use pilot data internally** to improve the product and to understand whether it
   worked. Research use beyond that is governed by the separate consent students give, and is
   not assumed here.
+
+## 5c. Showing a session to anyone outside the pilot
+
+*(Carried over from the retired `02_Pilot_Agreement_draft.md`, which had it and nothing
+else did.)*
+
+Summit will sometimes want to show a real session — to another professor, to a
+prospective buyer, or in a recorded walkthrough. **No student's session is ever shown
+outside Summit without that student's separate, specific permission.**
+
+- It is asked for **on its own**, not folded into any other consent. Declining changes
+  nothing about a student's access or experience.
+- **Declining is not visible to the professor** and has no bearing on credit.
+- Summit's own founders' sessions, and sessions from accounts Summit controls, carry no
+  such restriction — those are what demos should normally use.
+
+## 5d. Telling students what is allowed in this course
+
+The professor is responsible for telling his students **whether and where AI tools are
+permitted in his course**, and how Summit fits that. Summit does not give answers — it
+asks questions — but some courses restrict AI use generally, and a student cannot be
+expected to work that out alone.
+
+The practical ask: when the professor announces the scan, he says in the same breath
+whether using Summit is permitted for the course's other work. That single sentence is
+what keeps a student from being caught between an invitation from their professor and an
+honor-code rule they did not think to check.
 
 ## 6. Expectations and limits
 

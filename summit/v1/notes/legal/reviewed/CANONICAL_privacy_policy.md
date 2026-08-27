@@ -2,7 +2,7 @@
 
 **Operated by Christensen Harker LLC**
 
-Effective date: **[EFFECTIVE DATE]** · Last updated: **[DATE]**
+Effective date: **2026-08-28** · Last updated: **2026-08-28**
 
 ---
 
@@ -11,7 +11,7 @@ Effective date: **[EFFECTIVE DATE]** · Last updated: **[DATE]**
 This Privacy Policy explains how **Christensen Harker LLC** ("Company," "we," "us," or
 "our") collects, uses, shares, and protects personal information when you use Summit —
 our AI-assisted learning platform — and the associated websites and applications at
-**[SITE URL]** (the "Service"). It is a companion to our Terms of Service. Capitalized
+**summitproficiency.com** (the "Service"). It is a companion to our Terms of Service. Capitalized
 terms not defined here have the meaning given in the Terms.
 
 This policy covers Learners, Instructors, and visitors.
@@ -274,6 +274,5 @@ after changes take effect means you accept the updated policy.
 ## 16. Contact Us
 
 **Christensen Harker LLC**
-Summit — **[SITE URL]**
+Summit — **summitproficiency.com**
 Email: **taychris2014@gmail.com**
-Mail: **[COMPANY NOTICE ADDRESS]**
