@@ -74,8 +74,10 @@ revocation takes effect **on next load** not instantly, and a student who began 
 material shared nothing stays **permanently invisible**.
 
 **Blockers before it can be published:**
-1. Effective date, site URL, **notice address** — still open. Privacy contact email
-   ✅ RESOLVED 2026-08-27: `taychris2014@gmail.com`, a personal Gmail used as a
+1. ~~Effective date, site URL, notice address~~ ✅ RESOLVED 2026-08-27/28:
+   effective **August 28, 2026**, site **summitproficiency.com**, and **no mailing
+   address at all** — §16 now names the email and carries no address placeholder.
+   Privacy contact email is `taychris2014@gmail.com`, a personal Gmail used as a
    stopgap. A business address on a real domain should replace it before the pilot
    ships; a legal notice channel that is a founder's personal Gmail is the kind of
    detail a department reviewer notices.
@@ -139,17 +141,18 @@ ownership/licensing and the Company is not liable for material an uploader had n
 to share. Inaccurate output (§5, §16) and no-grade-guarantee (§6) were already covered.
 
 **Blockers before it can be published:**
-1. Effective date, site URL, **notice address** — still open. Legal contact email
-   ✅ RESOLVED 2026-08-27: `taychris2014@gmail.com`, matching the Privacy Policy.
-2. ⚠ **Notice address.** The address on file is the **registered agent's home address**
-   (Taylor's parents). It is already public on the Utah business registry, so publishing
-   it discloses nothing new — but it invites service and mail to a house. A virtual
-   mailbox or P.O. box is the cheap fix. **An address is not strictly required in a
-   ToS**; email notice suffices for §20. It IS required to register a DMCA agent with
-   the Copyright Office, which is what makes §8.5's safe harbor real.
-3. **Refund window** (§10.5) — draft says 14 days for unused credits. At $10 for
-   5 sessions, decide whether a window is worth administering versus "unused credits
-   refundable on request."
+1. ~~Effective date, site URL~~ ✅ RESOLVED 2026-08-27/28: effective
+   **August 28, 2026**, site **summitproficiency.com**. Legal contact email is
+   `taychris2014@gmail.com`, matching the Privacy Policy.
+2. ~~Notice address~~ ✅ RESOLVED 2026-08-28: **there is no mailing address in the
+   document.** §20 and §23 name the email only. A ToS does not require one, and the
+   only address on file was the registered agent's — a home address (Taylor's parents),
+   which invites service and mail to a house. **The one thing still bought by having an
+   address:** registering a DMCA agent with the Copyright Office, which is what would
+   make §8.5's safe harbor real. Not needed to publish; revisit if uploads of
+   third-party material become a live problem.
+3. ~~Refund window~~ ✅ RESOLVED 2026-08-28: **30 days** for unused, unconsumed
+   Credits (§10.5). Consumed Credits remain non-refundable.
 4. ~~Arbitration and class-action waiver~~ ✅ RESOLVED 2026-08-27: **keep §21.2–21.4
    as written.** Scott flagged them for counsel; none came, so Taylor ruled it as an
    accepted risk after reading them. Reasoning: the class-action waiver is the only
