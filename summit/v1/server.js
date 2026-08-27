@@ -9320,13 +9320,38 @@ function buildProberDeps(req) {
         // Label by the handler-resolved effective mode (config wins); fall back
         // to the raw client value for older callers. Whitelist-mapped either way.
         agent: labelForMode(probeMode !== undefined ? probeMode : (req.body && req.body.probeMode)),
-        consent, testerName: null,
+        // THE NAME (2026-08-27). This was hardcoded `null`, which made the whole
+        // probe-v2 path nameless: `tester_name` was NULL on 92 of 99 live sessions
+        // and every roster row read 'Anonymous', under a disclosure telling the
+        // learner their professor would see their name. lib/probe-chat.js reads
+        // req.body.testerName but only reaches the LEGACY probe path; probe-v2 comes
+        // through here, so this is the line that had to change.
+        //
+        // WRITE-ONCE BY CONTRACT: db.js's recordChatExchange fills tester_name only
+        // when the column is empty, so the first exchange stores it and no later turn
+        // can overwrite it. That is what makes it safe to send on every turn.
+        //
+        // SANITISED HERE, not trusted from the client: this string is rendered in a
+        // professor's roster, so a non-string, a whitespace-only name (which would
+        // draw a blank cell and send him hunting for a student who is not missing),
+        // or an unbounded one must never reach the column. 60 chars mirrors the
+        // input's maxlength. Empty -> null, which reads as "stayed anonymous".
+        consent, testerName: normalizeTesterName(req.body && req.body.testerName),
       });
     },
     runScoringTrigger: probeV2.runScoringTrigger,
     scoringDeps: buildProbeScoringDeps(req),
     newEndId: () => require('crypto').randomUUID(),
   };
+}
+
+// The one place a learner-supplied display name is cleaned before it can reach
+// `sessions.tester_name` and, from there, a professor's class roster.
+// Pinned by tests/unit/probe-tester-name.test.js.
+function normalizeTesterName(v) {
+  if (typeof v !== 'string') return null;
+  const t = v.trim();
+  return t ? t.slice(0, 60) : null;
 }
 
 // POST /api/probe/v2/finish — end_probe / finish button → trigger scoring.
@@ -9940,7 +9965,30 @@ async function runDecomposeJob(materialId, ownerUserId, sourceMaterial, opts = {
 app.post('/api/probe/v2/configure', handleUpload, async (req, res) => {
   try {
     if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
-    const { title, courseId, reportMode, probeConfig } = req.body || {};
+    // reportMode is deliberately NOT read off the body (Taylor ruled 2026-08-27).
+    // THE PROFESSOR NO LONGER SETS A SHARING LEVEL ON HIS STUDENTS' BEHALF. That was
+    // one of the four things that would push the pilot into the institution's formal
+    // FERPA + security review (notes/legal/08_Reynolds_Pilot_Understanding_draft.md
+    // §2), and it read as wrong to the professor himself: "I can also choose the
+    // privacy, but that is weird because I thought my students had to choose that."
+    //
+    // Every professor-created material now pins to the TOP of the ladder, so the
+    // material's ceiling can never bind and the STUDENT's own stored level
+    // (sessions.student_share_level) is the only thing that decides what he sees.
+    // The column and shapeProfReport's Math.min ceiling stay exactly as they were —
+    // this pins the input, it does not remove the mechanism.
+    //
+    // NOT a widening of anything already minted: disclosed_mode is locked write-once
+    // at probe start, so raising a material's ceiling cannot reach back into a
+    // running or finished session (probe-start-resume-contract.test.js). Verified on
+    // live data 2026-08-27: all 25 professor-created materials were ALREADY
+    // named_gaps, so this changes no existing row and no existing session.
+    //
+    // SCOPE — this endpoint only. The learner's OWN project probe still mints at
+    // 'none' (the /api/projects/:id/probe path below): a learner project has no
+    // professor audience, and pinning it would invent one.
+    const { title, courseId, probeConfig } = req.body || {};
+    const reportMode = probeV2.PROF_MATERIAL_REPORT_MODE;
     // #185: probeConfig is an OPTIONAL prof-set config bag (target size, priority,
     // answer mode, assessment_format). Reject a non-object so a malformed value can't
     // land in the column; null/absent = no config (every mode behaves as today).
@@ -10054,10 +10102,9 @@ app.post('/api/probe/v2/configure', handleUpload, async (req, res) => {
     if (!sourceMaterial || typeof sourceMaterial !== 'string' || !sourceMaterial.trim()) {
       return res.status(400).json({ error: 'source_material_required' });
     }
-    // reportMode optional → defaults to 'none' (privacy-safe); reject only an invalid value.
-    if (reportMode !== undefined && reportMode !== null && !(reportMode in probeV2.REPORT_MODE_ORDER)) {
-      return res.status(400).json({ error: 'invalid_report_mode' });
-    }
+    // (The old invalid_report_mode 400 is gone with the body field — there is no
+    // client-supplied mode left to validate. A caller that still sends one is not an
+    // error; the value is simply ignored.)
     // THE REVIEW STOP (migration 090). OCR is lossy in a way that is silent, so
     // a material whose pages had to be OCR'd is created PARKED — read, stored,
     // and waiting on the professor — and the carve does not start. He reads the
@@ -11109,6 +11156,12 @@ if (require.main === module) {
 // `require('./server.js')` and pull these out for direct unit testing.
 module.exports = {
   app,
+  // Exported for unit tests. normalizeTesterName is what stands between a
+  // learner-supplied string and a professor's roster; buildProberDeps is where the
+  // name was silently dropped (testerName: null) while the UI collected it correctly
+  // — a defect no browser test can see, because the request leaves the page fine.
+  normalizeTesterName,
+  buildProberDeps,
   AGENT_CONFIG,
   getGameplanTool,
   getEndIntakeTool,

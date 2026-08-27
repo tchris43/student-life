@@ -170,24 +170,86 @@ up for a demo on 2026-07-22 and was never contacted.
       390x620), every counter-example injected and observed red before reverting.
       Gate 2333/2333, browser suite 126/126.
 
-      **THREE THINGS TAYLOR STILL RULES — none are shipped:**
-      1. **The anonymous middle rung is now unreachable in the UI.** The share ask
-         offers `shareMode` vs `completion`, and `shareMode` is now always
-         `named_gaps` — so the three rungs Taylor ruled on 08-27 are two on screen.
-         The middle rung is what makes the class map work without identifying anyone.
-         It survives in the data model and in `shapeProfReport`; it has no button.
-      2. **The course-fork learner is now told nothing.** A first-session probe minted
-         through intake (`server.js:4546`) has no Begin screen, and the banner that
-         used to carry the notice there is gone. 2 live sessions came in that way at
-         `named_gaps`. Rare, but it is exactly the FERPA-adjacent bug this area exists
-         to fix, re-opened at a different door.
-      3. **`PUT /api/probe/v2/material/:id/report-mode` still exists** and still lets
-         an owner set a level after the fact — the same §2(d) trigger, with no UI
-         reaching it. Left deliberately (tier 3), flagged so the decision is on record.
+      **Two of the three follow-ups are now CLOSED (same day):** the anonymous middle
+      rung has a button again, and the course-fork learner gets the start screen.
+      See the row directly below. Still open: **`PUT /api/probe/v2/material/:id/report-mode`
+      exists** and still lets an owner set a level after the fact — the same §2(d)
+      trigger, with no UI reaching it. Left deliberately (tier 3), flagged so the
+      decision is on record. Plus one document:
+      `notes/legal/reviewed/08_Reynolds_Pilot_Understanding_draft.md:113` still lists
+      *"the sharing setting he sets on it"* among what the professor controls. That is
+      the signable copy, and it now contradicts the code.
 
-      Plus one document: `notes/legal/reviewed/08_Reynolds_Pilot_Understanding_draft.md:113`
-      still lists *"the sharing setting he sets on it"* among what the professor
-      controls. That is the signable copy, and it now contradicts the code.
+- [x] **The learner is asked for a NAME, and the share ask has all three rungs — DONE 2026-08-27.**
+      Three things landed together, all downstream of removing the professor's picker.
+
+      **1. THE NAME CHOICE, before Begin.** The disclosure promised the professor sees
+      the learner's name; the probe UI had never collected one. `tester_name` was NULL
+      on **92 of 99 live sessions** and every roster row read "Anonymous" — the copy
+      writing a cheque the payload did not cash, and no way for a professor to award
+      the completion credit §2.3 of the pilot understanding rests on. The start screen
+      now makes a deliberate two-option choice: *put my name on it* (free text) or
+      *stay anonymous*, each with its consequence stated where the choice is made, and
+      **nothing preselected** — Begin stays disabled until the learner answers, and a
+      typed-then-blanked name does not fall through to anonymous.
+
+      **THE NAME WAS BEING THROWN AWAY ONE LAYER DOWN, and only intent-check found
+      it.** `buildProberDeps` hardcoded `testerName: null` in the probe-v2 persist
+      call (`lib/probe-chat.js` reads `req.body.testerName`, but that is the LEGACY
+      path). The UI was correct and the request left the page correctly, so no browser
+      test could have seen it — the whole fix was inert end to end. It now goes through
+      `normalizeTesterName`, which trims, caps at 60, and turns whitespace into null:
+      that string is rendered in a professor's roster, and `'   '` would have drawn a
+      **blank cell** and sent him hunting for a student who is not missing. Same defect
+      found in `shapeProfReport` and fixed there too (`_rosterName`).
+
+      **2. THREE RUNGS, AT THE END.** *My gaps with my name / my gaps but not my name /
+      just that I finished.* The anonymous middle had silently become unreachable when
+      the picker was pinned — the ask offered `shareMode` vs `completion`, and with
+      every material at `named_gaps` that is two buttons. The ask also moved off the
+      chat screen to the **result screen** (Taylor: "the share can be at the end"),
+      which answers the rest of the walk complaint — it used to ask for the decision
+      before the learner had seen a single question.
+
+      **3. THE FORK DOOR (option A).** A probe minted by the server — probe-first at
+      session start, or the legacy `end_intake` fork — has no Begin click of its own.
+      Those learners now get the start screen when their transcript is empty, which is
+      still genuinely *before*. The gate **fails closed**: `shareMode` is `'none'` both
+      when a probe shares nothing and when `/result` never answered, so it now also
+      tracks whether the read succeeded. A learner with turns behind them goes straight
+      back into the scan — they were told once already.
+
+      **Passes:** intent-check RAN and found three real breaks, all fixed and pinned
+      (the dropped name; the top rung reading the TAB's name instead of the SESSION's,
+      so a named learner reloading their report was told they appear as "Anonymous" at
+      the moment of consenting; and a double Begin handler that would have raced two
+      turns on one session). Blast-radius RAN. Contract tests RAN —
+      `probe-tester-name.test.js` (5), `probe-roster-name.test.js` (7),
+      `probe-share-rungs.spec.js` (8), plus `probe-disclosure.spec.js` rewritten to 10.
+      Every counter-example injected and observed red before reverting. Gate 2333/2333,
+      browser 141/141.
+
+      **THREE THINGS TAYLOR RULES — none are shipped, and the first is blocking:**
+      1. **THE DISCLOSURE COPY IS A DRAFT.** It had to change: the old sentence assumed
+         every learner is named, and there is now a real anonymous route. The draft is
+         in the working tree and pinned in three places. **Do not push until Taylor has
+         read the exact wording** — it is a privacy promise a professor is about to
+         sign against.
+      2. **The learner's real name now reaches Scott's research view.** `tester_name`
+         was empty for probe learners; it will not be. `consenting_sessions` is
+         `SELECT s.*` (migration 025), so a research-consenting learner's name flows to
+         the `scott_research` role, and the admin CSV export joins it onto every
+         message row (`db.js:650`). Gated on `consent_research`, and true for chat
+         users already — but newly true for probe learners, and nobody ruled on it.
+      3. **"Anonymous" means unnamed, not unlinkable.** The roster still lists each
+         anonymous learner as their own row with a session id. In a small section, the
+         only Anonymous entry is identifiable by elimination, and the rung copy reads
+         as a stronger promise than that. Worth a sentence, or worth a gate.
+
+      Also noted, not blocking: the result screen's *delete this scan* control says it
+      removes everything the instructor can see, while the disclosure says completion
+      "can't be taken back" — both are true (deletion removes the row; lowering the
+      level cannot go below completion) but they read as contradicting each other.
 
 - [x] **Probe-v2 records nothing on turn failure.** DONE 2026-08-26, `b4a581a`.
       All three defects closed in `lib/probe-v2.js`'s chat catch. It now writes the

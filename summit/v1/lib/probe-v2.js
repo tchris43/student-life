@@ -791,6 +791,19 @@ async function handleProbeV2Result(req, res, deps) {
     shareMode: result.shareMode || 'none',
     shareLevel: result.shareLevel || null,
     disclosureNotice: DISCLOSURE_NOTICES[result.shareMode] || null,
+    // WHETHER A NAME IS STORED — a boolean, deliberately NOT the name (2026-08-27).
+    //
+    // The share ask's top rung has to say whether the learner's gaps arrive next to
+    // their name or as "Anonymous", and that is a fact about the SESSION, not about
+    // the tab. The page's own `testerName` is set only by the start screen, so on a
+    // reload, a re-opened ?sessionId, or the professor's link, it is null — and a
+    // learner who DID put their name on it was being told, at the moment of
+    // consenting, that they appear as Anonymous. A false sentence on a consent
+    // control is the same defect class as no sentence at all.
+    //
+    // A BOOLEAN, because that is all the control needs. Echoing the name back would
+    // put it on the wire for no gain, and the learner already knows what they typed.
+    hasName: !!(result.testerName && String(result.testerName).trim()),
   };
 
   switch (result.phase) {
@@ -1784,25 +1797,63 @@ ${CLOSING_PROBLEM_NOTICE}`;
 // provenance (what the student was TOLD), with one exception noted in shapeProfReport.
 const REPORT_MODE_ORDER = { none: 0, completion: 1, aggregate_gaps: 2, named_gaps: 3 };
 
-// Per-mode learner DISCLOSURE notice, shown at probe start (spec A2). 'none' =
-// nothing shared → no notice. Worded to inform, not to intimidate.
+// THE PIN (Taylor ruled 2026-08-27). Every PROFESSOR-created material is minted at
+// the top of the ladder so his configured ceiling never binds, and the student's own
+// stored level is the only thing that decides what he sees. DERIVED from the order
+// above rather than written as a literal, so adding a rung above named_gaps cannot
+// leave the pin silently one rung short of the top.
 //
-// The `completion` line is Taylor's ruled wording (2026-08-24) — it is the FERPA-
-// adjacent one, because completion is the FLOOR (REPORT_MODE_ORDER below): every
-// non-'none' mode shares it whatever the learner later chooses in the share ask.
-// It names the professor and states the two things they do NOT get, because
-// "not how you did" left a student guessing which half that covered.
+// This is the ceiling, NOT what a professor actually receives: shapeProfReport still
+// caps every session at Math.min(material, max(completion, the student's choice)).
+// Read notes/legal/08_Reynolds_Pilot_Understanding_draft.md §4 before changing it.
+const PROF_MATERIAL_REPORT_MODE = Object.keys(REPORT_MODE_ORDER)
+  .reduce((a, b) => (REPORT_MODE_ORDER[b] > REPORT_MODE_ORDER[a] ? b : a));
+
+// THE learner DISCLOSURE notice, shown BEFORE the learner clicks Begin.
 //
-// AUDIT: aggregate_gaps and named_gaps are deliberately NOT harmonised with it.
-// They were reviewed as written; rewording them to match is a copy change to what
-// a learner was told their professor would see, and belongs to its own ruling.
+// ONE STRING, NOT THREE (Taylor ruled 2026-08-27). It used to vary by the material's
+// report_mode — the level the PROFESSOR had configured. He no longer configures one:
+// every professor material now pins to the top of the ladder and the student's own
+// stored choice is the only thing that decides what he sees (server.js /configure).
+// So at MINT time there is nothing left to vary on: the student has not chosen yet.
+// The notice therefore states the FLOOR — what happens no matter what they later
+// pick — and says the rest is theirs to choose afterward.
+//
+// WHAT THE OLD COPY GOT WRONG, and why this is a ruled string rather than a tidy-up:
+//   * it never said the professor sees the student's NAME. He does, at every visible
+//     level — shapeProfReport builds the roster from tester_name.
+//   * it never stated the floor BEFORE the student committed to the scan. "You can
+//     change this any time" is only true above completion.
+//
+// REWORDED 2026-08-27 (DRAFT — Taylor has not ruled on this wording yet; do not push).
+// The 08-27 morning version said "will see your name and that you completed this
+// scan", which assumed every learner is named. They are not: the start screen now
+// offers a real anonymous route, and `tester_name` was NULL on 92 of 99 live sessions
+// before it existed. Promising a name the payload may not carry is the same defect
+// in the other direction — the copy is the promise and the payload is the bug
+// (notes/legal/11_FERPA_non_involvement_checklist.md §§ D and F). This version states
+// the floor on BOTH branches and names the anonymous route out loud, so it cannot
+// read as the fine print on a decision already made for them.
+// It also names the alternate assignment, which is the term the pilot understanding
+// (notes/legal/08_Reynolds_Pilot_Understanding_draft.md §2.3) rests on.
+//
+// PINNED CHARACTER FOR CHARACTER by tests/unit/probe-disclosure-notice.test.js, and
+// against the copy of it rendered on public/probe.html's start screen. A privacy
+// sentence must not drift without someone ruling on it.
+const DISCLOSURE_NOTICE =
+  "Before you start: your professor will see that you completed this scan, and whichever name you choose to put on it — that part you can't take back. You can choose to stay anonymous instead. They won't see your answers or your results unless you choose to share them afterward. This is optional and doesn't affect your grade. If your professor assigned it, you can ask for an alternate assignment instead.";
+
+// The table is KEPT (rather than replaced by the bare string) so every existing call
+// site keeps its shape and its 'none' guard: a material that shares nothing must
+// still say nothing. Every non-'none' mode maps to the SAME string — that identity
+// is the contract, and the test asserts it, so a future edit cannot quietly
+// reintroduce per-mode copy without failing.
 const DISCLOSURE_NOTICES = {
   none: null,
-  completion: "Your professor will see that you completed this scan. They won't see your answers or your results.",
-  aggregate_gaps: 'Your instructor will see that you completed this, plus anonymous class-level trends about which ideas were trickiest. Your individual results are not shared by name.',
-  named_gaps: 'Your instructor will see that you completed this and which specific ideas you found hardest — so they know where to help.',
+  completion: DISCLOSURE_NOTICE,
+  aggregate_gaps: DISCLOSURE_NOTICE,
+  named_gaps: DISCLOSURE_NOTICE,
 };
-
 function _probeSessionStatus(s) {
   if (s.completion === 'complete') return 'completed';
   if (s.completion === 'incomplete') return 'incomplete';
@@ -2041,6 +2092,27 @@ function _outranks(candidate, held) {
   return (candidate.createdAt || '') > (held.createdAt || '');
 }
 
+// THE ROSTER NAME, and the only place it is decided (2026-08-27).
+//
+// `tester_name` is NULL on most sessions -- 92 of 99 in prod on 2026-08-27, because
+// the probe UI never collected one until the start-screen name choice shipped. It
+// stays legitimately null for every learner who chooses to stay anonymous, so this
+// fallback is not a stopgap: it is the promise that choosing anonymity actually
+// delivers anonymity.
+//
+// TRIMMED, not merely truthy-checked. `'   ' || 'Anonymous'` is `'   '` -- a
+// whitespace name rendered as a BLANK CELL in the professor's table, which reads as
+// a bug in his roster and sends him looking for a student who is not missing. Caught
+// by tests/unit/probe-roster-name.test.js.
+//
+// NEVER falls back to an identifier. db.js (getProbeReportsForMaterial) reads
+// `user_id` and drops it before this function sees it, and `studentKey` is an opaque
+// per-report key. Reaching for either here would identify precisely the learners who
+// chose not to be identified -- the counter-example that test injects.
+function _rosterName(name) {
+  return (typeof name === 'string' && name.trim()) ? name.trim() : 'Anonymous';
+}
+
 function shapeProfReport({ reportMode, sessions, principleLabels, includeMisconceptions = false }) {
   const mat = REPORT_MODE_ORDER[reportMode] ?? 0;
   if (mat === 0) return { mode: 'none', reportsDisabled: true };       // F3
@@ -2073,7 +2145,7 @@ function shapeProfReport({ reportMode, sessions, principleLabels, includeMisconc
 
   const out = {
     mode: reportMode,
-    roster: visible.map(({ s }) => ({ sessionId: s.sessionId, name: s.name || 'Anonymous', status: _probeSessionStatus(s) })),
+    roster: visible.map(({ s }) => ({ sessionId: s.sessionId, name: _rosterName(s.name), status: _probeSessionStatus(s) })),
   };
 
   // Aggregate gap map — sessions at eff>=2 that actually COMPLETED (the denominator).
@@ -2135,7 +2207,7 @@ function shapeProfReport({ reportMode, sessions, principleLabels, includeMisconc
       const known = _knownGaps(s.principleGaps, principleLabels);
       return {
         sessionId: s.sessionId,
-        name: s.name || 'Anonymous',
+        name: _rosterName(s.name),
         status: _probeSessionStatus(s),
         gaps: _withCoverage(s.profReport, known.length, totalConcepts),
         principleGaps: known,
@@ -2272,6 +2344,8 @@ module.exports = {
   MIN_MISCONCEPTION_COHORT,
   MIN_MISCONCEPTION_CLASS_SIZE,
   DISCLOSURE_NOTICES,
+  DISCLOSURE_NOTICE,
+  PROF_MATERIAL_REPORT_MODE,
   EMIT_REPORTS_TOOL,
   DECOMPOSE_TOOL,
   handleProbeV2Close,

@@ -21,6 +21,7 @@
 // Run: npx playwright test tests/browser/probe-screens.spec.js
 
 const { test, expect } = require('@playwright/test');
+const { beginAnonymous } = require('./helpers/probe-start.js');
 const path = require('path');
 
 const VP = { width: 1297, height: 530 };
@@ -135,7 +136,7 @@ test('screen: session', async ({ page }) => {
     { type: 'done' },
   ] });
   await page.goto('/probe.html?materialId=m1');
-  await page.locator('#beginBtn').click();
+  await beginAnonymous(page);
   await expect(page.locator('#messages')).toContainText('smallest version');
   await page.waitForTimeout(300);
   await assertSane(page, 'session');
@@ -152,7 +153,7 @@ test('screen: closing problem', async ({ page }) => {
     { type: 'done' },
   ] });
   await page.goto('/probe.html?materialId=m1');
-  await page.locator('#beginBtn').click();
+  await beginAnonymous(page);
   await page.waitForSelector('#chatScreen[data-mode="transfer"]');
   await page.waitForTimeout(350);
   await assertSane(page, 'closing problem');
@@ -167,7 +168,7 @@ test('screen: scoring', async ({ page }) => {
     result: { status: 'scoring' },
   });
   await page.goto('/probe.html?materialId=m1');
-  await page.locator('#beginBtn').click();
+  await beginAnonymous(page);
   await expect(page.locator('#resultScreen')).toBeVisible();
   await page.waitForTimeout(500);
   await assertSane(page, 'scoring');

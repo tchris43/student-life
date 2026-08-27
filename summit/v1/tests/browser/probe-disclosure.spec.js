@@ -1,55 +1,66 @@
-// THE LEARNER IS ACTUALLY TOLD — driven in a real browser (2026-08-24).
+// THE LEARNER IS ACTUALLY TOLD — driven in a real browser.
+//
+// REWRITTEN 2026-08-27, when the notice MOVED. It used to be a banner inside the
+// chat column that persisted through the whole scan; it is now a block on the START
+// screen, above the Begin button, and the in-chat banner is gone. Two reasons, and
+// the second is the load-bearing one:
+//
+//   * Taylor's walk complained about the persistent banner twice — "the consent
+//     thing is kinda annoying to see the entire time", "this consent thing is
+//     annoying because it blocks the question". The new copy is LONGER, so leaving
+//     it in the chat column would have been a straight regression on that.
+//   * What it discloses is irreversible at Begin: the professor sees the student's
+//     name and their completion the moment the scan starts, and no later choice
+//     takes that back. A notice shown after Begin is shown after the only moment it
+//     could have changed anything.
 //
 // The unit test beside this (tests/unit/probe-disclosure-notice.test.js) proves the
-// SERVER hands over the right sentence for the right mode. It cannot prove a human
-// sees it, and "the server sends it" was true for months while every learner saw
-// nothing: public/probe.html read `disclosure.mode` and dropped `.notice`. So this
+// SERVER holds the right sentence, and probe-prof-picker-removed.test.js proves the
+// markup carries it character for character. Neither can prove a human sees it —
+// "the server sends it" was true for months while every learner saw nothing. So this
 // opens the page and looks.
 //
-// SHORT VIEWPORTS ON PURPOSE (CLAUDE.md, the layout rule). A banner added to the top
-// of a column is exactly the change that pushes the work off the bottom of a laptop
-// window, and a full-height viewport hides that by definition.
+// SHORT VIEWPORTS ON PURPOSE (CLAUDE.md, the layout rule). A block added above the
+// primary button is exactly the change that pushes that button off the bottom of a
+// laptop window, and a full-height viewport hides that by definition.
 //
 // WHEEL, NEVER scrollIntoView (helpers/scroll.js): overflow:hidden blocks the wheel
 // but still accepts programmatic scrollTop, so scrollIntoViewIfNeeded() passes on a
 // page no human can scroll.
 //
-// COUNTER-EXAMPLES (all run 2026-08-24 — counts are what actually came back):
-//   - Delete the two `renderDisclosureNotice()` calls in public/probe.html (begin()
-//     and resume()) -> 6 red / 1 green. The one that stays green is the 'none' case,
-//     which is right: it asserts the banner is ABSENT. This is the original bug,
-//     re-injected.
-//   - Hide the notice during the close
-//     (`.chat-screen[data-mode="transfer"] #disclosureNotice { display: none }`)
-//     -> 1 red, the transfer test alone. That is the ruled decision — it stays
-//     visible through the close — pinned as a test rather than as a comment.
-//   - Move the notice into the problem pane's row (`grid-row: 3`) -> 1 red, the
-//     transfer test alone, on the overlap check.
+// COUNTER-EXAMPLES (all injected and run 2026-08-27 — counts are what came back):
+//   - Delete the #startDisclosure div from public/probe.html -> 3 red / 2 green.
+//     The survivors are the two pure-ABSENCE checks (no persistent banner, nothing on
+//     resume), which is right — they assert what must NOT be there. That is the
+//     original "the learner is never told" bug, re-injected at the new door.
+//   - Set `#startDisclosure { display: none }` -> the same 3 red / 2 green. Being in
+//     the DOM is not being read, and this file cannot tell the two apart — which is
+//     the point: it asserts what a human sees, not what the markup contains.
+//   - Re-add the in-chat banner (an #disclosureNotice div back in .chat-col) -> 1 red
+//     / 4 green, the no-persistent-banner test alone. That is Taylor's walk complaint
+//     pinned as a test rather than as a comment.
 //
-// WHAT THIS FILE DOES *NOT* CATCH, stated plainly rather than implied. Reverting
-// `.chat-col`'s transfer grid to its old two rows, or letting `#disclosureNotice`
-// auto-place, leaves all 7 GREEN. The 2026-08-21 composer-collapse class is no
-// longer reachable through that door — the `min-height: 96px` / `62px` floors added
-// after that bug hold the answer box up whatever the rows do — and explicit
-// placements win the auto-placement race, so nothing lands on top of anything. The
-// row this change adds is therefore correct-by-construction, NOT test-defended;
-// asserting the composer's height here would be decoration. What the transfer test
-// really pins is that the notice is present, sized, and above both banners.
+// WHAT THIS FILE DOES NOT CATCH, stated plainly. It checks the notice is present,
+// legible, above Begin, and that the button stays reachable at a short viewport. It
+// does not judge whether the wording is understood, and it cannot see the resumed
+// learner (who is shown nothing now, deliberately — they were told before they
+// began, and there is no second Begin click to precede).
 //
 // Run: npx playwright test tests/browser/probe-disclosure.spec.js
 
 const { test, expect } = require('@playwright/test');
 const { SHORT, PHONE, expectBottomReachable, wheelToBottom } = require('./helpers/scroll.js');
+const { beginAnonymous, beginNamed } = require('./helpers/probe-start.js');
 
-// The ruled wording (lib/probe-v2.js DISCLOSURE_NOTICES.completion). Duplicated here
+// The ruled wording (lib/probe-v2.js DISCLOSURE_NOTICE). Duplicated here
 // deliberately: this spec's job is to check what a HUMAN reads, so importing the
 // constant would let a silent reword pass on both sides at once.
-const COMPLETION_NOTICE =
-  "Your professor will see that you completed this scan. They won't see your answers or your results.";
-const NAMED_NOTICE =
-  'Your instructor will see that you completed this and which specific ideas you found hardest — so they know where to help.';
-const FALLBACK =
-  'Your professor will see information about this scan, including that you completed it.';
+const NOTICE =
+  "Before you start: your professor will see that you completed this scan, and whichever "
+  + "name you choose to put on it — that part you can't take back. You can choose to stay "
+  + "anonymous instead. They won't see your answers or your results unless you choose to "
+  + "share them afterward. This is optional and doesn't affect your grade. If your "
+  + "professor assigned it, you can ask for an alternate assignment instead.";
 
 const sse = (events) => ({
   status: 200,
@@ -77,143 +88,223 @@ async function stub(page, { start, result, chat } = {}) {
   ])));
 }
 
-const notice = (page) => page.locator('#disclosureNotice');
+const notice = (page) => page.locator('#startDisclosure');
 
-// ── DOOR 1: MINT. The notice is on screen BEFORE the first question. ─────────
-test('mint: the notice is visible at probe start, before the first question', async ({ page }) => {
+// ── THE ASSERTION THE WHOLE CHANGE EXISTS FOR ───────────────────────────────
+// Before the click, not after it. The student's name reaching their professor is the
+// part they cannot take back, so this is the last screen on which knowing it is worth
+// anything.
+test('the notice is on screen BEFORE the learner can begin', async ({ page }) => {
   await page.setViewportSize(SHORT);
-  await stub(page, {
-    start: {
-      ok: true, sessionId: 's1', resumed: false,
-      disclosure: { mode: 'completion', notice: COMPLETION_NOTICE },
-    },
-  });
+  await stub(page);
   await page.goto('/probe.html?materialId=m1');
-  await page.locator('#beginBtn').click();
 
-  // Visible without waiting for the question — being told must not depend on the
-  // model answering. This is the assertion the whole change exists for.
   await expect(notice(page), 'the learner is never told what the professor will see')
     .toBeVisible();
-  await expect(notice(page)).toHaveText(COMPLETION_NOTICE);
+  await expect(notice(page)).toHaveText(NOTICE);
 
-  // ...and it is still there once the scan is under way. Decision: it does not
-  // collapse and cannot be dismissed — the collapse machinery next to it gates on
-  // "the learner answered", and a notice has no answer.
-  await expect(page.locator('#messages')).toContainText('smallest version');
-  await expect(notice(page), 'the notice must survive the first turn').toBeVisible();
+  // ORDER ON SCREEN: notice, then the choice it qualifies, then the irreversible act.
+  // Any other order asks for the decision before explaining it, or after taking it.
+  const n = await notice(page).boundingBox();
+  const c = await page.locator('#nameChoice').boundingBox();
+  const b = await page.locator('#beginBtn').boundingBox();
+  expect(n.y + n.height, 'the notice must sit above the name choice').toBeLessThanOrEqual(c.y + 1);
+  expect(c.y + c.height, 'the name choice must sit above Begin').toBeLessThanOrEqual(b.y + 1);
+
+  // No requests needed: the sentence is in the markup, so a slow or failed /start
+  // cannot leave the learner un-told.
+  await expect(notice(page)).toContainText('whichever name you choose to put on it');
 });
 
-test('mint under none: nothing is shared, so nothing is claimed', async ({ page }) => {
+// ── THE NAME CHOICE IS A GATE, NOT A FIELD ──────────────────────────────────
+// The disclosure promises the professor sees the name the learner gives. Until this
+// shipped, the probe UI never collected one: tester_name was NULL on 92 of 99 live
+// sessions and every roster row read "Anonymous" — the copy promising something the
+// payload did not deliver. A blank field that defaults to anonymous would have been
+// the same defect with a text box in front of it, so Begin does not open until the
+// learner has actually answered.
+test('Begin is closed until the learner chooses how to appear', async ({ page }) => {
   await page.setViewportSize(SHORT);
-  await stub(page, { start: { ok: true, sessionId: 's1', resumed: false } });   // no disclosure
+  await stub(page);
   await page.goto('/probe.html?materialId=m1');
-  await page.locator('#beginBtn').click();
-  await expect(page.locator('#messages')).toContainText('smallest version');
-  await expect(notice(page), 'a probe that shares nothing must not show a privacy banner')
-    .toBeHidden();
+
+  await expect(page.locator('#beginBtn'), 'nothing is preselected, so nothing is decided yet')
+    .toBeDisabled();
+  await expect(page.locator('#ncNamed')).not.toBeChecked();
+  await expect(page.locator('#ncAnon')).not.toBeChecked();
+  // The name box is not even on screen until the named route is picked — an
+  // always-visible field is the silent default this control exists to remove.
+  await expect(page.locator('#ncNameRow')).toBeHidden();
+
+  // Picking "put my name on it" is NOT enough on its own: an empty box would fall
+  // through to anonymous, which is the choice they did not make.
+  await page.locator('#ncNamed').check();
+  await expect(page.locator('#ncNameRow')).toBeVisible();
+  await expect(page.locator('#beginBtn'), 'an empty name must not open Begin').toBeDisabled();
+  await expect(page.locator('#ncState')).toContainText('stay anonymous');
+
+  await page.locator('#testerNameInput').fill('Alex Whitmore');
+  await expect(page.locator('#beginBtn')).toBeEnabled();
+
+  // Whitespace is not a name. It would render as a blank cell in the professor's
+  // roster and send him hunting for a student who is not missing.
+  await page.locator('#testerNameInput').fill('   ');
+  await expect(page.locator('#beginBtn'), 'whitespace must not count as a name').toBeDisabled();
+
+  // Anonymous is a real, equal route — it opens Begin on its own, with no field.
+  await page.locator('#ncAnon').check();
+  await expect(page.locator('#ncNameRow')).toBeHidden();
+  await expect(page.locator('#beginBtn')).toBeEnabled();
 });
 
-// ── DOOR 2: RESUME. The half that was silent even after /start was wired. ────
-// A learner re-opening the professor's link never sees /start's disclosure — the
-// page routes through /result instead. The mode here is the SESSION's locked
-// disclosed_mode; the unit test proves the server reads it off the session row.
-test('resume: re-opening the link still tells the learner what their session shares', async ({ page }) => {
+// The name has to REACH the server, or the whole choice is theatre. It rides the chat
+// turn (recordChatExchange fills tester_name only when empty), not the mint.
+test('the chosen name is sent with the turn', async ({ page }) => {
+  await page.setViewportSize(SHORT);
+  await stub(page);
+  const bodies = [];
+  await page.route('**/api/chat', (r) => {
+    bodies.push(JSON.parse(r.request().postData() || '{}'));
+    return r.fulfill(sse([{ type: 'token', content: 'First question.' }, { type: 'done' }]));
+  });
+  await page.goto('/probe.html?materialId=m1');
+  await beginNamed(page, 'Alex Whitmore');
+  await expect(page.locator('#messages')).toContainText('First question');
+  expect(bodies[0].testerName, 'the name never left the browser').toBe('Alex Whitmore');
+});
+
+test('and staying anonymous sends NO name — not an empty string', async ({ page }) => {
+  await page.setViewportSize(SHORT);
+  await stub(page);
+  const bodies = [];
+  await page.route('**/api/chat', (r) => {
+    bodies.push(JSON.parse(r.request().postData() || '{}'));
+    return r.fulfill(sse([{ type: 'token', content: 'First question.' }, { type: 'done' }]));
+  });
+  await page.goto('/probe.html?materialId=m1');
+  await beginAnonymous(page);
+  await expect(page.locator('#messages')).toContainText('First question');
+  // null, not '' — an empty string is still a value, and db.js only skips the write
+  // on a falsy one. Both are falsy today; asserting null keeps it that way on purpose.
+  expect(bodies[0].testerName, 'anonymity must not travel as a blank name').toBe(null);
+});
+
+// ── THE WALK COMPLAINT, PINNED ──────────────────────────────────────────────
+// "The consent thing is kinda annoying to see the entire time." / "This consent thing
+// is annoying because it blocks the question." The notice must be gone once the scan
+// starts. The share ASK is a different object and is untouched — it is a control, and
+// the learner can fold it away once answered.
+test('and it does NOT follow the learner into the scan', async ({ page }) => {
   await page.setViewportSize(SHORT);
   await stub(page, {
-    result: { status: 'in_progress', shareMode: 'named_gaps', shareLevel: null, disclosureNotice: NAMED_NOTICE },
+    start: { ok: true, sessionId: 's1', resumed: false, disclosure: { mode: 'named_gaps', notice: NOTICE } },
+  });
+  await page.goto('/probe.html?materialId=m1');
+  await beginAnonymous(page);
+  await expect(page.locator('#messages')).toContainText('smallest version');
+
+  await expect(notice(page), 'the pre-start notice must not persist through the scan')
+    .toBeHidden();
+  expect(
+    await page.locator('#disclosureNotice').count(),
+    'the old persistent banner must not come back — a longer banner is the regression',
+  ).toBe(0);
+  // The SHARE ASK left with it (Taylor 2026-08-27: "the share can be at the end").
+  // It used to render the moment the scan opened — before the learner had seen a
+  // single question, let alone what they would be sharing — and it is the other half
+  // of the walk complaint: "this consent thing is annoying because it blocks the
+  // question." It now lives only on the result screen.
+  expect(
+    await page.locator('#shareAsk').count(),
+    'the consent control must not sit on top of the first question',
+  ).toBe(0);
+});
+
+// A resumed learner lands straight in the chat and never sees a Begin button, so
+// there is no pre-start screen to carry the notice. That is deliberate: every session
+// that discloses anything was minted through the start screen, so they were told once,
+// before it mattered. Asserted so the absence is a decision on record, not a gap.
+test('resume: no notice, because there is no second Begin to precede', async ({ page }) => {
+  await page.setViewportSize(SHORT);
+  await stub(page, {
+    result: { status: 'in_progress', shareMode: 'named_gaps', shareLevel: null, disclosureNotice: NOTICE },
   });
   await page.goto('/probe.html?sessionId=probe-v2-abc');
-  await expect(notice(page), 'a resumed learner is told nothing').toBeVisible();
-  await expect(notice(page)).toHaveText(NAMED_NOTICE);
+  await expect(page.locator('#chatScreen')).toBeVisible();
+  await expect(notice(page)).toBeHidden();
 });
 
-// ── FAIL CLOSED on a mode this build has no copy for. ───────────────────────
-// completion is the FLOOR of REPORT_MODE_ORDER, so any future mode shares at least
-// that. Showing nothing because the key was unfamiliar would put us straight back
-// in the original bug through a newer door.
-test('a mode the frontend has no copy for falls back to the floor sentence, not to silence', async ({ page }) => {
+// ── THE OTHER DOOR (Taylor ruled 2026-08-27, option A) ─────────────────────
+// A probe is not always minted by this page. Two server paths mint one and hand the
+// learner over with the session already created and no Begin click of their own: the
+// probe-first branch at session start, and the legacy end_intake fork. Both land on
+// probe.html's RESUME path.
+//
+// When the persistent banner was removed, those learners stopped being told anything
+// at all — the same "the learner is never told" bug, re-opened at a different door —
+// and they never saw the name choice either, so their roster row could only ever read
+// "Anonymous". The test is "has this learner answered anything yet", not which door
+// they came through: an empty transcript means the scan has not really started, so
+// the start screen is still genuinely BEFORE.
+test('a session minted elsewhere, with nothing answered yet, still gets the start screen', async ({ page }) => {
   await page.setViewportSize(SHORT);
   await stub(page, {
-    start: { ok: true, sessionId: 's1', resumed: false, disclosure: { mode: 'per_question_scores' } },
+    result: { status: 'in_progress', shareMode: 'named_gaps', shareLevel: null, disclosureNotice: NOTICE },
   });
-  await page.goto('/probe.html?materialId=m1');
-  await page.locator('#beginBtn').click();
-  await expect(notice(page), 'an unrecognised mode must not fail open').toBeVisible();
-  await expect(notice(page)).toHaveText(FALLBACK);
+  // No turns: the server minted this session, nobody has answered anything.
+  await page.route('**/api/probe/v2/*/transcript', (r) => r.fulfill({ json: { turns: [] } }));
+
+  await page.goto('/probe.html?sessionId=probe-v2-forked');
+  await expect(notice(page), 'a forked learner is told nothing').toBeVisible();
+  await expect(page.locator('#nameChoice'), 'and is never asked how to appear').toBeVisible();
+  await expect(page.locator('#beginBtn')).toBeDisabled();
+
+  // Begin here must NOT mint a second session — this one already exists. It opens the
+  // diagnostic on the id we arrived with.
+  let started = 0;
+  await page.route('**/api/probe/v2/start', (r) => { started += 1; return r.fulfill({ json: {} }); });
+  await beginAnonymous(page);
+  await expect(page.locator('#messages')).toContainText('smallest version');
+  expect(started, 'the forked session must not be re-minted').toBe(0);
 });
 
-// ── LAYOUT: the banner must not cost the learner the page. ──────────────────
+// The other side: a learner who HAS answered is a true resume. They were shown this
+// once already, and re-showing it would be the intrusive banner arriving by yet
+// another route — plus it would re-ask a name that is already stored and, per db.js's
+// preserve-if-set rule, could no longer be changed anyway.
+test('but a learner with answers behind them goes straight back into the scan', async ({ page }) => {
+  await page.setViewportSize(SHORT);
+  await stub(page, {
+    result: { status: 'in_progress', shareMode: 'named_gaps', shareLevel: null, disclosureNotice: NOTICE },
+  });
+  await page.goto('/probe.html?sessionId=probe-v2-abc');
+  await expect(page.locator('#chatScreen')).toBeVisible();
+  await expect(notice(page)).toBeHidden();
+  await expect(page.locator('#nameChoice')).toBeHidden();
+});
+
+// ── LAYOUT: the notice must not cost the learner the button. ────────────────
+// It is four sentences on the screen whose only job is to get someone to press Begin.
+// If it pushes Begin below the fold on a laptop or a phone, the notice has broken the
+// product it is attached to.
 for (const [name, vp] of [['laptop 1280x480', SHORT], ['phone 390x620', PHONE]]) {
-  test(`${name}: the scan is still reachable and does not scroll sideways`, async ({ page }) => {
+  test(`${name}: Begin is still reachable under the notice, and nothing scrolls sideways`, async ({ page }) => {
     await page.setViewportSize(vp);
-    await stub(page, {
-      start: {
-        ok: true, sessionId: 's1', resumed: false,
-        disclosure: { mode: 'named_gaps', notice: NAMED_NOTICE },
-      },
-    });
+    await stub(page);
     await page.goto('/probe.html?materialId=m1');
-    await page.locator('#beginBtn').click();
-    await expect(page.locator('#messages')).toContainText('smallest version');
     await expect(notice(page)).toBeVisible();
 
-    // The composer is the bottom of this screen — if the banner pushed it out of
-    // reach the learner cannot answer, which is worse than not being told.
-    await expectBottomReachable(page, '#chatScreen', '#input');
-    await wheelToBottom(page, '#messages');
+    // Choose first: a DISABLED Begin is not a reachable one, and the point of this
+    // test is that the learner can get to the button they are able to press.
+    await page.locator('#ncAnon').check();
+    await expectBottomReachable(page, '#startScreen', '#beginBtn');
+    await wheelToBottom(page, '#startScreen');
     const over = await page.evaluate(() =>
       document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(over, 'the page scrolls sideways').toBeLessThanOrEqual(1);
+
+    // Legible, not collapsed to a sliver by a stray height rule.
+    const n = await notice(page).boundingBox();
+    expect(n.height, 'the notice collapsed to nothing').toBeGreaterThan(20);
   });
 }
-
-// THE GRID REGRESSION. In transfer mode .chat-col is an explicit grid and every
-// child must name its row; an auto-placed one lands in a zero-height implicit row
-// and the composer collapses with it (probe.html's own note, 2026-08-21). The
-// notice is a new child of that column, so it gets its own row — and it stays on
-// screen through the close, compacted rather than hidden.
-test('closing problem at 1280x480: the notice holds its row and the answer box keeps its height', async ({ page }) => {
-  await page.setViewportSize(SHORT);
-  await stub(page, {
-    start: {
-      ok: true, sessionId: 's1', resumed: false,
-      disclosure: { mode: 'named_gaps', notice: NAMED_NOTICE },
-    },
-    chat: [
-      { type: 'token', content: 'That covers the scan.' },
-      { type: 'transfer_problem', problem: 'Write uniquePaths(grid). A robot starts at the top-left of an m x n grid with obstacles and may move only RIGHT or DOWN. Return the number of distinct paths. State your base cases explicitly.' },
-      { type: 'done' },
-    ],
-  });
-  await page.goto('/probe.html?materialId=m1');
-  await page.locator('#beginBtn').click();
-  await page.waitForSelector('#chatScreen[data-mode="transfer"]');
-  await page.waitForTimeout(350);
-
-  await expect(notice(page), 'the notice must not vanish at the close').toBeVisible();
-
-  // THE ASSERTION THAT ACTUALLY BITES. Two children sharing one grid row are drawn
-  // ON TOP OF EACH OTHER — the notice over the consent control, which is the worst
-  // possible pair to stack: one says what happens and the other is the choice about
-  // it. Checking the composer's height does NOT catch this; the min-height floors
-  // added after 2026-08-21 hold it up whatever the rows do, so that assertion is
-  // green under both injections and pins nothing.
-  const boxes = await page.evaluate(() => {
-    const r = (id) => { const e = document.getElementById(id); const b = e.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, h: b.height }; };
-    const m = document.querySelector('#chatScreen .messages').getBoundingClientRect();
-    return { notice: r('disclosureNotice'), ask: r('shareAsk'), messagesTop: m.top };
-  });
-  expect(boxes.notice.h, 'the notice collapsed to nothing').toBeGreaterThan(10);
-  expect(
-    boxes.notice.bottom,
-    'the notice is drawn over the consent control — both are auto-placing into one row',
-  ).toBeLessThanOrEqual(boxes.ask.top + 1);
-  expect(boxes.ask.bottom, 'the banners overlap the problem pane')
-    .toBeLessThanOrEqual(boxes.messagesTop + 1);
-
-  // And the answer box still has somewhere to type. Kept as a floor, not as the
-  // grid check — see above for why it cannot be the grid check.
-  const c = await page.locator('#input').boundingBox();
-  expect(c.height, 'nowhere to type at the close').toBeGreaterThan(50);
-});

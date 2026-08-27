@@ -46,7 +46,7 @@ process.env.TEST_MOCK_ANTHROPIC = '1';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { DISCLOSURE_NOTICES, handleProbeV2Result } = require('../../lib/probe-v2.js');
+const { DISCLOSURE_NOTICES, DISCLOSURE_NOTICE, handleProbeV2Result } = require('../../lib/probe-v2.js');
 
 const db = require('../../db.js');
 const { app } = require('../../server.js');
@@ -146,15 +146,32 @@ test('every mode above none has a notice, and none has exactly none', () => {
   }
 });
 
-// The wording is Taylor's ruling (2026-08-24), pinned literally because a privacy
-// sentence that drifts silently is the same class of failure as one that never
-// renders. 'completion' is the FLOOR — every non-'none' mode shares it — so it is
-// the line the largest number of learners will ever be shown.
-test('the completion notice is the ruled wording, character for character', () => {
+// The wording is Taylor's ruling (REPLACED 2026-08-27), pinned literally because a
+// privacy sentence that drifts silently is the same class of failure as one that
+// never renders.
+//
+// IT IS NOW ONE SENTENCE FOR EVERY MODE. It used to be three, keyed off the level
+// the PROFESSOR had configured — and he no longer configures one, so at mint time
+// there is nothing left to vary on: the student has not chosen yet. The notice
+// states the FLOOR (name + completion, irreversible) and says the rest is theirs to
+// choose afterward. Two things the old copy got wrong and this fixes: it never said
+// the professor sees the student's NAME — he does, shapeProfReport builds the roster
+// from tester_name at every visible level — and it never stated the floor before the
+// student committed to the scan.
+//
+// REWORDED AGAIN 2026-08-27 (DRAFT — Taylor has not ruled; do not push). The morning
+// version said "will see your name", which assumed every learner is named. The start
+// screen now offers a real anonymous route, so that promise is one the payload may
+// not keep. This version states the floor on BOTH branches.
+test('the notice is the ruled wording, character for character', () => {
   assert.equal(
-    DISCLOSURE_NOTICES.completion,
-    "Your professor will see that you completed this scan. They won't see your answers or your results.",
+    DISCLOSURE_NOTICE,
+    "Before you start: your professor will see that you completed this scan, and whichever name you choose to put on it — that part you can't take back. You can choose to stay anonymous instead. They won't see your answers or your results unless you choose to share them afterward. This is optional and doesn't affect your grade. If your professor assigned it, you can ask for an alternate assignment instead."
   );
+  for (const m of ['completion', 'aggregate_gaps', 'named_gaps']) {
+    assert.equal(DISCLOSURE_NOTICES[m], DISCLOSURE_NOTICE,
+      m + ' must not grow its own copy — one string is the contract');
+  }
 });
 
 // ── DOOR 1: MINT (/start) ───────────────────────────────────────────────────
@@ -223,7 +240,14 @@ test('report mode RAISED after mint: the notice still describes the session, not
   // ...and /result, which is the door public/probe.html actually re-enters through.
   const read = await result({ shareMode: state.rows[0].disclosedMode });
   assert.equal(read.disclosureNotice, DISCLOSURE_NOTICES.completion);
-  assert.notEqual(read.disclosureNotice, DISCLOSURE_NOTICES.named_gaps);
+  // The sentence can no longer TELL the two modes apart — since 2026-08-27 every
+  // mode above 'none' carries the same string, so a notEqual against named_gaps
+  // here would assert nothing. What still discriminates is the MODE, asserted above
+  // and pinned on the server side by probe-start-resume-contract.test.js. Said out
+  // loud rather than deleted quietly: this file lost a check, and that is fine
+  // because the copy stopped depending on the thing the check was watching.
+  assert.equal(read.shareMode, 'completion',
+    'PRIVACY: the mode follows the SESSION, whatever the professor did to the material');
 });
 
 test('report mode LOWERED after mint: the learner is still told what their session shares', async (t) => {

@@ -24,6 +24,7 @@
 // Run: npx playwright test tests/browser/transfer-composer.spec.js
 
 const { test, expect } = require('@playwright/test');
+const { beginAnonymous } = require('./helpers/probe-start.js');
 
 // 860 is the breakpoint itself; 771 is where Taylor's screenshot came from; the
 // short heights are real laptops. A full-height desktop viewport hides this bug
@@ -67,7 +68,7 @@ async function openTransfer(page, viewport) {
   ])));
 
   await page.goto('/probe.html?materialId=m1');
-  await page.locator('#beginBtn').click();
+  await beginAnonymous(page);
   await page.waitForSelector('#chatScreen[data-mode="transfer"]');
   // The reveal is animated; measure after it settles or the numbers are mid-flight.
   await page.waitForTimeout(350);
@@ -136,7 +137,15 @@ test('transfer: the problem pane shrinks, not the answer box', async ({ page }) 
 // problem pane into an implicit row and left the answer box in a row that
 // collapsed to 0px. Counter-example: drop the explicit `grid-row` on either pane
 // (or the `auto minmax(0,1fr)` rows) and this goes red.
-test('transfer: the problem and the answer share one row, under the banner', async ({ page }) => {
+//
+// UPDATED 2026-08-27, and this file was RED before it. Both banners that used to
+// claim rows here are gone from this column — the privacy notice moved to the start
+// screen and the share ask moved to the result screen — so the work is back in row 2,
+// which is what these expectations always said. The 2026-08-24 change that added the
+// notice pushed everything down a row and nobody updated this test, so it had been
+// failing on 2/2/1-vs-3/3/2 since then. The banner assertion is now an ABSENCE: there
+// is no banner left in this column to place.
+test('transfer: the problem and the answer share one row, with no banner above them', async ({ page }) => {
   await openTransfer(page, WIDE_SHORT);
   const placed = await page.evaluate(() => {
     const cs = (sel, p) => {
@@ -146,12 +155,12 @@ test('transfer: the problem and the answer share one row, under the banner', asy
     return {
       msgRow: cs('.chat-screen[data-mode="transfer"] .messages', 'gridRowStart'),
       areaRow: cs('.chat-screen[data-mode="transfer"] .input-area', 'gridRowStart'),
-      bannerRow: cs('.chat-screen[data-mode="transfer"] #shareAsk', 'gridRowStart'),
+      banners: document.querySelectorAll('.chat-screen[data-mode="transfer"] .chat-col .disclosure').length,
     };
   });
   expect(placed.msgRow, 'the problem pane is not explicitly placed').toBe('2');
   expect(placed.areaRow, 'the answer box is not in the same row as the problem').toBe('2');
-  expect(placed.bannerRow, 'the consent banner is not on its own row').toBe('1');
+  expect(placed.banners, 'a banner is back in the closing-problem column').toBe(0);
 });
 
 test('transfer: no horizontal overflow', async ({ page }) => {

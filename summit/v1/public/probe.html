@@ -142,26 +142,20 @@
     .chat-screen[data-mode="transfer"] .chat-col {
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-      grid-template-rows: auto auto minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
       min-height: 0;
     }
-    /* THREE explicit rows, not two (2026-08-24). The privacy notice joined this
-       column and every child here must name its row — an auto-placed one lands in a
-       zero-height implicit row and takes the composer's height with it, which is the
-       bug the block above documents. Notice, then the consent banner, then the work. */
-    .chat-screen[data-mode="transfer"] #disclosureNotice {
-      grid-column: 1 / -1; grid-row: 1;
-      /* Compact HERE ONLY. It stays on screen through the close — it is what the
-         learner was told — but the close is the one turn that needs the height, so
-         it gives up its padding rather than its presence. */
-      margin: 8px 20px 0; padding: 7px 12px; font-size: 12px;
-    }
-    /* The consent banner is a banner: full width, its own height, above the work. */
-    .chat-screen[data-mode="transfer"] #shareAsk { grid-column: 1 / -1; grid-row: 2; }
+    /* BACK TO TWO ROWS, 2026-08-27. Both banners that used to claim rows 1 and 2 are
+       gone from this column — the privacy notice moved to the start screen, and the
+       share ask moved to the result screen. Row 1 is now the spare `auto` row (0px
+       over no content) and the work sits in row 2, which is what the transfer specs
+       have always asserted. Every child must STILL name its row explicitly: an
+       auto-placed child lands in a zero-height implicit row and takes the composer's
+       height with it, which is the bug the block above documents. */
     /* The problem: left pane, scrolls on its own so a long one cannot push the
        workspace off the screen. */
     .chat-screen[data-mode="transfer"] .messages {
-      grid-column: 1; grid-row: 3; min-height: 0; overflow-y: auto;
+      grid-column: 1; grid-row: 2; min-height: 0; overflow-y: auto;
       border-right: 1px solid #d9e2f0;
     }
     .chat-screen[data-mode="transfer"] .turn-now { padding: 28px 28px 28px 34px; }
@@ -177,7 +171,7 @@
     }
     /* The workspace: right pane, full height. */
     .chat-screen[data-mode="transfer"] .input-area {
-      grid-column: 2; grid-row: 3; min-height: 0;
+      grid-column: 2; grid-row: 2; min-height: 0;
       display: flex; flex-direction: column;
       border-top: 0; background: #fafcff; padding: 0 24px 20px;
     }
@@ -497,17 +491,58 @@
        same trick as index.html's .message.streaming. */
     .chat-screen .message.assistant.streaming { white-space: pre-wrap; }
     .chat-screen .disclosure { margin: 14px 20px 4px; }
-    /* THE PRIVACY NOTICE (2026-08-24) — informational, NOT a control. Same banner
-       shell as the share ask directly beneath it, plus a left rule so the two do not
-       read as one box with two buttons: this one states what the professor will see
-       and cannot be answered; that one is the learner's actual choice.
-       No collapsed variant on purpose. The share ask folds behind a gear once
-       `shareLevel !== null` — "they answered". A notice has no answer, so there is
-       no honest gate to fold it behind, and hiding it would turn "they were told"
-       into "there was a line about it somewhere". */
+    /* THE PRIVACY NOTICE — informational, NOT a control. Same banner shell as the
+       share ask, plus a left rule so a notice never reads as a box with buttons:
+       this one states what the professor will see and cannot be answered; the share
+       ask is the learner's actual choice.
+       It lives on the START SCREEN as of 2026-08-27 (#startDisclosure), before the
+       Begin click, so the class also has to work outside .chat-screen — hence the
+       explicit margin here rather than relying on `.chat-screen .disclosure`. */
     .disclosure-notice { border-left: 3px solid var(--su-accent, #2a2a52); }
     .disclosure-notice[hidden] { display: none; }
-    /* the share ASK — same banner shell, plus a two-button row */
+    #startDisclosure { margin: 18px 0 4px; text-align: left; }
+
+    /* THE NAME CHOICE (2026-08-27). Two real options with their consequences under
+       them, not a field plus a checkbox. Left-aligned and boxed so it reads as a form
+       to fill in rather than as marketing copy — the centred-everything tell in
+       CLAUDE.md's "it still looks AI" list. */
+    .name-choice { border: 1px solid #e6e1cf; border-radius: 10px; padding: 14px 16px 12px; margin: 14px 0 6px; text-align: left; }
+    .name-choice legend { font-size: 13px; font-weight: 600; color: #3d3d38; padding: 0 6px; }
+    .nc-opt { display: flex; gap: 10px; align-items: flex-start; padding: 9px 8px; border-radius: 8px; cursor: pointer; }
+    .nc-opt:hover { background: #faf8f1; }
+    .nc-opt input { margin-top: 3px; flex: none; }
+    .nc-body { display: block; }
+    .nc-body b { display: block; font-size: 14px; font-weight: 600; color: #2a2a24; }
+    .nc-body small { display: block; font-size: 12.5px; line-height: 1.5; color: #6a6a62; margin-top: 2px; }
+    /* Indented under its option so it reads as belonging to it. Hidden until the
+       named branch is chosen — an always-visible field is the silent default this
+       whole control exists to avoid. */
+    .nc-name-row { margin: 0 8px 6px 30px; }
+    .nc-name-row[hidden] { display: none; }
+    .nc-name-lab { display: block; font-size: 12.5px; color: #6a6a62; margin-bottom: 4px; }
+    #testerNameInput { width: 100%; box-sizing: border-box; padding: 8px 10px; font: inherit; font-size: 14px;
+      border: 1px solid #d8d2bf; border-radius: 7px; background: #fff; color: #2a2a24; }
+    #testerNameInput:focus { outline: 2px solid var(--su-accent, #2a2a52); outline-offset: 1px; }
+    #ncNameHint { display: block; font-size: 12px; color: #8a8a80; margin-top: 4px; }
+    .nc-state { font-size: 12.5px; color: #8a8a80; min-height: 1em; margin: 4px 8px 0; }
+    .nc-state.err { color: #a2392f; }
+    /* the share ASK — same banner shell, plus the rung list */
+    /* THE RUNGS (2026-08-27). Stacked full-width rows, not a button bar: each option
+       carries a sentence saying what it costs, and three of those cannot sit side by
+       side and stay readable at 390px. Left-aligned for the same reason the name
+       choice is. */
+    .share-ask-rungs { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+    .share-ask-rungs .share-btn {
+      display: block; width: 100%; text-align: left; padding: 10px 12px;
+      border: 1px solid #d8d2bf; border-radius: 8px; background: #fff; cursor: pointer; font: inherit;
+    }
+    .share-ask-rungs .share-btn:hover { border-color: #b9b09a; background: #fffdf7; }
+    .share-ask-rungs .share-btn b { display: block; font-size: 13.5px; font-weight: 600; color: #2a2a24; }
+    .share-ask-rungs .share-btn small { display: block; font-size: 12.5px; line-height: 1.45; color: #6a6a62; margin-top: 2px; }
+    /* The chosen rung is marked on the button itself, so a learner returning to their
+       report can see where they stand without expanding the control. */
+    .share-ask-rungs .share-btn.is-chosen { border-color: var(--su-accent, #2a2a52); border-width: 2px; padding: 9px 11px; background: #f7f7fd; }
+    .share-ask-rungs .share-btn.is-chosen b::after { content: ' ✓'; color: var(--su-accent, #2a2a52); }
     .share-ask-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
     /* Was a cream outline button beside a near-black filled one, neither from
        any system — the pair Taylor flagged as mismatched. Both are now the
@@ -1366,8 +1401,79 @@
              that used to live here were built for self-serve probing and, once
              probe_config.mode existed, asked the student a question whose answer was
              then silently discarded. Do not re-add a picker here. -->
+        <!-- THE DISCLOSURE NOTICE (Taylor ruled 2026-08-27) — BEFORE the Begin click,
+             not a banner that persists through the scan.
+             WHY HERE. The thing it discloses is irreversible: the professor sees the
+             student's name and their completion the moment the scan starts, and no
+             later choice takes that back. A notice shown after Begin is shown after
+             the only moment it could have changed anything. It also un-does a walk
+             complaint about the old persistent banner ("kinda annoying to see the
+             entire time" / "blocks the question") — the answer to that is a clear
+             pre-start screen, never a longer banner.
+             WHY IT DOESN'T VARY. It used to be one of three sentences keyed off the
+             professor's configured report_mode. He no longer configures one, so there
+             is nothing to vary on: it states the FLOOR — what happens whatever the
+             learner picks below and afterward — and says the rest is theirs.
+             REWORDED 2026-08-27 (DRAFT, awaiting Taylor's ruling — do not push) from
+             "will see your name and that you completed this scan". That wording
+             assumed the learner is named, and the name choice directly beneath it
+             makes that a promise the payload may not keep: `tester_name` was NULL on
+             92 of 99 live sessions and the roster renders 'Anonymous'. It says
+             "whichever name you choose to put on it" and names the anonymous route
+             out loud, so it is true on both branches and cannot read as fine print on
+             a decision already made for them. It deliberately avoids "below" — the
+             string is a SERVER constant that also reaches learners through the
+             course-fork door, and a layout word in it would be false there.
+             THE COPY IS DUPLICATED from lib/probe-v2.js DISCLOSURE_NOTICE on purpose
+             (this screen renders before any request that could carry it) and
+             tests/unit/probe-disclosure-notice.test.js asserts the two are character
+             for character identical, because the copy that drifts is the one nobody
+             is reading. Edit both or neither. -->
+        <div class="disclosure disclosure-notice" id="startDisclosure">Before you start: your professor will see that you completed this scan, and whichever name you choose to put on it — that part you can't take back. You can choose to stay anonymous instead. They won't see your answers or your results unless you choose to share them afterward. This is optional and doesn't affect your grade. If your professor assigned it, you can ask for an alternate assignment instead.</div>
+        <!-- THE NAME CHOICE (2026-08-27). The disclosure above promises the professor
+             sees a name; until now the probe UI never collected one, so `tester_name`
+             was NULL on 92 of 99 live sessions and the roster rendered 'Anonymous'.
+             That is two defects at once: the copy promised something the payload did
+             not deliver, and the professor could not award the completion credit the
+             whole Reynolds pilot rests on.
+             A DELIBERATE CHOICE, NOT A BLANK FIELD. A field that silently defaults to
+             anonymous is not consent, and neither is one everybody drifts into naming
+             themselves in. Both consequences are stated where the choice is made, and
+             neither option is worded as the safe one: naming yourself is what makes
+             completion credit possible, staying anonymous costs nothing and still
+             feeds the class totals. Nothing is preselected — Begin stays disabled
+             until the learner picks. -->
+        <fieldset class="name-choice" id="nameChoice">
+          <legend>How should your professor see you on the class list?</legend>
+
+          <label class="nc-opt" for="ncNamed">
+            <input type="radio" name="ncMode" id="ncNamed" value="named">
+            <span class="nc-body">
+              <b>Put my name on it</b>
+              <small>Your professor can see you took this and give you credit for completing it.</small>
+            </span>
+          </label>
+          <div class="nc-name-row" id="ncNameRow" hidden>
+            <label class="nc-name-lab" for="testerNameInput">The name your professor knows you by</label>
+            <input type="text" id="testerNameInput" maxlength="60" autocomplete="name"
+                   placeholder="e.g. Alex Whitmore" aria-describedby="ncNameHint">
+            <small id="ncNameHint">Whatever appears on their roll — this is only used on the class list.</small>
+          </div>
+
+          <label class="nc-opt" for="ncAnon">
+            <input type="radio" name="ncMode" id="ncAnon" value="anon">
+            <span class="nc-body">
+              <b>Stay anonymous</b>
+              <small>You show up as “Anonymous.” Your answers still count toward the
+                class totals, and nothing here affects your grade — but your professor
+                can’t give you completion credit for a scan they can’t match to you.</small>
+            </span>
+          </label>
+
+          <div class="nc-state" id="ncState"></div>
+        </fieldset>
         <div style="display:flex; flex-direction:column; gap:8px;">
-          <button class="btn" id="beginBtn">Begin</button>
+          <button class="btn" id="beginBtn" disabled>Begin</button>
         </div>
       </div>
     </div>
@@ -1407,35 +1513,29 @@
         <div class="probe-progress-label" id="probeProgressLabel"></div>
         <div class="probe-progress-track"><div class="probe-progress-fill" id="probeProgressFill"></div></div>
       </div>
-      <!-- THE DISCLOSURE NOTICE (spec A2, rendered 2026-08-24). The FERPA-adjacent
-           one: a student took a scan, their professor saw they had completed it, and
-           the student was never told that would happen. The copy and the server side
-           both existed — probe.html read `disclosure.mode` and threw `.notice` away,
-           and the only surface on screen was the share ask below, which returns early
-           for 'completion' and 'none'. So no learner saw it in any mode.
-           Informational, not a control: there is nothing to press, and it renders
-           before the first question either way. -->
-      <div class="disclosure disclosure-notice" id="disclosureNotice" hidden></div>
-      <!-- The share ASK (spec § Consent, 2026-08-03). Rendered only when /start
-           returned a disclosure — i.e. the material shares something. Answering is
-           optional: ignoring it leaves the stored level null, which the server reads
-           as completion-only. Silence is not agreement, so there is no "dismiss"
-           that means yes. Same control is re-rendered on the result screen so the
-           learner can change their mind after seeing what would be shared. -->
-      <div class="disclosure share-ask" id="shareAsk" hidden>
-        <button type="button" class="share-collapsed" id="shareCollapsed" aria-expanded="false" hidden>
-          <span class="share-gear" aria-hidden="true">⚙</span><span class="share-collapsed-text" id="shareCollapsedText"></span>
-        </button>
-        <div id="shareFull">
-          <div id="shareAskText"></div>
-          <div class="share-ask-row">
-            <button type="button" class="share-btn" id="shareYes">Share my results</button>
-            <button type="button" class="share-btn" id="shareNo">Just my completion</button>
-          </div>
-          <div class="share-ask-state" id="shareAskState"></div>
-        </div>
-      </div>
-      <button type="button" class="history-toggle" id="historyToggle" hidden aria-expanded="false"></button>
+      <!-- THE PERSISTENT PRIVACY BANNER WAS REMOVED HERE 2026-08-27 (Taylor).
+           It moved to #startDisclosure on the start screen, BEFORE the Begin click.
+           Two reasons, and the second is the load-bearing one:
+             * the walk complained twice that it was intrusive — "kinda annoying to
+               see the entire time", "blocks the question";
+             * what it discloses is irreversible at Begin, so a banner shown after
+               Begin is shown after the only moment the learner could have acted on it.
+           A RESUMED learner sees no banner now. That is deliberate: every session that
+           discloses anything was minted through the start screen, so the learner was
+           told before they began. /result still carries `disclosureNotice` — the wire
+           is intact if a resume-side surface is ever ruled to be owed.
+           The share ASK below is untouched: it is a CONTROL, not a notice. -->
+      <!-- THE SHARE ASK MOVED TO THE END, 2026-08-27 (Taylor: "the share can be at
+           the end"). It used to render here, the moment the scan opened — before the
+           learner had seen a single question, let alone what they would be sharing.
+           Two things wrong with that: it is the second half of the walk complaint
+           ("this consent thing is annoying because it blocks the question"), and it
+           asked for a decision at the one moment the learner had least information.
+           It now lives ONLY on the result screen (#shareAskResult), where they have
+           just read their own report and can actually judge the answer. Nothing about
+           the ladder changed: an unanswered ask still means completion-only, because
+           silence is not agreement. -->
+<button type="button" class="history-toggle" id="historyToggle" hidden aria-expanded="false"></button>
       <div class="messages" id="messages">
         <!-- Everything before the learner's last message. Collapsed by default. -->
         <div class="turn-past" id="turnPast" hidden></div>
@@ -1484,10 +1584,14 @@
         </button>
         <div id="shareFullResult">
           <div id="shareAskResultText"></div>
-          <div class="share-ask-row">
-            <button type="button" class="share-btn" id="shareYesResult">Share my results</button>
-            <button type="button" class="share-btn" id="shareNoResult">Just my completion</button>
-          </div>
+          <!-- THREE RUNGS, built by renderShareAsk() (Taylor ruled 2026-08-27): my
+               gaps with my name / my gaps in the class totals, not tied to me / just
+               that I finished. They are BUILT rather than written here because the
+               top rung's description depends on the name choice made at the start,
+               and because a rung above this session's locked ceiling must never be
+               offered. Empty in the markup so a rung can never render without the
+               sentence explaining what it costs. -->
+          <div class="share-ask-rungs" id="shareRungsResult"></div>
           <div class="share-ask-state" id="shareAskResultState"></div>
         </div>
       </div>
@@ -2046,7 +2150,12 @@
       };
       const res = await window.authedFetch('/api/chat', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId, messages, probeMode }),
+        // testerName rides EVERY turn, and that is safe by contract, not by luck:
+        // recordChatExchange (db.js) fills `tester_name` only when the column is
+        // empty, so the first exchange writes it and no later one can change it.
+        // Null on a resumed tab that never saw the start screen — which is exactly
+        // right, because a null here cannot erase a name already stored.
+        body: JSON.stringify({ sessionId, messages, probeMode, testerName }),
       });
       // AUDIT: stopIdle() before every early return — a live idle timer would re-append
       // the dots on top of an error message and leave them spinning forever.
@@ -3227,59 +3336,139 @@
     let shareMode = 'none';
     let shareLevel = null;
 
-    // ── The disclosure NOTICE (spec A2, 2026-08-24) ────────────────────
-    // What the learner is TOLD, before the first question — distinct from the share
-    // ask below it, which is a CHOICE. Keyed off the same `shareMode`, because that
-    // value IS this session's locked disclosed_mode on both entry paths: /start's
-    // `disclosure.mode` when this tab minted the session, and /result's `shareMode`
-    // when it was resumed. Never the material's current report_mode — a professor
-    // who raises it mid-term must not retroactively widen what a running scan says
-    // it discloses (the invariant tests/unit/probe-start-resume-contract.test.js
-    // pins on the server side).
+    // ── The NAME CHOICE (2026-08-27) ───────────────────────────────────
+    // `testerName` is the string the professor will see on his class list, or null
+    // for "Anonymous". `nameChosen` is the separate fact that the learner ANSWERED —
+    // null name plus answered means they deliberately chose anonymity, which is not
+    // the same state as never having been asked, and Begin is gated on the answer
+    // rather than on the string.
     //
-    // Held as TEXT, never rebuilt from the mode here: the copy lives once, in
-    // lib/probe-v2.js DISCLOSURE_NOTICES. Two copies of a privacy sentence drift,
-    // and the one that drifts is the one nobody is reading.
-    let disclosureNotice = null;
+    // WHY THIS EXISTS: the disclosure above promises the professor sees a name, and
+    // until now nothing on this page ever collected one — `tester_name` was NULL on
+    // 92 of 99 live sessions and the roster rendered every one of them 'Anonymous'.
+    // The copy was writing a cheque the payload did not cash.
+    //
+    // WHERE IT IS PERSISTED: on the chat turn, not at mint. `/api/chat` already
+    // forwards `testerName` (server.js) and `recordChatExchange` fills `tester_name`
+    // ONLY when it is currently empty (db.js) — so it is written once, on the first
+    // exchange, and no later turn can overwrite it. That preserve-if-set rule is also
+    // why sending it on every turn is safe rather than merely harmless. One write
+    // site was chosen over two on purpose: two would race on exactly this column.
+    let testerName = null;
+    let nameChosen = false;
+    // Whether a name is ALREADY STORED on this session, per /result. Distinct from
+    // `testerName` above, which is only ever set by this tab's start screen: a
+    // learner arriving at their finished report through any other door has no
+    // `testerName` and a `hasName` of whatever they chose the first time.
+    let hasName = false;
+    // Did /result actually ANSWER? `shareMode` is 'none' both when the probe shares
+    // nothing and when the read failed, and those two call for opposite behaviour on
+    // the fork door below. Only adoptShareState sets this.
+    let shareKnown = false;
 
-    // FAIL CLOSED on a mode this build has no copy for. 'completion' is the FLOOR of
-    // REPORT_MODE_ORDER (lib/probe-v2.js), so any non-'none' mode — including one the
-    // server adds after this file was last touched — shares at least completion.
-    // Rendering nothing because the key was unfamiliar is exactly the bug being
-    // fixed, arriving through a newer door.
-    const DISCLOSURE_FALLBACK =
-      'Your professor will see information about this scan, including that you completed it.';
-
-    // Safe to call repeatedly; both entry paths call it before the first question.
-    function renderDisclosureNotice() {
-      const box = $('disclosureNotice');
-      if (!box) return;
-      if (!shareMode || shareMode === 'none') { box.hidden = true; box.textContent = ''; return; }
-      // textContent, not innerHTML — this string comes off the wire.
-      box.textContent = disclosureNotice || DISCLOSURE_FALLBACK;
-      box.hidden = false;
+    function paintNameChoice() {
+      const named = $('ncNamed').checked;
+      $('ncNameRow').hidden = !named;
+      const typed = $('testerNameInput').value.trim();
+      // A learner who picks "put my name on it" and leaves the box empty has not
+      // finished choosing — falling through to anonymous there would be the silent
+      // default this control exists to remove.
+      nameChosen = $('ncAnon').checked || (named && typed.length > 0);
+      testerName = (named && typed.length > 0) ? typed : null;
+      $('beginBtn').disabled = !nameChosen;
+      $('ncState').className = 'nc-state';
+      $('ncState').textContent = named && !typed
+        ? 'Add the name your professor will recognise, or choose to stay anonymous.'
+        : '';
     }
 
-    const SHARE_ASK_COPY = {
-      aggregate_gaps: 'Would you like your instructor to see how you did? They’d see class-wide trends — which ideas were trickiest overall — never your name next to a score. Either way, they’ll see that you finished this.',
-      named_gaps: 'Would you like your instructor to see how you did? They’d see which ideas you found hardest, with your name, so they know where to help. Either way, they’ll see that you finished this.',
-    };
+    function wireNameChoice() {
+      if (!$('nameChoice')) return;
+      for (const el of [$('ncNamed'), $('ncAnon')]) el.addEventListener('change', paintNameChoice);
+      $('testerNameInput').addEventListener('input', paintNameChoice);
+      // Picking the radio should put the cursor where the next action is.
+      $('ncNamed').addEventListener('change', () => { if ($('ncNamed').checked) $('testerNameInput').focus(); });
+      paintNameChoice();
+    }
+
+    // ── The disclosure NOTICE ──────────────────────────────────────────
+    // MOVED 2026-08-27 to #startDisclosure on the start screen, BEFORE the Begin
+    // click, and it no longer varies by mode (lib/probe-v2.js DISCLOSURE_NOTICE).
+    // There is nothing left to render here — the markup note where the banner used
+    // to live explains why. `disclosureNotice` is still ADOPTED off /result below so
+    // the wire stays intact and a resume-side surface remains one line away; it is
+    // deliberately not displayed anywhere today.
+    let disclosureNotice = null;
+
+    // ── THE THREE RUNGS (Taylor ruled 2026-08-27) ──────────────────
+    // "just that I finished / my gaps in the class totals, not tied to me / my gaps
+    // with my name." The anonymous MIDDLE is the one that makes a professor's class
+    // map work without identifying anyone, and it is the rung that quietly vanished
+    // when his picker was removed: the ask used to offer `shareMode` vs completion,
+    // and with every material pinned to named_gaps that was two buttons, not three.
+    // So the rungs are listed here now rather than derived from shareMode.
+    //
+    // ORDER IS MOST-SHARED FIRST and is deliberate: the floor is the last thing read,
+    // so the list does not lead with the opt-out. `ord` mirrors REPORT_MODE_ORDER
+    // (lib/probe-v2.js) — a rung above the session's own locked ceiling is not
+    // offered, because choosing it would be a promise shapeProfReport's Math.min
+    // would silently break.
+    const SHARE_RUNGS = [
+      { level: 'named_gaps', ord: 3, label: 'My gaps, with my name' },
+      { level: 'aggregate_gaps', ord: 2, label: 'My gaps, but not my name' },
+      { level: 'completion', ord: 1, label: 'Just that I finished' },
+    ];
+    const SHARE_ORD = { none: 0, completion: 1, aggregate_gaps: 2, named_gaps: 3 };
+
+    // WHAT EACH RUNG ACTUALLY MEANS, in the words it means them in. The top rung's
+    // wording DEPENDS ON THE NAME CHOICE: a learner who stayed anonymous can still
+    // share their specific gaps, but they arrive on the roster as "Anonymous" — and
+    // telling them their name goes with it would be false. This is the one place the
+    // two consent decisions on this page meet.
+    function rungBlurb(level) {
+      if (level === 'named_gaps') {
+        // `hasName` is the SESSION's stored fact, from /result — not this tab's
+        // `testerName`, which only the start screen sets. On a reload, a re-opened
+        // ?sessionId, or the professor's link, `testerName` is null even for a
+        // learner who did put their name on it, and this sentence would have told
+        // them they appear as "Anonymous" at the exact moment they were consenting.
+        // A false sentence on a consent control is the same defect class as none.
+        // `testerName ||` keeps the mint path right in the same tab, where the
+        // learner has just chosen but /result has not been asked yet.
+        return (testerName || hasName)
+          ? 'Your instructor sees which ideas you personally found hardest, next to your name, so they know where to help you.'
+          : 'Your instructor sees which ideas you personally found hardest — listed as “Anonymous,” because that is how you chose to appear.';
+      }
+      if (level === 'aggregate_gaps') {
+        return 'Your answers go into the class totals — which ideas the class as a whole found hardest — with nothing tied back to you.';
+      }
+      return 'Only that you finished. Your instructor always sees that much; it cannot be switched off.';
+    }
+
+    const SHARE_ASK_LEAD =
+      'What would you like your instructor to see? You can change this any time, and changing it takes effect straight away.';
 
     // Per-instance "the learner clicked the gear open" override. NOT consent state —
     // purely which way this one box is currently displayed. Answering re-collapses it.
     const shareExpanded = { chat: false, result: false };
 
+    // ONE INSTANCE NOW (2026-08-27). The chat-screen copy was removed when the ask
+    // moved to the end; `where` is kept in the signature because every call site and
+    // the collapse state are keyed on it, and a second instance is one object away.
     function shareAskEls(where) {
-      return where === 'result'
-        ? { box: $('shareAskResult'), text: $('shareAskResultText'), yes: $('shareYesResult'), no: $('shareNoResult'), state: $('shareAskResultState'), collapsed: $('shareCollapsedResult'), collapsedText: $('shareCollapsedResultText'), full: $('shareFullResult') }
-        : { box: $('shareAsk'), text: $('shareAskText'), yes: $('shareYes'), no: $('shareNo'), state: $('shareAskState'), collapsed: $('shareCollapsed'), collapsedText: $('shareCollapsedText'), full: $('shareFull') };
+      return { box: $('shareAskResult'), text: $('shareAskResultText'), rows: $('shareRungsResult'),
+               state: $('shareAskResultState'), collapsed: $('shareCollapsedResult'),
+               collapsedText: $('shareCollapsedResultText'), full: $('shareFullResult') };
+    }
+
+    function currentRungLabel() {
+      const hit = SHARE_RUNGS.find((r) => r.level === shareLevel);
+      return hit ? hit.label : null;
     }
 
     function paintShareAsk(where) {
       const el = shareAskEls(where);
       if (!el.box) return;
-      el.yes.setAttribute('aria-pressed', String(shareLevel !== null && shareLevel !== 'completion'));
-      el.no.setAttribute('aria-pressed', String(shareLevel === 'completion'));
       el.state.className = 'share-ask-state';
       // The FLOOR, said out loud (2026-08-26). shapeProfReport caps the effective
       // level at Math.max(1, student), so 'completion' is the lowest a learner can
@@ -3291,7 +3480,14 @@
         ? 'You haven’t answered yet — for now, only your completion is shared.'
         : shareLevel === 'completion'
           ? 'Only your completion is shared. Your instructor always sees that you finished this — that part can’t be switched off — but nothing else is shared. You can share more any time.'
-          : 'Your results are shared with your instructor. You can stop sharing them any time, and they’ll disappear from what your instructor sees — apart from the fact that you finished.';
+          : 'Shared with your instructor. You can stop sharing any time, and it disappears from what they see — apart from the fact that you finished.';
+
+      // Selection state lives on the buttons, so a learner returning to the report can
+      // see which rung they are on without expanding anything.
+      for (const btn of el.rows.querySelectorAll('.share-btn')) {
+        btn.setAttribute('aria-pressed', String(btn.dataset.level === shareLevel));
+        btn.classList.toggle('is-chosen', btn.dataset.level === shareLevel);
+      }
 
       // AUDIT: the collapse gate is `shareLevel !== null` and nothing else. An
       // UNANSWERED ask must never fold away — null is not a choice, the server reads
@@ -3300,24 +3496,36 @@
       // agreement (see the § Consent note on the markup above).
       const answered = shareLevel !== null;
       const showFull = !answered || shareExpanded[where];
-      el.collapsedText.textContent = shareLevel === 'completion'
-        ? 'Sharing only your completion with your instructor'
-        : 'Sharing your results with your instructor';
+      el.collapsedText.textContent = answered
+        ? 'Sharing with your instructor: ' + (currentRungLabel() || 'Just that you finished').toLowerCase()
+        : '';
       el.collapsed.hidden = !answered;
       el.collapsed.setAttribute('aria-expanded', String(showFull));
       el.full.hidden = !showFull;
       el.box.classList.toggle('is-collapsed', answered && !showFull);
     }
 
-    // Renders into either instance (chat screen at probe start, result screen after).
-    // Safe to call repeatedly — both instances stay in sync via the shared state.
+    // Renders the ask on the result screen. Safe to call repeatedly.
     function renderShareAsk(where) {
       const el = shareAskEls(where);
-      if (!el.box || !SHARE_ASK_COPY[shareMode]) return;   // none/completion → nothing to opt into
-      el.text.textContent = SHARE_ASK_COPY[shareMode];
+      if (!el.box) return;
+      const ceiling = SHARE_ORD[shareMode] || 0;
+      if (ceiling === 0) return;             // this probe shares nothing -> no control at all
+      el.text.textContent = SHARE_ASK_LEAD;
+      el.rows.replaceChildren();
+      for (const rung of SHARE_RUNGS) {
+        if (rung.ord > ceiling) continue;    // never offer above this session's locked ceiling
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'share-btn';
+        btn.dataset.level = rung.level;
+        const b = document.createElement('b'); b.textContent = rung.label;
+        const sm = document.createElement('small'); sm.textContent = rungBlurb(rung.level);
+        btn.append(b, sm);
+        btn.onclick = () => submitShareLevel(where, rung.level);
+        el.rows.appendChild(btn);
+      }
       el.box.hidden = false;
-      el.yes.onclick = () => submitShareLevel(where, shareMode);
-      el.no.onclick = () => submitShareLevel(where, 'completion');
       // The gear is the ONLY way back to the question once answered, so it must
       // always reopen — the copy promises "you can change this any time".
       el.collapsed.onclick = () => { shareExpanded[where] = !shareExpanded[where]; paintShareAsk(where); };
@@ -3388,7 +3596,14 @@
 
     async function submitShareLevel(where, level) {
       const el = shareAskEls(where);
-      el.yes.disabled = true; el.no.disabled = true;
+      // Every rung, not two named buttons (2026-08-27, when the ask became a list).
+      // The whole list locks while the save is in flight: leaving the others live
+      // would let a second click race the first, and the loser of that race decides
+      // what the professor sees.
+      const setRungsDisabled = (v) => {
+        for (const b of el.rows.querySelectorAll('.share-btn')) b.disabled = v;
+      };
+      setRungsDisabled(true);
       el.state.className = 'share-ask-state'; el.state.textContent = 'Saving…';
       try {
         const res = await window.authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/share-level', {
@@ -3398,7 +3613,6 @@
         shareLevel = level;
         shareExpanded[where] = false;   // answered → fold back to the gear summary
         paintShareAsk(where);
-        paintShareAsk(where === 'result' ? 'chat' : 'result');   // keep the other instance honest
       } catch (e) {
         // AUDIT: a failed save must NOT paint as saved. The stored level is still
         // whatever it was — for a first answer, that means completion-only. Showing
@@ -3413,7 +3627,7 @@
         el.state.className = 'share-ask-state err';
         el.state.textContent = 'Could not save that — your choice is unchanged. Try again.';
       } finally {
-        el.yes.disabled = false; el.no.disabled = false;
+        setRungsDisabled(false);
       }
     }
 
@@ -3432,6 +3646,9 @@
       // field would keep the mode and wipe the sentence, downgrading a named_gaps
       // learner from their specific notice to the generic floor one on the next
       // render. Absent means "this response did not say", not "there is nothing".
+      shareKnown = true;
+      // The server is the authority on whether a name is stored — see rungBlurb.
+      if (typeof j.hasName === 'boolean') hasName = j.hasName;
       if (typeof j.disclosureNotice === 'string') disclosureNotice = j.disclosureNotice;
       else if (j.disclosureNotice === null) disclosureNotice = null;
     }
@@ -3464,8 +3681,8 @@
         shareMode = (j.disclosure && j.disclosure.mode) || 'none';
         disclosureNotice = (j.disclosure && j.disclosure.notice) || null;
         hide($('startScreen')); show($('chatScreen')); $('input').focus(); refreshSpine();
-        renderDisclosureNotice();
-        renderShareAsk('chat');
+        // No share control here any more — the ask moved to the result screen, where
+        // the learner has actually seen what they would be sharing (2026-08-27).
         // Kick off — the Prober opens the diagnostic.
         busy = true; $('sendBtn').disabled = true;
         messages.push({ role: 'user', content: 'Begin.' });
@@ -3531,14 +3748,72 @@
       // the source of the notice — /result carries it for this session's OWN locked
       // mode, which a stashed string from an earlier tab could contradict.
       sessionStorage.removeItem('summitProbeDisclosure');
-      hide($('startScreen')); show($('chatScreen')); $('input').focus(); refreshSpine();
-      // adoptShareState already ran on the /result probe that routed us here, so
-      // shareMode/shareLevel/disclosureNotice are the server's — a resumed learner
-      // is still TOLD, and still gets asked.
-      renderDisclosureNotice();
-      renderShareAsk('chat');
 
       const prior = await loadPriorTurns();
+
+      // ── THE OTHER DOOR (Taylor ruled 2026-08-27, option A) ──────────
+      // A probe is not always minted by this page. Two server paths mint one and hand
+      // the learner over with the session already created and no Begin click of their
+      // own: the probe-first branch at session start (server.js, the Curriculum
+      // Designer era) and the legacy end_intake fork (server.js). Both land HERE, on
+      // the resume path.
+      //
+      // When the persistent in-chat banner was removed, those learners stopped being
+      // told anything at all — the FERPA-adjacent bug this whole surface exists to fix,
+      // re-opened at a different door. They also never saw the name choice, so their
+      // roster row could only ever read 'Anonymous'.
+      //
+      // THE TEST IS "HAS THIS LEARNER ANSWERED ANYTHING YET", not which door they came
+      // through. An empty transcript means the scan has not really started for them, so
+      // the start screen is still genuinely BEFORE. A learner with turns behind them is
+      // a true resume: they were shown this once already, and re-showing it would be
+      // the intrusive banner arriving by yet another route.
+      //
+      // prior === null is a FAILED read, not an empty one, and is handled below — it
+      // must not route here, because we would be gating a session that may well have
+      // answers in it. Erring toward the chat screen is right there: the failure
+      // branch seals the composer and asks for a refresh.
+      //
+      // BUT THE SHARE MODE FAILS THE OTHER WAY. `shareMode` is 'none' both when the
+      // probe genuinely shares nothing AND when /result never answered —
+      // enterResumedSession falls through to resume() on a network throw or a 500,
+      // and `shareMode` is still its initializer. Gating on `!== 'none'` would send
+      // that learner straight into a scan with no disclosure and no name choice,
+      // which is failing OPEN on the consent surface. An unanswered /result is not
+      // evidence that nothing is shared, so an unstarted session gets the screen
+      // either way. The one case that still skips it is a probe we KNOW shares
+      // nothing — a learner's own project probe, which has no professor audience at
+      // all; showing them a notice about a professor would be its own false sentence.
+      if (Array.isArray(prior) && prior.length === 0 && !transferProblem
+          && !(shareKnown && shareMode === 'none')) {
+        show($('startScreen'));
+        $('startState').textContent = '';
+        // wireNameChoice LAST: it owns Begin's disabled state, and anything that
+        // touches the button after it (setModeButtonsDisabled, for one) would hand
+        // the learner an open Begin before they had chosen how to appear.
+        wireNameChoice();
+        // REPLACE THE BUTTON, don't just assign onclick. Boot attaches begin() with
+        // addEventListener (further down), and begin()'s own resumed-branch can land
+        // here — so both handlers would fire on one click: the learner would open the
+        // diagnostic AND re-POST /api/probe/v2/start, pushing a second 'Begin.' and
+        // racing two streamTurn()s on one session. Cloning the node drops every
+        // listener attached to the old one.
+        const freshBegin = $('beginBtn').cloneNode(true);
+        $('beginBtn').replaceWith(freshBegin);
+        // Begin here does NOT mint — the session already exists. It opens the
+        // diagnostic on it, which is what the empty-transcript branch below does.
+        freshBegin.onclick = async () => {
+          setModeButtonsDisabled(true);
+          hide($('startScreen')); show($('chatScreen')); $('input').focus(); refreshSpine();
+          busy = true; $('sendBtn').disabled = true;
+          messages.push({ role: 'user', content: 'Begin.' });
+          await streamTurn();
+          busy = false; $('sendBtn').disabled = false; $('input').focus();
+        };
+        return;
+      }
+
+      hide($('startScreen')); show($('chatScreen')); $('input').focus(); refreshSpine();
 
       // The close outranks the scan. Replay whatever history there is, then hand the
       // problem back — even with NO persisted turns, because an unanswered close is
@@ -3684,6 +3959,7 @@
       enterResumedSession();
     } else {
       show($('startScreen'));   // fresh session → reveal the join card (hidden by default)
+      wireNameChoice();         // also sets Begin's initial disabled state
       if (!materialId) { $('startState').textContent = 'No session specified.'; $('startState').className = 'state-msg err'; setModeButtonsDisabled(true); }
       $('beginBtn').addEventListener('click', () => begin());
     }

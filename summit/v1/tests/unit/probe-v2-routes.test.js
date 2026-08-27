@@ -19,6 +19,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const db = require('../../db.js');
+const probeV2 = require('../../lib/probe-v2.js');
 const { app } = require('../../server.js');
 
 const ORIGINAL = {
@@ -177,13 +178,21 @@ test('configure: empty source material → 400, nothing created', async (t) => {
   assert.equal(created, 0);
 });
 
-test('configure: invalid reportMode → 400, nothing created', async (t) => {
+// REPLACES 'invalid reportMode -> 400' (2026-08-27). There is no client-supplied
+// report mode any more: the professor no longer sets a sharing level on his students'
+// behalf, so /configure ignores the field and pins the material to the top of the
+// ladder. A bogus value is therefore not an error, it is simply not read — and the
+// 400 it used to raise would now be a lie about who decides.
+// Fully pinned in tests/unit/probe-prof-picker-removed.test.js; this keeps the route
+// suite honest about the status code it returns.
+test('configure: a reportMode in the body is ignored, not rejected', async (t) => {
   t.after(restoreDb);
-  let created = 0;
-  db.createProbeMaterial = async () => { created += 1; return 'm'; };
+  let createdWith = null;
+  db.createProbeMaterial = async (args) => { createdWith = args; return 'm'; };
   const res = await post('/api/probe/v2/configure', { headers: AUTH, body: { sourceMaterial: 'x', reportMode: 'bogus' } });
-  assert.equal(res.status, 400);
-  assert.equal(created, 0);
+  assert.equal(res.status, 202);
+  assert.equal(createdWith.reportMode, probeV2.PROF_MATERIAL_REPORT_MODE,
+    'the pin wins over anything the caller sent');
 });
 
 // ── configure: prof-set probe MODE (Taylor 2026-07-29) ────────────────

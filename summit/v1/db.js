@@ -5877,7 +5877,7 @@ async function getProbeResult(sessionId) {
     // the learner's OWN belief as the Scorer read it, plus a problem POINTER and
     // one sentence about what will go wrong — no answer, no mechanism, no
     // gap-fill. The prof_report stays structurally absent from this select.
-    .select('user_id, phase, probe_completion, probe_student_report, probe_principle_gaps, probe_gap_classes, probe_cards, probe_transfer, probe_lecture_score, project_id, disclosed_mode, student_share_level')
+    .select('user_id, phase, probe_completion, probe_student_report, probe_principle_gaps, probe_gap_classes, probe_cards, probe_transfer, probe_lecture_score, project_id, disclosed_mode, student_share_level, tester_name')
     .eq('session_id', sessionId)
     .maybeSingle();
   if (error) throw new Error(`getProbeResult failed: ${error.message}`);
@@ -5915,6 +5915,11 @@ async function getProbeResult(sessionId) {
     projectId: data.project_id ?? null,   // non-null → a project probe (offer "next session", not the free-Summit CTA)
     shareMode: data.disclosed_mode ?? null,        // the ceiling this probe can ever share
     shareLevel: data.student_share_level ?? null,  // the learner's own current choice; null = completion only
+    // The learner's OWN display name, read so handleProbeV2Result can answer "do
+    // your gaps arrive with your name on them" (2026-08-27). It is reduced to a
+    // BOOLEAN there and never leaves the server as a string — this is the learner's
+    // own session, but there is no reason to put it back on the wire.
+    testerName: data.tester_name ?? null
   };
 }
 

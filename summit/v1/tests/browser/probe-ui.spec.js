@@ -6,6 +6,7 @@
 //
 // Run: npx playwright test tests/browser/probe-ui.spec.js
 const { test, expect } = require('@playwright/test');
+const { beginAnonymous } = require('./helpers/probe-start.js');
 
 const NAMED_REPORT = {
   mode: 'named_gaps',
@@ -109,7 +110,7 @@ test('probe page: begin → streamed Prober message, no disclosure banner', asyn
   await page.route('**/api/probe/v2/start', (r) => r.fulfill({ json: { ok: true, sessionId: 's1', disclosure: { mode: 'named_gaps', notice: 'Your instructor will see which ideas you found hardest.' } } }));
   await page.route('**/api/chat', (r) => r.fulfill({ status: 200, contentType: 'text/event-stream', body: 'data: {"type":"token","content":"Let\'s begin. Walk me through a negative externality."}\n\ndata: {"type":"done"}\n\n' }));
   await page.goto('/probe.html?materialId=m1');
-  await page.locator('#beginBtn').click();   // single Begin — the learner no longer picks a mode
+  await beginAnonymous(page);   // single Begin — the learner no longer picks a mode
   await expect(page.locator('#chatDisclosure')).toHaveCount(0);   // banner removed 2026-07-08
   await expect(page.locator('#messages')).toContainText('Walk me through a negative externality');
 });
@@ -152,7 +153,7 @@ test('probe trigger failure after end_probe → error on result screen with a re
   }));
 
   await page.goto('/probe.html?materialId=m1');
-  await page.locator('#beginBtn').click();   // single Begin — the learner no longer picks a mode
+  await beginAnonymous(page);   // single Begin — the learner no longer picks a mode
 
   // Error routed to the RESULT screen, not the hidden chat bubble.
   await expect(page.locator('#resultState')).toContainText('Try again');
@@ -198,7 +199,7 @@ test('probe question lands as a card, not as typed-out tokens', async ({ page })
   }));
 
   await page.goto('/probe.html?materialId=m1');
-  await page.locator('#beginBtn').click();
+  await beginAnonymous(page);
 
   const q = page.locator('#turnNow .message.assistant');
   await expect(q).toContainText('What stops the recursion?');
@@ -230,7 +231,7 @@ test('a new concept draws a labelled break above the new question', async ({ pag
   });
 
   await page.goto('/probe.html?materialId=m1');
-  await page.locator('#beginBtn').click();
+  await beginAnonymous(page);
   await expect(page.locator('#turnNow .message.assistant')).toHaveClass(/landed/);
   await expect(page.locator('#turnNow .turn-break')).toHaveCount(0);   // no break on the opener
 
@@ -270,7 +271,7 @@ test('buffered prose survives the switch to the closing problem', async ({ page 
   }));
 
   await page.goto('/probe.html?materialId=m1');
-  await page.locator('#beginBtn').click();
+  await beginAnonymous(page);
 
   // The wrap-up survived — in history, since the close opens a new turn.
   await expect(page.locator('#messages')).toContainText('That gives me the picture.');
@@ -437,7 +438,7 @@ test('starting a scan stamps ?sessionId into the URL so a reload resumes it', as
   }));
 
   await page.goto('/probe.html?materialId=m1');
-  await page.locator('#beginBtn').click();
+  await beginAnonymous(page);
   await expect(page.locator('#messages')).toContainText('Walk me through the base case');
 
   const url = new URL(page.url());
@@ -482,7 +483,7 @@ test('re-clicking the link on an unfinished scan resumes it instead of re-openin
   }); });
 
   await page.goto('/probe.html?materialId=m1');
-  await page.locator('#beginBtn').click();
+  await beginAnonymous(page);
 
   // Their own work is back on screen...
   await expect(page.locator('#turnNow')).toContainText('The base case returns without calling itself.');
@@ -590,7 +591,7 @@ test('the concept-change heading never carries the answer', async ({ page }) => 
   });
 
   await page.goto('/probe.html?materialId=m1');
-  await page.locator('#beginBtn').click();
+  await beginAnonymous(page);
   await expect(page.locator('#turnNow .message.assistant')).toHaveClass(/landed/);
 
   await page.locator('#input').evaluate((el) => { el.value = 'Exponential, I think.'; });
@@ -638,7 +639,7 @@ test('a label with no name draws a NAMELESS marker and a positional rail row', a
   });
 
   await page.goto('/probe.html?materialId=m1');
-  await page.locator('#beginBtn').click();
+  await beginAnonymous(page);
   await expect(page.locator('#turnNow .message.assistant')).toHaveClass(/landed/);
 
   await page.locator('#input').evaluate((el) => { el.value = 'It falls.'; });

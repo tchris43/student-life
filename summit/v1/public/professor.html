@@ -611,23 +611,31 @@
             <label>Course
               <select id="pCourse"><option value="">Not tied to a course</option></select>
             </label>
-            <label>Student score privacy
-              <select id="pMode">
-                <option value="aggregate_gaps">Anonymous scores</option>
-                <option value="named_gaps" selected>Names and scores</option>
-              </select>
-            </label>
-            <p class="mode-note">This is the most you'll see — each student still chooses
-              individually whether to share their scores.</p>
+            <!-- THE PICKER IS GONE (Taylor ruled 2026-08-27). A professor setting a
+                 sharing level on his students' behalf is one of the four things that
+                 would push this pilot into the institution's formal FERPA + security
+                 review (notes/legal/08_Reynolds_Pilot_Understanding_draft.md §2), and
+                 it read as wrong to the professor himself: "I can also choose the
+                 privacy, but that is weird because I thought my students had to
+                 choose that." The server now pins every professor material to the top
+                 of the ladder and ignores anything sent here, so the STUDENT's own
+                 level is the only thing that decides what he sees.
+                 The hidden input stays so the existing form-read and the Try-again
+                 prefill keep their shape; its value is not trusted server-side. -->
+            <input type="hidden" id="pMode" value="named_gaps">
           </div>
         </details>
-        <!-- Taylor 2026-08-03 (spec § Consent): the professor MUST be told the configured
-             level is a ceiling, not a promise. This sits OUTSIDE the collapsed Advanced
-             block on purpose — `pMode` defaults to named_gaps, so the standard path never
-             opens Advanced and would otherwise never see the caveat, then read a
-             half-empty report as a broken feature. Intent-check finding, 2026-08-03. -->
-        <p class="mode-note">You'll always see who completed the probe. Individual scores
-          are shared only by students who choose to.</p>
+        <!-- Taylor 2026-08-03 (spec § Consent), reworded 2026-08-27 when the picker was
+             removed: the professor MUST be told that what he sees is the students'
+             call, not his, or he reads a half-empty report as a broken feature. It
+             stays OUTSIDE the collapsed Advanced block so the standard path sees it.
+             It also names the one thing he DOES always get — the student's name —
+             which is the same floor the student is told before they begin
+             (lib/probe-v2.js DISCLOSURE_NOTICE). Both sentences describe one fact;
+             changing one without the other is how they stop agreeing. -->
+        <p class="mode-note">You'll always see the name of every student who completed this
+          scan. Their answers and results are shared only by the students who choose to —
+          each student picks their own level, and you can't pick it for them.</p>
         <div class="modal-actions">
           <button type="button" class="secondary" id="cancel-new-probe">Cancel</button>
           <button type="submit" class="primary" id="submit-new-probe">Create probe</button>
