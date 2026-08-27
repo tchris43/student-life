@@ -656,6 +656,36 @@ Tier 3 and the section at the bottom of this doc applies instead.
       for rewriting them is in the row above, and `terms.html`'s **13+ age gate is wrong**
       (users must be 18+ because the model provider's terms require it).
 
+- [x] **Walk on NEW material — DONE 2026-08-27**, log at `walk_2026-08-27.md`
+      (BYU CS111 Homework 5, Merge Sort). **6 blockers, ~12 ugly.**
+      Map separates the two students cleanly. Concepts came back good. But:
+
+      **THE SESSION/IDENTITY CLUSTER — blockers 1-3, fix these first.**
+      A mid-scan refresh LOOKS like it resumed (the previous question is there) and
+      then every send fails; retry and re-refresh both fail. The dead session is
+      STICKY — re-pasting the link resumes back into it, so a learner has no route
+      to a working scan. And identity is not holding: *"all I did was delete the url
+      and go back to summit and now I am a new user"* — **four distinct user_ids
+      across four sessions in one walk.** This is auth/session, which is the
+      boundary-in-disguise slice; treat it accordingly.
+
+      **REPORT QUALITY IS NON-DETERMINISTIC — blocker 4.** Run A fell back to
+      belief-only prose (no cards, no problems) on algorithms material; Run B on the
+      IDENTICAL material got the real card UI. The core output is a coin flip.
+      Blocker 5: fallback text clips off the right edge. Blocker 6: scoring is slow
+      enough that Taylor remarked on it twice, with no estimate shown.
+
+      **NOT TESTED, still:** OCR on an untuned layout — Taylor pasted text rather
+      than uploading a PDF, so nothing was extracted. Going into the demo untested.
+
+      ⚠ **The walk material CANNOT be the demo material** — a real BYU course page,
+      all-rights-reserved, naming a real institution. Both Summit's own ToS §8.3 and
+      the no-real-institutions rule forbid it. Use MIT 6.033 (CC BY-NC-SA).
+
+      **Judgment call 1 is UNRESOLVED:** the planted belief had two halves; the
+      report named one and missed the other. Taylor had not ruled when the walk
+      closed.
+
 - [ ] **Walk the script again on NEW material — a PDF Summit has never seen.**
       *(If this is not what "new material" meant, say so.)* The 2026-08-26 walk used
       the DFS material, which is the most-tested file in the system: it has been
