@@ -2523,10 +2523,20 @@
     // just a missing quote. tests/unit/mark-tag-collision.test.js is the guard.
     //
     // WHY THE CHANNEL USES A NAME ALREADY IN USE, rather than a clean one: it was
-    // measured. <mark> = 0/28 dead turns; <probe_mark> = 10/28; <scan_note> = 10/28.
-    // An INVENTED tag makes the model return end_probe with no text instead of
-    // writing a turn -- three arms, reproducible. A real HTML element it already
-    // knows does not. The collision is the price of the only name that works.
+    // measured. Four arms, byte-identical except the tag name, 28 cases each:
+    //   <mark>       0/28 dead turns   (3 runs, 84 turns, ZERO fires)
+    //   <probe_mark> 10/28  (x2)   <scan_note> 10/28   <scan_mark> 14/28
+    // Every other name makes the model fire end_probe with NO TEXT instead of
+    // writing its turn. The 10-vs-14 spread is noise at n=28; the 0-vs-rest cliff
+    // is the signal.
+    //
+    // THE MECHANISM IS NOT ESTABLISHED. Two explanations fit this data equally
+    // well and no arm run so far separates them: (a) <mark> is a real HTML element
+    // the model knows, (b) <mark> is a bare single word while the others are
+    // compound snake_case identifiers -- which is what TOOL NAMES look like.
+    // <mark> is both, which is exactly why it cannot arbitrate. A bare INVENTED
+    // word (<flag>) would separate them; it has not been run. Do not repeat the
+    // known-HTML explanation as fact -- this comment previously did.
     //
     // from the product. The learner's quoted sentence is wrapped in <mark> inside
     // its own bubble rather than being restated underneath.

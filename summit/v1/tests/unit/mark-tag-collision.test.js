@@ -10,15 +10,22 @@
 //    This one must SURVIVE. It only does because report text never passes through
 //    stripProbeTags.
 //
-// WHY THE CHANNEL REUSES A NAME ALREADY IN USE: it was measured, three arms,
-// 28 cases each, claude-sonnet-4-6.
-//      <mark>       0/28 turns died     <- shipped
-//      <probe_mark> 10/28
+// WHY THE CHANNEL REUSES A NAME ALREADY IN USE: it was measured. Four arms,
+// byte-identical except the tag name, 28 cases each, claude-sonnet-4-6:
+//      <mark>       0/28 turns died     <- shipped (3 runs, 84 turns, zero fires)
+//      <probe_mark> 10/28 (x2)
 //      <scan_note>  10/28
-// An INVENTED tag makes the model fire end_probe with no text instead of writing a
-// turn; a real HTML element it already knows does not. A clean non-colliding name
-// was tried twice and broke the probe both times, so the collision is the price of
-// the only name that works. That is why this guard exists instead of a rename.
+//      <scan_mark>  14/28
+// Every other name makes the model fire end_probe with NO TEXT instead of writing
+// its turn. The 10-vs-14 spread is noise at n=28; the 0-vs-rest cliff is real.
+//
+// THE MECHANISM IS UNKNOWN. Two explanations fit equally well: <mark> is a real
+// HTML element the model knows, OR <mark> is a bare single word where the others
+// are compound snake_case identifiers -- the shape of a tool name. <mark> is both,
+// so no arm run so far separates them. A bare invented word (<flag>) would.
+// Three clean non-colliding names were tried and all three broke the probe, so the
+// collision is the price of the only name measured to work. That is why this guard
+// exists instead of a rename -- NOT because a rename is impossible in principle.
 //
 // COUNTER-EXAMPLE (run it): wrap the report's quote render in stripProbeTags(...)
 // — e.g. `'You said <mark>' + stripProbeTags(gvEsc(n.quote)) + '</mark>'` — and the
