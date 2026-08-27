@@ -115,10 +115,47 @@ a field to that view, is a **consent change** — re-rule it, do not treat it as
 **Purpose:** the terms students accept. **Ships publicly** to `public/legal/terms.html`
 (live version also dated 2026-05-21).
 **Status:** RECONCILED 2026-08-27 from Scott's draft as base. **Supersedes
-`03_Terms_of_Service_draft.md` and Scott's `shared_files` version.** Five decisions
-listed at the top, two of which are real: the **notice address is currently a home
-address**, and the **arbitration / class-action waiver** needs a deliberate keep-or-drop
-now that no attorney is reviewing it.
+`03_Terms_of_Service_draft.md` and Scott's `shared_files` version — read only this
+one.** The in-file reconciliation note was deleted 2026-08-27 so the file is
+publish-clean; the provenance and the blockers it carried are preserved here instead.
+
+**Provenance:** base is Scott's draft — it carries credits and refunds, DMCA, acceptable
+use, warranty disclaimers, liability caps, indemnification, and arbitration, none of
+which a from-scratch rewrite would have matched. His §2(b), §3.3, and §14 described an
+**enrollment** model Summit does not implement (no enrollment, no roster, no
+instructor-set visibility); §14 was rewritten to state the actual model and **must stay
+identical in substance to §7 of the Privacy Policy** — change one, change the other.
+§7.4 adds the pilot posture: voluntary, results ungraded, paid features never required
+for credit. **NOT LEGAL ADVICE. No attorney reviewed this** (Taylor ruled 2026-08-27).
+
+**Reynolds-note protections folded in 2026-08-27** so the public terms carry what the
+professor agreement already promised: **§8.6 (new)** — the Service cannot prevent a
+student copying, screenshotting, or forwarding a professor's material, and the Company
+is not liable for it; that expectation belongs in the professor's course policy where it
+is enforceable. **§8.3** now adds that uploads are never inspected for
+ownership/licensing and the Company is not liable for material an uploader had no right
+to share. Inaccurate output (§5, §16) and no-grade-guarantee (§6) were already covered.
+
+**Blockers before it can be published:**
+1. Effective date, site URL, **notice address** — still open. Legal contact email
+   ✅ RESOLVED 2026-08-27: `taychris2014@gmail.com`, matching the Privacy Policy.
+2. ⚠ **Notice address.** The address on file is the **registered agent's home address**
+   (Taylor's parents). It is already public on the Utah business registry, so publishing
+   it discloses nothing new — but it invites service and mail to a house. A virtual
+   mailbox or P.O. box is the cheap fix. **An address is not strictly required in a
+   ToS**; email notice suffices for §20. It IS required to register a DMCA agent with
+   the Copyright Office, which is what makes §8.5's safe harbor real.
+3. **Refund window** (§10.5) — draft says 14 days for unused credits. At $10 for
+   5 sessions, decide whether a window is worth administering versus "unused credits
+   refundable on request."
+4. ⚠ **Arbitration and class-action waiver** (§21.2–21.4). Scott flagged these for
+   counsel; none is coming, so this is an accepted-risk decision. **Keeping them is the
+   conventional and more protective choice** for a consumer app. Dropping them means
+   deleting §21.2–21.4 and keeping §21.5. **Decide deliberately — do not publish having
+   never read them.**
+5. **Under-18 users.** §3.1 sets 18+, with 13–17 only under adult consent. University
+   students are almost all adults, so this is likely fine — but if Summit is ever
+   pointed at a high-school course, this section breaks first.
 **Taylor read:** ☐
 
 ---
