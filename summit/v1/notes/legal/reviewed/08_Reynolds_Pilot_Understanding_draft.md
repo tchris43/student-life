@@ -4,7 +4,7 @@
 Brigham Young University
 **Courses:** CS111, CS393, and CS452 - Fall 2026
 **Term:** September 2, 2026 through December 17, 2026
-**Summit contact:** taychris2014@gmail.com or scottrharker@gmail.com
+**Summit contact:** support@summitproficiency.com (reaches both Taylor and Scott)
 **Prepared** 2026-08-26
 
 > **NOT LEGAL ADVICE.** A non-lawyer draft. This is deliberately **not** a data-processing
@@ -308,7 +308,7 @@ memory.
 | **Institution** | Brigham Young University |
 | **Courses** | CS111, CS393, CS452 - any or all, at his discretion |
 | **Term** | September 2, 2026 - December 17, 2026 |
-| **Summit contact for questions and data requests** | taychris2014@gmail.com or scottrharker@gmail.com |
+| **Summit contact for questions and data requests** | support@summitproficiency.com (reaches both Taylor and Scott) |
 
 *(Institution names are deliberately kept out of mockups and demo material. This is a real
 agreement between real parties, so the real name belongs here.)*

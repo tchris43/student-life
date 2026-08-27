@@ -202,7 +202,7 @@ aggregated data indefinitely.
 
 **9.1 General.** You can access and update account information in the Service, and you
 can request access to, correction of, or deletion of your personal information, or a copy
-of it, by contacting us at **taychris2014@gmail.com**. We will respond as required by
+of it, by contacting us at **support@summitproficiency.com**. We will respond as required by
 applicable law and may need to verify your identity.
 
 **9.2 Marketing.** You can opt out of promotional emails using the unsubscribe link or by
@@ -275,4 +275,4 @@ after changes take effect means you accept the updated policy.
 
 **Christensen Harker LLC**
 Summit — **summitproficiency.com**
-Email: **taychris2014@gmail.com**
+Email: **support@summitproficiency.com**

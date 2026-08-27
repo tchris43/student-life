@@ -3,6 +3,26 @@
 **Created 2026-08-27.** One row per document: what it is for, who receives it, where
 it must end up, and whether Taylor has read it. Start here.
 
+> ## ⚠ Open operational item — the support address is receive-only
+>
+> **`support@summitproficiency.com` is live and forwards to Taylor's inbox** (2026-08-27),
+> and it is now the contact address printed in the Terms, the Privacy Policy, and the
+> Reynolds understanding.
+>
+> **Taylor cannot yet REPLY from it.** Gmail's "Send mail as" needs an SMTP username and
+> an App Password, and the App Password screen was not findable — it is hidden until
+> 2-Step Verification is switched on (Google Account → Security → 2-Step Verification →
+> then an "App passwords" entry appears at the bottom of that same page). The SMTP
+> username is the full Gmail address, not the new one.
+>
+> **Consequence, and it is small but real:** a student or professor who writes to
+> `support@` gets a reply from a personal Gmail address, which reads oddly on a legal
+> contact and may look like a phishing bounce. Fix before students arrive, not before
+> the pilot documents ship.
+>
+> **Also pending:** add Scott as a second forwarding destination so both founders receive
+> it. The documents already promise it reaches both.
+
 **Two facts that govern the whole package:**
 
 1. **No attorney is being engaged** (Taylor ruled 2026-08-27). Every document was
@@ -77,7 +97,7 @@ material shared nothing stays **permanently invisible**.
 1. ~~Effective date, site URL, notice address~~ ✅ RESOLVED 2026-08-27/28:
    effective **August 28, 2026**, site **summitproficiency.com**, and **no mailing
    address at all** — §16 now names the email and carries no address placeholder.
-   Privacy contact email is `taychris2014@gmail.com`, a personal Gmail used as a
+   Privacy contact email is `support@summitproficiency.com`, a personal Gmail used as a
    stopgap. A business address on a real domain should replace it before the pilot
    ships; a legal notice channel that is a founder's personal Gmail is the kind of
    detail a department reviewer notices.
@@ -143,7 +163,7 @@ to share. Inaccurate output (§5, §16) and no-grade-guarantee (§6) were alread
 **Blockers before it can be published:**
 1. ~~Effective date, site URL~~ ✅ RESOLVED 2026-08-27/28: effective
    **August 28, 2026**, site **summitproficiency.com**. Legal contact email is
-   `taychris2014@gmail.com`, matching the Privacy Policy.
+   `support@summitproficiency.com`, matching the Privacy Policy.
 2. ~~Notice address~~ ✅ RESOLVED 2026-08-28: **there is no mailing address in the
    document.** §20 and §23 name the email only. A ToS does not require one, and the
    only address on file was the registered agent's — a home address (Taylor's parents),
@@ -169,18 +189,25 @@ to share. Inaccurate output (§5, §16) and no-grade-guarantee (§6) were alread
    §21.2–21.4 as written" the numbers pointed at informal-resolution, Utah-courts, and
    the one-year limit — the fallback clauses, not the thing he was ruling on. The ruling
    read as a no-op change and was committed as one (`baa12a2` touches only this index).
-   **Restored 2026-08-27** from Scott's draft verbatim: §21.3 binding arbitration, §21.4
-   class-action waiver, §21.5 court carve-outs, §21.6 one-year limit. §21.1 had invoked
-   the Federal Arbitration Act the whole time with no arbitration clause to invoke —
-   that dangling reference was the tell.
+   **Restored 2026-08-27** from Scott's draft verbatim: binding arbitration, the
+   class-action waiver, the court carve-outs, the one-year limit. §21.1's reference to
+   the Federal Arbitration Act had been stripped along with the clause it existed to
+   support, and is back.
 
    **Generalize it:** a blocker written as a section *number* survives an edit that
-   changes what the number points to. Quote the clause, not the numeral.
+   changes what the number points to. Quote the clause, not the numeral. The other ToS
+   blockers on this list were phrased the same way — worth re-reading them against the
+   text rather than the numbering.
 
-   **Open, not blocking:** Scott's draft has **no 30-day arbitration opt-out**. Consumer
-   arbitration clauses are meaningfully more enforceable with one, and it costs almost
-   nothing at pilot scale since nobody will use it. Left out because Taylor ruled "as
-   written" and adding it is a new decision, not execution of that one.
+   ✅ **30-day opt-out ADDED 2026-08-27** (Taylor ruled yes) as **§21.5**, pushing the
+   carve-outs to §21.6 and the one-year limit to §21.7. A user may opt out of arbitration
+   and the class-action waiver within 30 days of first accepting the Terms, by email, with
+   no form, no fee, and no consequence to their account; opting out routes them to the
+   Utah courts instead. **Why it is worth having:** an opt-out is one of the main things
+   courts look at when deciding whether a consumer arbitration clause was unconscionable,
+   so it makes the clause it appears to weaken considerably more likely to survive. At
+   pilot scale essentially nobody will use it. Numbering within §21 has now shifted twice
+   in one day — check any cross-reference before trusting it.
 5. **Under-18 users.** §3.1 sets 18+, with 13–17 only under adult consent. University
    students are almost all adults, so this is likely fine — but if Summit is ever
    pointed at a high-school course, this section breaks first.

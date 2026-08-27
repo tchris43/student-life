@@ -126,7 +126,7 @@ gap, or a report — is a grade or is supplied to anyone as a basis for one.** A
 may choose to give course credit for *completing* a scan; if he does, he is responsible
 for also offering an alternative of comparable effort and equal credit to any Learner who
 prefers not to use the Service. **Paid features are never a condition of course credit.**
-If you have been told otherwise, contact us at **taychris2014@gmail.com**.
+If you have been told otherwise, contact us at **support@summitproficiency.com**.
 
 ## 8. Your Content and Source Material
 
@@ -159,7 +159,7 @@ believe violates these Terms or the law.
 
 **8.5 Copyright / DMCA.** If you believe content on the Service infringes your copyright,
 send a notice with the information required by the DMCA (17 U.S.C. § 512) to
-**taychris2014@gmail.com**. We may remove infringing content and terminate repeat
+**support@summitproficiency.com**. We may remove infringing content and terminate repeat
 infringers.
 
 **8.6 We cannot prevent redistribution.** Anything the Service shows a User can be
@@ -381,16 +381,17 @@ updated Terms.
 ## 20. Notices
 
 We may give you notices through the Service, by email, or by posting on the Site. You may
-send legal notices to us by email at **taychris2014@gmail.com**.
+send legal notices to us by email at **support@summitproficiency.com**.
 
 ## 21. Governing Law and Dispute Resolution
 
 **21.1 Governing law.** These Terms and any dispute arising out of or related to them or
 the Service are governed by the laws of the State of Utah, without regard to its
-conflict-of-laws rules, and, where applicable, by U.S. federal law.
+conflict-of-laws rules, and, where applicable, by U.S. federal law (including the Federal
+Arbitration Act).
 
 **21.2 Informal resolution first.** Before starting a formal proceeding, you agree to
-contact us at **taychris2014@gmail.com** and try in good faith to resolve the dispute
+contact us at **support@summitproficiency.com** and try in good faith to resolve the dispute
 informally for at least 30 days. Most problems are faster to fix this way than any other.
 
 **21.3 Binding arbitration.** If the dispute is not resolved, you and we agree that any
@@ -404,15 +405,25 @@ Judgment on the award may be entered in any court with jurisdiction.
 capacity, and not as a plaintiff or class member in any class, collective, consolidated,
 or representative action. The arbitrator may not consolidate more than one person's
 claims. If this waiver is found unenforceable as to a particular claim, that claim (and
-only that claim) will proceed in court under Section 21.5.
+only that claim) will proceed in court under Section 21.6.
 
-**21.5 Court proceedings and carve-outs.** Either party may bring an individual claim in
+**21.5 You can opt out of arbitration, and it costs you nothing.** Sections 21.3 and 21.4
+are not a condition of using Summit. **Within 30 days of first accepting these Terms, you
+may opt out by emailing support@summitproficiency.com with your name, the email address on
+your account, and a statement that you are opting out of arbitration.** That is the whole
+process — there is no form and no fee, we will confirm it in writing, and opting out has
+no effect whatsoever on your account, your Credits, or anything else about your use of the
+Service. If you opt out, disputes between us go to the Utah courts described in Section
+21.6 instead, and Sections 21.3 and 21.4 do not apply to you. If you do not opt out within
+those 30 days, they do.
+
+**21.6 Court proceedings and carve-outs.** Either party may bring an individual claim in
 small-claims court, and either party may seek injunctive or equitable relief for actual or
 threatened infringement or misuse of intellectual property or confidential information.
 For any matter not subject to arbitration, the state and federal courts located in Utah
 will have exclusive jurisdiction, and you consent to venue there.
 
-**21.6 Time to bring a claim.** To the extent permitted by law, any claim arising out of or
+**21.7 Time to bring a claim.** To the extent permitted by law, any claim arising out of or
 related to the Service or these Terms must be brought within one (1) year after it arises,
 or it is permanently barred.
 
@@ -445,4 +456,4 @@ partnership, agency, or employment relationship.
 
 **Christensen Harker LLC**
 Summit — **summitproficiency.com**
-Email: **taychris2014@gmail.com**
+Email: **support@summitproficiency.com**
