@@ -75,9 +75,22 @@ Clauses 1–6 of the professor agreement (see `pilot_hub.md` § LEGAL). In short
       finished. The student cannot revoke it. Small (no content), but it is the one
       disclosure that is not chosen, and it is the seam an opponent would press on.
       The share-ask copy states it plainly (`39bf879`) — keep it that way.
-- [ ] **Exception 2 — small-cohort re-identification.** `lib/probe-v2.js:1909` — "2
-      students missed this concept" beside a two-person roster names both. The
-      **5-student cohort gate** is the mitigation. **Never lower it.**
+- [ ] **Exception 2 — small-cohort re-identification.** "2 students missed this
+      concept" beside a two-person roster names both. The **5-student cohort gate** is
+      the mitigation. **Never lower it.**
+- [ ] **The identity itself is student-entered** (2026-08-27). Summit has no roster and
+      no student ID; the name on the completion list is free text the student typed, or
+      "Anonymous" if they chose that. The start screen will not let them past without
+      answering, and nothing is preselected — `normalizeTesterName` (`server.js:9351`)
+      turns a blank or whitespace answer into null rather than into a name nobody chose.
+      This is what lets §A say Summit never receives an institutional identifier: it
+      cannot, because the only identifier in the system is one a student wrote down.
+- [ ] **Anonymity is unnamed, not unlinkable — say so, do not oversell it.** An anonymous
+      participant is still their own row, so a small section can identify one by
+      elimination. Same shape as Exception 2 and mitigated the same way. The product does
+      not claim otherwise to students, and the pilot understanding §4 states it to the
+      professor. **If Summit ever starts claiming anonymity is absolute, that is a defect
+      in the copy, not a feature request for the payload.**
 
 ## E. Tripwires — any ONE of these ends non-involvement
 
@@ -93,6 +106,10 @@ any of these becomes true:
 4. **SSO or LMS integration** is added for convenience. This is the likeliest
    accidental trigger: it will be proposed as a UX improvement, not as a legal change.
 5. **Summit sends anything into a BYU system.**
+6. **A professor regains any control over what his students share.** A per-material
+   default, a "recommended" level, a nudge, a bulk setting — any of them is trigger (d)
+   of the pilot understanding §2 coming back, whatever it is called in the UI. It will
+   be proposed as removing a step for the professor, not as a legal change.
 
 None of the five is a reason not to grow. Each is a reason to run the Tier 3 process
 first, deliberately, rather than discovering afterward that it was needed.
@@ -124,28 +141,48 @@ them.** Verified against `lib/probe-v2.js` 2026-08-26.
 | `none` | Nothing. Endpoint refuses entirely. |
 | `completion` | Who finished. **No answers, no results.** |
 | `aggregate_gaps` | The above + anonymous class-level trends. No individual results. |
-| `named_gaps` | The above + which specific ideas **that named student** found hardest. |
+| `named_gaps` | The above + which specific ideas **that individual student** found hardest, under the name they entered — or under "Anonymous" if that is what they chose. Sharing detail and being identified are **independent choices**; Summit does not bundle them. |
 
-- [ ] **The learner is told the rung BEFORE the scan**, in the words that rung actually
-      means — `LEARNER_DISCLOSURE` (`probe-v2.js:1800-1803`). If the copy and the payload
-      ever disagree, the copy is the promise and the payload is the bug.
+- [ ] **The learner is told BEFORE the scan starts** — `DISCLOSURE_NOTICE`
+      (`probe-v2.js:1843`), rendered on the start screen above the Begin button, not as a
+      banner during the scan. If the copy and the payload ever disagree, **the copy is
+      the promise and the payload is the bug** — enforced literally: the sentence is
+      pinned character-for-character in `lib/probe-v2.js`, in `public/probe.html`, and in
+      `tests/unit/probe-disclosure-notice.test.js`, so it cannot drift in one place.
+      **ONE string, not one per rung** (2026-08-27). It used to vary by the level the
+      professor had configured; he no longer configures one, and at that moment the
+      student has not chosen either — so it states the FLOOR, which is what happens
+      whatever they pick later, and says the rest is theirs. The rungs are described
+      where they are actually chosen: on the report screen, after the scan.
 - [ ] **`named_gaps` is the rung that most resembles an education record.** It is
       defensible ONLY because the student chose it themselves. It is not defensible on
       any other ground — do not make it a default, and do not let a professor request it
-      on a student's behalf.
+      on a student's behalf. **As of 2026-08-27 he structurally cannot**: see mechanism 1
+      below.
 
-## The four mechanisms that keep this out of FERPA — do not weaken any
+## The five mechanisms that keep this out of FERPA — do not weaken any
 
-- [ ] **The student's own level is the CEILING** (`probe-v2.js:2052`):
+- [ ] **1. The professor has no sharing control at all** (2026-08-27). Every
+      professor-created material is pinned to `PROF_MATERIAL_REPORT_MODE`
+      (`probe-v2.js:1809`), derived as the top of the ladder so his ceiling can never
+      bind, and `POST /api/probe/v2/configure` ignores any level a client sends. This is
+      trigger (d) of the pilot understanding §2 removed at the source rather than
+      promised in prose. **The `report_mode` column and the `Math.min` ceiling below are
+      deliberately KEPT** — the mechanism still exists, nothing is wired to it.
+      *Residual:* `PUT /api/probe/v2/material/:id/report-mode` still accepts a level with
+      no UI reaching it. Raising cannot widen an already-minted session (mechanism 3),
+      but **lowering silently caps students who did choose to share**. Close it or watch
+      it before anyone else can call that endpoint.
+- [ ] **2. The student's own level is the CEILING** (`probe-v2.js:2136`):
       `eff = min(material, max(1, student))`. A professor raising the material level can
       never exceed what the student chose. **This is the load-bearing line in the whole
       feature.**
-- [ ] **`disclosed_mode` is write-once and retroactive-proof** (`probe-v2.js:2047`). A
+- [ ] **3. `disclosed_mode` is write-once and retroactive-proof** (`probe-v2.js:2133`). A
       student who probed while the material shared NOTHING stays invisible forever, even
       if the professor later turns sharing on. Keep it write-once.
-- [ ] **One student = one row** (`_latestPerStudent`). Repeat attempts collapse. Measured
+- [ ] **4. One student = one row** (`_latestPerStudent`). Repeat attempts collapse. Measured
       in prod: one student with nine sessions cleared the 5-person gate alone.
-- [ ] **Two independent gates on misconceptions**, answering different questions:
+- [ ] **5. Two independent gates on misconceptions**, answering different questions:
       `MIN_MISCONCEPTION_COHORT = 2` ("is this belief pooled?") and
       `MIN_MISCONCEPTION_CLASS_SIZE = 5` ("is the pool big enough to hide in?").
       **Raising either is always safe. Lowering either is a consent decision.**

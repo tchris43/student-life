@@ -129,7 +129,9 @@ These four points are the foundation of the entire pilot. Everything else depend
 
 **From the professor:**
 
-- The course material he uploads, and the sharing setting he sets on it
+- The course material he uploads. **He sets no sharing level** — each student sets their own,
+  and there is no control anywhere in Summit that lets him set one on their behalf. That is
+  deliberate: it is trigger (d) in section 2.
 
 **What Summit does NOT collect at all:** no student ID or net ID, no class roster, no grades, no
 single sign-on, no connection to any university system. Nothing is ever sent back to BYU.
@@ -146,11 +148,21 @@ and it is disclosed to students.
 Each student sets their own sharing level, and **can change it in either direction at any
 time.**
 
-| Level | What the professor sees |
-|---|---|
-| **Completion** | That the student completed a scan. No content. |
-| **Aggregate gaps** | Class-level patterns — which concepts the class is collectively weak on — without individual attribution. |
-| **Named gaps** | That individual student's specific gaps, by name. |
+The student is asked **after their scan**, on the report screen, once they have read
+their own results and can judge what they would be sharing. Until they answer, only the
+first row applies. The wording in the right-hand column is what the student actually reads
+on the button.
+
+| Level | What the student is asked | What the professor sees |
+|---|---|---|
+| **Completion** | "Just that I finished" | That the student completed a scan. No content. |
+| **Aggregate gaps** | "My gaps, but not my name" | Class-level patterns — which concepts the class is collectively weak on — with nothing attributed to an individual. |
+| **Named gaps** | "My gaps, with my name" | That student's own specific gaps, listed under the name they entered — or under "Anonymous", if that is what they chose at the start. |
+
+Note the last row: the two choices are **independent**. A student may share their
+individual gaps while still appearing as "Anonymous", and the product tells them so at
+the moment they choose. Sharing detail and being identified are not the same decision,
+and Summit does not bundle them.
 
 **The professor will NOT receive:** a roster-linked dashboard, session transcripts by default,
 or any individual result a student has not chosen to share.
@@ -191,6 +203,13 @@ legitimate.
 - **Changes take effect on next load.** If a student lowers their sharing level while the
   professor has the class view open, the professor's screen keeps showing the previous view
   until the page is reloaded.
+- **"Anonymous" means unnamed, not untraceable.** Each anonymous participant is still their
+  own row on the list, so the professor can see *how many* took it anonymously and can read
+  each one's shared gaps separately. In a small section — or where a student has mentioned
+  taking it — an anonymous row can be worked out by elimination. Summit does not claim
+  otherwise to students, and the professor should not assume anonymity is absolute. It is a
+  reason to keep the class large enough for the option to mean something, and a reason not
+  to go looking.
 
 ---
 

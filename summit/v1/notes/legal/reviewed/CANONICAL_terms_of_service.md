@@ -284,13 +284,18 @@ does not set what he can see about any Learner. Each Learner chooses their own l
 may change it in either direction at any time: **completion** (the name they gave, or
 "Anonymous," and the fact of completion only), **aggregate** (results folded into class
 totals with no individual attribution, including the class misconception map described in
-14.3), or **named** (specific gaps attached to that Learner).
+14.3), or **named** (that Learner's own specific gaps, listed under the name they gave or
+under "Anonymous" if that is what they chose — sharing gaps and being named are separate
+choices). Summit asks after the scan, on the Learner's results screen; until they answer,
+only the completion level applies.
 
 **14.2 Name or anonymous — the Learner decides before beginning.** The start screen asks
 directly and does not permit a Learner past without answering: give a name, or stay
 anonymous. There is no default. A Learner who stays anonymous appears as "Anonymous" and
-cannot be identified by the Instructor — which also means **an anonymous completion
-cannot be awarded completion credit**, since the Instructor cannot tell whose it is.
+cannot be identified by name — which also means **an anonymous completion cannot be
+awarded completion credit**, since the Instructor cannot tell whose it is. Anonymity means
+the name is not attached; it does not make a Learner's row untraceable, and in a small
+class an anonymous row may be identifiable by elimination.
 
 **14.3 The class misconception map.** At the aggregate level and above, an Instructor is
 shown the mistaken ideas held across the class. Only a short neutral label crosses —

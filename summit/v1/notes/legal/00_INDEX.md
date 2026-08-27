@@ -5,9 +5,10 @@ it must end up, and whether Taylor has read it. Start here.
 
 > ## ⚠ Open operational item — the support address is receive-only
 >
-> **`support@summitproficiency.com` is live and forwards to Taylor's inbox** (2026-08-27),
-> and it is now the contact address printed in the Terms, the Privacy Policy, and the
-> Reynolds understanding.
+> **`support@summitproficiency.com` is live and forwards to both founders' inboxes**
+> (Taylor 2026-08-27, Scott added 2026-08-27), and it is now the contact address printed
+> in the Terms, the Privacy Policy, and the Reynolds understanding — including `08`'s
+> claim that it "reaches both Taylor and Scott," which is now true.
 >
 > **Taylor cannot yet REPLY from it.** Gmail's "Send mail as" needs an SMTP username and
 > an App Password, and the App Password screen was not findable — it is hidden until
@@ -18,10 +19,8 @@ it must end up, and whether Taylor has read it. Start here.
 > **Consequence, and it is small but real:** a student or professor who writes to
 > `support@` gets a reply from a personal Gmail address, which reads oddly on a legal
 > contact and may look like a phishing bounce. Fix before students arrive, not before
-> the pilot documents ship.
->
-> **Also pending:** add Scott as a second forwarding destination so both founders receive
-> it. The documents already promise it reaches both.
+> the pilot documents ship. **This is the only part still open** — Scott's forwarding
+> landed 2026-08-27.
 
 **Two facts that govern the whole package:**
 

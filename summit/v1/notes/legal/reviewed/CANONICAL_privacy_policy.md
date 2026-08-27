@@ -129,14 +129,18 @@ carried out.
 match the product exactly.)*
 
 **7.1 You choose, and only you.** A professor who publishes a scan does **not** set what
-he can see about you. You choose your own level, and you can change it in either
-direction at any time:
+he can see about you — there is no control anywhere in Summit that lets him. You choose
+your own level, and you can change it in either direction at any time.
+
+**We ask you after your scan, on your results screen**, once you have read what you would
+actually be sharing. Until you answer, only the first row applies: silence is not
+agreement, and we never treat it as a yes.
 
 | Your choice | What your professor sees |
 |---|---|
 | **Completion** (the floor) | The name you gave — or "Anonymous" if you chose that — and that you completed the scan. Not your answers, not your results. |
 | **Aggregate** | The above, plus your results folded into class-level totals, with no individual attribution — including the shared misconceptions described in 7.3. |
-| **Named** | The above, plus your specific gaps, attached to you by name. |
+| **Named** | The above, plus your own specific gaps, listed under the name you gave — or under "Anonymous", if that is what you chose. Sharing your gaps and being named are **separate choices**; picking this one does not undo the other. |
 
 **7.2 You decide, before you begin, whether your professor sees your name.** The start
 screen asks you directly, and it will not let you past without an answer: give the name
@@ -152,6 +156,13 @@ anonymous means asking him for the alternative assignment instead.
 
 **Once you have given a name, it is on his list and you cannot take it back** — see 7.4.
 That is why the choice comes before you start rather than after.
+
+**What "anonymous" does and does not mean.** It means your name is not attached. It does
+not mean your row is untraceable: you are still a separate row on the list, so your
+professor can see how many people took it anonymously and can read each anonymous set of
+gaps on its own. In a small class — or if you have mentioned taking it — someone could
+work out which row is yours. We would rather say that plainly than let you rely on
+something we cannot guarantee.
 
 **7.3 Class misconceptions — what "aggregate" actually shows, and what it never shows.**
 At the aggregate level and above, your professor sees a map of the mistaken ideas his
