@@ -158,7 +158,7 @@ function openSse(res) {
 // attempt 3, 2026-08-26). The prompt now hands the agent a designated place to
 // record which principle just closed and why:
 //
-//   <probe_mark principle="P7" value="gap">has the structure, misses the three hop sizes</probe_mark>
+//   <mark principle="P7" value="gap">has the structure, misses the three hop sizes</mark>
 //
 // It exists because FORBIDDING the mark did not work. The rule was stated three
 // times in the live prompt (:33, :36, :98) and ignored all three times; the
@@ -179,7 +179,7 @@ function openSse(res) {
 // AUDIT: the tag is DISCARDED, not stored. If a later change wants the agent's own
 // principle_id to be authoritative, it must read it from the live turn BEFORE this
 // strip -- it cannot be recovered from the transcript, where it no longer exists.
-const MARK_TAG_RE = /<probe_mark\b[^>]*>[\s\S]*?<\/probe_mark>\s*/gi;
+const MARK_TAG_RE = /<mark\b[^>]*>[\s\S]*?<\/mark>\s*/gi;
 
 function stripMarkTag(text) {
   if (typeof text !== 'string') return text;

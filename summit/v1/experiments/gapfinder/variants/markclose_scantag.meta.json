@@ -1,0 +1,9 @@
+{
+  "note": "CONTROL ARM for the tag-name -> end_probe investigation. Byte-identical to markclose_origtag.md and shipped_probemark.md except the tag name on line 38. Three-way: <mark> 0/28 empty, <probe_mark> 10/28 empty, <scan_mark> ?. Isolates ONE variable: whether the tag name shares a token with the tool name end_probe (lib/probe-v2.js:1009).",
+  "hypothesis": "H1 token-bridge: 'probe' in the tag name primes the end_probe tool. H2 structured-tag-shape: any compound underscore XML tag pushes the model toward tool-shaped output regardless of wording.",
+  "why_scan": "Holds compoundness, underscore, position (first line, alone), length class and lexical familiarity constant. 'scan' occurs 14x in this prompt vs 'probe' 9x, so the control stem is MORE familiar, not less — which means a null result cannot be explained by novelty. 'scan' shares no token with end_probe.",
+  "reads": "H1 CONFIRMED if scan_mark empties ~= 0 (matches <mark>). H1 REFUTED / H2 supported if empties ~= 10 (matches <probe_mark>).",
+  "prior_evidence": "In run 2026-08-27T17-11-19-741Z all 10 shipped_probemark empties were close turns — turns where markclose_origtag emitted a mark tag (10/10). The 2 non-close cases never failed in either arm. So the defect is conditioned on the mark-emitting moment, which already coincides with end_probe's own trigger semantics ('THE CLOSE').",
+  "technique": ["controlled-single-token-substitution"],
+  "feedback_id": null
+}

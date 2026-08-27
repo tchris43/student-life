@@ -82,7 +82,7 @@ test('non-string input passes through untouched', () => {
 
 test('a mark tag never survives into the persisted turn', () => {
   const out = stripLeadingProbeTag(
-    '<probe_mark principle="P7" value="gap">has the structure, misses the three hop sizes</probe_mark>\n\n'
+    '<mark principle="P7" value="gap">has the structure, misses the three hop sizes</mark>\n\n'
     + 'When you compute ways(5) naively, what gets recomputed?');
   assert.equal(out, 'When you compute ways(5) naively, what gets recomputed?');
   assert.ok(!/mark/i.test(out), 'the channel leaked into the transcript');
@@ -92,15 +92,15 @@ test('TWO marks in one turn are BOTH stripped, not just the leading one', () => 
   // Measured on 3 of 28 replayed turns: the agent closes two principles at once.
   // A leading-anchored strip would ship the second one to the learner.
   const out = stripLeadingProbeTag(
-    '<probe_mark principle="P1" value="produced">named the base cases</probe_mark>'
-    + '<probe_mark principle="P2" value="gap">no branching</probe_mark>'
+    '<mark principle="P1" value="produced">named the base cases</mark>'
+    + '<mark principle="P2" value="gap">no branching</mark>'
     + 'What does the call tree look like?');
   assert.equal(out, 'What does the call tree look like?');
 });
 
 test('the mark strip composes with the bracket-tag strip', () => {
   const out = stripLeadingProbeTag(
-    '<probe_mark principle="P3" value="unprobed">ran out of scan</probe_mark>[Gap-Finder — close]That is everything I need.');
+    '<mark principle="P3" value="unprobed">ran out of scan</mark>[Gap-Finder — close]That is everything I need.');
   assert.equal(out, 'That is everything I need.');
 });
 
@@ -112,8 +112,8 @@ test('a turn with no mark is untouched', () => {
 test('the reasoning INSIDE a mark never survives, however long', () => {
   // The whole point: this text is the Scorer's judgment about the learner.
   const out = stripLeadingProbeTag(
-    '<probe_mark principle="P4" value="gap">They are thinking linearly — one call per level — '
-    + 'and missing the branching entirely</probe_mark>\n\nDifferent angle. What does ways(4) call?');
+    '<mark principle="P4" value="gap">They are thinking linearly — one call per level — '
+    + 'and missing the branching entirely</mark>\n\nDifferent angle. What does ways(4) call?');
   assert.ok(!out.includes('thinking linearly'), 'the judgment reached the transcript');
   assert.ok(out.startsWith('Different angle.'));
 });

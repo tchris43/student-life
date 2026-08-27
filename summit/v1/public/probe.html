@@ -1855,7 +1855,7 @@
     function stripProbeTags(text) {
       if (typeof text !== 'string') return text;
       // 0) THE MARK CHANNEL (agent_feedback #64, 2026-08-26). The Gap-Finder records
-      //    which principle just closed in <probe_mark principle=".." value="..">..</probe_mark>,
+      //    which principle just closed in <mark principle=".." value="..">..</mark>,
       //    because forbidding the mark three times in the prompt did not stop it from
       //    saying it out loud -- the 08-26 walk printed "Mark and move. The recurrence
       //    is incomplete -- they see the structure..." to a learner five times.
@@ -1873,8 +1873,8 @@
       //    in real prose is left alone. The model emits the tag first, so during
       //    the gap there is no real content after it to eat.
       return text
-        .replace(/<probe_mark\b[^>]*>[\s\S]*?<\/probe_mark>\s*/gi, '')
-        .replace(/^\s*<probe_mark\b[^>]*>[\s\S]*$/i, '')
+        .replace(/<mark\b[^>]*>[\s\S]*?<\/mark>\s*/gi, '')
+        .replace(/^\s*<mark\b[^>]*>[\s\S]*$/i, '')
         .replace(/\[\s*(?:Probe|Gap[- ]?Finder|Pre[- ]?Test)\b[^\]]*\]\s*/gi, '')
         .replace(/^\s*\[\s*(?:Probe|Gap[- ]?Finder|Pre[- ]?Test)\b[^\]]*$/i, '')
         .trimStart();
@@ -2514,6 +2514,20 @@
 
     // Renders the session pane using the REAL chat classes from public/theme.css
     // (.messages / .message.user / .message.assistant), so the replay cannot drift
+    // ⚠ <mark> IS OVERLOADED IN THIS FILE (2026-08-26). The Gap-Finder's private
+    // channel is ALSO a <mark> tag, and stripProbeTags deletes those before the
+    // session screen paints. The report's <mark> below is a DIFFERENT thing — it
+    // highlights the learner's own words — and it survives only because report
+    // text NEVER passes through stripProbeTags. Do not route it through there.
+    // Doing so silently deletes the learner's quoted sentence: no error, no crash,
+    // just a missing quote. tests/unit/mark-tag-collision.test.js is the guard.
+    //
+    // WHY THE CHANNEL USES A NAME ALREADY IN USE, rather than a clean one: it was
+    // measured. <mark> = 0/28 dead turns; <probe_mark> = 10/28; <scan_note> = 10/28.
+    // An INVENTED tag makes the model return end_probe with no text instead of
+    // writing a turn -- three arms, reproducible. A real HTML element it already
+    // knows does not. The collision is the price of the only name that works.
+    //
     // from the product. The learner's quoted sentence is wrapped in <mark> inside
     // its own bubble rather than being restated underneath.
     function repRenderTranscript() {
