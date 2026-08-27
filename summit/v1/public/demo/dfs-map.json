@@ -1,0 +1,73 @@
+{
+  "material": "DFS",
+  "mode": "named_gaps",
+  "completerCount": 2,
+  "concepts": [
+    {
+      "label": "Recursive problem decomposition: breaking a problem into subproblems of the same form",
+      "meanScore": 56,
+      "n": 2,
+      "completerCount": 2
+    },
+    {
+      "label": "Recursion tree analysis: modeling recursive calls as a tree to count nodes and determine runtime",
+      "meanScore": 41,
+      "n": 2,
+      "completerCount": 2
+    },
+    {
+      "label": "Naive recursive Fibonacci runtime: O(2^n) due to exponential branching in the recursion tree",
+      "meanScore": 58,
+      "n": 2,
+      "completerCount": 2
+    },
+    {
+      "label": "Overlapping subproblems: the same subproblem is recomputed multiple times in a naive recursion",
+      "meanScore": 69,
+      "n": 2,
+      "completerCount": 2
+    },
+    {
+      "label": "Recursive space cost: each recursive call adds a stack frame, so recursion to depth n uses O(n) memory",
+      "meanScore": 60,
+      "n": 2,
+      "completerCount": 2
+    },
+    {
+      "label": "Top-down dynamic programming (memoization): cache the result of each subproblem on first computation and return the cached value on subsequent calls",
+      "meanScore": 59,
+      "n": 2,
+      "completerCount": 2
+    },
+    {
+      "label": "Memoized Fibonacci runtime: O(n) time because each of the O(n) distinct subproblems is computed exactly once",
+      "meanScore": 54,
+      "n": 2,
+      "completerCount": 2
+    },
+    {
+      "label": "Bottom-up dynamic programming: solve subproblems in dependency order (smallest first) and build up to the target, storing results in a table",
+      "meanScore": 64,
+      "n": 2,
+      "completerCount": 2
+    },
+    {
+      "label": "Space optimization in bottom-up DP: when a subproblem only depends on a fixed number of prior results, the full memo table can be replaced by a constant number of variables",
+      "meanScore": 74,
+      "n": 2,
+      "completerCount": 2
+    },
+    {
+      "label": "Half-and-half approach: divide the data set in half and recurse on the relevant half (e.g., binary search, merge sort)",
+      "meanScore": 58,
+      "n": 1,
+      "completerCount": 2
+    },
+    {
+      "label": "Triple Step recurrence: ways(n) = ways(n-1) + ways(n-2) + ways(n-3), with base cases ways(0)=1, ways(1)=1, ways(2)=2",
+      "meanScore": 45,
+      "n": 2,
+      "completerCount": 2
+    }
+  ]
+}

@@ -6,8 +6,10 @@
 <title>Summit — a real session, end to end</title>
 <style>
   /* Read-only replay of one finished probe session. Data comes from
-     ./session.json, written by scripts/build-demo-session.js — this page never
-     touches the database, so it works for anyone with the link. */
+     ./<slug>.json (?s=<slug>, default "session"), written by
+     scripts/build-demo-session.js — this page never touches the database, so
+     it works for anyone with the link. Adding a session is a snapshot plus a
+     row in SESSIONS below; it is never a second copy of this page. */
   :root {
     --ink: #14142b; --body: #33333f; --dim: #7a7a88;
     --bg: #f7f7f4; --panel: #fff; --line: #e2e2dc;
@@ -28,6 +30,7 @@
   header .spacer { flex: 1; }
   header a { color: var(--dim); font: 500 13px/1 ui-sans-serif, system-ui, sans-serif; text-decoration: none; border-bottom: 1px solid var(--line); padding-bottom: 2px; }
   header a:hover { color: var(--ink); border-color: var(--accent); }
+  header a.on { color: var(--ink); border-color: var(--accent); }
 
   .wrap { max-width: 820px; margin: 0; padding: 34px 26px 90px; }
 
@@ -70,6 +73,48 @@
   .report li { margin-bottom: 12px; }
   .report strong { color: var(--ink); }
 
+  /* Score cards — one per concept, worst first, the way the learner sees them. */
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 18px 22px; margin: 0 0 14px;
+    display: grid; grid-template-columns: 62px 1fr; gap: 0 20px; align-items: start;
+  }
+  .card .score {
+    font: 600 26px/1 ui-sans-serif, system-ui, sans-serif; color: var(--ink);
+    text-align: right; padding-top: 2px;
+  }
+  .card .score small { display: block; font: 500 10.5px/1.4 ui-sans-serif, system-ui, sans-serif; letter-spacing: 1.1px; text-transform: uppercase; color: var(--dim); margin-top: 4px; }
+  .card .head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+  .card .principle { font: 600 16.5px/1.35 "Iowan Old Style", Palatino, Georgia, serif; color: var(--ink); }
+  .card .kind {
+    font: 600 10.5px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: 1.1px; text-transform: uppercase;
+    padding: 4px 8px; border-radius: 4px; background: #ecece6; color: #6d6d78; white-space: nowrap;
+  }
+  .card .kind.misconception { background: #fbe6e1; color: #b8412f; }
+  .card p { margin: 0 0 10px; font-size: 15.5px; }
+  .card p:last-child { margin-bottom: 0; }
+  .card .quote { border-left: 3px solid #d8d8d0; padding-left: 14px; color: #5a5a66; font-size: 15px; }
+  .card .practice { font: 500 13.5px/1.5 ui-sans-serif, system-ui, sans-serif; color: var(--dim); }
+  .card .practice a { color: var(--accent); }
+  @media (max-width: 520px) { .card { grid-template-columns: 1fr; gap: 10px; } .card .score { text-align: left; } .card .score small { display: inline; margin-left: 8px; } }
+
+  /* The professor's class map — same rail the live report uses: one row per
+     concept, ranked weakest first, a dot where the class landed on 0-100. */
+  .map { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 22px 14px; }
+  .maprow { display: grid; grid-template-columns: 1fr 190px; gap: 0 24px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .maprow:last-child { border-bottom: none; }
+  .maprow .label { font-size: 15.5px; color: var(--ink); }
+  .maprow .rail { position: relative; height: 26px; }
+  .maprow .rail i { position: absolute; left: 0; right: 0; top: 17px; height: 1px; background: var(--line); }
+  .maprow .rail u { position: absolute; top: 11px; width: 1px; height: 13px; background: #d8d8d0; }
+  .maprow .rail b { position: absolute; top: 13px; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: #b8412f; }
+  .maprow .rail b.mid { background: #d3a02f; }
+  .maprow .rail b.ok { background: #4a7c59; }
+  .maprow .rail em { position: absolute; top: 0; font: 600 11.5px/1 ui-monospace, "JetBrains Mono", Menlo, monospace; color: var(--ink); transform: translateX(-50%); font-style: normal; }
+  .maprow .rail s { position: absolute; top: 22px; left: 0; right: 0; height: 4px; text-decoration: none; }
+  .mapnote { font: 400 13px/1.6 ui-sans-serif, system-ui, sans-serif; color: var(--dim); margin: 12px 0 0; }
+  @media (max-width: 620px) { .maprow { grid-template-columns: 1fr; gap: 6px; } .maprow .rail { max-width: 260px; } }
+
   .note { font: 400 13.5px/1.6 ui-sans-serif, system-ui, sans-serif; color: var(--dim); margin-top: 30px; max-width: 62ch; }
   .err { color: #b8412f; font-family: ui-sans-serif, system-ui, sans-serif; }
   @media (max-width: 600px) { .wrap { padding: 24px 18px 70px; } h1 { font-size: 25px; } .said { margin-left: 8px; } }
@@ -81,6 +126,7 @@
   <span class="mark">Summit</span>
   <span class="ctx">One session, unedited</span>
   <span class="spacer"></span>
+  <span id="switcher"></span>
   <a href="/demo/">&larr; Back to the walkthrough</a>
 </header>
 
@@ -88,7 +134,8 @@
   <h1>A real session, start to finish</h1>
   <p class="lede">
     Every question Summit asked and every answer it got back &mdash; nothing trimmed,
-    nothing cleaned up. The closing problem and the report the student saw are at the bottom.
+    nothing cleaned up. The closing problem, the score cards, and the report the
+    student saw are at the bottom.
   </p>
   <p class="meta" id="meta"></p>
 
@@ -100,6 +147,12 @@
 </div>
 
 <script>
+// Snapshots that exist in this folder. Add a row when you add a .json.
+var SESSIONS = [
+  { slug: 'session', label: 'Concurrency' },
+  { slug: 'dfs', label: 'DFS' }
+];
+
 function esc(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
@@ -134,15 +187,57 @@ function inline(s) {
     .replace(/\*([^*]+)\*/g, '<em>$1</em>');
 }
 
-fetch('session.json')
-  .then(function (r) { if (!r.ok) throw new Error('session.json ' + r.status); return r.json(); })
+function maprow(c) {
+  var v = c.meanScore;
+  var tone = v === null ? '' : (v < 50 ? '' : (v < 70 ? 'mid' : 'ok'));
+  var h = '<div class="maprow"><div class="label">' + esc(c.label) + '</div><div class="rail"><i></i>';
+  h += '<u style="left:50%"></u><u style="left:70%"></u>';
+  if (v !== null) {
+    h += '<em style="left:' + v + '%">' + v + '</em><b class="' + tone + '" style="left:' + v + '%"></b>';
+  } else {
+    h += '<em style="left:0">not probed</em>';
+  }
+  return h + '</div></div>';
+}
+
+function card(c) {
+  var h = '<div class="card">';
+  h += '<div class="score">' + (c.score === null ? '&mdash;' : esc(c.score)) + '<small>of 100</small></div>';
+  h += '<div><div class="head"><span class="principle">' + esc(c.principle || c.label || 'Concept') + '</span>';
+  if (c.kind) h += '<span class="kind ' + esc(c.kind) + '">' + esc(c.kind) + '</span>';
+  h += '</div>';
+  if (c.belief) h += '<p>' + inline(c.belief) + '</p>';
+  if (c.quote) h += '<p class="quote">&ldquo;' + inline(c.quote) + '&rdquo;</p>';
+  if (c.explanation) h += '<p>' + inline(c.explanation) + '</p>';
+  if (c.connection) h += '<p>' + inline(c.connection) + '</p>';
+  if (c.problem && c.problem.title) {
+    h += '<p class="practice">Practice: ' + (c.problem.url
+      ? '<a href="' + esc(c.problem.url) + '" target="_blank" rel="noopener noreferrer">' + esc(c.problem.title) + '</a>'
+      : esc(c.problem.title)) + '</p>';
+  }
+  return h + '</div></div>';
+}
+
+// Slug comes from the URL; anything unexpected falls back to the default rather
+// than reaching the network with it.
+var want = (new URLSearchParams(location.search).get('s') || 'session');
+var current = SESSIONS.filter(function (x) { return x.slug === want; })[0] || SESSIONS[0];
+
+document.getElementById('switcher').innerHTML = SESSIONS.map(function (x) {
+  return '<a href="?s=' + x.slug + '" class="' + (x.slug === current.slug ? 'on' : '') + '" style="margin-right:14px">' + esc(x.label) + '</a>';
+}).join('');
+
+fetch(current.slug + '.json')
+  .then(function (r) { if (!r.ok) throw new Error(current.slug + '.json ' + r.status); return r.json(); })
   .then(function (d) {
+    document.title = 'Summit — ' + (d.material || 'a real session');
     var started = new Date(d.startedAt);
     var mins = Math.round((new Date(d.endedAt) - started) / 60000);
     document.getElementById('meta').textContent =
+      (d.material ? d.material + '  ·  ' : '') +
       started.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) +
       '  ·  ' + mins + ' min  ·  ' + d.messages.length + ' turns' +
-      (d.conceptsSeen.length ? '  ·  ' + d.conceptsSeen.length + ' concepts mapped' : '');
+      (d.conceptsSeen && d.conceptsSeen.length ? '  ·  ' + d.conceptsSeen.length + ' concepts mapped' : '');
 
     var html = '<h2>The scan</h2>';
     d.messages.forEach(function (m) {
@@ -159,11 +254,38 @@ fetch('session.json')
       }
     }
 
+    if (d.cards && d.cards.length) {
+      // Weakest first — the point of the cards is what to work on next.
+      var cards = d.cards.slice().sort(function (a, b) {
+        return (a.score === null ? 101 : a.score) - (b.score === null ? 101 : b.score);
+      });
+      html += '<h2>Score cards &mdash; ' + cards.length + ' concepts</h2>' + cards.map(card).join('');
+    }
+
     if (d.report) {
       html += '<h2>What the student got back</h2><div class="report">' + md(d.report) + '</div>';
     }
 
     document.getElementById('body').innerHTML = html;
+
+    // The professor's half of the loop. Optional: a session with no published
+    // map simply has no <slug>-map.json, and the section is skipped.
+    fetch(current.slug + '-map.json')
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (mp) {
+        if (!mp || !mp.concepts || !mp.concepts.length) return;
+        var rows = mp.concepts.slice().sort(function (a, b) {
+          return (a.meanScore === null ? 101 : a.meanScore) - (b.meanScore === null ? 101 : b.meanScore);
+        });
+        var h = '<h2>And what the professor sees</h2>' +
+          '<p class="lede">The same probe, aggregated into a class map &mdash; weakest concept first.</p>' +
+          '<div class="map">' + rows.map(maprow).join('') + '</div>' +
+          '<p class="mapnote">' + mp.completerCount + ' student' + (mp.completerCount === 1 ? '' : 's') +
+          ' completed this probe. Names and per-student rows are part of the live report; ' +
+          'this public page carries the class averages only.</p>';
+        document.getElementById('body').insertAdjacentHTML('beforeend', h);
+      })
+      .catch(function () { /* no map for this session — fine */ });
   })
   .catch(function (e) {
     document.getElementById('body').innerHTML =

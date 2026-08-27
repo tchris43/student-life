@@ -1,0 +1,79 @@
+{
+  "material": "Scaling",
+  "mode": "named_gaps",
+  "completerCount": 1,
+  "concepts": [
+    {
+      "label": "Bounded buffer purpose: virtualizing communication links for inter-program communication",
+      "meanScore": null,
+      "n": 0,
+      "completerCount": 1
+    },
+    {
+      "label": "Bounded buffer API and invariants: send(m) blocks when full (bb.in – bb.out == N), receive(m) blocks when empty (bb.out == bb.in), indices advance monotonically, slot addressed by index mod N",
+      "meanScore": null,
+      "n": 0,
+      "completerCount": 1
+    },
+    {
+      "label": "Statement-ordering correctness in single-threaded bounded buffer: bb.buf[bb.in mod N] must be written before bb.in is incremented; swapping the two statements exposes an uninitialized slot to a concurrent receiver",
+      "meanScore": 45,
+      "n": 1,
+      "completerCount": 1
+    },
+    {
+      "label": "Race conditions under concurrency: two threads interleaving reads and writes to shared state (in, buf) without synchronization can produce lost writes, duplicate slots, or corrupted indices",
+      "meanScore": 58,
+      "n": 1,
+      "completerCount": 1
+    },
+    {
+      "label": "Lock API and semantics: acquire(l) grants exclusive access; release(l) relinquishes it; only one CPU may hold a lock at a time",
+      "meanScore": null,
+      "n": 0,
+      "completerCount": 1
+    },
+    {
+      "label": "Lock granularity trade-off: locking too little (e.g., buf write and index increment under separate locks) still exposes races; locking too much (e.g., one global filesystem lock) is correct but kills performance",
+      "meanScore": null,
+      "n": 0,
+      "completerCount": 1
+    },
+    {
+      "label": "Deadlock from holding a lock while spinning: acquiring a lock outside the wait loop and spinning inside it prevents receivers from ever acquiring the lock to make space, causing deadlock",
+      "meanScore": 42,
+      "n": 1,
+      "completerCount": 1
+    },
+    {
+      "label": "Deadlock from inconsistent lock ordering: two threads each acquiring dir1.lock then dir2.lock vs. dir2.lock then dir1.lock can each hold one lock and wait forever for the other",
+      "meanScore": 60,
+      "n": 1,
+      "completerCount": 1
+    },
+    {
+      "label": "Deadlock prevention via global lock ordering: always acquire multiple locks in a canonical order (e.g., by inode number) so no circular wait can form",
+      "meanScore": 72,
+      "n": 1,
+      "completerCount": 1
+    },
+    {
+      "label": "Correct bounded-buffer locking discipline: acquire lock, spin-release-reacquire while full, write message, increment index, release lock — keeping the check-and-write atomic while avoiding deadlock",
+      "meanScore": 35,
+      "n": 1,
+      "completerCount": 1
+    },
+    {
+      "label": "Exposing inconsistent state between lock regions: releasing dir1.lock before acquiring dir2.lock leaves the file visible in neither directory, a window of inconsistency observable by concurrent readers",
+      "meanScore": 55,
+      "n": 1,
+      "completerCount": 1
+    },
+    {
+      "label": "Hardware atomicity for lock implementation: a naive software acquire has its own race condition; XCHG (atomic exchange) reads and sets the lock word in one uninterruptible hardware operation, breaking the circularity",
+      "meanScore": 28,
+      "n": 1,
+      "completerCount": 1
+    }
+  ]
+}

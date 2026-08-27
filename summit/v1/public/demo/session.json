@@ -1,4 +1,5 @@
 {
+  "material": "Scaling",
   "startedAt": "2026-08-27T22:13:29.378+00:00",
   "endedAt": "2026-08-27T22:39:10.313+00:00",
   "lectureScore": 49,
@@ -144,6 +145,140 @@
     "answer": "It avoids the race condition, because it doesn't let it do anything until the capacity is less than n and nothing else is trying to grab it. The vulnerability is just if the capacity drops and then something tries to grab it immediately after the sender reacquires"
   },
   "report": "**Placement read — where your understanding sits and where the real work is.**\n\n**What you clearly have:**\n\n- **P4 — Race conditions (partial):** You produced the core intuition: both threads read available space before either writes, then both write. You identified the right moment where trouble starts. What you didn't produce was the precise consequence — what specifically ends up wrong in the buffer (a write into a full buffer, or two threads writing to the same slot). The mechanism was there; the consequence wasn't fully articulated.\n\n- **P11 — Inconsistent state between lock regions:** After a prompt, you landed on the key observation — during the window between releasing dir1's lock and acquiring dir2's lock, the file exists in neither directory. That's the right answer. It took a redirect to get there, so this is a partial production.\n\n- **P9 — Global lock ordering:** You produced the rule cleanly and without help: grab the lower lock before the higher lock. That's the right principle.\n\n- **P3 — Statement ordering:** After a downward-build prompt (what does the receiver see?), you produced the right answer — the receiver sees an empty or old slot but thinks it's a new message. This was led, not cold, so it's a gap with a floor.\n\n**Where the gaps are:**\n\n- **P7 — Deadlock from holding a lock while spinning:** You said the sender \"loops forever\" — but the explanation was incomplete. You didn't identify *why* it loops forever: the sender holds the lock while spinning, so the receiver can never acquire it to free a slot. The circular dependency (sender holds lock, needs receiver to act; receiver needs lock to act) was not produced.\n\n- **P8 — Deadlock from inconsistent lock ordering:** You correctly said \"they both are stuck forever\" when Thread A holds lock 1 waiting for lock 2 and Thread B holds lock 2 waiting for lock 1. But you didn't connect this back to the directory scenario or name the circular-wait mechanism explicitly.\n\n- **P12 — Hardware atomicity / XCHG:** You said \"only one can actually claim it, the other will error\" — this is incorrect. On a naive implementation, *both* can claim it, because the test and the set are two separate instructions with a gap between them. The mechanism of why the naive implementation fails (the gap between reading and writing) and what XCHG provides (an atomic read-modify-write) were not produced.\n\n- **P10 — Correct locking discipline (closing transfer problem):** Your answer on the closing problem was thin. For the race: you said it \"doesn't let it do anything until capacity is less than N and nothing else is trying to grab it\" — this gestures at the right idea but doesn't name the mechanism (check-and-write are in the same critical section, so no other sender can interleave). For the deadlock: you didn't address it at all. For the window: you identified that something could grab the buffer after the sender releases, but you didn't explain why that doesn't break correctness — the re-check inside the while loop is the answer, and it wasn't produced.\n\n**What would close the gaps:**\n\nWork through concrete interleavings on paper — write out two threads step by step, instruction by instruction, and trace what each shared variable looks like at each step. The gaps here are almost all about the *mechanism*: not just \"something goes wrong\" but \"here is the exact sequence of instructions, here is what each thread sees, here is why the invariant breaks.\" For P12 specifically, trace the naive acquire instruction by instruction on a single-core machine with a context switch between the test and the set. For P10, re-examine the correct send code and ask: at what point can a second sender observe the capacity check, and at what point can it write — are those in the same lock region?",
+  "cards": [
+    {
+      "kind": "no_belief",
+      "principle": "Race conditions under concurrency",
+      "label": "Race conditions under concurrency",
+      "score": 58,
+      "belief": null,
+      "quote": null,
+      "explanation": null,
+      "connection": null,
+      "problem": null
+    },
+    {
+      "kind": "gap",
+      "principle": "Deadlock from holding a lock while spinning",
+      "label": null,
+      "score": 42,
+      "belief": null,
+      "quote": null,
+      "explanation": null,
+      "connection": null,
+      "problem": null
+    },
+    {
+      "kind": "no_belief",
+      "principle": "Exposing inconsistent state between lock regions",
+      "label": "Exposing inconsistent state between lock regions",
+      "score": 55,
+      "belief": null,
+      "quote": null,
+      "explanation": null,
+      "connection": null,
+      "problem": null
+    },
+    {
+      "kind": "gap",
+      "principle": "Deadlock from inconsistent lock ordering",
+      "label": null,
+      "score": 60,
+      "belief": null,
+      "quote": null,
+      "explanation": null,
+      "connection": null,
+      "problem": null
+    },
+    {
+      "kind": "held",
+      "principle": "Deadlock prevention via global lock ordering",
+      "label": "Deadlock prevention via global lock ordering",
+      "score": 72,
+      "belief": null,
+      "quote": null,
+      "explanation": null,
+      "connection": null,
+      "problem": null
+    },
+    {
+      "kind": "gap",
+      "principle": "Statement-ordering correctness in single-threaded bounded buffer",
+      "label": null,
+      "score": 45,
+      "belief": null,
+      "quote": null,
+      "explanation": null,
+      "connection": null,
+      "problem": null
+    },
+    {
+      "kind": "gap",
+      "principle": "Hardware atomicity for lock implementation",
+      "label": null,
+      "score": 28,
+      "belief": null,
+      "quote": null,
+      "explanation": null,
+      "connection": null,
+      "problem": null
+    },
+    {
+      "kind": "no_belief",
+      "principle": "Correct bounded-buffer locking discipline",
+      "label": "Correct bounded-buffer locking discipline",
+      "score": 35,
+      "belief": null,
+      "quote": null,
+      "explanation": null,
+      "connection": null,
+      "problem": null
+    },
+    {
+      "kind": "unprobed",
+      "principle": "Bounded buffer purpose",
+      "label": "Bounded buffer purpose",
+      "score": null,
+      "belief": null,
+      "quote": null,
+      "explanation": null,
+      "connection": null,
+      "problem": null
+    },
+    {
+      "kind": "unprobed",
+      "principle": "Bounded buffer API and invariants",
+      "label": "Bounded buffer API and invariants",
+      "score": null,
+      "belief": null,
+      "quote": null,
+      "explanation": null,
+      "connection": null,
+      "problem": null
+    },
+    {
+      "kind": "unprobed",
+      "principle": "Lock API and semantics",
+      "label": "Lock API and semantics",
+      "score": null,
+      "belief": null,
+      "quote": null,
+      "explanation": null,
+      "connection": null,
+      "problem": null
+    },
+    {
+      "kind": "unprobed",
+      "principle": "Lock granularity trade-off",
+      "label": "Lock granularity trade-off",
+      "score": null,
+      "belief": null,
+      "quote": null,
+      "explanation": null,
+      "connection": null,
+      "problem": null
+    }
+  ],
   "conceptsSeen": [
     "P4",
     "P7",
