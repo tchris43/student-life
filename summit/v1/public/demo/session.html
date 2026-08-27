@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Summit — a real session, end to end</title>
+<style>
+  /* Read-only replay of one finished probe session. Data comes from
+     ./session.json, written by scripts/build-demo-session.js — this page never
+     touches the database, so it works for anyone with the link. */
+  :root {
+    --ink: #14142b; --body: #33333f; --dim: #7a7a88;
+    --bg: #f7f7f4; --panel: #fff; --line: #e2e2dc;
+    --ask: #1a1a3e; --accent: #e85d4a; --warm: #f4f1e8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--body);
+    font: 16px/1.65 "Iowan Old Style", Palatino, Georgia, serif;
+  }
+
+  header {
+    border-bottom: 1px solid var(--line); background: var(--panel);
+    padding: 18px 26px; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap;
+  }
+  header .mark { font: 600 13px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: 2.4px; text-transform: uppercase; color: var(--ink); }
+  header .ctx { font: 400 13px/1 ui-sans-serif, system-ui, sans-serif; color: var(--dim); }
+  header .spacer { flex: 1; }
+  header a { color: var(--dim); font: 500 13px/1 ui-sans-serif, system-ui, sans-serif; text-decoration: none; border-bottom: 1px solid var(--line); padding-bottom: 2px; }
+  header a:hover { color: var(--ink); border-color: var(--accent); }
+
+  .wrap { max-width: 820px; margin: 0; padding: 34px 26px 90px; }
+
+  h1 { font-size: 30px; line-height: 1.15; color: var(--ink); margin: 0 0 8px; font-weight: 700; }
+  .lede { font: 400 15.5px/1.6 ui-sans-serif, system-ui, sans-serif; color: var(--dim); margin: 0 0 6px; max-width: 60ch; }
+  .meta { font: 500 12.5px/1 ui-monospace, "JetBrains Mono", Menlo, monospace; color: var(--dim); margin: 14px 0 0; }
+
+  h2 {
+    font: 600 12px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: 1.6px;
+    text-transform: uppercase; color: var(--dim);
+    margin: 44px 0 16px; padding-bottom: 8px; border-bottom: 1px solid var(--line);
+  }
+
+  /* Summit's question — the thing the learner is reacting to, so it leads. */
+  .ask {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 16px 20px; margin: 0 0 12px; color: var(--ask); font-size: 17px;
+  }
+  /* The learner's answer — indented and quieter, verbatim. */
+  .said {
+    border-left: 3px solid #c9c9d6; padding: 2px 0 2px 16px;
+    margin: 0 0 26px 22px; color: #4a4a55; font-size: 15.5px;
+  }
+  .ask p, .said p { margin: 0 0 10px; }
+  .ask p:last-child, .said p:last-child { margin-bottom: 0; }
+  .ask pre {
+    background: #1b1b2c; color: #e8e8f2; border-radius: 8px;
+    padding: 14px 16px; overflow-x: auto;
+    font: 13px/1.55 ui-monospace, "JetBrains Mono", Menlo, monospace;
+  }
+  code { font: 0.9em ui-monospace, "JetBrains Mono", Menlo, monospace; background: #ecece6; padding: 1px 5px; border-radius: 4px; }
+  .ask pre code { background: none; padding: 0; font-size: 1em; }
+
+  .closing { background: var(--warm); border-radius: 10px; padding: 20px 22px; }
+  .closing .label { font: 600 11.5px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: 1.4px; text-transform: uppercase; color: #9a8f76; margin-bottom: 12px; }
+
+  .report { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 22px 26px; }
+  .report p { margin: 0 0 14px; }
+  .report ul { margin: 0 0 14px; padding-left: 20px; }
+  .report li { margin-bottom: 12px; }
+  .report strong { color: var(--ink); }
+
+  .note { font: 400 13.5px/1.6 ui-sans-serif, system-ui, sans-serif; color: var(--dim); margin-top: 30px; max-width: 62ch; }
+  .err { color: #b8412f; font-family: ui-sans-serif, system-ui, sans-serif; }
+  @media (max-width: 600px) { .wrap { padding: 24px 18px 70px; } h1 { font-size: 25px; } .said { margin-left: 8px; } }
+</style>
+</head>
+<body>
+
+<header>
+  <span class="mark">Summit</span>
+  <span class="ctx">One session, unedited</span>
+  <span class="spacer"></span>
+  <a href="/demo/">&larr; Back to the walkthrough</a>
+</header>
+
+<div class="wrap">
+  <h1>A real session, start to finish</h1>
+  <p class="lede">
+    Every question Summit asked and every answer it got back &mdash; nothing trimmed,
+    nothing cleaned up. The closing problem and the report the student saw are at the bottom.
+  </p>
+  <p class="meta" id="meta"></p>
+
+  <div id="body"><p class="lede">Loading&hellip;</p></div>
+
+  <p class="note">
+    Walkthrough account, not a real student. Names and identifiers are stripped from this page.
+  </p>
+</div>
+
+<script>
+function esc(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+// The agents emit light markdown: fenced code, `inline code`, **bold**, and
+// "- " bullets. Rendering it by hand keeps this page dependency-free (and the
+// CSP-friendly, no-vendored-library posture the rest of /public follows).
+function md(src) {
+  var out = '';
+  var blocks = String(src).split(/```/);
+  for (var b = 0; b < blocks.length; b++) {
+    if (b % 2 === 1) { out += '<pre><code>' + esc(blocks[b].replace(/^\n/, '')) + '</code></pre>'; continue; }
+    var lines = blocks[b].split('\n');
+    var para = [], list = [];
+    function flushPara() { if (para.length) { out += '<p>' + inline(para.join(' ')) + '</p>'; para = []; } }
+    function flushList() { if (list.length) { out += '<ul><li>' + list.map(inline).join('</li><li>') + '</li></ul>'; list = []; } }
+    for (var i = 0; i < lines.length; i++) {
+      var ln = lines[i].trim();
+      if (!ln) { flushPara(); flushList(); continue; }
+      if (/^[-*]\s+/.test(ln)) { flushPara(); list.push(ln.replace(/^[-*]\s+/, '')); continue; }
+      flushList(); para.push(ln);
+    }
+    flushPara(); flushList();
+  }
+  return out;
+}
+
+function inline(s) {
+  return esc(s)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g, '<em>$1</em>');
+}
+
+fetch('session.json')
+  .then(function (r) { if (!r.ok) throw new Error('session.json ' + r.status); return r.json(); })
+  .then(function (d) {
+    var started = new Date(d.startedAt);
+    var mins = Math.round((new Date(d.endedAt) - started) / 60000);
+    document.getElementById('meta').textContent =
+      started.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) +
+      '  ·  ' + mins + ' min  ·  ' + d.messages.length + ' turns' +
+      (d.conceptsSeen.length ? '  ·  ' + d.conceptsSeen.length + ' concepts mapped' : '');
+
+    var html = '<h2>The scan</h2>';
+    d.messages.forEach(function (m) {
+      html += m.role === 'assistant'
+        ? '<div class="ask">' + md(m.content) + '</div>'
+        : '<div class="said">' + md(m.content) + '</div>';
+    });
+
+    if (d.closing) {
+      html += '<h2>The closing problem</h2><div class="closing">' +
+        '<div class="label">Not seen during the session</div>' + md(d.closing.problem) + '</div>';
+      if (d.closing.answer) {
+        html += '<div class="said" style="margin-top:18px">' + md(d.closing.answer) + '</div>';
+      }
+    }
+
+    if (d.report) {
+      html += '<h2>What the student got back</h2><div class="report">' + md(d.report) + '</div>';
+    }
+
+    document.getElementById('body').innerHTML = html;
+  })
+  .catch(function (e) {
+    document.getElementById('body').innerHTML =
+      '<p class="err">Could not load the session snapshot (' + esc(e.message) +
+      '). Re-run <code>node scripts/build-demo-session.js</code>.</p>';
+  });
+</script>
+</body>
+</html>

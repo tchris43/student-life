@@ -12,7 +12,13 @@
     h1 { font-size: 1.8em; margin: 0 0 8px 0; }
     .effective { color: #888; margin: 0 0 24px 0; font-size: 0.9em; }
     h2 { font-size: 1.15em; margin: 28px 0 8px 0; }
-    .draft-note { background: #fff8e1; border-left: 3px solid #f59e0b; padding: 12px 16px; margin: 16px 0 24px 0; font-size: 0.9em; }
+    h3 { font-size: 1.02em; margin: 20px 0 6px 0; }
+    p, li { font-size: 0.97em; }
+    ul { padding-left: 20px; }
+    li { margin: 4px 0; }
+    table { border-collapse: collapse; width: 100%; margin: 14px 0; font-size: 0.92em; display: block; overflow-x: auto; }
+    th, td { border: 1px solid #e5e5e0; padding: 8px 10px; text-align: left; vertical-align: top; }
+    th { background: #faf9f7; font-weight: 600; }
     a { color: #e85d4a; }
     @media (max-width: 600px) { .legal { padding: 32px 18px; } h1 { font-size: 1.5em; } }
   </style>
@@ -20,58 +26,86 @@
 <body>
   <main class="legal">
     <h1>Privacy Policy</h1>
-    <p class="effective">Effective: 2026-05-21 &middot; <a href="/">Back to Summit</a></p>
+    <p class="effective">Effective: 2026-08-28 &middot; <a href="/">Back to Summit</a></p>
 
-    <div class="draft-note">
-      <strong>Validation-phase draft.</strong> Summit is in an early validation phase with a small group of testers. This policy is honest about what we do today; it will be reviewed by a lawyer before broader pilot launch. Updates will be posted here with a new effective date.
-    </div>
-
-    <h2>Who we are</h2>
-    <p>Summit is an AI tutoring service operated by Taylor Christensen (sole proprietor, based in Utah, USA). Contact for privacy questions or data requests: <a href="mailto:christensenharkerlearning@gmail.com">christensenharkerlearning@gmail.com</a>.</p>
-
-    <h2>What we collect</h2>
+    <h2>1. Introduction</h2>
+    <p>This Privacy Policy explains how <strong>Christensen Harker LLC</strong> ("Company," "we," "us," or "our") collects, uses, shares, and protects personal information when you use Summit — our AI-assisted learning platform — and the associated websites and applications at <strong>summitproficiency.com</strong> (the "Service"). It is a companion to our Terms of Service. Capitalized terms not defined here have the meaning given in the Terms.</p>
+    <p>This policy covers Learners, Instructors, and visitors.</p>
+    <h2>2. Information We Collect</h2>
+    <p><strong>2.1 Information you provide.</strong> Account details (such as your name and email address); Source Material and other User Content you upload or enter; your messages, answers, and productions during sessions; support and other communications with us; and information you submit to join a waitlist or express interest.</p>
+    <p><strong>2.2 Payment information.</strong> When you buy Credits, our payment processor (Stripe) collects and processes your payment details. We receive limited transaction data (such as confirmation, amount, and a payment identifier) but do not collect or store full payment-card numbers.</p>
+    <p><strong>2.3 Information collected automatically.</strong> Usage and session data (sessions started, messages, scores, progress, and token/credit usage), and technical data (device and browser type, IP address, timestamps, and log data). We use cookies and similar technologies as described in Section 10.</p>
+    <p><strong>2.4 Information from others.</strong> We may receive information from authentication and infrastructure providers that help us run the Service. <strong>We do not currently receive class rosters or enrollment lists from any school or institution.</strong></p>
+    <p><strong>2.5 Sensitive and student information.</strong> Your User Content may include information about learning or performance. Please do not upload sensitive personal information you are not authorized to share, and do not upload another person's information without the necessary rights and consents.</p>
+    <h2>3. How We Use Information</h2>
+    <p>We use personal information to: (a) provide, operate, and secure the Service, including generating Output and running sessions, diagnostics, drills, scoring, and reports; (b) personalize your experience — for example, maintaining a Learner "memory" so future sessions build on your prior work, where you have consented as described in Section 6; (c) process payments, Credits, and refunds, and prevent fraud and abuse; (d) communicate with you about your account, changes, support, and (where permitted) updates you can opt out of; (e) understand usage and improve and develop the Service and its teaching methods, including through research using de-identified or aggregated data, where you have consented as described in Section 6; (f) maintain safety and security, enforce our Terms, and comply with legal obligations.</p>
+    <h2>4. How AI Processing Works</h2>
+    <p><strong>4.1 Model provider.</strong> The Service uses Anthropic's Claude models to generate Output. To produce a response, we send the tutoring conversation and the study material provided for that session to Anthropic; Anthropic processes it and returns the response to us.</p>
+    <p><strong>4.2 What we do not send.</strong> We do not send your name, email address, or account identifiers to Anthropic. Those are used only on our own systems — for sign-in and to check your consent settings — and never as part of a prompt. The only way personal information reaches the model is if it appears in the conversation or in uploaded study material: for example, if you type your name, or an uploaded file's contents or file name contain identifying information.</p>
+    <p><strong>4.3 No training; retention.</strong> Under Anthropic's commercial API terms, Anthropic does not use data submitted through the API to train its models without our permission, and does not sell it. Anthropic does retain what we send it for a limited period under its own terms, for abuse-prevention and legal purposes. <strong>We do not have a Zero Data Retention arrangement with Anthropic</strong>, so we cannot tell you that your conversation is discarded the moment a response is returned.</p>
+    <p><strong>4.4 Automated processing.</strong> The Service uses automated systems to generate teaching content, scores, and reports. These are learning aids and estimates, not decisions that produce legal or similarly significant effects about you; see the Terms for their limits.</p>
+    <h2>5. How We Share Information</h2>
+    <p>We share personal information only as described here. <strong>We do not sell your personal information.</strong></p>
+    <p><strong>5.1 Service providers (subprocessors).</strong> AI processing (Anthropic); payment processing (Stripe); database, authentication, and hosting (Supabase); application hosting and compute (Render); and transactional email (Resend). <strong>We do not use any third-party analytics or advertising provider.</strong> A current list is available on request.</p>
+    <p><strong>5.2 Instructors.</strong> <em>(REWRITTEN 2026-08-27 — Scott's original described an enrollment-based model the Service does not implement.)</em> If you use a scan a professor published, what that professor can see is governed entirely by Section 7 and by <strong>your own choice</strong>, not by any arrangement between us and your school. We do not share your individual results with an instructor except at a level you selected.</p>
+    <p><strong>5.3 Legal, safety, and rights.</strong> We may disclose information if required by law or legal process, or where we believe in good faith it is necessary to protect the rights, safety, or property of users, the public, or the Company, or to enforce our Terms.</p>
+    <p><strong>5.4 Business transfers.</strong> If we are involved in a merger, acquisition, financing, or sale of assets, information may be transferred as part of that transaction, subject to this policy.</p>
+    <p><strong>5.5 Aggregated / de-identified data.</strong> We may create and share data that no longer identifies you, such as aggregate usage statistics or research findings.</p>
+    <h2>6. Your Consent Choices: Memory and Research</h2>
+    <p><strong>6.1 Learner memory.</strong> With your consent, we retain a personalized "memory" of your prior sessions so the Service can build on what you have already done. You can decline or turn this off; doing so may reduce personalization.</p>
+    <p><strong>6.2 Research and improvement.</strong> With your consent, we may use your data — preferring de-identified or aggregated forms — to research and improve the Service and its teaching methods. You can withdraw this consent for future use.</p>
+    <p><strong>6.3 Managing consent.</strong> You can review and change these choices in your account settings or by contacting us. Withdrawing consent does not affect processing already carried out.</p>
+    <h2>7. What Your Professor Can See</h2>
+    <p><em>(REWRITTEN 2026-08-27. This section is the one students actually need, and it must match the product exactly.)</em></p>
+    <p><strong>7.1 You choose, and only you.</strong> A professor who publishes a scan does <strong>not</strong> set what he can see about you — there is no control anywhere in Summit that lets him. You choose your own level, and you can change it in either direction at any time.</p>
+    <p><strong>We ask you after your scan, on your results screen</strong>, once you have read what you would actually be sharing. Until you answer, only the first row applies: silence is not agreement, and we never treat it as a yes.</p>
+    <table>
+    <thead><tr><th>Your choice</th><th>What your professor sees</th></tr></thead>
+    <tbody>
+    <tr><td><strong>Completion</strong> (the floor)</td><td>The name you gave — or "Anonymous" if you chose that — and that you completed the scan. Not your answers, not your results.</td></tr>
+    <tr><td><strong>Aggregate</strong></td><td>The above, plus your results folded into class-level totals, with no individual attribution — including the shared misconceptions described in 7.3.</td></tr>
+    <tr><td><strong>Named</strong></td><td>The above, plus your own specific gaps, listed under the name you gave — or under "Anonymous", if that is what you chose. Sharing your gaps and being named are <strong>separate choices</strong>; picking this one does not undo the other.</td></tr>
+    </tbody></table>
+    <p><strong>7.2 You decide, before you begin, whether your professor sees your name.</strong> The start screen asks you directly, and it will not let you past without an answer: give the name your professor knows you by, or choose to stay anonymous. There is no default and no drift — a name you never chose is not a name you gave. Whichever you pick applies at every level, including the lowest.</p>
+    <p>If you stay anonymous, your professor sees "Anonymous" on his list and cannot tell which row is yours. Your answers still count toward the class totals in 7.3. <strong>But he also cannot award you completion credit, because he cannot give credit to a row he cannot identify</strong> — so where a professor has offered credit for completing a scan, staying anonymous means asking him for the alternative assignment instead.</p>
+    <p><strong>Once you have given a name, it is on his list and you cannot take it back</strong> — see 7.4. That is why the choice comes before you start rather than after.</p>
+    <p><strong>What "anonymous" does and does not mean.</strong> It means your name is not attached. It does not mean your row is untraceable: you are still a separate row on the list, so your professor can see how many people took it anonymously and can read each anonymous set of gaps on its own. In a small class — or if you have mentioned taking it — someone could work out which row is yours. We would rather say that plainly than let you rely on something we cannot guarantee.</p>
+    <p><strong>7.3 Class misconceptions — what "aggregate" actually shows, and what it never shows.</strong> At the aggregate level and above, your professor sees a map of the mistaken ideas his class holds. Two rules govern it, and neither is ours to relax quietly:</p>
     <ul>
-      <li><strong>Account email</strong> — when you sign up via magic link.</li>
-      <li><strong>Session content</strong> — the transcripts of your tutoring sessions (your messages and the AI's responses), plus any documents you upload as source material.</li>
-      <li><strong>Usage data</strong> — token counts, session timestamps, system performance metrics. Used for cost tracking and debugging.</li>
-      <li><strong>Server logs</strong> — IP address, request paths, error messages. Standard web hosting logs.</li>
-      <li><strong>Credit balance and purchase history</strong> — how many credits you have, when you bought them, refund status.</li>
+    <li><strong>Only a short neutral label crosses — never your words.</strong> The map says something like</li>
     </ul>
-
-    <h2>What we do NOT collect</h2>
+    <p><em>"treats a pointer as the value it points to."</em> It never carries anything you typed, never a quotation, never a sentence written to you about your own answer. What you wrote stays between you and Summit.</p>
     <ul>
-      <li><strong>Payment card details.</strong> Card numbers, CVV, and expiry never touch Summit's servers. Stripe handles payment processing entirely on their PCI-DSS Level 1 certified infrastructure.</li>
-      <li><strong>Identifiers we don't need.</strong> We don't ask for legal names, addresses, phone numbers, or government IDs.</li>
+    <li><strong>A misconception is only shown once enough of the class shares it.</strong> At least two</li>
     </ul>
-
-    <h2>Why we collect it</h2>
-    <p>To provide the tutoring service, bill you for credits you purchase, debug problems when they arise, and improve the pedagogy through anonymized review of session patterns. Improving the product may include reading session transcripts to refine the AI's behavior. We do not conduct academic research on your data and we do not publish it. If you'd prefer your transcripts not be reviewed at all, email the address above and we'll mark your account.</p>
-
-    <h2>Third parties we share data with</h2>
-    <p>Summit is a small operation built on a few standard providers. We share the minimum necessary data with each:</p>
-    <ul>
-      <li><strong>Stripe</strong> — payment processing. Receives your email + payment details you enter on their checkout page. We receive only their <code>customer_id</code> and <code>payment_intent_id</code> back. <a href="https://stripe.com/privacy" target="_blank" rel="noopener">Stripe privacy policy</a>.</li>
-      <li><strong>Supabase</strong> — database hosting for accounts and session transcripts. Data is stored in the United States. <a href="https://supabase.com/privacy" target="_blank" rel="noopener">Supabase privacy policy</a>.</li>
-      <li><strong>Anthropic</strong> — the AI inference provider (Claude). Session content is sent to Anthropic for the tutoring AI to respond. Anthropic does not use API content for training by default. <a href="https://www.anthropic.com/privacy" target="_blank" rel="noopener">Anthropic privacy policy</a>.</li>
-      <li><strong>Render</strong> — application hosting. Standard server logs (IP, request paths) are visible to Render's infrastructure. <a href="https://render.com/privacy" target="_blank" rel="noopener">Render privacy policy</a>.</li>
-    </ul>
-
-    <h2>How long we keep it</h2>
-    <p>Account data and session transcripts are retained while your account is active. Server logs are retained for up to 30 days. Stripe retains payment records per their own policy (typically 7 years for compliance). If you delete your account, we delete your session content and credit balance from our database; Stripe payment records persist per their compliance requirements.</p>
-
-    <h2>Your rights</h2>
-    <ul>
-      <li><strong>Access</strong> — email us and we'll send you a copy of your data.</li>
-      <li><strong>Deletion</strong> — email us and we'll delete your account, transcripts, and credit balance. Stripe payment records persist per their policy.</li>
-      <li><strong>Correction</strong> — email us if any of your account data is wrong.</li>
-      <li><strong>Opt-out of transcript review</strong> — email us to mark your account "review opt-out" — transcripts will not be read for product improvement.</li>
-    </ul>
-
-    <h2>Children</h2>
-    <p>Summit is not designed for users under 13. We don't knowingly collect data from children. If you believe a child has signed up, email us and we'll remove the account.</p>
-
-    <h2>Updates</h2>
-    <p>We'll update this policy when our practices change. The effective date at the top will reflect the most recent update. Material changes (e.g. new third-party processors, broader data collection) will be communicated by email to active users.</p>
+    <p>students must hold an idea before it appears at all, and at least five students must have completed the scan and opted in before your professor sees any of the map. Below that, he is told the class is too small and shown nothing. This exists so that in a small class "someone believes X" cannot become "you believe X."</p>
+    <p><strong>7.4 Completion is a floor you cannot drop below.</strong> Once you begin a scan, you can lower what you share, but your professor will always be able to see <strong>that you took it</strong>. We tell you this before you start because it would be misleading to say you can take back everything.</p>
+    <p><strong>7.5 Changes take effect on next load.</strong> If you lower your sharing level while your professor has the class view open, his screen keeps showing the previous view until it is reloaded.</p>
+    <p><strong>7.6 If a scan promised nothing would be shared, nothing ever is.</strong> The level in force when you began is locked to your session. A professor who later widens what a scan shares cannot reach back and widen yours.</p>
+    <p><strong>7.7 Required, graded, or roster-linked use.</strong> We do not offer required or graded use, or a roster-linked dashboard identifying individual students, unless the institution and the Company have entered a written agreement (such as a data processing and FERPA addendum) and completed the institution's required review. <strong>No such agreement is in place.</strong> Where one exists, and where applicable, we would act as the institution's service provider and "school official" under FERPA, using student personal information only to provide the Service and not for advertising.</p>
+    <h2>8. Data Retention</h2>
+    <p>We keep personal information for as long as your account is active and as needed to provide the Service. <strong>You can delete any individual scan yourself from your dashboard at any time.</strong> After you close your account or ask us to delete your data, we delete or de-identify it within <strong>30 days</strong>, except where we must keep it to comply with law, resolve disputes, or enforce our agreements. Residual copies may persist in routine backups for up to <strong>30 days</strong> before being overwritten. We may retain de-identified or aggregated data indefinitely.</p>
+    <h2>9. Your Rights and Choices</h2>
+    <p><strong>9.1 General.</strong> You can access and update account information in the Service, and you can request access to, correction of, or deletion of your personal information, or a copy of it, by contacting us at <strong>support@summitproficiency.com</strong>. We will respond as required by applicable law and may need to verify your identity.</p>
+    <p><strong>9.2 Marketing.</strong> You can opt out of promotional emails using the unsubscribe link or by contacting us. We will still send necessary account and transactional messages.</p>
+    <p><strong>9.3 EU/UK users.</strong> If you are in the European Economic Area or the United Kingdom, you may have rights to access, rectify, erase, restrict, or object to processing, and to data portability, and to lodge a complaint with a supervisory authority. Where we rely on consent, you may withdraw it at any time. Our legal bases include performance of our contract with you, your consent, and our legitimate interests in operating and improving the Service.</p>
+    <p><strong>9.4 California users.</strong> If you are a California resident, you may have rights to know, delete, and correct personal information, and to opt out of "sale" or "sharing" of personal information. We do not sell your personal information. You may exercise these rights using the contact details below, and we will not discriminate against you for doing so.</p>
+    <p><strong>9.5 Do Not Track.</strong> The Service does not respond to browser "Do Not Track" signals, which are not yet standardized.</p>
+    <h2>10. Cookies and Similar Technologies</h2>
+    <p><strong>We use no optional cookies, no tracking cookies, and no third-party analytics.</strong> There is nothing here to opt out of.</p>
+    <p>We use your browser's local storage to keep you signed in and to remember your preferences between visits. This is essential to the Service — it is how the Service knows it is still you — and it is not shared with anyone. We set a small number of functional cookies for the same purpose. You can clear both through your browser, but doing so will sign you out.</p>
+    <h2>11. Children's Privacy</h2>
+    <p>The Service is intended for users 18 and older, and for users 13–17 only with the consent and supervision of a parent, guardian, or authorized institution, as described in the Terms. We do not knowingly collect personal information from children under 13 without the consent required by law. If you believe a child under 13 has provided us personal information without the required consent, contact us and we will take appropriate steps to delete it.</p>
+    <h2>12. Security</h2>
+    <p>We use reasonable administrative, technical, and organizational measures designed to protect personal information. However, no method of transmission or storage is completely secure, and we cannot guarantee absolute security. Please keep your account credentials confidential and notify us of any suspected unauthorized access.</p>
+    <h2>13. International Users and Data Transfers</h2>
+    <p>We operate in the United States, and we and our providers process and store information in the United States and potentially other countries. If you access the Service from outside the United States, you understand that your information will be transferred to and processed in the United States, where privacy laws may differ from those in your location. Where required, we use appropriate safeguards for such transfers.</p>
+    <h2>14. Third-Party Links</h2>
+    <p>The Service may link to third-party sites or services we do not control. This policy does not apply to them, and we are not responsible for their privacy practices.</p>
+    <h2>15. Changes to This Policy</h2>
+    <p>We may update this Privacy Policy from time to time. If we make material changes, we will take reasonable steps to notify you, such as posting the updated policy with a new effective date or notifying you through the Service. Your continued use of the Service after changes take effect means you accept the updated policy.</p>
+    <h2>16. Contact Us</h2>
+    <p><strong>Christensen Harker LLC</strong> Summit — <strong>summitproficiency.com</strong> Email: <strong>support@summitproficiency.com</strong></p>
   </main>
 </body>
 </html>
