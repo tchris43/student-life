@@ -95,12 +95,14 @@ material shared nothing stays **permanently invisible**.
    the actual choice, and the completion-rung table row now reads *"the name you gave —
    or 'Anonymous' if you chose that."*
 
-   ⚠ **This creates a live interaction with the Reynolds credit term** (`08` §2.3): an
-   anonymous completion cannot be credited, because the professor cannot award credit to
-   a row he cannot identify. §7.2 now says so plainly and routes those students to the
-   alternative assignment. **`08` should say the same thing** — right now it does not,
-   and a professor who reads only `08` will not know that some completions arrive
-   uncreditable. Check that before Reynolds signs.
+   ⚠ **This interacts with the Reynolds credit term.** An anonymous completion cannot be
+   credited, because the professor cannot award credit to a row he cannot identify. §7.2
+   of the policy now says so and routes those students to the alternative assignment.
+   `08` **§4** already said it in full — the gap was that **§2.3, the credit term
+   itself**, did not point at it, so a professor reading the clause he is agreeing to
+   would not reach the consequence. Fixed 2026-08-27: §2.3 now carries the consequence
+   and points to §4. `08` §4 was also corrected — it described the name as "optional free
+   text a student may leave blank," which is no longer the mechanism.
 
 **§7 was re-reconciled 2026-08-27** against the class-misconceptions rulings of
 2026-08-26: a new **§7.3** states that the aggregate rung carries the class
@@ -148,11 +150,14 @@ to share. Inaccurate output (§5, §16) and no-grade-guarantee (§6) were alread
 3. **Refund window** (§10.5) — draft says 14 days for unused credits. At $10 for
    5 sessions, decide whether a window is worth administering versus "unused credits
    refundable on request."
-4. ⚠ **Arbitration and class-action waiver** (§21.2–21.4). Scott flagged these for
-   counsel; none is coming, so this is an accepted-risk decision. **Keeping them is the
-   conventional and more protective choice** for a consumer app. Dropping them means
-   deleting §21.2–21.4 and keeping §21.5. **Decide deliberately — do not publish having
-   never read them.**
+4. ~~Arbitration and class-action waiver~~ ✅ RESOLVED 2026-08-27: **keep §21.2–21.4
+   as written.** Scott flagged them for counsel; none came, so Taylor ruled it as an
+   accepted risk after reading them. Reasoning: the class-action waiver is the only
+   thing standing between a $10 product and a bundled suit worth real money, the
+   arbitration clause is most of what makes the waiver worth having (keep or drop them
+   together — keeping §21.4 alone is incoherent), and §21.5 still leaves small-claims
+   court open so a student with a genuine grievance has a forum. This is the
+   conventional consumer-app default. **Not a blocker anymore.**
 5. **Under-18 users.** §3.1 sets 18+, with 13–17 only under adult consent. University
    students are almost all adults, so this is likely fine — but if Summit is ever
    pointed at a high-school course, this section breaks first.
