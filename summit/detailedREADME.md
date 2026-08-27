@@ -39,6 +39,67 @@ Canonical contract for the Probe Scorer's numeric output. Agents working on the 
 - Provenance: shared-todo **#51** (Scott's ruling) → resolves the open decision in shared-todo **#27**. Implemented under the probe master-spec rework (gameplan flag `probe-master-rework-active`: `sessions.probe_lecture_score` + `EMIT_REPORTS_TOOL` schema).
 - ⚠ **Spec reconciliation pending:** `notes/specs/probe_scoring_report_spec.md` still reads *"no numeric score is produced anywhere"* (its earlier no-score framing). That LOCKED spec needs a reviewed amendment to match this contract — do not treat the spec's no-score line as current.
 
+### Who decides what a professor sees about a student (decided 2026-08-27, Taylor)
+
+The single most consequential design decision in the probe, because the whole BYU pilot
+rests on it. In one sentence: **the student decides, twice, and the professor decides
+nothing.**
+
+**Why it is built this way rather than the obvious way.** The obvious design — a
+professor picks a privacy level when he publishes a scan — is the one Summit shipped
+first, and it is the one that would have cost the most. A professor setting a sharing
+level on students' behalf is one of four things that would take this pilot out of
+"a tool students choose to use" and into an institutional deployment requiring BYU's
+formal FERPA and security review, a data-processing agreement, and a "school official"
+designation. None of those have been done, and the pilot is scoped precisely so they
+are not needed. (`notes/legal/reviewed/08_Reynolds_Pilot_Understanding_draft.md` §2 lists
+all four; `11_FERPA_non_involvement_checklist.md` is the standing re-check.) The
+professor himself independently said it felt wrong: *"I can also choose the privacy, but
+that is weird because I thought my students had to choose that."*
+
+**The two student decisions, and why they are at different moments.**
+
+1. **Who am I? — before the scan starts.** The start screen makes the learner choose a
+   display name or deliberately stay anonymous, and will not open Begin until they
+   answer. It is *before* because it is irreversible: the professor sees the name and
+   the completion from the moment the scan starts, and no later choice takes that back.
+2. **What do they see? — after the scan ends.** Three rungs on the report screen: *my
+   gaps with my name*, *my gaps but not my name*, *just that I finished*. It is *after*
+   because the learner can only judge what they would be sharing once they have read it —
+   and because asking during the scan put a consent banner on top of the question.
+
+The two are **independent**. Sharing your gaps and being named are separate decisions,
+and the product never bundles them: an anonymous learner can share their specific gaps
+and arrives on the roster as "Anonymous".
+
+**How the mechanism survived the policy change.** The privacy ladder is unchanged:
+`effective = min(material level, max(completion, student level))`. What changed is only
+the *input* — every professor-created material is now pinned to the top of the ladder
+(`PROF_MATERIAL_REPORT_MODE`, derived from `REPORT_MODE_ORDER` so a future rung cannot
+leave the pin one short), so the material term can never bind. The `report_mode` column
+and the `Math.min` were deliberately kept rather than deleted: pinning an input is cheap
+and reversible, removing a privacy cap is neither.
+
+**The two floors, which cannot be switched off, and are said out loud because of it:**
+
+- **Completion is a floor.** A student who participated cannot drop below "the professor
+  can see I took this." Telling them they can take it all back would be false.
+- **`disclosed_mode` is write-once.** A student who began while the material disclosed
+  less consented to less, and raising a ceiling must never reach back. Sessions locked at
+  `none` stay invisible forever, even to the completion floor.
+
+**The honest limit.** "Anonymous" means unnamed, not unlinkable — an anonymous learner is
+still their own row, so in a small section they can be identified by elimination. The
+5-student cohort gate on misconceptions is the mitigation for the sharpest version of
+this. Summit does not claim otherwise to students, and the pilot understanding states it
+to the professor.
+
+**Where the copy lives.** The pre-begin notice is ONE ruled string (`DISCLOSURE_NOTICE`
+in `lib/probe-v2.js`), mirrored in `public/probe.html` and pinned character-for-character
+by a test, because a privacy sentence that drifts in one of three places is worse than no
+sentence. The governing rule when copy and payload disagree: **the copy is the promise
+and the payload is the bug.**
+
 ### Server exists to protect the API key
 The browser cannot call Claude's API directly because that would expose the API key in frontend code. Anyone could scrape it and run up the bill. The server acts as a secure middleman — the API key lives on the server only.
 

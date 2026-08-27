@@ -83,16 +83,29 @@ WHEN the professor views their course,
 THEN they can see that this learner completed it,
 AND they cannot see the learner's score, gaps, objectives, or answers.
 
-*Implementation note: this is the existing `report_mode: 'completion'` disclosure level
-(`lib/probe-v2.js:1283`), whose learner-facing notice already reads "Your instructor will
-see that you completed this — not how you did." Lecture Mode adds no new disclosure
-level and must not.*
+*Implementation note, REVISED 2026-08-27. This used to say "set the material's
+`report_mode` to `completion`". **A professor can no longer set a level at all** — every
+professor material is pinned to the top of the ladder and `/configure` ignores any level a
+client sends, because him setting one on students' behalf is trigger (d) in the pilot
+understanding §2. So A4 is no longer achieved by configuring a ceiling; it is the state a
+learner is ALREADY in until they choose otherwise, since completion is the floor and
+silence is never agreement. Lecture Mode therefore needs **no disclosure work at all** to
+satisfy A4 — which is a simplification, not a gap. It still adds no new disclosure level
+and must not. If Lecture Mode ever needs to FORCE completion-only regardless of what the
+learner chooses, that is a new ceiling on a student's own decision and has to be ruled on
+as a consent change, not implemented as a config default.*
 
 **A5 — the learner is told before they start.**
-GIVEN a lecture probe with completion visible to the professor,
-WHEN the learner begins,
-THEN they are shown the disclosure notice for that level,
+GIVEN a lecture probe with anything visible to the professor,
+WHEN the learner reaches the start screen,
+THEN they are shown the disclosure notice **before the Begin button, not during the scan**,
+AND they must answer how they appear on the professor's list — a name, or anonymous —
+before Begin opens,
 AND the level is locked at probe start and never updated for that session.
+
+*Revised 2026-08-27: "the notice for that level" is gone with the per-level copy. There is
+ONE notice now (`DISCLOSURE_NOTICE`), it states the floor, and the rungs are described
+where they are actually chosen — on the report screen, after the scan.*
 
 **A6 — probe length follows the material. [Claude-filled]**
 GIVEN a lecture whose assumed-knowledge set has N entries,

@@ -69,9 +69,14 @@ objective only where a gap was marked; cap 3 (spec A1/A2/A3).
   to mirror — steps 1–4 are all shape. Expect the rework to land there.
 - **The three Claude-filled numbers** (cap 3, the F2 threshold, A6's length rule) are
   the first three things to move if the output feels wrong. They are marked in the spec.
-- **`report_mode: 'completion'` is untested end-to-end.** The disclosure string exists
-  (`probe-v2.js:1283`) but no shipped mode has used that level; verify a real professor
-  view before Reynolds does.
+- **~~`report_mode: 'completion'` is untested end-to-end.~~ MOOT 2026-08-27.** A professor
+  can no longer set a level; every professor material is pinned to the top of the ladder
+  and the STUDENT's own choice is the only thing that moves. Completion-only is not a mode
+  to configure — it is the state every learner is in until they choose otherwise, and it is
+  now exercised on every session rather than by a level nobody had used. The risk that
+  replaces it: **verify a real professor view where NO student has shared**, which is what
+  Reynolds will actually see on day one and reads as a broken feature if nothing explains
+  it.
 - **No eval.** Per CLAUDE.md, a load-bearing LLM judgment needs a real-data eval as its
   ship gate. The judgment here is *"what does this document assume?"*, it is silent when
   wrong, and it has no eval. Ship dark until it does.

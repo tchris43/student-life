@@ -7,6 +7,17 @@ One open decision flagged inline (§Open decisions). Branch: `feat/probe-v2-scor
 
 ## 0. Open decisions (need Taylor)
 
+> **SUPERSEDED IN PART, 2026-08-27.** Decision 1 below is now moot: the professor no
+> longer picks a `report_mode` at all. Every professor-created material is pinned to the
+> TOP of the ladder (`PROF_MATERIAL_REPORT_MODE`) and `/configure` ignores any level a
+> client sends, because a professor setting a sharing level on students' behalf is
+> trigger (d) in `notes/legal/reviewed/08_Reynolds_Pilot_Understanding_draft.md` §2. The
+> column, the `min()` ceiling and everything else in this plan are UNCHANGED and still
+> describe the shipped code — only the input moved. Left as written below because it is
+> the record of why the default was `none`, which still governs the learner's own project
+> probe. See `pilot_hub.md` and `detailedREADME.md` for the current design.
+
+
 1. **`report_mode` default = `none` (RESOLVED 2026-06-12).** Disabling is the
    *privacy-safe* default, and an absent field = no collection (never accidental
    over-collection). So configure's `reportMode` is **optional**; absent → `none`.

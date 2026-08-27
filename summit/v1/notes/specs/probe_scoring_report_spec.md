@@ -98,19 +98,27 @@ Probe Mode is Summit's **free, enrolled-students-only** diagnostic tier. It meas
 **The contract:** completion is always visible to the professor. Everything above it requires the student's explicit, revisable choice.
 
 - Given a professor configured any level above "nothing", When a student completes the probe, Then the professor sees **that they completed it** — regardless of any choice the student made. Completion is the floor, not a choice.
-- Given a professor configured a level above completion, When the student starts the probe, Then they are asked once whether to share their results, and their answer is stored as **the concrete level in effect at that moment** — not as a boolean. *(A boolean would silently escalate every prior yes when a professor later raises their level.)*
+- Given a probe that shares anything, When the student **finishes** and reaches their report, Then they are asked which of three rungs to share — *my gaps with my name* / *my gaps but not my name* / *just that I finished* — and their answer is stored as **the concrete level**, not as a boolean. *(A boolean would silently escalate every prior yes when a ceiling later rises.)*
+  - **REVISED 2026-08-27 (Taylor): the ask is at the END, not at probe start.** Asking before the first question requested a decision at the moment the student had least information, and it was the second half of a walk complaint — *"this consent thing is annoying because it blocks the question."* There is no share control on the scan screen at all now.
+  - **THREE rungs, always three.** They used to be two buttons — the professor's configured level vs. completion — which was invisible until his picker was pinned to the top rung and the anonymous middle silently lost its button. The middle rung is what makes the class map work without identifying anyone.
+  - Given the session's own locked `disclosed_mode` is below a rung, Then that rung is **not offered**: choosing it would be a promise `shapeProfReport`'s `Math.min` would silently break.
 - Given a student who has not answered, or who abandoned the probe, Then their stored level is **completion only**. Silence is not agreement.
 - Given a student changes their choice later, When they raise **or** lower it, Then the professor's view reflects the new level immediately, in both directions.
 - Given a professor raises their configured level above what a student stored, Then that student **stays at their stored level** and is not escalated.
 - Given a professor lowers their configured level, Then students are capped at the lower level regardless of what they stored.
-- Given a professor is configuring the report level, When they select any level above completion, Then they are told **each student must still opt in individually** — so the configured level is understood as a ceiling, not a guarantee of what they will see.
+- **SUPERSEDED 2026-08-27 (Taylor): the professor no longer configures a level at all.** He does not select one, so there is nothing to tell him at selection time. Every professor material is pinned to the top rung so his ceiling can never bind, and the create-probe form states the consequence instead: he always sees the name of anyone who completed, and their results only if they choose to share. **WHY it was removed rather than reworded:** a professor setting a sharing level on students' behalf is trigger (d) in `notes/legal/reviewed/08_Reynolds_Pilot_Understanding_draft.md` §2 — one of the four things that would push the pilot into BYU's formal FERPA and security review.
+- **NEW 2026-08-27 — the student says who they are.** Given a student reaches the start screen, When they try to begin, Then they must first answer how they appear on the professor's list: a name they type, or a deliberate choice to stay anonymous. Nothing is preselected and Begin is disabled until they answer, because a field that silently defaults to anonymous is not consent and neither is one everybody drifts into naming themselves in.
+  - Given they choose a name, Then it is stored ONCE, on the first exchange, and no later turn can change it.
+  - Given they stay anonymous, or type only whitespace, Then nothing is stored and the professor's roster shows **"Anonymous"** — never a blank cell, never an email, never a user id.
+  - Given they stayed anonymous, When they later share at the top rung, Then their gaps cross **listed as "Anonymous"**. Sharing detail and being identified are independent choices and the product says so where the choice is made.
+  - **The cost is stated at the choice:** a professor cannot award completion credit to a row he cannot identify, so an anonymous student who wants the credit takes the alternative assignment (§2.3 of the pilot understanding) instead.
 - Given `disclosed_mode`, Then it remains written once at probe start and is **never** updated — provenance only (what the student was told), no longer the visibility gate. The student's current stored level is a separate field.
 
-**Effective visibility** = min(the professor's **current** configured level, the student's **current** stored level).
+**Effective visibility** = min(the material's **current** level, max(completion, the student's **current** stored level)). Since 2026-08-27 the material term is pinned to the top of the ladder for every professor-created material, so in practice the student's own level is the only thing that moves — but the `min` stays, because the pin is an input change and the ceiling is the mechanism.
 
 **Failure cases**
 - Given a student with no stored level at all (sessions predating this change), Then they are treated as completion-only. **This makes some currently-visible reports go quiet — a behavior change on live data.** Whether to backfill existing `disclosed_mode` as the stored choice is **OPEN** (see Non-spec follow-up).
-- Given a professor configured "nothing", Then no choice is presented to the student and nothing is visible, whatever they stored.
+- Given a material at "nothing" (only a learner's own project probe can be, now), Then no choice is presented to the student, no name is asked for, and nothing is visible whatever they stored.
 
 ### Conversion
 - Given the learner declines the offer, When they decline, Then they see a polite message.

@@ -831,8 +831,8 @@ Four of Scott's rulings, shipped together. All four share one principle: **decid
 - **If the card judge pushes back on a bare fact** (#268): it is handed `CARD KIND (authored, do NOT second-guess)` and must not re-derive it. Check that `kind` is reaching `buildJudgeMessages` and that the deck payload still carries it — it used to be dropped before the UI.
 
 ## Probe — student opt-in for professor visibility (migration 064)
-- If **a professor's report shows a roster but no scores / an all-blank concept map**: expected, not a bug — no student has opted in. Effective visibility = min(material `report_mode`, max(completion, `sessions.student_share_level`)). Check `SELECT student_share_level, disclosed_mode FROM sessions WHERE material_id='…'`; all-null means the ask isn't reaching students.
-- If **the share ask never appears for a learner**: check `shareMode` in the `/api/probe/v2/:id/result` response (and `disclosure.mode` from `/start`). `none` or `completion` renders no control by design — there is nothing above the floor to opt into. A resumed (first-session-probe) session is asked ONLY via `/result`, never `/start`.
+- If **a professor's report shows a roster but no scores / an all-blank concept map**: expected, not a bug — no student has opted in. Effective visibility = min(material `report_mode`, max(completion, `sessions.student_share_level`)). Check `SELECT student_share_level, disclosed_mode FROM sessions WHERE material_id='…'`; all-null means the ask isn't reaching students. Since 2026-08-27 the material side can no longer be the cause — every professor material is pinned to the top rung — so an empty map is always the student side.
+- If **the share ask never appears for a learner**: it lives ONLY on the result screen as of 2026-08-27 — there is no control on the scan screen at all, deliberately. Check `shareMode` in the `/api/probe/v2/:id/result` response: `none` renders nothing, because a probe that shares nothing has nothing to opt into. Rungs above the session's locked `disclosed_mode` are also not offered, since choosing one would be a promise `shapeProfReport`'s `Math.min` would silently break.
 - If **a student says they opted in but the professor can't see them**: check `disclosed_mode` — a session probed while the material shared nothing is suppressed entirely in `shapeProfReport` (lib/probe-v2.js), whatever they later chose. That promise is deliberate and outranks the completion floor.
 - If **a student's exposure jumped when the professor raised the report level**: that's a bug — `student_share_level` stores a concrete level for exactly this reason. Check it wasn't written as a boolean-ish value; `sessions_student_share_level_check` should have rejected anything off-ladder.
 - If **the share ask renders collapsed to just a ⚙ line before the learner ever answered**: that's a consent bug, not a cosmetic one. `paintShareAsk` (public/probe.html) gates the collapse on `shareLevel !== null` and nothing else — a null level means *never answered*, and folding the question behind an icon turns "they didn't answer" into "they were never asked". Check `adoptShareState` isn't coercing a null `shareLevel` into a string.
@@ -854,44 +854,98 @@ Four of Scott's rulings, shipped together. All four share one principle: **decid
 - If **`getProbeReportsForMaterial` stops filtering with no error**: check `user_id` is still in its `.select(…)` list. Dropped from the select, every row reads `undefined`, nothing matches the owner, and the preview silently counts again — pinned by a contract test in `tests/unit/probe-v2-db.test.js`.
 - To count what is already in prod: `select count(*) from sessions s join probe_materials m on m.material_id=s.material_id where s.user_id=m.owner_user_id;` (50 rows across 25 materials as of 2026-08-26; nothing was deleted).
 
-## Probe — the learner DISCLOSURE notice (2026-08-24)
+## Probe — the learner DISCLOSURE notice (2026-08-24, rewritten 2026-08-27)
 
-Distinct from the share ask above it. The ask is a CHOICE (opt in to sharing gaps);
-the notice is a STATEMENT of what the professor gets either way. They share the
-`.disclosure` banner shell and nothing else — do not merge them.
+Distinct from the share ask. The ask is a CHOICE (which rung to share); the notice is
+a STATEMENT of what the professor gets either way. **They no longer share a screen:**
+the notice is on the START screen above Begin, and the ask is on the RESULT screen.
+Do not merge them and do not move either back into the scan.
 
-- If **a learner is never told their professor will see the completion**: check that
-  `renderDisclosureNotice()` is actually called. It runs in exactly two places in
-  `public/probe.html` — `begin()` (mint) and `resume()` (re-entry). The original bug
-  (fixed 2026-08-24) was that neither existed: `begin()` read `j.disclosure.mode` and
-  threw `.notice` away, and the only rendered surface was the share ask, which
-  returns early for `completion` and `none`. So NO mode reached a learner.
-- If **the notice is missing only on re-entry**: a resumed session never sees
-  `/start`'s `disclosure` — it comes in through `/api/probe/v2/:id/result`'s
-  `disclosureNotice`, adopted by `adoptShareState`. Check that field is present in
-  the response; `handleProbeV2Result` reads it off `result.shareMode`, which is the
-  SESSION's stored `disclosed_mode` (`db.js` getProbeResult), not the material's.
-- If **a learner is shown a notice that doesn't match what their session shares**:
-  something is reading the material's current `report_mode` instead of the session's
-  locked `disclosed_mode`. A professor may raise or lower the material mid-term; the
-  session's own lock is authoritative on both doors. Pinned by
-  `tests/unit/probe-disclosure-notice.test.js` and
-  `tests/unit/probe-start-resume-contract.test.js`.
-- If **the notice reads "Your professor will see information about this scan…"**:
-  that is `DISCLOSURE_FALLBACK` in `public/probe.html`, i.e. the mode had no copy.
-  Either the server added a report mode without adding a `DISCLOSURE_NOTICES` entry
-  (`lib/probe-v2.js`), or the notice text never arrived. It is deliberately
-  fail-CLOSED — completion is the floor of `REPORT_MODE_ORDER`, so the sentence is
-  true of any mode — but seeing it in the wild means copy is missing.
-- If **the notice is absent on a resumed session after a `/result` failure**: known
-  and unfixed. `enterResumedSession`'s catch falls through to `resume()` without
-  `adoptShareState` ever running, so `shareMode` stays at its `'none'` default and
-  the banner stays hidden. This is the one path that still fails open.
+- If **a learner is never told their professor will see their completion**: the notice
+  is now STATIC MARKUP — `#startDisclosure` in `public/probe.html`, not rendered by any
+  function. If it is missing, the div is missing. It is pinned character-for-character
+  against `DISCLOSURE_NOTICE` (`lib/probe-v2.js:1843`) by
+  `tests/unit/probe-prof-picker-removed.test.js`, so the two cannot drift.
+- If **a learner reaches the scan without seeing it at all**: they came through a door
+  that does not mint here. Two server paths mint a probe and hand the learner over —
+  probe-first at session start, and the legacy `end_intake` fork — and both land on
+  `resume()`. That function shows the start screen when the transcript is EMPTY, which
+  is the "they have not really started yet" test. Check `loadPriorTurns()` returned
+  `[]` and not `null`: a FAILED read is not an empty one and deliberately routes into
+  the chat with the composer sealed.
+- If **a learner who resumed mid-scan is shown the start screen again**: their
+  transcript read came back empty when it should not have. That is the same
+  `loadPriorTurns()` distinction from the other side.
+- If **the notice varies by mode, or you are looking for per-mode copy**: there is none
+  any more. `DISCLOSURE_NOTICES` still exists so every call site keeps its `'none'`
+  guard, but all three non-`none` keys are the SAME string — the identity is asserted
+  by `probe-prof-picker-removed.test.js`. The professor no longer sets a level, and at
+  probe start the student has not chosen one, so there is nothing to vary on: the
+  notice states the FLOOR. The rungs are described where they are chosen, on the report.
+- If **a resumed learner sees no notice**: expected. They were told before they began;
+  re-showing it is the intrusive banner arriving by another door. `/result` still
+  carries `disclosureNotice`, so a resume-side surface is one line away if it is ever
+  ruled to be owed.
+- If **the fork-door learner is streamed straight in after a `/result` failure**: fixed
+  2026-08-27. `shareMode` is `'none'` both when a probe shares nothing and when the read
+  failed, so `resume()` also tracks `shareKnown` and only skips the screen for a probe
+  it KNOWS shares nothing. If this regresses, the gate is failing open on consent.
 - If **the answer box collapses at the closing problem**: `.chat-col` is an explicit
-  grid in `data-mode="transfer"` and EVERY child must name its row —
-  `#disclosureNotice` row 1, `#shareAsk` row 2, `.messages`/`.input-area` row 3, over
-  `grid-template-rows: auto auto minmax(0, 1fr)`. Below 860px that grid is replaced
-  by flex and the grid properties go inert; check which branch you are in first.
+  grid in `data-mode="transfer"` and EVERY child must name its row. As of 2026-08-27
+  both banners are gone from that column, so it is back to
+  `grid-template-rows: auto minmax(0, 1fr)` with `.messages` / `.input-area` in row 2.
+  Below 860px that grid is replaced by flex and the grid properties go inert; check
+  which branch you are in first. Pinned by `tests/browser/transfer-composer.spec.js`.
+
+## Probe — the learner NAME, and why the roster says "Anonymous" (2026-08-27)
+
+- If **every student on a professor's roster reads "Anonymous"**: `sessions.tester_name`
+  is null for them. That was true of 92 of 99 sessions before the start-screen name
+  choice shipped, and it is still the correct display for anyone who chose anonymity.
+  Check `SELECT tester_name FROM sessions WHERE material_id='…'` before assuming a bug.
+- If **a learner typed a name and the roster still says "Anonymous"**: check the WIRE
+  first, not the UI. `public/probe.html` sends `testerName` on the chat turn;
+  `buildProberDeps` (`server.js`) passes it through `normalizeTesterName` into
+  `persistProbeExchange`. That line hardcoded `null` until 2026-08-27, which made the
+  whole feature inert with a correct-looking request leaving the browser — no browser
+  test can see this. Pinned by `tests/unit/probe-tester-name.test.js`.
+- If **a name reaches the DB but is wrong**: `recordChatExchange` (`db.js`) fills
+  `tester_name` only when the column is EMPTY. It is written once, on the first
+  exchange, and no later turn can change it — which is why it is safe to send every
+  turn, and why a learner cannot rename themselves mid-scan.
+- If **a roster row is BLANK rather than saying "Anonymous"**: a whitespace-only name
+  got stored. `_rosterName` (`lib/probe-v2.js:2112`) trims before its fallback and
+  `normalizeTesterName` nulls whitespace on the way in; if a blank appears, one of
+  those was bypassed by a direct write. Pinned by `tests/unit/probe-roster-name.test.js`.
+- If **the roster shows an email or a user id**: stop and treat it as a leak. `user_id`
+  is read and dropped in `db.js` (`getProbeReportsForMaterial`) before
+  `shapeProfReport` sees it, and `_rosterName` must never fall back to an identifier.
+  That is the counter-example the roster contract test injects.
+- If **the top share rung tells a named learner they appear as "Anonymous"**: the page
+  is reading its own `testerName` (set only by the start screen, so null after any
+  reload) instead of `hasName` from `/result`. Fixed 2026-08-27; pinned by
+  `tests/browser/probe-share-rungs.spec.js`.
+
+## Probe — the professor's privacy picker is GONE (2026-08-27)
+
+- If **you are looking for the "Student score privacy" select on `professor.html`**: it
+  was removed. A professor setting a sharing level on students' behalf is trigger (d)
+  in `notes/legal/reviewed/08_Reynolds_Pilot_Understanding_draft.md` §2. A hidden input
+  keeps the form's shape; the server ignores it either way.
+- If **a new material comes out at some level other than `named_gaps`**:
+  `POST /api/probe/v2/configure` pins every professor material to
+  `probeV2.PROF_MATERIAL_REPORT_MODE` (`lib/probe-v2.js:1809`), derived as the top of
+  `REPORT_MODE_ORDER`. A client-sent `reportMode` is IGNORED, not rejected — a 400
+  there would imply the caller gets a say. The learner's OWN project probe still mints
+  at `'none'` (`server.js`, the projects probe route): it has no professor audience.
+- If **a professor's report is empty even though the material is at the top rung**:
+  that is the expected state until students share. The pin raises the CEILING only;
+  `shapeProfReport` still caps at `min(material, max(completion, student))` and an
+  unanswered student sits at the floor.
+- If **you need the old per-material control**: `PUT …/material/:id/report-mode` still
+  exists and still works. Nothing in the UI calls it. Raising cannot widen an
+  already-minted session (`disclosed_mode` is write-once) but LOWERING silently caps
+  students who did choose to share.
 
 ## `hidden` attribute does nothing on a <label> inside a modal (2026-08-04)
 
