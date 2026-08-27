@@ -51,6 +51,8 @@ function inline(s) {
   return t;
 }
 
+const NL = String.fromCharCode(10);
+
 function render(md) {
   const lines = md.split('\n');
   const out = [];
@@ -89,6 +91,44 @@ function render(md) {
       i++; continue;
     }
 
+    // Blockquote — the agreement uses these for the "why this term exists"
+    // asides, which are the most-read part of the document. Rendering them as
+    // literal "&gt;" made section 2 unreadable.
+    if (t.startsWith('>')) {
+      closeList();
+      const q = [];
+      while (i < lines.length && lines[i].trim().startsWith('>')) {
+        q.push(lines[i].trim().replace(/^>\s?/, ''));
+        i++;
+      }
+      out.push('<blockquote>' + render(q.join(NL)) + '</blockquote>');
+      continue;
+    }
+
+    // Ordered list. A numbered item may carry indented continuation lines and a
+    // nested bullet block; both belong INSIDE the <li>, or the numbering restarts
+    // and the document reads as though the terms are unrelated.
+    if (/^\d+\.\s+/.test(t)) {
+      closeList();
+      out.push('<ol>');
+      while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
+        const chunk = [lines[i].trim().replace(/^\d+\.\s+/, '')];
+        i++;
+        while (i < lines.length) {
+          const raw = lines[i];
+          const n = raw.trim();
+          if (n === '') { chunk.push(''); i++; continue; }
+          if (/^\d+\.\s+/.test(n)) break;
+          if (!/^\s/.test(raw) && !n.startsWith('>')) break;
+          chunk.push(n); i++;
+        }
+        while (chunk.length && chunk[chunk.length - 1] === '') chunk.pop();
+        out.push(`<li>${render(chunk.join(NL)).replace(/^<p>|<\/p>$/g, '')}</li>`);
+      }
+      out.push('</ol>');
+      continue;
+    }
+
     if (/^[-*]\s+/.test(t)) {
       if (!inList) { out.push('<ul>'); inList = true; }
       out.push(`<li>${inline(t.replace(/^[-*]\s+/, ''))}</li>`);
@@ -101,7 +141,8 @@ function render(md) {
     i++;
     while (i < lines.length) {
       const n = lines[i].trim();
-      if (n === '' || n === '---' || /^#{1,4}\s/.test(n) || /^[-*]\s/.test(n) || n.startsWith('|')) break;
+      if (n === '' || n === '---' || /^#{1,4}\s/.test(n) || /^[-*]\s/.test(n)
+        || /^\d+\.\s/.test(n) || n.startsWith('|') || n.startsWith('>')) break;
       buf.push(n); i++;
     }
     out.push(`<p>${inline(buf.join(' '))}</p>`);
@@ -132,6 +173,10 @@ function page({ title, effective, body }) {
     table { border-collapse: collapse; width: 100%; margin: 14px 0; font-size: 0.92em; display: block; overflow-x: auto; }
     th, td { border: 1px solid #e5e5e0; padding: 8px 10px; text-align: left; vertical-align: top; }
     th { background: #faf9f7; font-weight: 600; }
+    ol { padding-left: 22px; }
+    ol > li { margin: 10px 0; }
+    blockquote { margin: 10px 0 10px 0; padding: 8px 14px; border-left: 3px solid #e5e5e0; background: #faf9f7; color: #444; font-size: 0.94em; }
+    blockquote p { margin: 6px 0; }
     a { color: #e85d4a; }
     @media (max-width: 600px) { .legal { padding: 32px 18px; } h1 { font-size: 1.5em; } }
   </style>
@@ -148,9 +193,19 @@ function page({ title, effective, body }) {
 `;
 }
 
+// `dir` decides who can read it. PUBLISHED pages go to public/legal/ and are
+// world-readable; the Reynolds understanding is a private agreement between two
+// parties and MUST NOT land there. Getting this wrong publishes a named
+// professor's signed terms to the open internet, so the destination is explicit
+// on every job rather than defaulted.
+const PUBLISHED = OUT;
+const PRIVATE = path.join(ROOT, 'notes', 'legal', 'to_send');
+
 const JOBS = [
-  { src: 'CANONICAL_privacy_policy.md', out: 'privacy.html', title: 'Privacy Policy' },
-  { src: 'CANONICAL_terms_of_service.md', out: 'terms.html', title: 'Terms of Service' },
+  { src: 'CANONICAL_privacy_policy.md', out: 'privacy.html', title: 'Privacy Policy', dir: PUBLISHED },
+  { src: 'CANONICAL_terms_of_service.md', out: 'terms.html', title: 'Terms of Service', dir: PUBLISHED },
+  { src: '08_Reynolds_Pilot_Understanding_draft.md', out: 'REYNOLDS_pilot_understanding.html',
+    title: 'Summit Pilot — Written Understanding', dir: PRIVATE, noDateCheck: true },
 ];
 
 let failed = false;
@@ -169,26 +224,35 @@ for (const job of JOBS) {
   // The effective date is read from the document, never passed in — the source
   // of truth for "when did this take effect" is the document itself.
   const m = /Effective date:\s*\*\*([^*]+)\*\*/.exec(md);
-  if (!m) {
+  if (!m && !job.noDateCheck) {
     console.error(`[legal] ${job.src}: no "Effective date: **...**" line found`);
     failed = true;
     continue;
   }
+  const effective = m ? m[1] : 'Draft — prepared 2026-08-27';
 
   // Strip the front matter block (title through the first ---) so the shell's
   // own <h1> and effective line are not duplicated in the body.
-  const body = render(md.replace(/^[\s\S]*?\n---\n/, ''));
+  //
+  // NOT for the agreement: its front matter is the PARTIES BLOCK -- who is bound,
+  // which courses, what term, who to contact. Dropping that leaves a document that
+  // never says who signed it. Only the H1 comes off.
+  const body = render(job.noDateCheck
+    ? md.replace(/^#\s+.*\n/, '')
+    : md.replace(/^[\s\S]*?\n---\n/, ''));
 
   // A leftover bracket means an unresolved decision reached the public page.
-  const brackets = body.match(/\[[A-Z][A-Z \/–-]{4,}\]/g);
+  const brackets = job.dir === PUBLISHED ? body.match(/\[[A-Z][A-Z \/–-]{4,}\]/g) : null;
   if (brackets) {
     console.error(`[legal] ${job.src}: UNFILLED PLACEHOLDERS -> ${brackets.join(', ')}`);
     failed = true;
     continue;
   }
 
-  fs.writeFileSync(path.join(OUT, job.out), page({ title: job.title, effective: m[1], body }));
-  console.log(`[legal] wrote ${job.out}  (effective ${m[1]}, ${body.length} chars)`);
+  fs.mkdirSync(job.dir, { recursive: true });
+  fs.writeFileSync(path.join(job.dir, job.out), page({ title: job.title, effective, body }));
+  const where = job.dir === PUBLISHED ? 'PUBLIC' : 'private';
+  console.log(`[legal] wrote ${job.out}  [${where}]  (${effective}, ${body.length} chars)`);
 }
 
 process.exit(failed ? 1 : 0);
