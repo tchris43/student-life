@@ -280,13 +280,41 @@ up for a demo on 2026-07-22 and was never contacted.
       die. Pinned by `tests/unit/probe-v2-db.test.js`, counter-example proven by
       deleting the subtraction.
 
-      **Two things it still does NOT cover:**
-      1. **The marker reaches the Scorer**, not only the learner's transcript pane --
-         paired with a question that then appears a second time verbatim on retry.
-      2. **The empty-turn path still records nothing.** `probe-v2.js:1676` refuses to
-         persist an empty response and does not throw, so it never reaches the catch:
-         no transcript row, no failure row, no error code. Pre-existing, untouched,
-         and now the LAST silent path -- which makes it easy to believe it is covered.
+      **Both remaining gaps CLOSED 2026-08-28, `HASH_PLACEHOLDER`.** Gate green,
+      2409 tests. Both fixes live entirely in `lib/probe-v2.js`; `db.js`,
+      `server.js` and `probe.html` were NOT touched (two other agents held them).
+
+      1. **The empty-turn path now leaves the same three traces as the throwing
+         path.** The persist guard's `else` refused an empty response without
+         throwing, so it never reached the catch `b4a581a` instrumented. It now
+         calls the SAME recorder at the SAME `PHASE.STREAM`, persists the SAME
+         `TURN_FAILED_MARKER` through the SAME fire-and-forget posture, and emits
+         the SAME `handler_failed` -- deliberately no second mechanism, since the
+         defect WAS that the two paths behaved differently for one learner-visible
+         outcome. `!result.toolDetected` is load-bearing, not defensive: `end_probe`
+         with no prose lands in this branch and is a legitimate silent close.
+      2. **The marker no longer reaches the Scorer.** The exclusion landed in
+         `_formatTranscript` (probe-v2's own Scorer-input assembly), NOT in
+         `db.getProbeTranscriptForOwner` -- reading the wiring first showed the
+         Scorer consumes a raw `db.getSession().messages` closure (server.js:9135)
+         and that `getProbeTranscriptForOwner` feeds only the learner's replay pane
+         (server.js:9490). So no `db.js` edit was needed at all. The PAIR is
+         dropped, marker plus the learner row before it, because the marker alone
+         leaves the verbatim-repeated turn that reads as a learner circling. The
+         learner's own pane still shows the marker; they saw the error.
+
+      Pinned by `tests/unit/probe-v2-failed-turn.test.js` (8 tests, disjoint by
+      defect). Every counter-example proven by running it: deleting the recorder,
+      the persist, or the SSE emit each reddens exactly its own test; dropping the
+      `!toolDetected` guard reddens the silent-close test; restoring the raw
+      `_formatTranscript` reddens both defect-2 tests; dropping ONLY the marker row
+      reddens the repetition test alone; a substring match reddens the spoof test.
+
+      **STILL OPEN, one line, NOT in this lane:** `buildProberDeps` (server.js:9346)
+      does not inject `db`, so `recordGenerationFailure`'s DB write returns false
+      and BOTH probe-v2 failure rows -- b4a581a's and this one -- are inert in
+      production. The `[GENERATION-FAILURE]` console line still prints, which is
+      what makes it look wired. server.js is held by `walk-0827-session-cluster`.
 - [x] **Confirm revocation is retroactive — VERIFIED 2026-08-26, no leak found.**
       Re-derived the server path end to end (`/api/probe/v2/material/:id/reports`
       -> `db.getProbeReportsForMaterial` -> `probeV2.shapeProfReport`): the endpoint
@@ -728,14 +756,60 @@ Tier 3 and the section at the bottom of this doc applies instead.
       (BYU CS111 Homework 5, Merge Sort). **6 blockers, ~12 ugly.**
       Map separates the two students cleanly. Concepts came back good. But:
 
-      **THE SESSION/IDENTITY CLUSTER — blockers 1-3, fix these first.**
+      **THE SESSION/IDENTITY CLUSTER — blockers 1-3. ✅ CLOSED 2026-08-28, `6d1c2a3`
+      (+ the error codes in `26e9c90`).**
       A mid-scan refresh LOOKS like it resumed (the previous question is there) and
       then every send fails; retry and re-refresh both fail. The dead session is
       STICKY — re-pasting the link resumes back into it, so a learner has no route
-      to a working scan. And identity is not holding: *"all I did was delete the url
-      and go back to summit and now I am a new user"* — **four distinct user_ids
-      across four sessions in one walk.** This is auth/session, which is the
-      boundary-in-disguise slice; treat it accordingly.
+      to a working scan.
+
+      **BLOCKERS 1 AND 2 WERE ONE BUG, AND IT WAS NOT AUTH** — which is what it looked
+      like to everyone, including the first hypothesis. `auth_logs` show every
+      server-side `GET /user` returning **200** across the entire failure window
+      (17:55:42 → 18:01:11), and `generation_failures` is **empty** for it, so the
+      request never reached the probe handler: it died at a gate.
+      `getProbeTranscriptForOwner` (`db.js:6030`) strips the user-role `Begin.` opener
+      and KEEPS its assistant reply, so the resumed tab rebuilt `messages` starting
+      with the Prober and `/api/chat`'s sequence validator 400'd **every** send for the
+      rest of that session's life. Deterministic, which is why re-refreshing never
+      helped — the same bad array was rebuilt each time. Reproduced exactly against
+      the dead session `probe-v2-8b79ea72` (msgs 18137-18140).
+
+      **This was the THIRD recurrence of that validator bug**; `index.html` already
+      carried two local patches for it (`:480`, `:2926`). The repair is now a named
+      contract, `public/probe-resume-messages.js`, rather than a fourth one-off.
+
+      Fixed in the CLIENT, not in `/transcript` (Taylor ruled — `db.js` untouched).
+      **Every session stuck this way self-heals on its next load**, so blocker 2's
+      stickiness needed no "start over" and nothing is ever minted to recover a
+      broken scan. A gate failure now names itself and a dead tab gets a Reload
+      button. Second, independent producer of the same dead scan also fixed: a failed
+      send used to leave the learner's message dangling with no reply after it, so
+      the next send appended a second user turn and 400'd forever.
+
+      **BLOCKER 3 (identity) IS NOT A BUG — dropped after checking the data.** The
+      four user_ids are four real signups with distinct emails Taylor typed himself
+      (`+walkprof2`, `+studentwalk`, `+studentwalk2`, and the older
+      `tchris43+test2@byu.edu`), plus one explicit `POST /logout`. Nothing
+      auto-created anyone and no session failed to persist. What IS real and adjacent:
+      a signed-out visitor to `/` lands on `intro.html` with no "you were signed out,
+      and here's why" — the `?reason=session_lost` copy exists but nothing routes to
+      it from `probe.html` or `/`. Not done; not pilot-blocking.
+
+      **Passes:** intent-check RAN and found three defects in the first version of the
+      fix, all ruled by Taylor and fixed in the same commit — a 401 was purging a good
+      refresh token on a transient Supabase blip, sealing the composer left the
+      *Finish* button live on a dead tab (which would score a truncated scan), and
+      `probe_not_ready` returns before probe-v2's failed-turn persist so popping there
+      discarded a turn recorded nowhere. Blast-radius RAN and found one: `index.html`
+      renders `err.message`, so moving the prose off that field would have shown a raw
+      `message_sequence_invalid` to a learner. Contract-test RAN — one test on the 400
+      body pinning code-plus-sentence. Gate 2393/2393, 12 unit + 13 browser, every
+      counter-example injected and observed red.
+
+      ⚠ **The walk's other 3 blockers are still open** (non-deterministic report
+      quality, fallback text clipping, slow scoring with no estimate). This row closes
+      1-3 only.
 
       **REPORT QUALITY IS NON-DETERMINISTIC — blocker 4.** Run A fell back to
       belief-only prose (no cards, no problems) on algorithms material; Run B on the

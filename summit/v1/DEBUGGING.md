@@ -1259,3 +1259,59 @@ inherits it, so never add per-call-site provider branches.
 - If the accept screen says "already up to date" when the user should be gated: it renders that for BOTH "nothing to accept" and "we couldn't reach `/api/me/legal-status`" — fail-open on purpose, so a DB blip never strands someone on a screen they can't leave. Check the server log before assuming the gate is wrong.
 - If a brand-new user lands on `/legal/accept.html` instead of `/intro.html`: the re-acceptance branch in `lib/landing.js` has been moved above the `consentSeenAt` gate. It must stay below it — a new user has neither, and only the consent gate is right for them.
 - If a non-material edit walls everyone: `MINIMUM` was bumped when only `CURRENT` should have been. `CURRENT` moves on every edit; `MINIMUM` moves only when the change alters what people are agreeing to.
+
+## Account deletion (db.deleteAccount + migration 096 — 2026-08-28)
+- If a "deleted" account still has rows somewhere: the delete list in `db.js` is keyed
+  by NAME (`ACCOUNT_USER_SCOPED_DELETES`, `ACCOUNT_SESSION_ORPHAN_TABLES`,
+  `ACCOUNT_EMAIL_KEYED_TABLES`). A table added since 2026-08-28 is not covered. Re-run
+  the enumeration query in `notes/pilot_hub.md`.
+- If you assumed a table was covered "because its FK says CASCADE": it is not.
+  `deleteAccount` deliberately does NOT delete the auth user, so NONE of the twelve
+  `ON DELETE CASCADE` constraints on `auth.users` ever fire. Only cascades from
+  `sessions`, `projects` and `fluency_nodes` are real here.
+- If de-identification fails with "operator does not exist: character varying = uuid":
+  `auth.refresh_tokens.user_id` is varchar, not uuid — it needs `p_user_id::text`.
+  It is the only auth table shaped that way.
+- If a person's email survives after deletion: check `interest_signups` — its
+  `user_id` is nullable + SET NULL, so a pre-auth signup is reachable only by email.
+  Same for `bypass_allowlist`. Both run BEFORE the auth scrub, because the scrub
+  destroys the email needed to find them.
+- If an operator reported a deletion done but data remains: they read `result.deleted`
+  (the run happened) instead of `result.complete` (every table succeeded AND the auth
+  row was de-identified). Only `complete` licenses telling a user their data is gone.
+- If deleting one account wiped a whole class's enrollments: the user was an
+  instructor. `courses` is deleted by `owner_id` and cascades `course_enrollments`.
+  The dry run raises `instructorWarning`; nothing hard-blocks it.
+
+## Probe-v2 failed turns — the two traces, and where they must NOT appear (2026-08-28)
+
+A probe turn can fail two ways, and after this change both leave the SAME trace:
+the throwing path (`catch`) and the EMPTY-completion path (the persist guard's
+`else if (!result.toolDetected)` branch). Both write a `generation_failures` row
+at `PHASE.STREAM`, both persist the turn with `TURN_FAILED_MARKER`, both emit
+`handler_failed` over SSE. If only one of them behaves, the branches have drifted.
+
+- If a learner reports a probe pane that just STOPPED with no error message: check
+  `lib/probe-v2.js` empty-turn branch — the `!result.toolDetected` guard. Before
+  2026-08-28 that branch logged and fell through, leaving zero trace anywhere.
+- If `generation_failures` has NO rows for `endpoint='probe-v2-chat'` while the
+  Render log shows `[GENERATION-FAILURE]` lines: the recorder is running but the
+  DB write is not. `recordGenerationFailure` reads `deps.db.insertGenerationFailure`
+  and returns false when it is absent — check that `buildProberDeps` (server.js)
+  actually injects `db`. It did NOT as of 2026-08-28, which makes the row inert in
+  production for probe-v2 while the console line still appears.
+- If an `end_probe` close starts showing up as a failed turn: the `!result.toolDetected`
+  guard was dropped. A tool-call with no prose is a legitimate SILENT CLOSE.
+- If the Scorer's report reads like the learner kept repeating themselves: check
+  `_stripFailedTurns` in `lib/probe-v2.js`. It drops each assistant `TURN_FAILED_MARKER`
+  row AND the learner row immediately before it, so the retry's identical text is
+  graded once. Exact match on an ASSISTANT row only — a learner quoting the sentence
+  must not be able to erase their own graded turns.
+- If the marker VANISHES from the learner's own transcript pane: that is a bug. The
+  pane reads `db.getProbeTranscriptForOwner`, which is deliberately NOT stripped —
+  it replays what the learner saw, and they saw the error. Only the Scorer's
+  assembly (`_formatTranscript`) strips.
+- If a failed turn still pushes a session over the ">5 exchanges worth scoring" bar:
+  `db.countProbeExchanges` subtracts assistant marker rows (db.js:6300). It and
+  `_stripFailedTurns` must agree on the marker string — both import it from
+  `lib/generation-failures.js`; two copies would drift silently.

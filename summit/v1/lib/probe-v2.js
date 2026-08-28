@@ -388,8 +388,60 @@ const EMIT_REPORTS_TOOL = {
   },
 };
 
+// Drop the FAILED exchanges before the Scorer ever sees them (2026-08-28).
+//
+// TURN_FAILED_MARKER is the right thing to store: the learner's pane replays it,
+// and db.countProbeExchanges subtracts those rows out of the ">5 exchanges is
+// worth scoring" gate (Taylor ruled 2026-08-26). But the SAME rows are the
+// Scorer's input, and there it is wrong twice over - it reads an assistant turn
+// announcing its own failure as content to grade, and the question that failed
+// appears a SECOND time verbatim when the learner re-sends it, which reads as a
+// learner circling instead of a provider hiccup. Neither is loud; both corrupt a
+// score silently, which is the failure mode that matters here.
+//
+// The PAIR goes, not just the marker. The marker row alone would leave the
+// duplicated turn behind, and the duplication is half the defect - so this drops
+// the marker AND the user row immediately before it, which is the LEARNER'S OWN
+// TURN that got no reply (persistProbeExchange writes the last user message and
+// the response as one exchange, probe-chat.js:201).
+//
+// AUDIT - this drops learner production, so be exact about when that is free.
+// It is free when the learner re-sends the SAME text, which is the common case:
+// the retry re-persists it and the Scorer grades the identical words once instead
+// of twice. It is NOT free if they reword the retry or abandon the scan - then the
+// first wording is graded by nobody. Accepted deliberately: an exchange the Prober
+// never answered is production the Scorer cannot situate anyway, and this keeps
+// the Scorer's turn count in step with db.countProbeExchanges, which subtracts one
+// per marker and therefore already expects one fewer learner turn.
+//
+// EXACT MATCH ON AN ASSISTANT ROW, the same test db.js:6300 uses, for the same
+// reason. A learner CAN get the sentence into the transcript by asking the Prober
+// to say it, so this is not spoof-proof - but matching only assistant rows stops
+// them erasing their own graded turns by typing it, and the assistant-echo route
+// is self-defeating in the same way the count's is: it only ever removes their own
+// production from the thing that scores them.
+//
+// This is the SCORER's assembly, deliberately. The learner's transcript pane runs
+// through db.getProbeTranscriptForOwner and still shows the marker - the pane is a
+// replay of what they saw, and they saw the error.
+// AUDIT: buildCards is handed the RAW transcript array by runScoringTrigger, so
+// the misconception matcher still sees marker rows. It copies the LEARNER's own
+// sentence, so a marker (an assistant row) is not a candidate - but nobody has
+// ruled on whether the duplicated question misleads it. Surfaced, not widened.
+function _stripFailedTurns(transcript) {
+  const rows = transcript || [];
+  const drop = new Set();
+  rows.forEach((m, i) => {
+    if (!m || m.role !== 'assistant' || m.content !== TURN_FAILED_MARKER) return;
+    drop.add(i);
+    const prev = rows[i - 1];
+    if (prev && prev.role === 'user') drop.add(i - 1);
+  });
+  return drop.size ? rows.filter((_, i) => !drop.has(i)) : rows;
+}
+
 function _formatTranscript(transcript) {
-  return (transcript || [])
+  return _stripFailedTurns(transcript)
     .map((m) => `${m.role}: ${typeof m.content === 'string' ? m.content : JSON.stringify(m.content)}`)
     .join('\n');
 }
@@ -1682,7 +1734,64 @@ ${CLOSING_PROBLEM_NOTICE}`;
     if (String(result.fullResponse || '').trim()) {
       await persist({ sessionId, messages, fullResponse: result.fullResponse, systemPromptChars: systemPrompt.length, probeMode: effectiveMode });
       turnPersisted = true;
+    } else if (!result.toolDetected) {
+      // ── THE EMPTY TURN IS A FAILED TURN ───────────────────────────────
+      // Until 2026-08-28 this branch logged and fell through, and that made it
+      // the LAST silent path in the probe: the guard above correctly refuses the
+      // write, but refusing is not a throw, so it never reached the catch below
+      // that #282 instrumented. Result: no transcript row, no generation_failures
+      // row, no error code, and a learner watching a pane that simply stops.
+      //
+      // Deliberately NOT a second mechanism. It calls the same recorder with the
+      // same PHASE, writes the same marker through the same persist, and emits the
+      // same code as the throwing path — because the whole defect was that the two
+      // paths behaved differently for the same learner-visible outcome. A synthetic
+      // Error carries the reason, since describeError needs something to describe.
+      //
+      // PHASE.STREAM: the stream returned, it just returned nothing. That is a
+      // mid-stream outcome, not a request that never connected — same bucket the
+      // throwing path uses, which is what makes the two rows comparable.
+      //
+      // AUDIT: `!result.toolDetected` is load-bearing, not defensive. end_probe
+      // firing with no prose is a legitimate SILENT CLOSE, and it lands in this
+      // same branch. Logging it as a failure would lie in the failure table AND
+      // write a marker row into a transcript that is about to be scored.
+      const emptyErr = new Error('empty model response after the empty-turn retry');
+      console.error(`[probe-v2] refusing to persist an empty turn for ${sessionId}`);
+      recordGenerationFailure(deps, {
+        sessionId,
+        userId: req.user_id || null,
+        endpoint: 'probe-v2-chat',
+        agent: `probe_v2:${effectiveMode || 'base'}`,
+        model: process.env.PROBER_MODEL || 'claude-sonnet-4-6',
+        phase: PHASE.STREAM,
+        error: emptyErr,
+        systemPromptChars: systemPrompt ? systemPrompt.length : null,
+        meta: { turnPersisted: false, emptyTurn: true },
+      });
+      // Same fire-and-forget posture as the catch: the learner is already looking
+      // at a dead pane, so writing their question down must not add latency to it,
+      // and a persist failure must not turn one empty turn into a crashed handler.
+      try {
+        Promise.resolve(persist({
+          sessionId,
+          messages,
+          fullResponse: TURN_FAILED_MARKER,
+          systemPromptChars: systemPrompt ? systemPrompt.length : 0,
+          probeMode: effectiveMode,
+        })).catch((e) => console.error(`[probe-v2] empty-turn persist lost session=${sessionId}: ${e && e.message}`));
+      } catch (e) {
+        console.error(`[probe-v2] empty-turn persist threw session=${sessionId}: ${e && e.message}`);
+      }
+      // `handler_failed` on purpose — _sseErrorCode's default, already rendered by
+      // probe.html. An empty turn is retryable in exactly the way a 500 is, so a
+      // NEW code would buy the learner nothing and would need a client change to
+      // mean anything at all.
+      try { _writeSse(res, { type: 'error', error: _sseErrorCode(emptyErr) }); } catch (_) { /* closed */ }
+      return;   // finally still emits `done` and closes the stream
     } else {
+      // Empty WITH the tool: the silent close. Unchanged — falls through to the
+      // end_probe handling below, exactly as before.
       console.error(`[probe-v2] refusing to persist an empty turn for ${sessionId}`);
     }
 
