@@ -6148,7 +6148,7 @@ async function touchProbeScoringLease(sessionId) {
 // Create a new probe material in 'decomposing' status, owned by the prof.
 // material_id is DB-generated (gen_random_uuid default) and returned so the
 // caller can store the payload + publish against it.
-async function createProbeMaterial({ ownerUserId, title, courseId, reportMode, projectId, probeConfig, payloadStatus, sourceText }) {
+async function createProbeMaterial({ ownerUserId, title, courseId, reportMode, projectId, probeConfig, payloadStatus, sourceText, ocrAttempts }) {
   const client = getClient();
   if (!client) throw new Error('createProbeMaterial requires Supabase to be configured');
   if (!ownerUserId) throw new Error('createProbeMaterial: ownerUserId is required');
@@ -6159,6 +6159,13 @@ async function createProbeMaterial({ ownerUserId, title, courseId, reportMode, p
   // still 'decomposing'), so this is additive.
   if (payloadStatus) row.payload_status = payloadStatus;
   if (sourceText !== undefined && sourceText !== null) row.source_text = sourceText;
+  // The OCR read that PRODUCED this parked row is itself an attempt against the
+  // spend ceiling (Taylor ruled 2026-08-28). It is seeded here rather than left
+  // to the column default because a retry re-reads the WHOLE page selection —
+  // every pass costs the same, so a free first read is a 25% higher ceiling than
+  // lib/ocr.js documents. Callers that did not run OCR omit the field and keep
+  // the column default of 0.
+  if (Number.isInteger(ocrAttempts)) row.ocr_attempts = ocrAttempts;
   const { data, error } = await client
     .from('probe_materials')
     // probe_config (#185): optional prof-set probe-mode config bag. null when unset

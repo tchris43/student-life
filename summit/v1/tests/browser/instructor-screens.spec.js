@@ -63,7 +63,11 @@ const REVIEW = {
   status: 'awaiting_text',
   sourceText: Array.from({ length: 30 }, (_, i) =>
     `LINE ${i + 1}. A RECURSIVE SOLUTION IS SAID TO HAVE OVERLAPPING SUBPROBLEMS.`).join('\n'),
-  ocrAttempts: 0, maxOcrAttempts: 4, retriesLeft: 4,
+  // The first read counts against the ceiling (Taylor ruled 2026-08-28), so a
+  // freshly parked material is 1/3, never 0/4 — the server cannot produce 0/4
+  // for a material that reached this screen. Keep this mock in step with the
+  // real shape or the screenshot documents a state that does not exist.
+  ocrAttempts: 1, maxOcrAttempts: 4, retriesLeft: 3,
 };
 
 async function stub(page) {

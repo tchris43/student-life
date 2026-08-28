@@ -1166,6 +1166,29 @@ inherits it, so never add per-call-site provider branches.
   `ocr_refused` when the vision call returns `stop_reason: 'refusal'`. Empty
   output for a genuinely blank page is expected and that page is dropped by
   `mergePageTexts` rather than left as a hole.
+- If a material parks at the review stop when you expected a carve, and the PDF
+  is NOT a scan: one image-only slide is enough. A page under
+  `MIN_PAGE_TEXT_LENGTH` (40 chars) is treated as a picture, and a single such
+  page sets `ocrRan`, which parks the WHOLE material. Seen for real on
+  2026-08-28: an xkcd comic slide in the econ packet extracted 24 native chars
+  and parked a 4-page selection. Working as designed — check the per-page char
+  counts before suspecting extraction.
+- If OCR spend is missing from the cost dashboard: `lib/ocr.js` cannot use the
+  `callModel` wrapper that meters every other call site (requiring server.js from
+  lib would be circular), so the meter is INJECTED — `recordUsage` on
+  `extractSelectedPages`, wired to `recordOcrUsage` in server.js at both call
+  sites (configure and retry-ocr). A call site that forgets to pass it meters
+  nothing and fails silently. Rows land under `endpoint = 'ocr_page'`, one per
+  vision page, `session_id` NULL (an upload has no session yet). Vision pages ran
+  entirely unmetered until 2026-08-28.
+- If `retriesLeft` reads one lower than you expect: the FIRST read counts against
+  `OCR_MAX_ATTEMPTS` (Taylor ruled 2026-08-28), so a freshly parked material
+  shows `ocrAttempts: 1, retriesLeft: 3`. That seed is `ocrAttempts: 1` on the
+  parked `createProbeMaterial` call. A retry re-reads the WHOLE page selection,
+  so every pass costs the same — leaving the first read free made the real
+  ceiling 5 full-cost reads where `lib/ocr.js` documents 4. Rows parked BEFORE
+  that change carry `ocr_attempts = 0` and still get the old 5; there is no
+  backfill (only one such row existed, and it was a test).
 
 ## Plan-approval screen — grouping + learner edits (#315)
 - If the plan screen shows raw unit_ids ("covering u1_yet_now…") instead of movement

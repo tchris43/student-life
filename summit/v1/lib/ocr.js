@@ -209,9 +209,47 @@ const OCR_INSTRUCTION = [
   'If the page carries no text at all, return nothing.',
 ].join('\n');
 
-async function ocrOnePage({ buffer, page, client }) {
+// Hand one page's spend to the caller's meter. Every other Anthropic call site
+// in Summit records through the callModel wrapper in server.js; this one cannot,
+// because requiring server.js from here would be circular and would take the
+// module's no-API-key testability with it. So the meter is INJECTED, exactly the
+// way `client` and `extractText` already are.
+//
+// AUDIT: fail-soft, always. A telemetry write must never be able to fail a
+// professor's read — same posture as lib/concept-tagger.js. If this swallows an
+// error you will see it in the log and nowhere else, which is the correct trade
+// for a metering call sitting in front of the thing the professor is waiting on.
+function meterOnePage({ recordUsage, page, model, response, latencyMs }) {
+  if (typeof recordUsage !== 'function') return;
+  const usage = (response && response.usage) || {};
+  try {
+    recordUsage({
+      sessionId: null,          // an upload is material-scoped; there is no session yet
+      endpoint: 'ocr_page',     // labels the OPERATION, not an HTTP route
+      model,
+      inputTokens: usage.input_tokens || 0,
+      outputTokens: usage.output_tokens || 0,
+      cacheCreationInputTokens: usage.cache_creation_input_tokens || 0,
+      cacheReadInputTokens: usage.cache_read_input_tokens || 0,
+      latencyMs,
+      // NULL, not zero: this call is not streamed, so it has no first-token
+      // moment (migration 067). A zero here would make OCR read as the fastest
+      // endpoint in the system.
+      ttftMs: null,
+      // Explicitly set below in the request, so it is a recorded fact rather
+      // than a guess (migration 068).
+      effort: 'low',
+      page,
+    });
+  } catch (err) {
+    console.error(`[ocr] usage metering failed page=${page}:`, err && err.message);
+  }
+}
+
+async function ocrOnePage({ buffer, page, client, recordUsage }) {
   const onePage = await slicePdfPages(buffer, [page]);
 
+  const startedAt = Date.now();
   const response = await client.messages.create({
     model: OCR_MODEL,
     max_tokens: 16000,
@@ -235,6 +273,14 @@ async function ocrOnePage({ buffer, page, client }) {
         { type: 'text', text: OCR_INSTRUCTION },
       ],
     }],
+  });
+
+  // Metered BEFORE the refusal check on purpose. A safety decline is a normal
+  // 200 that already consumed input tokens, so it is billed; recording only on
+  // the happy path would hide exactly the spend a stuck professor generates by
+  // retrying into the same refusal.
+  meterOnePage({
+    recordUsage, page, model: OCR_MODEL, response, latencyMs: Date.now() - startedAt,
   });
 
   // A safety decline comes back as a normal 200 with stop_reason 'refusal' and
@@ -261,8 +307,17 @@ async function ocrOnePage({ buffer, page, client }) {
 //             text document is NOT lossy, so it does not stop.
 //
 // `extractText` is injected for the same reason `client` is: server.js owns the
-// one real implementation and this module stays testable without it.
-async function extractSelectedPages({ buffer, pageRange, client, extractText }) {
+// one real implementation and this module stays testable without it. So is
+// `recordUsage` — the optional spend meter, called once per page that actually
+// reaches the vision model. Omitting it is legal and simply meters nothing,
+// which is what the unit tests do.
+//
+// AUDIT: recordUsage fires per VISION CALL, not per selected page. A text PDF
+// costs nothing and must record nothing, or the cost dashboard invents spend for
+// the common case.
+async function extractSelectedPages({
+  buffer, pageRange, client, extractText, recordUsage,
+}) {
   const pageCount = await pdfPageCount(buffer);
   const pages = parsePageRange(pageRange, pageCount);
 
@@ -284,7 +339,9 @@ async function extractSelectedPages({ buffer, pageRange, client, extractText }) 
 
     if (needsOcr(native)) {
       ocrPages.push(page);
-      entries.push({ page, text: await ocrOnePage({ buffer, page, client }), ocr: true });
+      entries.push({
+        page, text: await ocrOnePage({ buffer, page, client, recordUsage }), ocr: true,
+      });
     } else {
       entries.push({ page, text: native, ocr: false });
     }

@@ -10044,6 +10044,50 @@ async function runDecomposeJob(materialId, ownerUserId, sourceMaterial, opts = {
   }
 }
 
+// The spend meter for vision OCR, injected into ocr.extractSelectedPages at both
+// of its call sites (configure and retry-ocr).
+//
+// WHY IT EXISTS (2026-08-28). Every other Anthropic call in Summit is metered
+// inside the callModel/callModelWithTool wrapper, which is what stopped seven
+// call sites from silently going unrecorded (see the AUDIT on callModelWithTool).
+// lib/ocr.js cannot use that wrapper: requiring server.js from lib would be
+// circular, and it would cost the module the no-API-key testability that its
+// injected `client` exists to preserve. So OCR gets the same treatment `client`
+// and `extractText` already get -- injected from here.
+//
+// Driving the real upload path on 2026-08-28 (notes/ocr_check_2026-08-28.md)
+// found four Opus-5 vision pages billed with no `token_usage` row at all. Opus 5
+// is the most expensive per-call model in the system, and this was the only
+// unmetered call site left in it.
+//
+// AUDIT: routed through tokenUsage.recordTokenUsage, NOT db.recordTokenUsage
+// directly, so an OCR row gets what every other endpoint's row gets -- is_test
+// tagging for synthetic traffic, latency normalization, and the mock-mode
+// short-circuit that keeps eval runs out of the cost dashboard. Going straight
+// to db would land OCR rows with none of that and quietly skew per-endpoint cost.
+//
+// AUDIT: fire-and-forget. The professor is waiting on the read, so a metering
+// write must never sit in front of him. lib/ocr.js wraps this in its own
+// try/catch as well; the belt-and-braces is deliberate, because this is the one
+// metering call with a human blocked behind it.
+//
+// `row.page` is deliberately dropped: token_usage has no page column, and one
+// row per page is already the grain.
+function recordOcrUsage(row) {
+  tokenUsage.recordTokenUsage({
+    sessionId: row.sessionId,
+    endpoint: row.endpoint,
+    model: row.model,
+    inputTokens: row.inputTokens,
+    outputTokens: row.outputTokens,
+    cacheCreationInputTokens: row.cacheCreationInputTokens,
+    cacheReadInputTokens: row.cacheReadInputTokens,
+    latencyMs: row.latencyMs,
+    ttftMs: row.ttftMs,
+    effort: row.effort,
+  });
+}
+
 // POST /api/probe/v2/configure — STUB prof-config (option b), ASYNC. Creates the
 // material row, kicks off the ~100s decompose in the BACKGROUND, returns 202
 // immediately (a synchronous await would hold the HTTP request ~100s → killed by
@@ -10157,6 +10201,7 @@ app.post('/api/probe/v2/configure', handleUpload, async (req, res) => {
             pageRange: req.body && req.body.pageRange,
             client: anthropicClient,
             extractText,
+            recordUsage: recordOcrUsage,
           });
         } catch (e) {
           // A page-range refusal is the professor's to fix and gets a plain
@@ -10215,6 +10260,11 @@ app.post('/api/probe/v2/configure', handleUpload, async (req, res) => {
         ownerUserId: req.user_id, title, courseId, reportMode, probeConfig: cfg,
         payloadStatus: 'awaiting_text',
         sourceText: sourceMaterial,
+        // The read that produced this row IS an attempt (Taylor ruled 2026-08-28).
+        // A retry re-reads the whole page selection, so every pass costs the same;
+        // leaving this at the column default handed out a free first read and made
+        // the real ceiling OCR_MAX_ATTEMPTS + 1 full-cost reads.
+        ocrAttempts: 1,
       });
       console.log(`[probe-v2/configure] parked for text review material=${parkedId} ocr_pages=${ocrRead.ocrPages.join(',')}`);
       return res.status(202).json({
@@ -10333,6 +10383,7 @@ app.post('/api/probe/v2/material/:materialId/retry-ocr', handleUpload, async (re
         pageRange: req.body && req.body.pageRange,
         client: anthropicClient,
         extractText,
+        recordUsage: recordOcrUsage,
       });
     } catch (e) {
       if (/^page_(range|count)_/.test(e.message)) {

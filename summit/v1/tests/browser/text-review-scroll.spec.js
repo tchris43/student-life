@@ -33,9 +33,12 @@ const REVIEW = {
   title: 'Chapter 4 — Overlapping Subproblems',
   status: 'awaiting_text',
   sourceText: CHAPTER,
-  ocrAttempts: 0,
+  // The first read counts against the ceiling (Taylor ruled 2026-08-28), so a
+  // freshly parked material is 1/3, never 0/4 — the server cannot produce 0/4
+  // for a material that reached this screen.
+  ocrAttempts: 1,
   maxOcrAttempts: 4,
-  retriesLeft: 4,
+  retriesLeft: 3,
 };
 
 /** Paint the review screen with no network and no real session. */
