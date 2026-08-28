@@ -1230,15 +1230,22 @@ Tier 3 and the section at the bottom of this doc applies instead.
       alignment, rhythm, whether the copy reads like something a professor would
       trust. **That still needs Taylor's eyes, before Casey.**
 
-      **Two consequences Taylor should rule on rather than discover** — both are
-      losses this pass accepted to obey the rulings, neither is a defect:
-      1. Hiding the course pickers also removed the only place a probe's EXISTING
-         course link was displayed, so a professor who already attached probes can
-         no longer see or change which course they are on. "Hide the control" was
-         ruled; "hide the fact" is the part that was not.
-      2. Recent courses moved from glanceable-on-home to two clicks behind the
-         hamburger. Fine if courses are out of pilot scope; wrong if a professor is
-         meant to notice he has one.
+      **The two course consequences — RULED 2026-08-28 (Taylor): courses are out of
+      the pilot, so both are accepted.** Hiding the pickers also removed the only
+      place a probe's EXISTING course link was displayed, and Recent courses moved
+      from glanceable-on-home to two clicks behind the hamburger.
+
+      **Checked against prod before accepting, rather than assumed.** Of 38
+      materials, exactly **2** carry a `course_id`, and both belong to Taylor's own
+      `+probe2` test account (June 2026). 16 courses exist, none with a real
+      professor's material on them. So the capability that was hidden is one **no
+      real user is using**, and the ruling costs nothing today.
+
+      **The trigger to revisit:** the first material owned by someone other than
+      Taylor gets a `course_id`, or a professor asks to organise probes by course.
+      Flip `COURSES_ENABLED` to true in `public/professor.html` and both pickers
+      come back — the flag exists so this is one line, not a rebuild. Reynolds
+      teaching CS111/CS393/CS452 is exactly the shape that would ask for it.
 - [x] **Price and SKU** — **RULED 2026-08-26 (Taylor): $10 for 5 sessions, a
       one-time credit pack.** Sold as *"5 sessions on the gaps your scan found."*
 
