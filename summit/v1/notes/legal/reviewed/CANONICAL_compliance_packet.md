@@ -12,9 +12,9 @@
 >
 > **Provenance:** base is `summit/v1/legal/summit_compliance_security_packet_2026-08-26.md`
 > in `shared_files`, which stays there as Scott's original. Twelve items were tagged
-> `[verify]` or `[set]` for Taylor; **eight are now resolved** from decisions taken
-> 2026-08-25 through 2026-08-28. The four still open are marked ⬜ and are the only
-> things standing between this packet and being sendable.
+> `[verify]` or `[set]` for Taylor; **all twelve are now resolved** from decisions taken
+> 2026-08-25 through 2026-08-28. **Nothing is open.** The packet is ready to answer
+> a CES SOC intake questionnaire from.
 
 ---
 
@@ -30,10 +30,10 @@
 | Security contact | ✅ | **support@summitproficiency.com**, forwarding to both founders. Live 2026-08-27. |
 | Unscrubbed upload contents | ✅ | Confirmed real (`server.js:3466`). **In the pilot the uploader is the PROFESSOR**, uploading his own course material — students do not upload. A scrub step is a **prerequisite before any student-upload flow**, not before this pilot. |
 | Consent record | ✅ | **Migration 095 `terms_acceptances`** now records which version of the Terms and Privacy Policy each user accepted, append-only. Did not exist when Scott drafted this. |
-| ⬜ Account-level deletion | **OPEN** | Session-level deletion exists; a full account-deletion path is **unverified**. The privacy policy §8 already promises it. **This is the one place the published policy may currently outrun the code.** |
-| ⬜ Incident lead | **OPEN** | Scott or Taylor — name one. |
-| ⬜ Breach notification window | **OPEN** | 72 hours is the conventional answer and matches GDPR; pick it or pick another, but pick. |
-| ⬜ Monitoring / error tooling | **OPEN** | Discord alerting exists. Confirm whether it receives anything that counts as personal data. |
+| Account-level deletion | ✅ | **Shipped 2026-08-28** as the operator-run capability §9.1 actually promises. `db.deleteAccount()` hard-deletes every table carrying the user's content; migration 096 de-identifies the auth row rather than deleting it, so the 7-year Stripe payment references survive. See §5. |
+| Incident lead | ✅ | **Taylor Christensen** (ruled 2026-08-28), with Scott Harker as backup. |
+| Breach notification window | ✅ | **72 hours** from confirming a breach (ruled 2026-08-28). |
+| Monitoring / alerting | ✅ **ANSWERED — and it named a MISSING SUBPROCESSOR** | Signup alerts are **Resend** (`api.resend.com`), not Discord. `notifyEmailSignup` (`server.js:10877`) sends the **email address and free-text note** from the interest form. Discord (`notifyDiscordSignup`) still exists in code but its webhook is **not set in Render** — switched away 2026-08-25 because Discord's edge rate-limits Render's shared outbound IP, so two real professor signups alerted nobody. Both paths are independently env-gated. **Resend was absent from §3 and is now listed.** No session content, transcript, or score reaches either — the interest form only. |
 
 ---
 
@@ -90,7 +90,13 @@ rows. Terms acceptance is recorded separately in `terms_acceptances` (migration 
 | **Stripe** | Payment processing | Payment method and transaction data |
 | **Supabase** | Database, auth, file storage, transactional email | All stored account and session data |
 | **Render** | Application hosting and compute | Data in transit during request handling |
+| **Resend** | Signup-alert email to the founders | The email address and free-text note from the interest-signup form. **Nothing else** — no session content, transcript, or score |
 | Analytics | — | **None. There is no analytics vendor.** |
+
+*Discord (`notifyDiscordSignup`) remains in the codebase and would receive the same two
+fields, but its webhook is not configured in production and it sends nothing. Listed here
+for completeness rather than as an active subprocessor; if it is ever re-enabled it belongs
+in the table above.*
 
 ## 4. Retention
 
@@ -110,10 +116,26 @@ rows. Terms acceptance is recorded separately in `terms_acceptances` (migration 
 
 - **Session-level:** shipped (`cab07f8`). A learner deletes their own scan from their
   report; owner-scoped, so a non-owner's attempt affects zero rows.
-- ⬜ **Account-level: UNVERIFIED.** The published privacy policy §8 promises deletion
-  within 30 days of a request. Whether a working path exists has not been confirmed.
-  **Treat this as a live gap, not a documentation task** — a promise in a published
-  policy that the code cannot keep is worse than no promise.
+- **Account-level: shipped 2026-08-28** as an operator-run capability, which is what
+  §9.1 promises ("by contacting us at support@summitproficiency.com") — not a
+  self-service control. `db.deleteAccount()` hard-deletes every table carrying the
+  user's content; migration 096 de-identifies the auth row. Procedure:
+  `notes/account_deletion_procedure.md`. Deletion is immediate; backups age out on
+  the existing 30-day cycle.
+  - **The auth row is de-identified, not deleted, and that is deliberate.**
+    `credit_grants.user_id` is `ON DELETE CASCADE`, so deleting it would destroy the
+    Stripe `payment_intent_id` trail this table retains for 7 years. §8's "delete or
+    de-identify" wording covers this; the row survives scrubbed, banned, and
+    unable to authenticate. Consequence worth knowing: **no auth.users cascade ever
+    fires**, so all 26 content tables are deleted explicitly and the list is keyed
+    by name.
+  - **Verified** by `tests/unit/account-deletion-db.test.js` — seeds a user across
+    every affected table, deletes, asserts each is empty, and asserts the retained
+    set survives. Both counter-examples proven red (dropping `learner_style_nodes`,
+    dropping `synthesis_retry_diagnostics`).
+  - ⚠ **Never yet run against a real account**, and the instructor case needs a
+    human: deleting an instructor's `courses` cascades other students' enrollments.
+    Both flagged in the procedure.
 - **Education records:** requests route through the Institution under FERPA; Summit
   supports the Institution in fulfilling them.
 
@@ -131,12 +153,13 @@ rows. Terms acceptance is recorded separately in `terms_acceptances` (migration 
 
 ## 7. Incident response
 
-- **Roles.** Incident lead: ⬜ **[Scott or Taylor — name one]**. Technical responder: Taylor.
+- **Roles.** Incident lead: **Taylor Christensen** (ruled 2026-08-28). Technical responder:
+  Taylor. Backup: Scott Harker.
 - **Detection.** Existing Discord alerting, provider notifications, and user reports to
   **support@summitproficiency.com**.
 - **Response.** Identify and contain, preserve logs, eradicate, recover, document a timeline.
 - **Notification.** Affected users and any affected Institution per its DPA, without undue
-  delay and within ⬜ **[72 hours — confirm]** of confirming a breach; authorities where
+  delay and within **72 hours** of confirming a breach (ruled 2026-08-28); authorities where
   required.
 - **Post-incident.** Root-cause review and a remediation item filed.
 
