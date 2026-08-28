@@ -280,7 +280,7 @@ up for a demo on 2026-07-22 and was never contacted.
       die. Pinned by `tests/unit/probe-v2-db.test.js`, counter-example proven by
       deleting the subtraction.
 
-      **Both remaining gaps CLOSED 2026-08-28, `HASH_PLACEHOLDER`.** Gate green,
+      **Both remaining gaps CLOSED 2026-08-28, `3ccbfd5`.** Gate green,
       2409 tests. Both fixes live entirely in `lib/probe-v2.js`; `db.js`,
       `server.js` and `probe.html` were NOT touched (two other agents held them).
 
