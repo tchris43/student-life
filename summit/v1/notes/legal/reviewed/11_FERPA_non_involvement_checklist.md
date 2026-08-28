@@ -169,10 +169,11 @@ them.** Verified against `lib/probe-v2.js` 2026-08-26.
       trigger (d) of the pilot understanding §2 removed at the source rather than
       promised in prose. **The `report_mode` column and the `Math.min` ceiling below are
       deliberately KEPT** — the mechanism still exists, nothing is wired to it.
-      *Residual:* `PUT /api/probe/v2/material/:id/report-mode` still accepts a level with
-      no UI reaching it. Raising cannot widen an already-minted session (mechanism 3),
-      but **lowering silently caps students who did choose to share**. Close it or watch
-      it before anyone else can call that endpoint.
+      **The residual is CLOSED (2026-08-28):** `PUT /api/probe/v2/material/:id/report-mode`
+      and `db.setProbeReportMode` are deleted, and the two professor-facing labels that
+      printed the level back at him are gone. There is now NO write path to `report_mode`
+      after create — the column is set once and never updated. A contract test in
+      `tests/unit/probe-v2-routes.test.js` fails if the route returns anything but 404.
 - [ ] **2. The student's own level is the CEILING** (`probe-v2.js:2136`):
       `eff = min(material, max(1, student))`. A professor raising the material level can
       never exceed what the student chose. **This is the load-bearing line in the whole

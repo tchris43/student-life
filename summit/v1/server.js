@@ -2587,16 +2587,21 @@ app.post('/api/chat', async (req, res) => {
   // handler, so it writes no `generation_failures` row and left no trace at all. The
   // warn line is the whole record that this fired.
   //
-  // `error` is now a CODE. The sentence moves to `detail`, which is for a human
-  // reading a log, never for a client to match on. The two known consumers of the old
-  // strings are comments in public/index.html (:480, :2926) describing the rule, not
-  // code that compares against it — so nothing was reading these to branch. Adding a
-  // code is additive for any client that ignores the body, which is what index.html
-  // still does.
-  const rejectSequence = (code, detail) => {
+  // `error` is now a CODE, and the human sentence moves to `message`.
+  //
+  // ⚠ `message`, NOT a new field — that is a BLAST-RADIUS finding, not a style choice.
+  // index.html:1940 builds its thrown Error as `err.message || err.error || 'API request
+  // failed'`, so it never compared against the prose (the only other mentions of these
+  // strings in the repo are comments at index.html:480 and :2926 describing the rule).
+  // But it DISPLAYS whichever it finds first, so moving the sentence anywhere except
+  // `message` would have put a raw `message_sequence_invalid` in front of a learner in
+  // the main chat. With the sentence on `message`, index.html shows exactly what it
+  // showed before and probe.html branches on `error` — no client change needed, and
+  // any future client that ignores the body is unaffected either way.
+  const rejectSequence = (code, message) => {
     console.warn(`[chat] ${code} session=${sessionId || 'none'} len=${messages.length} `
       + `roles=${messages.slice(0, 4).map((m) => (m && m.role) || '?').join(',')}`);
-    return res.status(400).json({ error: code, detail });
+    return res.status(400).json({ error: code, message });
   };
   if (messages.length > 0 && messages[0].role !== 'user') {
     return rejectSequence('first_message_not_user', 'First message must be from user');
@@ -8406,7 +8411,7 @@ app.post('/api/projects/:id/probe', requireProjectOwnership, async (req, res) =>
       }
     }
     // reportMode 'none' at mint: a learner project has no prof audience; a template's
-    // prof sets it later via PUT …/report-mode before publishing.
+    // a professor material is pinned to PROF_MATERIAL_REPORT_MODE at create instead.
     const materialId = await db.createProbeMaterial({
       ownerUserId: req.user_id,
       projectId: req.params.id,
@@ -10554,30 +10559,19 @@ app.get('/api/probe/v2/material/:materialId/status', async (req, res) => {
 // ── Probe v2 professor-facing surface (migration 030) ─────────────────
 // All owner-scoped; non-owner / unknown → 404 (no leak). Spec: probe_prof_read_spec.md.
 
-// PUT …/report-mode — change the material's report level (future probes only; A7).
-app.put('/api/probe/v2/material/:materialId/report-mode', async (req, res) => {
-  try {
-    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
-    const { materialId } = req.params;
-    const { reportMode } = req.body || {};
-    if (!reportMode || !(reportMode in probeV2.REPORT_MODE_ORDER)) {
-      return res.status(400).json({ error: 'invalid_report_mode' });
-    }
-    // Owner-gate via the config read (null → 404), then the owner-scoped update.
-    const cfg = await db.getProbeMaterialConfig(materialId, req.user_id);
-    if (!cfg) return res.status(404).json({ error: 'material_not_found' });
-    await db.setProbeReportMode(materialId, req.user_id, reportMode);
-    return res.status(200).json({ ok: true, reportMode });
-  } catch (err) {
-    console.error('[probe-v2/report-mode] failed:', err.message);
-    return res.status(500).json({ error: 'internal' });
-  }
-});
+// THE report-mode PUT IS DELETED (Taylor ruled 2026-08-28). It was the last way a
+// professor could set a sharing level on his students' behalf: owner-authenticated,
+// reachable from a network tab, and able to LOWER a material below what students had
+// already chosen. No UI ever called it after the create-form picker came out
+// (170ed44). Every professor material is now pinned to probeV2.PROF_MATERIAL_REPORT_MODE
+// at create and stays there for life; the STUDENT's own level is the only lever on
+// what the professor sees. Do not reintroduce a write path to report_mode without
+// re-ruling the consent boundary — see notes/legal/reviewed/11_FERPA_non_involvement_checklist.md.
 
 // PUT …/course — owner-scoped (re)link the material to a course, or DETACH
 // (courseId null/'' → course_id NULL). The course link drives the first-session-
-// probe fork; changing it affects FUTURE sessions only. Mirrors the report-mode PUT
-// (owner-gate via the config read → owner-scoped update). courseId is NOT validated
+// probe fork; changing it affects FUTURE sessions only. Owner-gate via the config
+// read → owner-scoped update (the shape the deleted report-mode PUT used). courseId is NOT validated
 // as an owned course — the picker only offers the prof's own courses, and a bad id
 // just means no fork ever fires for it (matches the configure path).
 app.put('/api/probe/v2/material/:materialId/course', async (req, res) => {
@@ -10596,7 +10590,7 @@ app.put('/api/probe/v2/material/:materialId/course', async (req, res) => {
 });
 
 // PUT …/title — owner-scoped rename. Title is display-only metadata, so allowed
-// in any status. Mirrors the report-mode PUT (owner-gate via config read → update).
+// in any status. Same shape as the course PUT (owner-gate via config read → update).
 app.put('/api/probe/v2/material/:materialId/title', async (req, res) => {
   try {
     if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });

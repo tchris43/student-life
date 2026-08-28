@@ -172,13 +172,15 @@ up for a demo on 2026-07-22 and was never contacted.
 
       **Two of the three follow-ups are now CLOSED (same day):** the anonymous middle
       rung has a button again, and the course-fork learner gets the start screen.
-      See the row directly below. Still open: **`PUT /api/probe/v2/material/:id/report-mode`
-      exists** and still lets an owner set a level after the fact — the same §2(d)
-      trigger, with no UI reaching it. Left deliberately (tier 3), flagged so the
-      decision is on record. Plus one document:
-      `notes/legal/reviewed/08_Reynolds_Pilot_Understanding_draft.md:113` still lists
-      *"the sharing setting he sets on it"* among what the professor controls. That is
-      the signable copy, and it now contradicts the code.
+      See the row directly below. **`PUT /api/probe/v2/material/:id/report-mode` is now
+      DELETED too** (2026-08-28), along with `db.setProbeReportMode` and the last two
+      places the professor UI printed a level back at him — so the §2(d) trigger is gone
+      at the source, not merely unreached. A route-stays-404 contract test guards it.
+      The signable copy no longer
+      contradicts the code either: `08_Reynolds_Pilot_Understanding_draft.md:132` and the
+      `to_send/` HTML both read *"He sets no sharing level — ... there is no control
+      anywhere in Summit that lets him set one on their behalf,"* which as of the deletion
+      is literally true rather than a promise about unwired code.
 
 - [x] **The learner is asked for a NAME, and the share ask has all three rungs — DONE 2026-08-27.**
       Three things landed together, all downstream of removing the professor's picker.
@@ -546,8 +548,54 @@ Tier 3 and the section at the bottom of this doc applies instead.
       - **The honest floor:** the orphan list is keyed BY NAME in `db.js`, so a new
         table with a `session_id` and no FK joins the leak silently. Re-run the query
         when adding one.
-- [ ] **Account-level deletion** — packet §5 marks it "[verify this path exists /
-      build if not]". It does not exist. Per-session delete is the only path today.
+- [x] **Account-level deletion — BUILT 2026-08-28, capability only, migration NOT yet applied.**
+      Confirmed absent first, exhaustively: no `/api/me/delete`, no `deleteAccount`,
+      and **no `auth.admin` call anywhere in the repo** — Summit had never deleted an
+      auth user. Six FKs to `auth.users` are `NO ACTION`, so a naive delete would not
+      have orphaned anything, it would have ERRORED.
+
+      **Shape: operator-run, no UI, and that matches the promise.** Policy §9.1 says
+      deletion happens "by contacting us at support@summitproficiency.com" — a contact
+      route, not a control. `db.deleteAccount({userId, dryRun})` is the capability;
+      `notes/account_deletion_procedure.md` is the documented procedure. No server.js
+      route was added (that file was also held by another agent this session).
+
+      **Taylor ruled DE-IDENTIFY at the auth row, hard-delete everywhere else.** The
+      forcing constraint: `credit_grants.user_id` is `ON DELETE CASCADE`, so deleting
+      the auth user destroys the Stripe `payment_intent_id` trail that must be kept 7
+      years. The row survives scrubbed + permanently banned (migration 096). §8's
+      "delete **or de-identify**" is what licenses this.
+
+      ⚠ **CONSEQUENCE WORTH CARRYING: no auth.users cascade ever fires.** Because the
+      auth row lives, all 26 content tables are deleted EXPLICITLY from a list keyed by
+      name. `learner_style_nodes` — the table the row above flagged as surviving a
+      session delete — is now reached.
+
+      **Verified** by `tests/unit/account-deletion-db.test.js` (11 tests): seeds a user
+      across every affected table, deletes, asserts each is empty, asserts the retained
+      set survives, and asserts a second user is untouched. The fake models the REAL
+      cascade edges read off the live schema, so cascade coverage is tested too. Three
+      counter-examples proven red — dropping `learner_style_nodes`, dropping
+      `synthesis_retry_diagnostics`, dropping `interest_signups` from the email pass.
+      Full gate green, 2401 tests.
+
+      **Two real bugs caught before first use, neither reachable by any test:**
+      - `auth.refresh_tokens.user_id` is `character varying`, not uuid — the only auth
+        table that differs. Without a `::text` cast the whole function aborts.
+      - `interest_signups.user_id` is nullable + `SET NULL`, so a signup made before the
+        person authenticated keeps their email with a NULL user_id and the user_id pass
+        misses it. Now purged by email as well.
+
+      **Intent-check ran.** One finding verified FALSE against the live DB and worth
+      recording: it claimed six tables lack a `DELETE` grant to `service_role` (read off
+      the migrations' explicit GRANT lines). `has_table_privilege` says all 19 are true —
+      Supabase default privileges cover it. Golden case.
+
+      ⚠ **STILL OPEN — migration 096 is NOT applied, so the capability is inert.** It
+      creates a `SECURITY DEFINER` function that can scrub `auth`; Taylor's explicit go
+      needed. Until then `deleteAccount` deletes content and then fails at the auth half.
+      Also never run against a real account, and an INSTRUCTOR deletion cascades other
+      students' enrollments — the dry run raises `instructorWarning` for that.
 - [x] **Revocation is retroactive — verified `7b744bd`.** See the row above.
 - [x] **Share-ask copy states the floor** — `39bf879`. The status line used to read
       "you can change this any time", which a learner can only read as "I can take

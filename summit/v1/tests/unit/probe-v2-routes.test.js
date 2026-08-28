@@ -35,7 +35,6 @@ const ORIGINAL = {
   publishProbeMaterial: db.publishProbeMaterial,
   markProbeMaterialFailed: db.markProbeMaterialFailed,
   getProbeMaterialStatus: db.getProbeMaterialStatus,
-  setProbeReportMode: db.setProbeReportMode,
   getProbeMaterialConfig: db.getProbeMaterialConfig,
   getProbeReportsForMaterial: db.getProbeReportsForMaterial,
   setStudentShareLevel: db.setStudentShareLevel,
@@ -287,35 +286,18 @@ test('material status: no auth → 401', async () => {
   assert.equal(res.status, 401);
 });
 
-// ── PUT …/report-mode ─────────────────────────────────────────────────
-test('report-mode: owner → 200 + sets the mode', async (t) => {
-  t.after(restoreDb);
-  let setTo = null;
-  db.getProbeMaterialConfig = async (mid, owner) => { assert.equal(owner, 'u1'); return { payload: {}, status: 'ready', reportMode: 'none' }; };
-  db.setProbeReportMode = async (mid, owner, mode) => { setTo = mode; };
-  const res = await put('/api/probe/v2/material/m1/report-mode', { headers: AUTH, body: { reportMode: 'named_gaps' } });
-  assert.equal(res.status, 200);
-  assert.equal((await res.json()).reportMode, 'named_gaps');
-  assert.equal(setTo, 'named_gaps');
-});
-
-test('report-mode: invalid mode → 400, never written', async (t) => {
-  t.after(restoreDb);
-  let wrote = 0;
-  db.setProbeReportMode = async () => { wrote += 1; };
-  const res = await put('/api/probe/v2/material/m1/report-mode', { headers: AUTH, body: { reportMode: 'bogus' } });
-  assert.equal(res.status, 400);
-  assert.equal(wrote, 0);
-});
-
-test('report-mode: non-owner → 404, never written', async (t) => {
-  t.after(restoreDb);
-  let wrote = 0;
-  db.getProbeMaterialConfig = async () => null;
-  db.setProbeReportMode = async () => { wrote += 1; };
-  const res = await put('/api/probe/v2/material/m1/report-mode', { headers: { 'X-Test-User-Id': 'attacker' }, body: { reportMode: 'completion' } });
+// ── PUT …/report-mode IS GONE — the contract is that it stays gone ────
+// A professor must have NO write path to his students' sharing level (Taylor ruled
+// 2026-08-28). The route was owner-authenticated and reachable from a network tab,
+// and LOWERING it silently capped students who had chosen to share. This test is the
+// only thing standing between "deleted" and "quietly restored by a future agent who
+// sees an orphaned db helper and wires it back up".
+// COUNTER-EXAMPLE: re-add the app.put handler in server.js -> this goes red (200/400
+// instead of 404). Verified by running it, 2026-08-28.
+test('report-mode: the route no longer exists — no professor write path to the level', async () => {
+  const res = await put('/api/probe/v2/material/m1/report-mode', { headers: AUTH, body: { reportMode: 'completion' } });
   assert.equal(res.status, 404);
-  assert.equal(wrote, 0);
+  assert.equal(typeof db.setProbeReportMode, 'undefined');   // the db helper is gone too
 });
 
 // ── GET …/payload (review) ────────────────────────────────────────────

@@ -6377,23 +6377,14 @@ async function getProbeMaterialStatus(materialId, ownerUserId) {
   return data ? { status: data.payload_status } : null;
 }
 
-// Owner-scoped: set the material's report level (the 4-way ladder). Used at
-// configure and by the change-mode endpoint. Future probes lock to the new level;
-// already-probed sessions keep their disclosed_mode (privacy invariant).
-async function setProbeReportMode(materialId, ownerUserId, reportMode) {
-  const client = getClient();
-  if (!client) throw new Error('setProbeReportMode requires Supabase to be configured');
-  const { error } = await client
-    .from('probe_materials')
-    .update({ report_mode: reportMode })
-    .eq('material_id', materialId)
-    .eq('owner_user_id', ownerUserId);
-  if (error) throw new Error(`setProbeReportMode failed: ${error.message}`);
-}
+// setProbeReportMode IS DELETED (2026-08-28). report_mode is written ONCE, at
+// material creation, and never updated again — a professor has no lever on his
+// students' sharing level. Nothing else in db.js writes the column; adding a writer
+// back is a consent-boundary change, not a refactor.
 
 // Owner-scoped: (re)link the material to a course, or DETACH (courseId null/'' →
 // course_id NULL). This link is what the first-session-probe fork looks up by
-// course; changing it affects FUTURE sessions only. Mirrors setProbeReportMode.
+// course; changing it affects FUTURE sessions only.
 async function setProbeMaterialCourse(materialId, ownerUserId, courseId) {
   const client = getClient();
   if (!client) throw new Error('setProbeMaterialCourse requires Supabase to be configured');
@@ -6406,7 +6397,7 @@ async function setProbeMaterialCourse(materialId, ownerUserId, courseId) {
 }
 
 // Owner-scoped: rename the material. Title is display-only metadata (no behavior
-// rides on it), so this is allowed in any status. Mirrors setProbeReportMode.
+// rides on it), so this is allowed in any status.
 async function setProbeMaterialTitle(materialId, ownerUserId, title) {
   const client = getClient();
   if (!client) throw new Error('setProbeMaterialTitle requires Supabase to be configured');
@@ -6830,7 +6821,6 @@ module.exports = {
   recordProbeMaterialOcrRetry,
   acceptProbeMaterialText,
   getProbeMaterialStatus,
-  setProbeReportMode,
   getProbeMaterialConfig,
   getProjectIsTemplate,
   getProbeMaterialStatusById,

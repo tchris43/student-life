@@ -686,7 +686,10 @@
     // the raw status string, and the spec is explicit that a parked material is
     // not decomposing, not ready, and not failed — it is waiting on him.
     const STATUS_LABEL = { awaiting_text: 'waiting on you', decomposing: 'decomposing…', ready: 'ready to publish', published: 'published', failed: 'failed' };
-    const MODE_LABEL = { none: 'No reports', completion: 'Completion only', aggregate_gaps: 'Anonymous gaps', named_gaps: 'Named gaps' };
+    // MODE_LABEL is GONE with the two places that printed it (2026-08-28). The
+    // report level is no longer a professor-facing concept anywhere on this page;
+    // `reportMode` survives only as the !== 'none' gate on whether a class report
+    // link exists (see loadProfReports).
 
     // ---- View switching (client-side "pages") ----
     function showView(name) {
@@ -982,9 +985,11 @@
       head.appendChild(title); head.appendChild(status);
       card.appendChild(head);
 
-      const meta = document.createElement('div'); meta.className = 'mat-meta';
-      meta.textContent = 'Reports: ' + (MODE_LABEL[m.reportMode] || m.reportMode);
-      card.appendChild(meta);
+      // NO REPORT-LEVEL LABEL (Taylor ruled 2026-08-28). Every professor material is
+      // pinned to the top of the ladder server-side, so this line could only ever read
+      // "Named gaps" — and printing it back to him implies he chose it, which is the
+      // same false impression the picker gave. What he actually sees is decided by
+      // each student's own level; the mode-note in the create form says so.
       card.appendChild(courseSelect(m));   // retroactive course (re)link
 
       // Stuck-decompose hint: a fire-and-forget job killed by a restart strands the
@@ -1151,9 +1156,7 @@
           const title = m.title || 'Untitled probe';
           return ''
             + '<a class="su-row" href="/class-gap-map.html?materialId=' + encodeURIComponent(m.materialId) + '">'
-            +   '<span class="su-row-name">' + escapeHtml(title)
-            +     '<span class="su-row-sub">' + escapeHtml(MODE_LABEL[m.reportMode] || m.reportMode) + '</span>'
-            +   '</span>'
+            +   '<span class="su-row-name">' + escapeHtml(title) + '</span>'
             +   '<span class="su-row-end su-row-date">Class report &rarr;</span>'
             + '</a>';
         }).join('');

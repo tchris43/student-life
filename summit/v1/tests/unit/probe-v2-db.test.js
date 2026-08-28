@@ -725,16 +725,6 @@ test('mintProbeV2Session locks disclosed_mode from the passed level', async () =
   assert.equal(calls.upserts[1].row.disclosed_mode, 'none');
 });
 
-test('setProbeReportMode updates report_mode, owner-scoped', async () => {
-  const { client, calls } = buildFakeClient();
-  db.__setMockClient(client);
-  await db.setProbeReportMode('m1', 'prof1', 'completion');
-  const u = calls.updates.find((c) => c.table === 'probe_materials');
-  assert.equal(u.args.report_mode, 'completion');
-  assert.equal(u.where.material_id, 'm1');
-  assert.equal(u.where.owner_user_id, 'prof1');
-});
-
 // ── setProbeMaterialCourse (retroactive course (re)link) ──────────────
 // Counter-example: dropping the owner_user_id filter → a prof could relink another
 // prof's material. This pins the column written + the owner scope + detach.

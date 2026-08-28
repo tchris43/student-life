@@ -942,10 +942,12 @@ Do not merge them and do not move either back into the scan.
   that is the expected state until students share. The pin raises the CEILING only;
   `shapeProfReport` still caps at `min(material, max(completion, student))` and an
   unanswered student sits at the floor.
-- If **you need the old per-material control**: `PUT …/material/:id/report-mode` still
-  exists and still works. Nothing in the UI calls it. Raising cannot widen an
-  already-minted session (`disclosed_mode` is write-once) but LOWERING silently caps
-  students who did choose to share.
+- If **you are looking for the old per-material control**: `PUT …/material/:id/report-mode`
+  and `db.setProbeReportMode` were DELETED 2026-08-28. `report_mode` is written once, at
+  create, and never updated. Nothing in the UI ever called the endpoint, but it was
+  owner-authenticated and reachable from a network tab, and LOWERING silently capped
+  students who had chosen to share. `tests/unit/probe-v2-routes.test.js` asserts the
+  route stays 404 — restoring it is a consent-boundary decision, not a refactor.
 
 ## `hidden` attribute does nothing on a <label> inside a modal (2026-08-04)
 
