@@ -1045,6 +1045,50 @@ async function setConsent(userId, { research, memory }) {
   };
 }
 
+// Record that the user ticked the "I accept the Terms of Service and Privacy
+// Policy" box (migration 095). Append-only: one row per (user, terms version,
+// privacy version), so re-accepting the same documents is a silent no-op and
+// accepting a NEW version adds a row rather than overwriting the old one.
+//
+// The versions are what the BROWSER displayed, not what the server currently
+// serves — a user reading a cached page agreed to the text on that page. Only
+// accepted_at is server-stamped (the column default), so the timestamp cannot
+// be forged even though the version string can.
+//
+// AUDIT: this is best-effort at its only call site. A failure here does not
+// block account creation, which means an account can exist with no acceptance
+// row. That is the deliberate trade — refusing to create the account because a
+// bookkeeping insert failed is worse — but it also means the table is a
+// near-complete record, not a guaranteed one. Query for profiles with no
+// terms_acceptances row if you ever need to backfill.
+async function recordTermsAcceptance(userId, { termsVersion, privacyVersion, source }) {
+  const client = getClient();
+  if (!client) throw new Error('recordTermsAcceptance requires Supabase to be configured');
+  if (!userId) throw new Error('recordTermsAcceptance: userId required');
+  if (!termsVersion || !privacyVersion) {
+    throw new Error('recordTermsAcceptance: termsVersion and privacyVersion required');
+  }
+  const row = {
+    user_id: userId,
+    terms_version: String(termsVersion),
+    privacy_version: String(privacyVersion),
+    source: source ? String(source) : 'signup',
+  };
+  // onConflict matches the UNIQUE in migration 095. ignoreDuplicates → the
+  // second acceptance of the same pair is a no-op instead of a 23505 error.
+  const { error } = await client
+    .from('terms_acceptances')
+    .upsert(row, {
+      onConflict: 'user_id,terms_version,privacy_version',
+      ignoreDuplicates: true,
+    });
+  if (error) {
+    console.error(`[db] recordTermsAcceptance failed user=${userId}:`, error.message);
+    throw new Error(`recordTermsAcceptance failed: ${error.message}`);
+  }
+  return { recorded: true, termsVersion: row.terms_version, privacyVersion: row.privacy_version };
+}
+
 // Atomically decrements credit_balance by 1, only if the user has credits.
 // Returns { success: true, newBalance } on a successful decrement, or
 // { success: false, reason } when no decrement happened.
@@ -6780,6 +6824,7 @@ module.exports = {
   // Server-side consent persistence + per-user state (migration 018)
   getMyState,
   setConsent,
+  recordTermsAcceptance,
   atomicDecrementCredit,
   // Why Summit free-taste entitlement (migration 032)
   getWhySummitEntitlement,

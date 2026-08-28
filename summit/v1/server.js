@@ -7156,6 +7156,41 @@ app.post('/api/me/consent', async (req, res) => {
   }
 });
 
+// POST /api/me/accept-terms — record that the user ticked the acceptance box.
+// Body: { termsVersion, privacyVersion, source? }. Append-only (migration 095);
+// re-posting the same versions is a no-op, a new version adds a row.
+//
+// The versions come from the CLIENT on purpose — they are the effective dates
+// printed on the pages the user's browser actually rendered, which is what they
+// agreed to. accepted_at is stamped by the database, not by the caller.
+app.post('/api/me/accept-terms', async (req, res) => {
+  if (!req.user_id) {
+    return res.status(401).json({ error: 'sign_in_required' });
+  }
+  if (!db.isEnabled()) {
+    return res.status(503).json({ error: 'db_unavailable' });
+  }
+  const body = req.body || {};
+  const termsVersion = typeof body.termsVersion === 'string' ? body.termsVersion.trim() : '';
+  const privacyVersion = typeof body.privacyVersion === 'string' ? body.privacyVersion.trim() : '';
+  // AUDIT: length-capped so a hostile client cannot write an essay into a column
+  // that exists to hold a date string like '2026-08-28'.
+  if (!termsVersion || !privacyVersion || termsVersion.length > 64 || privacyVersion.length > 64) {
+    return res.status(400).json({ error: 'invalid_versions' });
+  }
+  try {
+    const result = await db.recordTermsAcceptance(req.user_id, {
+      termsVersion,
+      privacyVersion,
+      source: typeof body.source === 'string' ? body.source.slice(0, 32) : 'signup',
+    });
+    return res.json(result);
+  } catch (err) {
+    console.error(`[POST /api/me/accept-terms] failed user=${req.user_id}:`, err.message);
+    return res.status(500).json({ error: 'accept_terms_failed' });
+  }
+});
+
 // ============================================================
 // USER-SCOPED SESSION READS (cross-device history)
 // ============================================================

@@ -172,7 +172,39 @@
     //   * a STALE hint -> self-healed below, so the fallback gets truer over time
     //     instead of staying wrong forever. This is what /api/me/role was built
     //     for and what settings.html already does.
+    // Flush a terms acceptance that signup.html could not write. When email
+    // confirmation is on, signup has no session at the moment the box is ticked,
+    // so it stashes the versions and the first authed moment records them
+    // (migration 095). Cleared on success AND on a 4xx, so a permanently-rejected
+    // stash cannot retry on every future login. Called from routeAfterAuth so it
+    // covers the magic-link return as well as the password path.
+    async function flushPendingTerms() {
+      let stashed = null;
+      try { stashed = localStorage.getItem('summit_pending_terms'); } catch (e) { return; }
+      if (!stashed) return;
+      let payload = null;
+      try { payload = JSON.parse(stashed); } catch (e) {
+        try { localStorage.removeItem('summit_pending_terms'); } catch (e2) { /* ignore */ }
+        return;
+      }
+      try {
+        const { data } = await client.auth.getSession();
+        const token = data && data.session && data.session.access_token;
+        if (!token) return;
+        const res = await fetch('/api/me/accept-terms', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+          body: JSON.stringify(payload),
+        });
+        if (res.ok || (res.status >= 400 && res.status < 500)) {
+          try { localStorage.removeItem('summit_pending_terms'); } catch (e) { /* ignore */ }
+        }
+      } catch (e) { /* best-effort; a 5xx or offline keeps the stash for next login */ }
+    }
+
     async function routeAfterAuth() {
+      await flushPendingTerms();
+
       // The hint is now only a fallback, never the decision.
       let dest = null;
       try {

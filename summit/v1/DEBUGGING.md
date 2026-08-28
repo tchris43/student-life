@@ -1217,3 +1217,11 @@ inherits it, so never add per-call-site provider branches.
 - If leaf strength math suddenly moves after 094: it should not. `getFluencyRepsByNodeIds`
   filters `.in('node_id', nodeIds)`, so node-less session rows can never match a leaf
   query. If it did move, something started reading reps without that filter.
+
+## Terms + Privacy acceptance at signup (migration 095 — 2026-08-28)
+- If the signup page shows a green "✓ You agreed…" line instead of a checkbox: you're on a build before 2026-08-28. That line ASSERTED consent from `sessionStorage.summit_demo_consent` and was replaced by a real box; a direct-link arrival never had the flag, so the claim was sometimes false.
+- If "Create account" is stuck disabled: `#accept-terms` is unchecked — the change handler at `public/onboarding/signup.html` is the only thing that enables the button. There is also a guard at the top of the click handler, so a devtools-enabled button still refuses with "Please accept the Terms of Service and Privacy Policy."
+- If an account exists with NO `terms_acceptances` row: the write is best-effort by design and never blocks signup. Check the server log for `[POST /api/me/accept-terms] failed` and `[db] recordTermsAcceptance failed`. Most likely causes: migration 095 not applied on that environment, or the table missing its `service_role` GRANT (see `project_supabase_data_api_grant_change` — new tables get no grants by default).
+- If the row shows the WRONG version: `TERMS_VERSION` / `PRIVACY_VERSION` in `public/onboarding/signup.html` are hardcoded and must be bumped in the same commit that changes the `Effective:` date in `public/legal/terms.html` or `public/legal/privacy.html`. Nothing enforces this — a stale constant files new acceptances under the old version.
+- If a confirm-your-email signup never records: signup has no session at that moment, so it stashes `localStorage.summit_pending_terms` and `flushPendingTerms()` in `public/onboarding/signin.html` writes it at the first real login. A cleared localStorage between the two loses it.
+- If the same user has several rows: expected only when the version strings differ. Same `(user_id, terms_version, privacy_version)` is deduped by the UNIQUE + `ignoreDuplicates` upsert; if duplicates appear, that upsert lost its `onConflict` key.

@@ -55,7 +55,8 @@
       font-size: 0.92em; color: #444; margin-bottom: 4px;
     }
     .consent-row input[type="checkbox"] { flex-shrink: 0; width: 18px; height: 18px; margin-top: 1px; cursor: pointer; }
-    .consent-confirmed { font-size: 0.9em; color: #2e7d32; margin-bottom: 4px; }
+    .consent-row a { color: #e85d4a; text-decoration: underline; }
+    .consent-note { font-size: 0.88em; color: #666; margin-bottom: 8px; }
 
     .card button.submit {
       width: 100%; margin-top: 18px; padding: 14px; font-size: 1em;
@@ -133,15 +134,23 @@
         <div class="hint">Have a beta access code? Enter it to unlock full access.</div>
       </div>
 
-      <!-- Consent checkbox REMOVED 2026-07-29 (Taylor): agreeing on intro.html and
-           then again here was a double gate on the same terms. intro.html is now
-           the single place you agree; this page still WRITES the consent record at
-           the first authed moment (writeConsent below), and anyone who reaches
-           signup without having consented is routed back to /intro.html by
-           decideLanding's consent gate. Do not re-add a second checkbox here. -->
-      <div class="consent-confirmed" id="consent-confirmed"></div>
+      <!-- Consent checkbox RE-ADDED 2026-08-28 (Taylor), reversing the 2026-07-29
+           removal. The removal was right when intro.html's checkbox was the only
+           thing being agreed to; it stopped being right once the Terms of Service
+           and Privacy Policy became part of what account creation commits you to.
+           Acceptance of a legal agreement should be an act on the page where the
+           account is actually created, not a claim this page makes on the user's
+           behalf from a sessionStorage flag that a direct-link arrival never sets.
+           The beta-review sentence above the box is context; the box is the consent.
+           writeConsent() below still writes the research/memory record after auth. -->
+      <div class="consent-note" id="consent-note"></div>
+      <label class="consent-row">
+        <input type="checkbox" id="accept-terms">
+        <span>I accept the <a href="/legal/terms.html" target="_blank" rel="noopener">Terms of Service</a>
+          and <a href="/legal/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</span>
+      </label>
 
-      <button class="submit" id="create-btn">Create account</button>
+      <button class="submit" id="create-btn" disabled>Create account</button>
       <div class="error" id="error"></div>
       <!-- Appears only if a code redemption fails after the account was created,
            so the user is never trapped on this screen with an account already made. -->
@@ -177,30 +186,32 @@
       document.getElementById('hero-subtitle').textContent = 'Create an account to save your progress and start a real session.';
     }
 
-    // ---- Consent: carried from the landing? ----
-    // No second checkbox (removed 2026-07-29). If they agreed on intro.html we
-    // acknowledge it; if they somehow reached signup directly we state the terms
-    // plainly rather than claiming an agreement they never gave. Either way the
-    // consent RECORD is written by writeConsent() once the account exists, and
-    // the landing gate re-routes anyone still missing consent_seen_at.
+    // ---- Consent: agreed HERE, not inherited ----
+    // The box below is the acceptance. sessionStorage only decides how much
+    // framing we show: someone who already read the beta notice on intro.html
+    // gets the short line, a direct arrival gets the full one. Neither branch
+    // ticks the box -- it is the user's click that accepts the agreements, and
+    // "Create account" stays disabled until it happens.
     let consentFromLanding = false;
     try { consentFromLanding = sessionStorage.getItem('summit_demo_consent') === 'true'; } catch (e) { /* ignore */ }
-    // Both branches now name the Terms and Privacy Policy, because as of 2026-08-28
-    // that is what was actually agreed to on intro.html. The FALLBACK branch matters
-    // more than it looks: it is what a user sees if they reached signup without the
-    // sessionStorage flag, and it was the only line on the page that told them what
-    // creating an account commits them to.
-    const consentEl = document.getElementById('consent-confirmed');
-    if (consentFromLanding) {
-      consentEl.innerHTML = '✓ You agreed to the beta terms, and accepted the '
-        + '<a href="/legal/terms.html" target="_blank" rel="noopener">Terms of Service</a> and '
-        + '<a href="/legal/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.';
-    } else {
-      consentEl.innerHTML = 'Summit is in private beta. Creating an account means your '
-        + 'sessions may be reviewed to help improve it, and that you accept the '
-        + '<a href="/legal/terms.html" target="_blank" rel="noopener">Terms of Service</a> and '
-        + '<a href="/legal/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.';
-    }
+    document.getElementById('consent-note').textContent = consentFromLanding
+      ? 'Summit is in private beta; your sessions may be reviewed to help improve it.'
+      : 'Summit is in private beta. Creating an account means your sessions may be reviewed to help improve it.';
+
+    // AUDIT: acceptance is still not recorded server-side -- there is no
+    // terms_accepted_at column and no record of WHICH version was accepted.
+    // Same gap intro.html carries. If a dispute ever turns on "did they agree",
+    // this checkbox proves it in the UI and nowhere in the database.
+    // The effective dates printed at the top of /legal/terms.html and
+    // /legal/privacy.html. These are what gets recorded as the version the user
+    // accepted, so they must be updated IN THE SAME COMMIT as either document.
+    // AUDIT: nothing enforces that. If a legal page's effective date changes and
+    // these strings do not, every acceptance after that point is filed under the
+    // old version and looks like nobody ever agreed to the new text.
+    const TERMS_VERSION = '2026-08-28';
+    const PRIVACY_VERSION = '2026-08-28';
+
+    const acceptTerms = document.getElementById('accept-terms');
 
     // ---- Role choice ----
     // Default = learner (the current, fully-built flow). Student/Instructor are
@@ -285,6 +296,28 @@
       } catch (e) { /* best-effort */ }
     }
 
+    // Write the acceptance down server-side (migration 095). Until this existed
+    // the tick lived only in the browser, so "did they agree, and to what" had no
+    // answer outside the UI. Best-effort, deliberately: a failed insert must not
+    // stop an account from being created. Anything unrecorded is recoverable by
+    // querying profiles with no terms_acceptances row.
+    async function writeTermsAcceptance() {
+      try {
+        const { data } = await client.auth.getSession();
+        const token = data && data.session && data.session.access_token;
+        if (!token) return;
+        await fetch('/api/me/accept-terms', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+          body: JSON.stringify({
+            termsVersion: TERMS_VERSION,
+            privacyVersion: PRIVACY_VERSION,
+            source: 'signup',
+          }),
+        });
+      } catch (e) { /* best-effort */ }
+    }
+
     // Redeem the optional access code (if any) with the just-created session,
     // then route into Summit. Blank code → straight through. Mirrors the redeem
     // flow in welcome.html; the /api/redeem-code endpoint is race-safe and
@@ -335,8 +368,22 @@
       routeToDashboard();
     });
 
+    // Enable/disable "Create account" on the acceptance box. Mirrors intro.html,
+    // where the checkbox gates the sign-up link the same way.
+    acceptTerms.addEventListener('change', () => {
+      els.createBtn.disabled = !acceptTerms.checked;
+    });
+
     els.createBtn.addEventListener('click', async () => {
       els.error.textContent = '';
+
+      // Belt-and-braces: the button is disabled while unchecked, but a click
+      // arriving any other way (devtools, a stale enable from an error path)
+      // must not create an account without acceptance.
+      if (!accountCreated && !acceptTerms.checked) {
+        els.error.textContent = 'Please accept the Terms of Service and Privacy Policy.';
+        return;
+      }
 
       // Retry path: account already made, only the code redemption failed.
       // Skip signUp (would 400 "user already registered") and re-attempt the code.
@@ -369,10 +416,20 @@
       // No session → confirmation required; show the check-email step.
       if (data && data.session) {
         accountCreated = true;
+        await writeTermsAcceptance();
         await writeConsent();
         await writeRole();
         await redeemAndRoute();
       } else {
+        // No session means email confirmation is ON, so there is no token to
+        // record the acceptance with yet. Stash the versions the user agreed to
+        // and let signin.html write them at the first real authed moment —
+        // otherwise a confirm-email account would never get an acceptance row.
+        try {
+          localStorage.setItem('summit_pending_terms', JSON.stringify({
+            termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION, source: 'signup',
+          }));
+        } catch (e) { /* ignore */ }
         try { localStorage.setItem('summit_role', selectedRole); } catch (e) { /* ignore */ }
         els.confirmEmail.textContent = email;
         els.stepForm.classList.add('hidden');
