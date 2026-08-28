@@ -656,7 +656,7 @@ Tier 3 and the section at the bottom of this doc applies instead.
       `notes/legal/reviewed/CANONICAL_refund_policy.md` — LLC named, contact moved off the
       personal gmail to `support@summitproficiency.com`, effective 2026-08-28, and the stale
       "a lawyer will review this" banner removed now that counsel is off. Substance of the
-      refund promise was preserved exactly.
+      refund promise was preserved exactly. Commit `7cdcd17`.
 
       🔴 **ONE THING THE CLOSE DOES NOT COVER — the refund contradiction is still LIVE.**
       ToS §10.5 says consumed Credits are not refundable; `refund-policy.html` says they
