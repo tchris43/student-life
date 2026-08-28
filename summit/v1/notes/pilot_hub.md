@@ -1096,6 +1096,54 @@ Tier 3 and the section at the bottom of this doc applies instead.
 
 ---
 
+## BYU VENDOR SECURITY RISK ASSESSMENT — DECIDED 2026-08-28: GO
+
+**Reversed from "wait." Two things changed the call.**
+
+**The timeline was wrong.** Claude estimated six weeks to six months; BYU publishes
+**1-2 weeks**. That removed the pillar the wait recommendation rested on. Fall term
+starts 2026-09-02 and Reynolds wants this before CS111 exams in roughly October, so a
+review started now finishes before students would realistically run anyway.
+
+**And it was never our call.** FERPA is federal and turns on records the INSTITUTION
+maintains — Summit's analysis there is defensible. But the VSRA triggers on
+"nonpublic institutional data," which is **BYU's own policy term, defined by BYU**,
+and may be broader than FERPA. Those are two different gates and they were being
+treated as one. Taylor made the point: this is not ours to interpret.
+
+**The asymmetry is what settles it.** Doing it unnecessarily costs two weeks and
+leaves us holding a completed BYU security assessment, which is an asset with every
+future department. Skipping it wrongly lands on **Reynolds** — he has a job there and
+he put his students on the tool.
+
+**Entry point:** `cessoc-assessment@byu.edu` (CES Security Operations Center),
+referred by BYU OIT 2026-08-28. Published process:
+https://infosec.byu.edu/vendorsecurityriskassessment (a framework page — the
+specifics are not public, which is why asking was necessary).
+
+**We do NOT submit the packet.** Email CES SOC to open the assessment; they return
+their intake questionnaire; `reviewed/CANONICAL_compliance_packet.md` is what we
+answer it FROM. That is what the packet was built for.
+
+- [ ] **Wait one day for OIT's reply** to the 2026-08-28 follow-up before opening the
+      assessment. Two answers pending and both could change how this is presented:
+      whether institutional **SSO/MFA is a hard requirement** (Summit is
+      email-and-password — that is a long build, and worth knowing before entering an
+      assessment rather than during one), and whether **FERPA review is a separate
+      step** worth bundling.
+- [ ] **Incident lead** — Scott or Taylor. Name one. *(submission blocker)*
+- [ ] **Breach notification window** — 72 hours is conventional and matches GDPR.
+      Pick it or pick another. *(submission blocker)*
+- [ ] **Discord alerting** — confirm whether it receives anything that counts as
+      personal data. It is the last unlisted subprocessor-shaped thing.
+      *(submission blocker)*
+- [ ] **Open the assessment** with CES SOC once the three above are answered.
+- [ ] **Tell Reynolds it is happening** — as reassurance, not warning. "We are going
+      through BYU's vendor security review before students use it" is the sentence
+      that makes a professor comfortable recommending Summit to a colleague.
+
+---
+
 ## TIER 3 — after the pilot, not now
 
 Required or graded use, and any roster-linked professor dashboard, need the BYU
