@@ -62,10 +62,14 @@
     .beta p { margin: 0 0 10px 0; font-size: 0.92em; color: #555; }
     .consent-row {
       display: flex;
-      align-items: center;
+      /* flex-start, NOT center: the label now carries two links and wraps to two
+         lines on a phone. Centering floats the checkbox to the middle of the
+         paragraph, which reads as decoration rather than a control. */
+      align-items: flex-start;
       gap: 10px;
       cursor: pointer;
       font-size: 0.96em;
+      line-height: 1.45;
       color: #222;
       font-weight: 600;
     }
@@ -73,8 +77,13 @@
       flex-shrink: 0;
       width: 18px;
       height: 18px;
+      /* Nudge onto the first line's optical centre now that the label wraps. */
+      margin-top: 2px;
       cursor: pointer;
     }
+    /* The links must not disappear into the bolded label — a learner has to see
+       there is something here to click before they tick the box. */
+    .consent-row a { color: #e85d4a; text-decoration: underline; }
 
     /* ---- Primary CTA ---- */
     .cta-wrap { text-align: center; }
@@ -148,14 +157,33 @@
 
     <p class="value">Master anything by being guided to figure it out yourself &mdash; never handed the answer.</p>
 
-    <!-- Beta notice + the one mandatory consent. Checking it enables the demo.
+    <!-- Beta notice + the one mandatory consent. Checking it enables Sign up.
          COPY: product framing, Taylor owns; wording pass with Scott before real
-         students (research-adjacent). -->
+         students (research-adjacent).
+
+         TERMS + PRIVACY ACCEPTANCE LIVES HERE (2026-08-28, Taylor). This is the
+         only gate before an account exists, and signup.html carries an explicit
+         "do not re-add a second checkbox here" note from the 2026-07-29 double-gate
+         removal. So acceptance rides the gate that already exists rather than
+         becoming a second one.
+
+         AUDIT: the links open in a new tab ON PURPOSE. A same-tab navigation away
+         from this page drops the checkbox state and the sessionStorage flag that
+         signup.html reads, so a learner who clicks "Terms" to actually read them
+         would come back to an unchecked box and a disabled Sign up button — which
+         punishes exactly the person who did the right thing.
+
+         AUDIT: acceptance is NOT recorded server-side. /api/me/consent stores the
+         research/memory consent only; there is no terms_accepted_at and no record
+         of WHICH version was accepted. "Did this user accept the terms, and which
+         ones?" is currently unanswerable. -->
     <div class="beta">
       <p>Summit is in <strong>private beta</strong>. We may review your sessions to help improve it.</p>
       <label class="consent-row">
         <input type="checkbox" id="consent-checkbox">
-        <span>I agree</span>
+        <span>I agree, and I have read and accept the
+          <a href="/legal/terms.html" target="_blank" rel="noopener">Terms of Service</a>
+          and <a href="/legal/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</span>
       </label>
     </div>
 

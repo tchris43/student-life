@@ -185,9 +185,22 @@
     // the landing gate re-routes anyone still missing consent_seen_at.
     let consentFromLanding = false;
     try { consentFromLanding = sessionStorage.getItem('summit_demo_consent') === 'true'; } catch (e) { /* ignore */ }
-    document.getElementById('consent-confirmed').textContent = consentFromLanding
-      ? '✓ You agreed to the beta terms.'
-      : 'Summit is in private beta. Creating an account means your sessions may be reviewed to help improve it.';
+    // Both branches now name the Terms and Privacy Policy, because as of 2026-08-28
+    // that is what was actually agreed to on intro.html. The FALLBACK branch matters
+    // more than it looks: it is what a user sees if they reached signup without the
+    // sessionStorage flag, and it was the only line on the page that told them what
+    // creating an account commits them to.
+    const consentEl = document.getElementById('consent-confirmed');
+    if (consentFromLanding) {
+      consentEl.innerHTML = '✓ You agreed to the beta terms, and accepted the '
+        + '<a href="/legal/terms.html" target="_blank" rel="noopener">Terms of Service</a> and '
+        + '<a href="/legal/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.';
+    } else {
+      consentEl.innerHTML = 'Summit is in private beta. Creating an account means your '
+        + 'sessions may be reviewed to help improve it, and that you accept the '
+        + '<a href="/legal/terms.html" target="_blank" rel="noopener">Terms of Service</a> and '
+        + '<a href="/legal/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.';
+    }
 
     // ---- Role choice ----
     // Default = learner (the current, fully-built flow). Student/Instructor are
