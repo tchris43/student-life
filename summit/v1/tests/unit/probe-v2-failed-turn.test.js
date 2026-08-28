@@ -195,3 +195,55 @@ test('a transcript with NO failures is byte-identical to before the strip', asyn
   // Counter-example: fails if the strip drops or reorders rows on the happy path
   // — the common case must be unchanged, since every scored probe runs it.
 });
+
+// ── THE WIRING — the recorder must actually reach the database ────────
+//
+// The gap these pin, found by the 2026-08-28 intent-check and NOT catchable by any
+// existing test: `recordGenerationFailure` reads `deps.db.insertGenerationFailure`
+// and returns false when it is absent. `buildProberDeps` did not inject `db`, so
+// every probe-v2 failure row -- b4a581a's and this commit's -- was silently inert
+// in production. The recorder still printed its `[GENERATION-FAILURE]` console
+// line, which is exactly what made it look wired.
+//
+// generation-failures.test.js greps the LIB files for the call, so it stayed green
+// throughout. The call site was never the problem; the deps object was. These tests
+// assert against the real builder rather than the source text, so a future deps
+// refactor that drops `db` again goes red instead of silent.
+
+const server = require('../../server.js');
+
+const DEPS_REQ = { user_id: 'u1', body: {}, headers: {}, cookies: {} };
+
+test('buildProberDeps injects the db the recorder needs', () => {
+  const deps = server.buildProberDeps(DEPS_REQ);
+  assert.equal(typeof deps.db, 'object');
+  assert.ok(deps.db, 'deps.db must be present');
+  assert.equal(typeof deps.db.insertGenerationFailure, 'function');
+  // Counter-example: fails if `db` is dropped from the builder -- the exact state
+  // the code shipped in until 2026-08-28. Proven by removing the key.
+});
+
+test('the recorder actually writes when handed the REAL prober deps', async () => {
+  // The behavioral half. Asserting the key exists proves the shape; this proves the
+  // recorder's own guard passes with it, which is the thing that was returning false.
+  const { recordGenerationFailure, PHASE } = require('../../lib/generation-failures.js');
+  const deps = server.buildProberDeps(DEPS_REQ);
+  const rows = [];
+  // The spy copies the REAL db and overrides the insert ONLY if the real one is
+  // there. Synthesizing the method instead would make this test pass whether or
+  // not the builder carries db, which is the exact thing under test.
+  const dbCopy = Object.assign({}, deps.db);
+  if (typeof (deps.db && deps.db.insertGenerationFailure) === 'function') {
+    dbCopy.insertGenerationFailure = async (row) => { rows.push(row); return true; };
+  }
+  const spied = Object.assign({}, deps, { db: dbCopy });
+  const wrote = await recordGenerationFailure(spied, {
+    sessionId: 'probe-v2-s1', endpoint: 'probe-v2-chat', phase: PHASE.STREAM, error: new Error('x'),
+  });
+  assert.notEqual(wrote, false, 'the recorder must not short-circuit on the real deps');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].endpoint, 'probe-v2-chat');
+  // Counter-example: fails if the builder stops carrying db -- the recorder's own
+  // `typeof db.insertGenerationFailure !== 'function'` guard returns false and
+  // nothing is written, while the console line still prints.
+});

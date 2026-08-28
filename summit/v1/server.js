@@ -9357,6 +9357,15 @@ function buildProberDeps(req) {
   // only cover older callers that don't pass the resolved value.
   const labelForMode = (m) => (m === 'gapfinder' ? 'gapfinder' : m === 'pretest' ? 'pretest' : m === 'lecture' ? 'lecture' : 'prober');
   return {
+    // recordGenerationFailure reads deps.db.insertGenerationFailure and returns
+    // FALSE when it is absent — silently, because it still prints its
+    // [GENERATION-FAILURE] console line either way. Without this key the whole
+    // #282 instrument was inert on probe-v2, the fall pilot's own path: b4a581a
+    // wired the call site in the catch, this builder never handed it a db, and the
+    // console line made it look connected. Found by the 2026-08-28 intent-check,
+    // pinned by tests/unit/probe-v2-failed-turn.test.js against THIS builder — a
+    // source-grep test cannot see a missing dep.
+    db,
     // Transfer close (081): the natural end_probe path poses the same closing
     // problem the finish button does. Absent dep when the flag is off.
     ...(makePoseTransfer() ? { poseTransfer: makePoseTransfer() } : {}),

@@ -310,11 +310,21 @@ up for a demo on 2026-07-22 and was never contacted.
       `_formatTranscript` reddens both defect-2 tests; dropping ONLY the marker row
       reddens the repetition test alone; a substring match reddens the spoof test.
 
-      **STILL OPEN, one line, NOT in this lane:** `buildProberDeps` (server.js:9346)
-      does not inject `db`, so `recordGenerationFailure`'s DB write returns false
-      and BOTH probe-v2 failure rows -- b4a581a's and this one -- are inert in
-      production. The `[GENERATION-FAILURE]` console line still prints, which is
-      what makes it look wired. server.js is held by `walk-0827-session-cluster`.
+      **The wiring gap that made ALL of the above inert -- CLOSED, `HASH2`.**
+      `buildProberDeps` (server.js:9358) never injected `db`, and
+      `recordGenerationFailure` returns FALSE when `deps.db.insertGenerationFailure`
+      is absent -- silently, because it prints its `[GENERATION-FAILURE]` console
+      line either way. So the whole #282 instrument was dead on probe-v2, the fall
+      pilot's own path: `b4a581a` wired the call site, the builder never handed it a
+      db, and the console line made it look connected. Found by the intent-check on
+      this commit; taken the same day once `walk-0827-session-cluster` released
+      server.js. One key, nine lines with the comment.
+
+      `tests/unit/generation-failures.test.js` stayed green throughout -- it greps
+      the LIB files for the call, and the call was never the problem. The two new
+      tests assert against the REAL `buildProberDeps` instead, so a deps refactor
+      that drops `db` again goes red rather than silent. Counter-example proven by
+      removing the key: both go red, the other eight stay green.
 - [x] **Confirm revocation is retroactive — VERIFIED 2026-08-26, no leak found.**
       Re-derived the server path end to end (`/api/probe/v2/material/:id/reports`
       -> `db.getProbeReportsForMaterial` -> `probeV2.shapeProfReport`): the endpoint
