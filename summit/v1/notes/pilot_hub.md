@@ -1246,7 +1246,7 @@ Tier 3 and the section at the bottom of this doc applies instead.
       Flip `COURSES_ENABLED` to true in `public/professor.html` and both pickers
       come back — the flag exists so this is one line, not a rebuild. Reynolds
       teaching CS111/CS393/CS452 is exactly the shape that would ask for it.
-- [x] **The class gap map — what the professor's eye lands on. DONE 2026-08-28.**
+- [x] **The class gap map — what the professor's eye lands on. DONE 2026-08-28, `8357d88`.**
       The two 08-26 walk complaints against `public/class-gap-map.html`, which was
       the whole lane; `probe.html`, `professor.html` and `server.js`/`db.js` were
       owned by three concurrent conversations and were not touched.
