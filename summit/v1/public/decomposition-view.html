@@ -139,7 +139,7 @@
     </div>
 
     <div class="card" id="seedsCard" style="display:none">
-      <div class="section-label" id="seedsLabel">Diagnostic problems</div>
+      <div class="section-label" id="seedsLabel">Probe problems</div>
       <p class="card-sub">What students will be asked. The answer key and rubric behind each one are Summit's grading ground truth — open them only if you want to check the work.</p>
       <div id="seeds"></div>
     </div>
@@ -289,7 +289,7 @@
         if (more.childElementCount > 1) seed.appendChild(more);
         sc.appendChild(seed);
       });
-      if ((payload.seeds || []).length) { $('seedsLabel').textContent = (payload.seeds.length) + ' diagnostic problems'; $('seedsCard').style.display = ''; }
+      if ((payload.seeds || []).length) { $('seedsLabel').textContent = (payload.seeds.length) + ' probe problems'; $('seedsCard').style.display = ''; }
 
       // depth target
       if (payload.depth_target) { $('depth').textContent = payload.depth_target; $('depthCard').style.display = ''; }

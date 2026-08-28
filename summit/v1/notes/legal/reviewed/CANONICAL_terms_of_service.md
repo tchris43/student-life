@@ -25,7 +25,7 @@ organization, and "you" refers to that organization.
 ## 2. Definitions
 
 (a) **"Learner"** — a User who uses the Service to study, practice, or be assessed.
-(b) **"Instructor"** — a User who uploads material, publishes a scan or course, or
+(b) **"Instructor"** — a User who uploads material, publishes a probe or course, or
 receives reports. An Instructor does **not** enroll Learners;
 the Service has no enrollment mechanism.
 (c) **"Institution"** — a school, university, employer, or other organization on whose
@@ -35,7 +35,7 @@ provide for the Service to process.
 (e) **"User Content"** — Source Material plus anything else you submit, including your
 messages, responses, and productions during a session.
 (f) **"Output"** — content the Service generates, including explanations, questions,
-curricula, diagnostics, drills, scores, and reports.
+curricula, probes, drills, scores, and reports.
 (g) **"Credits"** — the units of prepaid access used to run paid sessions and features,
 as described in Section 10.
 
@@ -52,8 +52,8 @@ responsible for all activity under your account and for keeping your credentials
 Notify us promptly of any unauthorized use. Accounts are for a single person and may not
 be shared or transferred.
 
-**3.3 Using a scan an instructor published.**
-An Instructor may publish a scan and share a link to it. Opening that link does not enroll
+**3.3 Using a probe an instructor published.**
+An Instructor may publish a probe and share a link to it. Opening that link does not enroll
 you in anything and does not give the Instructor access to your account. **What the
 Instructor can see about you is governed by Section 14 and by your own choice**, which you
 make yourself and can change at any time.
@@ -62,7 +62,7 @@ make yourself and can change at any time.
 
 Summit is an AI-assisted learning tool. Depending on the mode, it can take Source
 Material, break it into a hierarchy of principles, build a study plan, run interactive
-teaching or diagnostic sessions, drill for retention and fluency, and produce scores and
+teaching sessions or probes, drill for retention and fluency, and produce scores and
 reports.
 
 **4.1 Adaptive and generative.** The Service relies on large language models and other
@@ -99,7 +99,7 @@ limitation, we do not guarantee improved grades or test scores, passing any exam
 any certification or license, admission to any program, employment, or any specific level
 of learning, mastery, or retention.
 
-**6.1 Scores are estimates.** Understanding scores, gap maps, diagnostics, and reports are
+**6.1 Scores are estimates.** Understanding scores, gap maps, probe results, and reports are
 automated estimates generated for learning purposes. They are **not** official assessments,
 transcripts, credentials, or measures of ability, and should not be treated as such by
 Learners, Instructors, or Institutions.
@@ -123,7 +123,7 @@ rules to your Learners.
 **7.4 Voluntary use; nothing we produce is a grade.**
 The Service is used voluntarily. **Nothing the Service produces about you — a score, a
 gap, or a report — is a grade or is supplied to anyone as a basis for one.** An Instructor
-may choose to give course credit for *completing* a scan; if he does, he is responsible
+may choose to give course credit for *completing* a probe; if he does, he is responsible
 for also offering an alternative of comparable effort and equal credit to any Learner who
 prefers not to use the Service. **Paid features are never a condition of course credit.**
 If you have been told otherwise, contact us at **support@summitproficiency.com**.
@@ -182,7 +182,7 @@ hateful, sexually explicit, or that exploits or endangers minors;
 authority to do so;
 (d) reverse engineer, decompile, scrape, or attempt to extract the Service's source code,
 prompts, models, or underlying data, except where this restriction is prohibited by law;
-(e) probe, interfere with, overload, or circumvent the Service's security, rate limits,
+(e) test, interfere with, overload, or circumvent the Service's security, rate limits,
 credit system, access controls, or usage metering;
 (f) resell, sublicense, or commercially exploit the Service or Output except as expressly
 permitted;
@@ -285,14 +285,14 @@ secure, and we cannot guarantee absolute security.
 
 ## 14. What an Instructor Can See
 
-**14.1 The Learner controls it, not the Instructor.** An Instructor who publishes a scan
+**14.1 The Learner controls it, not the Instructor.** An Instructor who publishes a probe
 does not set what he can see about any Learner. Each Learner chooses their own level and
 may change it in either direction at any time: **completion** (the name they gave, or
 "Anonymous," and the fact of completion only), **aggregate** (results folded into class
 totals with no individual attribution, including the class misconception map described in
 14.3), or **named** (that Learner's own specific gaps, listed under the name they gave or
 under "Anonymous" if that is what they chose — sharing gaps and being named are separate
-choices). Summit asks after the scan, on the Learner's results screen; until they answer,
+choices). Summit asks after the probe, on the Learner's results screen; until they answer,
 only the completion level applies.
 
 **14.2 Name or anonymous — the Learner decides before beginning.** The start screen asks
@@ -307,10 +307,10 @@ class an anonymous row may be identifiable by elimination.
 shown the mistaken ideas held across the class. Only a short neutral label crosses —
 never a Learner's own words, never a quotation, never text written to a Learner about
 their own answer. A misconception is shown only where at least two Learners hold it and
-at least five Learners have completed the scan and opted in; below that the Instructor is
+at least five Learners have completed the probe and opted in; below that the Instructor is
 shown nothing and told the cohort is too small.
 
-**14.4 Completion is a floor.** Once a Learner begins a scan, they may lower what they
+**14.4 Completion is a floor.** Once a Learner begins a probe, they may lower what they
 share but cannot conceal that they took it. This is disclosed to the Learner before they
 begin. Changes take effect on the Instructor's next page load.
 

@@ -920,8 +920,9 @@ Tier 3 and the section at the bottom of this doc applies instead.
       body pinning code-plus-sentence. Gate 2393/2393, 12 unit + 13 browser, every
       counter-example injected and observed red.
 
-      ⚠ **The walk's other 3 blockers are still open** (non-deterministic report
-      quality, fallback text clipping, slow scoring with no estimate). This row closes
+      ⚠ **Blockers 5 and 6 are now CLOSED — see the row below.** Blocker 4
+      (non-deterministic report quality) is still open, and the 2026-08-28 dig found
+      its actual cause. This row closes
       1-3 only.
 
       **REPORT QUALITY IS NON-DETERMINISTIC — blocker 4.** Run A fell back to
@@ -929,6 +930,74 @@ Tier 3 and the section at the bottom of this doc applies instead.
       IDENTICAL material got the real card UI. The core output is a coin flip.
       Blocker 5: fallback text clips off the right edge. Blocker 6: scoring is slow
       enough that Taylor remarked on it twice, with no estimate shown.
+
+- [x] **Blockers 5 + 6 CLOSED 2026-08-28 — the clipped fallback report, and the
+      scoring wait that read as a hang.** Both in `public/probe.html`; two new
+      browser specs, `tests/browser/report-fallback-layout.spec.js` (9) and
+      `tests/browser/scoring-wait.spec.js` (7).
+
+      **Blocker 5 — the clip.** It is the FALLBACK prose view (renderReport's
+      else-branch), not the card report. theme.css styles `<pre>` only under
+      `.message.*`, so a fenced code block in the Scorer's markdown was a browser
+      default `white-space:pre` — it took the width of its longest line and the
+      parent's `overflow-wrap` could not reach inside it. **The first diagnosis was
+      wrong and the browser corrected it:** `body{overflow:hidden}` does NOT make it
+      unreachable — `.screen` carries `overflow-y:auto`, which computes overflow-x
+      to auto, so `#resultScreen` itself slid sideways (scrollLeft reached 1394 of
+      1784 at 390px). The content was reachable; reaching it dragged the whole
+      report off screen. Each wide child now scrolls itself. **`overflow-x:hidden`
+      on `.report` was tried and REJECTED** — it is the original defect wearing a
+      green test, and it passed the first version of the spec.
+
+      **A dead CSS rule was found on the way.** The 70ch reading measure on the
+      fallback prose, the scoring row and the result `h1` had been silently dropped
+      in production: the comment above it opened with no `/*`, so the parser ate the
+      selector. Measured before the repair: `max-width` computed `none`, the report
+      ran 1518px wide at a 1600px window — the exact "1600px line of report text is
+      unreadable" case that rule's own comment warns about. Pre-existing in HEAD,
+      found by the intent-check, not by any test. Now asserted, along with the
+      `:not(:has(.arr))` exclusion whose own regression the comment records.
+
+      **Blocker 6 — the wait.** Not made faster; made honest. Real numbers from
+      `token_usage` (endpoint `probe-score`, `latency_ms`, `is_test=false`, n=22):
+      **p50 67.3s · p90 72.8s · p95 73.3s · max 94.9s**. The old stage table
+      apologised at **45s — before the median**, so most learners were told a normal
+      scan was going wrong. Stages retuned to the percentiles (80s is past p95, 100s
+      past the slowest call ever recorded) and an estimate — "Usually about a
+      minute." — is on screen from second zero. Voice matches `DZ_LONG_WAIT_MSG` in
+      professor.html (df44f5a, 2de9b0c). The poll drops 2.5s → 5s → 10s at the same
+      constant the copy uses, and the give-up budget moved from a poll COUNT to wall
+      clock — df44f5a's own lesson.
+
+      ⚠ **Do NOT re-derive the latency from `sessions.probe_scoring_started_at`.**
+      It is a scoring-claim LEASE and gets re-stamped: the 08-26 and 08-27 walk
+      sessions read **5-9 seconds** for the very waits Taylor called "a really long
+      time". `token_usage.latency_ms` is the honest source.
+
+      **Passes:** intent-check RAN and found five things, all real, all fixed — the
+      dead 70ch rule; the retry button restarting the copy at "usually about a
+      minute" for someone six minutes in; the wall-clock budget cutting off a
+      LOCKED PHONE (the old poll count survived that by accident, so the budget now
+      accumulates visible time only); the clock seam having grown to control a real
+      timeout; and two specs that could not go red on any build. Blast-radius: N/A,
+      nothing outside `probe.html` reads any of it. Contract-test: N/A, no shared
+      surface with more than one consumer. Gate clear (2428 unit). Browser suite 176
+      passed / 27 failed — **against 175/28 at HEAD**, so one fixed and none
+      introduced; the 27 are pre-existing in decompose-spinner, scroll-reachability,
+      render, probe-ui and paywall, none of which this touched.
+
+      **Every counter-example was injected and observed red**, then restored: the
+      pre not scrolling itself; the `overflow-x:hidden` clipper; re-breaking the
+      comment that killed the measure; dropping `:not(:has(.arr))`; the old 45s/90s
+      stage table verbatim; removing the estimate; removing the cadence drop; the
+      poll dying at the threshold; and the budget counting hidden time.
+
+      **The honest floor:** these specs catch reachability, horizontal overflow and
+      what the copy says when. They do **NOT** catch "it looks wrong" — spacing,
+      alignment, the dark code-block treatment now on the fallback report, or
+      whether "Usually about a minute" is the right voice. That is still Taylor's
+      eyes. The 80s/100s thresholds also rest on n=22 and will go stale on any
+      Scorer model or prompt change.
 
       **NOT TESTED, still:** OCR on an untuned layout — Taylor pasted text rather
       than uploading a PDF, so nothing was extracted. Going into the demo untested.
@@ -1246,6 +1315,125 @@ Tier 3 and the section at the bottom of this doc applies instead.
       Flip `COURSES_ENABLED` to true in `public/professor.html` and both pickers
       come back — the flag exists so this is one line, not a rebuild. Reynolds
       teaching CS111/CS393/CS452 is exactly the shape that would ask for it.
+- [x] **One word for the activity: "probe". DONE 2026-08-28.** Closes the 08-26 walk's
+      *"probe vs session vs diagnostic — three names for one thing"* and *"Why does it
+      say summit session, didn't I just do a probe"*. **A COPY change, not a refactor** —
+      no route, table, column, file, function, variable, CSS class or test id was
+      renamed, in either direction (nothing called `scanState` was touched either).
+
+      **"Session" and "diagnostic" were the loud ones.** The probe page's own tab title,
+      header subtitle, band, start heading, spine label, replay pane, "Diagnostic
+      complete" chip and boot/loading copy all now say *probe*. `index.html`'s
+      probe-first chooser, `onboarding/dashboard.html`'s *Your probes* / *Start with a
+      probe?* slide and build-progress copy, and `onboarding/project.html`'s
+      still-building / could-not-build / *Probe report* labels followed.
+
+      **"Scan" was quieter but PUBLISHED** — 10 hits in the live privacy policy, 8 in
+      the terms. Edited in `notes/legal/reviewed/CANONICAL_*.md` and regenerated with
+      `scripts/legal-md-to-html.js`; `public/legal/*.html` was never hand-edited.
+      `08_Reynolds_Pilot_Understanding_draft.md` aligned too (10 hits) — he has not
+      signed it, so this was the free moment. **No version bump was needed:**
+      `lib/legal-versions.js` CURRENT is already `2026-08-28`, so the same-day edit
+      carries no new re-acceptance interruption.
+
+      **The disclosure notice is duplicated ON PURPOSE** (probe.html renders it before
+      any request that could carry it) and `probe-disclosure-notice.test.js` pins the
+      two character-for-character. Edited in all four places at once —
+      `public/probe.html`, `lib/probe-v2.js` DISCLOSURE_NOTICE, and both tests.
+
+      **Deliberate survivors, all of them the SUMMIT LEARNING SESSION — a different
+      activity, not a third name for this one:** *Start your free Summit session*,
+      *Continue to your next session*, *Bring it to your next session instead*, the
+      whole of `onboarding/course.html` (course items are projects and standalones,
+      never probes — two edits there were made and REVERTED once that was verified),
+      and Terms §11.1's *"the diagnostic and fluency systems"*, which is IP-scope
+      language rather than an activity name and narrowing it would narrow the claim.
+      `professor.html`'s *"Scanned or photographed"* upload hint and
+      `probe-text-review.html`'s *"a clearer scan"* are the document sense.
+
+      **Extended past the named surface list, easy to revert:** `course-map.html`,
+      `decomposition-view.html`, `demo/index.html`, and one SSE error string in
+      `server.js` (*"We couldn't start your diagnostic"*) — the same defect, on
+      screens Casey and Reynolds meet. **DEFERRED: `public/demo/session.html`** (5
+      hits) — held by a concurrent conversation, not edited underneath them.
+
+      **PROMPTS WERE NOT TOUCHED.** `prompts/` and `prompt_drafts` carry these words
+      heavily (agent_prober 26 hits, agent_probe_triage 23, agent_pretest 27) but a
+      prompt edit is the four-step process with Taylor approving wording and a replay
+      test, not a copy sweep. Same for the model-facing context blocks in
+      `lib/first-session-probe.js`, `lib/curriculum-designer.js` and the prompt
+      strings inside `lib/probe-v2.js`.
+
+      **Tests: gate GREEN, 2428/2428.** Browser suite measured against a HEAD
+      baseline of the same five HTML files: **27 failed / 26 passed before, 26 failed
+      / 27 passed after** — the sweep fixed one (its own fixture) and broke none. The
+      26 that still fail are a concurrent conversation's in-flight report/CSS work
+      plus fixture drift; none names a word this change touched. Four test fixtures
+      that matched retired copy were updated with it.
+
+      **THE SENTENCE — RULED AND WRITTEN IN 2026-08-28.** A rename does not fix
+      *"I don't know what a probe is"* / *"What even is a probe?"*, said by BOTH a
+      professor and a student; no noun conveys that it asks instead of answers. One
+      sentence now carries it on all four first-read surfaces, with a single
+      you/your-students swap:
+
+      > A probe is a short conversation that asks you questions instead of giving you
+      > answers — it finds where your reasoning breaks, not what you can recall.
+
+      `probe.html:1479` (the student's first screen), `professor.html:468` (the
+      zero-probe first-run block), `onboarding/dashboard.html:629` (the *Start with a
+      probe?* slide) and `index.html:375` (the probe-first chooser). The professor
+      variant is a 24-word `<h3>`; `professor-first-run.spec.js` was re-run in a real
+      browser at 1280x480 and 390x620 and it neither overflows nor breaks the
+      first-run shape — **but that is reachability, not taste, and the heading is
+      long.** Trim it if it reads heavy on the screen.
+
+      ***"Back to dashboard"* is now *"All your probes"*** (`probe.html:1728`) — the
+      walk found a student who could not place "dashboard", which is unsurprising
+      when they arrived from a professor's link and have never seen one.
+
+      **Passes: intent-check RAN.** It found no scope-line crossing — every
+      identifier it could reach is intact (`deleteScan`/`.delete-scan`, the `#probes`
+      deep-link alias, `params.get('probe')`, the `baselineSource === 'probe'` enum,
+      the `summitProbeDisclosure` storage key, `/api/my-sessions/:id`). **One real
+      miss, verified and fixed:** `probe.html:2904` still read *"Strong probe... Strong
+      session"* — an all-clear line naming the PROBE, inside a template literal, which
+      is why the quoted-string sweep missed it. **One inconsistency fixed:** the
+      Reynolds draft promised deletion of *"their own probes"* on line 245 and
+      *"their own sessions"* on line 288 for the same control; both now say probes.
+
+      **Three legal findings ROUTED TO TAYLOR — all three RULED 2026-08-28:**
+      Terms §9(e) *"(e) probe, interfere with, overload..."* now collides head-on with
+      the product noun; Terms §10 (Credits) was left entirely on "session", which is
+      correct if credits meter Summit sessions only and under-covers probes if not;
+      and the privacy policy's *"delete any individual probe yourself from your
+      dashboard"* (§8) plus the draft's *"during or after"* (§245) are **pre-existing
+      accuracy defects this change did NOT create** — both said the same thing with
+      "scan" at HEAD — but `renderDeleteScan` only renders on a `ready` result screen,
+      so there is no mid-probe control and no delete on the dashboard's probe rows.
+
+      **What he ruled, and what changed:** §9(e)'s verb is now *"test, interfere with,
+      overload…"* so acceptable-use no longer reads as *"you may not probe."* **§10
+      (Credits) stays entirely on "session" — Taylor: *"only sessions, not probe."***
+      Credits meter Summit learning sessions; a probe run does not consume one, so the
+      clause is correctly scoped and was left alone. And the deletion promise was
+      fixed in the WORDING rather than the code, because the control does exist — it
+      is just not where the documents said: privacy §8 and the draft's §245 now say
+      the self-service delete lives on **that probe's own results screen, once it has
+      finished**, and point an unfinished probe or a whole account at
+      support@summitproficiency.com. **This did not narrow anything** — the same
+      promise was already there with the word "scan" at HEAD; it was inaccurate then
+      too. **A mid-probe self-service delete still does not exist** and is now
+      truthfully described rather than promised.
+
+      **Verified WRONG and rested on:** the agent asked whether adding *probes* to the
+      Terms §2 "Output" definition changed §11.2's licence-back scope; checked against
+      HEAD, it was a straight `diagnostics → probes` swap with no scope change.
+
+      **Also NOT fixed: the header is still doubled**, now reading *SUMMIT Probe*
+      above *Summit Probe* on the probe start screen. The vocabulary defect is
+      closed; the duplication is a layout call, surfaced for Taylor.
+
 - [x] **The class gap map — what the professor's eye lands on. DONE 2026-08-28, `8357d88`.**
       The two 08-26 walk complaints against `public/class-gap-map.html`, which was
       the whole lane; `probe.html`, `professor.html` and `server.js`/`db.js` were

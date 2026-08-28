@@ -166,7 +166,7 @@ test('every mode above none has a notice, and none has exactly none', () => {
 test('the notice is the ruled wording, character for character', () => {
   assert.equal(
     DISCLOSURE_NOTICE,
-    "Before you start: your professor will see that you completed this scan, and whichever name you choose to put on it — that part you can't take back. You can choose to stay anonymous instead. They won't see your answers or your results unless you choose to share them afterward. This is optional and doesn't affect your grade. If your professor assigned it, you can ask for an alternate assignment instead."
+    "Before you start: your professor will see that you completed this probe, and whichever name you choose to put on it — that part you can't take back. You can choose to stay anonymous instead. They won't see your answers or your results unless you choose to share them afterward. This is optional and doesn't affect your grade. If your professor assigned it, you can ask for an alternate assignment instead."
   );
   for (const m of ['completion', 'aggregate_gaps', 'named_gaps']) {
     assert.equal(DISCLOSURE_NOTICES[m], DISCLOSURE_NOTICE,

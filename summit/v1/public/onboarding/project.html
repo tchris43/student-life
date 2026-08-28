@@ -594,12 +594,12 @@
       const probeFailed = project.probeStatus === 'failed';
       const probeBanner = probeGated
         ? '<div class="error-banner" style="background:#fff7e6; border-color:#ffd591; color:#874d00;">'
-          + '⏳ Your diagnostic probe is still being built. This page refreshes automatically — you can start once it’s ready.'
+          + '⏳ Your probe is still being built. This page refreshes automatically — you can start once it’s ready.'
           + '</div>'
         : probeFailed
         ? '<div class="error-banner" style="background:#fff1f0; border-color:#ffa39e; color:#a8071a;">'
-          + 'We couldn’t build your diagnostic for this project. You can try again, or start without it — '
-          + 'the sessions work either way, they just won’t be aimed by a diagnostic first. '
+          + 'We couldn’t build your probe for this project. You can try again, or start without it — '
+          + 'the sessions work either way, they just won’t be aimed by a probe first. '
           + '<button id="retry-probe-btn" style="margin-left:8px;">Try again</button>'
           + '</div>'
         : '';
@@ -944,7 +944,7 @@
         const masteredBlock = mastered.length > 0
           ? '<div style="margin-top:14px;padding-top:10px;border-top:1px solid #eee;">'
             + '<p style="margin:0 0 6px;font-size:0.82em;color:#666;font-weight:600;">Already mastered '
-            + '<span style="font-weight:400;color:#888;">— skipped from your diagnostic</span></p>'
+            + '<span style="font-weight:400;color:#888;">— skipped from your probe</span></p>'
             + '<ul style="list-style:none;padding:0;margin:0;">'
             + mastered.map(u =>
                 '<li style="display:flex;gap:10px;align-items:center;padding:5px 0;">'
@@ -1317,8 +1317,8 @@
         .map((s, idx) => sessionRow(
           s,
           probeSessions.length > 1
-            ? 'Diagnostic probe report ' + (probeSessions.length - idx)
-            : 'Diagnostic probe report',
+            ? 'Probe report ' + (probeSessions.length - idx)
+            : 'Probe report',
         ))
         .join('');
 

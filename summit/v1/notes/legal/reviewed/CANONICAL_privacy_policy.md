@@ -46,7 +46,7 @@ necessary rights and consents.
 
 We use personal information to:
 (a) provide, operate, and secure the Service, including generating Output and running
-sessions, diagnostics, drills, scoring, and reports;
+sessions, probes, drills, scoring, and reports;
 (b) personalize your experience — for example, maintaining a Learner "memory" so future
 sessions build on your prior work, where you have consented as described in Section 6;
 (c) process payments, Credits, and refunds, and prevent fraud and abuse;
@@ -93,7 +93,7 @@ analytics or advertising provider.** A current list is available on request.
 
 **5.2 Instructors.** *(REWRITTEN 2026-08-27 — Scott's original described an
 enrollment-based model the Service does not implement.)*
-If you use a scan a professor published, what that professor can see is governed
+If you use a probe a professor published, what that professor can see is governed
 entirely by Section 7 and by **your own choice**, not by any arrangement between us and
 your school. We do not share your individual results with an instructor except at a
 level you selected.
@@ -128,17 +128,17 @@ carried out.
 *(REWRITTEN 2026-08-27. This section is the one students actually need, and it must
 match the product exactly.)*
 
-**7.1 You choose, and only you.** A professor who publishes a scan does **not** set what
+**7.1 You choose, and only you.** A professor who publishes a probe does **not** set what
 he can see about you — there is no control anywhere in Summit that lets him. You choose
 your own level, and you can change it in either direction at any time.
 
-**We ask you after your scan, on your results screen**, once you have read what you would
+**We ask you after your probe, on your results screen**, once you have read what you would
 actually be sharing. Until you answer, only the first row applies: silence is not
 agreement, and we never treat it as a yes.
 
 | Your choice | What your professor sees |
 |---|---|
-| **Completion** (the floor) | The name you gave — or "Anonymous" if you chose that — and that you completed the scan. Not your answers, not your results. |
+| **Completion** (the floor) | The name you gave — or "Anonymous" if you chose that — and that you completed the probe. Not your answers, not your results. |
 | **Aggregate** | The above, plus your results folded into class-level totals, with no individual attribution — including the shared misconceptions described in 7.3. |
 | **Named** | The above, plus your own specific gaps, listed under the name you gave — or under "Anonymous", if that is what you chose. Sharing your gaps and being named are **separate choices**; picking this one does not undo the other. |
 
@@ -151,7 +151,7 @@ every level, including the lowest.
 If you stay anonymous, your professor sees "Anonymous" on his list and cannot tell which
 row is yours. Your answers still count toward the class totals in 7.3. **But he also
 cannot award you completion credit, because he cannot give credit to a row he cannot
-identify** — so where a professor has offered credit for completing a scan, staying
+identify** — so where a professor has offered credit for completing a probe, staying
 anonymous means asking him for the alternative assignment instead.
 
 **Once you have given a name, it is on his list and you cannot take it back** — see 7.4.
@@ -174,11 +174,11 @@ class holds. Two rules govern it, and neither is ours to relax quietly:
   wrote stays between you and Summit.
 - **A misconception is only shown once enough of the class shares it.** At least two
   students must hold an idea before it appears at all, and at least five students must
-  have completed the scan and opted in before your professor sees any of the map. Below
+  have completed the probe and opted in before your professor sees any of the map. Below
   that, he is told the class is too small and shown nothing. This exists so that in a
   small class "someone believes X" cannot become "you believe X."
 
-**7.4 Completion is a floor you cannot drop below.** Once you begin a scan, you can lower
+**7.4 Completion is a floor you cannot drop below.** Once you begin a probe, you can lower
 what you share, but your professor will always be able to see **that you took it**. We
 tell you this before you start because it would be misleading to say you can take back
 everything.
@@ -187,8 +187,8 @@ everything.
 professor has the class view open, his screen keeps showing the previous view until it is
 reloaded.
 
-**7.6 If a scan promised nothing would be shared, nothing ever is.** The level in force
-when you began is locked to your session. A professor who later widens what a scan shares
+**7.6 If a probe promised nothing would be shared, nothing ever is.** The level in force
+when you began is locked to your session. A professor who later widens what a probe shares
 cannot reach back and widen yours.
 
 **7.7 Required, graded, or roster-linked use.** We do not offer required or graded use,
@@ -202,8 +202,9 @@ only to provide the Service and not for advertising.
 ## 8. Data Retention
 
 We keep personal information for as long as your account is active and as needed to
-provide the Service. **You can delete any individual scan yourself from your dashboard at
-any time.** After you close your account or ask us to delete your data, we delete or
+provide the Service. **You can delete any individual probe yourself, from that probe's results screen,
+once it has finished.** To delete a probe you did not finish, or your account and
+everything in it, email support@summitproficiency.com and we will do it for you. After you close your account or ask us to delete your data, we delete or
 de-identify it within **30 days**, except where we must keep it to comply with law,
 resolve disputes, or enforce our agreements. Residual copies may persist in routine
 backups for up to **30 days** before being overwritten. We may retain de-identified or

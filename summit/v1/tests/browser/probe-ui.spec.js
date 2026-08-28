@@ -117,7 +117,7 @@ test('probe page: begin → streamed Prober message, no disclosure banner', asyn
 
 test('probe page with no materialId shows an error + disabled Begin', async ({ page }) => {
   await page.goto('/probe.html');
-  await expect(page.locator('#startState')).toContainText('No session specified');
+  await expect(page.locator('#startState')).toContainText('No probe specified');
   await expect(page.locator('#beginBtn')).toBeDisabled();
 });
 

@@ -335,7 +335,7 @@
       window.__probeCoverActive = true;
       const card = overlay.querySelector('.intake-intro-card');
       if (card) {
-        card.innerHTML = '<h2>Preparing your diagnostic&hellip;</h2>'
+        card.innerHTML = '<h2>Preparing your probe&hellip;</h2>'
           + '<div class="synthesizing-loader" style="justify-content:center;">'
           + '<span>Setting things up</span>'
           + '<span class="dot"></span><span class="dot"></span><span class="dot"></span></div>';
@@ -371,8 +371,8 @@
       const bodyEl = document.getElementById('designIntakeBody');
       const timeEl = document.getElementById('designIntakeTime');
       if (probeBound) {
-        if (titleEl) titleEl.textContent = "You're about to start a short diagnostic";
-        if (bodyEl) bodyEl.textContent = 'First, Summit will run a quick diagnostic to find where your understanding is solid and where it’s thin so Summit knows what to focus on. Then you’ll set up how your course gets built.';
+        if (titleEl) titleEl.textContent = "You're about to start a short probe";
+        if (bodyEl) bodyEl.textContent = 'A probe is a short conversation that asks you questions instead of giving you answers — it finds where your reasoning breaks, not what you can recall. It runs first, so Summit knows what to focus on. Then you’ll set up how your course gets built.';
         if (timeEl) timeEl.hidden = false;
       } else if (timeEl) {
         timeEl.hidden = true;   // (title/body keep their static chooser copy)
@@ -2140,7 +2140,7 @@
                 }
                 if (synthesizingLoader) {
                   synthesizingLoader.innerHTML =
-                    '<span>Starting your diagnostic</span>' +
+                    '<span>Starting your probe</span>' +
                     '<span class="dot"></span><span class="dot"></span><span class="dot"></span>';
                   scrollToBottom();
                 }
@@ -2805,7 +2805,7 @@
             // the dead-end is at worst readable. Cover down first or it hides this.
             hideProbeCover();
             if (cursorSpan.parentNode) cursorSpan.remove(); clearDots();
-            assistantBubble.textContent = 'Your diagnostic is still being built — this usually takes a minute or two. Refresh this page to try again.';
+            assistantBubble.textContent = 'Your probe is still being built — this usually takes a minute or two. Refresh this page to try again.';
             assistantBubble.style.color = '#c0392b';
             return;
           }
@@ -3598,7 +3598,7 @@
         // read of where the learner walked in — but presenting it identically to a
         // measured one is what made the jump look invented.
         baseline.textContent = baselineSource === 'probe'
-          ? 'starting from ' + starting_point + ' (your diagnostic)'
+          ? 'starting from ' + starting_point + ' (your probe)'
           : baselineSource === 'estimated'
           ? 'estimated starting point: ' + starting_point + ' — no earlier measurement yet, so there’s no jump to report'
           : 'starting from ' + starting_point;
@@ -3783,7 +3783,7 @@
       card.appendChild(header);
 
       const intro = document.createElement('p');
-      intro.textContent = 'Here are the gaps Summit found while scanning what you know:';
+      intro.textContent = 'Here are the gaps Summit found while probing what you know:';
       card.appendChild(intro);
 
       const gapsBody = document.createElement('div');

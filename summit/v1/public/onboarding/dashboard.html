@@ -461,7 +461,7 @@
       <div class="su su-end">
         <div class="su-band">
           <b>Summit</b>
-          <span>Your diagnostics</span>
+          <span>Your probes</span>
           <span class="su-band-end" id="home-band-user"></span>
           <div class="su-band-menu">
             <button class="hamburger" id="menu-toggle" aria-label="Menu"
@@ -478,7 +478,7 @@
         <div class="su-pagehead">
           <p class="home-greeting" id="greeting">Welcome back</p>
           <h1>Join a probe</h1>
-          <p>Enter the code your instructor shared, or review a diagnostic you've already finished.</p>
+          <p>Enter the code your instructor shared, or review a probe you've already finished.</p>
         </div>
 
         <div class="su-cell">
@@ -625,12 +625,12 @@
 
         <!-- Slide 4: diagnostic quiz (only reachable when files were chosen) -->
         <section class="wizard-slide" data-step="quiz" hidden>
-          <h2>Start with a diagnostic quiz?</h2>
-          <p class="slide-lead">A quick diagnostic maps what you already know from your material, so the project targets your gaps instead of re-teaching what you've got.</p>
+          <h2>Start with a probe?</h2>
+          <p class="slide-lead">A probe is a short conversation that asks you questions instead of giving you answers — it finds where your reasoning breaks, not what you can recall. It maps what you already know from your material, so the project targets your gaps instead of re-teaching what you’ve got.</p>
           <label style="display:flex; gap:10px; align-items:flex-start; font-weight:400; background:#fdf0ed; border:1px solid #f0b8ac; border-left:4px solid #e85d4a; border-radius:8px; padding:12px 14px; cursor:pointer;">
             <input type="checkbox" name="probe_optin" id="project-probe-optin" checked style="margin-top:2px; width:18px; height:18px; flex:0 0 auto; cursor:pointer; accent-color:#e85d4a;">
             <span>
-              <strong style="display:block; color:#c0392b; margin-bottom:3px;">Start with a diagnostic quiz <span style="color:#e85d4a; font-weight:600;">— recommended</span></strong>
+              <strong style="display:block; color:#c0392b; margin-bottom:3px;">Start with a probe <span style="color:#e85d4a; font-weight:600;">— recommended</span></strong>
               Answer a few questions first so Summit can map what you already know — sessions start sharper when it knows where you stand.
               <span style="color:#888; display:block; margin-top:4px; font-size:0.9em;">Takes about a minute to prepare.</span>
             </span>
@@ -643,7 +643,7 @@
               <input type="radio" name="probe_mode" value="gapfinder" style="margin-top:2px; width:16px; height:16px; flex:0 0 auto; cursor:pointer; accent-color:#e85d4a;">
               <span>
                 <strong style="display:block; margin-bottom:2px;">Quick scope</strong>
-                A fast, wide scan across the whole material — maps where your understanding sits so sessions know where to focus.
+                A fast, wide probe across the whole material — maps where your understanding sits so sessions know where to focus.
               </span>
             </label>
             <label style="display:flex; gap:10px; align-items:flex-start; font-weight:400; border:1px solid #ddd; border-radius:8px; padding:10px 12px; cursor:pointer;">
@@ -655,7 +655,7 @@
             </label>
             <div id="probe-gapfinder-config" hidden style="margin-top:10px; padding:10px 12px; background:#faf9f7; border:1px solid #e5e2dc; border-radius:8px;">
               <label style="display:flex; gap:10px; align-items:center; font-weight:400;">
-                How many areas should it scan?
+                How many areas should it probe?
                 <!-- Blank = Auto (Taylor 2026-07-31, #210). The old hardcoded 5 was a
                      magic number; the count is now derived from the material's
                      dependency depth after the decompose. Blank omits the key, which
@@ -965,7 +965,7 @@
           // Every probe in the list read "Begin." until 2026-08-21. `title` now carries
           // the material's name (db.listMySessions), so this only falls through for a
           // probe with no material, where a generic word is the honest answer.
-          const name = x.title || 'Diagnostic';
+          const name = x.title || 'Probe';
           const unfinished = x.phase === 'probe_v2_active';
           return ''
             + '<a class="su-row" href="/probe.html?sessionId=' + encodeURIComponent(x.sessionId) + '">'
@@ -1300,7 +1300,7 @@
     // HOLD on the last — never loop back to a false "almost ready" when it isn't.
     function startProbeBuildingAnimation(el) {
       const frames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
-      const phases = ['Reading your material', 'Finding the key ideas', 'Writing diagnostic questions', 'Putting it together'];
+      const phases = ['Reading your material', 'Finding the key ideas', 'Writing probe questions', 'Putting it together'];
       const start = Date.now();
       let f = 0, p = 0, ticks = 0;
       const paint = () => {
@@ -1389,7 +1389,7 @@
               // to the project page, which owns the gated-wait UX (banner + 4s
               // auto-refresh) and enables the start by itself once it publishes.
               stopAnim();
-              progressEl.textContent = 'Your diagnostic is taking longer than usual — opening your project, where it finishes on its own.';
+              progressEl.textContent = 'Your probe is taking longer than usual — opening your project, where it finishes on its own.';
               await new Promise((r) => setTimeout(r, 2000));
               window.location.href = '/onboarding/project.html?id=' + encodeURIComponent(projectId);
               return;

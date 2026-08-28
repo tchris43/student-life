@@ -4600,7 +4600,7 @@ app.post('/api/chat', async (req, res) => {
             }
             res.write(`data: ${JSON.stringify({
               type: 'error',
-              message: "We couldn't start your diagnostic — please refresh and try again.",
+              message: "We couldn't start your probe — please refresh and try again.",
             })}\n\n`);
           }
         }

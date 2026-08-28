@@ -202,11 +202,11 @@ test('the report explains WHY a concept went unprobed, on both surfaces', async 
   await openReport(page);
 
   // Arrival screen first — its foot already existed and now carries the reason.
-  await expect(page.locator('.arr .a-foot')).toContainText('A scan samples');
+  await expect(page.locator('.arr .a-foot')).toContainText('A probe samples');
   await expect(page.locator('.arr .a-foot')).toContainText('never came up');
 
   await enterStepper(page);
-  await expect(page.locator('.rep .cov')).toContainText('A scan samples');
+  await expect(page.locator('.rep .cov')).toContainText('A probe samples');
   await expect(page.locator('.rep .cov')).toContainText('a blank there isn’t a zero');
 });
 

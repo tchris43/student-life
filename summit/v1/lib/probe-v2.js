@@ -2094,7 +2094,7 @@ const PROF_MATERIAL_REPORT_MODE = Object.keys(REPORT_MODE_ORDER)
 // against the copy of it rendered on public/probe.html's start screen. A privacy
 // sentence must not drift without someone ruling on it.
 const DISCLOSURE_NOTICE =
-  "Before you start: your professor will see that you completed this scan, and whichever name you choose to put on it — that part you can't take back. You can choose to stay anonymous instead. They won't see your answers or your results unless you choose to share them afterward. This is optional and doesn't affect your grade. If your professor assigned it, you can ask for an alternate assignment instead.";
+  "Before you start: your professor will see that you completed this probe, and whichever name you choose to put on it — that part you can't take back. You can choose to stay anonymous instead. They won't see your answers or your results unless you choose to share them afterward. This is optional and doesn't affect your grade. If your professor assigned it, you can ask for an alternate assignment instead.";
 
 // The table is KEPT (rather than replaced by the bare string) so every existing call
 // site keeps its shape and its 'none' guard: a material that shares nothing must

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Summit — Session</title>
+  <title>Summit — Probe</title>
   <!-- Build stamp. Three rounds of "the fix did not ship" were a stale document,
        and a stamp settles that in one console read instead of a round trip. -->
   <meta name="probe-build" content="report-v3 2026-08-20">
@@ -1372,7 +1372,7 @@
         <polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
       </svg>
       <h1>SUMMIT</h1>
-      <span class="header-subtitle">Session</span>
+      <span class="header-subtitle">Probe</span>
     </div>
   </header>
 
@@ -1383,7 +1383,7 @@
          non-resume (materialId) path swaps to #startScreen synchronously below. -->
     <div class="screen" id="bootLoading">
       <div class="card">
-        <p class="state-msg" style="padding:8px 0">Loading your session…</p>
+        <p class="state-msg" style="padding:8px 0">Loading your probe…</p>
       </div>
     </div>
     <!-- start (hidden by default — revealed only for a fresh materialId session) -->
@@ -1392,11 +1392,11 @@
            product as the dashboard the code was pasted into. -->
       <div class="su-band">
         <b>Summit</b>
-        <span>Diagnostic</span>
+        <span>Probe</span>
       </div>
       <div class="card">
-        <h1>A quick session</h1>
-        <p>This is a short session that finds where your understanding is solid and where it’s thin — it won’t teach you or hand you answers. Answer as best you can; there’s no grade.</p>
+        <h1>A quick probe</h1>
+        <p>A probe is a short conversation that asks you questions instead of giving you answers — it finds where your reasoning breaks, not what you can recall. Answer as best you can; there’s no grade.</p>
         <div id="startState" class="state-msg"></div>
         <!-- The learner does NOT choose the probe mode (Taylor 2026-07-29). This
              screen is the ASSIGNED-probe entry (a published material reached by the
@@ -1434,7 +1434,7 @@
              tests/unit/probe-disclosure-notice.test.js asserts the two are character
              for character identical, because the copy that drifts is the one nobody
              is reading. Edit both or neither. -->
-        <div class="disclosure disclosure-notice" id="startDisclosure">Before you start: your professor will see that you completed this scan, and whichever name you choose to put on it — that part you can't take back. You can choose to stay anonymous instead. They won't see your answers or your results unless you choose to share them afterward. This is optional and doesn't affect your grade. If your professor assigned it, you can ask for an alternate assignment instead.</div>
+        <div class="disclosure disclosure-notice" id="startDisclosure">Before you start: your professor will see that you completed this probe, and whichever name you choose to put on it — that part you can't take back. You can choose to stay anonymous instead. They won't see your answers or your results unless you choose to share them afterward. This is optional and doesn't affect your grade. If your professor assigned it, you can ask for an alternate assignment instead.</div>
         <!-- THE NAME CHOICE (2026-08-27). The disclosure above promises the professor
              sees a name; until now the probe UI never collected one, so `tester_name`
              was NULL on 92 of 99 live sessions and the roster rendered 'Anonymous'.
@@ -1471,7 +1471,7 @@
               <b>Stay anonymous</b>
               <small>You show up as “Anonymous.” Your answers still count toward the
                 class totals, and nothing here affects your grade — but your professor
-                can’t give you completion credit for a scan they can’t match to you.</small>
+                can’t give you completion credit for a probe they can’t match to you.</small>
             </span>
           </label>
 
@@ -1493,7 +1493,7 @@
            decomposition) or a failed read degrades to exactly today's screen rather
            than to an empty grey column.
            Spec: notes/specs/probe_session_redesign_spec.md -->
-      <nav class="spine" id="probeSpine" aria-label="Session progress" hidden>
+      <nav class="spine" id="probeSpine" aria-label="Probe progress" hidden>
         <div class="spine-head">Concepts</div>
         <ul class="steps map" id="spineSteps"></ul>
         <div class="spine-split" id="spineSplit" hidden></div>
@@ -1608,9 +1608,9 @@
            deletion audit in notes/pilot_hub.md. It does NOT claim "every trace",
            because a session delete does not reach learner_style_nodes. -->
       <div class="disclosure delete-scan" id="deleteScan" hidden>
-        <div id="deleteScanText">Deleting this scan removes your conversation, your results, and everything your instructor can see about it. This can’t be undone.</div>
+        <div id="deleteScanText">Deleting this probe removes your conversation, your results, and everything your instructor can see about it. This can’t be undone.</div>
         <div class="share-ask-row">
-          <button type="button" class="share-btn" id="deleteScanBtn">Delete this scan</button>
+          <button type="button" class="share-btn" id="deleteScanBtn">Delete this probe</button>
           <button type="button" class="share-btn" id="deleteScanCancel" hidden>Keep it</button>
         </div>
         <div class="share-ask-state" id="deleteScanState"></div>
@@ -1627,7 +1627,7 @@
            the probe (the bridge wrote the findings to project memory). -->
       <div id="projectCta" style="display:none; margin-top:24px; border-top:1px solid #e5e5e5; padding-top:20px;">
         <button class="btn" id="nextSessionBtn">Continue to your next session →</button>
-        <div class="file-hint" style="margin-top:8px;">Your next session uses what this session found to start you at the right level.</div>
+        <div class="file-hint" style="margin-top:8px;">Your next session uses what this probe found to start you at the right level.</div>
       </div>
       <!-- #8 conversion CTA: standalone probe → capture email for access. Post-report
            ONLY (per Scott's #8: never inside the diagnostic or report body). Reuses
@@ -1645,7 +1645,7 @@
       <!-- Always-present escape so the result screen is never a dead-end (incomplete
            probes don't reveal the Summit CTA above). -->
       <div style="margin-top:18px;">
-        <a href="/onboarding/dashboard.html" class="btn-secondary" style="display:inline-block; text-decoration:none;">← Back to dashboard</a>
+        <a href="/onboarding/dashboard.html" class="btn-secondary" style="display:inline-block; text-decoration:none;">← All your probes</a>
       </div>
       </div>
     </div>
@@ -1934,11 +1934,11 @@
       if (transferPending) {
         note = 'One problem, then your report.';
       } else if (tp && tp.low && covered < tp.high) {
-        note = 'Most scans cover ' + tp.low + '\u2013' + tp.high + ' concepts.';
+        note = 'Most probes cover ' + tp.low + '\u2013' + tp.high + ' concepts.';
       } else if (tp && tp.high && covered >= tp.high) {
-        note = 'Longer than most \u2014 the scan runs until the picture is clear.';
+        note = 'Longer than most \u2014 the probe runs until the picture is clear.';
       } else {
-        note = 'The scan follows what you say, so it doubles back when that is where the gap is.';
+        note = 'The probe follows what you say, so it doubles back when that is where the gap is.';
       }
       $('spineNote').textContent = note;
       nav.hidden = false;
@@ -2056,7 +2056,7 @@
       if (n === 0) { btn.hidden = true; past.hidden = true; return; }
       btn.hidden = false;
       const open = btn.getAttribute('aria-expanded') === 'true';
-      btn.textContent = (open ? '▾ ' : '▸ ') + 'Earlier in this session — '
+      btn.textContent = (open ? '▾ ' : '▸ ') + 'Earlier in this probe — '
         + n + (n === 1 ? ' exchange' : ' exchanges');
       past.hidden = !open;
     }
@@ -2188,7 +2188,7 @@
       }
 
       if (res.status === 404) {
-        bot.textContent = '(This scan is not available on this account. Sign in with the account you started it on.)';
+        bot.textContent = '(This probe is not available on this account. Sign in with the account you started it on.)';
         return 'dead';
       }
 
@@ -2204,7 +2204,7 @@
       }
 
       if (res.status === 409) {
-        bot.textContent = '(This scan has already moved on. Reload to see where it is now.)';
+        bot.textContent = '(This probe has already moved on. Reload to see where it is now.)';
         return 'dead';
       }
 
@@ -2754,7 +2754,7 @@
       const conceptList = ordered.map(conceptRow).join('');
 
       const allClear = !gaps.length
-        ? `<div class="gv-allclear">No gaps surfaced — you held every principle probed. Strong session.</div>`
+        ? `<div class="gv-allclear">No gaps surfaced — you held every principle probed. Strong probe.</div>`
         : '';
 
       return `
@@ -3040,7 +3040,7 @@
         +   '<a class="rep-back" href="/onboarding/dashboard.html" '
         +     'style="margin:0 0 6px -10px;">&larr; Dashboard</a>'
         +   '<span class="eyebrow" style="display:block">Summit &middot; your report</span>'
-        +   '<h1>' + gvEsc(title || 'Your scan') + '</h1>'
+        +   '<h1>' + gvEsc(title || 'Your probe') + '</h1>'
         +   '<p class="sub">One note at a time, in your own words, with the moment it came from open '
         +   'beside it.</p></div>'
         +   '<div class="stats">'
@@ -3075,7 +3075,7 @@
         +           '<span class="kind" id="repKind"></span>'
         +           '<p class="belief" id="repBelief"></p>'
         +           '<p class="said" id="repSaid"></p>'
-        +           '<button class="goto" type="button" id="repGoto">See it in your session &rarr;</button>'
+        +           '<button class="goto" type="button" id="repGoto">See it in your probe &rarr;</button>'
         +           '<p class="fix" id="repFix"></p>'
         +           '<button class="fix-more" type="button" id="repFixMore" style="display:none">Show the rest</button>'
         +         '</div></div>'
@@ -3103,7 +3103,7 @@
             // "Not probed" tile in the header above is a number with no account of
             // itself, and this panel is where its chips are actually read.
             + (repHeld.some((c) => c.kind === 'unprobed')
-              ? '<p class="cov"><b>A scan samples.</b> It asks a set number of '
+              ? '<p class="cov"><b>A probe samples.</b> It asks a set number of '
                 + 'questions and stops, so it reaches most of the map and never all of '
                 + 'it. Anything marked <i>not probed</i> never came up &mdash; it '
                 + 'isn&rsquo;t scored, and a blank there isn&rsquo;t a zero.</p>'
@@ -3119,12 +3119,12 @@
         +       '</div></div>'
         +   '</section>'
         +   '<section class="pane live">'
-        +     '<div class="pane-head"><h2>Your session</h2>'
+        +     '<div class="pane-head"><h2>Your probe</h2>'
         +       '<span class="note-c">' + turnCount + ' turns</span></div>'
         +     '<div class="pane-scroll" id="repScroller"><div class="messages">'
         +       repRenderTranscript()
         +     '</div></div>'
-        +     '<div class="composer-replay"><div class="fake">This session ended &mdash; you are '
+        +     '<div class="composer-replay"><div class="fake">This probe ended &mdash; you are '
         +       'reading it back</div><div class="sendish"></div></div>'
         +   '</section>'
         + '</div></div></div>';
@@ -3225,9 +3225,9 @@
         : (hasScore
             ? band.desc
             : (counts.gap + counts.fragile
-                ? 'Your scan surfaced ' + (counts.gap + counts.fragile) + ' place'
+                ? 'Your probe surfaced ' + (counts.gap + counts.fragile) + ' place'
                   + (counts.gap + counts.fragile === 1 ? '' : 's') + ' where the understanding gave way.'
-                : 'You held every principle the scan reached.'));
+                : 'You held every principle the probe reached.'));
 
       // The prose is the Scorer's own closing advice — real learner-facing text,
       // not a headline synthesised here. Absent on reports that never wrote one.
@@ -3264,7 +3264,7 @@
       // (7-10, measured 2026-08-20) is the real range, and a second hand-typed copy
       // of it here would silently drift the day that constant moves.
       const foot = counts.none
-        ? '<p class="a-foot"><b>A scan samples.</b> It asks a set number of questions '
+        ? '<p class="a-foot"><b>A probe samples.</b> It asks a set number of questions '
           + 'and stops, so on a map this size it reaches most principles and never all '
           + 'of them. ' + counts.none + ' never came up in your conversation '
           + '&mdash; they aren&rsquo;t scored, and a blank here isn&rsquo;t a zero.</p>'
@@ -3277,8 +3277,8 @@
         +   '; --dashoff:' + dashoff + '">'
         + '<header class="a-top">'
         +   '<span class="a-brand">SUMMIT</span>'
-        +   '<span class="a-crumb"><b>' + gvEsc(title || 'Your scan') + '</b></span>'
-        +   '<span class="a-chip">Diagnostic complete</span>'
+        +   '<span class="a-crumb"><b>' + gvEsc(title || 'Your probe') + '</b></span>'
+        +   '<span class="a-chip">Probe complete</span>'
         +   '<a class="rep-back" href="/onboarding/dashboard.html">&larr; Dashboard</a>'
         + '</header>'
 
@@ -3486,7 +3486,7 @@
     }
     function renderIncomplete() {
       clearScoring();
-      $('resultState').textContent = 'That was a short session — not enough to map your understanding yet. Come back when you want to go deeper.';
+      $('resultState').textContent = 'That was a short probe — not enough to map your understanding yet. Come back when you want to go deeper.';
     }
 
     // #2: poll the firewall-safe /result. Backoff (2.5s → 5s) over a generous
@@ -3752,7 +3752,7 @@
 
     function paintDeleteScan() {
       $('deleteScan').classList.toggle('is-confirming', deleteArmed);
-      $('deleteScanBtn').textContent = deleteArmed ? 'Yes, delete it' : 'Delete this scan';
+      $('deleteScanBtn').textContent = deleteArmed ? 'Yes, delete it' : 'Delete this probe';
       $('deleteScanCancel').hidden = !deleteArmed;
       $('deleteScanState').className = 'share-ask-state';
       $('deleteScanState').textContent = deleteArmed ? 'This cannot be undone.' : '';
@@ -3772,7 +3772,7 @@
         $('summitCta').style.display = 'none';
         $('projectCta').style.display = 'none';
         $('emailCta').style.display = 'none';
-        $('deleteScanText').textContent = 'This scan has been deleted. Your conversation, your results, and everything your instructor could see about it are gone.';
+        $('deleteScanText').textContent = 'This probe has been deleted. Your conversation, your results, and everything your instructor could see about it are gone.';
         btn.hidden = true; cancel.hidden = true;
         state.textContent = '';
       } catch (e) {
@@ -3783,7 +3783,7 @@
         btn.disabled = false; cancel.disabled = false;
         paintDeleteScan();
         state.className = 'share-ask-state err';
-        state.textContent = 'Could not delete that — your scan is unchanged. Try again.';
+        state.textContent = 'Could not delete that — your probe is unchanged. Try again.';
       }
     }
 
@@ -4166,7 +4166,7 @@
     } else {
       show($('startScreen'));   // fresh session → reveal the join card (hidden by default)
       wireNameChoice();         // also sets Begin's initial disabled state
-      if (!materialId) { $('startState').textContent = 'No session specified.'; $('startState').className = 'state-msg err'; setModeButtonsDisabled(true); }
+      if (!materialId) { $('startState').textContent = 'No probe specified.'; $('startState').className = 'state-msg err'; setModeButtonsDisabled(true); }
       $('beginBtn').addEventListener('click', () => begin());
     }
     // Rich composer: contenteditable block editor with a + code-block button.

@@ -56,7 +56,7 @@ const { beginAnonymous, beginNamed } = require('./helpers/probe-start.js');
 // deliberately: this spec's job is to check what a HUMAN reads, so importing the
 // constant would let a silent reword pass on both sides at once.
 const NOTICE =
-  "Before you start: your professor will see that you completed this scan, and whichever "
+  "Before you start: your professor will see that you completed this probe, and whichever "
   + "name you choose to put on it — that part you can't take back. You can choose to stay "
   + "anonymous instead. They won't see your answers or your results unless you choose to "
   + "share them afterward. This is optional and doesn't affect your grade. If your "

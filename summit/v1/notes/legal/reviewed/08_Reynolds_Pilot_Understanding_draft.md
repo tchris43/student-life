@@ -29,9 +29,9 @@ students work through it in conversation with the tool.
 The purpose of the pilot is to learn whether Summit is useful to students and to the
 instructor. It is an evaluation, not a deployment.
 
-**Summit is a commercial product, and students will be offered a paid version.** The scan this
+**Summit is a commercial product, and students will be offered a paid version.** The probe this
 pilot uses is free and stays free. Inside the product a student who wants more than that -- more
-sessions, the deeper work of closing the gaps the scan finds -- will see a paid upgrade, and some
+sessions, the deeper work of closing the gaps the probe finds -- will see a paid upgrade, and some
 will buy it. That is stated here in plain sight rather than buried, because the professor is
 recommending a tool built by people he knows to students who pay their own tuition, and he should
 be able to say all of that out loud to a student or a colleague who asks. What keeps it clean is
@@ -54,7 +54,7 @@ These four points are the foundation of the entire pilot. Everything else depend
 2. **Results are not graded.** No score, gap, or report Summit produces factors into any
    grade. What a student *understands* is never graded here.
 3. **Credit may be offered for COMPLETION ONLY, and only alongside a real alternative.**
-   The professor may offer course credit for completing a scan — but he must also offer an
+   The professor may offer course credit for completing a probe — but he must also offer an
    **alternative assignment of comparable effort and equal credit** for any student who
    prefers not to use Summit. A student who declines loses nothing.
    > **Why the alternative is the load-bearing term of this whole agreement.** It is what
@@ -83,7 +83,7 @@ These four points are the foundation of the entire pilot. Everything else depend
    > a student who would rather not be named takes the alternative assignment and loses
    > nothing. §4 sets out the mechanism in full.
 4. **Summit's PAID features are never part of the credit.** Credit attaches only to the free
-   scan. The professor does not require, assign, recommend as expected, or grade anything a
+   probe. The professor does not require, assign, recommend as expected, or grade anything a
    student would have to pay for. Students may discover Summit's paid offering on their own
    report; that decision is entirely theirs and has no bearing on the course.
    > Stated plainly for the record: Summit sells to students, and the professor knows its
@@ -148,14 +148,14 @@ and it is disclosed to students.
 Each student sets their own sharing level, and **can change it in either direction at any
 time.**
 
-The student is asked **after their scan**, on the report screen, once they have read
+The student is asked **after their probe**, on the report screen, once they have read
 their own results and can judge what they would be sharing. Until they answer, only the
 first row applies. The wording in the right-hand column is what the student actually reads
 on the button.
 
 | Level | What the student is asked | What the professor sees |
 |---|---|---|
-| **Completion** | "Just that I finished" | That the student completed a scan. No content. |
+| **Completion** | "Just that I finished" | That the student completed a probe. No content. |
 | **Aggregate gaps** | "My gaps, but not my name" | Class-level patterns — which concepts the class is collectively weak on — with nothing attributed to an individual. |
 | **Named gaps** | "My gaps, with my name" | That student's own specific gaps, listed under the name they entered — or under "Anonymous", if that is what they chose at the start. |
 
@@ -170,7 +170,7 @@ or any individual result a student has not chosen to share.
 ### The completion list shows the name a student puts on it
 
 At the baseline level the professor sees **a list of participating students and whether each
-completed a scan** — not gaps, not content. The identity on that list is **a name the student
+completed a probe** — not gaps, not content. The identity on that list is **a name the student
 enters themselves**; Summit has no roster and no student ID to draw one from. A student who
 chooses not to give one appears as "Anonymous."
 
@@ -197,7 +197,7 @@ legitimate.
 ### Two further limits stated honestly
 
 - **Sharing has a floor.** A student who has participated **cannot drop below "completion."**
-  The professor will always be able to see *that* a student took a scan, even after the
+  The professor will always be able to see *that* a student took a probe, even after the
   student lowers their sharing. It would be misleading to tell a student they can take all of
   it back, and it would be misleading to let the professor believe otherwise.
 - **Changes take effect on next load.** If a student lowers their sharing level while the
@@ -242,8 +242,9 @@ route.**
   a class exercise that gets torn down. A student keeps their account and their reports.
 - **The professor's view ends with the pilot.** Once the term is over, the class view is no
   longer maintained for him.
-- **Any student may delete their own scans at any time**, during or after, using the
-  self-service control in the product.
+- **Any student may delete their own probes**, using the self-service control on the
+  probe's own results screen once it has finished. A probe they did not finish, and the
+  account itself, are deleted on request to support@.
 - **Summit may use pilot data internally** to improve the product and to understand whether it
   worked. Research use beyond that is governed by the separate consent students give, and is
   not assumed here.
@@ -270,7 +271,7 @@ permitted in his course**, and how Summit fits that. Summit does not give answer
 asks questions — but some courses restrict AI use generally, and a student cannot be
 expected to work that out alone.
 
-The practical ask: when the professor announces the scan, he says in the same breath
+The practical ask: when the professor announces the probe, he says in the same breath
 whether using Summit is permitted for the course's other work. That single sentence is
 what keeps a student from being caught between an invitation from their professor and an
 honor-code rule they did not think to check.
@@ -285,7 +286,7 @@ honor-code rule they did not think to check.
 - The professor is not responsible for the tool's performance or for any student's experience
   with it.
 - **Either party may end the pilot at any time, for any reason, with no penalty.**
-- Students may request deletion of their own sessions; a self-service deletion control exists
+- Students may request deletion of their own probes; a self-service deletion control exists
   in the product.
 
 ### What Summit does not promise, stated plainly
