@@ -477,7 +477,7 @@ up for a demo on 2026-07-22 and was never contacted.
       learners typing real answers. That is the walkthrough row, and no harness
       substitutes for it.
 
-- [x] **Make a stranded scan recoverable. SHIPPED 2026-08-28.** Gate green, 2428
+- [x] **Make a stranded scan recoverable. SHIPPED 2026-08-28 — `0b7aaf2`.** Gate green, 2428
       tests. `/result` now re-fires `runScoringTrigger` when the session has sat in
       `probe_v2_scoring` past `STALE_SCORING_MS`, which finally gives
       `atomic_begin_scoring`'s stale-lease branch the caller it never had. Unawaited,
