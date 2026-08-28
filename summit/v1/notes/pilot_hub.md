@@ -310,7 +310,7 @@ up for a demo on 2026-07-22 and was never contacted.
       `_formatTranscript` reddens both defect-2 tests; dropping ONLY the marker row
       reddens the repetition test alone; a substring match reddens the spoof test.
 
-      **The wiring gap that made ALL of the above inert -- CLOSED, `HASH2`.**
+      **The wiring gap that made ALL of the above inert -- CLOSED, `5d7f6e7`.**
       `buildProberDeps` (server.js:9358) never injected `db`, and
       `recordGenerationFailure` returns FALSE when `deps.db.insertGenerationFailure`
       is absent -- silently, because it prints its `[GENERATION-FAILURE]` console
