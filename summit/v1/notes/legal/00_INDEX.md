@@ -170,8 +170,23 @@ to share. Inaccurate output (§5, §16) and no-grade-guarantee (§6) were alread
    address:** registering a DMCA agent with the Copyright Office, which is what would
    make §8.5's safe harbor real. Not needed to publish; revisit if uploads of
    third-party material become a live problem.
-3. ~~Refund window~~ ✅ RESOLVED 2026-08-28: **30 days** for unused, unconsumed
-   Credits (§10.5). Consumed Credits remain non-refundable.
+3. ~~Refund window~~ ✅ RESOLVED 2026-08-28: **30 days** (§10.5). The *window* matches
+   the refund page and always did.
+
+   🔴 **REOPENED 2026-08-28 — the CONSUMED-CREDIT half contradicts the refund page.**
+   §10.5 as published says *"Credits already consumed are not refundable."*
+   `public/legal/refund-policy.html` has promised the opposite since 2026-05-21 —
+   *"even if you've used some of the credits. No questions asked."* Both are live; a
+   student can read both today and they disagree about whether the money comes back.
+   Ambiguity in a consumer contract is construed against its drafter, so the practical
+   answer is already the refund page's — the Terms just fail to say so.
+
+   **Taylor's standing recommendation is to amend §10.5 to match the refund page**, on
+   the grounds that maximum exposure is $10 a head, a stingy policy costs more in
+   support email than it saves, and the fall pilot's second hypothesis is *"students
+   pay."* **NOT YET RULED — proposed text is in the session hand-off; do not treat this
+   as decided.** The refund page's promise was left standing untouched meanwhile, which
+   is the safe side of an unresolved contradiction rather than a resolution of it.
 4. ~~Arbitration and class-action waiver~~ ✅ RESOLVED 2026-08-27: **keep §21.2–21.4
    as written.** Scott flagged them for counsel; none came, so Taylor ruled it as an
    accepted risk after reading them. Reasoning: the class-action waiver is the only
@@ -210,6 +225,37 @@ to share. Inaccurate output (§5, §16) and no-grade-guarantee (§6) were alread
 5. **Under-18 users.** §3.1 sets 18+, with 13–17 only under adult consent. University
    students are almost all adults, so this is likely fine — but if Summit is ever
    pointed at a high-school course, this section breaks first.
+**Taylor read:** ☐
+
+### `CANONICAL_refund_policy.md`
+**Purpose:** how refunds actually run, in plainer language than §10 of the Terms.
+**Ships publicly** to `public/legal/refund-policy.html`.
+**Status:** NEW 2026-08-28. **The page it replaces was hand-maintained**, which is why it
+sat at "Effective: 2026-05-21" naming no entity and a personal gmail address for three
+months, and why nobody noticed it disagreed with the Terms about the one thing a customer
+would actually argue over. It is generated now, from here.
+
+**What carried over unchanged:** the 30-day window, the full refund to the original
+payment method, the balance-to-zero rule, the 2-business-day/5–10-business-day timing,
+the repeat-purchase-then-refund anti-abuse line, and the terminated-account carve-out.
+**Substance was preserved deliberately** — this pass was staleness and provenance, not a
+change to what a student is owed.
+
+**What changed:** operator is Christensen Harker LLC, contact is
+`support@summitproficiency.com` (was a personal gmail), effective date 2026-08-28. The
+"a lawyer will review this before broader pilot launch" banner was **removed** — counsel
+was cancelled 2026-08-26, and both other public pages already say no attorney reviewed
+them. Leaving it up was a claim about the document's own provenance that had stopped
+being true.
+
+**Added cross-references, because the pages were disagreeing by omission:** §10.4 of the
+Terms (a session that fails on our side is credited back automatically — the faster
+remedy, and the page never mentioned it) and §10.9 (a chargeback on a legitimate charge
+may suspend the account — the page invited students to chargeback without saying so).
+
+⚠ **The consumed-credit contradiction with ToS §10.5 is NOT resolved by this file** — see
+blocker 3 under the Terms above. This page still promises what it always promised.
+
 **Taylor read:** ☐
 
 ---
@@ -356,7 +402,7 @@ reviewing a folder of markdown.
 | The share-ask (three rungs) | the post-scan share control | Exists; **now load-bearing** — if every student stays at the floor the professor sees only names |
 | Professor's privacy picker | `public/professor.html` create-probe form | **To be removed** — his control is a posture trigger |
 | Scott's privacy statement | written by Scott | **Reachable from nothing.** Must be linked |
-| Refund policy | `public/legal/refund-policy.html` | Dated 2026-05-21, written for a different product |
+| Refund policy | `public/legal/refund-policy.html` | ✅ Regenerated 2026-08-28 from `reviewed/CANONICAL_refund_policy.md`. **Its consumed-credit promise still contradicts ToS §10.5** — see blocker 3 above |
 
 ---
 
@@ -370,6 +416,7 @@ actually intends.
 - [ ] 11 FERPA non-involvement checklist
 - [ ] 04 Privacy Policy
 - [ ] 03 Terms of Service
+- [ ] CANONICAL refund policy — and RULE on the ToS §10.5 consumed-credit amendment
 - [ ] 02 Pilot Agreement — and rule on whether it dies
 - [ ] 01 / 05 / 06 founder-side
 - [ ] Decide: send the OIT inquiry, or not

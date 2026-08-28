@@ -650,11 +650,26 @@ Tier 3 and the section at the bottom of this doc applies instead.
       extend to an LLC with a pending university equity stake. Worth a call to ask, but the
       BYU assignment specifically needs **independent** counsel.
 
-      **STILL OPEN after the meeting:** the three stale policy pages
-      (`public/legal/terms.html`, `privacy.html`, `refund-policy.html`, all dated 2026-05-21).
-      Not touched 2026-08-26 — the session was scoped to the agreements. The audited fact list
-      for rewriting them is in the row above, and `terms.html`'s **13+ age gate is wrong**
-      (users must be 18+ because the model provider's terms require it).
+      ✅ **CLOSED 2026-08-28 — all three public policy pages are now generated and current.**
+      `terms.html` and `privacy.html` landed 2026-08-27/28 (`9594f75`); `refund-policy.html`
+      was the last hand-maintained one and is now generated from
+      `notes/legal/reviewed/CANONICAL_refund_policy.md` — LLC named, contact moved off the
+      personal gmail to `support@summitproficiency.com`, effective 2026-08-28, and the stale
+      "a lawyer will review this" banner removed now that counsel is off. Substance of the
+      refund promise was preserved exactly.
+
+      🔴 **ONE THING THE CLOSE DOES NOT COVER — the refund contradiction is still LIVE.**
+      ToS §10.5 says consumed Credits are not refundable; `refund-policy.html` says they
+      are, "no questions asked." Both are in production. Taylor's standing recommendation
+      is to amend the Terms to match the page (exposure is $10 a head; a stingy policy
+      costs more in support email than it saves; hypothesis 2 is *"students pay"*) —
+      **proposed §10.5 text is drafted and awaiting his ruling, not applied.** Tracked at
+      `notes/legal/00_INDEX.md` blocker 3 under the Terms.
+
+      ⏳ **Still open, unrelated to the above:** `terms.html`'s **13+ age gate** (users must
+      be 18+ because the model provider's terms require it) — both public pages state the
+      same 18-with-13–17-consent rule, so they agree with each other and disagree with
+      Anthropic; that is an external-compliance fix, not a page-to-page one.
 
 - [x] **Walk on NEW material — DONE 2026-08-27**, log at `walk_2026-08-27.md`
       (BYU CS111 Homework 5, Merge Sort). **6 blockers, ~12 ugly.**
@@ -936,8 +951,12 @@ Tier 3 and the section at the bottom of this doc applies instead.
 
       **Refunds: keep the existing policy.** `public/legal/refund-policy.html` was
       written 2026-05-21 for this same credit-pack product (30 days, no questions,
-      consumed credits forgiven). Needs only an effective-date bump and a line
-      naming the session as the refunded unit.
+      consumed credits forgiven). ✅ **Effective-date bump and provenance fix done
+      2026-08-28** — now generated from `CANONICAL_refund_policy.md`. ⏳ **Still not done:
+      the line naming the session as the refunded unit.** The page refunds the *credit
+      pack*, not a session; naming the session changes what is being refunded, so it is
+      Taylor's call, not a copy edit. ⚠️ And the Terms still contradict the page on
+      consumed credits — see the LEGAL row above.
 
       ⚠️ **A settled price is not a launch-ready one.** No founder agreement yet.
       Tracked separately.

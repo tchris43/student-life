@@ -204,6 +204,10 @@ const PRIVATE = path.join(ROOT, 'notes', 'legal', 'to_send');
 const JOBS = [
   { src: 'CANONICAL_privacy_policy.md', out: 'privacy.html', title: 'Privacy Policy', dir: PUBLISHED },
   { src: 'CANONICAL_terms_of_service.md', out: 'terms.html', title: 'Terms of Service', dir: PUBLISHED },
+  // Generated as of 2026-08-28. It was hand-maintained until then, which is exactly how it
+  // sat at "Effective: 2026-05-21" naming a sole proprietorship and a personal gmail while
+  // the Terms next door said something different about the same refund.
+  { src: 'CANONICAL_refund_policy.md', out: 'refund-policy.html', title: 'Refund Policy', dir: PUBLISHED },
   { src: '08_Reynolds_Pilot_Understanding_draft.md', out: 'REYNOLDS_pilot_understanding.html',
     title: 'Summit Pilot — Written Understanding', dir: PRIVATE, noDateCheck: true },
 ];
