@@ -209,11 +209,17 @@ cash value.
 our side, we will credit the affected Credits back to your balance. This is your primary
 remedy for a failed or interrupted session.
 
-**10.5 Refunds.** Except where required by law or expressly stated here, purchases are
-final. You may request a refund of unused, unconsumed Credits within **30**
-days of purchase by contacting us; Credits already consumed are not refundable. Refunds,
-when granted, are made to the original payment method. We may decline refund requests that
-we reasonably believe are abusive or fraudulent.
+**10.5 Refunds.** You may request a refund of a Credit purchase within **30** days of
+that purchase by emailing **support@summitproficiency.com** with the email address on
+your account and the date of purchase. We refund the purchase in full to the original
+payment method, **including where you have already consumed some of the Credits** — we do
+not deduct for sessions you have already run. Your remaining Credit balance is set to
+zero when a refund is processed, and you may purchase Credits again at any time. Outside
+that window, purchases are final except where required by law. We may decline refund
+requests that we reasonably believe are abusive or fraudulent — including a repeated
+pattern of purchasing and then refunding after consuming Credits, or a request from an
+account terminated for a material breach of these Terms. How the process runs, including
+timing, is described in our [Refund Policy](/legal/refund-policy.html).
 
 **10.6 No cash value; expiration.** Credits are a limited license to use the Service, are
 not money, are non-transferable, and have no cash value except as required by law. We may

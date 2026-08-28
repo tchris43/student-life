@@ -658,13 +658,18 @@ Tier 3 and the section at the bottom of this doc applies instead.
       "a lawyer will review this" banner removed now that counsel is off. Substance of the
       refund promise was preserved exactly. Commit `7cdcd17`.
 
-      🔴 **ONE THING THE CLOSE DOES NOT COVER — the refund contradiction is still LIVE.**
-      ToS §10.5 says consumed Credits are not refundable; `refund-policy.html` says they
-      are, "no questions asked." Both are in production. Taylor's standing recommendation
-      is to amend the Terms to match the page (exposure is $10 a head; a stingy policy
-      costs more in support email than it saves; hypothesis 2 is *"students pay"*) —
-      **proposed §10.5 text is drafted and awaiting his ruling, not applied.** Tracked at
-      `notes/legal/00_INDEX.md` blocker 3 under the Terms.
+      ✅ **AND THE REFUND CONTRADICTION IS CLOSED TOO — ruled 2026-08-28.** ToS §10.5 used
+      to say consumed Credits were not refundable while `refund-policy.html` said they
+      were, "no questions asked," with both live. The Terms were amended to match the
+      page: full refund within 30 days including consumed Credits, anti-abuse line kept,
+      terminated-account carve-out added so §10.5 and §15.3 agree. Taylor considered a
+      tiered cap and rejected it — the "a session broke after they'd spent a lot" case is
+      §10.4 (automatic credit-back), not a refund, so a cap would not have covered it; a
+      partial refund is the most chargeback-prone outcome and Stripe's dispute fee alone
+      exceeds a $10 pack; and `credit_balance` is one fungible int with no per-purchase
+      lots to compute a partial against. **Revisit trigger:** >2 refunds after ≥80%
+      consumption, or refunds >10% of purchases — both queryable from
+      `credit_refunds_owed` (`reason = 'stripe_refund_after_partial_use'`).
 
       ⏳ **Still open, unrelated to the above:** `terms.html`'s **13+ age gate** (users must
       be 18+ because the model provider's terms require it) — both public pages state the
@@ -955,8 +960,8 @@ Tier 3 and the section at the bottom of this doc applies instead.
       2026-08-28** — now generated from `CANONICAL_refund_policy.md`. ⏳ **Still not done:
       the line naming the session as the refunded unit.** The page refunds the *credit
       pack*, not a session; naming the session changes what is being refunded, so it is
-      Taylor's call, not a copy edit. ⚠️ And the Terms still contradict the page on
-      consumed credits — see the LEGAL row above.
+      Taylor's call, not a copy edit. ✅ The Terms no longer contradict the page on
+      consumed credits — amended 2026-08-28, see the LEGAL row above.
 
       ⚠️ **A settled price is not a launch-ready one.** No founder agreement yet.
       Tracked separately.

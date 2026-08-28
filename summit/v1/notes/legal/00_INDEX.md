@@ -173,7 +173,21 @@ to share. Inaccurate output (§5, §16) and no-grade-guarantee (§6) were alread
 3. ~~Refund window~~ ✅ RESOLVED 2026-08-28: **30 days** (§10.5). The *window* matches
    the refund page and always did.
 
-   🔴 **REOPENED 2026-08-28 — the CONSUMED-CREDIT half contradicts the refund page.**
+   ✅ **RESOLVED 2026-08-28 (second ruling, same day) — the Terms now match the refund
+   page.** §10.5 was rewritten so a purchase is refundable in full within 30 days
+   **including consumed Credits**, with the anti-abuse line kept and a terminated-account
+   carve-out added so §10.5 and §15.3 agree. Taylor ruled it after considering and
+   rejecting a tiered cap; the reasoning is worth keeping because it will come up again:
+   the "a session broke after they'd spent a lot" case is **§10.4** (automatic credit-back
+   for our own technical failure), not a refund at all, so capping refunds would not have
+   covered it. A partial refund is also the most chargeback-prone outcome there is —
+   Stripe's dispute fee alone exceeds a $10 pack — and `profiles.credit_balance` is a
+   single fungible int with no per-purchase lots, so a tiered rule would need new
+   plumbing. **Revisit trigger, not a feeling:** more than 2 refunds after ≥80%
+   consumption, or refunds above 10% of purchases; both are queryable from
+   `credit_refunds_owed` where `reason = 'stripe_refund_after_partial_use'`.
+
+   *History — what the contradiction was:*
    §10.5 as published says *"Credits already consumed are not refundable."*
    `public/legal/refund-policy.html` has promised the opposite since 2026-05-21 —
    *"even if you've used some of the credits. No questions asked."* Both are live; a
@@ -181,12 +195,10 @@ to share. Inaccurate output (§5, §16) and no-grade-guarantee (§6) were alread
    Ambiguity in a consumer contract is construed against its drafter, so the practical
    answer is already the refund page's — the Terms just fail to say so.
 
-   **Taylor's standing recommendation is to amend §10.5 to match the refund page**, on
-   the grounds that maximum exposure is $10 a head, a stingy policy costs more in
-   support email than it saves, and the fall pilot's second hypothesis is *"students
-   pay."* **NOT YET RULED — proposed text is in the session hand-off; do not treat this
-   as decided.** The refund page's promise was left standing untouched meanwhile, which
-   is the safe side of an unresolved contradiction rather than a resolution of it.
+   Amended on the grounds that maximum exposure is $10 a head, a stingy policy costs more
+   in support email than it saves, and the fall pilot's second hypothesis is *"students
+   pay"* — a no-questions promise is a conversion instrument, and hedging it would have
+   made a weak conversion number unreadable.
 4. ~~Arbitration and class-action waiver~~ ✅ RESOLVED 2026-08-27: **keep §21.2–21.4
    as written.** Scott flagged them for counsel; none came, so Taylor ruled it as an
    accepted risk after reading them. Reasoning: the class-action waiver is the only
@@ -253,8 +265,9 @@ Terms (a session that fails on our side is credited back automatically — the f
 remedy, and the page never mentioned it) and §10.9 (a chargeback on a legitimate charge
 may suspend the account — the page invited students to chargeback without saying so).
 
-⚠ **The consumed-credit contradiction with ToS §10.5 is NOT resolved by this file** — see
-blocker 3 under the Terms above. This page still promises what it always promised.
+✅ **The consumed-credit contradiction with ToS §10.5 was resolved later the same day** by
+amending the Terms to match this page — see blocker 3 under the Terms above. This page
+still promises exactly what it always promised; the Terms changed, not it.
 
 **Taylor read:** ☐
 
@@ -402,7 +415,7 @@ reviewing a folder of markdown.
 | The share-ask (three rungs) | the post-scan share control | Exists; **now load-bearing** — if every student stays at the floor the professor sees only names |
 | Professor's privacy picker | `public/professor.html` create-probe form | **To be removed** — his control is a posture trigger |
 | Scott's privacy statement | written by Scott | **Reachable from nothing.** Must be linked |
-| Refund policy | `public/legal/refund-policy.html` | ✅ Regenerated 2026-08-28 from `reviewed/CANONICAL_refund_policy.md`. **Its consumed-credit promise still contradicts ToS §10.5** — see blocker 3 above |
+| Refund policy | `public/legal/refund-policy.html` | ✅ Regenerated 2026-08-28 from `reviewed/CANONICAL_refund_policy.md`, and ToS §10.5 now agrees with it on consumed credits |
 
 ---
 
@@ -416,7 +429,7 @@ actually intends.
 - [ ] 11 FERPA non-involvement checklist
 - [ ] 04 Privacy Policy
 - [ ] 03 Terms of Service
-- [ ] CANONICAL refund policy — and RULE on the ToS §10.5 consumed-credit amendment
+- [ ] CANONICAL refund policy + the amended ToS §10.5 (ruled 2026-08-28, read the text)
 - [ ] 02 Pilot Agreement — and rule on whether it dies
 - [ ] 01 / 05 / 06 founder-side
 - [ ] Decide: send the OIT inquiry, or not
