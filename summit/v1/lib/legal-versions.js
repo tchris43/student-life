@@ -19,13 +19,18 @@
 // So: fixing a typo moves CURRENT alone and interrupts nobody. Rewriting the data
 // clause moves both, and every returning user re-accepts once.
 //
-// ⚠ MINIMUM IS null TODAY, WHICH MAKES THE GATE INERT. That is deliberate, not an
-// oversight. `terms_acceptances` was created 2026-08-28, so NOBODY has a row yet —
-// setting MINIMUM to '2026-08-28' right now would wall every existing pilot user
-// on their next login. That is arguably the correct thing to do (they agreed to
-// "beta terms" on intro.html, never to these documents), but it is a mass
-// re-consent event and Taylor's call to trigger, not a side effect of shipping the
-// gate. Flip it when he says so.
+// ⚠ THE GATE IS ON. Taylor turned it on 2026-08-28, hours after the mechanism
+// shipped inert, having been shown the real blast radius first: 46 accounts, 20
+// signed in within 30 days, 21 on paywall bypass, and ZERO acceptance rows —
+// because `terms_acceptances` was created that same day. So every existing user
+// hits the re-accept screen once at their next login.
+//
+// He ruled that way because none of those 46 ever agreed to THESE documents. They
+// ticked "beta terms" on intro.html before the Terms of Service and Privacy Policy
+// existed (2026-08-27). One checkbox converts the whole user base from a vague
+// agreement to an actual record, which is the entire point of the table.
+//
+// TO UNDO WITHOUT A DEPLOY: set LEGAL_REACCEPT_DISABLED=1 in Render and restart.
 //
 // VERSION STRINGS ARE ISO DATES, compared as strings. That only works because
 // 'YYYY-MM-DD' sorts lexicographically the same way it sorts chronologically.
@@ -37,10 +42,11 @@ const CURRENT = {
   privacy: '2026-08-28',
 };
 
-// null = no floor, gate inert for that document. See the warning above.
+// null = no floor, gate inert for that document. See the note above for why these
+// are set rather than null, and what raising them costs.
 const MINIMUM = {
-  terms: null,
-  privacy: null,
+  terms: '2026-08-28',
+  privacy: '2026-08-28',
 };
 
 // Which documents this user is behind on, given the newest version of each they

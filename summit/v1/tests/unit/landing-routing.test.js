@@ -148,9 +148,22 @@ const ORIGINAL = {
   setOnboardingCompleted: db.setOnboardingCompleted,
   getInstructorRole: db.getInstructorRole,
   setInstructorRole: db.setInstructorRole,
+  getLatestTermsAcceptance: db.getLatestTermsAcceptance,
 };
+
+// The re-acceptance gate (2026-08-28) went live with a floor set, so a user with
+// NO acceptance row is walled at /legal/accept.html before any of the routing
+// below is reachable. Every test in this file is about the routing AFTER the legal
+// gates, so the default mock is a user who is current. The gate has its own
+// coverage in legal-reacceptance.test.js, plus the endpoint test at the bottom.
+const CURRENT_ACCEPTANCE = { terms: '2026-08-28', privacy: '2026-08-28' };
 function restoreDb() {
   Object.assign(db, ORIGINAL);
+}
+
+// Applied by every endpoint test that expects to get PAST the legal gate.
+function mockLegallyCurrent() {
+  db.getLatestTermsAcceptance = async () => CURRENT_ACCEPTANCE;
 }
 
 let server;
@@ -203,6 +216,7 @@ test('GET /api/me/landing: onboarded free explorer → / (wires decideLanding to
   db.getProfile = async (userId) => ({ userId, creditBalance: 0, totalPaidSessions: 0, isBypass: false, onboardingCompleted: true });
   db.getMyState = async () => ({ consentSeenAt: '2026-06-01T00:00:00Z', hasActivity: false });
   db.userHasAnyCourse = async () => false;
+  mockLegallyCurrent();
   const res = await fetch(`${baseUrl}/api/me/landing`, { headers: { 'X-Test-User-Id': 'u1' } });
   assert.equal(res.status, 200);
   // Counter-example: if the endpoint passed hasAnyCourse=true by mistake, or
@@ -218,6 +232,7 @@ test('GET /api/me/landing: not-yet-onboarded → /onboarding/welcome.html', asyn
   db.getProfile = async (userId) => ({ userId, creditBalance: 0, totalPaidSessions: 0, isBypass: false, onboardingCompleted: false });
   db.getMyState = async () => ({ consentSeenAt: '2026-06-01T00:00:00Z', hasActivity: false });
   db.userHasAnyCourse = async () => false;
+  mockLegallyCurrent();
   const res = await fetch(`${baseUrl}/api/me/landing`, { headers: { 'X-Test-User-Id': 'u1' } });
   assert.equal((await res.json()).landing, '/onboarding/welcome.html');
 });
@@ -228,6 +243,7 @@ test('GET /api/me/landing: instructor → /professor.html (endpoint reads getIns
   db.getProfile = async (userId) => ({ userId, creditBalance: 0, totalPaidSessions: 0, isBypass: false, onboardingCompleted: true });
   db.getMyState = async () => ({ consentSeenAt: '2026-06-01T00:00:00Z', hasActivity: false });
   db.userHasAnyCourse = async () => false;
+  mockLegallyCurrent();
   db.getInstructorRole = async () => true;
   const res = await fetch(`${baseUrl}/api/me/landing`, { headers: { 'X-Test-User-Id': 'u-prof' } });
   assert.equal(res.status, 200);
@@ -236,12 +252,49 @@ test('GET /api/me/landing: instructor → /professor.html (endpoint reads getIns
   assert.equal((await res.json()).landing, '/professor.html');
 });
 
+test('GET /api/me/landing: NO acceptance row → /legal/accept.html (the gate fires end to end)', async (t) => {
+  // The pure branch is covered in legal-reacceptance.test.js; this proves the
+  // ENDPOINT actually reads the acceptance and hands it to decideLanding. Without
+  // it, the gate could be correct and simply never wired, which is the failure
+  // mode you would not notice until nobody was ever asked to accept anything.
+  //
+  // COUNTER-EXAMPLE: delete the needsLegalReacceptance line from the /api/me/landing
+  // handler in server.js and this fails while every other test here still passes.
+  t.after(restoreDb);
+  db.isEnabled = () => true;
+  db.getProfile = async () => ({ onboardingCompleted: true, creditBalance: 5, isBypass: true });
+  db.getMyState = async () => ({ consentSeenAt: '2026-06-01T00:00:00Z', hasActivity: true });
+  db.userHasAnyCourse = async () => true;
+  db.getInstructorRole = async () => false;
+  db.getLatestTermsAcceptance = async () => ({ terms: null, privacy: null });
+  const res = await fetch(`${baseUrl}/api/me/landing`, { headers: { 'X-Test-User-Id': 'u1' } });
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).landing, '/legal/accept.html');
+});
+
+test('GET /api/me/landing: LEGAL_REACCEPT_DISABLED=1 lets the same user straight through', async (t) => {
+  // The kill switch has to work without a deploy, which means it has to work at
+  // request time rather than at module load. COUNTER-EXAMPLE: read the env var into
+  // a const at the top of server.js and this fails.
+  t.after(() => { restoreDb(); delete process.env.LEGAL_REACCEPT_DISABLED; });
+  db.isEnabled = () => true;
+  db.getProfile = async () => ({ onboardingCompleted: true, creditBalance: 5, isBypass: true });
+  db.getMyState = async () => ({ consentSeenAt: '2026-06-01T00:00:00Z', hasActivity: true });
+  db.userHasAnyCourse = async () => true;
+  db.getInstructorRole = async () => false;
+  db.getLatestTermsAcceptance = async () => ({ terms: null, privacy: null });
+  process.env.LEGAL_REACCEPT_DISABLED = '1';
+  const res = await fetch(`${baseUrl}/api/me/landing`, { headers: { 'X-Test-User-Id': 'u1' } });
+  assert.equal((await res.json()).landing, '/onboarding/dashboard.html');
+});
+
 test('GET /api/me/landing: role read fails (e.g. migration 061 not applied) → still routes, as a student', async (t) => {
   t.after(restoreDb);
   db.isEnabled = () => true;
   db.getProfile = async (userId) => ({ userId, creditBalance: 5, totalPaidSessions: 1, isBypass: false, onboardingCompleted: true });
   db.getMyState = async () => ({ consentSeenAt: '2026-06-01T00:00:00Z', hasActivity: true });
   db.userHasAnyCourse = async () => false;
+  mockLegallyCurrent();
   db.getInstructorRole = async () => false;   // what the fail-soft read returns on error
   const res = await fetch(`${baseUrl}/api/me/landing`, { headers: { 'X-Test-User-Id': 'u1' } });
   assert.equal(res.status, 200);

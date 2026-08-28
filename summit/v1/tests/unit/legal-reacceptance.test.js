@@ -7,9 +7,10 @@
 // gate compares a user's newest acceptance against MINIMUM, never CURRENT.
 //
 // The tests below are the decision table for that rule, plus the two guards that
-// keep it from misfiring: the gate is INERT while MINIMUM is null, and the
-// version constants must stay in sync with the dates actually printed on the
-// legal pages (the drift trap -- nothing else enforces this).
+// keep it from misfiring: the live floor is pinned so it cannot move as a side
+// effect of some other edit, and the version constants must stay in sync with the
+// dates actually printed on the legal pages (the drift trap -- nothing else
+// enforces this).
 //
 // Run: node --test tests/unit/legal-reacceptance.test.js
 
@@ -74,7 +75,7 @@ test('NO acceptance record counts as behind — the population the gate exists f
 });
 
 // =====================================================================
-// THE INERT DEFAULT — the gate ships off
+// THE LIVE FLOOR — what is actually switched on right now
 // =====================================================================
 
 test('a null floor makes that document never gate, even with no acceptance at all', () => {
@@ -82,15 +83,33 @@ test('a null floor makes that document never gate, even with no acceptance at al
   assert.equal(legal.needsAcceptance(null, { terms: null, privacy: null }), false);
 });
 
-test('SHIPPED DEFAULT is inert: MINIMUM is null, so nobody is gated today', () => {
-  // COUNTER-EXAMPLE: set MINIMUM.terms = '2026-08-28' in lib/legal-versions.js and
-  // this fails -- which is precisely the flip that walls every existing user on
-  // their next login. It is Taylor's call to make, and this test is what makes
-  // making it accidentally impossible.
-  assert.equal(legal.MINIMUM.terms, null);
-  assert.equal(legal.MINIMUM.privacy, null);
-  assert.equal(legal.needsAcceptance(null), false);
-  assert.equal(legal.needsAcceptance({ terms: '1999-01-01', privacy: '1999-01-01' }), false);
+test('THE LIVE FLOOR is 2026-08-28 on both documents (Taylor turned it on)', () => {
+  // This pins the floor Taylor actually ruled on 2026-08-28, after being shown the
+  // blast radius: 46 accounts, none holding an acceptance row, so every one of them
+  // re-accepts once. Raising it again is another mass re-consent event, so it
+  // should never happen as a side effect of some other edit.
+  //
+  // COUNTER-EXAMPLE: change either MINIMUM value in lib/legal-versions.js and this
+  // fails. Lowering it back to null silently stops gating anyone; raising it walls
+  // the whole user base a second time. Both should be deliberate enough to come
+  // with a test edit.
+  assert.equal(legal.MINIMUM.terms, '2026-08-28');
+  assert.equal(legal.MINIMUM.privacy, '2026-08-28');
+});
+
+test('the live floor gates a user with no acceptance record — the whole user base', () => {
+  // Every account predating migration 095 has no row, which is all 46 of them at
+  // the moment the floor was set. If this ever returns false, the gate has stopped
+  // catching the population it was turned on for.
+  assert.equal(legal.needsAcceptance(null), true);
+  assert.deepEqual(legal.documentsNeedingAcceptance(null), ['terms', 'privacy']);
+});
+
+test('the live floor does NOT gate someone who has already accepted it', () => {
+  // The other half: once a user ticks the box, they must stop being asked. A
+  // failure here is the infinite loop between the landing redirect and the accept
+  // screen.
+  assert.equal(legal.needsAcceptance({ terms: '2026-08-28', privacy: '2026-08-28' }), false);
 });
 
 test('a floor never exceeds CURRENT (you cannot require a version nobody can accept)', () => {

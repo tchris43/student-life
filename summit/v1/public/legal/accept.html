@@ -8,10 +8,11 @@
        here when they have accepted an OLDER version of a document Taylor has since
        marked as materially changed (lib/legal-versions.js MINIMUM).
 
-       This page is NOT reachable in normal operation today: MINIMUM ships null, so
-       the gate is inert until Taylor flips it. Visiting the URL directly when you
-       owe nothing says so and offers a way back, rather than asking you to re-agree
-       to something you already agreed to. -->
+       LIVE since 2026-08-28: the floor is set on both documents, and no account
+       predating that day holds an acceptance row, so every existing user sees this
+       screen once at their next login. Visiting the URL directly when you owe
+       nothing says so and offers a way back, rather than asking you to re-agree to
+       something you already agreed to. -->
   <style>
     * { box-sizing: border-box; }
     body {
@@ -49,8 +50,8 @@
 </head>
 <body>
   <main>
-    <h1>We have updated our terms</h1>
-    <p class="sub" id="sub">Please review and accept to keep using Summit.</p>
+    <h1 id="headline">Please review our terms</h1>
+    <p class="sub" id="sub">Take a look and accept to keep using Summit.</p>
 
     <div class="card hidden" id="card-accept">
       <ul class="doc-list" id="doc-list"></ul>
@@ -84,6 +85,7 @@
     };
 
     const els = {
+      headline: document.getElementById('headline'),
       sub: document.getElementById('sub'),
       cardAccept: document.getElementById('card-accept'),
       cardNothing: document.getElementById('card-nothing'),
@@ -136,18 +138,36 @@
       const behind = status.behind || [];
       if (behind.length === 0) {
         els.sub.textContent = 'Nothing has changed since you last agreed.';
+        els.headline.textContent = 'You are all set';
         els.cardNothing.classList.remove('hidden');
         return;
       }
 
+      // FIRST TIME vs UPDATED — do not tell someone a document "changed" when they
+      // have never agreed to it. Every account predating migration 095 is in the
+      // first-time case: they ticked "beta terms" on intro.html before the Terms of
+      // Service and Privacy Policy existed, so they hold no acceptance at all.
+      // Claiming an update they never saw is the same dishonesty as the "✓ You
+      // agreed" line this whole change removed from signup.
+      const accepted = status.accepted || {};
+      const firstTime = behind.every(function (d) { return !accepted[d]; });
+
+      els.headline.textContent = firstTime ? 'Please review our terms' : 'We have updated our terms';
+      els.sub.textContent = firstTime
+        ? 'Summit now has a Terms of Service and a Privacy Policy. Accept them to carry on.'
+        : 'Please review the changes and accept to keep using Summit.';
+
       els.docList.innerHTML = behind.map(function (d) {
         const meta = DOC_META[d] || { label: d, href: '/' };
-        return '<li>Updated <a href="' + meta.href + '" target="_blank" rel="noopener">'
+        const verb = accepted[d] ? 'Updated ' : '';
+        return '<li>' + verb + '<a href="' + meta.href + '" target="_blank" rel="noopener">'
           + meta.label + '</a> (effective ' + (current[d] || '') + ')</li>';
       }).join('');
+
+      const updatedWord = firstTime ? '' : 'updated ';
       els.acceptLabel.textContent = behind.length === 1
-        ? 'I accept the updated ' + (DOC_META[behind[0]] || {}).label + '.'
-        : 'I accept the updated Terms of Service and Privacy Policy.';
+        ? 'I accept the ' + updatedWord + (DOC_META[behind[0]] || {}).label + '.'
+        : 'I accept the ' + updatedWord + 'Terms of Service and Privacy Policy.';
       els.cardAccept.classList.remove('hidden');
     }
 
