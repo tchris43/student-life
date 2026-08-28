@@ -604,6 +604,230 @@ async function deleteMySession({ userId, sessionId }) {
   return { deleted: true, orphansPurged };
 }
 
+// ============================================================================
+// ACCOUNT-LEVEL DELETION (2026-08-28)
+//
+// IN ONE LINE: honors the privacy policy's promise (§8, §9.1) that a user who
+// asks can have their personal information deleted within 30 days.
+//
+// HOW THE PROMISE IS KEPT
+//   §8 says "delete or de-identify". Taylor ruled 2026-08-28 for DE-IDENTIFY at
+//   the auth row and HARD DELETE for everything else. The reason is a genuine
+//   collision between two promises: compliance packet §4 retains payment
+//   references for 7 years, but `credit_grants.user_id` and
+//   `code_redemptions.user_id` are ON DELETE CASCADE — so deleting the auth user
+//   would destroy the Stripe payment_intent audit trail. Keeping the auth row as
+//   an opaque, un-loginable key satisfies both. Migration 096 does the auth half.
+//
+// THERE IS NO SELF-SERVICE BUTTON, AND THAT IS DELIBERATE.
+//   Policy §9.1 promises deletion "by contacting us at support@summitproficiency.com".
+//   A documented human-run procedure honors that exactly. This function is the
+//   capability behind it. See notes/legal/reviewed/CANONICAL_compliance_packet.md §5.
+//
+// AUDIT: NOTHING CASCADES HERE. Because the auth row survives, none of the twelve
+//   ON DELETE CASCADE constraints pointing at auth.users ever fire. Every content
+//   table below is deleted EXPLICITLY. Do not assume a table is covered because
+//   its FK says CASCADE — under this path it does not.
+//
+// AUDIT: these lists are keyed BY NAME. A new table holding user content joins
+//   the leak silently, exactly like SESSION_ORPHAN_TABLES above. Re-run the
+//   enumeration query in notes/pilot_hub.md when adding one.
+
+// Deleted in order. Sessions and projects go FIRST because their own children
+// (messages, scores, project_source_files, ...) DO cascade off them.
+const ACCOUNT_USER_SCOPED_DELETES = [
+  ['sessions', 'user_id'],              // cascades messages, scores, fluency_node_traces
+  ['projects', 'user_id'],              // cascades project_gap_state, project_source_files, probe_materials
+  ['probe_materials', 'owner_user_id'], // standalone uploads never attached to a project
+  ['fluency_nodes', 'user_id'],         // cascades fluency_reps, _sentence_bank, _speed_items
+  ['fluency_uploads', 'user_id'],
+  ['learner_memories', 'user_id'],
+  ['learner_style_nodes', 'user_id'],   // the node the SESSION delete could never reach
+  ['probe_enrollments', 'user_id'],
+  ['course_enrollments', 'user_id'],
+  ['courses', 'owner_id'],              // AUDIT: instructor-owned courses cascade their
+                                        // OTHER students' enrollments. Fine for a learner
+                                        // account (zero rows); flagged for an instructor one.
+  ['experiment_events', 'user_id'],
+  ['free_full_session_claims', 'user_id'],
+  ['interest_signups', 'user_id'],      // carries their email
+  ['profiles', 'user_id'],              // consent flags, cohort, balance — last
+];
+
+// No FK to auth.users AND no FK to sessions, so nothing would ever remove these.
+// Purged by session id, then again by user_id to catch rows written before a
+// session id existed.
+const ACCOUNT_SESSION_ORPHAN_TABLES = ['generation_failures', 'principle_generation', 'synthesis_retry_diagnostics'];
+const ACCOUNT_USER_ORPHAN_TABLES = ['generation_failures', 'principle_generation'];
+
+// Reachable ONLY by email address, never by user id. Must run before the auth
+// row is scrubbed, or the email needed to find them is gone for good.
+const ACCOUNT_EMAIL_KEYED_TABLES = ['bypass_allowlist', 'interest_signups'];
+
+// Retained on purpose. Every entry needs a reason or it does not belong here.
+const ACCOUNT_RETAINED_TABLES = {
+  credit_grants:           'payment reference (Stripe payment_intent_id) — packet §4, 7 years, statutory',
+  code_redemptions:        'credit grant audit trail — financial record',
+  credit_refunds_owed:     'financial audit; its session_id SET NULLs when the session goes',
+  processed_stripe_events: 'webhook idempotency ledger; holds no user column at all',
+  token_usage:             'cost metering — no learner content, no user_id, and it is the pilot cost number',
+  terms_acceptances:       'evidence of consent — packet §4 keeps these "as long as needed to evidence consent"',
+  prompt_drafts:           'Taylor/Scott authored prompts, not learner data',
+  // These two survive structurally rather than by choice, and were missing from
+  // this ledger until the 2026-08-28 intent-check caught it. Listed so the ledger
+  // is an account of what REMAINS, not of what someone remembered to write down.
+  empty_turn_diagnostics:  'session FK is SET NULL, so the row outlives the session; holds model telemetry, no learner text',
+  canonical_nodes:         'course-level shared curriculum, not personal data; cascades only if it was templated off a deleted project',
+};
+
+/**
+ * Delete a user's account content and de-identify their auth row.
+ *
+ * OPERATOR-RUN, NOT USER-FACING. Called by a human handling a support@ request
+ * after verifying identity (policy §9.1 reserves that right).
+ *
+ * @param {object}  opts
+ * @param {string}  opts.userId  the auth user id
+ * @param {boolean} opts.dryRun  count what WOULD be removed and change nothing
+ * @returns {Promise<{deleted:boolean, dryRun:boolean, counts:object, deidentified:boolean, failures:string[]}>}
+ */
+async function deleteAccount({ userId, dryRun = false }) {
+  const client = getClient();
+  if (!client) throw new Error('deleteAccount requires Supabase to be configured');
+  if (!userId) throw new Error('deleteAccount: userId required');
+
+  const counts = {};
+  const failures = [];
+
+  // The email is needed BEFORE de-identification, to reach the one table keyed
+  // by email rather than user id.
+  let email = null;
+  try {
+    const { data } = await client.auth.admin.getUserById(userId);
+    email = data && data.user ? data.user.email : null;
+  } catch (e) {
+    failures.push('getUserById: ' + e.message);
+  }
+
+  // Session ids first — the orphan tables below are keyed by them, and once the
+  // sessions rows are gone there is no way left to find the orphans.
+  const { data: sessionRows, error: sErr } = await client
+    .from('sessions').select('session_id').eq('user_id', userId);
+  if (sErr) throw new Error('deleteAccount: could not list sessions: ' + sErr.message);
+  const sessionIds = (sessionRows || []).map((r) => r.session_id);
+  counts.sessions_found = sessionIds.length;
+
+  if (dryRun) {
+    for (const [table, column] of ACCOUNT_USER_SCOPED_DELETES) {
+      const { count, error } = await client
+        .from(table).select('*', { count: 'exact', head: true }).eq(column, userId);
+      if (error) failures.push(table + ': ' + error.message);
+      else counts[table] = count || 0;
+    }
+    for (const table of ACCOUNT_SESSION_ORPHAN_TABLES) {
+      if (!sessionIds.length) { counts[table] = 0; continue; }
+      const { count, error } = await client
+        .from(table).select('*', { count: 'exact', head: true }).in('session_id', sessionIds);
+      if (error) failures.push(table + ': ' + error.message);
+      else counts[table] = count || 0;
+    }
+    // A preview that omits a path lets the operator read "0 rows" as "nothing will
+    // be touched", which is a different claim. Cover every path the real run takes.
+    for (const table of ACCOUNT_USER_ORPHAN_TABLES) {
+      const { count, error } = await client
+        .from(table).select('*', { count: 'exact', head: true }).eq('user_id', userId);
+      if (error) failures.push(table + '(user): ' + error.message);
+      else counts[table] = Math.max(counts[table] || 0, count || 0);
+    }
+    if (email) {
+      for (const table of ACCOUNT_EMAIL_KEYED_TABLES) {
+        const { count, error } = await client
+          .from(table).select('*', { count: 'exact', head: true }).eq('email', email);
+        if (error) failures.push(table + '(email): ' + error.message);
+        else counts[table] = Math.max(counts[table] || 0, count || 0);
+      }
+    }
+    {
+      const { count, error } = await client
+        .from('bypass_codes').select('*', { count: 'exact', head: true }).eq('redeemed_by', userId);
+      if (error) failures.push('bypass_codes: ' + error.message);
+      else counts.bypass_codes_to_unlink = count || 0;
+    }
+    // STOP-AND-THINK signal, not just a number: deleting an instructor's course
+    // cascades OTHER students' enrollments. The operator gets an explicit flag.
+    const instructorWarning = (counts.courses || 0) > 0
+      ? 'REFUSING NOTHING, BUT STOP: this user owns ' + counts.courses + ' course(s). '
+        + 'Deleting them cascades other students\' enrollments. Reassign the course first.'
+      : null;
+    return { deleted: false, dryRun: true, complete: false, counts, deidentified: false, instructorWarning, failures };
+  }
+
+  // ORDER IS LOAD-BEARING: orphans BEFORE the sessions delete that strands them.
+  if (sessionIds.length) {
+    for (const table of ACCOUNT_SESSION_ORPHAN_TABLES) {
+      const { error } = await client.from(table).delete().in('session_id', sessionIds);
+      if (error) { failures.push(table + '(session): ' + error.message); }
+    }
+  }
+  for (const table of ACCOUNT_USER_ORPHAN_TABLES) {
+    const { error } = await client.from(table).delete().eq('user_id', userId);
+    if (error) { failures.push(table + '(user): ' + error.message); }
+  }
+
+  for (const [table, column] of ACCOUNT_USER_SCOPED_DELETES) {
+    const { data, error } = await client.from(table).delete().eq(column, userId);
+    if (error) { failures.push(table + ': ' + error.message); }
+    // The row count is the operator's only record of an irreversible action.
+    else { counts[table] = Array.isArray(data) ? data.length : 0; }
+  }
+
+  // Retained rows that merely POINT at the person get unlinked rather than removed:
+  // the code itself is a financial artifact, the redeemer is personal information.
+  {
+    const { error } = await client.from('bypass_codes').update({ redeemed_by: null }).eq('redeemed_by', userId);
+    if (error) failures.push('bypass_codes: ' + error.message);
+  }
+  // EMAIL-KEYED CLEANUP. Both of these are reachable only by email, so they must
+  // run BEFORE de-identification destroys it.
+  //
+  // AUDIT: interest_signups is deleted by user_id above AND by email here, and it
+  // genuinely needs both. Its user_id is nullable + ON DELETE SET NULL, so a signup
+  // created before the person ever authenticated — the normal shape for an interest
+  // form — carries their email with a NULL user_id and the user_id pass misses it
+  // entirely. Caught by the 2026-08-28 intent-check.
+  if (email) {
+    for (const table of ACCOUNT_EMAIL_KEYED_TABLES) {
+      const { error } = await client.from(table).delete().eq('email', email);
+      if (error) failures.push(table + '(email): ' + error.message);
+    }
+  } else {
+    failures.push('email unavailable — bypass_allowlist and pre-auth interest_signups NOT purged');
+  }
+
+  // Auth half LAST. If it ran first, a failure above would leave a de-identified
+  // row whose remaining content could no longer be traced back to a request.
+  let deidentified = false;
+  const { data: rpcData, error: rpcErr } = await client.rpc('deidentify_auth_user', { p_user_id: userId });
+  if (rpcErr) {
+    failures.push('deidentify_auth_user: ' + rpcErr.message);
+    console.error('[db] deleteAccount: de-identification FAILED for user=' + userId + ':', rpcErr.message);
+  } else {
+    deidentified = !!(rpcData && rpcData.deidentified);
+  }
+
+  // `complete` is the field an operator should read before telling a person their
+  // data is gone. `deleted` only says the run happened. Reporting a partial purge
+  // as a finished one is the exact failure that makes the published policy false.
+  const complete = failures.length === 0 && deidentified;
+  if (!complete) {
+    console.error(
+      '[db] deleteAccount user=' + userId + ' INCOMPLETE — do NOT tell the user it is done. '
+      + failures.length + ' failure(s):', failures.join('; '),
+    );
+  }
+  return { deleted: true, dryRun: false, complete, counts, deidentified, failures };
+}
+
 // Owner-scoped session rename. Same .eq('user_id', userId) boundary as
 // deleteMySession. Writes sessions.title (migration 015). Returns
 // { updated: boolean } — false when no owned row matched.
@@ -6882,6 +7106,11 @@ module.exports = {
   getMySession,
   // User-scoped session rename/delete (owner-checked)
   deleteMySession,
+  deleteAccount,
+  ACCOUNT_USER_SCOPED_DELETES,        // exported so the contract test pins the exact table list
+  ACCOUNT_SESSION_ORPHAN_TABLES,
+  ACCOUNT_EMAIL_KEYED_TABLES,
+  ACCOUNT_RETAINED_TABLES,
   renameMySession,
   // Code redemption (bypass + credit codes)
   atomicRedeemCode,
