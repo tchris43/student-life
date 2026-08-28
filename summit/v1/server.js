@@ -44,6 +44,7 @@ const transferClose = require('./lib/transfer-close.js');
 const transferRead = require('./lib/transfer-read.js');
 const probeOnProject = require('./lib/probe-on-project.js');
 const { decideLanding } = require('./lib/landing.js');
+const legalVersions = require('./lib/legal-versions.js');
 const encodingRecord = require('./lib/encoding-record.js');
 const curriculumDesigner = require('./lib/curriculum-designer.js');
 // #288 item 3 — renders a compiled gameplan for the learner to confirm or correct.
@@ -2574,12 +2575,35 @@ app.post('/api/chat', async (req, res) => {
   // could inject fake assistant messages via dev tools to bypass prompt defenses.
   // This checks: (1) first message is from user, (2) messages alternate roles,
   // (3) conversation isn't absurdly long. See DEBUGGING.md "Prompt Security".
+  //
+  // ── STABLE CODES + A LOG LINE (2026-08-28) ──────────────────────────────
+  // These two rejections used to answer with a prose sentence and nothing else, and
+  // that cost a walk. A client cannot branch on prose, so probe.html printed the same
+  // "(Something went wrong. Please try again.)" it prints for every non-200 — over a
+  // 400 that was DETERMINISTIC, where retry and refresh could never work. The scan
+  // read as dead and nothing said why.
+  //
+  // It was also invisible from this side: a gate rejection never reaches the probe
+  // handler, so it writes no `generation_failures` row and left no trace at all. The
+  // warn line is the whole record that this fired.
+  //
+  // `error` is now a CODE. The sentence moves to `detail`, which is for a human
+  // reading a log, never for a client to match on. The two known consumers of the old
+  // strings are comments in public/index.html (:480, :2926) describing the rule, not
+  // code that compares against it — so nothing was reading these to branch. Adding a
+  // code is additive for any client that ignores the body, which is what index.html
+  // still does.
+  const rejectSequence = (code, detail) => {
+    console.warn(`[chat] ${code} session=${sessionId || 'none'} len=${messages.length} `
+      + `roles=${messages.slice(0, 4).map((m) => (m && m.role) || '?').join(',')}`);
+    return res.status(400).json({ error: code, detail });
+  };
   if (messages.length > 0 && messages[0].role !== 'user') {
-    return res.status(400).json({ error: 'First message must be from user' });
+    return rejectSequence('first_message_not_user', 'First message must be from user');
   }
   for (let i = 1; i < messages.length; i++) {
     if (messages[i].role === messages[i - 1].role) {
-      return res.status(400).json({ error: 'Invalid message sequence' });
+      return rejectSequence('message_sequence_invalid', 'Invalid message sequence');
     }
   }
 
@@ -7022,6 +7046,42 @@ app.get('/api/me/state', async (req, res) => {
   return res.json(state);
 });
 
+// Is this user behind on a legal document Taylor has marked as materially
+// changed? Shared by the landing gate and by GET /api/me/legal-status.
+//
+// INERT BY DEFAULT: lib/legal-versions.js ships with MINIMUM = null for both
+// documents, so this returns false for everyone until Taylor sets a floor.
+//
+// KILL SWITCH: LEGAL_REACCEPT_DISABLED=1 forces false regardless of the
+// constants. A gate that walls every user on login is exactly the kind of thing
+// that needs an off switch reachable without a deploy — set the env var in
+// Render and restart rather than reverting a commit at 11pm.
+async function userNeedsLegalReacceptance(userId) {
+  if (process.env.LEGAL_REACCEPT_DISABLED === '1') return false;
+  if (!userId || !db.isEnabled()) return false;
+  const latest = await db.getLatestTermsAcceptance(userId);
+  return legalVersions.needsAcceptance(latest);
+}
+
+// GET /api/me/legal-status — what the current documents are, and whether this
+// user owes an acceptance. Backs /legal/accept.html, which needs the CURRENT
+// versions from the SERVER (not its own hardcoded copy) so the row it writes
+// names the versions the gate is actually measuring against.
+app.get('/api/me/legal-status', async (req, res) => {
+  if (!req.user_id) {
+    return res.status(401).json({ error: 'sign_in_required' });
+  }
+  if (!db.isEnabled()) {
+    return res.status(503).json({ error: 'db_unavailable' });
+  }
+  const latest = await db.getLatestTermsAcceptance(req.user_id);
+  return res.json({
+    current: legalVersions.CURRENT,
+    accepted: latest,
+    behind: legalVersions.documentsNeedingAcceptance(latest),
+  });
+});
+
 // GET /api/me/landing — compute where to send the user after sign-in / consent.
 // =====================================================================
 // Used by account-success.html (post magic-link) and intro.html (post consent)
@@ -7050,6 +7110,7 @@ app.get('/api/me/landing', async (req, res) => {
   const hasAnyCourse = await db.userHasAnyCourse(req.user_id);
   // Separate read on purpose — see the AUDIT note on db.getInstructorRole.
   const isInstructor = await db.getInstructorRole(req.user_id);
+  const needsLegalReacceptance = await userNeedsLegalReacceptance(req.user_id);
   const landing = decideLanding({
     consentSeenAt: state ? state.consentSeenAt : null,
     onboardingCompleted: profile.onboardingCompleted,
@@ -7057,6 +7118,7 @@ app.get('/api/me/landing', async (req, res) => {
     isBypass: profile.isBypass,
     hasAnyCourse,
     isInstructor,
+    needsLegalReacceptance,
   });
   return res.json({ landing });
 });

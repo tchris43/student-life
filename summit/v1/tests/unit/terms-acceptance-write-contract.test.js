@@ -105,3 +105,53 @@ test('recordTermsAcceptance: a DB error THROWS so the endpoint can 500 (not sile
   db.__setMockClient(makeFake(captured, { error: { message: 'boom' } }));
   await assert.rejects(() => db.recordTermsAcceptance('user-1', OK), /recordTermsAcceptance failed/);
 });
+
+// =====================================================================
+// THE READ SIDE — what the re-acceptance gate measures against
+// =====================================================================
+// getLatestTermsAcceptance feeds lib/legal-versions.js. It takes the max PER
+// DOCUMENT rather than reading the newest row, because the two versions move
+// independently and the newest row can be older on one of them.
+//
+// COUNTER-EXAMPLE: replace the per-document max with "the last row wins" and the
+// "maxes each document independently" test fails -- the regression that would let
+// a user who re-accepted only the Terms look like they had also re-accepted the
+// Privacy Policy, or vice versa.
+
+function makeReadFake(rows, error) {
+  const chain = {
+    from() { return chain; },
+    select() { return chain; },
+    async eq() { return { data: rows, error: error || null }; },
+  };
+  return chain;
+}
+
+test('getLatestTermsAcceptance: maxes each document independently', async () => {
+  db.__setMockClient(makeReadFake([
+    { terms_version: '2026-08-28', privacy_version: '2026-11-01' },
+    { terms_version: '2026-09-15', privacy_version: '2026-08-28' },
+  ]));
+  assert.deepEqual(
+    await db.getLatestTermsAcceptance('user-1'),
+    { terms: '2026-09-15', privacy: '2026-11-01' },
+  );
+});
+
+test('getLatestTermsAcceptance: no rows → nulls (reads as "behind")', async () => {
+  db.__setMockClient(makeReadFake([]));
+  assert.deepEqual(await db.getLatestTermsAcceptance('user-1'), { terms: null, privacy: null });
+});
+
+test('getLatestTermsAcceptance: a DB error FAILS CLOSED, it does not throw', async () => {
+  // Fail-open would silently let a user who owes an acceptance skip it, which is
+  // the one thing the gate exists to prevent. Throwing would 500 the landing
+  // endpoint. Nulls are the third option and the right one.
+  db.__setMockClient(makeReadFake(null, { message: 'boom' }));
+  assert.deepEqual(await db.getLatestTermsAcceptance('user-1'), { terms: null, privacy: null });
+});
+
+test('getLatestTermsAcceptance: no userId → nulls, no query attempted', async () => {
+  db.__setMockClient(makeReadFake([{ terms_version: 'x', privacy_version: 'x' }]));
+  assert.deepEqual(await db.getLatestTermsAcceptance(null), { terms: null, privacy: null });
+});

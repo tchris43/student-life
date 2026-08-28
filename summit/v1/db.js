@@ -1089,6 +1089,44 @@ async function recordTermsAcceptance(userId, { termsVersion, privacyVersion, sou
   return { recorded: true, termsVersion: row.terms_version, privacyVersion: row.privacy_version };
 }
 
+// The newest version of each legal document this user has ever accepted
+// (migration 095). Feeds the re-acceptance gate in lib/legal-versions.js.
+//
+// Reads ALL of the user's rows and takes the max per document rather than the
+// newest row, because the two versions move independently: a user can accept
+// terms '2026-09-15' paired with privacy '2026-08-28', and the newest ROW would
+// then under-report nothing while an ORDER BY on one column would under-report
+// the other. There are at most a handful of rows per user, so this is cheap.
+//
+// Returns { terms: string|null, privacy: string|null }. A read failure returns
+// nulls, which the gate reads as "behind" — fail CLOSED on purpose. The failure
+// mode of failing open is that a user who owes acceptance silently skips it,
+// which is the exact thing this gate exists to prevent.
+//
+// AUDIT: fail-closed means a DB outage sends everyone to the re-accept screen
+// instead of into Summit. That is only reachable when MINIMUM is non-null in
+// lib/legal-versions.js (the gate is inert until Taylor flips it), and a DB
+// outage already breaks the rest of the landing path anyway.
+async function getLatestTermsAcceptance(userId) {
+  const client = getClient();
+  if (!client || !userId) return { terms: null, privacy: null };
+  const { data, error } = await client
+    .from('terms_acceptances')
+    .select('terms_version, privacy_version')
+    .eq('user_id', userId);
+  if (error) {
+    console.error(`[db] getLatestTermsAcceptance failed user=${userId}:`, error.message);
+    return { terms: null, privacy: null };
+  }
+  let terms = null;
+  let privacy = null;
+  for (const row of data || []) {
+    if (row.terms_version && (terms === null || row.terms_version > terms)) terms = row.terms_version;
+    if (row.privacy_version && (privacy === null || row.privacy_version > privacy)) privacy = row.privacy_version;
+  }
+  return { terms, privacy };
+}
+
 // Atomically decrements credit_balance by 1, only if the user has credits.
 // Returns { success: true, newBalance } on a successful decrement, or
 // { success: false, reason } when no decrement happened.
@@ -6825,6 +6863,7 @@ module.exports = {
   getMyState,
   setConsent,
   recordTermsAcceptance,
+  getLatestTermsAcceptance,
   atomicDecrementCredit,
   // Why Summit free-taste entitlement (migration 032)
   getWhySummitEntitlement,

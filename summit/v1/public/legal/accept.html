@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Updated terms — Summit</title>
+  <!-- The re-acceptance screen (2026-08-28). decideLanding sends an existing user
+       here when they have accepted an OLDER version of a document Taylor has since
+       marked as materially changed (lib/legal-versions.js MINIMUM).
+
+       This page is NOT reachable in normal operation today: MINIMUM ships null, so
+       the gate is inert until Taylor flips it. Visiting the URL directly when you
+       owe nothing says so and offers a way back, rather than asking you to re-agree
+       to something you already agreed to. -->
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 40px 20px; min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #faf9f7; color: #222; line-height: 1.55;
+    }
+    main { max-width: 520px; margin: 0 auto; }
+    h1 { font-size: 1.4em; margin: 0 0 6px 0; }
+    .sub { color: #666; font-size: 0.95em; margin: 0 0 24px 0; }
+    .card {
+      background: #fff; border: 1px solid #e6e3dd; border-radius: 10px;
+      padding: 24px; box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+    }
+    .doc-list { margin: 0 0 18px 0; padding-left: 20px; color: #444; font-size: 0.95em; }
+    .doc-list li { margin-bottom: 6px; }
+    .consent-row {
+      display: flex; align-items: flex-start; gap: 10px; cursor: pointer;
+      font-size: 0.94em; color: #444; margin-bottom: 4px;
+    }
+    .consent-row input[type="checkbox"] { flex-shrink: 0; width: 18px; height: 18px; margin-top: 1px; cursor: pointer; }
+    .consent-row a, .doc-list a { color: #e85d4a; text-decoration: underline; }
+    button.submit {
+      width: 100%; margin-top: 18px; padding: 14px; font-size: 1em;
+      background: #e85d4a; color: white; border: none; border-radius: 6px;
+      cursor: pointer; font-weight: 600; min-height: 48px;
+    }
+    button.submit:hover:not(:disabled) { background: #d04a37; }
+    button.submit:disabled { background: #ccc; cursor: not-allowed; }
+    .error { color: #b91c1c; font-size: 0.9em; margin-top: 10px; min-height: 1.2em; }
+    .alt-link { text-align: center; margin-top: 18px; font-size: 0.9em; color: #666; }
+    .alt-link a { color: #3d3570; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>We have updated our terms</h1>
+    <p class="sub" id="sub">Please review and accept to keep using Summit.</p>
+
+    <div class="card hidden" id="card-accept">
+      <ul class="doc-list" id="doc-list"></ul>
+      <label class="consent-row">
+        <input type="checkbox" id="accept-terms">
+        <span id="accept-label">I accept the updated documents.</span>
+      </label>
+      <button class="submit" id="accept-btn" disabled>Accept and continue</button>
+      <div class="error" id="error"></div>
+    </div>
+
+    <div class="card hidden" id="card-nothing">
+      <p style="margin:0;" id="nothing-msg">You are already up to date — nothing to accept.</p>
+      <div class="alt-link"><a href="/onboarding/dashboard.html">Continue to Summit &rarr;</a></div>
+    </div>
+
+    <div class="alt-link hidden" id="signed-out">
+      <a href="/onboarding/signin.html">Log in to continue &rarr;</a>
+    </div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.1"></script>
+  <script>
+    const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
+    const client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    const DOC_META = {
+      terms:   { label: 'Terms of Service', href: '/legal/terms.html' },
+      privacy: { label: 'Privacy Policy',   href: '/legal/privacy.html' },
+    };
+
+    const els = {
+      sub: document.getElementById('sub'),
+      cardAccept: document.getElementById('card-accept'),
+      cardNothing: document.getElementById('card-nothing'),
+      nothingMsg: document.getElementById('nothing-msg'),
+      signedOut: document.getElementById('signed-out'),
+      docList: document.getElementById('doc-list'),
+      acceptLabel: document.getElementById('accept-label'),
+      checkbox: document.getElementById('accept-terms'),
+      btn: document.getElementById('accept-btn'),
+      error: document.getElementById('error'),
+    };
+
+    // THE VERSIONS COME FROM THE SERVER HERE, unlike signup.html which hardcodes
+    // them. Different situation, deliberately: at signup we record what the user's
+    // own (possibly cached) page displayed. Here the server is telling us which
+    // versions its gate is measuring against, and writing anything else would let
+    // a user "accept" a version that does not clear the gate — an infinite loop
+    // between this page and the landing redirect.
+    let current = null;
+
+    async function token() {
+      const { data } = await client.auth.getSession();
+      return data && data.session ? data.session.access_token : null;
+    }
+
+    async function load() {
+      const t = await token();
+      if (!t) {
+        els.sub.textContent = 'Log in first, then we will show you what changed.';
+        els.signedOut.classList.remove('hidden');
+        return;
+      }
+      let status = null;
+      try {
+        const res = await fetch('/api/me/legal-status', { headers: { Authorization: 'Bearer ' + t } });
+        if (res.ok) status = await res.json();
+      } catch (e) { /* handled below */ }
+
+      if (!status) {
+        // Never strand the user on a screen they cannot leave. If we cannot tell
+        // whether they owe an acceptance, say so and let them through — the gate
+        // re-evaluates on the next landing check anyway.
+        els.sub.textContent = 'We could not check your account just now.';
+        els.nothingMsg.textContent = 'Try again in a moment, or carry on for now.';
+        els.cardNothing.classList.remove('hidden');
+        return;
+      }
+
+      current = status.current;
+      const behind = status.behind || [];
+      if (behind.length === 0) {
+        els.sub.textContent = 'Nothing has changed since you last agreed.';
+        els.cardNothing.classList.remove('hidden');
+        return;
+      }
+
+      els.docList.innerHTML = behind.map(function (d) {
+        const meta = DOC_META[d] || { label: d, href: '/' };
+        return '<li>Updated <a href="' + meta.href + '" target="_blank" rel="noopener">'
+          + meta.label + '</a> (effective ' + (current[d] || '') + ')</li>';
+      }).join('');
+      els.acceptLabel.textContent = behind.length === 1
+        ? 'I accept the updated ' + (DOC_META[behind[0]] || {}).label + '.'
+        : 'I accept the updated Terms of Service and Privacy Policy.';
+      els.cardAccept.classList.remove('hidden');
+    }
+
+    els.checkbox.addEventListener('change', function () {
+      els.btn.disabled = !els.checkbox.checked;
+    });
+
+    els.btn.addEventListener('click', async function () {
+      if (!els.checkbox.checked || !current) return;
+      els.error.textContent = '';
+      els.btn.disabled = true;
+      els.btn.textContent = 'Saving...';
+      try {
+        const t = await token();
+        if (!t) { window.location.href = '/onboarding/signin.html'; return; }
+        const res = await fetch('/api/me/accept-terms', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t },
+          body: JSON.stringify({
+            termsVersion: current.terms,
+            privacyVersion: current.privacy,
+            source: 'reaccept',
+          }),
+        });
+        if (!res.ok) throw new Error('save_failed');
+        // Re-ask the server where to go, so the user lands wherever they would
+        // have without the gate rather than always on the dashboard.
+        let dest = '/onboarding/dashboard.html';
+        try {
+          const l = await fetch('/api/me/landing', { headers: { Authorization: 'Bearer ' + t } });
+          if (l.ok) {
+            const body = await l.json();
+            // Guard against bouncing straight back here if the write did not
+            // clear the gate — a loop is worse than landing on the dashboard.
+            if (body && body.landing && body.landing !== '/legal/accept.html') dest = body.landing;
+          }
+        } catch (e) { /* fall back to the dashboard */ }
+        window.location.href = dest;
+      } catch (e) {
+        els.error.textContent = 'That did not save. Check your connection and try again.';
+        els.btn.disabled = false;
+        els.btn.textContent = 'Accept and continue';
+      }
+    });
+
+    load();
+  </script>
+</body>
+</html>

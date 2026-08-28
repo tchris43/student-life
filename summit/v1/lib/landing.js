@@ -8,6 +8,7 @@
 //
 // Ordering matters — earlier branches are higher-priority gates:
 //   1. No consent yet                                   → /intro.html  (legal gate, first)
+//   1b. Behind on the Terms / Privacy Policy             → /legal/accept.html (re-consent)
 //   2. Onboarding not completed                         → /onboarding/welcome.html (role choice)
 //   3. Instructor                                       → /professor.html (instructor home)
 //   4. Free explorer (0 credits, not bypass, no course) → /  (chat → server routes to Probe)
@@ -33,6 +34,12 @@
 // gets dumped into the student Probe funnel).
 const LANDING_PATHS = {
   consent: '/intro.html',
+  // Existing user who accepted an OLDER version of a document Taylor has since
+  // marked as materially changed. Distinct from the consent gate above: that one
+  // is for someone who has never agreed to anything, this one is for someone
+  // whose agreement went stale. Sending a stale user to /intro.html instead would
+  // walk them through first-run onboarding again.
+  reaccept: '/legal/accept.html',
   welcome: '/onboarding/welcome.html',
   // Free explorer → the Probe funnel. ?probe=1 makes the chat page open the
   // problem-seeded probe directly (agent poses the seed problem first). Required
@@ -45,8 +52,14 @@ const LANDING_PATHS = {
   instructor: '/professor.html',
 };
 
-function decideLanding({ consentSeenAt, onboardingCompleted, creditBalance, isBypass, hasAnyCourse, isInstructor }) {
+function decideLanding({ consentSeenAt, onboardingCompleted, creditBalance, isBypass, hasAnyCourse, isInstructor, needsLegalReacceptance }) {
   if (!consentSeenAt) return LANDING_PATHS.consent;
+  // BELOW the never-consented gate on purpose. A brand-new user has no consent
+  // AND no acceptance row, and must go to /intro.html — not to a screen that
+  // says the terms have changed since they last agreed, which they never did.
+  // Absent/false (every caller written before this gate existed) reads as "fine",
+  // so an old caller routes exactly as it did before.
+  if (needsLegalReacceptance === true) return LANDING_PATHS.reaccept;
   if (!onboardingCompleted) return LANDING_PATHS.welcome;
   // Absent/null (every pre-migration-061 profile) must read as false, so the
   // existing user base routes exactly as before.
