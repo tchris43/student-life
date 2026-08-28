@@ -363,6 +363,14 @@
     }
     .belief-block .bb-foot { font-size: 11.5px; color: var(--su-mute); margin-top: var(--su-2); }
 
+    /* The line between "the class has a gap here" and "we barely asked". Rows below
+       it are ordered the same way, but they are NOT evidence about the class. */
+    .thin-evidence-note {
+      margin: var(--su-5) 0 var(--su-2); padding-top: var(--su-3);
+      border-top: 1px solid var(--su-hair);
+      font-size: 12.5px; line-height: 1.5; color: var(--su-mute); max-width: 62ch;
+    }
+
     /* ── distribution drill-down (mock-only) ──────────────────────────── */
     .concept-row.expandable { cursor: pointer; }
     .concept-row.expandable:hover { background: var(--su-bg-alt); border-radius: 0; }
@@ -871,6 +879,9 @@
     }
 
     // ---- LIVE render ----
+    // Below this many shared students the search box is noise; at or above it, it is
+    // how a professor finds one student in a scroll. See renderLive's named branch.
+    const SEARCH_MIN_STUDENTS = 10;
     let LIVE_STUDENTS = [];
     let ROSTER_COUNT = 0;   // completers+in-progress the prof CAN see; distinguishes
                             // "nobody took it" from "nobody shared their results".
@@ -959,9 +970,6 @@
           'Concept-level results appear here as students opt in.', false);
       } else if (agg.length) {
         const c = $('concepts');
-        // sort by mean score ascending (thinnest first); unscored (null) sink to the end
-        const rows = agg.slice().sort((a, b) => (a.meanScore ?? 999) - (b.meanScore ?? 999));
-        renderHeaderStats(rows.map((a) => ({ name: a.label, score: a.meanScore })));
 
         // PER-CONCEPT DISTRIBUTIONS, and the reason this is scoped the way it is.
         // shapeProfReport returns per-student scores ONLY in named_gaps mode
@@ -982,6 +990,78 @@
             });
           });
         }
+
+        // ── THE ORDERING (walk 2026-08-26) ──────────────────────────────────
+        // Taylor: "It is weeird that some of the ones where only one is low is shown
+        // before some where both are low." A pure mean sort ranks by DEPTH — one
+        // student's very bad day drags a concept above one several students are
+        // moderately short on. Reynolds asks for the opposite: "seeing what students
+        // are getting or not getting helps me adjust course activities" — that is
+        // BREADTH, how many students hold the gap.
+        //
+        // So: how many are below the bar, DESC; ties broken by the mean, ASC.
+        //
+        // AUDIT: the below-70 count exists ONLY in named_gaps mode — the anonymous
+        // payload carries meanScore + n and nothing per-student (see the warning
+        // above; widening it is a CONSENT ruling, not a rendering one). belowOf()
+        // returns null there and the sort degrades to the old mean order for the
+        // whole list. Anonymous classes therefore still order by depth. That is a
+        // known limit of this fix, not an oversight.
+        const belowOf = (a) => {
+          const d = byConcept[a.principleId];
+          return d && d.length ? d.filter((v) => v < 70).length : null;
+        };
+
+        // AUDIT: THE LOW-n TIER. `n` varies per principle — an unprobed concept is
+        // simply omitted from a student's gaps — so at 30 students a concept may
+        // have been scored on 2. Under a count sort it would sink silently (a count
+        // of 2 can never beat a count of 11), and under a mean sort it could top the
+        // list on two people's evidence. Neither is honest, so low-coverage rows are
+        // SEPARATED rather than ranked against the rest: they keep the same internal
+        // order but sit below a divider that says why. The floor is 30% of the
+        // cohort, min 3, and is capped by the cohort itself so a 2-student class
+        // does not classify its whole map as thin.
+        //
+        // AUDIT: the denominator is the BEST-COVERED concept's n, deliberately NOT
+        // `completed`. `completed` counts every visible completer (eff>=1, which
+        // includes completion-only sharers) while `n` counts only the students who
+        // shared scores (eff>=2, lib/probe-v2.js:2406). In a normal opt-in class --
+        // 30 completed, 8 sharing -- a `completed`-based floor of 9 would push EVERY
+        // concept below the divider and brand the whole map thin evidence, which is
+        // the same "working consent reads as a broken feature" failure the
+        // nobody-opted-in branch above exists to avoid. Coverage is relative to how
+        // many students we could have scored, not to how many took the probe.
+        const cohort = Math.max(...agg.map((a) => a.n || 0), 1);
+        const coverageFloor = Math.min(cohort, Math.max(3, Math.ceil(cohort * 0.3)));
+        // 0 = scored on enough of the class to be a claim about it
+        // 1 = scored, but on too few to be one
+        // 2 = nobody was scored on it at all (meanScore null) — always last
+        const tierOf = (a) => (a.meanScore === null || a.meanScore === undefined ? 2
+          : ((a.n || 0) < coverageFloor ? 1 : 0));
+
+        // AUDIT: breadth is decided ONCE for the whole list, never per comparison.
+        // Named mode can still have a concept with n>0 but no dots -- `n` counts
+        // eff>=2 score-sharers while `students` is eff>=3 only (lib/probe-v2.js:2456)
+        // -- so a per-pair "use the count if both have one" rule would compare some
+        // pairs by breadth and others by mean. That comparator is NOT TRANSITIVE and
+        // Array.sort would return an engine-dependent order that is neither ranking.
+        // If any scored concept is missing its count, the whole list falls back to
+        // the old mean order.
+        const scoredRows = agg.filter((a) => tierOf(a) !== 2);
+        const breadthReady = scoredRows.length > 0 && scoredRows.every((a) => belowOf(a) !== null);
+        const rows = agg.slice().sort((a, b) => {
+          const ta = tierOf(a), tb = tierOf(b);
+          if (ta !== tb) return ta - tb;
+          if (breadthReady) {
+            const d = belowOf(b) - belowOf(a);                           // BREADTH first
+            if (d) return d;
+          }
+          const ma = a.meanScore ?? 999, mb = b.meanScore ?? 999;
+          if (ma !== mb) return ma - mb;                                 // then depth
+          return String(a.label || '').localeCompare(String(b.label || ''));  // stable
+        });
+        renderHeaderStats(rows.map((a) => ({ name: a.label, score: a.meanScore })));
+
         // no `expandable` arg → live rows are not clickable (the mock's synthetic
         // histogram drill-down does not apply to real data)
         const anyDots = rows.some((a) => (byConcept[a.principleId] || []).length);
@@ -998,7 +1078,30 @@
         // map of blanks. Named as a PROPERTY of the class, never as a limitation
         // of Summit.
         const withheld = data.misconceptionsWithheld;
+        // AUDIT: ONE NOTE PER TIER BOUNDARY, and they say different things. An
+        // earlier version drew a single note at the first tier>0 row, which
+        // captioned the never-scored rows with "fewer than N students were scored
+        // on" -- a false statement about concepts nobody was scored on at all.
+        // Both are worded about the EVIDENCE, never about the class: "we barely
+        // asked" must not read as "they're fine". The thin note is drawn even when
+        // it is the first thing on the map (every concept is thin) -- suppressing a
+        // thin-evidence warning is the one direction that is never safe.
+        const TIER_NOTE = {
+          1: 'Below — concepts fewer than ' + coverageFloor + ' students were scored on. '
+            + 'Too little evidence to call these a class gap either way; not a sign the class has them.',
+          2: 'Below — concepts no student has been scored on yet. Nothing is known about '
+            + 'these either way.',
+        };
+        let lastTier = 0;
         rows.forEach((a) => {
+          const tier = tierOf(a);
+          if (tier > lastTier && TIER_NOTE[tier]) {
+            const div = document.createElement('div');
+            div.className = 'thin-evidence-note';
+            div.textContent = TIER_NOTE[tier];
+            c.appendChild(div);
+          }
+          lastTier = tier;
           renderConcept(c, a.label, a.meanScore, 'n=' + a.n + ' scored', false, byConcept[a.principleId]);
           if (beliefsByConcept[a.principleId]) renderBeliefs(c, beliefsByConcept[a.principleId]);
         });
@@ -1016,7 +1119,20 @@
       if (data.mode === 'named_gaps' && Array.isArray(data.students)) {
         LIVE_STUDENTS = data.students;
         $('studentsSection').style.display = '';
-        $('studentSearch').addEventListener('input', (e) => renderStudentList(e.target.value));
+        // DEFECT 2 (walk 2026-08-26) — Taylor: "the search bar is just distractign."
+        // It was, at two students. NOT deleted: at thirty it is the difference between
+        // finding a student and scrolling a list. Hidden below the threshold, present
+        // above it — absent exactly when it is noise.
+        const search = $('studentSearch');
+        const showSearch = LIVE_STUDENTS.length >= SEARCH_MIN_STUDENTS;
+        search.style.display = showSearch ? '' : 'none';
+        // AUDIT: wired once. renderLive can run again (preview switching), and a
+        // second listener would filter the list twice per keystroke.
+        if (showSearch && !search.dataset.wired) {
+          search.addEventListener('input', (e) => renderStudentList(e.target.value));
+          search.dataset.wired = '1';
+        }
+        if (!showSearch) search.value = '';   // never leave a stale filter behind a hidden box
         renderStudentList('');
         $('footnote').textContent = FOOTNOTE_NAMED;
       } else {

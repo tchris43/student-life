@@ -1246,6 +1246,82 @@ Tier 3 and the section at the bottom of this doc applies instead.
       Flip `COURSES_ENABLED` to true in `public/professor.html` and both pickers
       come back — the flag exists so this is one line, not a rebuild. Reynolds
       teaching CS111/CS393/CS452 is exactly the shape that would ask for it.
+- [x] **The class gap map — what the professor's eye lands on. DONE 2026-08-28.**
+      The two 08-26 walk complaints against `public/class-gap-map.html`, which was
+      the whole lane; `probe.html`, `professor.html` and `server.js`/`db.js` were
+      owned by three concurrent conversations and were not touched.
+
+      **THE SAMPLE SIZE WAS THE TRAP AND IT CHANGED BOTH FIXES.** Both complaints
+      came from a walk with TWO students; the real class is ~30. Neither fix is what
+      the n=2 reading would have produced — the ordering rule is built to be right at
+      30 and the search box is hidden rather than deleted for the same reason.
+
+      **1. The ordering — *"It is weeird that some of the ones where only one is low
+      is shown before some where both are low."*** The map sorted ascending by
+      `meanScore`, which ranks by DEPTH: one student at 0 outranks a concept four
+      students are in the 60s on. Reynolds asks for the opposite — *"seeing what
+      students are getting or not getting helps me adjust course activities,
+      assignments, and policies"* is BREADTH. **New rule: count of students below 70,
+      descending; mean ascending as the tie-break.** On the shipped fixture that
+      moves the professor's FIRST ROW from a concept one student had a bad day on to
+      the concept four are short on.
+
+      **The low-`n` case, which does not exist at n=2 and will at 30.** `n` varies
+      per principle, so a concept can be scored on 2 of 30. Ranked by count it sinks
+      out of sight; ranked by mean it can top the map on two people's evidence.
+      **Ruled: neither — separated.** Low-coverage concepts keep their internal order
+      but sit below a divider that says why, worded about the EVIDENCE and never
+      about the class (*"not a sign the class has them"*). Floor is 30% of the
+      best-covered concept's `n`, minimum 3, capped by the cohort so a 2-student
+      class does not brand its own map thin.
+
+      **2. The search box — *"the search bar is just distractign."*** Not deleted: it
+      filters the individual-student list, which is silly at 2 and is the difference
+      between finding a student and scrolling at 30. **Hidden below ten shared
+      students, present at ten or more.**
+
+      **🔴 STILL TAYLOR'S TO RULE — two forks the intent-check surfaced and this row
+      does not close.** (a) The below-70 count is computable ONLY from
+      `data.students`, which is **eff>=3 (named consent)**, while `n` and `meanScore`
+      come from **eff>=2** (`lib/probe-v2.js:2456` vs `:2406`) — so breadth is ranked
+      over the named-consenting subset, and a concept 12 named students are short on
+      can outrank one 20 anonymous sharers are short on. Anonymous-only classes get
+      no count at all and keep the old mean order. Closing this means widening the
+      anonymous payload, which is a **consent** decision and another conversation's
+      file. (b) Breadth is a raw head-count, not a share of that concept's `n`, so
+      5-of-25 outranks 4-of-10. Both are recorded as AUDITs in the code.
+
+      **Passes: intent-check RAN** and found three real defects the walk could not
+      have, all fixed and pinned: the coverage floor was taken from `completed`
+      (eff>=1, includes completion-only sharers) rather than from the score-sharing
+      cohort, so a normal opt-in class — 30 completed, 8 sharing — would have pushed
+      **every** concept below the divider and branded the whole map thin evidence;
+      the breadth-vs-mean choice was made per comparison rather than once for the
+      list, which is a **non-transitive comparator** and yields an engine-dependent
+      order that is neither ranking; and a single divider captioned the never-scored
+      rows with *"fewer than N students were scored on"*, which is false about a
+      concept nobody was scored on. Every claim was verified against
+      `lib/probe-v2.js` before being acted on.
+      **Blast-radius: N/A** — nothing shared changed. The diff is one page's own CSS
+      and view code; no function, column, endpoint or session-state field moved, and
+      no payload field was added or read that was not already read.
+      **Contract-test: N/A** (follows blast-radius).
+      **Browser-verified, not read:** `tests/browser/class-gap-map-ordering.spec.js`,
+      11 specs at 1280x480 and 390x620, wheel-driven. The fixture is the point —
+      mean-order and count-order **DISAGREE** on it, so a green run under the old
+      sort is impossible. **All four counter-examples injected and seen RED**, each
+      turning exactly one named test red: restoring the mean sort returned
+      `D, A, B, C, E` as predicted; always-rendering the search box; collapsing the
+      two tier notes to one; and putting `completed` back in the coverage-floor
+      denominator. Professor-side suite 46/46.
+
+      **THE HONEST FLOOR.** The tests catch the ORDER, the presence or absence of the
+      box and the divider, reachability and horizontal overflow. They do NOT catch
+      whether ranking by head-count is what Reynolds actually acts on in November —
+      only he can answer that — nor whether the thin-evidence wording lands as *"we
+      barely asked"* rather than *"they're fine"*. And no fixture here has mixed
+      consent levels, which is exactly where fork (a) above bites. **Taylor's eyes,
+      and ideally one real class payload, before Casey.**
 - [x] **Price and SKU** — **RULED 2026-08-26 (Taylor): $10 for 5 sessions, a
       one-time credit pack.** Sold as *"5 sessions on the gaps your scan found."*
 
