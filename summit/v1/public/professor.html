@@ -6,15 +6,14 @@
   <title>Summit — Instructor</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
   <link rel="stylesheet" href="/theme.css">
-  <script src="/lib/mountain.js"></script>
   <!-- 2026-07-21 instructor redesign: the instructor now lands on the same
        launchpad shell the learner/student use (mountain hero + a single Begin
        action; hamburger Courses/Probes/Settings; sidebar recent courses/probes).
-       Begin → Create a course OR Create a probe. The "Probes" view IS the old
-       materials manager (probes the instructor AUTHORED, decomposed from their
-       material) — not probes-taken. All endpoints are reused unchanged
-       (/api/courses, /api/probe/v2/*); no server/db changes. Replaces the bare
-       materials-list professor.html. -->
+       SUPERSEDED 2026-08-28 by the first-run pass off the 08-26 / 08-27 pilot
+       walks: the sidebar, the second nav bar, the sample report, the centred hero
+       and the placeholder decomposing row are all gone, and home IS the probe
+       list. All endpoints are still reused unchanged (/api/courses,
+       /api/probe/v2/*); this page has never made a server or db change. -->
   <link rel="stylesheet" href="/summit-ui.css">
   <style>
     html, body { height: 100%; }
@@ -25,57 +24,55 @@
       display: flex; flex-direction: column; height: 100vh; overflow: hidden;
     }
 
-    /* ---- Header / nav ---- */
-    .dashboard-header {
-      background: linear-gradient(135deg, #1a1a3e 0%, #2a2a52 100%);
-      border-bottom: 1px solid #3a3a5e;
-      padding: 16px 24px;
-      display: flex; align-items: center; justify-content: space-between;
-      flex-shrink: 0;
-    }
-    .dashboard-header .brand { display: flex; align-items: center; gap: 10px; }
-    .dashboard-header .brand svg { width: 28px; height: 28px; }
-    .dashboard-header .brand h1 {
-      margin: 0; font-size: 1.05em; font-weight: 600;
-      letter-spacing: 0.05em; color: #ffffff;
-    }
-    .dashboard-header .brand .role-pill {
-      font-size: 0.68em; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
-      color: #ffb89a; background: rgba(232,93,74,0.16); border: 1px solid rgba(232,93,74,0.4);
-      border-radius: 999px; padding: 2px 9px; margin-left: 2px;
-    }
-    .dashboard-header .header-actions { display: flex; align-items: center; gap: 18px; }
-    .dashboard-header .user-info {
-      font-size: 0.9em; color: #a0a0c0; text-decoration: none;
-    }
-    .dashboard-header .user-info:hover { color: #ffffff; }
+    /* ---- Top bar ----
+       ONE BAR, NOT TWO (2026-08-28). This page carried `header.dashboard-header`
+       — a dark navy strip with the wordmark and an Instructor pill — directly
+       above `.su-band`, which is the SHARED identity strip every other Summit
+       surface wears and which says the same two words. Taylor, first line of the
+       2026-08-26 walk: "a nav bar that seems redundant above the nav header."
+       The band won: it is the one every other page already has, so keeping the
+       bespoke one would have meant this page alone diverging. The menu and the
+       signed-in address moved into it; nothing else was in the old bar.
 
-    /* ---- Hamburger nav menu ---- */
-    .menu-wrap { position: relative; }
+       AUDIT: instructor-screens.spec.js counts `header.header, .su-band` and
+       fails above one. It never caught this because the old bar was
+       `header.dashboard-header`, which that selector does not match. The new
+       spec counts every dark full-width strip instead. */
+    .su-topbar { flex-shrink: 0; }
+    .su-topbar .su-band { gap: var(--su-3); }
+    /* THE UA'S [hidden] LOSES TO A display RULE. .su-firstrun is display:flex in
+       summit-ui.css, so `<div class="su-firstrun" hidden>` would render anyway --
+       the same trap already documented for .modal-content label[hidden] below,
+       and the one that leaked the scan-size box onto the pre-test path. */
+    .su-firstrun[hidden] { display: none; }
+
+    /* ---- Menu (lives in the band) ---- */
+    .menu-wrap { position: relative; margin-left: var(--su-3); }
     .hamburger {
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.22);
       color: #f0f0f7; cursor: pointer;
-      font-size: 1.2em; line-height: 1; font-family: inherit;
-      padding: 6px 12px; border-radius: 7px;
-      transition: background 0.15s, border-color 0.15s, color 0.15s;
+      font-size: 1em; line-height: 1; font-family: inherit;
+      padding: 5px 10px; border-radius: var(--su-r-control, 6px);
+      transition: background 0.15s, border-color 0.15s;
     }
-    .hamburger:hover { background: rgba(232, 93, 74, 0.18); border-color: #e85d4a; color: #ffffff; }
+    .hamburger:hover { background: rgba(255, 255, 255, 0.18); border-color: rgba(255,255,255,0.5); }
     .menu-dropdown {
       position: absolute; right: 0; top: calc(100% + 8px);
-      background: #22224a; border: 1px solid #3a3a5e; border-radius: 10px;
+      background: var(--su-accent-deep, #1a1a3e); border: 1px solid #3a3a5e;
+      border-radius: var(--su-r-control, 6px);
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-      padding: 6px; min-width: 180px; z-index: 50;
+      padding: 6px; min-width: 170px; z-index: 50;
       display: flex; flex-direction: column; gap: 2px;
     }
     .menu-dropdown.hidden { display: none; }
     .menu-dropdown .menu-item {
       background: none; border: none; text-align: left; white-space: nowrap;
       color: #f0f0f7; cursor: pointer; text-decoration: none;
-      font-size: 0.92em; font-weight: 500; font-family: inherit;
-      padding: 10px 12px; border-radius: 6px;
+      font-size: 13.5px; font-weight: 500; font-family: inherit;
+      padding: 9px 12px; border-radius: 4px;
     }
-    .menu-dropdown .menu-item:hover { background: rgba(232, 93, 74, 0.18); color: #ffffff; }
+    .menu-dropdown .menu-item:hover { background: rgba(255, 255, 255, 0.14); color: #ffffff; }
 
     /* ── FULL-BLEED (2026-08-21) ───────────────────────────────────────────
        Same fix the student dashboard got: this was `padding: 40px 24px` plus
@@ -83,7 +80,20 @@
        app into a centred document column. The band ran wall to wall above a
        960px page. The gutter moves INSIDE so the band, the rules and the material
        rows all reach both edges. Prose stays capped in `ch` where it matters. */
-    .dashboard-container { padding: 0; flex: 1; overflow-y: auto; }
+    /* THIS ELEMENT IS THE ONLY SCROLLER on the page: body is a 100vh flex column
+       with overflow:hidden, and .dashboard-body -- which used to sit between body
+       and this -- went with the sidebar. So every "I can't scroll" bug on this
+       page now lands on this one rule, and
+       tests/browser/professor-first-run.spec.js wheels a real browser at 480px to
+       hold it. Flipping overflow-y to hidden is the injection that proves that
+       test does work.
+
+       AUDIT: min-height:0 is defensive, NOT load-bearing today -- deleting it was
+       injected and the page still scrolled, so it is not what the wheel test
+       catches. It is here because the standard flex-column trap (a flex item
+       refusing to shrink below its content) is one edit away the moment anything
+       else joins this column, and it costs nothing. Do not cite it as tested. */
+    .dashboard-container { padding: 0; flex: 1; min-height: 0; overflow-y: auto; }
     .dashboard-container > .view { max-width: none; margin: 0; }
     .dashboard-container > .view > * { padding-left: clamp(20px, 4vw, 56px); padding-right: clamp(20px, 4vw, 56px); }
     /* The su blocks carry their own gutter; do not double it. */
@@ -91,40 +101,18 @@
     .dashboard-container > .view > *:first-child { padding-top: 24px; }
     .view.hidden { display: none; }
 
-    /* ---- Sidebar (recent courses / probes) ---- */
-    .dh-left { display: flex; align-items: center; gap: 14px; }
-    .sidebar-toggle { display: none; background: none; border: none; color: #cfcfe5; font-size: 1.3em; cursor: pointer; padding: 0 4px; }
-    .sidebar-toggle:hover { color: #fff; }
-    .dashboard-body { display: flex; align-items: stretch; flex: 1; min-height: 0; overflow: hidden; }
-    .sidebar {
-      width: 260px; flex-shrink: 0; border-right: 1px solid #e8e8ee;
-      background: #fafafb; overflow-y: auto; padding: 14px 10px;
-    }
-    .sidebar-head { font-size: 0.72em; text-transform: uppercase; letter-spacing: 0.06em; color: #9a9ab0; font-weight: 700; padding: 4px 8px 12px; }
-    .sidebar-head-secondary { margin-top: 14px; border-top: 1px solid #e8e8ee; padding-top: 14px; }
-    .sidebar-item {
-      display: flex; align-items: center; justify-content: space-between; gap: 6px;
-      padding: 8px 10px; border-radius: 6px; cursor: pointer;
-    }
-    a.sidebar-item { text-decoration: none; color: inherit; }
-    .sidebar-item:hover { background: #ececf2; }
-    .sidebar-item .si-main { min-width: 0; flex-grow: 1; }
-    .sidebar-item .si-name { display: block; font-size: 0.9em; font-weight: 500; color: #222; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .sidebar-item .si-meta { display: block; font-size: 0.74em; color: #9a9a9a; }
-    .sidebar-empty { font-size: 0.85em; color: #9a9a9a; padding: 10px; }
-    /* Sidebar is the home/launchpad surface only. */
-    body.hide-sidebar .sidebar,
-    body.hide-sidebar .sidebar-toggle { display: none; }
+    /* THE SIDEBAR IS GONE (2026-08-28). It listed "Recent courses" and "Recent
+       probes" beside a main column that showed neither, so after a carve the new
+       probe existed ONLY in the rail — and its rows jumped to the class map,
+       leaving Publish / Copy student link / Review decomposition reachable from
+       nowhere. Taylor, across both walks: "I don't want side bar to have to
+       exist" / "that useless sidebar" / "in that useless sidebar I see the
+       untitled probe but I would prefer it in the main part of the screen."
 
-    @media (max-width: 820px) {
-      .sidebar-toggle { display: block; }
-      .sidebar {
-        position: fixed; left: 0; top: 61px; bottom: 0;
-        transform: translateX(-100%); transition: transform 0.2s; z-index: 60;
-        box-shadow: 0 8px 24px rgba(0,0,0,0.18);
-      }
-      body.sidebar-open .sidebar { transform: none; }
-    }
+       ITS CONTENTS DID NOT DISAPPEAR — they became the page. Home IS the probe
+       list now (one list, every status, every action on its own card), which is
+       why `view-probes` no longer exists as a separate screen and why `#probes`
+       resolves to home. Courses keep their own screen off the menu. */
 
     /* ---- Launchpad (home view) ---- */
     /* ======================================================================
@@ -140,32 +128,22 @@
        per-student view, both behind the consent ladder. This pass makes it
        REACHABLE, and matches the page to the shared system.
        ====================================================================== */
-    .prof-greeting {
-      margin: 0 0 var(--su-2); font-size: 13px; font-weight: 700;
-      letter-spacing: .1em; text-transform: uppercase; color: var(--su-mute);
+    /* ---- Home: one action bar above one list ----
+       "There are so many buttons, it is not very pleasing to look at" (Taylor,
+       2026-08-26). Home carried two ("Create a probe", "See a sample report"),
+       the Probes screen carried two more of the same, and every card carried six
+       of near-equal weight. There is now ONE create button on the page, sitting
+       on the rule under the title, left-aligned. */
+    .prof-bar {
+      display: flex; align-items: center; gap: var(--su-3); flex-wrap: wrap;
+      margin-bottom: var(--su-4);
     }
-    .prof-actions { display: flex; gap: var(--su-3); flex-wrap: wrap; margin-top: var(--su-4); }
-    .prof-reports .pr-head {
-      display: flex; align-items: baseline; gap: var(--su-3); margin-bottom: var(--su-2);
-    }
-    .prof-reports .pr-head .su-label { margin-bottom: 0; }
-    .prof-reports .pr-head .pr-all { margin-left: auto; font-size: 13px; }
-    .prof-reports.empty .su-rows { display: none; }
 
-    .launch { text-align: center; padding: 24px 0 8px; }
-    .launch .greeting { color: #888; margin: 0 0 24px 0; font-size: 0.98em; }
-    .launch .hero-mountain {
-      width: 180px; height: 180px; margin: 0 auto 24px;
-      display: flex; align-items: center; justify-content: center;
-    }
-    .launch h2 { font-size: 1.9em; color: #1a1a3e; margin: 0 0 8px 0; font-weight: 600; }
-    .launch .lead { color: #666; margin: 0 0 24px 0; font-size: 1em; }
-    .begin-btn {
-      padding: 16px 56px; font-size: 1.2em; background: #e85d4a; color: #fff;
-      border: none; border-radius: 8px; cursor: pointer; font-weight: 600;
-      min-height: 56px; transition: background 0.15s;
-    }
-    .begin-btn:hover { background: #d04a37; }
+    /* The centered hero and its coral Begin button are GONE — CLAUDE.md's
+       "it still looks AI" list opens with centered-everything, and this page had
+       a 180px decorative mountain over a centred h2 over one saturated coral CTA.
+       Nothing referenced `.launch` in the markup any more; the rules were left
+       behind by the 2026-08-20 pass and are removed here with the hero. */
 
     /* ---- Full-page views (courses / probes) ---- */
     .back-link {
@@ -230,12 +208,12 @@
     }
     .course-card .role-badge.manager { background: #fdeee9; color: #c0492f; }
     .course-card .role-badge.student { background: #eef0fb; color: #4a4a90; }
-    .courses-empty { color: #888; background: #f9fafb; border-radius: 8px; padding: 24px 20px; text-align: center; }
+    /* Left-aligned on a hairline, not a centred rounded panel — same reason the
+       hero went. An empty state is information, not a marketing slot. */
+    .courses-empty { color: var(--su-mid, #4a5568); border-left: 4px solid var(--su-hair, #d9e2f0); background: var(--su-bg-alt, #fafcff); padding: 18px 20px; font-size: 14.5px; }
 
     /* ---- Material (probe) cards — ported from the old materials manager ---- */
     .mat { border: 1px solid var(--su-hair, #ececea); border-radius: 0; padding: 16px 18px; margin-top: 12px; background: var(--su-bg, #fff); }
-    /* Flash the card you arrived at from the sidebar so it's obvious which probe you clicked. */
-    .mat-focus { border-color: #cf5b4e; box-shadow: 0 0 0 3px rgba(207, 91, 78, 0.15); }
     .mat-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
     .mat-title { font-size: 15.5px; font-weight: 600; min-width: 0; overflow-wrap: break-word; color: #2a2a2a; }
     .mat-status { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
@@ -266,7 +244,18 @@
     /* Empty / unpublished / sharing-off. An empty state that reads as broken is
        worse than no state at all, so these say which of the three it is. */
     .mat-strip-msg { margin-top: 13px; padding-top: 11px; border-top: 1px solid var(--su-hair, #ececea); font-size: 12.5px; color: var(--su-mute, #8a8a82); }
-    .mat-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
+    .mat-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 13px; }
+    /* Rename and Delete are housekeeping, not what a professor opened the page to
+       do — but as .act chips they carried the same weight as "View class report".
+       Demoted to quiet text, on the same row, pushed to the far end. */
+    .mat-admin { margin-left: auto; display: flex; gap: 14px; flex-shrink: 0; }
+    .mat-admin button {
+      background: none; border: none; padding: 0; cursor: pointer;
+      font-family: inherit; font-size: 12.5px; color: var(--su-mute, #8a8a82);
+      text-decoration: underline; text-underline-offset: 2px;
+    }
+    .mat-admin button:hover { color: var(--su-gap, #8e2a20); }
+    .mat-admin button:disabled { cursor: default; opacity: .6; text-decoration: none; }
     /* The per-material actions. These were six chips of near-equal weight — a
        navy one, four greys and a red — so nothing said which mattered. Now the
        accent marks the ONE action a professor came for (the class report), publish
@@ -322,11 +311,25 @@
       display: flex; align-items: center; justify-content: center; padding: 24px; z-index: 1000;
     }
     .modal-backdrop[hidden] { display: none; }
+    /* ON THE SHARED SYSTEM (2026-08-28). "When I click create probe, I just get
+       this UI popup that looks different" (Taylor, 2026-08-26) — it was a 12px
+       soft-rounded card with a big diffuse shadow and a sans heading, against a
+       product whose every other surface is a hairline box with a serif head over
+       a hard navy rule. Retargeted onto the tokens; class names unchanged so every
+       JS reference keeps working. */
     .modal-content {
-      background: white; border-radius: 12px; max-width: 520px; width: 100%;
-      max-height: 90vh; overflow-y: auto; padding: 28px; box-shadow: 0 24px 48px rgba(0, 0, 0, 0.2);
+      background: var(--su-bg, #fff); border-radius: var(--su-radius, 2px);
+      border: 1px solid var(--su-hair, #d9e2f0);
+      max-width: 520px; width: 100%;
+      max-height: 90vh; overflow-y: auto; padding: 24px 26px 26px;
+      box-shadow: 0 18px 40px rgba(15, 27, 45, 0.22);
+      font-family: var(--su-sans, system-ui, sans-serif);
     }
-    .modal-content h2 { font-size: 1.3em; margin: 0 0 4px 0; color: #1a1a3e; }
+    .modal-content h2 {
+      font-family: var(--su-serif, Georgia, serif);
+      font-size: 22px; font-weight: 600; letter-spacing: -.01em;
+      margin: 0 0 4px 0; color: var(--su-ink, #0f1b2d);
+    }
     .modal-content .modal-sub { color: #666; font-size: 0.92em; margin: 0 0 20px 0; }
     .modal-content label { display: block; margin-bottom: 16px; font-size: 0.9em; color: #333; font-weight: 500; }
     /* The rule above beats the UA stylesheet's [hidden] { display: none }, so a
@@ -336,7 +339,12 @@
     .modal-content label[hidden] { display: none; }
     .modal-content input[type="text"], .modal-content textarea, .modal-content select {
       display: block; width: 100%; padding: 10px 12px; margin-top: 6px;
-      border: 1px solid #d0d0d8; border-radius: 6px; font-size: 0.95em; font-family: inherit; box-sizing: border-box; background: white;
+      border: 1px solid var(--su-line-strong, #7d8fa8); border-radius: var(--su-r-control, 6px);
+      font-size: 0.95em; font-family: inherit; box-sizing: border-box; background: white;
+    }
+    .modal-content input[type="text"]:focus, .modal-content textarea:focus, .modal-content select:focus {
+      outline: none; border-color: var(--su-accent, #2a2a52);
+      box-shadow: 0 0 0 3px var(--su-accent-soft, #ecedf5);
     }
     .modal-content textarea { resize: vertical; min-height: 80px; }
     .modal-content input[type="file"] { display: block; margin-top: 6px; font-size: 0.9em; }
@@ -358,108 +366,114 @@
     details.adv > summary::before { content: '▸'; display: inline-block; width: 14px; font-size: 11px; color: #a5a59c; }
     details.adv[open] > summary::before { content: '▾'; }
 
-    /* ---- Begin funnel ---- */
-    .begin-choices { display: flex; flex-direction: row; gap: 12px; margin-top: 8px; }
-    .begin-choice {
-      flex: 1 1 0; min-width: 0;
-      text-align: left; border: 1.5px solid #ddd; border-radius: 10px; padding: 16px;
-      cursor: pointer; background: white; font-family: inherit; transition: all 0.15s;
-    }
-    .begin-choice:hover { border-color: #3d3570; background: #f3f1fa; }
-    .begin-choice .bc-eyebrow { font-size: 0.8em; font-weight: 500; color: #6b6390; margin-bottom: 4px; }
-    .begin-choice .bc-title { font-weight: 600; font-size: 1.15em; color: #222; }
-    .begin-choice .bc-tag {
-      display: block; margin-top: 8px; font-size: 0.85em; font-weight: 400;
-      color: #555; line-height: 1.45;
-    }
-
     @media (max-width: 600px) {
       .dashboard-container { padding: 0; }
       .dashboard-container > .view > * { padding-left: 18px; padding-right: 18px; }
       .dashboard-container > .view > .su { padding-left: 0; padding-right: 0; }
-      .dashboard-header { flex-wrap: wrap; gap: 12px; }
-      .dashboard-header .user-info { display: none; }
-      .launch h2 { font-size: 1.5em; }
-      .begin-choices { flex-direction: column; }
+      /* The address is the first thing to go when the band gets tight — the menu
+         is an action and must never be the thing that wraps off. */
+      .su-topbar .su-band-end { display: none; }
+      /* .su-band-end carried the margin-left:auto that pushed the menu right.
+         Hiding it takes that with it, so the menu inherits the push. */
+      .menu-wrap { margin-left: auto; }
       .modal-content { padding: 20px; }
+      .mat-admin { margin-left: 0; }
     }
   </style>
 </head>
 <body>
 
-  <header class="dashboard-header">
-    <div class="dh-left">
-      <button class="sidebar-toggle" id="sidebar-toggle" aria-label="Toggle sidebar">&#9776;</button>
-      <div class="brand">
-        <svg viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Summit logo">
-          <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.6"/>
-          <polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
-          <polygon points="14,4 17,10 11,10" fill="#ffffff"/>
-          <line x1="14" y1="4" x2="14" y2="1" stroke="#ffffff" stroke-width="0.8"/>
-          <polygon points="14,1 19,2.5 14,4" fill="#e85d4a"/>
-        </svg>
-        <h1>SUMMIT</h1>
-        <span class="role-pill">Instructor</span>
-      </div>
-    </div>
-    <div class="header-actions">
-      <span class="user-info" id="user-info"></span>
+  <!-- ONE BAR. The bespoke dark `header.dashboard-header` that used to sit here,
+       carrying the same wordmark as the band below it, is gone; its menu and its
+       signed-in address moved into the shared band. See the CSS note above. -->
+  <div class="su su-topbar">
+    <div class="su-band">
+      <b>Summit</b>
+      <span>Instructor</span>
+      <!-- The band carries the signed-in address only. NEVER an institution's
+           name, logo, or domain — see CLAUDE.md "No real institutions in mockups,
+           demos, or screenshots"; this band is in every demo screenshot. -->
+      <span class="su-band-end" id="prof-band-user"></span>
       <div class="menu-wrap">
         <button class="hamburger" id="menu-toggle" aria-label="Menu" aria-haspopup="true" aria-expanded="false">&#9776;</button>
         <div class="menu-dropdown hidden" id="menu-dropdown">
-          <!-- Instructor menu is deliberately just these three (Taylor 2026-07-29).
-               The student Dashboard + Fluency links used to live here and made the
-               instructor home feel like a student page; switching views now happens
-               in Settings via the Student/Instructor toggle. -->
+          <!-- "Probes" is gone from this menu because Probes IS the home screen
+               now; a menu entry pointing at the page you are on is noise. -->
           <button class="menu-item" id="nav-courses">Courses</button>
-          <button class="menu-item" id="nav-probes">Probes</button>
           <a class="menu-item" href="/faq.html">FAQ</a>
           <a class="menu-item" href="/settings.html">Settings</a>
         </div>
       </div>
     </div>
-  </header>
-
-  <div class="dashboard-body">
-
-    <aside class="sidebar" id="sidebar">
-      <div class="sidebar-head">Recent courses</div>
-      <div id="sidebar-courses-list" class="sidebar-list"></div>
-      <div class="sidebar-head sidebar-head-secondary">Recent probes</div>
-      <div id="sidebar-probes-list" class="sidebar-list"></div>
-    </aside>
+  </div>
 
   <main class="dashboard-container">
 
-    <!-- ===== HOME (launchpad) ===== -->
+    <!-- ===== HOME — the probe list, which is also the launchpad =====
+         Home and "Your probes" used to be two screens. Home showed only
+         PUBLISHED probes, as rows that jumped straight to the class map; the
+         probe you had just built appeared on neither, only in the sidebar. They
+         are one screen now: every probe, every status, every action on its card.
+    -->
     <section class="view" id="view-home">
       <div class="su su-end">
-        <div class="su-band">
-          <b>Summit</b>
-          <span>Instructor</span>
-          <span class="su-band-end" id="prof-band-user"></span>
-        </div>
 
+        <!-- The heading is STATEFUL. "How your class is doing" greeted a
+             brand-new account that had no class, no probe and no idea what a
+             probe was — Taylor, minutes apart: "I just created an account, but I
+             immediately see 'How your class is doing'" and "I don't know what a
+             probe is". setHomeHeading() swaps it on the material count. -->
         <div class="su-pagehead">
-          <p class="prof-greeting" id="greeting">Welcome back</p>
-          <h1>How your class is doing</h1>
-          <p>Open a class report to see which ideas the class is struggling with, and
-             which students are having the hardest time.</p>
+          <h1 id="home-title">Your probes</h1>
+          <p id="home-lead">Each probe carries its own student link and its own class report.</p>
         </div>
 
-        <div class="su-cell prof-reports empty" id="prof-reports">
-          <div class="pr-head">
-            <span class="su-label">Published probes</span>
-            <button type="button" class="su-link pr-all" id="prof-reports-all" style="display:none">All probes &rarr;</button>
+        <div class="su-cell">
+          <div class="prof-bar">
+            <button type="button" class="su-btn" id="open-new-probe">Create a probe</button>
           </div>
-          <div class="su-rows" id="prof-reports-list"></div>
-          <div class="su-empty" id="prof-reports-empty">
-            No published probes yet. Build an understanding check from your material,
-            publish it, and the class report appears here as students complete it.
+
+          <!-- THE SAMPLE REPORT IS GONE (Taylor's own proposal, 2026-08-26): "I
+               can see a sample report, but it doesn't really match the current UI
+               I don't think." It linked to /class-gap-map.html with no
+               materialId, which renders the built-in demo — a screen drawn
+               against an older pass of the design system, shown to a professor in
+               his first thirty seconds as though it were the product. The demo
+               route itself is untouched and still reachable directly; only the
+               two links off this page are removed. -->
+
+          <div id="decomposing">
+            <div class="dz-msg" id="dzMsg">Building your understanding check</div>
+            <div class="dz-bar" aria-hidden="true"></div>
+            <div class="dz-note">This can take a few minutes for a large file. You can leave this page open — it’ll appear below when it’s ready. If it didn’t finish, you’ll be able to try again.</div>
           </div>
-          <div class="prof-actions">
-            <button type="button" class="su-btn" id="begin-btn">Create a probe</button>
-            <a class="su-btn su-btn-secondary" href="/class-gap-map.html">See a sample report</a>
+          <div id="probe-state"></div>
+          <div id="materials"></div>
+        </div>
+
+        <!-- WHAT A PROBE IS. Shown only on a zero-material account, which is the
+             one screen with nothing else to say. Left-aligned beside the mark, on
+             a hairline — .su-firstrun, the shared first-run block, not a new card.
+             Copy answers Taylor's two questions verbatim: "I don't know what a
+             probe is" / "What even is a probe?" -->
+        <div class="su-firstrun" id="prof-firstrun" hidden>
+          <div class="su-firstrun-mark" aria-hidden="true">
+            <svg viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg">
+              <polygon points="14,4 26,24 2,24" fill="currentColor" opacity="0.45"/>
+              <polygon points="14,4 20,24 8,24" fill="currentColor" opacity="0.8"/>
+              <polygon points="14,4 17,10 11,10" fill="#ffffff"/>
+            </svg>
+          </div>
+          <div>
+            <h3>A probe is a short conversation that finds what your class misunderstands</h3>
+            <p>You upload one lecture or reading. Summit reads it, works out which
+               ideas it rests on, and turns those into a ten-minute back-and-forth
+               for your students — questions that follow what each student says
+               rather than a fixed quiz. You get back a map of which ideas the
+               class is shaky on, and no grades.</p>
+            <p style="margin-top:10px;">Three steps: upload a lecture, publish it,
+               send your students the link. The first probe takes a couple of
+               minutes to build.</p>
           </div>
         </div>
       </div>
@@ -467,58 +481,28 @@
 
     <!-- ===== COURSES ===== -->
     <section class="view hidden" id="view-courses">
-      <button class="back-link" data-back>&larr; Home</button>
-      <h1 class="view-title">Your courses</h1>
-      <div class="section-header">
-        <p style="margin:0;color:#666;">Classes you teach. Share the join code with your students.</p>
-        <button class="primary" id="open-new-course">+ Create a course</button>
+      <div class="su su-end">
+        <div class="su-pagehead">
+          <h1>Your courses</h1>
+          <p>Classes you teach. Share the join code with your students.</p>
+        </div>
+        <div class="su-cell">
+          <div class="prof-bar">
+            <button type="button" class="su-btn" id="open-new-course">Create a course</button>
+            <button type="button" class="su-link" data-back>&larr; Back to your probes</button>
+          </div>
+          <div id="courses-container"></div>
+        </div>
       </div>
-      <div id="courses-container"></div>
-    </section>
-
-    <!-- ===== PROBES (authored materials) ===== -->
-    <section class="view hidden" id="view-probes">
-      <button class="back-link" data-back>&larr; Home</button>
-      <h1 class="view-title">Your probes</h1>
-      <div class="section-header">
-        <p style="margin:0;color:#666;">Understanding checks you've built from your material. Review, publish, and read the class results.</p>
-        <button class="primary" id="open-new-probe">+ Create a probe</button>
-      </div>
-      <a class="demo-link" href="/class-gap-map.html">▸ See a sample class report (demo)</a>
-      <div id="decomposing">
-        <div class="dz-msg" id="dzMsg">Building your understanding check</div>
-        <div class="dz-bar" aria-hidden="true"></div>
-        <div class="dz-note">This can take a few minutes for a large file. You can leave this page open — it’ll appear below when it’s ready. If it didn’t finish, you’ll be able to try again.</div>
-      </div>
-      <div id="probe-state"></div>
-      <div id="materials"></div>
     </section>
 
   </main>
-  </div><!-- /.dashboard-body -->
 
-  <!-- ===== Begin funnel modal ===== -->
-  <div class="modal-backdrop" id="begin-modal" hidden>
-    <div class="modal-content">
-      <h2>What do you want to set up?</h2>
-      <p class="modal-sub">One check, or a whole class?</p>
-      <div class="begin-choices">
-        <button class="begin-choice" data-begin="course">
-          <div class="bc-eyebrow">Many checks, over a semester</div>
-          <div class="bc-title">Create a course</div>
-          <div class="bc-tag">Students join once with a code, then get every check and learning module you add</div>
-        </button>
-        <button class="begin-choice" data-begin="probe">
-          <div class="bc-eyebrow">Just this one</div>
-          <div class="bc-title">Create a probe</div>
-          <div class="bc-tag">A one-off understanding check on a single lecture or reading — no class setup</div>
-        </button>
-      </div>
-      <div class="modal-actions">
-        <button type="button" class="secondary" id="cancel-begin">Cancel</button>
-      </div>
-    </div>
-  </div>
+  <!-- THE BEGIN FUNNEL MODAL IS GONE. It asked "a course, or one probe?" and had
+       already been bypassed since the pilot ruling (BEGIN_SKIPS_FORK = true), so
+       every professor went straight past it to the probe creator. A modal nobody
+       could reach was one more thing to keep in step with the rest of the page.
+       Course creation is unaffected — it lives on the Courses screen off the menu. -->
 
   <!-- ---- New course modal ---- -->
   <div class="modal-backdrop" id="new-course-modal" hidden>
@@ -655,6 +639,20 @@
     const client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     const $ = (id) => document.getElementById(id);
 
+    // COURSES ARE HIDDEN FROM THE PROBE FLOW (Taylor ruled 2026-08-28).
+    // "There is an option to tie it to a course, but that is weird since I didn't
+    // see anywhere to create courses" — the create-probe form and every material
+    // card offered a course picker, while course creation lived three clicks away
+    // behind a menu the professor had no reason to open. Rather than build course
+    // creation into this flow (explicitly out of scope), both pickers are hidden.
+    //
+    // WHAT THIS DOES NOT DO: the Courses SCREEN is still on the menu and still
+    // creates courses. A professor who makes one simply cannot attach a probe to
+    // it while this is false — an accepted loss, because courses are not part of
+    // the fall pilot (see notes/pilot_hub.md). Flip to true the day the probe
+    // form can create a course inline; both pickers come back with it.
+    const COURSES_ENABLED = false;
+
     async function authedFetch(url, options) {
       const opts = options || {};
       const headers = Object.assign({}, opts.headers || {});
@@ -692,24 +690,23 @@
     // link exists (see loadProfReports).
 
     // ---- View switching (client-side "pages") ----
+    // 'probes' RESOLVES TO HOME and must keep doing so. #probes is the deep link
+    // every instructor test, the UI gallery and any link a professor already
+    // bookmarked uses to reach the material list; home is that list now, so the
+    // alias costs one line and keeps all of them working.
     function showView(name) {
-      const valid = ['home', 'courses', 'probes'];
+      if (name === 'probes') name = 'home';
+      const valid = ['home', 'courses'];
       if (!valid.includes(name)) name = 'home';
       document.querySelectorAll('.view').forEach(v => v.classList.add('hidden'));
       $('view-' + name).classList.remove('hidden');
-      // Sidebar (recent courses / probes) shows only on the home/launchpad view.
-      document.body.classList.toggle('hide-sidebar', name !== 'home');
       if (name === 'courses') loadCoursesView();
-      if (name === 'probes') loadMaterials();
+      if (name === 'home') loadMaterials();
       try { history.replaceState(null, '', name === 'home' ? location.pathname + location.search : '#' + name); } catch (e) { /* ignore */ }
       window.scrollTo(0, 0);
     }
     $('nav-courses').addEventListener('click', () => showView('courses'));
-    $('nav-probes').addEventListener('click', () => showView('probes'));
     document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', () => showView('home')));
-
-    // Sidebar toggle (mobile off-canvas).
-    $('sidebar-toggle').addEventListener('click', () => { document.body.classList.toggle('sidebar-open'); });
 
     // ---- Hamburger nav menu ----
     const menuToggle = $('menu-toggle');
@@ -723,27 +720,6 @@
     menuDropdown.addEventListener('click', closeMenu);
     document.addEventListener('click', (e) => { if (!menuDropdown.classList.contains('hidden') && !e.target.closest('.menu-wrap')) closeMenu(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
-
-    // ---- Begin funnel ----
-    // PILOT: courses aren't part of the pilot, so Begin skips the course-or-probe
-    // fork and drops the prof straight into the probe creator. The modal below is
-    // still wired and reachable — flip BEGIN_SKIPS_FORK to false to bring it back.
-    const BEGIN_SKIPS_FORK = true;
-    const beginModal = $('begin-modal');
-    $('begin-btn').addEventListener('click', () => {
-      if (BEGIN_SKIPS_FORK) { showView('probes'); openProbeModal(); return; }
-      beginModal.hidden = false;
-    });
-    $('cancel-begin').addEventListener('click', () => { beginModal.hidden = true; });
-    beginModal.addEventListener('click', (e) => { if (e.target === beginModal) beginModal.hidden = true; });
-    document.querySelectorAll('.begin-choice').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const choice = btn.dataset.begin;
-        beginModal.hidden = true;
-        if (choice === 'course') { showView('courses'); openCourseModal(); }
-        else if (choice === 'probe') { showView('probes'); openProbeModal(); }
-      });
-    });
 
     // ================= COURSES =================
     // The instructor's own courses (manager role) + any they're enrolled in.
@@ -823,20 +799,6 @@
 
     // ================= PROBES (authored materials) =================
     function setProbeState(msg, isErr) { const el = $('probe-state'); el.textContent = msg || ''; el.className = 'state-msg' + (isErr ? ' err' : ''); }
-
-    // Clicking a sidebar "Recent probes" row lands on that probe's card in the Probes
-    // list — where Publish / Copy student link / the report all live. loadMaterials()
-    // is async, so the click records the target and the render consumes it.
-    let pendingProbeFocus = null;
-    function focusPendingProbe() {
-      const mid = pendingProbeFocus; pendingProbeFocus = null;
-      if (!mid) return;
-      const card = document.getElementById('probe-' + mid);
-      if (!card) return;   // deleted or filtered out — leave the user at the top of the list
-      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      card.classList.add('mat-focus');
-      setTimeout(() => card.classList.remove('mat-focus'), 2200);
-    }
 
     function actionLink(label, href, cls) {
       const a = document.createElement('a'); a.className = 'act ' + cls; a.href = href; a.textContent = label; return a;
@@ -978,7 +940,7 @@
 
     function renderMaterial(m) {
       const card = document.createElement('div'); card.className = 'mat';
-      card.id = 'probe-' + m.materialId;   // scroll target for the sidebar's Recent probes
+      card.id = 'probe-' + m.materialId;
       const head = document.createElement('div'); head.className = 'mat-head';
       const title = document.createElement('span'); title.className = 'mat-title'; title.textContent = m.title || 'Untitled probe'; // textContent = XSS-safe
       const status = document.createElement('span'); status.className = 'mat-status s-' + m.status; status.textContent = STATUS_LABEL[m.status] || m.status;
@@ -990,15 +952,15 @@
       // "Named gaps" — and printing it back to him implies he chose it, which is the
       // same false impression the picker gave. What he actually sees is decided by
       // each student's own level; the mode-note in the create form says so.
-      card.appendChild(courseSelect(m));   // retroactive course (re)link
+      // Course (re)link — hidden while COURSES_ENABLED is false; see the flag.
+      const cs = courseSelect(m);
+      if (cs) card.appendChild(cs);
 
-      // Stuck-decompose hint: a fire-and-forget job killed by a restart strands the
-      // row at 'decomposing'. After >4 min, reassure + point at the recovery path.
-      if (m.status === 'decomposing' && m.createdAt && (Date.now() - new Date(m.createdAt).getTime()) > 4 * 60 * 1000) {
-        const warn = document.createElement('div'); warn.className = 'mat-meta'; warn.style.color = '#c14b3e';
-        warn.textContent = 'Taking a while — you can leave and check back later. If it didn’t finish, it’ll show as failed with a Try again option.';
-        card.appendChild(warn);
-      }
+      // The >4-minute stuck-decompose card hint was REMOVED with the decomposing
+      // row itself (see loadMaterials). A card that never renders cannot carry a
+      // hint. The wait is now spoken for entirely by #decomposing, which pins
+      // "This is taking longer than usual — still working" at six minutes of wall
+      // clock and never gives up (df44f5a, 2de9b0c).
 
       // Completion strip — how far the class actually got. Null (counts not
       // loaded / fetch failed) simply appends nothing.
@@ -1014,8 +976,16 @@
       if (m.status === 'awaiting_text') {
         actions.appendChild(actionLink('Check the text', '/probe-text-review.html?material=' + mid, 'act-primary'));
       }
-      if (m.status === 'ready' || m.status === 'published') {
-        actions.appendChild(actionLink('Review decomposition', '/decomposition-view.html?materialId=' + mid, 'act-secondary'));
+      // ORDER IS THE RANKING. These used to read left-to-right as Review
+      // decomposition -> Copy student link -> Preview as student -> View class
+      // report, so the ONE thing a professor opens this page for sat last, after
+      // three things he does once. Reading order is the only ranking a row of
+      // chips has; accent colour alone was not carrying it.
+      //
+      // Published: the report he came for, then the link he sends, then the two
+      // he uses once. Ready: publishing is the only thing to do, so it leads.
+      if (m.status === 'published' && m.reportMode !== 'none') {
+        actions.appendChild(actionLink('View class report', '/class-gap-map.html?materialId=' + mid, 'act-primary'));
       }
       if (m.status === 'ready') {
         const btn = document.createElement('button'); btn.className = 'act act-publish'; btn.textContent = 'Publish';
@@ -1026,15 +996,21 @@
         actions.appendChild(copyLinkBtn(m.materialId));
         actions.appendChild(actionLink('Preview as student', '/probe.html?materialId=' + mid, 'act-secondary'));
       }
-      if (m.status === 'published' && m.reportMode !== 'none') {
-        actions.appendChild(actionLink('View class report', '/class-gap-map.html?materialId=' + mid, 'act-primary'));
+      if (m.status === 'ready' || m.status === 'published') {
+        actions.appendChild(actionLink('Review decomposition', '/decomposition-view.html?materialId=' + mid, 'act-secondary'));
       }
       if (m.status === 'failed') {
         actions.appendChild(tryAgainBtn(m));
       }
-      actions.appendChild(renameBtn(m));
-      actions.appendChild(deleteBtn(m));
-      if (actions.children.length) card.appendChild(actions);
+      // Rename + Delete drop OUT of the chip row into a quiet text group pushed to
+      // the far end. They were two of the six equal-weight chips behind "There are
+      // so many buttons, it is not very pleasing to look at" — and they are the two
+      // a professor almost never wants, one of which is destructive.
+      const admin = document.createElement('div'); admin.className = 'mat-admin';
+      admin.appendChild(renameBtn(m));
+      admin.appendChild(deleteBtn(m));
+      actions.appendChild(admin);
+      card.appendChild(actions);
       return card;
     }
 
@@ -1057,7 +1033,7 @@
     }
 
     function renameBtn(m) {
-      const btn = document.createElement('button'); btn.className = 'act act-secondary'; btn.textContent = 'Rename';
+      const btn = document.createElement('button'); btn.textContent = 'Rename';
       btn.addEventListener('click', async () => {
         const next = window.prompt('Rename probe:', m.title || '');
         if (next === null) return;                 // cancelled
@@ -1079,6 +1055,7 @@
     // Per-material course (re)link — change or detach a probe's course at any time
     // (PUT …/course). Affects FUTURE sessions only.
     function courseSelect(m) {
+      if (!COURSES_ENABLED) return null;
       const row = document.createElement('div'); row.className = 'mat-meta';
       row.appendChild(document.createTextNode('Course: '));
       const sel = document.createElement('select');
@@ -1111,7 +1088,7 @@
     }
 
     function deleteBtn(m) {
-      const btn = document.createElement('button'); btn.className = 'act act-secondary'; btn.textContent = 'Delete';
+      const btn = document.createElement('button'); btn.textContent = 'Delete';
       btn.addEventListener('click', async () => {
         if (!window.confirm('Delete "' + (m.title || 'this probe') + '"? This cannot be undone.')) return;
         btn.disabled = true; btn.textContent = 'Deleting…';
@@ -1124,53 +1101,56 @@
       return btn;
     }
 
-    // ---- Class reports on the home screen ----
-    // The professor's actual Wednesday-night question is "what do I reteach
-    // Thursday", and the answer was two clicks deep behind Your probes -> a
-    // material -> View class report. These rows link straight to it.
-    //
-    // THE GATE IS COPIED, NOT REINVENTED: `status === 'published' && reportMode
-    // !== 'none'` is the same condition renderMaterial already uses to decide
-    // whether the View-class-report action exists. reportMode 'none' means the
-    // professor configured this probe to share nothing, and shapeProfReport
-    // returns {reportsDisabled:true} for it — linking there would promise a page
-    // that refuses to render. Any change to the gate belongs in BOTH places.
-    //
-    // AUDIT: no completion counts here ("12 of 30 done"). /api/probe/v2/materials
-    // returns material_id/title/payload_status/report_mode/course_id/created_at
-    // and no counts, so a count per row would mean one reports fetch per material
-    // on every home load. Worth a server-side count on the materials list; not
-    // worth an N+1 smuggled into a UI pass. The counts are on the report itself.
-    async function loadProfReports() {
-      const wrap = $('prof-reports');
-      const list = $('prof-reports-list');
-      const empty = $('prof-reports-empty');
-      try {
-        const res = await authedFetch('/api/probe/v2/materials');
-        if (!res.ok) throw new Error('materials ' + res.status);
-        const { materials } = await res.json();
-        const live = (materials || []).filter((m) => m.status === 'published' && m.reportMode !== 'none');
-        if (!live.length) { wrap.classList.add('empty'); empty.style.display = ''; return; }
+    // loadProfReports() WAS HERE and is gone. It fetched the same
+    // /api/probe/v2/materials the list below fetches, filtered it to published
+    // probes with reports, and drew five rows that each jumped straight to
+    // /class-gap-map.html. Two costs, both of which Taylor hit on the 08-26 walk:
+    // a probe that was decomposing, ready, parked or failed appeared on home
+    // NOWHERE (only in the sidebar), and clicking one of the rows that did appear
+    // landed on the map with Publish / Copy student link / Review decomposition
+    // reachable from nowhere. The material card already carries the class-report
+    // link behind the same gate, next to everything else that probe can do, so the
+    // rows were a strictly worse second index of the same data -- and one more
+    // place the `status === 'published' && reportMode !== 'none'` gate had to be
+    // kept in step. One list, one gate.
 
-        list.innerHTML = live.slice(0, 5).map((m) => {
-          const title = m.title || 'Untitled probe';
-          return ''
-            + '<a class="su-row" href="/class-gap-map.html?materialId=' + encodeURIComponent(m.materialId) + '">'
-            +   '<span class="su-row-name">' + escapeHtml(title) + '</span>'
-            +   '<span class="su-row-end su-row-date">Class report &rarr;</span>'
-            + '</a>';
-        }).join('');
-        $('prof-reports-all').style.display = live.length > 5 ? '' : 'none';
-        empty.style.display = 'none';
-        wrap.classList.remove('empty');
-      } catch (err) {
-        // The create actions below this list are the rest of the screen and do not
-        // depend on it — a failed load must not take the page with it.
-        console.error('[professor] loadProfReports failed:', err);
-        wrap.classList.add('empty');
-        empty.style.display = '';
-        empty.textContent = "Couldn't load your published probes. Try refreshing.";
-      }
+    // THE HEADING MUST NOT ASSERT A CLASS HE DOES NOT HAVE. "How your class is
+    // doing" was fixed copy, so a professor thirty seconds into a brand-new
+    // account read a dashboard for a class that did not exist, above a list of
+    // probes that did not exist either.
+    //
+    // `n` COUNTS WHAT IS ON SCREEN, not what exists.
+    //
+    // It counted every material at first, and the intent-check caught what that
+    // does on the one screen this whole pass exists for: a professor's FIRST
+    // upload is hidden while it carves (see loadMaterials), so n was 1, the page
+    // read "Your probes" over "Each probe carries its own student link and its own
+    // class report" above an empty column, and the what-is-a-probe block vanished
+    // -- at the exact moment he wrote "What even is a probe?", which in the
+    // 2026-08-26 walk he said WHILE waiting on the decompose, not before it.
+    // Counting visible rows keeps the explainer up through the wait, which is
+    // ruling 3 read literally.
+    //
+    // `building` distinguishes "nothing here yet" from "your first one is on its
+    // way", so the title cannot tell him to start something he already started.
+    // The page cannot say anything true about his probes when the fetch failed.
+    function clearHomeHeading() {
+      $('home-title').textContent = 'Your probes';
+      $('home-lead').textContent = '';
+      $('prof-firstrun').hidden = true;
+    }
+
+    function setHomeHeading(n, building) {
+      const first = n === 0;
+      $('home-title').textContent = first
+        ? (building ? 'Building your first probe' : 'Start with one lecture')
+        : 'Your probes';
+      $('home-lead').textContent = first
+        ? (building
+          ? 'This takes a couple of minutes. It will appear below when it is ready — you can leave this page open.'
+          : 'Upload something you are about to teach. Summit turns it into a ten-minute check and tells you which ideas your class is shaky on before you walk in.')
+        : 'Each probe carries its own student link and its own class report.';
+      $('prof-firstrun').hidden = !first;
     }
 
     async function loadMaterials() {
@@ -1178,8 +1158,12 @@
       $('materials').textContent = '';
       try {
         const res = await authedFetch('/api/probe/v2/materials');
-        if (res.status === 401) { setProbeState('Please sign in to see your probes.', true); return; }
-        if (!res.ok) { setProbeState('Could not load your probes (error ' + res.status + ').', true); return; }
+        // A FAILED LOAD MUST NOT PROMISE. These return before setHomeHeading, so
+        // the page kept the markup default -- "Your probes" over a lead about
+        // student links and class reports -- sitting above an error, on an account
+        // that may have none. Blank the lead and let the error be the only claim.
+        if (res.status === 401) { clearHomeHeading(); setProbeState('Please sign in to see your probes.', true); return; }
+        if (!res.ok) { clearHomeHeading(); setProbeState('Could not load your probes (error ' + res.status + ').', true); return; }
         const { materials, availableModes } = await res.json();
         // Lecture Mode (2026-08-17). The option is CREATED here rather than sitting
         // hidden in the markup, so with the flag off there is no stray <option> in the
@@ -1193,21 +1177,51 @@
           opt.textContent = 'One lecture — a 2-minute check on what this lecture assumes they already know';
           $('pProbeMode').appendChild(opt);
         }
-        if (!materials || !materials.length) {
-          setProbeState('You haven’t created any probes yet. Click “+ Create a probe” to build one from a lecture or reading.', false);
-          return;
+        const all = materials || [];
+        // NO PLACEHOLDER ROW WHILE A PROBE BUILDS -- Taylor's own proposal,
+        // 2026-08-26: "I see this random untitled probe that says it is
+        // decomposing... I would rather there not be a placeholder probe, I just
+        // want to see it once it finishes." It had no title yet (so it read
+        // "Untitled probe"), no actions, and nothing to say that #decomposing
+        // above it was not already saying better. The spinner is the progress
+        // report; the row was a second, worse one.
+        //
+        // FILTERED FROM THE RENDER ONLY. `all` is what the watch loop below still
+        // iterates, so a carve in flight is polled exactly as before and the list
+        // reloads the moment it turns ready/published/failed -- which is when its
+        // card appears. Filtering before the watch would strand it silently.
+        const visible = all.filter((m) => m.status !== 'decomposing');
+        setHomeHeading(visible.length, visible.length < all.length);
+
+        // AUDIT: a carve stranded by a restart is INVISIBLE here, where it used to
+        // render a card with a 4-minute hint. That window is BOUNDED, not
+        // permanent: server.js sweeps any material still 'decomposing' past
+        // STRANDED_DECOMPOSE_CUTOFF_MS (20 min) to 'failed' every 5 min
+        // (server.js:11276), and a failed material renders a card with Try again
+        // and Delete. So the worst case is ~25 min of an empty column under a
+        // spinner, self-healing, on the single-instance deployment that sweep
+        // assumes. If that sweep is ever removed or the app goes multi-instance,
+        // this filter strands the row for real and must gain an escape hatch.
+
+        if (!visible.length) {
+          // Distinguish "nothing yet" from "your first one is building right now",
+          // or hiding the row above would read as the upload having vanished.
+          setProbeState(all.length
+            ? ''
+            : 'No probes yet — “Create a probe” above builds one from a lecture or reading.', false);
+        } else {
+          setProbeState('', false);
+          // Awaited BEFORE the cards render so the strips are there on first paint
+          // rather than popping in. It cannot reject (see loadCompletionCounts), so
+          // it cannot delay the list indefinitely on its own.
+          await loadCompletionCounts();
+          const c = $('materials');
+          visible.forEach((m) => c.appendChild(renderMaterial(m)));
         }
-        setProbeState('', false);
-        // Awaited BEFORE the cards render so the strips are there on first paint
-        // rather than popping in. It cannot reject (see loadCompletionCounts), so
-        // it cannot delay the list indefinitely on its own.
-        await loadCompletionCounts();
-        const c = $('materials');
-        materials.forEach((m) => c.appendChild(renderMaterial(m)));
-        focusPendingProbe();
-        // Resume polling any still-decomposing material — survives a page refresh.
-        materials.forEach((m) => { if (m.status === 'decomposing') watchDecomposing(m.materialId, m); });
+        // Resume polling any still-decomposing material -- survives a page refresh.
+        all.forEach((m) => { if (m.status === 'decomposing') watchDecomposing(m.materialId, m); });
       } catch (e) {
+        clearHomeHeading();
         setProbeState('Could not reach the server. Refresh to try again.', true);
       }
     }
@@ -1394,7 +1408,13 @@
       probeFormError.style.display = 'none';
       probeFormError.style.color = '#c0392b';
       probeSubmit.disabled = false;
+      // Advanced options held exactly two things: the course picker and the
+      // hidden report-level input. With courses hidden the disclosure would open
+      // onto nothing, so it is hidden whole -- #pMode stays in the DOM and the
+      // form read below is unchanged.
       probeSubmit.textContent = 'Create probe';
+      const adv = document.querySelector('#new-probe-form details.adv');
+      if (adv) adv.hidden = !COURSES_ENABLED;
       probeModal.hidden = false;
       // A single mode is not a question. Hide the picker and select it; show it
       // again only when a second mode exists (Lecture Mode's flag).
@@ -1537,67 +1557,9 @@
       } catch (e) { /* non-fatal — picker stays on "Not tied to a course" */ }
     }
 
-    async function loadSidebarCourses() {
-      const list = $('sidebar-courses-list');
-      try {
-        const res = await authedFetch('/api/courses');
-        if (!res.ok) { list.innerHTML = '<div class="sidebar-empty">Couldn\'t load courses.</div>'; return; }
-        const data = await res.json();
-        const courses = data && Array.isArray(data.courses) ? data.courses : [];
-        if (courses.length === 0) { list.innerHTML = '<div class="sidebar-empty">No courses yet.</div>'; return; }
-        list.innerHTML = courses.slice(0, 5).map(c => {
-          const href = c.role === 'manager'
-            ? '/onboarding/course.html?id=' + encodeURIComponent(c.id)
-            : '/onboarding/course-student.html?id=' + encodeURIComponent(c.id);
-          return '' +
-            '<a class="sidebar-item" href="' + href + '">' +
-              '<div class="si-main">' +
-                '<span class="si-name">' + escapeHtml(c.title) + '</span>' +
-                '<span class="si-meta">' + (c.role === 'manager' ? 'Manage' : 'Enrolled') + '</span>' +
-              '</div>' +
-            '</a>';
-        }).join('');
-      } catch (err) {
-        console.error('[instructor] loadSidebarCourses failed:', err);
-        list.innerHTML = '<div class="sidebar-empty">Couldn\'t load courses.</div>';
-      }
-    }
-
-    // Recent probes (authored materials). Every row goes to the same place: that
-    // probe's card in the Probes list. That card is the hub — Publish, Copy student
-    // link, Review decomposition, and View class report all hang off it — so a row
-    // that jumped straight to one of those surfaces hid the others.
-    async function loadSidebarProbes() {
-      const list = $('sidebar-probes-list');
-      try {
-        const res = await authedFetch('/api/probe/v2/materials');
-        if (!res.ok) { list.innerHTML = '<div class="sidebar-empty">Couldn\'t load probes.</div>'; return; }
-        const data = await res.json();
-        const materials = data && Array.isArray(data.materials) ? data.materials : [];
-        if (materials.length === 0) { list.innerHTML = '<div class="sidebar-empty">No probes yet.</div>'; return; }
-        list.innerHTML = materials.slice(0, 5).map(m => {
-          const name = m.title || 'Untitled probe';
-          const meta = STATUS_LABEL[m.status] || m.status;
-          return '' +
-            '<a class="sidebar-item" href="#probes" data-probe-id="' + escapeHtml(m.materialId) + '">' +
-              '<div class="si-main">' +
-                '<span class="si-name">' + escapeHtml(name) + '</span>' +
-                '<span class="si-meta">' + escapeHtml(meta) + '</span>' +
-              '</div>' +
-            '</a>';
-        }).join('');
-        list.querySelectorAll('[data-probe-id]').forEach(a => {
-          a.addEventListener('click', (ev) => {
-            ev.preventDefault();
-            pendingProbeFocus = a.getAttribute('data-probe-id');
-            showView('probes');   // triggers loadMaterials(), which consumes the pending focus
-          });
-        });
-      } catch (err) {
-        console.error('[instructor] loadSidebarProbes failed:', err);
-        list.innerHTML = '<div class="sidebar-empty">Couldn\'t load probes.</div>';
-      }
-    }
+    // loadSidebarCourses / loadSidebarProbes were deleted with the sidebar they
+    // filled. Recent probes are the main list; recent courses are the Courses
+    // screen. Neither had a second caller.
 
     // ---- Boot ----
     (async () => {
@@ -1621,24 +1583,16 @@
         window.location.replace('/onboarding/signin.html?reason=session_lost');
         return;
       }
-      const email = session.user.email;
-      const name = email.split('@')[0];
-      $('greeting').textContent = 'Welcome back, ' + name;
-      $('user-info').textContent = email;
-      // The band carries the signed-in address only. NEVER an institution's name,
-      // logo, or domain — see CLAUDE.md "No real institutions in mockups, demos,
-      // or screenshots"; this band is in every demo screenshot.
+      // NO "WELCOME BACK" -- Taylor hit it on both sides of the product on a
+      // brand-new account ("I just created an account, but I immediately see...").
+      // The signed-in address in the band already says who is signed in, and it
+      // does it without claiming a history the account does not have.
       const bandUser = $('prof-band-user');
-      if (bandUser) bandUser.textContent = email;
-      // The hero mountain went with the centered hero — a decorative graphic above
-      // the fold was one of the four "looks AI" tells.
+      if (bandUser) bandUser.textContent = session.user.email;
 
-      // Load courses FIRST so the per-material + create-probe course pickers render
-      // populated, THEN open the initial view (which may be the Probes list).
-      await loadAllCourses();
-      loadSidebarCourses();
-      loadSidebarProbes();
-      loadProfReports();
+      // Load courses FIRST so the pickers render populated, THEN open the initial
+      // view. Skipped entirely while courses are hidden -- nothing consumes it.
+      if (COURSES_ENABLED) await loadAllCourses();
 
       const initial = (location.hash || '').replace('#', '');
       showView(initial || 'home');

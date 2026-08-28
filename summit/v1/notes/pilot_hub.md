@@ -964,6 +964,12 @@ Tier 3 and the section at the bottom of this doc applies instead.
       long, it is real, and it is mostly UX polish that costs trust rather than
       correctness.
 
+      **AMENDED 2026-08-28 — one slice of ugly-but-walkable WAS taken: the
+      professor's first ten minutes.** See the row directly below. The rest of the
+      ugly list stands as not-pilot-work; the carve-out is that Casey and Reynolds
+      meet this exact screen, and "costs trust" is the whole risk on a discovery
+      call.
+
       **Both reads the walk existed to produce came back positive:** the planted
       belief was "totally named it" (weakened — Taylor self-corrected mid-scan, so
       the probe may have been reading a partly-corrected student), and the professor
@@ -1142,6 +1148,97 @@ Tier 3 and the section at the bottom of this doc applies instead.
       misconceptions, even when students opted in to share them.
 
       Re-walk after A/B/C land.
+
+- [x] **The professor's first ten minutes — DONE 2026-08-28.** The slice of
+      ugly-but-walkable that Casey and Reynolds actually meet. Taylor's lane
+      instruction was `public/professor.html` ONLY; `probe.html` and
+      `server.js`/`db.js` were owned by two concurrent conversations and were not
+      touched (verified in the intent-check).
+
+      **The theme, which mattered more than the items:** a professor signs up and is
+      shown a dashboard for a class he does not have, a sidebar he does not want, a
+      duplicated nav, and a sample report that does not look like the product.
+      Nothing was broken. It did not read as a tool you would trust with students.
+
+      **Closed from the 08-26 ugly-but-walkable list** (Taylor's verbatim in
+      `walk_2026-08-26.md`):
+      - *Sidebar unnecessary; nav redundant above the nav header.* THE SIDEBAR IS
+        GONE and so is the second dark bar. Its contents did not vanish — **home IS
+        the probe list now**, every status, every action on its own card, which is
+        what fixes *"in that useless sidebar I see the untitled probe but I would
+        prefer it in the main part of the screen"* and the worse half nobody had
+        named: home's rows jumped straight to the class map, leaving Publish / Copy
+        student link / Review decomposition reachable from nowhere. `view-probes`
+        and `loadProfReports` are deleted; `#probes` still resolves to home so every
+        existing deep link keeps working.
+      - *Sample/demo report doesn't match current UI.* Both links removed (Taylor's
+        own held proposal). The demo route is untouched and still reachable
+        directly; only this page stopped advertising it.
+      - *Placeholder "Untitled probe" row visible while decomposing.* Filtered from
+        the render (Taylor's own held proposal). **Filtered from the RENDER only** —
+        the watch loop still iterates the unfiltered list, so the carve is polled as
+        before and its card appears the moment it lands. A spec pins that second
+        half, because getting it wrong makes an upload appear to vanish.
+      - *No explanation anywhere of what a probe IS.* A first-run block on the
+        zero-probe screen answers *"I don't know what a probe is"* / *"What even is
+        a probe?"* in plain words, and `How your class is doing` is replaced by a
+        stateful heading that cannot claim a class he does not have.
+      - *Course dropdown with no way to create a course.* Both pickers hidden behind
+        `COURSES_ENABLED = false`. Course creation was NOT built — explicitly out of
+        scope.
+      - *Too many buttons on the probe row; unpleasant.* One create button on the
+        page instead of four across two screens; Rename/Delete demoted from chips to
+        quiet text links; the row re-ordered so the class report leads instead of
+        sitting last.
+
+      Also on the "it still looks AI" checklist (CLAUDE.md): the centred hero, its
+      180px decorative mountain and its one saturated coral CTA are gone; the
+      create-probe modal went onto the shared tokens (*"I just get this UI popup
+      that looks different"*).
+
+      **NOT built, deliberately: the short join code.** Taylor asked for it on both
+      walks; it is CUT in the ruled-decisions table above. Not re-opened.
+
+      **Passes: intent-check RAN** — it found two real defects the walk could not
+      have, both now fixed and pinned: the heading counted probes the render had
+      just hidden (so a professor's FIRST upload flipped the page to "Your probes"
+      over an empty column and took the what-is-a-probe block with it, at the exact
+      moment he wrote *"What even is a probe?"*), and a failed materials fetch left
+      a lead promising student links and class reports above the error. **One of its
+      findings was verified WRONG and rejected:** it called a restart-stranded
+      `decomposing` row permanently invisible and undeletable — `server.js` sweeps
+      those to `failed` past a 20-minute cutoff every 5 minutes (`server.js:11276`),
+      so the window is ~25 min and self-healing, and the card returns with Try
+      again. Recorded as an AUDIT in the code, since removing that sweep or going
+      multi-instance would make the finding true.
+      **Blast-radius: N/A** — no shared surface changed; the diff is one page's own
+      markup, CSS and view code, and the one gate it inherited
+      (`status === 'published' && reportMode !== 'none'`) now has a single holder
+      instead of two.
+      **Contract-test: N/A** (follows blast-radius).
+      **Browser-verified, not read:** `tests/browser/professor-first-run.spec.js`,
+      9 specs at 1280x480 and 390x620, wheel-driven. **All 8 counter-examples
+      injected and seen RED**, including flipping the one scroller to
+      `overflow-y:hidden` and restoring the second nav bar. One candidate
+      counter-example stayed GREEN and is recorded as such rather than dropped
+      (`min-height:0` is defensive, not tested). Full suite 164/164; gate 2424/2424.
+      Screenshots: `qa-reports/2026-08-28/professor/`.
+
+      **THE HONEST FLOOR, and it is why this row is not the end of it.** The browser
+      test catches reachability, horizontal overflow and the presence or absence of
+      specific structures. It does NOT catch *"it looks wrong"* — spacing,
+      alignment, rhythm, whether the copy reads like something a professor would
+      trust. **That still needs Taylor's eyes, before Casey.**
+
+      **Two consequences Taylor should rule on rather than discover** — both are
+      losses this pass accepted to obey the rulings, neither is a defect:
+      1. Hiding the course pickers also removed the only place a probe's EXISTING
+         course link was displayed, so a professor who already attached probes can
+         no longer see or change which course they are on. "Hide the control" was
+         ruled; "hide the fact" is the part that was not.
+      2. Recent courses moved from glanceable-on-home to two clicks behind the
+         hamburger. Fine if courses are out of pilot scope; wrong if a professor is
+         meant to notice he has one.
 - [x] **Price and SKU** — **RULED 2026-08-26 (Taylor): $10 for 5 sessions, a
       one-time credit pack.** Sold as *"5 sessions on the gaps your scan found."*
 
