@@ -6183,7 +6183,12 @@ async function getProbeResult(sessionId) {
     // the learner's OWN belief as the Scorer read it, plus a problem POINTER and
     // one sentence about what will go wrong — no answer, no mechanism, no
     // gap-fill. The prof_report stays structurally absent from this select.
-    .select('user_id, phase, probe_completion, probe_student_report, probe_principle_gaps, probe_gap_classes, probe_cards, probe_transfer, probe_lecture_score, project_id, disclosed_mode, student_share_level, tester_name')
+    // probe_scoring_started_at added 2026-08-28 — the SCORING LEASE STAMP. Read
+    // here so handleProbeV2Result can tell a score that is genuinely in flight from
+    // one whose claimant died, and re-fire only the second. Not learner content and
+    // never emitted to the client; it decides a server-side branch. See the
+    // stranded-scoring note in DEBUGGING.md.
+    .select('user_id, phase, probe_completion, probe_student_report, probe_principle_gaps, probe_gap_classes, probe_cards, probe_transfer, probe_lecture_score, project_id, disclosed_mode, student_share_level, tester_name, probe_scoring_started_at')
     .eq('session_id', sessionId)
     .maybeSingle();
   if (error) throw new Error(`getProbeResult failed: ${error.message}`);
@@ -6225,7 +6230,12 @@ async function getProbeResult(sessionId) {
     // your gaps arrive with your name on them" (2026-08-27). It is reduced to a
     // BOOLEAN there and never leaves the server as a string — this is the learner's
     // own session, but there is no reason to put it back on the wire.
-    testerName: data.tester_name ?? null
+    testerName: data.tester_name ?? null,
+    // The lease stamp, ISO string or null. NULL means either "never claimed" or
+    // "markProbeResultsDelayed deliberately released it" (db.js:6323) — both read as
+    // stale, which is correct: a session sitting in probe_v2_scoring with no stamp
+    // has no live claimant by definition.
+    scoringStartedAt: data.probe_scoring_started_at ?? null,
   };
 }
 

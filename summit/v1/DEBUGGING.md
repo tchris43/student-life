@@ -226,6 +226,48 @@ rehydrates from `GET /api/probe/v2/:id/transcript` before handing control back.
   reads the row at all, so a re-pose there means the read was hoisted above the
   phase switch.
 
+## Probe scoring — stranded scans and the recovery loop (2026-08-28)
+
+READ THIS BEFORE CHANGING ANYTHING ABOUT `probe_v2_scoring`. The phase is a LEASE,
+and until 2026-08-28 the lease had no way to be re-taken.
+
+- If **a learner is stuck on the scoring spinner forever / "Your results are taking
+  longer than expected"**: the session is stranded in `probe_v2_scoring`. Query
+  `select session_id, probe_scoring_started_at from sessions where phase =
+  'probe_v2_scoring' and probe_started_at < now() - interval '1 hour'`. Two causes:
+  the Scorer exhausted its 3 attempts (`markProbeResultsDelayed` NULLed the stamp), or
+  the process died mid-claim (scoring is awaited INSIDE the HTTP request,
+  `lib/probe-v2.js` `handleProbeV2Close`) — a Render redeploy during a class does this.
+- If **you are wondering why /finish will not re-score it**: it 409s. `/finish` and
+  `/transfer` both require `phase === 'probe_v2_active'`. **The ONLY live path back in
+  is the learner polling `GET /api/probe/v2/:id/result`**, which re-fires
+  `runScoringTrigger` when `_scoringClaimIsDead(scoringStartedAt)`. Nothing else
+  recovers a stranded scan — there is no boot sweep for scoring the way
+  `sweepStrandedDecomposes` exists for decomposes. A student who closes the tab and
+  never returns stays unscored, and their row is missing from the class gap map.
+- If **the Scorer is being called over and over for one session**: the recovery budget
+  is not doing its job. `_claimRecoverySlot` caps it at `MAX_RECOVERY_ATTEMPTS` (2) per
+  session per PROCESS, spaced by `STALE_SCORING_MS` (5 min). The cap is in-process
+  (a `Map`), so a restart resets it — deliberately, since a restart is itself a reason
+  to re-try. Grep the logs for `stranded scoring session`.
+- If **healthy scores are being run twice**: `STALE_SCORING_MS` has fallen below the
+  longest legitimate gap between lease stamps. The first `touchProbeScoringLease` only
+  fires AFTER the Scorer returns, so a full 3-attempt chain (~68s/attempt observed)
+  runs under the original stamp. Any change that slows the Scorer — more attempts, a
+  slower model, a retry backoff — must raise `STALE_SCORING_MS` with it.
+- If **a recovered score reads differently from the original**: `retriggerScoring`
+  builds its deps from the POLLING request (`buildProbeScoringDeps(req)`), which
+  resolves `browserOptedIntoDrafts(req)`. A browser opted into dev drafts (Scott's)
+  re-scores against the DRAFT `agent_scorer`, not the live one. Known and accepted;
+  it is not a bug report.
+- If **you are tempted to await the re-fire**: do not. A re-score takes minutes and
+  awaiting it holds the poll open past the client's own 6-minute budget
+  (`POLL_BUDGET_MS`, `public/probe.html`), stalling the loop that is meant to collect
+  the answer. Fire it, answer `results_delayed`, let the next poll find `ready`.
+- **Why concurrent polls are safe with no lock**: two polls that both see a dead claim
+  both call `atomic_begin_scoring`, which is a single atomic UPDATE — exactly one
+  wins. The RPC is the lock. Pinned by `tests/unit/probe-scoring-stampede.test.js`.
+
 ## Probe Mode (probe-v2)
 - If **the scoring spinner hangs for ~6 min then shows "taking longer than expected"** after the Prober naturally ends the probe (end_probe fired): the `runScoringTrigger` call in `handleProbeV2Chat` ([lib/probe-v2.js](lib/probe-v2.js), the `if (result.toolDetected)` block) **threw** — a transient DB failure in `countExchanges` / `getPayload` / `beginScoring` / `getTranscript` / `markResultsDelayed` / `persistReports` (NOT the Scorer itself, which is caught + degrades to `results_delayed`). Because the `phase_transition→scoring` SSE emit now fires BEFORE the trigger, the client is already on the scoring screen; the `error` event is surfaced there with a **Try again** button ([public/probe.html](public/probe.html) `evt.type === 'error'` + `scoringStarted` branch) that re-POSTs `/finish` to re-trigger scoring. A plain re-poll can't recover it — the session is still `probe_v2_active` and `/result` only reports `in_progress`. Edge: if `persistReports` threw *after* the Scorer succeeded, the claim's taken → re-`/finish` returns `already_scoring` until the lease goes stale (lease-expiry recovery).
 - If **a project probe runs the BASE Prober even though the creator picked Gap-Finder / Pre-Test at project creation**: check `probe_materials.probe_config` for that material — the mode is stored as `probe_config.mode` by `POST /api/projects/:id/probe` and resolved server-side in `handleProbeV2Chat` ([lib/probe-v2.js](lib/probe-v2.js), "Mode resolution" block). NULL config = the wizard didn't send `mode` (older cached HTML) → base Prober by design. Junk mode value → also base (whitelist). The embedded project probe (index.html) never sends `probeMode` — config is the ONLY mode source there.

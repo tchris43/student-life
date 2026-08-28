@@ -30,6 +30,60 @@ Scott built a working prototype as a Claude Project (Anthropic's built-in projec
 
 ## Key Architecture Decisions
 
+### Who is responsible for finishing a probe score (decided 2026-08-28, Taylor)
+
+Read this before changing anything about the `probe_v2_scoring` phase. It is the one
+place in the probe where "nothing happened" is a possible outcome, and where nothing
+crashes to tell you.
+
+**The shape of the problem, in plain terms.** When a learner finishes a scan, the
+session is flipped into a "being scored" state and the scoring work runs inside that
+same web request. The flip is a **claim** — it says *someone is working on this* — and
+it exists so that a learner who clicks finish twice, or whose browser fires the end
+signal twice, only ever pays for one report. That much always worked.
+
+What did not work is the other half. If the thing holding the claim dies — the Scorer
+fails every retry, or the server restarts mid-request, which a deploy during a class
+does — the session keeps saying *someone is working on this* and nobody is. The
+database function had a rule for exactly this ("a claim older than a minute may be
+taken over"), but **no code ever invoked that rule**: the two endpoints that could
+start scoring both refuse any session that is not still in progress. So the learner's
+page polled for a result that no longer had an author, and got the waiting answer
+forever. That is a student who finished the assignment and never got a report, with no
+error anywhere.
+
+**The decision: the learner's own polling is the recovery signal.** Their page is
+already asking "is it ready yet?" every few seconds, and that question is also the best
+available evidence that someone still wants this report. So the read endpoint now
+notices a claim that has gone quiet for too long and starts the scoring again — without
+making the learner wait on it, so the page keeps polling and picks the result up on a
+later ask.
+
+**Three things about that decision that are easy to get wrong later:**
+
+- **"Too long" cannot be short.** The claim is only refreshed once the main scoring
+  call returns, so a scoring attempt that retries a few times legitimately looks quiet
+  for several minutes. Set the threshold under that and healthy sessions get scored
+  twice, quietly, at real cost. The constant is `STALE_SCORING_MS` and it must stay
+  above the worst-case retry chain — if the scoring step ever gets slower, this moves
+  with it.
+- **Retrying has to be capped, or it becomes a faucet.** A scoring failure marks the
+  claim as free, which is precisely what makes it look recoverable — so a failure that
+  will *always* happen (a broken payload, unpublished material) would otherwise be
+  retried by the learner's own polling indefinitely. Recovery is limited to two
+  attempts per session per server process, spaced out. Per session, not global, so one
+  broken scan cannot starve a whole class.
+- **It only helps a learner who is still watching.** This is the honest limit. The case
+  that motivated the whole fix — a redeploy during a class — is also the case where
+  students shrug and close the tab, and those sessions stay unfinished and invisible,
+  which quietly leaves holes in the professor's class map. Closing that needs a
+  startup sweep, which is tracked and deliberately not built yet.
+
+**What this is NOT.** It is not a fix for load. Thirty students finishing at once was
+measured and never contended: the claim is per-session, so a class holds thirty
+independent claims that never touch each other. The risk was always one dead claim, not
+many live ones.
+
 ### Probe lecture score — who computes the rollup (decided 2026-06-26, Scott)
 
 Canonical contract for the Probe Scorer's numeric output. Agents working on the Probe pipeline should read this before touching `emit_reports` / `EMIT_REPORTS_TOOL`.

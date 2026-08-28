@@ -498,7 +498,7 @@ test('getProbeResult selects student_report + principle scores (+status) and NEV
   // the share ask's top rung. It is reduced to a BOOLEAN (`hasName`) there and never
   // leaves the server as a string. Null here — this fake row has no tester_name,
   // which is the state 92 of 99 live sessions were in before the name choice shipped.
-  assert.deepEqual(r, { userId: 'u1', phase: 'probe_v2_report', completion: 'complete', studentReport: { s: 1 }, principleGaps: [{ principle_id: 'P1', score: 68 }], headline: null, gapClasses: [{ principle_id: 'P1', class: 'term' }], cards: null, transfer: { problem: 'Write uniquePaths(grid).', answer: 'memoise on (r,c)', read: null }, lectureScore: 55, projectId: 'proj-x', shareMode: 'named_gaps', shareLevel: 'completion', testerName: null });
+  assert.deepEqual(r, { userId: 'u1', phase: 'probe_v2_report', completion: 'complete', studentReport: { s: 1 }, principleGaps: [{ principle_id: 'P1', score: 68 }], headline: null, gapClasses: [{ principle_id: 'P1', class: 'term' }], cards: null, transfer: { problem: 'Write uniquePaths(grid).', answer: 'memoise on (r,c)', read: null }, lectureScore: 55, projectId: 'proj-x', shareMode: 'named_gaps', shareLevel: 'completion', testerName: null, scoringStartedAt: null });
   // FIREWALL (081): the stored transfer block holds the material's rubric AND its
   // answer key. Returning either would hand the learner the solution to the problem
   // they were just graded on, and leak the grading standard for every future learner
@@ -512,6 +512,12 @@ test('getProbeResult selects student_report + principle scores (+status) and NEV
   assert.ok(sel.fields.includes('probe_principle_gaps'), 'must select per-principle scores for the gap view');
   assert.ok(sel.fields.includes('probe_gap_classes'), 'must select gap classes (078) so a term gap renders as one');
   assert.ok(!sel.fields.includes('probe_prof_report'), 'FIREWALL: must NOT select prof report');
+  // scoringStartedAt (2026-08-28) is the SCORING LEASE STAMP, selected so
+  // handleProbeV2Result can tell a live score from a dead claimant and re-fire only
+  // the second. Null here because this fake row has no stamp — a session already in
+  // probe_v2_report has no live claim. It is server-side branch state and is never
+  // put on the wire; the firewall assertions above are unchanged.
+  assert.ok(sel.fields.includes('probe_scoring_started_at'), 'must select the lease stamp so a stranded scan can be recovered');
   // FIREWALL, extended for 078: a gap CLASS is routing — 'the reasoning is there,
   // the word is not'. It names no answer and no mechanism, so it is student-safe.
   // What would NOT be is the blurb text from the prof report; that stays absent.

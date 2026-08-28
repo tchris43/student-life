@@ -32,6 +32,89 @@ const MIN_EXCHANGES_TO_SCORE = 5;
 // a learner can be held on the scoring screen by an enrichment that is, by
 // contract, optional. The card build is one serial model call per probed
 // principle, so its ceiling is the looser of the two.
+// How long a session may sit in 'probe_v2_scoring' before /result treats the claim
+// as DEAD and re-fires scoring (2026-08-28).
+//
+// WHY THIS EXISTS. atomic_begin_scoring's stale-lease branch (028_probe_v2.sql:130)
+// was written so a scoring run that dies can be re-claimed — but nothing ever called
+// it. /finish and /transfer both refuse anything that is not 'probe_v2_active', so
+// once the phase flips there was no live path back and the learner polled
+// 'results_delayed' forever. That is the one way a student finishes a scan and never
+// gets a report, and a whole class finishing at once is when it fires (a redeploy
+// mid-burst, or a Scorer that exhausts its 3 attempts).
+//
+// WHY FIVE MINUTES, and not the RPC's own one. The RPC's 1-minute lease is refreshed
+// by touchScoringLease, but the FIRST refresh only happens after the Scorer returns
+// (see the retry loop below), so the longest legitimate gap between stamps is a full
+// 3-attempt Scorer chain — ~68s per attempt on recorded usage, so ~3.5 min. A
+// threshold under that would re-fire healthy scores. Five minutes clears the worst
+// case with margin; the cost of being wrong is one duplicate Scorer (~$0.09,
+// last-write-wins), while the cost of being too slow is a student with no report.
+//
+// AUDIT: this is a CEILING on a learner's wait for a broken score, not a target. If
+// the Scorer chain ever gets slower — more attempts, a slower model, a retry backoff
+// — raise this with it, or healthy runs start getting scored twice.
+const STALE_SCORING_MS = 5 * 60 * 1000;
+
+// HOW MANY TIMES ONE SESSION MAY BE RECOVERED, and the ledger that counts it.
+//
+// WHY A CAP IS REQUIRED, not a nicety. Two of the trigger's non-scoring outcomes
+// leave the session in exactly the state that qualifies it as dead again:
+//   * every Scorer attempt fails  -> markResultsDelayed NULLs the stamp (db.js:6323),
+//     and a NULL stamp reads as dead. Against a DETERMINISTIC failure (a payload the
+//     validator always rejects, an over-length transcript, a bad scorer draft) this
+//     re-fires a 3-call Sonnet chain forever, for as long as any tab is polling.
+//   * no_payload (:110) and the thin-session branch (:99) return WITHOUT claiming, so
+//     no stamp is ever written and the session re-qualifies on the very next poll —
+//     every 2.5s, two DB round-trips a tick, and the learner never leaves the spinner.
+// Pre-2026-08-28 that NULL was inert because nothing re-claimed. The recovery is what
+// turns it into a spend faucet, so the recovery is what has to bound it.
+//
+// IN PROCESS, NOT IN THE DB, deliberately. A restart is itself a legitimate reason a
+// session needs recovering again (that is the redeploy-mid-class case this whole
+// mechanism exists for), so resetting the count on restart is the behaviour we want,
+// not a limitation we tolerate. It also keeps the fix free of a migration — this ships
+// on a branch where an unapplied migration would leave it silently inert.
+//
+// AUDIT: per PROCESS, so N Render instances would allow N x MAX_RECOVERY_ATTEMPTS.
+// Summit runs a single web process today; if that ever changes, this cap needs a
+// column instead. The floor under it is unchanged either way — atomic_begin_scoring
+// still admits exactly one claim at a time, so the cap bounds SPEND, never correctness.
+const MAX_RECOVERY_ATTEMPTS = 2;
+// Bounded so a long-lived process cannot accumulate a map entry per session forever.
+const RECOVERY_LEDGER_MAX = 2000;
+const _recoveryLedger = new Map();   // sessionId -> attempts made this process
+
+// Returns true and records the attempt when this session may be recovered again.
+// Also enforces a MINIMUM SPACING between attempts, which is what covers the
+// no_payload / thin-session cases: those never write a lease stamp, so the stamp is
+// not a usable clock for them and the ledger has to be.
+function _claimRecoverySlot(sessionId, now = Date.now()) {
+  const prior = _recoveryLedger.get(sessionId);
+  if (prior) {
+    if (prior.attempts >= MAX_RECOVERY_ATTEMPTS) return false;
+    if (now - prior.lastAt < STALE_SCORING_MS) return false;
+    prior.attempts += 1;
+    prior.lastAt = now;
+    // Re-insert so eviction below is least-recently-used, not insertion-ordered.
+    _recoveryLedger.delete(sessionId);
+    _recoveryLedger.set(sessionId, prior);
+    return true;
+  }
+  if (_recoveryLedger.size >= RECOVERY_LEDGER_MAX) {
+    // Map preserves insertion order; drop the oldest. Evicting a session only
+    // restores its recovery budget, so the failure mode of eviction is "slightly
+    // more spend", never "a learner cannot be recovered".
+    const oldest = _recoveryLedger.keys().next();
+    if (!oldest.done) _recoveryLedger.delete(oldest.value);
+  }
+  _recoveryLedger.set(sessionId, { attempts: 1, lastAt: now });
+  return true;
+}
+
+// Test seam only. Never called from server code.
+function _resetRecoveryLedger() { _recoveryLedger.clear(); }
+
 const CARD_BUILD_TIMEOUT_MS = 150000;
 const CLOSING_READ_TIMEOUT_MS = 60000;
 
@@ -804,7 +887,27 @@ async function handleProbeV2TranscriptRead(req, res, deps) {
 // side). Returns ONLY the student report (db.getProbeResult never fetches
 // prof_report) plus a phase-based status. Owner-checked with a 404 (no leak).
 //
-// deps: { isValidSessionId, getProbeResult, getTransfer? }
+// Is the scoring claim on this session DEAD? (2026-08-28)
+//
+// A NULL stamp counts as dead on purpose: markProbeResultsDelayed NULLs it precisely
+// to say "this one is free to re-claim" (db.js:6323), and a session that reached
+// 'probe_v2_scoring' with no stamp at all has no claimant either way.
+//
+// AUDIT: an UNPARSEABLE stamp returns FALSE — not stale. Erring toward "someone is
+// working on it" costs a wait; erring the other way would re-fire the Scorer on every
+// single poll of a healthy session, which is a spend bug measured in dollars per
+// learner. Fail toward the cheap mistake.
+function _scoringClaimIsDead(scoringStartedAt) {
+  if (!scoringStartedAt) return true;
+  const started = new Date(scoringStartedAt).getTime();
+  if (!Number.isFinite(started)) return false;
+  return Date.now() - started > STALE_SCORING_MS;
+}
+
+// deps: { isValidSessionId, getProbeResult, getTransfer?, retriggerScoring? }
+//   retriggerScoring(sessionId, userId) → Promise   OPTIONAL. Fired, NOT awaited,
+//     when a session has sat in 'probe_v2_scoring' past STALE_SCORING_MS. Absent →
+//     the pre-2026-08-28 behaviour (report 'results_delayed' and nothing else).
 async function handleProbeV2Result(req, res, deps) {
   const { isValidSessionId, getProbeResult, getTransfer } = deps;
 
@@ -875,9 +978,50 @@ async function handleProbeV2Result(req, res, deps) {
       return res.status(200).json({ status: 'ready', studentReport: result.studentReport, principleGaps: result.principleGaps, gapClasses: result.gapClasses, cards: result.cards ?? null, transfer: result.transfer ?? null, lectureScore: result.lectureScore ?? null, headline: result.headline ?? null, projectId: result.projectId, ...share });
     case PHASES.INCOMPLETE:
       return res.status(200).json({ status: 'incomplete', ...share });
-    case PHASES.SCORING:
-      // Scoring in flight (or a stale lease being recovered) — not ready yet.
+    case PHASES.SCORING: {
+      // Scoring in flight — not ready yet. But if the CLAIM IS DEAD, this poll is
+      // the thing that revives it (2026-08-28).
+      //
+      // THE RECOVERY, in plain terms: the learner's own polling is the only signal
+      // that anyone still wants this report, so it is the right place to notice that
+      // nobody is producing it. handleProbeV2Close's comment has said recovery "is
+      // the result endpoint's job via the lease" since batch 1; this is that job,
+      // finally written.
+      //
+      // NOT AWAITED, deliberately. A re-score takes minutes; awaiting it would hold
+      // the poll open past the client's own timeout and stall the very loop that is
+      // meant to pick the answer up. Respond 'results_delayed' now, let the next poll
+      // (2.5-5s later) find 'ready'. This mirrors the unawaited boot sweep for
+      // stranded decomposes.
+      //
+      // CONCURRENT POLLS ARE SAFE WITHOUT A LOCK HERE: two polls that both see a
+      // stale stamp both call atomic_begin_scoring, and that RPC is a single atomic
+      // UPDATE — exactly one flips a row and gets TRUE, the other gets FALSE and
+      // returns 'already_scoring' without touching the Scorer. The guard is the RPC,
+      // not this branch. Pinned by tests/unit/probe-scoring-stampede.test.js.
+      //
+      // FAIL-SOFT AT EVERY LAYER: the dep is optional (a caller that does not inject
+      // it gets exactly the pre-2026-08-28 behaviour), the staleness read defaults to
+      // "not stale" if the stamp is unreadable, and the promise's rejection is
+      // swallowed. A recovery attempt must never be able to turn a poll into a 500 —
+      // the learner would lose the polling loop as well as the report.
+      // BOTH gates, in this order: the claim must look dead AND this session must
+      // still have recovery budget. The second is what stops a deterministic Scorer
+      // failure, a missing payload, or a thin session from re-firing on every poll
+      // for as long as a tab stays open. See MAX_RECOVERY_ATTEMPTS above.
+      if (deps.retriggerScoring
+          && _scoringClaimIsDead(result.scoringStartedAt)
+          && _claimRecoverySlot(sessionId)) {
+        console.warn(`[probe-v2] stranded scoring session ${sessionId} — re-firing (lease stamp ${result.scoringStartedAt || 'null'})`);
+        try {
+          Promise.resolve(deps.retriggerScoring(sessionId, result.userId))
+            .catch((err) => console.error(`[probe-v2] stranded re-score failed session=${sessionId}:`, err && err.message));
+        } catch (err) {
+          console.error(`[probe-v2] stranded re-score could not start session=${sessionId}:`, err && err.message);
+        }
+      }
       return res.status(200).json({ status: 'results_delayed', ...share });
+    }
     default: {
       // probe_v2_active or anything else — session not finished.
       //
@@ -2462,6 +2606,11 @@ module.exports = {
   handleProbeV2TranscriptRead,
   CLOSING_PROBLEM_NOTICE,
   handleProbeV2Result,
+  STALE_SCORING_MS,
+  MAX_RECOVERY_ATTEMPTS,
+  _scoringClaimIsDead,
+  _claimRecoverySlot,
+  _resetRecoveryLedger,
   handleProbeV2Chat,
   buildProberMessages,
   sealProberPayload,

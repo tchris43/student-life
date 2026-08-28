@@ -408,13 +408,116 @@ up for a demo on 2026-07-22 and was never contacted.
       **STILL OPEN, carried over as its own row below:** the scoring-lease and
       Render-SSE questions. Neither is load-harness-against-Anthropic work.
 
-- [ ] **The scoring burst on OUR side: lease contention + ~30 SSE streams on one
-      Render process.** Carved out of the rate-limit row above once that row proved
-      Anthropic is not the constraint. `runScoringTrigger` holds and refreshes a
-      lease -- confirm what happens when ~30 contend, and whether any scan is
-      silently left unscored. Separately, check the Render instance size against
-      ~30 long-lived SSE streams plus any decompose in flight. Both fail at the
-      same moment, the end-of-class burst. Nothing has tested either.
+- [x] **The scoring burst on OUR side: lease contention + ~30 SSE streams on one
+      Render process. ANSWERED 2026-08-28 by a harness
+      (`tests/unit/probe-scoring-stampede.test.js`, 7 tests, in the unit suite).
+      Lease contention is NOT the constraint. A DIFFERENT hole is: a scan that
+      enters scoring and does not finish can never be scored again. Row closed;
+      the mitigation is a separate open row below.**
+
+      **Lease contention: a non-issue, and for a structural reason.** The lease is
+      PER SESSION -- `atomic_begin_scoring` keys on `session_id`
+      (`migrations/028_probe_v2.sql:113`). Thirty students hold thirty independent
+      claims and never contend with each other; the only contention is a single
+      learner's own duplicate triggers (stream `end_probe` + finish button +
+      transfer answer). The harness fires **30 sessions x 3 concurrent triggers
+      each, 90 in flight**, against an in-memory re-implementation of the RPC's
+      WHERE clause, and every session scores EXACTLY once and ends in
+      `probe_v2_report`. Counter-example proven by deleting the idempotency clause
+      and watching it go red.
+
+      **The real hole: the lease's recovery branch is unreachable.**
+      `atomic_begin_scoring` has a stale-lease clause so a dead claimant can be
+      re-claimed -- but NOTHING in production ever calls it. Both endpoints that
+      reach `runScoringTrigger` gate on `phase === 'probe_v2_active'`
+      (`lib/probe-v2.js:709`, `:760`) and answer 409 once the phase has flipped to
+      `probe_v2_scoring`; `/result` only REPORTS `results_delayed` (`:879`) and
+      never re-fires. `handleProbeV2Close`'s own comment says recovery "is the
+      result endpoint's job via the lease" -- the result endpoint does not do it.
+      So a session stranded in `probe_v2_scoring` is stranded permanently: the
+      client polls ~6 min, offers "Check again", and that button re-polls
+      `/result`, which reports `results_delayed` forever.
+
+      **Two ways in, both live during the burst:** (a) all 3 Scorer attempts fail
+      (`markResultsDelayed` NULLs the lease so it is instantly re-claimable -- by
+      nobody); (b) the process dies mid-claim, because scoring is awaited INSIDE
+      the HTTP request (`lib/probe-v2.js:732`), so a Render redeploy or an OOM
+      during class kills it with the phase already flipped. There is no boot sweep
+      for scoring the way `sweepStrandedDecomposes` (`server.js:11239`) exists for
+      decomposes. All three are pinned as characterization tests that drive the
+      REAL handlers, so a fix flips them red rather than leaving them green.
+
+      **SSE: not the binding constraint, but the instance tier is NOT IN THE REPO.**
+      Thirty long-lived SSE streams are I/O-bound proxying of Anthropic streams;
+      Node holds thousands. Probe endpoints carry no rate limiter at all
+      (`apiLimiter` is mounted only on `/api/chat` and the session routes,
+      `server.js:632-635`), so a class behind one campus NAT is fine. **REASONED,
+      NOT MEASURED.** The one CPU risk is a decompose landing during the burst:
+      PDF text extraction is synchronous and would stall every open stream --
+      unlikely, since a professor publishes before the exam, not during it.
+      **To settle the tier:** Render Dashboard -> the `summit-d3mf` web service ->
+      Settings -> Instance Type. Starter is 512MB / 0.5 CPU; anything at or above
+      that holds 30 SSE streams. It is not declared anywhere in the repo (no
+      `render.yaml`, no Dockerfile).
+
+      **Cost, re-run 2026-08-28 over `token_usage`** (n=27 scored sessions, 7
+      external, test rows excluded; Sonnet $3/$15, cache write 1.25x, cache read
+      0.1x; Haiku $1/$5): **mean $0.21 per completed scan** (external-only mean
+      $0.22, median $0.22, max $0.46). **A 30-student class run is ~$6.20, ~$8.50
+      at the p90 student.** Consistent with the $8 the rate-limit row projected off
+      n=19. Probe is free to the learner, so this is acquisition cost.
+
+      **Honest floor.** Of the three questions: the lease/stampede answer is
+      MEASURED (a harness with a proven counter-example, though against an
+      in-memory mirror of the RPC, not against Postgres under a real connection
+      pool); the cost answer is MEASURED (arithmetic over recorded usage, still
+      internal-heavy at 20 of 27); the SSE/instance answer is REASONED ONLY --
+      nobody has held 30 concurrent streams open against the real process. And
+      none of it says anything about whether the PEDAGOGY holds under thirty real
+      learners typing real answers. That is the walkthrough row, and no harness
+      substitutes for it.
+
+- [x] **Make a stranded scan recoverable. SHIPPED 2026-08-28.** Gate green, 2428
+      tests. `/result` now re-fires `runScoringTrigger` when the session has sat in
+      `probe_v2_scoring` past `STALE_SCORING_MS`, which finally gives
+      `atomic_begin_scoring`'s stale-lease branch the caller it never had. Unawaited,
+      so the poll still answers immediately and the NEXT poll finds `ready`.
+      Ownership is checked twice (the handler's 404, then the RPC's WHERE clause).
+      17 tests in `tests/unit/probe-scoring-stampede.test.js`, every behavioural one
+      proven red against the pre-fix code.
+
+      **Threshold is 5 minutes, NOT the 3 first recommended.** The first lease
+      refresh only fires after the Scorer returns, so a full 3-attempt chain
+      (~68s/attempt observed) runs under the original stamp -- ~3.5 min. Three
+      minutes would have re-scored healthy sessions.
+
+      **The intent-check caught a faucet the fix itself created, now capped.**
+      A deterministic Scorer failure NULLs the lease stamp, and a NULL reads as dead
+      -- so the learner's own 2.5s poll would have re-fired a 3-call Sonnet chain
+      forever. `no_payload` and the thin-session branch were worse: they never write
+      a stamp at all, so they re-qualified on every single poll. Bounded now by
+      `MAX_RECOVERY_ATTEMPTS` (2 per session per process) plus a
+      `STALE_SCORING_MS` minimum spacing, both PER SESSION so one bad payload
+      cannot starve the rest of the class. In-process on purpose: a restart is
+      itself a legitimate reason to retry, and it keeps the fix free of a migration.
+
+      **TWO THINGS TAYLOR STILL OWNS, both live and neither blocking:**
+      1. **5 min vs the client's 6-min poll budget** (`POLL_BUDGET_MS`,
+         `public/probe.html:3630`, dated from the first poll). In the dead-process
+         case recovery fires at ~5:00 and the re-score needs 1-3.5 min more, so the
+         learner usually sees "Check again" and clicks once rather than the report
+         appearing on its own. Working as built, but it is a learner-experience
+         number, not a code one.
+      2. **The boot-sweep half was deliberately NOT shipped** -- see the row below.
+
+- [ ] **Boot sweep for stranded scoring -- the half the poll-based recovery cannot
+      reach.** The shipped fix recovers a scan only while its learner is still
+      polling. The population it was written for (a Render redeploy mid-burst) is
+      exactly the one that closes the tab: those students stay stranded silently,
+      and their rows go missing from the class gap map, which is the professor-facing
+      artifact the pilot is testing. A sweep beside `sweepStrandedDecomposes`
+      (`server.js:11239`) would close it. **Not urgent, not blocking the walk** --
+      raised so it is not lost.
 
 - [ ] **Walk the pilot script end to end, fixing nothing.** Log every break, then
       sort into blocks-the-walk / ugly-but-walkable / never-hit-it, and fix only the

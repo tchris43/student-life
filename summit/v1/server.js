@@ -9508,6 +9508,24 @@ app.get('/api/probe/v2/:sessionId/result', async (req, res) => {
     // Only ever read for an in_progress session, and only `problem` is emitted —
     // the rubric in this same row is answer-key material (see the handler).
     getTransfer: db.getProbeTransfer,
+    // STRANDED-SCORING RECOVERY (2026-08-28). Fired, not awaited, when a session
+    // has sat in 'probe_v2_scoring' past STALE_SCORING_MS — a claimant that died
+    // (redeploy / OOM) or a Scorer that exhausted its 3 attempts. Before this, such
+    // a session was unscorable forever: /finish and /transfer both 409 on a
+    // non-active phase, so the lease's own recovery branch had no caller.
+    //
+    // Same deps as the finish button — buildProbeScoringDeps(req) — so a recovered
+    // score is byte-identical to a first-time one: same Scorer, same enrichment,
+    // same firewall. A NEW endId is minted because this IS a new claim attempt.
+    //
+    // OWNERSHIP is already settled before this can run: handleProbeV2Result 404s
+    // unless result.userId === req.user_id, and the userId threaded here is the one
+    // read off the session row, which atomic_begin_scoring then checks AGAIN in its
+    // WHERE clause. A learner can only ever revive their own scan.
+    retriggerScoring: (sessionId, userId) => probeV2.runScoringTrigger(
+      buildProbeScoringDeps(req),
+      { sessionId, userId, endId: require('crypto').randomUUID() },
+    ),
   });
 });
 
