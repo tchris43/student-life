@@ -18,6 +18,11 @@
        decide whether the structured card rendered at all. -->
   <link rel="stylesheet" href="/summit-ui.css">
   <script src="/probe-report-rows.js"></script>
+  <!-- buildResumeMessages: rebuilds the model-facing history when a learner refreshes
+       mid-scan. Pure + unit-tested (tests/unit/probe-resume-messages.test.js). It is
+       what stops a resumed transcript that opens with the Prober from 400ing every
+       later send. See the module header for the 2026-08-27 walk that produced it. -->
+  <script src="/probe-resume-messages.js"></script>
   <script>
     const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
     const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
@@ -2063,6 +2068,151 @@
       updateHistoryToggle();
     }
 
+    // ── A FAILED SEND MUST NOT POISON THE NEXT ONE (2026-08-28) ────────────
+    // `/api/chat` rejects any history with two adjacent turns in the same role. When
+    // a turn fails, the learner's message is already in `messages` and no assistant
+    // reply follows it — so their NEXT send appends a second user turn and every send
+    // after that is a permanent 400. Same repair index.html:2926 made for the main
+    // chat, arriving here for the same reason.
+    //
+    // WHAT THIS COSTS, stated plainly: the failed message is dropped from the array
+    // the model sees. It stays on screen, and it is not lost to the record — on the
+    // SSE-error path probe-v2's catch has already written the learner's own question
+    // to the transcript as a failure marker, so a reload replays it. Within this tab
+    // they answer again. That is strictly better than a scan that can never take
+    // another turn.
+    function popDanglingUserTurn() {
+      const last = messages[messages.length - 1];
+      if (last && last.role === 'user') messages.pop();
+    }
+
+    // ── SEALING THE COMPOSER MUST SEAL *FINISH* TOO (intent-check, 2026-08-28) ──
+    // The first version disabled only #sendBtn, which left the one genuinely
+    // destructive control on the screen still live. A learner reading "This tab lost
+    // its place in the conversation" can click "I'm done — finish" instead of Reload,
+    // and finishing SCORES the scan: the session leaves probe_v2_active and there is
+    // no route back but a manual SQL update. They would be scored on a transcript
+    // missing exactly the turns the reload was about to restore.
+    //
+    // So a dead tab has ONE forward action, and it is the reload. Everything else is
+    // closed. Finish is re-enabled by nothing here — the only way back is the reload,
+    // which rebuilds the page from the DB with the button in its normal state.
+    function sealComposer() {
+      $('sendBtn').disabled = true;
+      const fb = $('finishBtn');
+      if (fb) fb.disabled = true;
+    }
+
+    // ── WHAT ACTUALLY WENT WRONG, AND WHERE THE LEARNER GOES NEXT ──────────
+    // Every non-200 from /api/chat used to print one sentence: "(Something went
+    // wrong. Please try again.)". On the 2026-08-27 walk that sentence covered a
+    // deterministic 400 — retry could not work, refresh could not work, and nothing on
+    // screen said so. Taylor: "I think it is dead." It took a walk to find, which is
+    // the cost of a generic error on a boundary with five distinct failure states.
+    //
+    // The gate states, and what each one degrades to:
+    //   401 sign_in_required   — auth is gone. PURGE the local token BEFORE redirecting
+    //                            (CLAUDE.md's auth-boundary rule) so a corrupted one
+    //                            cannot get sticky, then hand off to the existing
+    //                            signin.html?reason=session_lost copy, which already
+    //                            names the real causes (private window, in-app browser).
+    //                            No second explanation invented here.
+    //   404 session_not_found  — the scan exists for someone else, or not at all. The
+    //                            endpoint deliberately does not distinguish those and
+    //                            neither does this.
+    //   400 message_sequence_* — THE WALK BUG. The tab's copy of the conversation is
+    //                            out of step with the server's rule. The DB transcript
+    //                            is intact, so a reload genuinely repairs it now that
+    //                            buildResumeMessages rebuilds a legal history — this is
+    //                            the EXIT for a stuck scan, and it mints nothing.
+    //   409 wrong_phase        — the scan already moved on (scored, or closed).
+    //   429 rate_limited       — wait and re-send. The one state that is retryable, so
+    //                            it is the one state that does NOT seal the composer.
+    //
+    // NOTHING HERE MINTS, ENDS, OR RE-SCOPES A SESSION. It reads a status code and
+    // writes a sentence; disclosed_mode, student_share_level and every consent column
+    // are untouched by design (Taylor 2026-08-28) — a recovery path that "helpfully"
+    // reset one would be a privacy bug wearing a bugfix costume.
+    //
+    // Returns 'dead' for a state a retry cannot clear (composer stays sealed) and
+    // 'error' for one it can.
+    async function handleSendGateFailure(res, bot) {
+      let code = null;
+      try { const j = await res.json(); code = j && j.error; } catch (e) { /* not JSON */ }
+
+      // ── A 401 IS NOT PROOF THE LEARNER IS SIGNED OUT (intent-check, 2026-08-28) ──
+      // The first version of this branch purged and redirected on ANY 401, and that is
+      // a regression waiting to happen: server.js's auth middleware catches a failed
+      // `getUser` call and continues with req.user_id = null, so a two-second Supabase
+      // hiccup produces a 401 `sign_in_required` that is indistinguishable, ON THE
+      // WIRE, from a genuinely signed-out learner. Purging there destroys a perfectly
+      // good refresh token and bounces someone mid-scan who only needed to press send
+      // again — worse than the generic message it replaced.
+      //
+      // THE DISCRIMINATOR IS LOCAL, not in the response. Ask our own client whether it
+      // still holds a session: getSession() returns null once the stored token is gone
+      // or its refresh has failed, and returns a session when the token is fine and the
+      // SERVER was the thing that faltered. That is exactly the question "is this
+      // learner signed out", and only the client can answer it.
+      //
+      // FAILS TOWARD THE REDIRECT, deliberately: if getSession itself throws we cannot
+      // establish a working session, and stranding someone on a sealed tab is worse
+      // than sending them to a login page that will bounce them straight back if they
+      // were fine.
+      if (res.status === 401) {
+        let hasLocalSession = false;
+        try {
+          const { data } = await window.supabaseClient.auth.getSession();
+          hasLocalSession = !!(data && data.session && data.session.access_token);
+        } catch (e) { hasLocalSession = false; }
+
+        if (hasLocalSession) {
+          // Signed in here, refused there → the auth check faltered, not the learner.
+          bot.textContent = '(Summit could not verify your sign-in just then — send that again.)';
+          popDanglingUserTurn();
+          return 'error';                    // retryable, and NOTHING is purged
+        }
+        bot.textContent = '(You have been signed out. Taking you to sign in — your answers are saved.)';
+        // CLAUDE.md's auth-boundary rule: purge BEFORE the redirect so a corrupted
+        // token cannot get sticky. Only reached once we know there is no live session.
+        try { await window.supabaseClient.auth.signOut({ scope: 'local' }); }
+        catch (e) { /* best-effort purge; the redirect still has to happen */ }
+        window.location.replace('/onboarding/signin.html?reason=session_lost');
+        return 'dead';
+      }
+
+      if (res.status === 429 || code === 'rate_limited') {
+        bot.textContent = '(Summit is busy right now — wait a moment, then send that again.)';
+        popDanglingUserTurn();
+        return 'error';                      // retryable: composer stays open
+      }
+
+      if (res.status === 404) {
+        bot.textContent = '(This scan is not available on this account. Sign in with the account you started it on.)';
+        return 'dead';
+      }
+
+      if (res.status === 400 && (code === 'message_sequence_invalid' || code === 'first_message_not_user')) {
+        // A BUTTON, not just advice. "Please refresh" was on screen for the whole walk
+        // in the shape of "please try again" and it did not read as an instruction.
+        bot.innerHTML = 'This tab lost its place in the conversation. '
+          + '<button id="resumeReload" class="finish-link">Reload and pick up where you left off</button>'
+          + '<br><span style="opacity:.75">Your answers are saved.</span>';
+        const rb = $('resumeReload');
+        if (rb) rb.addEventListener('click', () => window.location.reload());
+        return 'dead';
+      }
+
+      if (res.status === 409) {
+        bot.textContent = '(This scan has already moved on. Reload to see where it is now.)';
+        return 'dead';
+      }
+
+      bot.textContent = '(Something went wrong. Please try again.)';
+      popDanglingUserTurn();
+      return 'error';
+    }
+
     // Stream one Prober turn. Sends the full message history; appends tokens to a
     // fresh bot bubble. Returns 'scoring' if end_probe fired, else 'continue'.
     // Builds the three-dot thinking indicator (see .thinking in the stylesheet).
@@ -2161,8 +2311,7 @@
       // the dots on top of an error message and leave them spinning forever.
       if (!res.ok && res.status !== 200) {
         stopIdle(); clearThinking();
-        bot.textContent = '(Something went wrong. Please try again.)';
-        return 'error';
+        return await handleSendGateFailure(res, bot);
       }
       const reader = res.body.getReader();
       const dec = new TextDecoder();
@@ -2223,17 +2372,51 @@
               // again, the other says this is broken. probe-v2 used to emit
               // 'handler_failed' for both, so a 429 during the fall pilot (30 students on
               // Sonnet at once) read to the learner as "Summit is broken".
+              // NOTE: 'probe_not_ready' no longer lands here. It is claimed by the
+              // block just below this if/else, which seals the tab and offers a reload
+              // instead of a sentence — see the comment there for why that code alone
+              // leaves no trace of the learner's turn on the server.
               bot.textContent = '(' + (
-                evt.error === 'probe_not_ready' ? 'This isn’t ready yet.'
-                  : evt.error === 'rate_limited' ? 'Summit is busy right now — wait a moment, then send that again.'
-                    : 'Something went wrong.'
+                evt.error === 'rate_limited' ? 'Summit is busy right now — wait a moment, then send that again.'
+                  : 'Something went wrong.'
               ) + ')';
               // Claim the bubble so the reveal at stream close cannot paint partial
               // buffered prose over the error the learner needs to read.
               landed = true;
             }
             stopIdle(); clearThinking();
+            // ── probe_not_ready IS NOT LIKE THE OTHERS (intent-check, 2026-08-28) ──
+            // popDanglingUserTurn is justified by "probe-v2's catch already wrote the
+            // learner's question down as a failure marker, so a reload replays it".
+            // That is true for every error code EXCEPT this one: the no-payload branch
+            // emits its error and RETURNS from inside the try (lib/probe-v2.js:1426),
+            // so it never reaches the failed-turn persist at :1758. Popping there is
+            // discarding a turn that was never recorded anywhere.
+            //
+            // It is also not retryable in this tab. The cause is structural — the
+            // material was unpublished or re-carved out from under the scan — and
+            // probe-v2's own comment says the session stays active and a RELOAD
+            // recovers it once the material is back. So this seals and offers the
+            // reload, exactly like the other unrecoverable states, and the array is
+            // left alone because nothing will be sent from this tab again.
+            //
+            // HONEST FLOOR: the reload rebuilds from the DB, and the DB never got this
+            // answer. The learner still retypes it. Only a server-side persist on the
+            // no-payload path could save it, and that is lib/probe-v2.js's to make.
+            if (evt.error === 'probe_not_ready' && !scoringStarted) {
+              outcome = 'dead';
+              bot.innerHTML = 'This material is not ready right now — your professor may be updating it. '
+                + '<button id="notReadyReload" class="finish-link">Reload to try again</button>'
+                + '<br><span style="opacity:.75">Your earlier answers are saved.</span>';
+              const nb = $('notReadyReload');
+              if (nb) nb.addEventListener('click', () => window.location.reload());
+              landed = true;
+              break;
+            }
             outcome = 'error';
+            // The turn did not happen, so the learner's message must not be left
+            // dangling in `messages` with no reply after it — see popDanglingUserTurn.
+            popDanglingUserTurn();
           }
         }
       }
@@ -2258,7 +2441,17 @@
       try {
         const outcome = await streamTurn();
         if (outcome === 'scoring') { toScoring(); return; }
-      } catch (e) { addMsg('bot', '(Connection lost. Please try again.)'); }
+        // 'dead' = a state a retry cannot clear (signed out, not yours, wrong phase,
+        // or a history the server will keep rejecting). handleSendGateFailure has
+        // already said what happened and offered the route out, so the composer stays
+        // SEALED rather than inviting a send that is certain to fail again. That
+        // re-offered send is what made the walk read as "retry fails, re-refresh
+        // fails" instead of as one clear stop.
+        if (outcome === 'dead') { sealComposer(); return; }
+      } catch (e) {
+        addMsg('bot', '(Connection lost. Please try again.)');
+        popDanglingUserTurn();   // same reason as the SSE-error path
+      }
       busy = false; $('sendBtn').disabled = false; $('input').focus();
       // The rail refresh moved INTO streamTurn (before the reveal) so a concept
       // change can be drawn above the question it belongs to. Refreshing again here
@@ -3819,10 +4012,11 @@
       // problem back — even with NO persisted turns, because an unanswered close is
       // still the live step and re-opening the diagnostic would discard it.
       if (transferProblem) {
-        for (const t of (prior || [])) {
-          messages.push({ role: t.role, content: t.content });
-          addMsg(t.role === 'user' ? 'user' : 'bot', t.content);
-        }
+        // THE PANE gets every turn, verbatim and separate — it is a replay of what the
+        // learner read. THE MODEL ARRAY goes through buildResumeMessages, which is a
+        // different thing and has to be: see below.
+        for (const t of (prior || [])) addMsg(t.role === 'user' ? 'user' : 'bot', t.content);
+        messages.push(...buildResumeMessages(prior || []));
         poseTransferProblem(transferProblem);   // arms the seal + focuses the composer
         return;
       }
@@ -3845,13 +4039,25 @@
       }
 
       if (prior.length) {
-        // In order, so addMsg's rollTurn leaves ONLY the last exchange in
-        // #turnNow and everything earlier in the collapsed history block — the
-        // same shape the tab would have been in had it never been refreshed.
-        for (const t of prior) {
-          messages.push({ role: t.role, content: t.content });
-          addMsg(t.role === 'user' ? 'user' : 'bot', t.content);
-        }
+        // ── THE TRANSCRIPT IS NOT THE HISTORY (2026-08-28) ──────────────────
+        // These two loops used to be one, and that is what killed a scan on the
+        // 2026-08-27 walk. `/transcript` strips the user-role 'Begin.' opener and
+        // KEEPS its assistant reply (db.js getProbeTranscriptForOwner), so pouring it
+        // straight into `messages` produced a history starting with the Prober —
+        // which server.js's message-sequence validator refuses, with a 400, on every
+        // send for the rest of that session's life. Refreshing rebuilt the same bad
+        // array, which is why re-refreshing never recovered it.
+        //
+        // So they are separate concerns now:
+        //   PANE  — every turn, verbatim and in order, because it is a replay of what
+        //           the learner actually read. addMsg's rollTurn leaves ONLY the last
+        //           exchange in #turnNow and everything earlier in the collapsed
+        //           history block, the same shape an un-refreshed tab would be in.
+        //   ARRAY — buildResumeMessages, which restores the hidden 'Begin.' and folds
+        //           any same-role run, so what reaches /api/chat is always legal.
+        // Nothing new appears on screen: 'Begin.' is not rendered in either path.
+        for (const t of prior) addMsg(t.role === 'user' ? 'user' : 'bot', t.content);
+        messages.push(...buildResumeMessages(prior));
         $('input').focus();
         return;                                            // no model call — see above
       }
