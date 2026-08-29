@@ -720,7 +720,7 @@ const upload = multer({
 const TEXT_EXTENSIONS = ['.txt', '.md', '.csv'];
 const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.gif'];
 
-async function extractText(buffer, filename) {
+async function extractTextRaw(buffer, filename) {
   const ext = path.extname(filename).toLowerCase();
 
   if (TEXT_EXTENSIONS.includes(ext)) {
@@ -750,11 +750,44 @@ async function extractText(buffer, filename) {
     // AUDIT: officeparser.parseOffice works on buffers for pptx, docx, xlsx.
     // If it fails on certain pptx files, check if the file uses embedded images
     // for text (common in heavily designed slides) — those won't be extracted.
-    const text = await officeparser.parseOffice(buffer);
-    return text;
+    //
+    // AUDIT: officeparser v6 resolves an OBJECT ({ type, metadata, content,
+    // attachments, toText }), NOT the plain string earlier majors returned.
+    // Returning it straight through made every .pptx look empty downstream and
+    // told the professor their slides were images (see the 2026-08-28 fix and
+    // tests/unit/extract-text-pptx.test.js). Read .toText() when the library
+    // offers it, and keep the string case working so a downgrade inside the
+    // `^6.0.7` range does not re-break this.
+    const parsed = await officeparser.parseOffice(buffer);
+    if (typeof parsed === 'string') return parsed;
+    if (parsed && typeof parsed.toText === 'function') return parsed.toText();
+    if (parsed && typeof parsed.content === 'string') return parsed.content;
+    throw new Error(
+      `officeparser returned an unreadable shape for ${ext} (${typeof parsed}) — its API changed`,
+    );
   }
 
   throw new Error(`Unsupported file type: ${ext}`);
+}
+
+// The invariant every caller of extractText relies on: it resolves a STRING or
+// it throws. Nothing in between.
+//
+// WHY THIS WRAPPER EXISTS: twice now a parser library has silently changed its
+// return shape under a caret range (pdf-parse 1.x -> 2.x, officeparser 5 -> 6).
+// Both times the wrong type did NOT crash — `unusableSourceReason` coerces a
+// non-string to '' and then reports "no readable text", which reads to the
+// uploader as an accusation about THEIR file. Failing loudly here converts that
+// silent, misleading rejection into a 400 could_not_read_file with the real
+// cause in the server log, at every call site at once.
+async function extractText(buffer, filename) {
+  const text = await extractTextRaw(buffer, filename);
+  if (typeof text !== 'string') {
+    throw new Error(
+      `extractText produced ${typeof text} for ${filename} — a parser library changed its return shape`,
+    );
+  }
+  return text;
 }
 
 // Minimum trimmed chars a PDF must yield before we believe it has a real text
