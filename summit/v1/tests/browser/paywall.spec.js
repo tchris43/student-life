@@ -247,8 +247,11 @@ test('redeem-code form: bypass code → shows bypass-activated message', async (
   await expect(page.locator('#redeem-card')).toBeHidden();
   await expect(page.locator('#interest-card')).toBeHidden();
 
-  // Continue-to-Summit link IS present (redeem = ONLY path with continue)
-  await expect(page.locator('#redeem-success a[href="/"]')).toBeVisible();
+  // Continue-to-Summit link IS present (redeem = ONLY path with continue).
+  // Pinned as "an in-app destination", not a literal path: 3e38956 deliberately
+  // repointed it from / to /onboarding/dashboard.html and this assertion, which
+  // hard-coded href="/", went red on a change that was not a bug.
+  await expect(page.locator('#redeem-success a[href^="/"]')).toBeVisible();
 });
 
 test('redeem-code form: credits code → shows N-credits-added message', async ({ page }) => {
@@ -270,7 +273,7 @@ test('redeem-code form: credits code → shows N-credits-added message', async (
 
   await expect(page.locator('#redeem-success')).toBeVisible({ timeout: 2000 });
   await expect(page.locator('#redeem-success-msg')).toContainText('5 credits added');
-  await expect(page.locator('#redeem-success a[href="/"]')).toBeVisible();
+  await expect(page.locator('#redeem-success a[href^="/"]')).toBeVisible();
 });
 
 test('redeem-code form: invalid code → shows error, redeem-card stays visible', async ({ page }) => {
