@@ -143,6 +143,17 @@ account identifier is sent to Anthropic** - verified in the code. A student who 
 information into the conversation itself would be sending that text - Summit cannot prevent this,
 and it is disclosed to students.
 
+**What Anthropic does with it.** Summit uses Anthropic's commercial API, which is a different
+policy from the consumer Claude apps that news coverage usually describes. Under the commercial
+terms, **conversation content is never used to train Anthropic's models**, and Anthropic
+**automatically deletes inputs and outputs from its systems within about 30 days**. It is stored
+during that window - Summit does not currently have a Zero Data Retention arrangement, which would
+remove the storage entirely, so we do not claim that it is not stored. Content flagged by
+Anthropic's trust-and-safety systems can be held longer. The no-training and 30-day-deletion
+behavior happens on Anthropic's side: it is a published contractual commitment Summit passes
+through, not something Summit can inspect or enforce - the same kind of vendor assurance any
+approved university tool rests on. *(Verified against Anthropic's published policy 2026-08-28.)*
+
 ## 4. What the professor WILL and WILL NOT see
 
 Each student sets their own sharing level, and **can change it in either direction at any
