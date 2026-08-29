@@ -635,6 +635,19 @@
        and the page grey showed beneath it as a seam. The SCREEN carries the ground
        instead — the report path is unaffected, .rep is fixed and paints its own. */
     #resultScreen { background: var(--su-bg, #fff); }
+    /* THE READING MEASURE FOR THE FALLBACK PROSE.
+       ⚠ THIS RULE WAS DEAD IN PRODUCTION UNTIL 2026-08-28, and nothing said so.
+       The comment below opened with no `/*` -- the block that used to wrap it was
+       cut in half when the two rules above were inserted into its middle. So the
+       CSS parser read the orphaned prose as the start of a SELECTOR and swallowed
+       everything up to the next `{`, which is this rule's own. Measured in a
+       browser at 1600px before the repair: max-width computed `none` and the
+       report ran 1518px wide -- the "1600px line of report text is unreadable"
+       case the comment itself warns about, shipped. Caught by the intent-check on
+       the 2026-08-28 fallback-clipping fix, not by any test; a killed rule is
+       silent by construction, which is why report-fallback-layout.spec.js now
+       asserts the measure is alive.
+
        ⚠ AND IT MUST NOT CATCH THE ARRIVAL SCREEN. First version scoped this as
        `#resultScreen:not(:has(.rep)) .report`, which capped .arr too — the score,
        the read and the whole principle map squeezed into 70ch with half the window
@@ -643,6 +656,73 @@
     #resultScreen .report:not(:has(.rep)):not(:has(.arr)),
     #resultScreen .scoring-row,
     #resultScreen > .card > h1 { max-width: 70ch; }
+
+    /* ── THE FALLBACK PROSE MUST FIT THE SCREEN (2026-08-28) ─────────────────
+       Walk 2026-08-26 blocker 5, re-seen on the 2026-08-27 walk. Taylor:
+       "Report text is clipped off the right edge."
+
+       ⚠ THIS IS DELIBERATELY NOT A `.rep` RULE. `.rep` is declared TWICE in this
+       file (:739 the palette, :801 the fixed-viewport layout) and editing the
+       wrong copy is exactly how b48673b shipped as "fixed" while the live rule
+       was untouched. It does not apply here at all: the clipped view has no .rep
+       on the screen. It is renderReport's ELSE branch (see renderReport below) —
+       the Scorer's raw markdown dropped into #report whenever the scan produced
+       no misconception card, which on material with no catalog coverage is the
+       NORMAL path, not an edge case. So the live rule is `.report`, guarded by
+       the same :not(:has(.rep)):not(:has(.arr)) the 70ch measure above uses, so
+       the card report and the arrival map keep their own layouts untouched.
+
+       WHY IT CLIPPED INSTEAD OF SCROLLING. `body{overflow:hidden}` (:45), so an
+       over-wide child is not off-screen-but-reachable — it is gone, with no
+       scrollbar to get it back. And theme.css styles <pre> only under
+       `.message.*`, never under `.report`, so a fenced code block here was a
+       browser-default `white-space:pre`: it does not wrap, it takes the width of
+       its longest line, and the parent's overflow-wrap cannot reach inside it.
+       An LLM-written closing-problem answer is routinely one 200-character line.
+
+       THE FIX IS WIDTH-INDEPENDENT ON PURPOSE. Each wide thing scrolls ITSELF
+       rather than the measure being widened to suit today's longest line —
+       tuning a cap only moves the breaking point. Code block, table and image
+       are the three producers; the fourth (an unbroken URL) is already covered
+       by .report's overflow-wrap at :611. */
+    /* ⚠ NO `overflow-x:hidden` ON .report, DELIBERATELY. That was the first
+       version of this fix and it is the ORIGINAL DEFECT wearing a green test:
+       the page stops scrolling sideways because the code line is CUT OFF at the
+       .report boundary, exactly as unreadable as before, and the "no horizontal
+       overflow" assertion passes on it. Every wide child scrolls itself below
+       instead, and a future child that forgets to reddens the spec rather than
+       being silently swallowed here. */
+    /* Mirrors theme.css `.message.assistant pre` so a code block reads the same
+       in the report as it did in the session it came from — the report is the
+       one place a learner sees the same code twice. */
+    #resultScreen .report:not(:has(.rep)):not(:has(.arr)) pre {
+      max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain;
+      background: #1e1e2e; color: #e8e8f0; padding: 10px 14px; border-radius: 6px;
+      margin: 8px 0; font-size: 12.5px; line-height: 1.45;
+    }
+    #resultScreen .report:not(:has(.rep)):not(:has(.arr)) pre code {
+      background: transparent; color: inherit; padding: 0;
+      font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+    }
+    #resultScreen .report:not(:has(.rep)):not(:has(.arr)) code {
+      font-family: 'Consolas', 'Monaco', 'Courier New', monospace; font-size: 0.92em;
+      /* A long identifier is a single unbreakable token; `break-word` will not
+         split one, `anywhere` will. Without this an inline `bb->buf[bb->in % N]`
+         run walks off the edge on a phone on its own. */
+      overflow-wrap: anywhere;
+    }
+    /* A markdown table has no width of its own — it grows to fit its widest cell
+       and ignores the measure entirely. `display:block` is what makes overflow-x
+       apply to it at all; a <table> box does not scroll. */
+    #resultScreen .report:not(:has(.rep)):not(:has(.arr)) table {
+      display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse;
+    }
+    #resultScreen .report:not(:has(.rep)):not(:has(.arr)) th,
+    #resultScreen .report:not(:has(.rep)):not(:has(.arr)) td {
+      border: 1px solid var(--su-hair, #D3D7DB); padding: 6px 10px; text-align: left;
+      vertical-align: top;
+    }
+    #resultScreen .report:not(:has(.rep)):not(:has(.arr)) img { max-width: 100%; height: auto; }
     .gv { --gv-ink:#1b1b2b; --gv-soft:#54545f; --gv-muted:#8b8b95; --gv-line:#e6e6ea;
           --gv-accent:#33336e; --gv-good:#2e7d52; --gv-good-bg:#e9f3ed; --gv-good-line:#cfe6da;
           --gv-warn:#b06f18; --gv-warn-bg:#f7efe0; --gv-warn-line:#ecdcc0;
@@ -1126,7 +1206,7 @@
     }
     /* The gutter, now that .arr has none. Matches the dashboard's. */
     .arr .a-top, .arr .a-verdict, .arr .a-sec, .arr .a-map,
-    .arr .a-foot, .arr .a-go {
+    .arr .a-foot, .arr .a-go, .arr .a-prose {
       padding-left:clamp(20px,4vw,56px); padding-right:clamp(20px,4vw,56px);
     }
     .arr *{box-sizing:border-box;}
@@ -1209,6 +1289,34 @@
     .arr .a-read{margin:0 0 20px; color:var(--a-soft); max-width:60ch;}
     .arr .a-read p{margin:0 0 9px;}
     .arr .a-read p:last-child{margin-bottom:0;}
+
+    /* THE SCORER'S FULL WRITE-UP, shown below the map only when there is no
+       stepper to carry it (see arrBuild). Same overflow contract as the fallback
+       prose above: this is the SAME markdown, so it carries the same fenced code
+       blocks and the same clipping risk — each wide child scrolls itself, and
+       nothing here is allowed to be clipped by a parent. */
+    .arr .a-prose{margin:16px 0 24px; color:var(--a-ink, inherit); max-width:74ch;
+                  font-size:15px; line-height:1.65; overflow-wrap:break-word;}
+    .arr .a-prose p{margin:0 0 11px;}
+    .arr .a-prose ul, .arr .a-prose ol{margin:0 0 11px; padding-left:22px;}
+    .arr .a-prose li{margin:0 0 5px;}
+    .arr .a-prose h1, .arr .a-prose h2, .arr .a-prose h3{
+      font-size:15px; font-weight:650; margin:16px 0 7px; color:var(--a-ink, inherit);
+    }
+    .arr .a-prose pre{
+      max-width:100%; overflow-x:auto; overscroll-behavior-x:contain;
+      background:#1e1e2e; color:#e8e8f0; padding:10px 14px; border-radius:6px;
+      margin:8px 0; font-size:12.5px; line-height:1.45;
+    }
+    .arr .a-prose pre code{background:transparent; color:inherit; padding:0;
+      font-family:'Consolas','Monaco','Courier New',monospace;}
+    .arr .a-prose code{font-family:'Consolas','Monaco','Courier New',monospace;
+      font-size:0.92em; overflow-wrap:anywhere;}
+    .arr .a-prose table{display:block; max-width:100%; overflow-x:auto; border-collapse:collapse;}
+    .arr .a-prose th, .arr .a-prose td{
+      border:1px solid var(--a-rule); padding:6px 10px; text-align:left; vertical-align:top;
+    }
+    .arr .a-prose img{max-width:100%; height:auto;}
 
     .arr .a-tally{display:flex; flex-wrap:wrap; gap:9px; list-style:none; padding:0; margin:0;}
     .arr .a-tally li{
@@ -2582,24 +2690,91 @@
     // Mirrors createScoringLoader in index.html:2340-2370 (the main chat already got
     // this treatment) — same shape so the two loaders age the same way.
     // Stages stay neutral: no verdict language (mirrors the Prober's neutrality).
+    // -- RETUNED FROM THE REAL NUMBERS (2026-08-28) -----------------------
+    // Walk 2026-08-26 blocker 6, re-raised on the 2026-08-27 walk. Taylor, twice
+    // and unprompted: "it takes a while to generate the report" / "it takes a
+    // really long time to score". Sharper on the first walk: "This is taking so
+    // long! Is it broken?" and "I wish I knew how long this was gonna take."
+    //
+    // THE FIX IS NOT A FASTER SCORER. It is that a NORMAL wait must stop reading
+    // as a hang. Two things were wrong, and only one of them was missing copy:
+    //
+    //   1. NO ESTIMATE, EVER. Every stage described activity; none said how long.
+    //      "Is it broken?" is a question about DURATION, and nothing answered it.
+    //
+    //   2. THE REASSURANCE FIRED BEFORE THE MEDIAN. The old 45s stage told the
+    //      learner the wait was unusual. Measured over every real scoring call in
+    //      token_usage (endpoint 'probe-score', latency_ms, is_test=false, n=22):
+    //
+    //          p50 67.3s . p90 72.8s . p95 73.3s . max 94.9s
+    //
+    //      So MORE THAN HALF of all scans crossed 45s and were told they were
+    //      abnormal. A warning that arrives on the NORMAL path teaches the learner
+    //      the app is unreliable, which is the opposite of what it is for. The 8s
+    //      and 20s stages were wrong the same way: at 20s the write-up has not
+    //      begun on any call ever recorded.
+    //
+    // The thresholds below ARE the percentiles. 80s is past p95, so it fires on
+    // roughly one scan in twenty. 100s is past the slowest call ever recorded, so
+    // when it says "longer than usual" that sentence is true. The voice matches
+    // DZ_LONG_WAIT_MSG in professor.html (df44f5a, 2de9b0c) -- the two long waits
+    // in this product should sound like the same product.
+    //
+    // AUDIT: n=22 is thin, and BOTH the Scorer's model and its prompt move. Re-run
+    // that query after any Scorer model change or prompt edit: a swap that doubles
+    // latency turns the 80s line straight back into the 45s bug it replaces.
+    // AUDIT: do NOT re-derive these from sessions.probe_scoring_started_at. That
+    // column is a scoring-claim LEASE and gets re-stamped, so the 2026-08-26 and
+    // 08-27 walk sessions read 5-9s for the very waits Taylor called "a really
+    // long time". token_usage.latency_ms is the honest source.
+    const SCORING_ESTIMATE = 'Usually about a minute.';
     const SCORING_STAGES = [
-      { at: 0,  text: 'Reading your responses…' },
-      { at: 8,  text: 'Mapping where your reasoning held…' },
-      { at: 20, text: 'Writing up your results…' },
-      { at: 45, text: 'Still working — the write-up is the slow part. Hang tight…' },
-      { at: 90, text: 'Still working. This one is taking longer than usual — don\'t refresh, it\'s still going…' },
+      { at: 0,   text: 'Reading your responses… ' + SCORING_ESTIMATE },
+      { at: 25,  text: 'Mapping where your reasoning held… ' + SCORING_ESTIMATE },
+      { at: 50,  text: 'Writing up your results…' },
+      { at: 80,  text: 'Still working — just past the usual minute. Hang tight…' },
+      { at: 100, text: "This is taking longer than usual — still working. Don't refresh, it's still going…" },
     ];
+    // The wall-clock second at which the wait is officially unusual: the last
+    // stage above. pollResult keys its cadence drop off the SAME constant, so the
+    // copy and the polling can never disagree about when a wait became long.
+    const SCORING_LONG_WAIT_AT = SCORING_STAGES[SCORING_STAGES.length - 1].at;
+    // Read-only handle on the SHIPPED table for tests/browser/scoring-wait.spec.js.
+    // The threshold invariant -- no stage may apologise for the wait before p95 --
+    // is a property of these numbers, and asserting it by racing a wall clock is
+    // both slower and flakier than reading them. Nothing in the app reads this.
+    window.__SCORING_STAGES = SCORING_STAGES;
+    // TEST SEAM. The interesting thresholds are 80s and 100s of real waiting,
+    // which no browser spec can sit through. A spec divides the clock instead of
+    // rewriting the stages, so what it exercises is the SHIPPED table and the
+    // shipped copy -- a spec that supplied its own thresholds would pass on any
+    // numbers at all, including the 45s ones this replaced. Mirrors
+    // __DZ_POLL_OVERRIDE in professor.html. Absent in production, where it is 1.
+    // ONE CLOCK, read by both the copy and the poll cadence. They are two
+    // Date.now() baselines set microseconds apart by toScoring(), so in production
+    // they already agree -- but reading them through one helper is what stops a
+    // future edit from retuning one and leaving the other saying the opposite.
+    function scoringClockScale() { return Number(window.__SCORING_CLOCK_SCALE) || 1; }
+    // Scaled: what the learner is TOLD, and how often we ask. Never the give-up
+    // budget -- see POLL_BUDGET_MS. A writable page global that could shorten a
+    // real timeout is a strictly bigger seam than professor.html's
+    // __DZ_POLL_OVERRIDE, which only moves a cadence.
+    function scoringElapsedS(sinceMs) { return ((Date.now() - sinceMs) / 1000) * scoringClockScale(); }
     let scoringCycleTimer = null;
-    function startScoringCycle() {
+    function startScoringCycle(opts) {
       stopScoringCycle();
       $('resultSpinner').style.display = '';
       const started = Date.now();
+      // A retry re-enters at the LAST stage: the learner has already waited past
+      // every threshold, so the honest line is the one that admits it. Restarting
+      // at stage 0 would promise a minute to someone six minutes in.
+      const retry = !!(opts && opts.retry);
       const paint = () => {
-        const secs = (Date.now() - started) / 1000;
+        const secs = scoringElapsedS(started);
         // Last stage whose threshold has passed. Holds on the final one, but that
         // final one is honest about being a long wait.
-        let stage = SCORING_STAGES[0];
-        for (const s of SCORING_STAGES) { if (secs >= s.at) stage = s; }
+        let stage = retry ? SCORING_STAGES[SCORING_STAGES.length - 1] : SCORING_STAGES[0];
+        if (!retry) for (const s of SCORING_STAGES) { if (secs >= s.at) stage = s; }
         $('resultState').textContent = stage.text;
       };
       paint();
@@ -3177,12 +3352,21 @@
     // Weakest first, unprobed last. Unprobed rows sort to the bottom regardless
     // of anything else: they are a coverage fact, not a result, and mixing them
     // into a ranked list would imply a reading nobody made.
-    function arrRows(cards) {
+    // `names` — {P1: 'Base case', ...} parsed out of the Scorer's prose, used only
+    // when the CARD carries no name of its own. A kind:'gap' card records an
+    // absence and writes `principle: null` (verified on probe-v2-c60497da, all 9
+    // cards), and probe_principle_gaps carries no name either — so without this the
+    // all-absence report the arrival screen now handles would render nine rows
+    // labelled "P1".."P9". humanizePrincipleId only title-cases the id; it cannot
+    // invent a name.
+    function arrRows(cards, names) {
+      const byId = names || {};
       const rows = (cards || [])
         .filter((c) => c && c.principle_id)
         .map((c) => ({
           id: String(c.principle_id),
-          name: c.label || c.principle || humanizePrincipleId(c.principle_id),
+          name: c.label || c.principle || byId[String(c.principle_id).toUpperCase()]
+                || humanizePrincipleId(c.principle_id),
           score: (typeof c.score === 'number') ? c.score : null,
           status: (c.kind === 'unprobed') ? 'none' : gvStatus(c.score),
           hasNote: c.kind === 'misconception',
@@ -3193,7 +3377,31 @@
     }
 
     function arrBuild(cards, md, lectureScore, title, headline) {
-      const rows = arrRows(cards);
+      // PRINCIPLE NAMES, and there are TWO shapes in the wild.
+      // A kind:'gap' card records an absence and stores `principle: null` (verified
+      // on probe-v2-c60497da, all nine cards), and probe_principle_gaps carries no
+      // name either — so the names only exist in the Scorer's prose, and without
+      // both patterns below the map reads "P1".."P9". Screenshotted before this was
+      // added; that is exactly what Taylor's own session rendered.
+      //
+      //   1. `**P2 — Base case**`   — what parseStudentReport already matches.
+      //   2. `**Base case (P2):**`  — what the Scorer ACTUALLY wrote on c60497da,
+      //      including the `(P4, partial)` variant. Matched here rather than inside
+      //      parseStudentReport because that function's `principles[]` also carries
+      //      a blurb and feeds renderGapView; widening it would change a shape two
+      //      other call sites read. This only needs the name.
+      const parsedNames = {};
+      for (const pr of parseStudentReport(md).principles) {
+        if (pr && pr.id && pr.name) parsedNames[String(pr.id).toUpperCase()] = pr.name;
+      }
+      const inlineRe = /\*\*\s*([^*\n(]+?)\s*\((P\d+)[^)]*\)\s*:?\s*\*\*/gi;
+      let im;
+      while ((im = inlineRe.exec(String(md || '')))) {
+        const id = im[2].toUpperCase();
+        // First mention wins, and an explicit `**P2 — Name**` heading outranks it.
+        if (!parsedNames[id]) parsedNames[id] = im[1].trim();
+      }
+      const rows = arrRows(cards, parsedNames);
       const n = (st) => rows.filter((r) => r.status === st).length;
       const counts = { gap: n('gap'), fragile: n('fragile'), holding: n('holding'), none: n('none') };
       const probed = rows.length - counts.none;
@@ -3233,6 +3441,23 @@
       // not a headline synthesised here. Absent on reports that never wrote one.
       const parsed = parseStudentReport(md);
       const read = parsed.advice ? '<div class="a-read">' + gvMd(parsed.advice) + '</div>' : '';
+      // NOTHING THE LEARNER HAD MAY BE LOST (2026-08-28).
+      // The map is a summary; the DETAIL lived in the stepper, and on a report with
+      // no misconception there is no stepper. Rendering the map alone would trade
+      // "nine cards thrown away" for "the Scorer's whole write-up thrown away",
+      // which is a worse report than the prose fallback it replaced.
+      //
+      // Verified on probe-v2-c60497da, the session that motivated this: its report
+      // is written as "**Base case (P2):** ..." prose, NOT the "**P1 — Name**"
+      // shape parseStudentReport matches, so `parsed.principles` and
+      // `parsed.advice` both come back EMPTY. The map would have been nine rows and
+      // nothing else. So when there is no stepper, the full write-up rides below
+      // the map — and `read` is suppressed so the advice is not printed twice.
+      const noteCount0 = (cards || []).filter((c) => c && c.kind === 'misconception').length;
+      const fullProse = (!noteCount0 && String(md || '').trim())
+        ? '<div class="a-sec"><h3>What the scan wrote up</h3></div>'
+          + '<div class="a-prose">' + gvMd(md) + '</div>'
+        : '';
 
       const tally = []
         .concat(counts.gap ? ['<li class="s-gap"><i></i><b>' + counts.gap + '</b> gap' + (counts.gap === 1 ? '' : 's') + '</li>'] : [])
@@ -3294,7 +3519,7 @@
         +   '<div>'
         +     '<p class="a-eyebrow">Your read</p>'
         +     '<h2>' + gvEsc(line) + '</h2>'
-        +     read
+        +     (fullProse ? '' : read)
         +     '<ul class="a-tally">' + tally + '</ul>'
         +   '</div>'
         + '</div>'
@@ -3304,15 +3529,26 @@
         + '</div>'
         + '<div class="a-map">' + rowHtml + '</div>'
         + foot
+        + fullProse
 
-        + '<div class="a-go"><div class="copy">'
-        +   '<strong>' + (noteCount === 1 ? 'One belief is doing the damage.'
-              : noteCount + ' beliefs are doing the damage.') + '</strong>'
-        +   '<span>Summit will walk you through them one at a time, with the moment '
-        +     'each one showed up open beside it.</span>'
-        + '</div>'
-        + '<button class="a-next" type="button" id="arrGo">Walk me through them '
-        +   '<span class="ar">&rarr;</span></button></div>'
+        // NO NOTES, NO WAY IN (Taylor ruled fork 1, 2026-08-28). The stepper walks
+        // misconception cards; with none, this block would offer a button onto an
+        // empty view and a headline reading "0 beliefs are doing the damage" — a
+        // sentence that is both false and worse than silence. The map above is the
+        // whole report in that case, and `foot` already explains why a principle
+        // can be blank. Do NOT replace this with an empty-state CTA that invents
+        // something to practise: see lib/misconception-cards.js on why a fabricated
+        // problem is the failure a learner never forgives.
+        + (noteCount
+            ? '<div class="a-go"><div class="copy">'
+              + '<strong>' + (noteCount === 1 ? 'One belief is doing the damage.'
+                  : noteCount + ' beliefs are doing the damage.') + '</strong>'
+              + '<span>Summit will walk you through them one at a time, with the moment '
+                + 'each one showed up open beside it.</span>'
+              + '</div>'
+              + '<button class="a-next" type="button" id="arrGo">Walk me through them '
+              + '<span class="ar">&rarr;</span></button></div>'
+            : '')
 
         + '</div>';
     }
@@ -3358,11 +3594,36 @@
       clearScoring(); $('resultState').textContent = '';
       const h1 = document.querySelector('#resultScreen h1');
       const md = studentReport || '';
-      const notes = (cards || []).filter((c) => c && c.kind === 'misconception');
-      // The report needs at least one note to be a report. An older scan, or one
-      // where nothing was asserted, falls back to the Scorer's prose rather than
-      // rendering an empty stepper.
-      if (notes.length) {
+      // ── WHAT MAKES A REPORT A REPORT (corrected 2026-08-28) ────────────────
+      // This branched on `notes.length` — the count of MISCONCEPTION cards — and
+      // that was the cause of walk blocker 4, "the report quality is
+      // non-deterministic". Read out of the database rather than the code:
+      //
+      //   probe-v2-c60497da (08-27 walk)  9 cards, EVERY ONE kind 'gap'   -> prose
+      //   probe-v2-35f71630              12 cards, gap/held/no_belief/... -> prose
+      //   probe-v2-4322be6e               6 misconceptions, ZERO problems -> cards
+      //
+      // So a scan where the Scorer found no WRONG BELIEF — only absences, declines
+      // and principles that held — threw away nine to twelve perfectly good cards
+      // and printed the raw markdown instead. Run A and Run B differed in what the
+      // Scorer CLASSIFIED, not in the material and not in catalog coverage: 4322be6e
+      // proves a misconception with no practice problem already rendered fine.
+      //
+      // The map is the report. Notes are one section of it, and the arrival screen
+      // already builds rows for gap, no_belief, held and unprobed. So the test is
+      // "is there anything to draw a map from", and the stepper button is what
+      // becomes conditional (see arrBuild) rather than the entire view.
+      //
+      // AUDIT: `arrRows`, not `cards.length` — a card with no principle_id draws no
+      // row, so a card set that cannot produce a map still falls back to prose.
+      // ⚠ AND THAT IS NOT THE LEGACY SESSIONS. An earlier version of this comment
+      // claimed the four pre-`kind` sessions (f67dd65b, 98d2824f, ae8994b0,
+      // 6b802f26) had no principle_id and would keep their prose. Queried
+      // 2026-08-28: every card in all four DOES carry one, and they carry real
+      // `principle` names, so they now render the map like anything else. That is
+      // a deliberate accepted change, not an accident — they lose nothing, because
+      // the write-up rides below the map whenever there is no stepper.
+      if (arrRows(cards).length) {
         // .catch on the OUTER chain too: everything inside the .then is already
         // wrapped, but a rejection from repFetchTranscript itself would otherwise
         // leave the report area empty with nothing rendered and nothing logged.
@@ -3489,10 +3750,63 @@
       $('resultState').textContent = 'That was a short probe — not enough to map your understanding yet. Come back when you want to go deeper.';
     }
 
-    // #2: poll the firewall-safe /result. Backoff (2.5s → 5s) over a generous
-    // ~6-min budget; on timeout offer a manual "Check again" instead of the old
-    // silent 100s dead-end. The session also stays re-viewable (enterResumedSession).
+    // #2: poll the firewall-safe /result. On timeout offer a manual "Check again"
+    // instead of the old silent 100s dead-end. The session also stays re-viewable
+    // (enterResumedSession).
+    //
+    // -- WALL CLOCK, NOT A POLL COUNT (2026-08-28) ------------------------
+    // This gave up at `tries >= 80` and called that "~6 min". It was not: every
+    // tick also AWAITS a fetch, and a backgrounded tab throttles timers to roughly
+    // one a minute -- so 80 polls was six minutes only on a fast connection in a
+    // focused tab, which is precisely when nobody needs a budget. Same lesson
+    // df44f5a learned on the decompose spinner, for the same reason. The budget is
+    // now the six minutes it always claimed, and it no longer silently changes
+    // when the cadence below is retuned.
+    // Test seam, same shape as __SCORING_CLOCK_SCALE: a spec cannot sit through six
+    // real minutes to prove the budget fires, or that a hidden tab does not spend
+    // it. Absent in production, where this is the six minutes it reads as.
+    const POLL_BUDGET_MS = Number(window.__TEST_SHORT_BUDGET_MS) || 6 * 60 * 1000;
+    // Fast while the answer could plausibly arrive, slower once the wait is
+    // officially unusual -- the decompose watch's 3s -> 10s drop, same shape.
+    // AUDIT: keyed off SCORING_LONG_WAIT_AT on purpose. Two independent clocks
+    // would drift, and the learner would be told "still working" by one of them
+    // while the other had already given up.
+    function pollDelayMs(elapsedS) {
+      if (elapsedS < 30) return 2500;
+      if (elapsedS < SCORING_LONG_WAIT_AT) return 5000;
+      return 10000;
+    }
+    // THE BUDGET DOES NOT RUN WHILE THE TAB IS HIDDEN.
+    // Moving from a poll COUNT to wall clock fixed the tab-throttling bug in one
+    // direction and opened it in the other: a phone that locks mid-scan gets its
+    // timers throttled to about one a minute, so under a plain wall clock the
+    // learner unlocks to "taking longer than expected" on a scan that finished
+    // ninety seconds in. The old count survived that by accident -- it kept asking
+    // until it had genuinely asked 80 times. Accumulating only visible time keeps
+    // what the wall clock was for (a real six minutes of a learner actually
+    // waiting) without punishing them for looking away.
+    // AUDIT: hidden time is not merely paused for the LEARNER, it is not polled
+    // either -- the throttled timer is the browser's call, not ours. What this
+    // guarantees is only that we never give up on a scan the learner never saw.
+    let pollStartedAt = 0;
+    let pollVisibleMs = 0;
+    let pollLastTickAt = 0;
+    function pollBudgetSpentMs() {
+      const now = Date.now();
+      if (!document.hidden && pollLastTickAt) pollVisibleMs += now - pollLastTickAt;
+      pollLastTickAt = now;
+      return pollVisibleMs;
+    }
     async function pollResult(tries) {
+      // Dated on the FIRST call of a cycle. "Check again" re-enters at tries=0, so
+      // a retry gets a fresh six minutes rather than inheriting a spent budget and
+      // giving up on its first tick.
+      // AUDIT: every caller passes 0 first (toScoring, and the retry button). If a
+      // future one does not, pollStartedAt stays 0, elapsedS becomes ~1.8e9 and the
+      // FIRST tick paints the give-up screen over a perfectly healthy scan. Dating
+      // it here rather than trusting the caller is what makes that impossible.
+      if (!tries) { pollStartedAt = Date.now(); pollVisibleMs = 0; pollLastTickAt = Date.now(); }
+      if (!pollStartedAt) { pollStartedAt = Date.now(); pollLastTickAt = Date.now(); }
       try {
         const res = await window.authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/result');
         const j = await res.json().catch(() => ({}));
@@ -3501,15 +3815,22 @@
         if (j.status === 'incomplete') { renderIncomplete(); return; }
         // 'results_delayed' (scoring in flight) or 'in_progress' → keep polling.
       } catch (e) { /* transient — keep trying */ }
-      const MAX_TRIES = 80;   // ~30s @2.5s + ~340s @5s ≈ 6 min before manual retry
-      if (tries >= MAX_TRIES) {
+      // TWO CLOCKS ON PURPOSE, and they measure different things. `elapsedS` is
+      // what the learner has been told about (scaled by the test seam, matched to
+      // the stage table) and it drives the cadence. `pollBudgetSpentMs()` is real
+      // visible milliseconds and it is the ONLY thing allowed to give up.
+      const elapsedS = scoringElapsedS(pollStartedAt);
+      if (pollBudgetSpentMs() >= POLL_BUDGET_MS) {
         clearScoring();
         $('resultState').innerHTML = 'Your results are taking longer than expected. <button id="retryPoll" class="finish-link">Check again</button>';
         const btn = $('retryPoll');
-        if (btn) btn.addEventListener('click', () => { startScoringCycle(); pollResult(0); });
+        // RETRY COPY, not first-run copy. Telling a learner who has already waited
+        // six minutes that "this usually takes about a minute" inverts the whole
+        // point of the estimate at the exact moment it matters most.
+        if (btn) btn.addEventListener('click', () => { startScoringCycle({ retry: true }); pollResult(0); });
         return;
       }
-      setTimeout(() => pollResult(tries + 1), tries < 12 ? 2500 : 5000);
+      setTimeout(() => pollResult(tries + 1), pollDelayMs(elapsedS));
     }
 
     // Disable the start button during a start attempt so it can't be double-fired.

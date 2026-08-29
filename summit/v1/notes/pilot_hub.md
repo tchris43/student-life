@@ -920,9 +920,7 @@ Tier 3 and the section at the bottom of this doc applies instead.
       body pinning code-plus-sentence. Gate 2393/2393, 12 unit + 13 browser, every
       counter-example injected and observed red.
 
-      ⚠ **Blockers 5 and 6 are now CLOSED — see the row below.** Blocker 4
-      (non-deterministic report quality) is still open, and the 2026-08-28 dig found
-      its actual cause. This row closes
+      ⚠ **Blockers 4, 5 and 6 are now CLOSED — see the rows below.** This row closes
       1-3 only.
 
       **REPORT QUALITY IS NON-DETERMINISTIC — blocker 4.** Run A fell back to
@@ -998,6 +996,73 @@ Tier 3 and the section at the bottom of this doc applies instead.
       whether "Usually about a minute" is the right voice. That is still Taylor's
       eyes. The 80s/100s thresholds also rest on n=22 and will go stale on any
       Scorer model or prompt change.
+
+- [x] **Blocker 4 CLOSED 2026-08-28 — "the report quality is non-deterministic" was
+      never about the catalog.** `public/probe.html`;
+      `tests/browser/report-no-misconception.spec.js` (13 specs).
+
+      **THE CAUSE, read out of the database, not the code.** `renderReport` branched
+      on the count of cards with `kind === 'misconception'`:
+
+      | session | cards | rendered |
+      |---|---|---|
+      | probe-v2-c60497da (08-27 walk) | 9, **every one `kind:'gap'`** | prose |
+      | probe-v2-35f71630 | 12 — gap/held/no_belief/unprobed | prose |
+      | probe-v2-4322be6e | 6 misconceptions, **zero practice problems** | **cards** |
+
+      So a scan where the Scorer found no WRONG BELIEF — only absences, declines and
+      principles that held — threw nine to twelve real cards away and printed the raw
+      markdown. Run A vs Run B differed in what the Scorer CLASSIFIED, not in the
+      material and not in coverage. **The practice problem was never the trigger:**
+      4322be6e proves a misconception card with no catalog problem already rendered,
+      reading "No problem authored yet". Nothing was built to generate a problem, and
+      nothing should be — `lib/misconception-cards.js` still holds.
+
+      **Taylor ruled fork 1 (2026-08-28):** render the arrival screen whenever there
+      are any cards; hide the "Walk me through them" button when there are no notes.
+
+      **Two things the intent-check caught that would have shipped a WORSE report
+      than the prose it replaced:**
+      - **The map would have been nameless.** A `kind:'gap'` card stores
+        `principle: null` and `probe_principle_gaps` carries no name, so the rows
+        rendered **"P1".."P9"** — screenshotted on Taylor's own session after the
+        fix was first called done. Names live only in the Scorer's prose, in TWO
+        shapes: `**P2 — Base case**` (which `parseStudentReport` matches) and
+        `**Base case (P2):**` / `**Merge remainder (P4, partial):**` — which is what
+        c60497da actually contains, and which it does not. Both are matched now.
+      - **The write-up would have been lost.** The detail lived in the stepper, and
+        there is no stepper on a zero-note report. c60497da's prose is the inline
+        shape, so `parsed.advice` came back empty too — the map alone would have been
+        nine rows and nothing else. The full write-up now rides below the map
+        whenever there is no stepper, under the same overflow contract as the
+        fallback view (it is the same markdown, so it carries the same code blocks).
+
+      ⚠ **A comment written during this fix was FALSE and is corrected in place.** It
+      claimed the four pre-`kind` legacy sessions (f67dd65b, 98d2824f, ae8994b0,
+      6b802f26) had no `principle_id` and would keep their prose. Queried: every card
+      in all four HAS one, and real `principle` names — they now get the map, and
+      lose nothing because the write-up rides below it.
+
+      **Passes:** intent-check RAN (second pass, on this change alone) and produced
+      the two findings above plus three test defects, all fixed — a fixture that gave
+      every gap card a `label` and so never exercised the real naming path, a
+      fallback test that would have gone green on a THROWN `arrBuild`, and a dead
+      `notes` variable. Blast-radius: N/A, nothing outside `probe.html` reads it.
+      Contract-test: N/A, no shared surface with >1 consumer. Gate clear (2428 unit).
+      Browser 189 passed / 27 failed — **the same 27 pre-existing files** as at HEAD.
+
+      **Counter-examples, all injected and observed red, then restored:** restoring
+      the `notes.length` branch; showing the stepper button unconditionally;
+      branching on `cards.length` instead of `arrRows().length`; dropping the
+      prose-name fallback; dropping the inline `Name (Pn):` pattern; dropping the
+      write-up; and removing the write-up's `overflow-x` so its code block clips.
+
+      **STILL TAYLOR'S EYES, not covered by any test:** whether the band headline
+      ("The understanding is forming — real in places") and the `3 gaps · 5 shaky ·
+      1 solid` tally read honestly on a scan where the cards say *absence* but the
+      scores run 20-72. That mismatch is upstream of this screen — the Scorer wrote
+      those scores and that `kind` — and it is worth a look before the pilot.
+      Screenshots: `qa-reports/2026-08-28/no-misconception-report-{DESKTOP,PHONE}.png`.
 
       **NOT TESTED, still:** OCR on an untuned layout — Taylor pasted text rather
       than uploading a PDF, so nothing was extracted. Going into the demo untested.
