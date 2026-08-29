@@ -290,6 +290,12 @@
 
     /* decomposing indicator */
     #decomposing { display: none; padding: 22px 6px 18px; margin-top: 10px; }
+    /* Shown ONLY when two or more probes are building at once -- see renderDzCount.
+       Empty (and so zero-height) in the single-carve case, which is what a
+       professor sees almost always. */
+    .dz-count { font-size: 12.5px; font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase;
+                color: var(--su-mid, #6a6a62); margin-bottom: 7px; }
+    .dz-count:empty { display: none; }
     .dz-msg { font-size: 16.5px; font-weight: 600; letter-spacing: 0.2px; color: #1a1a3e; min-height: 23px; transition: opacity .4s ease; }
     .dz-msg.fading { opacity: 0; }
     .dz-bar { position: relative; height: 4px; border-radius: 999px; background: #eceaf3; overflow: hidden; margin: 17px 0 15px; }
@@ -443,6 +449,7 @@
                two links off this page are removed. -->
 
           <div id="decomposing">
+            <div class="dz-count" id="dzCount"></div>
             <div class="dz-msg" id="dzMsg">Building your understanding check</div>
             <div class="dz-bar" aria-hidden="true"></div>
             <div class="dz-note">This can take a few minutes for a large file. You can leave this page open — it’ll appear below when it’s ready. If it didn’t finish, you’ll be able to try again.</div>
@@ -1264,7 +1271,7 @@
       $('decomposing').style.display = 'block';
       $('dzMsg').textContent = text;
     }
-    function stopDz() { if (dzTimer) clearInterval(dzTimer); dzTimer = null; dzPinned = false; $('decomposing').style.display = 'none'; }
+    function stopDz() { if (dzTimer) clearInterval(dzTimer); dzTimer = null; dzPinned = false; $('decomposing').style.display = 'none'; renderDzCount(); }
 
     // #decomposing is ONE box, but a professor can have several materials carving at
     // once -- loadMaterials arms a watch per decomposing row. So the first material
@@ -1335,9 +1342,27 @@
       return title ? title + ' — ' : '';
     }
 
+    // How many carves are in flight. dzLabel already names WHOSE wait a message
+    // describes, but it only reaches two messages -- the pass-N line and the
+    // long-wait notice -- and neither fires early. So through the whole normal
+    // rotation two simultaneous carves looked exactly like one, and the professor
+    // had no way to tell whether his second upload had registered at all.
+    // (Taylor hit this uploading four walkthrough materials back to back.)
+    //
+    // Same rule as dzLabel: SILENT at one. That is the case Reynolds sees and it
+    // is not ambiguous, so it pays nothing for a clarification it does not need.
+    // Must be called after every watching.set / watching.delete -- the count is
+    // read live, never cached, because a carve can finish mid-rotation.
+    function renderDzCount() {
+      const el = $('dzCount');
+      if (!el) return;
+      el.textContent = watching.size >= 2 ? 'Building ' + watching.size + ' probes' : '';
+    }
+
     function watchDecomposing(materialId, material) {
       if (watching.has(materialId)) return;
       watching.set(materialId, (material && material.title) || '');
+      renderDzCount();
       dzEnsureVisible();
       const cfg = dzPollCfg();
       // Date the wait from when the MATERIAL was created, not from when this watch
@@ -1352,7 +1377,7 @@
       let lastAttempt = 0;
       let announced = false;
       let timer = null;
-      const stop = () => { if (timer) clearTimeout(timer); timer = null; watching.delete(materialId); };
+      const stop = () => { if (timer) clearTimeout(timer); timer = null; watching.delete(materialId); renderDzCount(); };
       const poll = async () => {
         try {
           const res = await authedFetch('/api/probe/v2/material/' + encodeURIComponent(materialId) + '/status');
