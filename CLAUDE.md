@@ -4,6 +4,7 @@
 
 **At the start of every conversation, before doing anything else:**
 
+0. **Check for `WORKTREE_TASK.md` at the repo root. If it exists, READ IT FIRST and treat it as this session's scope.** It means you are in a dedicated worktree with one assigned job, and the brief carries the diagnosis already done, the forks Taylor still has to rule, the file surface you own, and which mandatory stops apply. Do not re-derive what it already states, and do not widen past its scope. The file is excluded via `.git/info/exclude` — it is local to that worktree and must never be committed or merged. If it is absent, you are in the main checkout and steps 1–2 apply as normal.
 1. **Read the active gameplan memory file:** `project_summit_summer_2026_gameplan.md`. This is the umbrella strategic plan — phases, deadlines, decision gates, burnout rules, and the current top-priority parallel tracks (e.g. Momentum backend with the Reynolds deadline).
 2. **Check today's date** against any deadlines in the gameplan. Surface anything urgent.
 
