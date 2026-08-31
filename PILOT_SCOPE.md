@@ -1,0 +1,59 @@
+# Summit Pilot Scope — Professor Reynolds (BYU CS)
+
+Single source of truth for what we're building for this pilot. If it's not in here, it's backlog, not work.
+
+---
+
+## The three jobs (don't merge these)
+
+### 1. Intro CS — Exam Readiness Check
+**Input:** Professor uploads an exam (currently includes code-based questions).
+**Output:** A readiness signal — are students prepared or not.
+**Mode:** Free diagnostic. Not the paid learning product.
+**Success metric (proposed):** Correlation between Summit's readiness signal and actual exam performance. Simplest version: run it before the exam, then compare flagged-as-unprepared students' actual scores against flagged-as-prepared. You don't need a control group for a v1 pilot — you need the signal to *predict* something real.
+
+### 2. Interview Prep — Understanding Diagnostic
+**Input:** Ongoing coursework / prep material.
+**Output:** Where each student understands vs. misunderstands. Diagnostic only — no gap-closing in this class.
+**Mode:** Free diagnostic.
+**Success metric (proposed):** Qualitative — does the professor look at the gap map and say "yes, that matches what I see in office hours / grading"? This is a validation-of-signal-accuracy test, not an outcomes test. Testimonials/professor confirmation is the right metric here, not exam scores.
+
+### 3. DB Modeling — Conceptual Understanding (Paid)
+**Input:** Student project work.
+**Output:** Confirmation the student understands the concepts behind what they built, not just that they made it work.
+**Mode:** Paid learning mode.
+**Success metric (proposed):** Final project quality/grading rubric performance, compared for students who used Summit's learning mode vs. those who didn't. This is your closest thing to an outcomes test, and it's also your best conversion-rate data point (free diagnostic → paid mode uptake) since it's the one class where paid mode is actually offered.
+
+**Why three metrics, not one:** each class is testing a different claim (predictive accuracy / diagnostic accuracy / learning outcome). Picking one metric and forcing it onto all three will just produce noise you can't interpret.
+
+---
+
+## Non-goals for this pilot
+- FERPA / BYU formal approval — explicitly deferred (zyBooks model: not certified, but mandatable and reports scores)
+- General open-ended tutoring outside these three flows
+- Any use case not requested by Reynolds for these three classes
+- [add more as they come up — anything you're tempted to build that isn't above goes here, not into work]
+
+---
+
+## Grading scale
+Replace the numeric grading scale with a tiered scale: **Core → Advanced → Mastery** (naming TBD — confirm final tier names and count with Reynolds).
+- Each tier needs a clear, explicit rubric — not just a score cutoff translated into a label. A student (and Reynolds) should be able to read the rubric and know exactly what separates "Core" from "Advanced" for a given concept.
+- This applies across all three classes, but the rubric content per tier will differ by class (readiness vs. diagnostic vs. mastery-of-concept).
+- Non-goal: don't build a configurable/arbitrary-tier system for this pilot — hardcode the pilot's tier set and rubrics, generalize later if it proves out.
+
+## Blockers (must fix before pilot can run)
+1. Exam upload rejects code-based exam content (intro CS blocker)
+2. Probe questions don't format well
+3. Original question generation doesn't work
+4. Decomposer/architect pipeline ordering — evaluate placing master decomposer + architect at the end of probe/decompose
+5. Stripe integration not reliable (DB modeling paid-mode blocker)
+6. Grading scale conversion — numeric → Core/Advanced/Mastery, with rubric definition per tier per class
+
+## Open decisions
+- [ ] Confirm the three success metrics above with Reynolds directly — does he agree these are the right bars, and does he have a timeline/deadline per class?
+- [ ] What's the minimum viable fix for the upload rejection — reject gracefully with guidance, or actually parse code-based questions?
+- [ ] Final tier names/count for the grading scale, and who owns writing the per-class rubrics (you, Reynolds, or jointly)?
+
+---
+*Last updated: 2026-08-31. Anything not traceable to a line above is backlog — log it in BACKLOG.md, don't build it.*
