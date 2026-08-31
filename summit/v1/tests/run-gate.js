@@ -78,23 +78,49 @@ function findFreePort() {
   });
 }
 
+// Can the gate's own server actually BIND this port? An HTTP probe cannot answer
+// that: a process can hold a port at the TCP level while never speaking HTTP —
+// a half-dead dev server, a zombie left by a killed session, a proxy that accepts
+// and hangs. probeOnce() times out against all of those and reports "free", the
+// gate then starts its server on a port it cannot have, and the only symptom is
+// "server did not become ready within 15000ms" with an empty server log.
+// Origin: Taylor 2026-08-31 — a zombie from a concurrent session held 3000 exactly
+// this way and blocked a push; by the time it was diagnosed the zombie had exited,
+// which is the signature of a port race rather than a code fault.
+function isPortBindable(port) {
+  return new Promise((resolve) => {
+    const srv = net.createServer();
+    srv.once('error', () => resolve(false));
+    srv.listen(port, '0.0.0.0', () => srv.close(() => resolve(true)));
+  });
+}
+
 async function main() {
   // AUDIT: refuse to run if something's already on the port. Otherwise the
   // gate would silently test against whatever non-mock server is there and
   // either pass-by-luck or fail-for-wrong-reason. Both poison the gate's signal.
-  if (await probeOnce(500)) {
+  // Two distinct conditions, both meaning "not ours": something ANSWERS HTTP here,
+  // or something merely HOLDS the port. Checking only the first is what let the
+  // zombie case through.
+  const answering = await probeOnce(500);
+  const held = answering || !(await isPortBindable(PORT));
+  if (held) {
     if (PORT_WAS_PINNED) {
       // An explicit PORT is an instruction, not a preference — honor it and stop,
       // so a CI config that pins a port never silently drifts to another one.
-      console.error(`ERROR: something is already responding on ${SERVER_URL}`);
+      console.error(answering
+        ? `ERROR: something is already responding on ${SERVER_URL}`
+        : `ERROR: port ${PORT} is held by another process (it accepts connections but does not answer HTTP)`);
       console.error('  PORT was set explicitly, so the gate will not move. Stop that server.');
       process.exit(2);
     }
     const free = await findFreePort();
-    console.log(`Port ${PORT} is busy (a dev server?) — running the gate on ${free} instead.`);
+    console.log(answering
+      ? `Port ${PORT} is busy (a dev server?) — running the gate on ${free} instead.`
+      : `Port ${PORT} is held but not answering (a zombie?) — running the gate on ${free} instead.`);
     PORT = free;
     SERVER_URL = `http://localhost:${PORT}`;
-    if (await probeOnce(500)) {
+    if (await probeOnce(500) || !(await isPortBindable(PORT))) {
       // Something grabbed it between the probe and now. Rare, but a gate that
       // tests an unknown server is worse than a gate that stops.
       console.error(`ERROR: ${SERVER_URL} became busy while starting. Re-run the gate.`);
