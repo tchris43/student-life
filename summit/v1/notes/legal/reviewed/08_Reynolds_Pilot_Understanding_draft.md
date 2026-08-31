@@ -1,4 +1,7 @@
-# Summit Pilot — Written Understanding (DRAFT)
+# Summit Pilot — Written Understanding
+
+**DRAFT for Prof. Reynolds' review — not for signature yet.** See the note at the
+foot of §8 on why the signature waits.
 
 **Between:** Christensen Harker LLC ("Summit") and **Prof. Michael Reynolds**, Computer Science,
 Brigham Young University
@@ -10,11 +13,6 @@ Brigham Young University
 > **NOT LEGAL ADVICE.** A non-lawyer draft. This is deliberately **not** a data-processing
 > agreement and **not** a university procurement instrument. It exists so the scope of the
 > pilot lives on paper instead of in two people's memory.
-
-> **Drafting note — keep it one page.** The value of this document is that a busy professor
-> reads all of it. If counsel expands it into a contract, it stops doing its job. Ask counsel
-> whether a signed letter of understanding is the right instrument, or whether an exchange of
-> emails is sufficient and lower-friction.
 
 ---
 
@@ -94,10 +92,13 @@ These four points are the foundation of the entire pilot. Everything else depend
    a class roster. Any list the professor sees is built from students who chose to
    participate, not from a roster the institution provided.
 
-> **Why this matters, stated plainly for the record.** This pilot operates without a formal
-> institutional data-privacy review **specifically because** student use is voluntary, because
-> what Summit measures is never graded, and because anything the professor sees above the
-> baseline is shared by the student's own choice. The governing idea in one sentence:
+> **Why this matters, stated plainly for the record.** Student use being voluntary, what
+> Summit measures never being graded, and anything above the baseline being shared by the
+> student's own choice are the reasons we believe this pilot sits outside BYU's required
+> data-privacy process. **We are not relying on that reading alone.** Summit is going through
+> BYU's Vendor Security Risk Assessment with the CES Security Operations Center regardless,
+> because "nonpublic institutional data" is BYU's term to define and not ours to interpret in
+> our own favour. The governing idea in one sentence:
 > **Summit is not a university vendor here — it is a tool students choose to use, that
 > happens to let them show results to their professor.** So long as that is true, the student
 > is the one disclosing their own information, and no institutional record is being handed to
@@ -359,3 +360,15 @@ Either party may end the pilot at any time, for any reason, with no penalty (§6
 |---|---|
 | **Prof. Michael Reynolds** | ______________________________   Date: ____________ |
 | **For Christensen Harker LLC** | ______________________________   Date: ____________ |
+
+> **Why the signature waits, and it is not hesitation.** Summit is currently going
+> through BYU's Vendor Security Risk Assessment (§2). If that review comes back asking
+> for anything — institutional SSO, a data-sharing agreement, a change to what is
+> retained — those terms belong **in this document** rather than bolted on afterward.
+> An amended agreement invites the question of what else might change; a complete one
+> does not. The review is typically one to two weeks.
+>
+> So this version is for Prof. Reynolds to **read and correct**. The paragraph most
+> worth his attention is **§2.3** — the alternative assignment — because it is the term
+> that lands on him rather than on us, and because the whole voluntary framing depends
+> on it being real.
