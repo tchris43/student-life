@@ -83,6 +83,24 @@ Prior Scott context worth checking before asking him again:
 `summit/v1/notes/scott_pedagogy_queue.md`, `summit/v1/notes/feedback_registry.md`,
 and the linked `scott_feedback_*` docs.
 
+### The mandatory-stop list — overrides "fill it if you're confident"
+
+Steps 2.1–2.4 above are a *confidence* test, and confidence is exactly what
+fails on the decisions that cost the most: the ones where the obvious default
+feels certain and is wrong only because Scott's pedagogy attaches a meaning the
+default lacks. Nothing there feels like a question, so nothing gets asked.
+
+So the sourcing order does not apply to these areas. A decision touching any of
+them is a `[SCOTT]` or `[TAYLOR]` fork **even when tier 2/3/4 produced a
+confident answer** — cite the source next to the fork, but still surface it:
+
+**scoring · consent/privacy · session state · auth or paywall · prompt content**
+
+Outside those areas the reverse holds, and it is just as load-bearing: pick the
+obvious default, tag it `[ASSUMED]`, and keep moving. Do not manufacture forks
+out of plumbing to look thorough — a long fork list is what makes the short one
+unreadable.
+
 ---
 
 ## Step 3 — Write the tagged draft
@@ -152,6 +170,23 @@ One turn, three parts, nothing else:
 
 Everything else — sourcing trail, what the wiki already answered, cross-refs —
 goes in the draft document, not in the turn.
+
+---
+
+## Front-loading is not zero supervision
+
+This skill exists so Taylor rules on a batch of decisions in one context instead
+of being interrupted every few minutes mid-build. That trade is real and it is
+the right one. What it cannot do is move *every* decision before the build.
+
+Two rulings still land after the code does, and the skill must say so rather
+than implying the up-front batch was the whole of it:
+
+- the **intent-check decision-list** on the diff (a few lines, not a diff read), and
+- the **blast-radius list**, if the build moved a surface with more than one consumer.
+
+Say this explicitly in the step-5 line. The failure mode is Taylor believing he
+has already made every call, and treating the post-build lists as a formality.
 
 ---
 
