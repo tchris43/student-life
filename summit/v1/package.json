@@ -14,7 +14,8 @@
     "test:live": "bash tests/live_verify.sh",
     "test:browser": "playwright test",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "ui:gallery": "node scripts/ui-gallery.js"
   },
   "keywords": [],
   "author": "",

@@ -73,6 +73,67 @@
   .report li { margin-bottom: 12px; }
   .report strong { color: var(--ink); }
 
+  /* The verdict block — the first thing the learner sees when the scan ends.
+     Mirrors the live report's `.arr` header (public/probe.html arrBuild): a
+     count-up dial, the band sentence, the tally, then every principle ranked
+     weakest first. Rebuilt in this page's own tokens rather than copied, so it
+     reads as one page with the transcript above it.
+     AUDIT: band cuts and dial colours are hand-mirrored from probe.html
+     gvBand/gvStatus. If those thresholds move, this drifts silently — it is a
+     static snapshot page, so the cost is a stale demo, not a wrong report. */
+  .verdict {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 24px 26px; display: grid; grid-template-columns: 128px 1fr; gap: 0 28px; align-items: center;
+  }
+  .verdict .dial { position: relative; width: 128px; height: 128px; }
+  .verdict .dial svg { width: 128px; height: 128px; transform: rotate(-90deg); }
+  .verdict .dial circle { fill: none; stroke-width: 9; }
+  .verdict .dial .tr { stroke: #ecece6; }
+  .verdict .dial .fl {
+    stroke: var(--bandc); stroke-linecap: round;
+    stroke-dasharray: 358; stroke-dashoffset: 358;
+    transition: stroke-dashoffset 1.3s cubic-bezier(.22,.8,.28,1);
+  }
+  .verdict.in .dial .fl { stroke-dashoffset: var(--dashoff); }
+  .verdict .rd {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 2px;
+  }
+  .verdict .rd .n { font: 600 34px/1 ui-sans-serif, system-ui, sans-serif; color: var(--ink); }
+  .verdict .rd .d { font: 500 9.5px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: 1.2px; text-transform: uppercase; color: var(--dim); }
+  .verdict .eyebrow { font: 600 11.5px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: 1.4px; text-transform: uppercase; color: var(--dim); margin: 0 0 8px; }
+  .verdict h3 { font: 600 19px/1.4 "Iowan Old Style", Palatino, Georgia, serif; color: var(--ink); margin: 0 0 14px; }
+  .verdict .tally { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0; padding: 0; }
+  .verdict .tally li { display: flex; align-items: center; gap: 7px; font: 500 13.5px/1 ui-sans-serif, system-ui, sans-serif; color: var(--dim); }
+  .verdict .tally b { color: var(--ink); font-weight: 600; }
+  .verdict .tally i { width: 8px; height: 8px; border-radius: 50%; background: #d8d8d0; }
+  .verdict .tally .s-gap i { background: #b8412f; }
+  .verdict .tally .s-fragile i { background: #d3a02f; }
+  .verdict .tally .s-holding i { background: #4a7c59; }
+  @media (max-width: 560px) { .verdict { grid-template-columns: 1fr; gap: 18px; justify-items: start; } }
+
+  /* Where you stand — one bar per principle, weakest first. */
+  .stand { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 22px 14px; margin-top: 14px; }
+  .stand .cnt { display: block; font: 500 12.5px/1 ui-monospace, "JetBrains Mono", Menlo, monospace; color: var(--dim); padding: 14px 0 4px; }
+  .srow { display: grid; grid-template-columns: 1fr 150px 34px; gap: 0 18px; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--line); }
+  .srow:last-child { border-bottom: none; }
+  .srow .lb { font-size: 15px; color: var(--ink); }
+  .srow .pid { font: 600 10.5px/1 ui-monospace, Menlo, monospace; color: var(--dim); margin-right: 8px; }
+  .srow .bar { position: relative; height: 6px; border-radius: 3px; background: #ecece6; overflow: hidden; }
+  .srow .bar i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 3px; background: #d8d8d0; transition: width .7s cubic-bezier(.22,.8,.28,1); }
+  .verdict-in .srow .bar i { width: var(--w); }
+  .srow.gap .bar i { background: #b8412f; }
+  .srow.fragile .bar i { background: #d3a02f; }
+  .srow.holding .bar i { background: #4a7c59; }
+  .srow .sc { text-align: right; font: 600 13.5px/1 ui-monospace, "JetBrains Mono", Menlo, monospace; color: var(--ink); }
+  .srow.none .lb, .srow.none .sc { color: var(--dim); }
+  .standfoot { font: 400 13.5px/1.6 ui-sans-serif, system-ui, sans-serif; color: var(--dim); margin: 12px 0 0; max-width: 62ch; }
+  @media (max-width: 560px) { .srow { grid-template-columns: 1fr 60px; } .srow .bar { display: none; } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .verdict .dial .fl, .srow .bar i { transition: none; }
+  }
+
   /* Score cards — one per concept, worst first, the way the learner sees them. */
   .card {
     background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
@@ -200,6 +261,121 @@ function maprow(c) {
   return h + '</div></div>';
 }
 
+// Status + band, hand-mirrored from probe.html gvStatus/gvBand so the demo
+// bands a score the same way the live report does.
+function vStatus(score) {
+  if (typeof score !== 'number') return 'none';
+  if (score >= 65) return 'holding';
+  if (score >= 50) return 'fragile';
+  return 'gap';
+}
+function vBand(score) {
+  if (score >= 85) return 'Expert territory — multiple perspectives and topic-wide depth.';
+  if (score >= 70) return 'This holds under pressure and transfers. Solid understanding.';
+  return 'The understanding is forming — real in places, with holes still to close.';
+}
+
+// The verdict block + the weakest-first standing map. `lectureScore` is
+// OPTIONAL in the Scorer's schema, so a snapshot without one still renders —
+// no dial, and the read leads on the counts. Never renders a 0 for a missing
+// number, same rule as the live report.
+function verdict(d) {
+  var cards = (d.cards || []).filter(function (c) { return c && (c.principle || c.label); });
+  if (!cards.length) return '';
+
+  var rows = cards.map(function (c) {
+    return {
+      name: c.principle || c.label,
+      score: (typeof c.score === 'number') ? c.score : null,
+      status: c.kind === 'unprobed' ? 'none' : vStatus(c.score)
+    };
+  });
+  var scored = rows.filter(function (r) { return r.status !== 'none'; })
+    .sort(function (a, b) { return a.score - b.score; });
+  var unprobed = rows.filter(function (r) { return r.status === 'none'; });
+  rows = scored.concat(unprobed);
+
+  function n(st) { return rows.filter(function (r) { return r.status === st; }).length; }
+  var counts = { gap: n('gap'), fragile: n('fragile'), holding: n('holding'), none: n('none') };
+  var probed = rows.length - counts.none;
+
+  var has = typeof d.lectureScore === 'number';
+  var DIAL = { gap: '#b8412f', fragile: '#d3a02f', holding: '#4a7c59' };
+  // 358 ≈ the circumference of the r=57 track. Offset 0 would be a full ring.
+  var dashoff = has ? Math.round(358 - (358 * Math.max(0, Math.min(100, d.lectureScore)) / 100)) : 358;
+  var line = has
+    ? vBand(d.lectureScore)
+    : ((counts.gap + counts.fragile)
+        ? 'Your scan surfaced ' + (counts.gap + counts.fragile) + ' place' +
+          ((counts.gap + counts.fragile) === 1 ? '' : 's') + ' where the understanding gave way.'
+        : 'You held every principle the scan reached.');
+
+  var tally = ''
+    + (counts.gap ? '<li class="s-gap"><i></i><b>' + counts.gap + '</b> gap' + (counts.gap === 1 ? '' : 's') + '</li>' : '')
+    + (counts.fragile ? '<li class="s-fragile"><i></i><b>' + counts.fragile + '</b> shaky</li>' : '')
+    + (counts.holding ? '<li class="s-holding"><i></i><b>' + counts.holding + '</b> solid</li>' : '')
+    + (counts.none ? '<li><i></i><b>' + counts.none + '</b> not probed</li>' : '');
+
+  var h = '<h2>What surfaced</h2>'
+    + '<div class="verdict" id="verdict" style="--bandc:' +
+        (has ? DIAL[vStatus(d.lectureScore)] : '#d3a02f') + '; --dashoff:' + dashoff + '">';
+
+  if (has) {
+    h += '<div class="dial"><svg viewBox="0 0 128 128" aria-hidden="true">'
+      + '<circle class="tr" cx="64" cy="64" r="57"></circle>'
+      + '<circle class="fl" cx="64" cy="64" r="57"></circle></svg>'
+      + '<div class="rd"><span class="n" id="vnum" data-to="' + d.lectureScore + '">0</span>'
+      + '<span class="d">of 100</span></div></div>';
+  }
+
+  h += '<div><p class="eyebrow">Your read</p><h3>' + esc(line) + '</h3>'
+    + '<ul class="tally">' + tally + '</ul></div></div>';
+
+  h += '<div class="stand"><span class="cnt">Weakest first &middot; ' + probed +
+       ' of ' + rows.length + ' principles probed</span>';
+  h += rows.map(function (r, i) {
+    return '<div class="srow ' + r.status + '" style="--w:' +
+      (r.score === null ? 0 : Math.max(2, r.score)) + '%">'
+      + '<span class="lb">' + esc(r.name) + '</span>'
+      + '<span class="bar"><i style="transition-delay:' + (150 + i * 55) + 'ms"></i></span>'
+      + '<span class="sc">' + (r.score === null ? '&mdash;' : r.score) + '</span></div>';
+  }).join('');
+  h += '</div>';
+
+  if (counts.none) {
+    h += '<p class="standfoot"><b>A scan samples.</b> It asks a set number of questions '
+      + 'and stops, so on a map this size it reaches most principles and never all of them. '
+      + counts.none + ' never came up in this conversation &mdash; they aren&rsquo;t scored, '
+      + 'and a blank here isn&rsquo;t a zero.</p>';
+  }
+  return h;
+}
+
+// The count-up and the bars filling behind it — the one orchestrated moment on
+// the page, matching the live report. Under prefers-reduced-motion the CSS
+// transitions are already off, so this just sets the final number.
+function wireVerdict() {
+  var el = document.getElementById('verdict');
+  if (!el) return;
+  requestAnimationFrame(function () {
+    el.classList.add('in');
+    document.getElementById('body').classList.add('verdict-in');
+  });
+
+  var num = document.getElementById('vnum');
+  if (!num) return;
+  var to = parseInt(num.getAttribute('data-to'), 10);
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { num.textContent = to; return; }
+  var start = null;
+  function step(ts) {
+    if (start === null) start = ts;
+    var p = Math.min((ts - start) / 1300, 1);
+    num.textContent = Math.round((1 - Math.pow(1 - p, 3)) * to);
+    if (p < 1) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+
 function card(c) {
   var h = '<div class="card">';
   h += '<div class="score">' + (c.score === null ? '&mdash;' : esc(c.score)) + '<small>of 100</small></div>';
@@ -254,6 +430,10 @@ fetch(current.slug + '.json')
       }
     }
 
+    // The verdict lands where the learner meets it: straight after the closing
+    // problem, before the per-concept cards it summarises.
+    html += verdict(d);
+
     if (d.cards && d.cards.length) {
       // Weakest first — the point of the cards is what to work on next.
       var cards = d.cards.slice().sort(function (a, b) {
@@ -267,6 +447,7 @@ fetch(current.slug + '.json')
     }
 
     document.getElementById('body').innerHTML = html;
+    wireVerdict();
 
     // The professor's half of the loop. Optional: a session with no published
     // map simply has no <slug>-map.json, and the section is skipped.

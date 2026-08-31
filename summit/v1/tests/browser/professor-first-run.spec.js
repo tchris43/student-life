@@ -143,7 +143,7 @@ test.describe('professor first run — zero materials', () => {
       // probe is" / "What even is a probe?".
       await expect(page.locator('#prof-firstrun'),
         'a brand-new account must be told what a probe IS').toBeVisible();
-      await expect(page.locator('#prof-firstrun')).toContainText('what your class misunderstands');
+      await expect(page.locator('#prof-firstrun')).toContainText('where their reasoning breaks');
       await expect(page.locator('#home-title')).toHaveText('Start with one lecture');
       await expect(page.locator('body'),
         'the page must not claim a class he does not have').not.toContainText('How your class is doing');
