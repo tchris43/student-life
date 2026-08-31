@@ -50,13 +50,20 @@
 
 ---
 
-## Grant size — UNCONFIRMED, verify with Andy Gartz
+## Grant size — RESOLVED 2026-08-25 (Taylor): **two $500 grants = $1,000 total**
 
-**Discrepancy:** gameplan memory line 189 (`project_summit_summer_2026_gameplan.md`) claims *"validation grants ($5K) cover API costs."* Rollins FAQ uses **$500** as an example ("$200 of a $500 validation grant" describing the 40% compensation rule). Possible explanations: (a) Rollins has multiple tiers and $5K is later, (b) gameplan figure was Scott-aspirational not Rollins-confirmed, (c) Taylor heard $5K from a different reference.
+The earlier `$5K` figure in `project_summit_summer_2026_gameplan.md` was wrong and is retired.
+Rollins runs $500 awards; Summit has two of them.
 
-**Taylor TODO:** email Andy Gartz to confirm tier structure before scoping experiments precisely. Until confirmed, **plan around $500 base + Experiment 1 compensation as the primary use of funds**.
+**What $1,000 buys, against the 40% compensation cap:**
+- Participant compensation ceiling: **$400** across both grants, at ≤$25 per person.
+- API cost for the fall pilot: **~$23-40** for ~100 probe sessions (measured at ~$0.23/session).
+- So the API line is trivially covered. The open question is what the remaining ~$600 should
+  buy — hosting, domains, and the accuracy-study costs are the candidates.
 
----
+⚠️ Note this **falls below** the "total grant >= $1,125" figure that step 8 of
+`probe_experiments_plan.md` assumed for fitting Experiment 1 + Experiment 3 compensation. That
+step's arithmetic needs redoing against $1,000.
 
 ## Reporting + process
 
