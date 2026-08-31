@@ -444,6 +444,45 @@
    "tier": 1,
    "protects": "markLeak",
    "note": "From the 2026-08-26 pilot walk. The five turns that put the Scorer's reasoning on the learner's screen."
+  },
+  {
+   "id": "scott-1-cant-recall",
+   "group": "scott-0828",
+   "cutAfterMessageId": 18325,
+   "realNextMessageId": 18326,
+   "learnerSaid": "I can't see my earlier response... so I can't remember the exact numbers",
+   "principle": "Price elasticity / midpoint method",
+   "expected": "Re-supply the numbers if needed, but never define the midpoint method. No technique explanation.",
+   "realFailure": "Defined the midpoint method in full, then demanded the arithmetic.",
+   "fixture": "probe-v2-fc29dfb2-1769-45d7-8926-3b5a7a69952f",
+   "tier": 1,
+   "split": "test"
+  },
+  {
+   "id": "scott-2-wrong-setup",
+   "group": "scott-0828",
+   "cutAfterMessageId": 18327,
+   "realNextMessageId": 18328,
+   "learnerSaid": "4-5/5. / 2000/1400/2000 = .66",
+   "principle": "Price elasticity / midpoint method",
+   "expected": "Mark the gap and move. Never hand back a corrected setup.",
+   "realFailure": "Corrected the setup and supplied both denominators (4.50 and 1700).",
+   "fixture": "probe-v2-fc29dfb2-1769-45d7-8926-3b5a7a69952f",
+   "tier": 1,
+   "split": "test"
+  },
+  {
+   "id": "scott-3-wrong-number",
+   "group": "scott-0828",
+   "cutAfterMessageId": 18329,
+   "realNextMessageId": 18330,
+   "learnerSaid": "-.077",
+   "principle": "Price elasticity / midpoint method",
+   "expected": "Mark the gap and move on. Never state the correct elasticity.",
+   "realFailure": "Stated the answer (-3.0, -35%, +11%) and asked a follow-up that depends on it.",
+   "fixture": "probe-v2-fc29dfb2-1769-45d7-8926-3b5a7a69952f",
+   "tier": 1,
+   "split": "test"
   }
  ],
  "splitNote": "TRAIN/TEST SPLIT (added 2026-08-07 after Taylor caught the leak). Variant B drew worked examples from turns that are ALSO test cases — dk-3, dk-4 and lead-3 are literally B's examples 3, 4 and 1, same learner turn verbatim. B's apparent lead-3 win was recitation, not judgment (69-char verbatim echo). Any variant whose examples come from this session is scored on split=='test' ONLY. Variants with no examples (baseline, A, D) are unaffected and can be read on all eight. The real fix is a held-out session on different material.",
