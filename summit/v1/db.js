@@ -4343,7 +4343,7 @@ async function getEncodingStatus(sessionId) {
 // rather than written as an orphan.
 async function appendFluencyRep({
   nodeId, drillSessionId = null, assistanceLevel = null, latencyMs = null, outcome = null,
-  turnIndex = null, level = null, scopeId = null,
+  turnIndex = null, level = null, scopeId = null, spanEnd = null,
 }) {
   const client = getClient();
   if (!client) throw new Error('appendFluencyRep requires Supabase to be configured');
@@ -4361,6 +4361,10 @@ async function appendFluencyRep({
   };
   if (level !== null && level !== undefined) row.level = level;
   if (scopeId !== null && scopeId !== undefined) row.scope_id = scopeId;
+  // #324 WHICH cumulative span this production covered (migration 098). Without
+  // it the span can only be inferred by COUNTING clean session reps, which
+  // silently advances a learner who REPEATS a span they had already cleared.
+  if (spanEnd !== null && spanEnd !== undefined) row.span_end = spanEnd;
   if (turnIndex !== null && turnIndex !== undefined) row.turn_index = turnIndex;
 
   // The keyed path UPSERTS against the partial unique index and ignores the
@@ -4549,11 +4553,50 @@ async function getFluencyRepsByNodeIds(nodeIds) {
   if (!client || !Array.isArray(nodeIds) || nodeIds.length === 0) return [];
   const { data, error } = await client
     .from('fluency_reps')
-    .select('id, node_id, assistance_level, latency_ms, outcome, created_at')
+    // `level` is selected because the escalation ladder (#324) partitions these
+    // rows by grain. Without it EVERY row reads as NULL -> legacy leaf (094's
+    // convention), a movement production never registers as having happened, and
+    // the cumulative rung silently never opens. Additive for every other reader:
+    // computeRetention folds created_at/outcome/assistance_level and ignores it.
+    .select('id, node_id, assistance_level, latency_ms, outcome, created_at, level')
     .in('node_id', nodeIds)
     .order('created_at', { ascending: true });
   if (error) {
     console.error('[db] getFluencyRepsByNodeIds failed:', error.message);
+    return [];
+  }
+  return data || [];
+}
+
+// -----------------------------------------------------------------------------
+// getFluencySessionReps - the CUMULATIVE-SESSION ledger for one scope (#324).
+//
+// WHY THIS CANNOT REUSE getFluencyRepsByNodeIds: a session-grain rep is NODE-LESS
+// by construction (migration 094 - a cumulative production spans every trunk and
+// no node represents it), and that function filters `.in('node_id', ids)`. A
+// node-less row can never match, so the span was invisible and the cumulative
+// rung could not advance. Migration 094 anticipated exactly this: "#324
+// certification will need its own reader rather than inheriting this one."
+//
+// Reads through 094's (scope_id, level, created_at) index. A handful of rows per
+// learner per scope - one per span the learner has ever produced.
+// AUDIT: span_end arrives NULL until migration 098 is applied. currentSpan
+// requires a finite span_end, so an un-migrated deployment simply re-offers span
+// 1-2 rather than advancing on a number it cannot read. Degrades, never skips.
+// -----------------------------------------------------------------------------
+async function getFluencySessionReps(scopeId) {
+  const client = getClient();
+  if (!client || !scopeId) return [];
+  const { data, error } = await client
+    .from('fluency_reps')
+    .select('id, assistance_level, outcome, created_at, level, span_end')
+    .eq('scope_id', scopeId)
+    .eq('level', 'session')
+    .order('created_at', { ascending: true });
+  if (error) {
+    // Fail-soft, matching every sibling read: a blip must not cost the learner
+    // the turn. The cost of returning [] is a re-offered span, not a wrong one.
+    console.error('[db] getFluencySessionReps failed:', error.message);
     return [];
   }
   return data || [];
@@ -7225,6 +7268,7 @@ module.exports = {
   appendSharpSentence,
   getSharpSentences,
   getFluencyRepsByNodeIds,
+  getFluencySessionReps,
   getFluencySpeedItemsByNodeIds,
   getFluencyTracesByNodeIds,
   // Day 3 helpers (project session stats)
