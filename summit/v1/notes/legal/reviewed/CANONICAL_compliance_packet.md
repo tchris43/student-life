@@ -47,7 +47,7 @@ not whether disclosure is automatic. See the zyBooks note under the table.)*
 | Tier | What the instructor sees | School process required |
 |---|---|---|
 | **Tier 1** | Aggregate, class-level — which concepts the class is collectively weak on. No individual attribution. | **None.** |
-| **Tier 2** | An individual student's results, under **the name that student gave us at signup**, disclosed to them before use. Automatic on completion. Voluntary because the student chose to use Summit, having a real alternative. | **None.** Student-supplied identity, student-initiated participation. **This is the fall pilot.** |
+| **Tier 2** | An individual student's results, under **a name that student typed themselves on the probe start screen**, disclosed to them before the first question. Automatic on completion. Voluntary because the student chose to use Summit, having a real alternative. | **None.** Student-supplied identity, student-initiated participation. **This is the fall pilot.** |
 | **Tier 3** | A **roster-linked** dashboard — identity supplied by the institution rather than the student — **or** required use with no alternative, **or** grading *results* rather than completion. | **FERPA designation + DPA + security review.** Not built, not this fall. |
 
 The fall pilot with Prof. Reynolds runs at **Tier 2**. The governing idea is unchanged:

@@ -133,9 +133,19 @@ Probe Mode is Summit's **free, enrolled-students-only** diagnostic tier. It meas
 > have assigned if Summit did not exist.
 >
 > **THE CONTRACT (Given / When / Then)**
-> - Given a student creates an account, When they sign up, Then they are told — before use, not
->   buried in terms — that completing a probe for a class shows their results to that professor
->   under the name they give. **The name is collected at account creation**, not at probe start.
+> - Given a student starts a probe, When they reach the start screen, Then they are told — plainly,
+>   before the first question — that completing it shows their name and results to the professor,
+>   and they give the name he knows them by. **The name stays where it already lives:
+>   `sessions.tester_name`, collected at probe start and written once on the first exchange.**
+>   The anonymous option is removed from that screen; the name field is not.
+>   > **VERIFIED 2026-08-31 — do NOT move this to signup.** `profiles` has **no name column**
+>   > (checked against the live schema: `user_id, credit_balance, total_paid_sessions, is_bypass,
+>   > created_at, updated_at, consent_seen_at, consent_research, consent_memory,
+>   > experiment_cohort, onboarding_completed, is_instructor`). An earlier draft of this spec said
+>   > the name was collected at account creation. **That was wrong** — it described a column that
+>   > does not exist and a signup step that was never built. Relocating it is a migration plus a
+>   > signup-flow change, buys nothing this pilot needs, and would put the legal docs ahead of the
+>   > code again. The disclosure moves to the start screen; the name does not move at all.
 > - Given a student completes a probe, When scoring finishes, Then the professor sees their name
 >   and their gaps. No rungs are offered, no ask is presented, no anonymous option exists.
 > - Given a student abandons a probe partway, When they never reach scoring, Then the professor

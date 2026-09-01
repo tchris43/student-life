@@ -131,13 +131,13 @@ per-result sharing choice that no longer exists. This section is the one student
 actually need, and it must match the product exactly.)*
 
 **7.1 If you complete a probe for a class, your professor sees your results.** This is
-how Summit works, it is the same for everyone, and we tell you here rather than asking
-you later. When you complete a probe a professor published, he sees **the name on your
-account and the specific gaps your probe found.**
+how Summit works, it is the same for everyone, and we tell you on the start screen before
+your first question rather than asking you later. When you complete a probe a professor
+published, he sees **the name you gave and the specific gaps your probe found.**
 
 | What your professor sees | |
 |---|---|
-| **Your name** | The name on your Summit account — the one you gave when you signed up. |
+| **Your name** | The name you give on the start screen, before the first question — the name your professor knows you by. |
 | **Your gaps** | The specific concepts your probe found you were shaky on. |
 | **Whether you finished** | If you start a probe and do not finish it, he sees that you started and did not finish, and no results. |
 

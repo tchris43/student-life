@@ -179,7 +179,7 @@ after their probe; it no longer exists.)*
 
 | What the professor sees | When |
 |---|---|
-| **The student's name** — the name on their Summit account | On completion |
+| **The student's name** — the one they enter on the start screen, before the first question | On completion |
 | **That student's specific gaps** | On completion |
 | **That a student started and did not finish** — no results | On abandonment |
 
