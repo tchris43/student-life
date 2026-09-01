@@ -47,7 +47,43 @@ const CSV_HEADER =
 function isSyntheticTraffic() {
   return (
     process.env.TEST_MOCK_ANTHROPIC === '1' ||
-    process.env.SUMMIT_SYNTHETIC_TRAFFIC === '1'
+    process.env.SUMMIT_SYNTHETIC_TRAFFIC === '1' ||
+    isTestHarness()
+  );
+}
+
+// True when this process IS a test run, regardless of which branches the test
+// chose to exercise. Deliberately independent of TEST_MOCK_ANTHROPIC.
+//
+// AUDIT (#350): TEST_MOCK_ANTHROPIC is the APP's canned-response short-circuit,
+// not a statement about the process. A unit test that needs a real code branch
+// legitimately CLEARS it and supplies a mock Anthropic client instead
+// (tests/unit/call-model-with-tool-streaming.test.js does exactly that, by
+// design and correctly). Such a test still loads .env, so db.isEnabled() is
+// true against PRODUCTION Supabase — and between 2026-08-12 and 2026-09-01 that
+// path inserted 7,410 stub rows into the real cost table as is_test=false,
+// reading as learner traffic on a corpus of ~5,400 genuine rows. #227 fixed the
+// mock-mode leak; this is the same leak through the door #227 did not cover.
+//
+// Two signals, because neither alone is sufficient:
+//   - NODE_TEST_CONTEXT is set by `node --test` in the child process it spawns
+//     per file, so it covers every gate test with no per-file opt-in to forget.
+//     It is NOT set when a test file is run as a plain script, or under
+//     --experimental-test-isolation=none.
+//   - SUMMIT_TEST_HARNESS is set explicitly by tests/run-gate.js and
+//     tests/run-unit.js, and is the one to set for any future runner.
+// AUDIT: this must NOT key off NODE_ENV — Render does not set it, so a
+// mis-set NODE_ENV=test in production would silently stop recording real spend.
+function isTestHarness() {
+  return (
+    process.env.SUMMIT_TEST_HARNESS === '1' ||
+    // AUDIT: non-empty, not merely `typeof === 'string'`. A declared-but-blank
+    // NODE_TEST_CONTEXT='' would otherwise read as "under test" and silently stop
+    // recording REAL learner spend — the same failure this fix exists to prevent,
+    // pointed the other way and strictly worse. Node sets 'child-v8' or
+    // 'top-level' here, never '', so nothing legitimate is excluded. Matches
+    // lib/feature-flags.js's rule that '' never reads as on.
+    !!process.env.NODE_TEST_CONTEXT
   );
 }
 
@@ -104,7 +140,18 @@ function recordTokenUsage({
   // to CSV, which is also what the token-usage integration test reads.
   // (run-gate.js already blanks SUPABASE_* for the server it SPAWNS — this covers
   // the in-process case it can't reach.)
-  if (db.isEnabled() && process.env.TEST_MOCK_ANTHROPIC !== '1') {
+  //
+  // AUDIT (#350): the same guard now also covers a TEST-HARNESS run whose mock
+  // mode is off. isTestHarness() is checked here rather than isSyntheticTraffic()
+  // on purpose: SUMMIT_SYNTHETIC_TRAFFIC marks an eval that makes REAL, BILLED
+  // calls, and that spend must keep landing in the DB (flagged is_test=true) or
+  // the true all-in bill becomes unreachable. Only mock mode and the test
+  // harness spend nothing, and only those two may write nowhere.
+  if (
+    db.isEnabled() &&
+    process.env.TEST_MOCK_ANTHROPIC !== '1' &&
+    !isTestHarness()
+  ) {
     db.recordTokenUsage(row);
     return;
   }
@@ -653,6 +700,7 @@ module.exports = {
   buildUsageRow,
   recordFromResponse,
   isSyntheticTraffic,
+  isTestHarness,
   calcCost,
   loadPrices,
   readAllUsage,

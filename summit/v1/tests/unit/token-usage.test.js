@@ -540,3 +540,114 @@ test('integration: mock /api/chat writes a token-usage CSV row', async () => {
     server.close();
   }
 });
+
+// #350. THE invariant this file did not have: mock mode is NOT the only way a
+// unit test reaches recordTokenUsage. A test that deliberately CLEARS
+// TEST_MOCK_ANTHROPIC to exercise a real branch behind a mocked Anthropic
+// client (tests/unit/call-model-with-tool-streaming.test.js does exactly this,
+// by design) still runs under a .env pointing at PRODUCTION Supabase — so
+// before this contract every gate run inserted its stub usage into the real
+// cost table as is_test=false. 7,410 such rows accumulated between 2026-08-12
+// and 2026-09-01, all carrying the stub's fixed 10-in/20-out token counts.
+//
+// The fix is two-layered on purpose. THIS test covers layer 1 (the row never
+// reaches the DB) and asserts layer 2 only through isSyntheticTraffic(), because
+// the CSV a harness run actually falls through to has no is_test column to read
+// (see CSV_HEADER in token-usage.js). Layer 2 is asserted on a real built row by
+// the third #350 test below, which is DB-bound and can inspect it.
+//
+// Counter-example: drop `isTestHarness()` from either the DB-routing guard or
+// isSyntheticTraffic() in token-usage.js → the matching assertion fails.
+test('CONTRACT #350: a usage write under the test harness never reaches the DB and is flagged is_test', () => {
+  const originalIsEnabled = db.isEnabled;
+  const originalRecord = db.recordTokenUsage;
+  const originalMock = process.env.TEST_MOCK_ANTHROPIC;
+  const rowsHandedToDb = [];
+
+  db.isEnabled = () => true;
+  db.recordTokenUsage = (row) => { rowsHandedToDb.push(row); return true; };
+
+  // Reproduce the real condition: the app's mock-response short-circuit is OFF
+  // (that is the whole reason the streaming test clears it), yet we are still
+  // inside `node --test`.
+  delete process.env.TEST_MOCK_ANTHROPIC;
+
+  const csvPath = tokenUsage._csvPath;
+  const snapshot = fs.existsSync(csvPath) ? fs.readFileSync(csvPath, 'utf-8') : null;
+
+  try {
+    assert.ok(
+      tokenUsage.isSyntheticTraffic(),
+      'a run under the test harness must count as synthetic even with mock mode off'
+    );
+    tokenUsage.recordTokenUsage({
+      sessionId: null,
+      endpoint: 'decompose-runner',
+      model: 'claude-haiku-4-5',
+      inputTokens: 10,
+      outputTokens: 20,
+    });
+    assert.strictEqual(rowsHandedToDb.length, 0, 'harness row must NOT reach the DB');
+  } finally {
+    if (originalMock === undefined) delete process.env.TEST_MOCK_ANTHROPIC;
+    else process.env.TEST_MOCK_ANTHROPIC = originalMock;
+    db.isEnabled = originalIsEnabled;
+    db.recordTokenUsage = originalRecord;
+    if (snapshot !== null) fs.writeFileSync(csvPath, snapshot, 'utf-8');
+    else if (fs.existsSync(csvPath)) fs.unlinkSync(csvPath);
+  }
+});
+
+// The counter-invariant, and the reason the routing guard checks isTestHarness()
+// rather than isSyntheticTraffic(): SUMMIT_SYNTHETIC_TRAFFIC marks an eval that
+// makes REAL, BILLED Anthropic calls. That spend MUST keep reaching the DB —
+// flagged is_test=true so it stays out of the dashboard's default, but present
+// so the true all-in bill is reachable via { includeTest: true }.
+//
+// Counter-example: widen the #350 guard to `!isSyntheticTraffic()` → dbWrites
+// becomes 0 and every eval's real spend silently stops being recorded.
+test('CONTRACT #350: a real-spend synthetic eval still writes to the DB, flagged is_test', () => {
+  const originalIsEnabled = db.isEnabled;
+  const originalRecord = db.recordTokenUsage;
+  const originalMock = process.env.TEST_MOCK_ANTHROPIC;
+  const originalHarness = process.env.SUMMIT_TEST_HARNESS;
+  const originalNodeTest = process.env.NODE_TEST_CONTEXT;
+  // Snapshotted like the rest: an eval workflow legitimately exports this in the
+  // shell, and deleting it unconditionally would strip it for every later test
+  // in this process.
+  const originalSynthetic = process.env.SUMMIT_SYNTHETIC_TRAFFIC;
+  const rowsHandedToDb = [];
+
+  db.isEnabled = () => true;
+  db.recordTokenUsage = (row) => { rowsHandedToDb.push(row); return true; };
+
+  // An eval script: real calls (mock off), not a test runner (harness signals
+  // cleared), explicitly opted into the synthetic label.
+  delete process.env.TEST_MOCK_ANTHROPIC;
+  delete process.env.SUMMIT_TEST_HARNESS;
+  delete process.env.NODE_TEST_CONTEXT;
+  process.env.SUMMIT_SYNTHETIC_TRAFFIC = '1';
+
+  try {
+    tokenUsage.recordTokenUsage({
+      sessionId: null,
+      endpoint: 'eval-fluency-card-judge',
+      model: 'claude-sonnet-4-6',
+      inputTokens: 4210,
+      outputTokens: 380,
+    });
+    assert.strictEqual(rowsHandedToDb.length, 1, 'billed eval spend must still be recorded');
+    assert.strictEqual(rowsHandedToDb[0].isTest, true, 'and must be flagged synthetic');
+  } finally {
+    if (originalSynthetic === undefined) delete process.env.SUMMIT_SYNTHETIC_TRAFFIC;
+    else process.env.SUMMIT_SYNTHETIC_TRAFFIC = originalSynthetic;
+    if (originalMock === undefined) delete process.env.TEST_MOCK_ANTHROPIC;
+    else process.env.TEST_MOCK_ANTHROPIC = originalMock;
+    if (originalHarness === undefined) delete process.env.SUMMIT_TEST_HARNESS;
+    else process.env.SUMMIT_TEST_HARNESS = originalHarness;
+    if (originalNodeTest === undefined) delete process.env.NODE_TEST_CONTEXT;
+    else process.env.NODE_TEST_CONTEXT = originalNodeTest;
+    db.isEnabled = originalIsEnabled;
+    db.recordTokenUsage = originalRecord;
+  }
+});

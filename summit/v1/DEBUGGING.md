@@ -508,6 +508,18 @@ Token usage is captured at every Anthropic call site. Writes go to Supabase (`to
 - If **a streaming endpoint records nothing**: its call site passed no `usageMeta`, or the stream died before `message_start` (the row is deliberately suppressed then — nothing was billed, and an all-zero row would be noise).
 - If **a streamed row shows `outputTokens: 0` but real text reached the learner**: the `message_delta` handler isn't reading `evt.usage.output_tokens`. Do NOT gate that read on `evt.delta.stop_reason` — they are independent, and coupling them silently zeroed the Architect's decompose turn.
 
+**`is_test` (migration 063) — how a row gets flagged, and the two ways synthetic traffic has leaked in as real.**
+
+`recordTokenUsage` stamps `isTest: isSyntheticTraffic()` at write time, and refuses the DB entirely for the two cases that spend nothing (mock mode, and a test-harness run). `SUMMIT_SYNTHETIC_TRAFFIC=1` is the third case and behaves differently ON PURPOSE: an eval makes real, billed calls, so its rows DO reach the DB, flagged `is_test=true`.
+
+- If **the cost dashboard shows a traffic surge that no learner produced**, check `token_usage` for a fixed-token-count fingerprint first:
+  `select model, input_tokens, output_tokens, count(*) from token_usage where is_test=false group by 1,2,3 order by 4 desc;`
+  A large bucket with *identical* token counts is a test stub, not traffic — real calls never repeat exact counts. Two incidents so far, both this shape:
+  - **#227 (2026-08-03, 1,276 rows).** Mock-mode rows reaching the DB, because the in-process unit tests inherit a `.env` pointing at production. Fixed by the `TEST_MOCK_ANTHROPIC !== '1'` clause in `token-usage.js#recordTokenUsage`.
+  - **#350 (2026-09-01, 7,400+ rows, 10-in/20-out `claude-haiku-4-5`).** The same leak through the door #227 did not cover: `tests/unit/call-model-with-tool-streaming.test.js` deliberately CLEARS `TEST_MOCK_ANTHROPIC` (correctly — it needs the real branch, behind a mock Anthropic *client*), so the mock-mode clause did not fire. Fixed by `token-usage.js#isTestHarness()`, which keys off `SUMMIT_TEST_HARNESS=1` (set by `tests/run-gate.js` + `tests/run-unit.js`) and `NODE_TEST_CONTEXT` (set by `node --test` itself).
+- If **a test starts writing to production `token_usage` again**: it is running under a runner that sets neither signal — a plain `node tests/unit/foo.test.js`, or `--experimental-test-isolation=none`. Set `SUMMIT_TEST_HARNESS=1` in that runner's spawn env. `tests/unit/token-usage.test.js` pins both directions (CONTRACT #227 and CONTRACT #350).
+- If **real spend stops appearing in the cost table entirely**: check that `SUMMIT_TEST_HARNESS` and `NODE_TEST_CONTEXT` are unset in the runtime environment. `isTestHarness()` deliberately does NOT key off `NODE_ENV`, precisely so a stray `NODE_ENV=test` cannot silently blind the cost table — but a stray `SUMMIT_TEST_HARNESS=1` on Render would.
+
 **`latency_ms` (migration 066)** is nullable and NULL means *not measured*, never zero. Every row before 066 is NULL, and `aggregate()` excludes NULL rows from the average and p95 rather than counting them as 0.
 
 - If **an endpoint shows `latencyMsCount: 0` and `latencyMsAvg: null`**: no timed rows yet for that endpoint — either it hasn't run since migration 066 shipped, or it's a call site with no timer. That's "unmeasured," not "instant."
