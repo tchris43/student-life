@@ -7,6 +7,19 @@
 // Exits non-zero if any tier fails. Per CLAUDE.md: never disable the gate.
 
 const { spawn, spawnSync } = require('child_process');
+
+/** Bind :0, read what the OS handed us, release it. See the BROWSER TIER note. */
+function askOsForAFreePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.once('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const { port } = srv.address();
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
 const http = require('http');
 const net = require('net');
 
@@ -232,10 +245,22 @@ async function main() {
   // AUDIT: this is the slowest tier (~10-30s). If it ever becomes the reason someone
   // wants to bypass the gate, the answer is to speed it up or shard it -- never to
   // drop it back out. A gate that can be waived is theater.
+  // PW_PORT IS CHOSEN AT RUNTIME, NOT HARDCODED. playwright.config.js defaults to
+  // 3088, which is also the port the gate's own server tier dodges to -- and on
+  // 2026-09-01 that port was held by another worktree's Summit, so 7 browser specs
+  // ran against a DIFFERENT checkout and failed for reasons unrelated to this code.
+  // Pinning a second fixed port (3211) just moved the collision: the very next gate
+  // run died with "3211 is already used". Taylor runs several worktrees and dev
+  // servers at once, so ANY constant is eventually somebody else's port.
+  // askOsForAFreePort binds :0, lets the OS pick, and releases it. There is a
+  // narrow race between release and Playwright binding, which is why the config
+  // still refuses to reuse a stranger's server: a lost race is a loud startup
+  // error, never a silent wrong-app run.
+  const browserPort = process.env.PW_PORT || String(await askOsForAFreePort());
   const browserResult = spawnSync(
     process.execPath,
     ['node_modules/@playwright/test/cli.js', 'test', '--reporter=line'],
-    { stdio: 'inherit' }
+    { stdio: 'inherit', env: { ...process.env, PW_PORT: browserPort } }
   );
   if (browserResult.status !== 0) failed = 1;
 
