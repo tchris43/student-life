@@ -97,16 +97,24 @@ test('report on a phone: the bottom is still reachable', async ({ page }) => {
 // 2026-08-20 arrival-screen change, so the net above had quietly stopped
 // covering the first thing a learner sees. Counter-example: add
 // `overflow:hidden` to `.arr` (or give #resultScreen a fixed height) -> fails.
+// The target is the "All your probes" escape, NOT #arrGo. probe.html:1729 calls
+// that link the "always-present escape so the result screen is never a dead-end",
+// and it sits BELOW the map — so it is both the true bottom of the page and the
+// element whose unreachability actually strands a learner. #arrGo is mid-page: a
+// wheel to the real bottom scrolls it back off the TOP, which is how this was
+// caught. Counter-example: add `overflow:hidden` to #resultScreen -> both fail.
+const ESCAPE = '#resultScreen a.btn-secondary[href="/onboarding/dashboard.html"]';
+
 test('arrival map: a learner can wheel to the bottom of it', async ({ page }) => {
   await page.setViewportSize(SHORT);
   await openReport(page);
-  await expectBottomReachable(page, '.arr', '#arrGo');
+  await expectBottomReachable(page, '.arr', ESCAPE);
 });
 
 test('arrival map on a phone: the bottom is still reachable', async ({ page }) => {
   await page.setViewportSize(PHONE);
   await openReport(page);
-  await expectBottomReachable(page, '.arr', '#arrGo');
+  await expectBottomReachable(page, '.arr', ESCAPE);
 });
 
 test('arrival map on a phone: the page does not scroll sideways', async ({ page }) => {
