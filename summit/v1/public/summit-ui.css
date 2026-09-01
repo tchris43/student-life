@@ -120,6 +120,26 @@
   --su-held-fill:  #08825E;   /* mark  */
   --su-held-wash:  #E0F0EA;
 
+  /* ── liveness ───────────────────────────────────────────────────────────
+     IN ONE LINE: the one warm colour Summit keeps, and it means exactly one
+     thing -- THE MODEL IS WORKING RIGHT NOW.
+
+     WHY IT SURVIVED when coral did not. Gold #d4a745 was doing three unrelated
+     jobs (buttons and links, two taglines and a bullet, and the streaming caret).
+     Ruled 2026-09-01: retired from the first two, kept for the third. theme.css:324
+     had already noticed it was one job -- "same accent as the caret it stands in
+     for" -- before there was a name for it.
+
+     WHY IT IS NOT ANY EXISTING TOKEN. Not the accent: nothing here is pressable.
+     Not a state: liveness says nothing about whether the learner is doing well.
+     Not --su-progress: progress measures how far along something is, a caret
+     just says the thing is alive. A warm pulse against an otherwise cool palette
+     is legible precisely because nothing else in the system is warm.
+
+     ONLY the streaming caret and the thinking dots. If it starts appearing on a
+     button or a heading again, that is the drift this ruling exists to stop. */
+  --su-live: #D4A745;
+
   /* ── on-dark accent ─────────────────────────────────────────────────────
      IN ONE LINE: the accent's counterpart for anything sitting ON the deep-accent
      band, where --su-accent IS the background and would render invisible.

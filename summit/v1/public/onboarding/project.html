@@ -51,7 +51,7 @@
       margin-left: 12px;
     }
     .page-header .breadcrumb a {
-      color: #d4a745;
+      color: var(--su-on-accent, #FFFFFF);
       text-decoration: none;
     }
     .page-header .breadcrumb a:hover { color: #ffffff; text-decoration: underline; }
@@ -120,7 +120,7 @@
       border: none;
       padding: 0;
       margin: 0 0 12px 0;
-      color: #d4a745;
+      color: var(--su-accent, #2A2A52);
       font-size: 0.85em;
       font-weight: 500;
       cursor: pointer;
@@ -720,7 +720,7 @@
         +   '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;">'
         +     '<h2 style="margin:0;">Master gameplan</h2>'
         +     (project.masterGameplan
-              ? '<a href="/course-map.html?projectId=' + encodeURIComponent(project.id) + '" style="font-size:0.85em;color:#d4a745;text-decoration:none;">View course map ▸</a>'
+              ? '<a href="/course-map.html?projectId=' + encodeURIComponent(project.id) + '" style="font-size:0.85em;color:var(--su-accent, #2A2A52);text-decoration:none;">View course map ▸</a>'
               : '')
         +   '</div>'
         +   renderGameplanCard(project)

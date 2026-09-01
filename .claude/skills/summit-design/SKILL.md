@@ -92,6 +92,12 @@ stack) · `--su-mono`. **Summit ships NO webfonts**, so no font license attaches
 keep it that way unless adopting Public Sans (public domain; the CSS documents the
 exact steps).
 
+**Liveness** `--su-live` #D4A745 — the ONE warm colour, meaning exactly *the model
+is working right now*. Only the streaming caret and the thinking dots. Not the
+accent (nothing pressable), not a state (says nothing about how the learner is
+doing), not `--su-progress` (progress measures distance; a caret just says alive).
+If it turns up on a button or a heading again, that is the drift this stops.
+
 **On dark** `--su-accent-on-dark` #4A4A7A — the accent's counterpart for anything
 drawn ON `--su-accent-deep` (band hovers, the menu dropdown), where `--su-accent`
 *is* the background and would render invisible. **Not a second accent** — nothing
@@ -107,7 +113,9 @@ state, so it takes its own neutral token. Never the accent (not pressable), neve
 
 **Retired** `#e85d4a` coral — kept on the logo and favicon ONLY (Taylor,
 2026-09-01). It was the primary button *and* the progress bar at once. Also
-retired in its `#d04a37` hover and `rgba(232,93,74,…)` forms.
+retired in its `#d04a37` hover and `rgba(232,93,74,…)` forms. Gold `#d4a745` is
+likewise retired from buttons, links, taglines and bullets — it survives ONLY as
+`--su-live`.
 
 **Spacing** `--su-1` 4 · `--su-2` 8 · `--su-3` 12 · `--su-4` 16 · `--su-5` 24 ·
 `--su-6` 32 · `--su-7` 48 · `--su-8` 64
