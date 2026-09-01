@@ -92,6 +92,18 @@ stack) · `--su-mono`. **Summit ships NO webfonts**, so no font license attaches
 keep it that way unless adopting Public Sans (public domain; the CSS documents the
 exact steps).
 
+**Progress** `--su-progress` #4A5568 — a filled bar is neither an action nor a
+state, so it takes its own neutral token. Never the accent (not pressable), never
+`--su-shaky-fill` (shaky means *wobbling*; normal progress is not a warning).
+
+**⚠ In `theme.css`, use the fallback form** — `var(--su-progress, #4A5568)`.
+`theme.css` is linked by 29 pages and only 5 link `summit-ui.css`, so a bare
+`var()` there resolves to nothing on 24 of them.
+
+**Retired** `#e85d4a` coral — kept on the logo and favicon ONLY (Taylor,
+2026-09-01). It was the primary button *and* the progress bar at once. Also
+retired in its `#d04a37` hover and `rgba(232,93,74,…)` forms.
+
 **Spacing** `--su-1` 4 · `--su-2` 8 · `--su-3` 12 · `--su-4` 16 · `--su-5` 24 ·
 `--su-6` 32 · `--su-7` 48 · `--su-8` 64
 
