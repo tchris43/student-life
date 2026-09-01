@@ -187,14 +187,14 @@ body.chat-page {
   transition: color 0.4s ease;
 }
 /* filled = a field the learner has already moved past (decided) */
-.ip-seg.filled .ip-bar { background: #e85d4a; }
+.ip-seg.filled .ip-bar { background: var(--su-progress, #4A5568); }
 .ip-seg.filled .ip-label { color: #6b6b86; }
 /* current = the field being decided right now. The BAR stays unfilled — a
    segment only fills once the learner moves on to the next phase. The active
    phase is signalled by the highlighted (gently pulsing) label alone, so the
    bar never reads as "filling" mid-question. */
 .ip-seg.current .ip-bar { background: #e6e5ee; }
-.ip-seg.current .ip-label { color: #e85d4a; font-weight: 600; animation: ip-pulse 1.6s ease-in-out infinite; }
+.ip-seg.current .ip-label { color: var(--su-progress, #4A5568); font-weight: 600; animation: ip-pulse 1.6s ease-in-out infinite; }
 @keyframes ip-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
 
 /* WITHIN-PRINCIPLE fill (shared-todo #328) — the current segment fills
@@ -1407,14 +1407,14 @@ body.chat-page {
   font-size: 1.05em;
   font-weight: 600;
   color: #fff;
-  background: #e85d4a;
+  background: var(--su-accent, #2A2A52);
   border: none;
   border-radius: 8px;
   cursor: pointer;
   min-height: 50px;
   transition: background 0.15s;
 }
-.intake-intro-btn:hover { background: #d04a37; }
+.intake-intro-btn:hover { background: var(--su-accent-deep, #1A1A3E); }
 
 /* Two-button chooser + secondary style (form-intake mode, todo #162) */
 .intake-intro-actions {
@@ -1472,7 +1472,7 @@ body.chat-page {
   line-height: 1.4;
   margin-bottom: 6px;
 }
-.design-form-req { color: #e85d4a; }
+.design-form-req { color: var(--su-gap, #8E2A20); }
 .design-form-field textarea {
   width: 100%;
   box-sizing: border-box;

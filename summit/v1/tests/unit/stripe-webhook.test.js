@@ -363,3 +363,115 @@ test('webhook spec 12: unhandled event type → 200, idempotency recorded', asyn
   assert.equal(record.recordCalls.length, 1, 'idempotency must still be recorded for unhandled events');
   assert.equal(record.recordCalls[0], 'evt_unhandled');
 });
+
+// =====================================================
+// MIGRATION 097 — MONEY SAFETY
+// =====================================================
+// Two defects found 2026-09-01 while auditing the paid-state surface, both
+// confirmed with Taylor as intent contracts before any code moved:
+//
+//   1. A grant whose balance UPDATE matched no profile row reported SUCCESS.
+//      The learner was charged, got zero credits, and the event_id was burned
+//      so no retry could ever fix it.
+//   2. Stripe fires charge.refunded for PARTIAL refunds. The handler read
+//      neither amount and revoked the entire grant, so refunding $2 of $10
+//      took back all 5 credits.
+//
+// These specs pin the JS half. The proportional arithmetic itself lives in the
+// Postgres function (migration 097) and is pinned by contract test
+// `stripe-refund-contract.test.js`.
+
+test('webhook spec 13: grant reporting profile_missing → 500 so Stripe retries', async (t) => {
+  const record = freshRecord();
+  installDefaultMocks(record);
+  db.atomicGrantCredits = async (args) => {
+    record.grantCalls.push(args);
+    return { success: false, reason: 'profile_missing' };
+  };
+  __setMockStripeClient(makeMockStripe(record));
+  t.after(restoreDb);
+
+  const res = await postWebhook();
+
+  // COUNTER-EXAMPLE: this test fails if someone maps profile_missing to 200.
+  // A 200 tells Stripe to stop retrying, which permanently strands a learner who
+  // has already been charged — the exact defect migration 097 removes.
+  assert.equal(res.status, 500, 'profile_missing must retry, never settle at 200');
+  const body = await res.json();
+  assert.equal(body.error, 'processing_error');
+  assert.equal(record.grantCalls.length, 1);
+});
+
+test('webhook spec 14: charge.refunded passes BOTH amounts through to the DB layer', async (t) => {
+  const record = freshRecord();
+  installDefaultMocks(record);
+  const evt = {
+    id: 'evt_refund_partial_amounts',
+    type: 'charge.refunded',
+    data: {
+      object: {
+        payment_intent: 'pi_test_123',
+        amount: 1000,           // $10.00 charged
+        amount_refunded: 200,   // $2.00 refunded so far (CUMULATIVE)
+      },
+    },
+  };
+  __setMockStripeClient(makeMockStripe(record, { event: evt }));
+  t.after(restoreDb);
+
+  const res = await postWebhook();
+  assert.equal(res.status, 200);
+
+  // COUNTER-EXAMPLE: this test fails if the handler drops either amount when
+  // calling atomicStripeRefund. Without both, the DB function cannot compute a
+  // proportion and the old all-or-nothing revocation returns.
+  assert.equal(record.refundCalls.length, 1);
+  assert.equal(record.refundCalls[0].amountTotal, 1000, 'charge.amount must reach the DB layer');
+  assert.equal(record.refundCalls[0].amountRefunded, 200, 'charge.amount_refunded must reach the DB layer');
+  assert.equal(record.refundCalls[0].paymentIntentId, 'pi_test_123');
+});
+
+test('webhook spec 15: unproportionable refund → 200, and revokes NOTHING', async (t) => {
+  const record = freshRecord();
+  installDefaultMocks(record);
+  db.atomicStripeRefund = async (args) => {
+    record.refundCalls.push(args);
+    return { success: false, reason: 'invalid_amounts' };
+  };
+  const evt = {
+    id: 'evt_refund_no_amount',
+    type: 'charge.refunded',
+    data: { object: { payment_intent: 'pi_test_123', amount: 0, amount_refunded: 0 } },
+  };
+  __setMockStripeClient(makeMockStripe(record, { event: evt }));
+  t.after(restoreDb);
+
+  const res = await postWebhook();
+
+  // COUNTER-EXAMPLE: fails if someone returns 500 here (Stripe retries the same
+  // unusable amounts forever), or if a future edit "helpfully" falls back to
+  // revoking the full grant when the proportion cannot be computed. Guessing is
+  // what costs a learner credits they actually paid for.
+  assert.equal(res.status, 200, 'an unproportionable charge must not retry forever');
+  const body = await res.json();
+  assert.equal(body.no_action, 'invalid_amounts');
+});
+
+test('webhook spec 16: refund reporting profile_missing → 500 so Stripe retries', async (t) => {
+  const record = freshRecord();
+  installDefaultMocks(record);
+  db.atomicStripeRefund = async (args) => {
+    record.refundCalls.push(args);
+    return { success: false, reason: 'profile_missing' };
+  };
+  const evt = {
+    id: 'evt_refund_no_profile',
+    type: 'charge.refunded',
+    data: { object: { payment_intent: 'pi_test_123', amount: 1000, amount_refunded: 1000 } },
+  };
+  __setMockStripeClient(makeMockStripe(record, { event: evt }));
+  t.after(restoreDb);
+
+  const res = await postWebhook();
+  assert.equal(res.status, 500, 'profile_missing on refund must retry, mirroring the grant path');
+});

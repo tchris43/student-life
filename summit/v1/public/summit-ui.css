@@ -120,6 +120,46 @@
   --su-held-fill:  #08825E;   /* mark  */
   --su-held-wash:  #E0F0EA;
 
+  /* ── on-dark accent ─────────────────────────────────────────────────────
+     IN ONE LINE: the accent's counterpart for anything sitting ON the deep-accent
+     band, where --su-accent IS the background and would render invisible.
+
+     WHY IT EXISTS. Retiring coral 2026-09-01 exposed a hole: the dashboard's nav
+     and hamburger hovers were coral BECAUSE coral was the only colour in the
+     palette that showed up against the navy band. Swapping them to --su-accent
+     would have made them disappear -- a hover state you cannot see is not a subtle
+     design, it is a broken affordance, the same argument as --su-line-strong.
+
+     A lighter step of the SAME navy family, so the band still reads as one
+     surface. Use it for hover fills and borders on .su-band and anything else
+     drawn on --su-accent-deep. It is NOT a second accent: nothing on light ground
+     should ever take it. */
+  --su-accent-on-dark: #4A4A7A;
+
+  /* ── progress ───────────────────────────────────────────────────────────
+     IN ONE LINE: a filled progress bar is neither an action nor a state, so it
+     gets its own neutral token instead of borrowing the accent or a state colour.
+
+     WHY IT IS NOT THE ACCENT. Accent means "press this". A progress bar is not
+     pressable, and letting it take the accent is exactly the confusion that got
+     coral #e85d4a retired on 2026-09-01 — one colour was the primary button AND
+     the intake progress bar at the same time.
+
+     WHY IT IS NOT A STATE COLOUR. --su-shaky-fill was the obvious substitute and
+     it is wrong: shaky means WOBBLING. A bar filling up normally is not a warning,
+     and painting it amber tells the learner something is going badly when nothing
+     is. Ruled by Taylor 2026-09-01.
+
+     WHY THIS VALUE. The mid ink, so a bar reads as measurement rather than mood —
+     the same argument as serif headlines and mono numerals carrying hierarchy so
+     colour does not have to. 6.97:1 against --su-bg-sunk, well clear of the 3:1
+     a mark needs.
+
+     ⚠ IN theme.css USE THE FALLBACK FORM — var(--su-progress, #4A5568). theme.css
+     is linked by 29 pages and only 5 of them link this file, so a bare var() there
+     resolves to nothing on 24 pages. */
+  --su-progress: #4A5568;
+
   /* ── type ───────────────────────────────────────────────────────────────
      Serif headlines tie the dashboard to the probe report. Body is a system
      stack — Summit ships NO webfonts today, so no font license attaches (see

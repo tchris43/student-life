@@ -46,6 +46,19 @@ function __setMockClient(mockClient) {
   _client = mockClient;
 }
 
+// Test-only: hand the live service-role client to a test that must assert on
+// rows the db.js wrappers do not expose (e.g. credit_grants.credits_revoked in
+// the migration-097 refund contract test). Read-mostly by intent — it exists so
+// a contract test can verify Postgres-side arithmetic instead of mirroring the
+// formula in JS and letting both drift together.
+//
+// AUDIT: returns the SERVICE-ROLE client, which bypasses RLS entirely. Only
+// live-DB-tier tests (opt-in, excluded from the deploy gate) may call it, and
+// they must run against a branch or local stack, never production.
+function __testClient() {
+  return getClient();
+}
+
 // ============================================================
 // Chat exchange write — fire-and-forget
 // ============================================================
@@ -1663,8 +1676,20 @@ async function atomicGrantCredits({ userId, paymentIntentId, credits, eventId })
 }
 
 // Processes a Stripe refund event atomically. Idempotency, grant lookup,
-// balance decrement, and partial-spend signal capture all happen in one txn.
-async function atomicStripeRefund({ paymentIntentId, eventId }) {
+// proportional revocation, balance decrement, and partial-spend signal capture
+// all happen in one txn.
+//
+// AUDIT (migration 097): amountTotal + amountRefunded are REQUIRED. Stripe's
+// amount_refunded is CUMULATIVE across every refund on the charge, so the
+// function derives the increment rather than trusting a per-event delta. Passing
+// them as undefined is a caller bug, not a partial refund — it is rejected here
+// rather than silently proportioning against a null divisor.
+async function atomicStripeRefund({
+  paymentIntentId,
+  eventId,
+  amountTotal,
+  amountRefunded,
+}) {
   const client = getClient();
   if (!client) {
     console.error('[db] atomicStripeRefund: Supabase not configured');
@@ -1676,10 +1701,23 @@ async function atomicStripeRefund({ paymentIntentId, eventId }) {
     );
     return { success: false, reason: 'missing_args' };
   }
+  // Number.isFinite, NOT a falsy check: amount_refunded of 0 is a real, valid
+  // value (a charge.refunded that has not yet refunded anything), and `!0` would
+  // misreport it as a missing argument — turning a legitimate no-op into a
+  // permanent failure. It also rejects the string amounts a future SDK change
+  // could introduce, which would otherwise reach Postgres and be coerced.
+  if (!Number.isFinite(amountTotal) || !Number.isFinite(amountRefunded)) {
+    console.error(
+      `[db] atomicStripeRefund: missing amounts pi=${paymentIntentId} event=${eventId} total=${amountTotal} refunded=${amountRefunded}`,
+    );
+    return { success: false, reason: 'missing_amounts' };
+  }
 
   const { data, error } = await client.rpc('atomic_stripe_refund', {
     p_payment_intent_id: paymentIntentId,
     p_event_id: eventId,
+    p_amount_total: amountTotal,
+    p_amount_refunded: amountRefunded,
   });
   if (error) {
     console.error(
@@ -7114,6 +7152,7 @@ module.exports = {
   PERSIST_AGENT_LABELS,
   checkAgentLabelDrift,
   __setMockClient,
+  __testClient,
   updateSession,
   updateSessionPhase,
   setSessionCloseState,

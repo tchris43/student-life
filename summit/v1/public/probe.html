@@ -100,12 +100,12 @@
       border-color: var(--su-accent, #2a2a52);
     }
     .btn-secondary:hover { background: var(--su-accent-soft, #ECEDF5); color: var(--su-accent-deep, #1a1a3e); }
-    .state-msg { font-size: 14.5px; color: var(--su-mid, #6a6a62); padding: 12px 0; }
+    .state-msg { font-size: 14.5px; color: var(--su-mid, var(--su-mute)); padding: 12px 0; }
     .state-msg.err { color: var(--su-gap, #c14b3e); }
-    .file-hint { font-size: 13px; color: #6a6a62; line-height: 1.5; }
+    .file-hint { font-size: 13px; color: var(--su-mute); line-height: 1.5; }
 
     /* disclosure banner */
-    .disclosure { font-size: 13px; line-height: 1.5; color: #5a5a52; background: #f3f1ea; border: 1px solid #e6e1cf; border-radius: 9px; padding: 11px 14px; margin: 18px 0 10px; }
+    .disclosure { font-size: 13px; line-height: 1.5; color: var(--su-mid); background: var(--su-bg-alt); border: 1px solid var(--su-hair); border-radius: 9px; padding: 11px 14px; margin: 18px 0 10px; }
 
     /* CHAT — mirrors index.html: full-width white message column with bubbles
        constrained + a centered composer, all inside a fixed-viewport internal
@@ -299,7 +299,7 @@
        which reads as the app having eaten the answer. */
     .chat-screen .turn-now .message.user {
       font-size: 14px; line-height: 1.6; color: #4a5568; max-width: 36em;
-      padding-left: 14px; border-left: 2px solid #2563eb; margin-bottom: 22px;
+      padding-left: 14px; border-left: 2px solid var(--su-accent); margin-bottom: 22px;
     }
 
     /* ── THE QUESTION LANDS (2026-08-24) ──────────────────────
@@ -331,7 +331,7 @@
       color: #7c8ba1; animation: qLand .22s ease-out both;
     }
     .chat-screen .turn-break::after { content: ''; flex: 1 1 auto; height: 1px; background: #e3ebf6; }
-    .chat-screen .turn-break.closing { color: #2563eb; }
+    .chat-screen .turn-break.closing { color: var(--su-accent); }
     .chat-screen .turn-break.closing::after { background: #cfe0fb; }
     @media (prefers-reduced-motion: reduce) {
       .chat-screen .turn-now .message.assistant.landed,
@@ -361,7 +361,7 @@
     .chat-screen .turn-past { padding: 0 34px; }
     .chat-screen .turn-past .message { font-size: 14.5px; line-height: 1.6; color: #4a5568;
       max-width: 36em; padding-left: 14px; border-left: 2px solid #d9e2f0; margin-bottom: 18px; }
-    .chat-screen .turn-past .message.user { border-left-color: #2563eb; }
+    .chat-screen .turn-past .message.user { border-left-color: var(--su-accent); }
     .chat-screen .turn-past[hidden] { display: none; }
     .history-toggle {
       display: block; width: 100%; text-align: left; font: inherit; font-size: 12.5px;
@@ -404,8 +404,8 @@
     .chat-screen .cmp-add-btn { border-radius: 7px; }
     /* Finish is an escape hatch, not a call to action — tuck it beside the label. */
     .chat-screen .finish-row { text-align: right; padding: 0 34px; background: none; }
-    .chat-screen .send-btn { background: #0f1b2d; border-radius: 8px; }
-    .chat-screen .send-btn:hover:not(:disabled) { background: #26264a; }
+    .chat-screen .send-btn { background: var(--su-accent); border-radius: 8px; }
+    .chat-screen .send-btn:hover:not(:disabled) { background: var(--su-accent-deep); }
     @media (max-width: 760px) {
       .chat-screen .turn-now, .chat-screen .turn-past { padding-left: 18px; padding-right: 18px; }
       .chat-screen .turn-now .message.assistant { font-size: 18px; }
@@ -424,7 +424,7 @@
     #probeProgress { display: none !important; }
 
     .spine {
-      --sp-blue:#2563eb; --sp-soft:#eff5ff; --sp-ink:#0f1b2d; --sp-ink2:#4a5568;
+      --sp-blue:var(--su-accent); --sp-soft:#eff5ff; --sp-ink:#0f1b2d; --sp-ink2:#4a5568;
       --sp-muted:#68758a; --sp-faint:#94a1b8; --sp-rule:#d9e2f0; --sp-rule-soft:#e9eff8;
       --sp-good:#2e7d52; --sp-good-soft:#e9f3ed;
       flex: 0 0 250px; min-width: 0; background: #f6f9fe; border-right: 1px solid var(--sp-rule);
@@ -511,26 +511,26 @@
        them, not a field plus a checkbox. Left-aligned and boxed so it reads as a form
        to fill in rather than as marketing copy — the centred-everything tell in
        CLAUDE.md's "it still looks AI" list. */
-    .name-choice { border: 1px solid #e6e1cf; border-radius: 10px; padding: 14px 16px 12px; margin: 14px 0 6px; text-align: left; }
-    .name-choice legend { font-size: 13px; font-weight: 600; color: #3d3d38; padding: 0 6px; }
+    .name-choice { border: 1px solid var(--su-hair); border-radius: 10px; padding: 14px 16px 12px; margin: 14px 0 6px; text-align: left; }
+    .name-choice legend { font-size: 13px; font-weight: 600; color: var(--su-ink); padding: 0 6px; }
     .nc-opt { display: flex; gap: 10px; align-items: flex-start; padding: 9px 8px; border-radius: 8px; cursor: pointer; }
-    .nc-opt:hover { background: #faf8f1; }
+    .nc-opt:hover { background: var(--su-bg-alt); }
     .nc-opt input { margin-top: 3px; flex: none; }
     .nc-body { display: block; }
-    .nc-body b { display: block; font-size: 14px; font-weight: 600; color: #2a2a24; }
-    .nc-body small { display: block; font-size: 12.5px; line-height: 1.5; color: #6a6a62; margin-top: 2px; }
+    .nc-body b { display: block; font-size: 14px; font-weight: 600; color: var(--su-ink); }
+    .nc-body small { display: block; font-size: 12.5px; line-height: 1.5; color: var(--su-mute); margin-top: 2px; }
     /* Indented under its option so it reads as belonging to it. Hidden until the
        named branch is chosen — an always-visible field is the silent default this
        whole control exists to avoid. */
     .nc-name-row { margin: 0 8px 6px 30px; }
     .nc-name-row[hidden] { display: none; }
-    .nc-name-lab { display: block; font-size: 12.5px; color: #6a6a62; margin-bottom: 4px; }
-    #testerNameInput { width: 100%; box-sizing: border-box; padding: 8px 10px; font: inherit; font-size: 14px;
-      border: 1px solid #d8d2bf; border-radius: 7px; background: #fff; color: #2a2a24; }
+    .nc-name-lab { display: block; font-size: 12.5px; color: var(--su-mute); margin-bottom: 4px; }
+    #testerNameInput { width: 100%; box-sizing: border-box; padding: 8px 10px; font: inherit; font-size: 16px;
+      border: 1px solid var(--su-line-strong); border-radius: 7px; background: #fff; color: var(--su-ink); }
     #testerNameInput:focus { outline: 2px solid var(--su-accent, #2a2a52); outline-offset: 1px; }
-    #ncNameHint { display: block; font-size: 12px; color: #8a8a80; margin-top: 4px; }
-    .nc-state { font-size: 12.5px; color: #8a8a80; min-height: 1em; margin: 4px 8px 0; }
-    .nc-state.err { color: #a2392f; }
+    #ncNameHint { display: block; font-size: 12px; color: var(--su-mute); margin-top: 4px; }
+    .nc-state { font-size: 12.5px; color: var(--su-mute); min-height: 1em; margin: 4px 8px 0; }
+    .nc-state.err { color: var(--su-gap); }
     /* the share ASK — same banner shell, plus the rung list */
     /* THE RUNGS (2026-08-27). Stacked full-width rows, not a button bar: each option
        carries a sentence saying what it costs, and three of those cannot sit side by
@@ -539,11 +539,11 @@
     .share-ask-rungs { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
     .share-ask-rungs .share-btn {
       display: block; width: 100%; text-align: left; padding: 10px 12px;
-      border: 1px solid #d8d2bf; border-radius: 8px; background: #fff; cursor: pointer; font: inherit;
+      border: 1px solid var(--su-line-strong); border-radius: 8px; background: #fff; cursor: pointer; font: inherit;
     }
     .share-ask-rungs .share-btn:hover { border-color: #b9b09a; background: #fffdf7; }
-    .share-ask-rungs .share-btn b { display: block; font-size: 13.5px; font-weight: 600; color: #2a2a24; }
-    .share-ask-rungs .share-btn small { display: block; font-size: 12.5px; line-height: 1.45; color: #6a6a62; margin-top: 2px; }
+    .share-ask-rungs .share-btn b { display: block; font-size: 13.5px; font-weight: 600; color: var(--su-ink); }
+    .share-ask-rungs .share-btn small { display: block; font-size: 12.5px; line-height: 1.45; color: var(--su-mute); margin-top: 2px; }
     /* The chosen rung is marked on the button itself, so a learner returning to their
        report can see where they stand without expanding the control. */
     .share-ask-rungs .share-btn.is-chosen { border-color: var(--su-accent, #2a2a52); border-width: 2px; padding: 9px 11px; background: #f7f7fd; }
@@ -558,7 +558,7 @@
        is picked. */
     .share-btn {
       font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
-      min-height: 40px; padding: 8px 16px; border-radius: 0;
+      min-height: 44px; padding: 8px 16px; border-radius: 0;
       border: 2px solid var(--su-accent, #2A2A52);
       background: transparent; color: var(--su-accent, #2A2A52);
     }
@@ -568,19 +568,19 @@
       color: var(--su-on-accent, #fff);
     }
     .share-btn:disabled { opacity: .55; cursor: default; }
-    .share-ask-state { font-size: 12px; color: #6a6a62; margin-top: 8px; min-height: 1em; }
+    .share-ask-state { font-size: 12px; color: var(--su-mute); margin-top: 8px; min-height: 1em; }
     /* The delete control is deliberately QUIETER than the share ask: it is an escape
        hatch, not the thing we want a learner reaching for by reflex. Same shell so it
        reads as the same family of control. */
     .delete-scan { margin-top: 12px; }
-    .delete-scan #deleteScanText { font-size: 13px; color: #6a6a62; }
+    .delete-scan #deleteScanText { font-size: 13px; color: var(--su-mute); }
     .delete-scan .share-ask-row { margin-top: 8px; }
-    .delete-scan.is-confirming #deleteScanBtn { border-color: #a2392f; color: #a2392f; }
-    .share-ask-state.err { color: #a2392f; }
+    .delete-scan.is-confirming #deleteScanBtn { border-color: var(--su-gap); color: var(--su-gap); }
+    .share-ask-state.err { color: var(--su-gap); }
     /* Collapsed summary — shown ONLY once the learner has actually answered
        (shareLevel !== null). It still states the current choice, because a consent
        control whose state is invisible is worse than an ugly one. */
-    .share-collapsed { display: flex; align-items: center; gap: 8px; font: inherit; font-size: 13px; color: #5a5a52; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; width: 100%; }
+    .share-collapsed { display: flex; align-items: center; gap: 8px; font: inherit; font-size: 13px; color: var(--su-mid); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; width: 100%; }
     .share-collapsed:hover { color: #3f3f38; }
     .share-collapsed:hover .share-collapsed-text { text-decoration: underline; }
     .share-gear { font-size: 14px; line-height: 1; flex: 0 0 auto; }
@@ -590,7 +590,7 @@
     .probe-progress { flex: 0 0 auto; padding: 10px 20px 8px; border-bottom: 1px solid #eee; background: #fff; }
     .probe-progress-label { font-size: 0.82rem; color: #777; margin-bottom: 6px; }
     .probe-progress-track { height: 4px; border-radius: 2px; background: #eee; overflow: hidden; }
-    .probe-progress-fill { height: 100%; width: 0; border-radius: 2px; background: #e85d4a; transition: width .35s ease; }
+    .probe-progress-fill { height: 100%; width: 0; border-radius: 2px; background: var(--su-progress); transition: width .35s ease; }
     @media (prefers-reduced-motion: reduce) { .probe-progress-fill { transition: none; } }
     .finish-row { text-align: center; padding: 8px 0 2px; background: #ffffff; }
     .finish-link { font-size: 12.5px; color: #8a8a82; background: none; border: none; cursor: pointer; text-decoration: underline; }
@@ -1144,13 +1144,13 @@
     .rep .pane-scroll .messages{min-height:100%; overflow:visible;}
     .rep .message{scroll-margin:24px;}
     .rep .message mark{
-      background:rgba(232,93,74,.32); color:inherit; border-radius:3px; padding:0 2px;
+      background:var(--su-accent-soft); color:inherit; border-radius:3px; padding:0 2px;
     }
-    .rep .message.user.hit{box-shadow:0 0 0 2px #E85D4A, 0 6px 18px rgba(232,93,74,.22);}
+    .rep .message.user.hit{box-shadow:0 0 0 2px var(--su-accent), 0 6px 18px color-mix(in srgb, var(--su-accent) 22%, transparent);}
     .rep .message.user.flash{animation:rep-land 1.4s ease-out 1;}
     @keyframes rep-land{
-      0%,25%{box-shadow:0 0 0 4px rgba(232,93,74,.55), 0 6px 18px rgba(232,93,74,.3);}
-      100%{box-shadow:0 0 0 2px #E85D4A, 0 6px 18px rgba(232,93,74,.22);}
+      0%,25%{box-shadow:0 0 0 4px color-mix(in srgb, var(--su-accent) 55%, transparent), 0 6px 18px color-mix(in srgb, var(--su-accent) 30%, transparent);}
+      100%{box-shadow:0 0 0 2px var(--su-accent), 0 6px 18px color-mix(in srgb, var(--su-accent) 22%, transparent);}
     }
     @media (prefers-reduced-motion:reduce){ .rep .message.user.flash{animation:none;} }
     .rep .composer-replay{

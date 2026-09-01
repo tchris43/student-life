@@ -11271,6 +11271,17 @@ app.post('/api/stripe/webhook', async (req, res) => {
             console.log(`[stripe/webhook] duplicate event_id=${event.id}`);
             return res.status(200).json({ received: true, duplicate: true });
           }
+          if (result.reason === 'profile_missing') {
+            // AUDIT (migration 097): the balance update had no profile row to
+            // land on. Before 097 this path did not exist — the grant silently
+            // "succeeded" and the learner was charged with zero credits. The
+            // function now rolls the whole txn back INCLUDING the idempotency
+            // row, so this 500 buys a retry that can actually succeed once the
+            // profile exists. Logged distinctly because it is an account-
+            // provisioning failure (handle_new_auth_user), not a billing one.
+            console.error(`[stripe/webhook] grant_profile_missing user_id=${userId} event_id=${event.id} pi=${session.payment_intent} — CHARGED, NOT GRANTED, will retry`);
+            return res.status(500).json({ error: 'processing_error' });
+          }
           // Real failure — return 500 so Stripe retries. Idempotency layer
           // protects against double-grant on retry.
           console.error(`[stripe/webhook] grant_failed event_id=${event.id} reason=${result.reason}`);
@@ -11287,9 +11298,17 @@ app.post('/api/stripe/webhook', async (req, res) => {
         const charge = event.data.object;
         const paymentIntentId = charge.payment_intent;
 
+        // AUDIT (migration 097): Stripe fires charge.refunded for PARTIAL refunds
+        // too — `refunded` is true only once the charge is fully refunded. Before
+        // 097 neither amount was read, so refunding $2 of $10 revoked all 5
+        // credits. amount_refunded is CUMULATIVE across refunds on the charge;
+        // the DB function derives this event's increment from it, which is why
+        // both amounts are passed rather than a delta.
         const result = await db.atomicStripeRefund({
           paymentIntentId,
           eventId: event.id,
+          amountTotal: charge.amount,
+          amountRefunded: charge.amount_refunded,
         });
 
         if (!result.success) {
@@ -11302,11 +11321,25 @@ app.post('/api/stripe/webhook', async (req, res) => {
             console.warn(`[stripe/webhook] refund_no_matching_grant pi=${paymentIntentId} event_id=${event.id}`);
             return res.status(200).json({ received: true, no_match: true });
           }
+          if (result.reason === 'invalid_amounts' || result.reason === 'missing_amounts') {
+            // A charge we cannot proportion against. Retrying re-sends the same
+            // unusable amounts forever, so stop at 200 and leave a loud line for
+            // manual settlement rather than a stuck webhook. Deliberately does
+            // NOT revoke anything: guessing is the failure mode that costs a
+            // learner credits they paid for.
+            console.error(`[stripe/webhook] refund_unproportionable pi=${paymentIntentId} event_id=${event.id} amount=${charge.amount} refunded=${charge.amount_refunded} — NO CREDITS REVOKED, settle by hand`);
+            return res.status(200).json({ received: true, no_action: 'invalid_amounts' });
+          }
+          if (result.reason === 'profile_missing') {
+            // Mirror of the grant path — txn rolled back, retry is real.
+            console.error(`[stripe/webhook] refund_profile_missing pi=${paymentIntentId} event_id=${event.id} — will retry`);
+            return res.status(500).json({ error: 'processing_error' });
+          }
           console.error(`[stripe/webhook] refund_failed event_id=${event.id} reason=${result.reason}`);
           return res.status(500).json({ error: 'processing_error' });
         }
 
-        console.log(`[stripe/webhook] refund_processed user_id=${result.user_id} credits_returned=${result.credits_returned} decremented=${result.credits_decremented} partial_spend=${result.partial_spend} event_id=${event.id}`);
+        console.log(`[stripe/webhook] refund_processed user_id=${result.user_id} credits_returned=${result.credits_returned} decremented=${result.credits_decremented} partial_spend=${result.partial_spend} fully_refunded=${result.fully_refunded} revoked_total=${result.credits_revoked_total} event_id=${event.id}`);
         return res.status(200).json({ received: true });
       }
 
