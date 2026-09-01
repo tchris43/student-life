@@ -1496,12 +1496,15 @@
     </div>
     <!-- start (hidden by default — revealed only for a fresh materialId session) -->
     <div class="screen su" id="startScreen" style="display:none">
-      <!-- The band, so entering a code and landing here is visibly the same
-           product as the dashboard the code was pasted into. -->
-      <div class="su-band">
-        <b>Summit</b>
-        <span>Probe</span>
-      </div>
+      <!-- NO band here. This screen sits inside the page-global <header class="header">
+           above, so a .su-band here rendered a SECOND stacked SUMMIT bar directly
+           under the first (caught in a screenshot 2026-09-01, invisible until the
+           coral retirement made both bars the same navy). The band's stated job --
+           "landing here is visibly the same product as the dashboard" -- is already
+           done by that global header.
+           AUDIT: the real fix is the other direction -- retire the legacy .header
+           and let .su-band be the global header on all three probe screens. That
+           touches the chat and report screens too, so it is its own change. -->
       <div class="card">
         <h1>A quick probe</h1>
         <p>A probe is a short conversation that asks you questions instead of giving you answers — it finds where your reasoning breaks, not what you can recall. Answer as best you can; there’s no grade.</p>
