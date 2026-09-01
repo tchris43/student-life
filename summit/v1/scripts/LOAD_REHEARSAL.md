@@ -9,7 +9,150 @@ Two questions, two tools. **Neither one spends API budget.**
 | Question | Tool | Cost |
 |---|---|---|
 | What does a class cost? | `cost_per_student.js` | $0 — reads history |
-| What breaks, and at what N? | *(harness — in progress)* | $0 — mock mode / Ollama |
+| What breaks, and at what N? | `../tests/tools/loadtest/` | $0 — mock mode |
+
+---
+
+# Part 2 — the concurrency ramp
+
+**Answer up front: Summit handles 100 concurrent students cleanly. At 150 it still
+finishes every session, but it gets slow *and it silently loses transcript
+messages* — and separately, a rate limiter would block a whole class sharing one
+campus network long before any of that matters.**
+
+## How to run it
+
+```bash
+# 1. local stack (WSL Docker) -- see "The environment" below
+bash tests/tools/loadtest/start-server.sh     # separate terminal
+
+# 2. seed, ramp, clean up
+node tests/tools/loadtest/seed.js --students=150
+node tests/tools/loadtest/loadtest.js --ramp=10,25,50,100,150
+node tests/tools/loadtest/cleanup.js
+```
+
+Useful flags: `--turns=8`, `--ips=shared|distinct`, `--settle=8000`, `--recovery-wait=20000`.
+
+## Results
+
+Eight turns per student, mock mode, students on distinct IPs.
+
+| N | wall | completed | turn p50 | turn p95 | finish p50 | event loop p95 | integrity |
+|---|---|---|---|---|---|---|---|
+| 10 | 1.5s | 10/10 | 134ms | 172ms | 215ms | 33ms | clean |
+| 25 | 3.2s | 25/25 | 311ms | 373ms | 510ms | 68ms | clean |
+| 50 | 5.3s | 50/50 | 500ms | 562ms | 946ms | 117ms | clean |
+| 100 | 13.2s | 100/100 | 1149ms | 1596ms | 2042ms | 328ms | clean |
+| 150 | 56.2s | 150/150 | **6059ms** | 8682ms | 6069ms | **1517ms** | **42 messages lost** |
+
+### The knee is between 100 and 150
+
+Everything completes at every level — nothing crashes, nothing wedges. But the
+curve breaks sharply after 100: wall time goes 13s → 56s for a 1.5× load
+increase, and a learner's turn goes from ~1s to ~6s.
+
+### What bends first: the Node event loop, not Postgres
+
+Event-loop lag (measured from outside, as a learner would feel it) climbs
+33 → 68 → 117 → 328 → **1517ms p95**, while `/result` — a simple indexed read —
+stays under 660ms even at 150. The database is keeping up; **the single Node
+process is the constraint.** That points at horizontal scaling (more Render
+instances) rather than database tuning, and it is the more useful answer because
+it is cheap to act on.
+
+### Corrupt, not just slow — the finding that matters most
+
+At N=150, **42 of 2,400 messages (1.75%) never persisted**, across 14 of 150
+sessions (9.3%). `sessions.message_count` counted turns whose `messages` rows do
+not exist, and the gap is still there long after the run — this is not a sampling
+race.
+
+The cause is visible in the server log: `TypeError: fetch failed` on Supabase
+calls under concurrency. Turn persistence is **fire-and-forget**
+(`db.recordChatExchange`), so the write fails, nothing retries, nothing alerts,
+and the learner's turn returns 200 as though it saved.
+
+This is the same shape as the transcript losses that hit production three times
+before (migrations 033 and 047): a silent write failure with no signal. **A
+student would finish a scan and be scored on an incomplete transcript, and
+nobody would know.** Slow is survivable in a pilot; this is not.
+
+**Honest scope:** the *mechanism* — unretried fire-and-forget writes failing
+silently — is architectural and real. The *rate* (1.75%) is specific to this rig,
+where the Node process reaches Supabase over a Windows→WSL network hop. Do not
+quote 1.75% as a production number; do treat the silent-loss path as real.
+
+### Recovery is genuinely good
+
+Zero sessions stuck in `probe_v2_scoring` at any concurrency, at every level,
+before or after the idle window. The scoring lease (`atomic_begin_scoring`) held
+under 150 simultaneous finishes with no double-scoring and no wedged claims.
+This was the failure most expected going in, and it did not happen.
+
+## The biggest pilot risk is not capacity — it's the rate limiter
+
+`server.js:609` limits `/api/chat` to **30 requests per minute per IP**, and
+`server.js:162` sets `trust proxy: 1`, so it keys on the real client address.
+
+- **Students on their own networks** (home wifi, cellular): each has their own
+  budget. A scan uses ~11 requests. No problem.
+- **Students sharing one address** (campus NAT, one lecture-hall wifi): the
+  *entire class* shares 30 requests per minute. A 150-student section doing
+  8-turn scans needs ~1,650 requests. At 30/min that is nearly an hour of
+  budget — and `express-rate-limit` **rejects**, it does not queue.
+
+Run with `--ips=shared` and every turn past the first few returns 429. That was
+the first thing this harness found, before any capacity question.
+
+**Whether this bites depends on a fact nobody has checked: does the target campus
+NAT its students behind a small number of public addresses?** That is worth
+answering before a pilot, and it is a question for the university's IT, not code.
+This is a finding, not a fix — a fix means keying the limiter on user id rather
+than IP, which is a scoped change with its own review.
+
+## The environment, and why it looks unusual
+
+Docker Desktop 4.64.0 on this machine crash-loops initializing its Inference
+manager (it tries to bind a unix socket at a Windows path) **even with
+`EnableInference=false`**. So the stack runs on Docker Engine inside a WSL2
+Ubuntu distro, with no Docker Desktop involved. That is why `lib.js` reaches psql
+through `wsl → docker exec`, and why `SUPABASE_URL` is written as `http://wsl:54321`
+(the WSL address changes on every restart, so it is resolved live).
+
+**Hold the distro open for the duration of a long run.** WSL terminated the distro
+mid-run — taking Postgres with it — during a 10-minute window when the harness
+made no `wsl` calls. That produced a spectacular fake result (0/150 completed,
+613s wall, Postgres unreachable) that was entirely the test rig. Keep a
+`wsl -d Ubuntu-24.04 -u root -- sleep 3000` running alongside.
+
+## What this run does NOT cover
+
+- **Mock mode returns instantly.** Every timeout, lease-expiry and queue-depth bug
+  that needs a call to actually take seconds is invisible here. The Ollama tier
+  (`LLM_PROVIDER=ollama`, also free) is where those live, and it has not been run.
+- **`token_usage` is not exercised.** `TEST_MOCK_ANTHROPIC=1` routes those writes
+  to CSV (the #227 guard), so the per-insert `trg_token_usage_is_internal`
+  trigger — a plausible bottleneck — never fired.
+- **Laptop numbers, not Render numbers.** The ordering of what breaks first is
+  architectural and transfers; the absolute N does not.
+- **No real API calls were made, and nothing touched production.**
+
+## Four rig artifacts caught before they became findings
+
+Recorded because each one initially looked like a real result:
+
+1. **Sessions accumulated across ramp steps**, so later steps re-entered earlier
+   sessions (`/start` resumes rather than mints). Fixed with a per-step reset.
+2. **Integrity sampled before writes settled**, reporting corruption at one
+   concurrency and clean at the next purely on timing. Fixed with a settle window.
+3. **Synthetic IPs reused across ramp steps** inside one 60-second rate-limit
+   window, producing 429s at N=100/150 that looked exactly like a capacity
+   ceiling. Fixed by allocating from `198.18.0.0/15` per request.
+4. **WSL terminated the distro mid-run**, described above.
+
+Whenever the harness and the system can both explain a number, assume the
+harness first.
 
 ---
 
