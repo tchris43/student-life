@@ -258,9 +258,17 @@ async function stub(context) {
     try {
       await page.goto(BASE + tab.url, { waitUntil: 'domcontentloaded' });
       if (tab.begin) {
-        // The chat screen (and its map rail) only exists after Begin.
+        // The chat screen (and its map rail) only exists after Begin. Begin is
+        // GATED behind the name choice (probe.html:3895 -- beginBtn.disabled =
+        // !nameChosen), so clicking it straight away just times out, which is
+        // how this tab silently stopped capturing. Pick "stay anonymous": it
+        // satisfies the gate without needing a name typed into #testerNameInput.
+        // AUDIT: if the radio ids change, this goes back to timing out rather
+        // than failing loudly -- the symptom is one missing PNG, not an error.
+        await page.locator('#ncAnon').check({ timeout: 5000 });
         await page.locator('#beginBtn').click({ timeout: 5000 });
-        await page.locator('#messages').waitFor({ timeout: 5000 });
+        await page.locator('#messages').waitFor({ timeout: 10000 });
+        await page.waitForTimeout(1200);   // let the first question paint
       }
       if (SHOT) {
         const slug = tab.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
