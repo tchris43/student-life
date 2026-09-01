@@ -125,6 +125,7 @@ const NOTES = Array.from({ length: 6 }, (_, i) => ({
   belief: `The learner believes thing number ${i + 1}, at length, `.repeat(6),
   said: `And here is the sentence they actually said about ${i + 1}. `.repeat(4),
   fix: `Here is the correction for ${i + 1}, written out fully. `.repeat(10),
+  principle_id: `p${i + 1}`,   // required, or renderReport falls back to prose (probe.html:3340)
   quote_turn: i + 1,
   problem: { id: `LC${100 + i}`, title: `Problem ${i + 1}`, why: 'Because it separates the belief.' },
 }));
@@ -134,9 +135,9 @@ const RESULT = {
   studentReport: 'A prose fallback that should not be used.',
   cards: [
     ...NOTES,
-    { kind: 'held', label: 'Held idea A' },
-    { kind: 'unprobed', label: 'Never asked about B' },
-    { kind: 'gap', label: 'Nothing produced C' },
+    { kind: 'held', label: 'Held idea A', principle_id: 'p7', principle: 'Principle 7' },
+    { kind: 'unprobed', label: 'Never asked about B', principle_id: 'p8', principle: 'Principle 8' },
+    { kind: 'gap', label: 'Nothing produced C', principle_id: 'p9', principle: 'Principle 9' },
   ],
   transfer: { title: 'Overlapping subproblems and memoization' },
   principleGaps: [],

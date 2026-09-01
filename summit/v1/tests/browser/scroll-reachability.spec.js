@@ -19,14 +19,19 @@ const NOTES = Array.from({ length: 6 }, (_, i) => ({
   belief: `The learner believes thing number ${i + 1}, at length, `.repeat(6),
   said: `And here is the sentence they actually said about ${i + 1}. `.repeat(4),
   fix: `Here is the correction for ${i + 1}, written out fully. `.repeat(10),
+  // principle_id is REQUIRED: probe.html:3340 filters cards without one, so a card
+  // set that carries only `principle` draws no map rows and renderReport silently
+  // falls back to prose -- no .rep, and every assertion below never runs. The
+  // renderer started keying on it 2026-08-28; this fixture predated that.
+  principle_id: `p${i + 1}`,
   quote_turn: i + 1,
   problem: { id: `LC${100 + i}`, title: `Problem ${i + 1}`, why: 'Because it separates the belief.' },
 }));
 const CARDS = [
   ...NOTES,
-  { kind: 'held', label: 'Held idea A' },
-  { kind: 'unprobed', label: 'Never asked about B' },
-  { kind: 'gap', label: 'Nothing produced C' },
+  { kind: 'held', label: 'Held idea A', principle_id: 'p7', principle: 'Principle 7' },
+  { kind: 'unprobed', label: 'Never asked about B', principle_id: 'p8', principle: 'Principle 8' },
+  { kind: 'gap', label: 'Nothing produced C', principle_id: 'p9', principle: 'Principle 9' },
 ];
 const RESULT = {
   status: 'ready',
@@ -52,6 +57,16 @@ async function openReport(page) {
   await page.route('**/api/probe/v2/*/result', (r) => r.fulfill({ json: RESULT }));
   await page.route('**/api/probe/v2/*/transcript', (r) => r.fulfill({ json: TRANSCRIPT }));
   await page.goto('/probe.html?sessionId=s1');
+
+  // ARRIVAL FIRST. probe.html:3610 -- Taylor ruled the pre-note arrival screen on
+  // 2026-08-20, and .rep stopped being what a finished session LANDS on. It is now
+  // reached by clicking "Walk me through them" (#arrGo), or a jump row. This helper
+  // asserted .rep on load, so from that day it timed out before a single assertion
+  // below ever ran -- four scroll tests silently protecting nothing. Found 2026-09-01
+  // by running the suite, not by reading it: these specs are outside the deploy gate.
+  await expect(page.locator('.arr')).toBeVisible();
+  await page.locator('#arrGo').click();
+
   await expect(page.locator('.rep')).toBeVisible();
   await expect(page.locator('.rep .composer-replay')).toBeAttached();
 }
