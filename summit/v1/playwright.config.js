@@ -33,7 +33,19 @@ module.exports = defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? 1 : undefined,
+  // WORKER COUNT IS CAPPED WHERE IT MATTERS (2026-09-01). Left unbounded, Playwright
+  // runs CPU/2 workers; when the browser tier joined the deploy gate, that load made
+  // wall-clock-sensitive specs fail intermittently -- a DIFFERENT one most runs
+  // (scoring-wait, then paywall) and none on others. The specs were not wrong about
+  // the product; they were racing each other for CPU. A gate that blocks a good push
+  // at random is a gate people learn to bypass, which is the one outcome CLAUDE.md
+  // rules out.
+  // So the gate sets PW_WORKERS=2 (see tests/run-gate.js) and buys determinism for
+  // roughly a minute. Interactive runs stay unbounded and fast.
+  // NOTE: this reduces the ODDS of a load-induced flake, it does not prove any spec
+  // is time-independent. A spec that still flakes at 2 workers has a real timing
+  // assumption to fix -- see the scoring-wait fix for the shape of that.
+  workers: process.env.PW_WORKERS ? Number(process.env.PW_WORKERS) : (process.env.CI ? 1 : undefined),
   reporter: 'list',
   use: {
     baseURL: BASE_URL,

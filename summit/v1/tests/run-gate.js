@@ -252,13 +252,70 @@ async function main() {
   // narrow race between release and Playwright binding, which is why the config
   // still refuses to reuse a stranger's server: a lost race is a loud startup
   // error, never a silent wrong-app run.
-  const browserPort = process.env.PW_PORT || String(await askOsForAFreePort());
-  const browserResult = spawnSync(
-    process.execPath,
-    ['node_modules/@playwright/test/cli.js', 'test', '--reporter=line'],
-    { stdio: 'inherit', env: { ...process.env, PW_PORT: browserPort } }
-  );
-  if (browserResult.status !== 0) failed = 1;
+  // SCOPED TO FRONTEND CHANGES (Taylor 2026-09-01). This tier is the slowest by an
+  // order of magnitude (~60s vs ~25s for everything else), and it runs on every push
+  // from every worktree. Taylor runs five or six at once, so the cost is paid many
+  // times a day for changes that cannot possibly affect a rendered page — a prompt
+  // edit, a migration, a note, a lib-only refactor.
+  //
+  // ⚠️ THIS NARROWS THE GATE, SO IT FAILS **OPEN**, ALWAYS. Every uncertain case runs
+  // the tier: no upstream, a detached HEAD, a git invocation that errors, an empty
+  // diff we cannot explain. The only path that skips is one where we positively
+  // enumerated the changed files and none of them was frontend. Per CLAUDE.md the
+  // answer to a slow gate is never to drop coverage — this drops *redundant runs* of
+  // coverage, and a wrong guess here costs a red main, which is what the tier exists
+  // to prevent.
+  //
+  // server.js IS on the list even though it is mostly backend: it serves the HTML and
+  // defines the routes the pages call, so a change there can break a spec. That keeps
+  // the tier running more often than a minimal list would, and that is the intended
+  // side of the tradeoff.
+  //
+  // Force it on with GATE_BROWSER=1 (or off, deliberately, with GATE_BROWSER=0).
+  const FRONTEND_PATTERNS = [
+    'summit/v1/public/',
+    'summit/v1/tests/browser/',
+    'summit/v1/playwright.config.js',
+    'summit/v1/server.js',
+  ];
+
+  function changedFiles() {
+    // Committed-but-unpushed + working tree. Either half failing means "unknown".
+    const range = spawnSync('git', ['rev-parse', '--abbrev-ref', '@{upstream}'], { encoding: 'utf8' });
+    if (range.status !== 0) return null;                       // no upstream → run
+    const diff = spawnSync('git', ['diff', '--name-only', `${range.stdout.trim()}...HEAD`], { encoding: 'utf8' });
+    if (diff.status !== 0) return null;                        // git said no → run
+    const dirty = spawnSync('git', ['status', '--porcelain'], { encoding: 'utf8' });
+    if (dirty.status !== 0) return null;
+    const dirtyPaths = dirty.stdout.split('\n').map((l) => l.slice(3).trim()).filter(Boolean);
+    return diff.stdout.split('\n').map((s) => s.trim()).filter(Boolean).concat(dirtyPaths);
+  }
+
+  let runBrowser = true;
+  let skipReason = '';
+  if (process.env.GATE_BROWSER === '0') {
+    runBrowser = false;
+    skipReason = 'GATE_BROWSER=0 set explicitly';
+  } else if (process.env.GATE_BROWSER !== '1') {
+    const files = changedFiles();
+    if (files && files.length && !files.some((f) => FRONTEND_PATTERNS.some((p) => f.startsWith(p)))) {
+      runBrowser = false;
+      skipReason = `${files.length} changed file(s), none under ${FRONTEND_PATTERNS.join(', ')}`;
+    }
+  }
+
+  if (!runBrowser) {
+    console.log(`SKIPPED — ${skipReason}.`);
+    console.log('  Run it anyway with GATE_BROWSER=1.');
+  } else {
+    const browserPort = process.env.PW_PORT || String(await askOsForAFreePort());
+    const browserResult = spawnSync(
+      process.execPath,
+      ['node_modules/@playwright/test/cli.js', 'test', '--reporter=line'],
+      { stdio: 'inherit', env: { ...process.env, PW_PORT: browserPort, PW_WORKERS: process.env.PW_WORKERS || '2' } }
+    );
+    if (browserResult.status !== 0) failed = 1;
+  }
 
   console.log('');
   if (failed === 0) {
