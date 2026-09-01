@@ -21,6 +21,8 @@ const spine = require('./probe-spine.js');
 // and probe-chat.js:580 were already wired). With ~30 students on Sonnet at
 // once, 429s are likely and every one of them was invisible.
 const { recordGenerationFailure, PHASE, TURN_FAILED_MARKER } = require('./generation-failures.js');
+// Blocker #2 — fencing code so it survives marked.parse() on the learner's screen.
+const { formatSeedForProber } = require('./seed-code-format.js');
 
 // Spec: Scorer "retries twice; on final failure → results_delayed" → 3 attempts.
 const SCORER_MAX_ATTEMPTS = 3;
@@ -1256,9 +1258,17 @@ function _openSse(res) {
 //   2. Student firewall: the client never sends or receives this block — never
 //      persisted, never in the SSE stream, never visible on resume.
 function _formatProberPayload(sealedPayload) {
+  // BLOCKER #2 (2026-08-31): fence code before the Prober sees it. probe.html runs
+  // assistant turns through marked.parse(), so an unfenced listing collapses into a
+  // paragraph on the learner's screen. Applied HERE rather than inside the seal so
+  // the seal keeps its single job (the answer firewall) and this keeps its own.
+  // Purely presentational — no field is added or removed, only fenced.
+  const formatted = sealedPayload && Array.isArray(sealedPayload.seeds)
+    ? { ...sealedPayload, seeds: sealedPayload.seeds.map((s) => ({ ...s, ...formatSeedForProber(s) })) }
+    : sealedPayload;
   return [
     '=== AGENT 2 DECOMPOSITION (your ground truth: principle hierarchy, conceptual/recall tags, exam-style seed problem(s), reasoning rubric, depth target). The correct answers are intentionally WITHHELD from you — you steer by the rubric and stay neutral; the Scorer grades against the answer key. Do NOT respond to this conversationally — use it to run the diagnostic per your instructions. ===',
-    JSON.stringify(sealedPayload),
+    JSON.stringify(formatted),
   ].join('\n\n');
 }
 // The payload is emitted as a content BLOCK (not a bare string) carrying a
@@ -1336,6 +1346,14 @@ function sealProberPayload(payload, keepBridgeValue = false, stripRubric = false
         }),
     seeds: (payload.seeds || []).map((s) => ({
       problem: stripSeedTail ? stripSeedInstructionTail(s.problem) : s.problem,
+      // code: FORWARDED (blocker #2, 2026-08-31). The allowlist omitted it, so the
+      // Prober had never once received the dedicated snippet field the Decomposer
+      // schema has carried since todo #122 — while decomposition-view.html rendered
+      // it for the professor the whole time. It carries no answer: it is the listing
+      // the problem statement refers to, and withholding it only forces the listing
+      // back into `problem` as unfenced prose. Spread conditionally so a seed with no
+      // snippet keeps NO key, matching the seal's absence-not-emptiness convention.
+      ...(typeof s.code === 'string' && s.code.trim() ? { code: s.code } : {}),
       // rubric: KEPT for the deep Prober (it steers where to pressure-test, spec
       // AC2) and DROPPED for the Gap-Finder. MEASURED 2026-08-13: the Decomposer
       // writes rubrics as "Strong answer: (1) ... (2) prescribes shadow mode ...",
