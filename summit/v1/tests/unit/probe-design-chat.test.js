@@ -1,0 +1,374 @@
+// #344 items 4 + 8 — the design session's wiring.
+//
+// The DECISIONS are tested in probe-design-turn.test.js. These test the things only
+// the wiring can get wrong:
+//
+//  * the tool JSON must NEVER stream to the professor — "never render the JSON" is a
+//    rule one layer down, and the obvious streaming loop violates it by forwarding
+//    every delta;
+//  * a TRUNCATED tool call arrives as unparseable JSON, not as an error, and reading
+//    it as "the model chose to keep chatting" loops forever at cost;
+//  * a tool-only turn has NO prose, and persisting '' re-sends an empty assistant
+//    message that Anthropic rejects — the defect that permanently bricked
+//    probe-v2-aff5e753;
+//  * publish RE-VALIDATES, because "was valid when displayed" and "is valid now" are
+//    different claims once a re-carve can have landed in between.
+//
+// Run: node --test tests/unit/probe-design-chat.test.js
+
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const chat = require('../../lib/probe-design-chat.js');
+const { PHASES } = require('../../lib/probe-design-session.js');
+
+// ── a fake SSE response ──────────────────────────────────────────────
+function fakeRes() {
+  const events = [];
+  return {
+    events,
+    statusCode: null,
+    headers: null,
+    writeHead(code, h) { this.statusCode = code; this.headers = h; },
+    write(chunk) {
+      const m = /^data: (.*)\n\n$/s.exec(chunk);
+      if (m) events.push(JSON.parse(m[1]));
+      return true;
+    },
+    end() { this.ended = true; return this; },
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+  };
+}
+
+async function* streamOf(parts) { for (const p of parts) yield p; }
+
+const textDelta = (t) => ({ type: 'content_block_delta', delta: { type: 'text_delta', text: t } });
+const toolStart = (name) => ({ type: 'content_block_start', content_block: { type: 'tool_use', name } });
+const jsonDelta = (j) => ({ type: 'content_block_delta', delta: { type: 'input_json_delta', partial_json: j } });
+
+// ── consumeTurn ──────────────────────────────────────────────────────
+
+test('prose streams to the professor as it arrives', async () => {
+  const res = fakeRes();
+  const out = await chat.consumeTurn(streamOf([textDelta('How long '), textDelta('do you have?')]), res);
+  assert.equal(out.prose, 'How long do you have?');
+  assert.deepEqual(res.events.map((e) => e.text), ['How long ', 'do you have?']);
+});
+
+test('THE TOOL JSON NEVER REACHES THE PROFESSOR', async () => {
+  // The obvious streaming loop forwards every delta, which would stream a scan plan
+  // to the screen as raw JSON — the "never render the JSON" rule, violated by the
+  // transport rather than by the renderer.
+  const res = fakeRes();
+  const out = await chat.consumeTurn(
+    streamOf([toolStart('propose_scan'), jsonDelta('{"probe_mode":'), jsonDelta('"gapfinder"}')]),
+    res,
+  );
+  assert.deepEqual(out.toolInput, { probe_mode: 'gapfinder' });
+  assert.equal(res.events.length, 0, 'not one byte of tool JSON may be written to the stream');
+});
+
+test('a TRUNCATED tool call is distinguishable from no tool call', async () => {
+  // Truncation arrives as unparseable JSON. Reporting it as "no tool" makes it look
+  // like a model that chose to keep chatting, and the session loops at cost.
+  const res = fakeRes();
+  const out = await chat.consumeTurn(
+    streamOf([toolStart('propose_scan'), jsonDelta('{"probe_mode":"gapfin')]),
+    res,
+  );
+  assert.equal(out.toolInput, null);
+  assert.equal(out.toolJsonSeen, true, 'the caller needs to tell truncation from silence');
+});
+
+test('a turn with neither prose nor a tool reports both empty', async () => {
+  const out = await chat.consumeTurn(streamOf([]), fakeRes());
+  assert.equal(out.prose, '');
+  assert.equal(out.toolName, null);
+  assert.equal(out.toolJsonSeen, false);
+});
+
+test('stop_reason is carried out for the truncation log', async () => {
+  const out = await chat.consumeTurn(
+    streamOf([textDelta('x'), { type: 'message_delta', delta: { stop_reason: 'max_tokens' } }]),
+    fakeRes(),
+  );
+  assert.equal(out.stopReason, 'max_tokens');
+});
+
+// ── the Architect's context ──────────────────────────────────────────
+
+test('the Architect gets the carve and what Intake settled, and is told not to re-derive', () => {
+  const ctx = chat.buildArchitectContext(
+    { decomposition: [{ unit_id: 'u1', label: 'Hashing' }] },
+    { designSettled: { probe_mode: 'gapfinder', minutes_estimate: 15 } },
+  );
+  assert.ok(ctx.includes('Hashing'));
+  assert.ok(ctx.includes('gapfinder'));
+  assert.ok(/never to re-derive/i.test(ctx), "Scott's ownership zones, stated to the model");
+  assert.ok(/do not re-open it/i.test(ctx));
+});
+
+test('with nothing settled the Architect section is omitted, not left empty', () => {
+  const ctx = chat.buildArchitectContext({ decomposition: [] }, null);
+  assert.equal(ctx.includes('WHAT THE PROFESSOR SETTLED'), false);
+});
+
+// ── the intake tool ──────────────────────────────────────────────────
+
+test('intake_complete settles exactly two things, and notes', () => {
+  const s = chat.INTAKE_COMPLETE_TOOL.input_schema;
+  assert.deepEqual(s.required, ['probe_mode', 'coverage', 'minutes_estimate']);
+  assert.deepEqual(s.properties.probe_mode.enum, ['gapfinder', 'pretest', 'prober']);
+  // "we have not covered condition variables yet" is the third drop ground and it
+  // arrives through this field or not at all.
+  assert.ok(s.properties.notes, 'what the professor volunteered has to survive the handoff');
+});
+
+test('the phase maps agree with each other', () => {
+  for (const phase of [PHASES.INTAKE, PHASES.ARCHITECT]) {
+    assert.ok(chat.AGENT_BY_PHASE[phase], `no agent label for ${phase}`);
+    assert.ok(chat.PROMPT_BY_PHASE[phase], `no prompt for ${phase}`);
+  }
+  assert.equal(chat.AGENT_BY_PHASE[PHASES.CLOSED], undefined, 'a closed session has no speaker');
+});
+
+// ── the handler ──────────────────────────────────────────────────────
+
+function baseDeps(over = {}) {
+  return {
+    isValidSessionId: () => true,
+    loadPrompt: () => 'SYSTEM PROMPT',
+    logger: { warn() {}, error() {}, log() {} },
+    db: {
+      getSessionMeta: async () => null,
+      insertSessionStub: async () => true,
+      setSessionPhase: async () => true,
+      recordChatExchange: async () => true,
+      getProbeMaterialConfig: async () => ({
+        payload: { decomposition: [], depth_target: 'd' }, status: 'ready', probeConfig: {}, title: 'M',
+      }),
+      setProbeConfig: async () => true,
+      publishProbeMaterial: async () => true,
+    },
+    callModel: async () => streamOf([textDelta('How long do you have?')]),
+    ...over,
+  };
+}
+const REQ = (body = {}) => ({ user_id: 'prof1', body: { sessionId: 's1', materialId: 'm1', ...body } });
+
+test('an unauthenticated caller is refused before anything opens', async () => {
+  const res = fakeRes();
+  await chat.handleProbeDesignChat({ user_id: null, body: {} }, res, baseDeps());
+  assert.equal(res.statusCode, 401);
+});
+
+test('a session in someone else\'s phase is a 409, not a silent no-op', async () => {
+  // A client that routed here by mistake has to find out.
+  const deps = baseDeps({ db: { ...baseDeps().db, getSessionMeta: async () => ({ phase: 'probe_v2_active', materialId: 'm1' }) } });
+  const res = fakeRes();
+  await chat.handleProbeDesignChat(REQ(), res, deps);
+  assert.equal(res.statusCode, 409);
+});
+
+test('an unpublished prompt is reported plainly, not streamed as an empty turn', async () => {
+  const deps = baseDeps({ loadPrompt: () => null });
+  const res = fakeRes();
+  await chat.handleProbeDesignChat(REQ(), res, deps);
+  const err = res.events.find((e) => e.type === 'error');
+  assert.equal(err.error, 'prompt_not_published');
+  assert.equal(err.agent, 'agent_probe_intake');
+});
+
+test('the first turn mints the session in the INTAKE phase', async () => {
+  let stub = null;
+  const deps = baseDeps();
+  deps.db.insertSessionStub = async (a) => { stub = a; return true; };
+  await chat.handleProbeDesignChat(REQ(), fakeRes(), deps);
+  assert.equal(stub.phase, PHASES.INTAKE);
+  assert.equal(stub.materialId, 'm1');
+});
+
+test('intake_complete advances the phase and says so on the wire', async () => {
+  const deps = baseDeps({
+    callModel: async () => streamOf([toolStart('intake_complete'), jsonDelta('{"probe_mode":"gapfinder","coverage":"load_bearing","minutes_estimate":15}')]),
+  });
+  let movedTo = null;
+  deps.db.setSessionPhase = async (_id, p) => { movedTo = p; return true; };
+  const res = fakeRes();
+  await chat.handleProbeDesignChat(REQ(), res, deps);
+  assert.equal(movedTo, PHASES.ARCHITECT);
+  assert.ok(res.events.some((e) => e.type === 'phase' && e.phase === PHASES.ARCHITECT));
+});
+
+test('a TOOL-ONLY turn never persists an empty assistant message', async () => {
+  // Storing '' re-sends an empty assistant message on the next turn, which Anthropic
+  // rejects — the defect that bricked probe-v2-aff5e753 permanently.
+  let recorded = null;
+  const deps = baseDeps({
+    callModel: async () => streamOf([toolStart('intake_complete'), jsonDelta('{"probe_mode":"gapfinder","coverage":"load_bearing","minutes_estimate":15}')]),
+  });
+  deps.db.recordChatExchange = async (a) => { recorded = a; return true; };
+  await chat.handleProbeDesignChat(REQ({ messages: [{ role: 'user', content: '15 minutes' }] }), fakeRes(), deps);
+  assert.ok(recorded.assistantMessage.trim().length > 0);
+  assert.equal(recorded.agent, 'probe_intake');
+});
+
+test('a truncated tool call surfaces as truncation, not as more conversation', async () => {
+  const deps = baseDeps({
+    callModel: async () => streamOf([toolStart('intake_complete'), jsonDelta('{"probe_mode":"gapfin')]),
+  });
+  const res = fakeRes();
+  await chat.handleProbeDesignChat(REQ(), res, deps);
+  assert.ok(res.events.some((e) => e.type === 'error' && e.error === 'turn_truncated'));
+});
+
+test('a confirmation on a session with no stored plan refuses rather than publishing', async () => {
+  let published = false;
+  const deps = baseDeps({
+    db: {
+      ...baseDeps().db,
+      getSessionMeta: async () => ({ phase: PHASES.ARCHITECT, materialId: 'm1' }),
+      publishProbeMaterial: async () => { published = true; return true; },
+    },
+  });
+  const res = fakeRes();
+  await chat.handleProbeDesignChat(REQ({ reply: 'yes' }), res, deps);
+  assert.equal(published, false);
+  assert.ok(res.events.some((e) => e.type === 'error' && e.error === 'no_plan_to_publish'));
+});
+
+test('PUBLISH RE-VALIDATES — a plan that has gone stale is refused', async () => {
+  // It was valid when displayed. A re-carve since then can have removed the units it
+  // names, and publishing on the strength of the earlier check would ship a probe
+  // that opens on nothing.
+  let published = false;
+  const stalePlan = {
+    scope: 's', probe_mode: 'gapfinder',
+    budget: { coverage: 'load_bearing', minutes_estimate: 10, principles_in_scan: 3 },
+    scan: [{ unit_id: 'gone1', order: 1, leverage: 9 }, { unit_id: 'gone2', order: 2, leverage: 5 }, { unit_id: 'gone3', order: 3, leverage: 1 }],
+    completion: { model: 'single-scan' },
+  };
+  const deps = baseDeps({
+    db: {
+      ...baseDeps().db,
+      getSessionMeta: async () => ({ phase: PHASES.ARCHITECT, materialId: 'm1' }),
+      getProbeMaterialConfig: async () => ({
+        payload: { decomposition: [{ unit_id: 'u1', label: 'x' }], depth_target: 'd' },
+        status: 'ready',
+        probeConfig: { pending_scan_plan: stalePlan },
+      }),
+      publishProbeMaterial: async () => { published = true; return true; },
+    },
+  });
+  const res = fakeRes();
+  await chat.handleProbeDesignChat(REQ({ reply: 'yes' }), res, deps);
+  assert.equal(published, false, 'a stale plan must never publish');
+  assert.ok(res.events.some((e) => e.type === 'error' && e.error === 'plan_no_longer_valid'));
+});
+
+test('a correction does NOT publish — it runs another Architect pass', async () => {
+  let published = false;
+  const deps = baseDeps({
+    db: {
+      ...baseDeps().db,
+      getSessionMeta: async () => ({ phase: PHASES.ARCHITECT, materialId: 'm1' }),
+      publishProbeMaterial: async () => { published = true; return true; },
+    },
+  });
+  const res = fakeRes();
+  await chat.handleProbeDesignChat(REQ({ reply: 'drop the last one, I have not taught it' }), res, deps);
+  assert.equal(published, false);
+});
+
+test('a handler throw becomes a clean SSE error, never an unhandled rejection', async () => {
+  const deps = baseDeps({ callModel: async () => { throw new Error('provider down'); } });
+  const res = fakeRes();
+  await assert.doesNotReject(() => chat.handleProbeDesignChat(REQ(), res, deps));
+  assert.ok(res.events.some((e) => e.type === 'error' && e.error === 'handler_failed'));
+});
+
+// ── the gap the mocks hid ────────────────────────────────────────────
+// publishFromSession reads probeConfig.pending_scan_plan, and for a while NOTHING in
+// the system wrote it — every confirmation would have answered "no plan to publish".
+// The unit tests passed anyway, because the database was a mock that never had to
+// carry state between two requests. These are the assertions that would have caught
+// it: the confirm arrives on a LATER request, so the plan has to outlive this one.
+
+const VALID_CARVE = {
+  depth_target: 'd',
+  decomposition: ['u1', 'u2', 'u3'].map((id) => ({
+    unit_id: id, label: 'P ' + id, depends_on: [], open_question: 'q', scoring_n: 1,
+    scoring_path: [{ step_key: id + '_s', kind: 'derivable', element: 'e', prompt: 'p', canonical: 'c', builds_on: [] }],
+    leaves: [], seed: { problem: 'x', answer: 'a', rubric: 'r', extensions: [] },
+  })),
+};
+const VALID_PLAN = {
+  scope: 's', probe_mode: 'gapfinder',
+  budget: { coverage: 'every_principle', minutes_estimate: 11, principles_in_scan: 3 },
+  scan: [
+    { unit_id: 'u1', order: 1, leverage: 9 },
+    { unit_id: 'u2', order: 2, leverage: 5 },
+    { unit_id: 'u3', order: 3, leverage: 1 },
+  ],
+  out_of_budget_units: [], dropped_units: [], completion: { model: 'single-scan' },
+};
+
+test('a displayed plan is STASHED so a later confirm can find it', async () => {
+  let written = null;
+  const deps = baseDeps({
+    callModel: async () => streamOf([toolStart('propose_scan'), jsonDelta(JSON.stringify(VALID_PLAN))]),
+  });
+  deps.db.getSessionMeta = async () => ({ phase: PHASES.ARCHITECT, materialId: 'm1' });
+  deps.db.getProbeMaterialConfig = async () => ({ payload: VALID_CARVE, status: 'ready', probeConfig: { mode: 'gapfinder' } });
+  deps.db.setProbeConfig = async (_m, _u, cfg) => { written = cfg; return true; };
+  const res = fakeRes();
+  await chat.handleProbeDesignChat(REQ(), res, deps);
+  assert.ok(written, 'the plan must be persisted, not just streamed');
+  assert.deepEqual(written.pending_scan_plan.scan.map((e) => e.unit_id), ['u1', 'u2', 'u3']);
+  assert.equal(written.mode, 'gapfinder', 'and the rest of the config survives');
+  assert.ok(res.events.some((e) => e.type === 'plan'));
+});
+
+test('a stash that fails still shows the plan — losing the turn is worse', async () => {
+  const deps = baseDeps({
+    callModel: async () => streamOf([toolStart('propose_scan'), jsonDelta(JSON.stringify(VALID_PLAN))]),
+  });
+  deps.db.getSessionMeta = async () => ({ phase: PHASES.ARCHITECT, materialId: 'm1' });
+  deps.db.getProbeMaterialConfig = async () => ({ payload: VALID_CARVE, status: 'ready', probeConfig: {} });
+  deps.db.setProbeConfig = async () => { throw new Error('db down'); };
+  const res = fakeRes();
+  await chat.handleProbeDesignChat(REQ(), res, deps);
+  assert.ok(res.events.some((e) => e.type === 'plan'), 'the professor still sees it');
+});
+
+test('the full round trip: display, stash, confirm, publish', async () => {
+  // The one that proves the two halves actually meet. Turn 1 stashes; turn 2 reads
+  // the stash back out of the "database" and publishes.
+  let stored = { mode: 'gapfinder' };
+  let published = false;
+  let closed = null;
+  const deps = baseDeps({
+    callModel: async () => streamOf([toolStart('propose_scan'), jsonDelta(JSON.stringify(VALID_PLAN))]),
+  });
+  deps.db.getSessionMeta = async () => ({ phase: PHASES.ARCHITECT, materialId: 'm1' });
+  deps.db.getProbeMaterialConfig = async () => ({ payload: VALID_CARVE, status: 'ready', probeConfig: stored });
+  deps.db.setProbeConfig = async (_m, _u, cfg) => { stored = cfg; return true; };
+  deps.db.publishProbeMaterial = async () => { published = true; return true; };
+  deps.db.setSessionPhase = async (_id, p) => { closed = p; return true; };
+
+  await chat.handleProbeDesignChat(REQ(), fakeRes(), deps);            // turn 1: display
+  const res2 = fakeRes();
+  await chat.handleProbeDesignChat(REQ({ reply: 'yes' }), res2, deps); // turn 2: confirm
+
+  assert.equal(published, true);
+  assert.equal(closed, PHASES.CLOSED);
+  assert.ok(res2.events.some((e) => e.type === 'published' && e.materialId === 'm1'));
+  // The legacy projections landed, and `pending` is gone now that it is confirmed.
+  assert.equal(stored.mode, 'gapfinder');
+  assert.equal(stored.gapfinder_target_areas, 3);
+  assert.equal('pending_scan_plan' in stored, false, 'a confirmed plan is not still pending');
+  assert.deepEqual(stored.scan_plan.scan.map((e) => e.unit_id), ['u1', 'u2', 'u3']);
+});

@@ -6514,6 +6514,31 @@ async function replaceProbePayload(materialId, ownerUserId, payload) {
   return Array.isArray(data) && data.length > 0;
 }
 
+// Write probe_config wholesale on an UNPUBLISHED material (#344 item 6). The
+// design session's confirm step lands here: the whole confirmed plan plus the legacy
+// projections buildProbeConfigFromPlan computed.
+//
+// GUARDED TO 'ready'. A published material's link is in a syllabus and learners may
+// be mid-scan holding unit ids from its payload; re-pointing the scan under them is
+// the same defect as re-carving a designed project. The CALLER composes the object
+// (buildProbeConfigFromPlan spreads over the existing one) — this writes what it is
+// given, so a caller that forgets to spread clobbers, and that is the caller's test
+// to have, not a merge hidden down here where nobody would look for it.
+// Returns true when a row moved, false when the guard refused.
+async function setProbeConfig(materialId, ownerUserId, probeConfig) {
+  const client = getClient();
+  if (!client) throw new Error('setProbeConfig requires Supabase to be configured');
+  const { data, error } = await client
+    .from('probe_materials')
+    .update({ probe_config: probeConfig })
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId)
+    .eq('payload_status', 'ready')
+    .select('material_id');
+  if (error) throw new Error(`setProbeConfig failed: ${error.message}`);
+  return Array.isArray(data) && data.length > 0;
+}
+
 // Move a 'ready' material back to 'decomposing' so a re-carve can run through the
 // existing runDecomposeJob path unchanged — that job's own writes are guarded on
 // 'decomposing', so without this flip a re-carve would complete and then silently
@@ -7117,6 +7142,7 @@ module.exports = {
   touchProbeScoringLease,
   getProbeTranscriptForOwner,
   saveProbeClassFraming,
+  setProbeConfig,
   replaceProbePayload,
   markProbeMaterialDecomposing,
   insertGenerationFailure,
