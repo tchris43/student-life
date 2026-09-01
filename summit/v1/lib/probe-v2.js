@@ -923,12 +923,18 @@ async function handleProbeV2Result(req, res, deps) {
     return res.status(404).json({ error: 'session_not_found' });
   }
 
-  // The learner's OWN consent state, returned on every phase so the share ask can
-  // render on a resumed session (which never sees /start's disclosure) and can show
-  // the learner's real stored choice after a reload. shareMode is the ceiling this
-  // probe can ever share; 'none'/null means nothing is shared and the client shows
-  // no ask at all — which is also why a told-nothing session can never produce a
-  // misleading "saved!" (there is no control to press).
+  // The learner-facing disclosure state, returned on every phase.
+  //
+  // AUTO-REPORT (2026-09-01): `shareLevel` and `hasName` are GONE from this payload.
+  // Both existed only to render the end-of-probe share ask -- the stored rung to
+  // show back, and whether the top rung should say "with your name" or "as
+  // Anonymous". There is no ask, so echoing either would put consent state on the
+  // wire that no control consumes, which is exactly how a dead input gets mistaken
+  // for a live one. sessions.student_share_level is still stored and still readable
+  // in the database; it simply does not ride the client payload.
+  //
+  // shareMode stays: 'none'/null still means this probe has no professor audience
+  // (a learner's own project probe) and the client shows no disclosure at all.
   //
   // disclosureNotice (2026-08-24) is the LEARNER-FACING privacy sentence for that
   // same mode — the text, not just the key. It rides here because a RESUMED probe
@@ -944,21 +950,7 @@ async function handleProbeV2Result(req, res, deps) {
   // REPORT_MODE_ORDER and is therefore true of every mode that could ever be added.
   const share = {
     shareMode: result.shareMode || 'none',
-    shareLevel: result.shareLevel || null,
     disclosureNotice: DISCLOSURE_NOTICES[result.shareMode] || null,
-    // WHETHER A NAME IS STORED — a boolean, deliberately NOT the name (2026-08-27).
-    //
-    // The share ask's top rung has to say whether the learner's gaps arrive next to
-    // their name or as "Anonymous", and that is a fact about the SESSION, not about
-    // the tab. The page's own `testerName` is set only by the start screen, so on a
-    // reload, a re-opened ?sessionId, or the professor's link, it is null — and a
-    // learner who DID put their name on it was being told, at the moment of
-    // consenting, that they appear as Anonymous. A false sentence on a consent
-    // control is the same defect class as no sentence at all.
-    //
-    // A BOOLEAN, because that is all the control needs. Echoing the name back would
-    // put it on the wire for no gain, and the learner already knows what they typed.
-    hasName: !!(result.testerName && String(result.testerName).trim()),
   };
 
   switch (result.phase) {
@@ -2031,23 +2023,20 @@ ${CLOSING_PROBLEM_NOTICE}`;
 // PURE function: the privacy ladder + firewall + aggregate live HERE, not in the
 // endpoint, so they're unit-testable with plain data (plan §1).
 //
-// The disclosure ladder as an ordinal.
+// REPORT_MODE_ORDER survives auto-report, but ONLY as the material-level
+// shares-anything-at-all check and as the derivation of the pin below. It is NO
+// LONGER a per-student ladder: since 2026-09-01 a completed probe reports the
+// learner's name and gaps to the professor automatically, and there is no rung to
+// choose, no end-of-probe ask, and no anonymous route.
 //
-// REVISED 2026-08-03 (Taylor) — student opt-in. A session is shown to the prof at
-//   effective = min(material's CURRENT level, max(completion, the STUDENT's own
-//                   current stored level))
-// Completion is the FLOOR, not a choice: if a professor configured any level above
-// "nothing", they always see who completed. Everything above completion — anonymous
-// class trends, named per-student gaps — requires the student's explicit choice
-// (sessions.student_share_level), which they may raise OR lower at any time.
+// The two things this ordinal still does:
+//   * 'none' vs anything else — a learner's OWN project probe mints at 'none' and
+//     has no professor audience at all, which is a real product state, not a rung.
+//   * PROF_MATERIAL_REPORT_MODE below derives the top of the scale, so a professor
+//     material is minted somewhere the shares-anything check passes.
 //
-// The privacy invariant still holds, but it now rests on the student's own stored
-// level rather than on disclosed_mode: a professor raising their configured level
-// cannot exceed what the student allows, so it can never retroactively expose
-// undisclosed gaps (spec A6/A7/F5/F6 + spec § Consent).
-//
-// disclosed_mode is NO LONGER the gate — it stays write-once at probe start as
-// provenance (what the student was TOLD), with one exception noted in shapeProfReport.
+// WHAT IT NO LONGER DOES: cap what a professor sees. `shapeProfReport` has no
+// `min`/`max` left — read the block there before reintroducing one.
 const REPORT_MODE_ORDER = { none: 0, completion: 1, aggregate_gaps: 2, named_gaps: 3 };
 
 // THE PIN (Taylor ruled 2026-08-27). Every PROFESSOR-created material is minted at
@@ -2064,43 +2053,38 @@ const PROF_MATERIAL_REPORT_MODE = Object.keys(REPORT_MODE_ORDER)
 
 // THE learner DISCLOSURE notice, shown BEFORE the learner clicks Begin.
 //
-// ONE STRING, NOT THREE (Taylor ruled 2026-08-27). It used to vary by the material's
-// report_mode — the level the PROFESSOR had configured. He no longer configures one:
-// every professor material now pins to the top of the ladder and the student's own
-// stored choice is the only thing that decides what he sees (server.js /configure).
-// So at MINT time there is nothing left to vary on: the student has not chosen yet.
-// The notice therefore states the FLOOR — what happens no matter what they later
-// pick — and says the rest is theirs to choose afterward.
+// AUTO-REPORT (Taylor ruled 2026-09-01). A completed probe reports the learner's
+// name and gaps to the professor automatically. There is no ladder, no end-of-probe
+// ask, and no anonymous route, so there is nothing left for this sentence to
+// qualify: it states what happens, once, before the first question.
 //
-// WHAT THE OLD COPY GOT WRONG, and why this is a ruled string rather than a tidy-up:
-//   * it never said the professor sees the student's NAME. He does, at every visible
-//     level — shapeProfReport builds the roster from tester_name.
-//   * it never stated the floor BEFORE the student committed to the scan. "You can
-//     change this any time" is only true above completion.
+// WHAT IT MUST CARRY, and why each half is here rather than trimmed:
+//   * the NAME and the GAPS, named explicitly — that is the whole disclosure, and
+//     notes/legal/reviewed/CANONICAL_privacy_policy.md §7.1 promises this screen
+//     makes it before the learner commits.
+//   * "This is not a grade" — true, ours to say, and the direct answer to BYU CES
+//     SOC question 8 (voluntary and ungraded).
 //
-// REWORDED 2026-08-27 (DRAFT — Taylor has not ruled on this wording yet; do not push).
-// The 08-27 morning version said "will see your name and that you completed this
-// scan", which assumed every learner is named. They are not: the start screen now
-// offers a real anonymous route, and `tester_name` was NULL on 92 of 99 live sessions
-// before it existed. Promising a name the payload may not carry is the same defect
-// in the other direction — the copy is the promise and the payload is the bug
-// (notes/legal/11_FERPA_non_involvement_checklist.md §§ D and F). This version states
-// the floor on BOTH branches and names the anonymous route out loud, so it cannot
-// read as the fine print on a decision already made for them.
-// It also names the alternate assignment, which is the term the pilot understanding
-// (notes/legal/08_Reynolds_Pilot_Understanding_draft.md §2.3) rests on.
+// WHAT WAS DELIBERATELY LEFT OFF (Taylor ruled 2026-09-01, after two pushbacks):
+// the §2.3 alternate assignment. It is still the learner's only opt-out and it
+// still carries the voluntariness argument — it lives in privacy policy §7.4 and
+// pilot understanding §2.3, and NEITHER document claims this screen names it, so
+// the docs and this string do not contradict. Do not "restore" it as a fix without
+// re-ruling; do not let a future edit imply a retraction exists (§7 is explicit
+// that there is none).
 //
-// PINNED CHARACTER FOR CHARACTER by tests/unit/probe-disclosure-notice.test.js, and
-// against the copy of it rendered on public/probe.html's start screen. A privacy
-// sentence must not drift without someone ruling on it.
+// PINNED CHARACTER FOR CHARACTER by tests/unit/probe-disclosure-notice.test.js,
+// against the copy rendered on public/probe.html's start screen. That pinning is
+// what stops the copy and the payload drifting apart — keep it.
 const DISCLOSURE_NOTICE =
-  "Before you start: your professor will see that you completed this probe, and whichever name you choose to put on it — that part you can't take back. You can choose to stay anonymous instead. They won't see your answers or your results unless you choose to share them afterward. This is optional and doesn't affect your grade. If your professor assigned it, you can ask for an alternate assignment instead.";
+  "Before you start: when you finish this probe, your professor sees the name you give below and the gaps it finds. This is not a grade.";
 
 // The table is KEPT (rather than replaced by the bare string) so every existing call
 // site keeps its shape and its 'none' guard: a material that shares nothing must
-// still say nothing. Every non-'none' mode maps to the SAME string — that identity
-// is the contract, and the test asserts it, so a future edit cannot quietly
-// reintroduce per-mode copy without failing.
+// still say nothing. 'none' is NOT dead after auto-report — a learner's own project
+// probe still mints there (server.js /api/projects/:id/probe) and has no professor
+// audience to disclose to. Every non-'none' mode maps to the SAME string; the test
+// asserts that identity so a future edit cannot quietly reintroduce per-mode copy.
 const DISCLOSURE_NOTICES = {
   none: null,
   completion: DISCLOSURE_NOTICE,
@@ -2275,8 +2259,10 @@ function _aggregateMisconceptions(completers, principleLabels) {
 }
 
 // shapeProfReport — (reportMode, sessions, principleLabels) → the prof response.
-//   sessions: [{ sessionId, name, completion, phase, disclosedMode, studentShareLevel,
+//   sessions: [{ sessionId, name, completion, phase, disclosedMode,
 //                principleGaps, profReport }]
+//     NOTE: studentShareLevel is NOT read (auto-report). db.js deliberately stops
+//     SELECTING the column rather than passing a value nothing consults.
 //   principleLabels: { principle_id: label }  (from the decomposition, for the map)
 //   includeMisconceptions: opt-in for the aggregate-misconception block (blocker 7).
 //     PASSED IN rather than read from the environment so this stays a pure function
@@ -2307,10 +2293,10 @@ function _aggregateMisconceptions(completers, principleLabels) {
 // below the gate and hide findings the class consented to share. Same direction
 // shapeCompletionCounts documents.
 //
-// AUDIT: the winning attempt keeps ITS OWN eff level, which may be LOWER than a
-// discarded older one (a student who re-took the scan after lowering their sharing
-// level). That is deliberate and is the conservative side: the attempt on display
-// governs what may cross.
+// AUDIT: attempts no longer carry a per-session visibility level, so collapsing to
+// the latest one cannot change what crosses — it only changes WHICH attempt's gaps
+// and status the professor reads. Under the old ladder this line also picked up the
+// winning attempt's sharing level; that nuance is gone with the ladder.
 // AUDIT: input order is PRESERVED -- a student holds the slot of their first
 // attempt rather than being appended after the unkeyed rows. The roster had no
 // documented sort before this and the UI renders it as given, so reordering it
@@ -2370,26 +2356,35 @@ function shapeProfReport({ reportMode, sessions, principleLabels, includeMisconc
   const mat = REPORT_MODE_ORDER[reportMode] ?? 0;
   if (mat === 0) return { mode: 'none', reportsDisabled: true };       // F3
 
-  // Effective level per session (spec § Consent). Still one entry per ATTEMPT here;
-  // the dedupe to one-per-student happens immediately below, once eff is known.
-  const visibleAttempts = (sessions || [])
-    .map((s) => {
-      // EXCEPTION to completion-is-always-visible: a student who probed while the
-      // material shared NOTHING was affirmatively told nothing would reach their
-      // professor. A later report_mode bump does not reach back and break that
-      // promise — they stay invisible entirely. This is the one job disclosed_mode
-      // still does, and it is why it must stay write-once.
-      // AUDIT: privacy fork — the spec's completion-floor criterion says "regardless
-      // of any choice the student made," which read literally would surface these
-      // students' completion. Implemented the conservative side (keep the promise);
-      // flagged for Taylor to rule, per the never-auto-fix-consent rule.
-      if ((REPORT_MODE_ORDER[s.disclosedMode] ?? 0) === 0) return { s, eff: 0 };
-      // Completion is the floor (max with 1); the student's own current stored level
-      // is the ceiling they control. null/unknown → never answered → completion only.
-      const student = REPORT_MODE_ORDER[s.studentShareLevel] ?? 0;
-      return { s, eff: Math.min(mat, Math.max(1, student)) };
-    })
-    .filter((x) => x.eff >= 1);
+  // EFFECTIVE VISIBILITY IS A CONSTANT (auto-report, Taylor ruled 2026-09-01).
+  //
+  // There is no longer anything to compute. A session that belongs to a material
+  // that shares at all is shown at the TOP of the ladder: the professor sees the
+  // learner's name and their gaps. The old
+  //     min(material, max(completion, the student's stored level))
+  // is GONE rather than pinned to its maximum — a formula with no variables left in
+  // it reads as a live control to the next person and invites someone to "restore"
+  // an input that no longer means anything.
+  //
+  // WHAT STOPPED PARTICIPATING, and why each column still exists:
+  //   * sessions.student_share_level — the column STAYS (23 learners really did
+  //     choose a level and that record is not ours to destroy) but it no longer
+  //     gates anything and is no longer read here.
+  //   * sessions.disclosed_mode — STAYS as write-once provenance: what the learner
+  //     was told at their own mint. No longer the gate.
+  //   * materials.report_mode — no longer an input to the ceiling. The 'none' guard
+  //     above is NOT that ceiling: it is the distinct product state of a learner's
+  //     own project probe, which has no professor audience at all.
+  //
+  // NOT BACKFILLED, and deliberately NOT branched on session age: Taylor ruled
+  // 2026-09-01 that the 577 pre-existing sessions are his and Scott's own dev and
+  // test usage, not real student pilot data, so there is no prior promise to honor
+  // and no cutover to express in code. If real learner sessions had existed under
+  // the old ladder, this line would need a provenance branch — see the spec's
+  // § Consent record of what shipped before.
+  // NOTE: there is no per-session `eff` any more. Every session is simply visible,
+  // so the map below carries the session and nothing else.
+  const visibleAttempts = (sessions || []).map((s) => ({ s }));
 
   // ONE STUDENT = ONE ROW. Everything below counts people from here on: the roster,
   // the aggregate denominator, and the misconception cohort gate. See
@@ -2401,9 +2396,15 @@ function shapeProfReport({ reportMode, sessions, principleLabels, includeMisconc
     roster: visible.map(({ s }) => ({ sessionId: s.sessionId, name: _rosterName(s.name), status: _probeSessionStatus(s) })),
   };
 
-  // Aggregate gap map — sessions at eff>=2 that actually COMPLETED (the denominator).
-  if (mat >= 2) {
-    const completers = visible.filter((x) => x.eff >= 2 && x.s.completion === 'complete').map((x) => x.s);
+  // Aggregate gap map — the sessions that actually COMPLETED (the denominator).
+  //
+  // The old `mat >= 2` / `eff >= 2` pair is GONE with the ladder (auto-report). Both
+  // were the material-ceiling mechanism, and a material that shares at all now shares
+  // fully; keeping them would leave a second dead ceiling beside the deleted `min`.
+  // COMPLETION is still the real gate here and always was: an unfinished probe has no
+  // gaps to aggregate.
+  {
+    const completers = visible.filter((x) => x.s.completion === 'complete').map((x) => x.s);
     const completerCount = completers.length;
     // Per-principle MEAN score (0-100) across completers scored on it. Transition-safe:
     // pre-batch-3 rows hold {status} (g.score undefined) and are SKIPPED, so a mixed
@@ -2429,9 +2430,11 @@ function shapeProfReport({ reportMode, sessions, principleLabels, includeMisconc
       completerCount,
     }));
 
-    // The beliefs behind the numbers (blocker 7). SAME cohort as the means above --
-    // eff>=2 and actually completed -- so the two halves of the map can never
-    // disagree about who is in the class.
+    // The beliefs behind the numbers (blocker 7). SAME cohort as the means above —
+    // the completers — so the two halves of the map can never disagree about who is
+    // in the class. The cohort gate below is UNCHANGED by auto-report and must not be
+    // lowered: it is a separate promise (a small class cannot have "someone believes
+    // X" read back as "you believe X"), not part of the removed ladder.
     if (includeMisconceptions) {
       out.misconceptionFloor = MIN_MISCONCEPTION_COHORT;
       if (completerCount < MIN_MISCONCEPTION_CLASS_SIZE) {
@@ -2449,11 +2452,20 @@ function shapeProfReport({ reportMode, sessions, principleLabels, includeMisconc
     }
   }
 
-  // Named per-student gaps — sessions at eff>=3 ONLY (the firewall: anonymous mode
-  // never reaches this branch, so no student is ever attached to a gap below named).
-  if (mat >= 3) {
+  // Named per-student gaps. Under auto-report EVERY visible session reaches this
+  // branch: a completed probe reports the learner's name and their gaps, which is
+  // the whole change. The old eff>=3 firewall protected an anonymous middle rung
+  // that no longer exists.
+  //
+  // AUDIT: an UNFINISHED session appears here too, by ruling (Taylor 2026-09-01) —
+  // named row, status 'in_progress'/'incomplete', and NO gap content, because it
+  // never scored, so `profReport` and `principleGaps` are empty. That is the spec's
+  // "started and did not finish, no gap content" case, and it holds structurally
+  // rather than by a filter: if a future edit ever writes gaps before scoring
+  // completes, this line starts leaking them. Pinned by the contract test.
+  {
     const totalConcepts = Object.keys(principleLabels || {}).length;
-    out.students = visible.filter((x) => x.eff >= 3).map(({ s }) => {
+    out.students = visible.map(({ s }) => {
       // The numerator is the KNOWN gaps, not the raw array — a Scorer that drifts and
       // emits a phantom id must not inflate coverage toward "all covered", which is
       // the one direction that hides the gap this line exists to surface.
@@ -2489,18 +2501,13 @@ function shapeProfReport({ reportMode, sessions, principleLabels, includeMisconc
 // WHY THIS IS NOT THE OBVIOUS SQL: a LEFT JOIN + count(*) returns 1 for a
 // material nobody has taken, because the outer join emits one all-null row.
 //
-// PRIVACY: this reuses the SAME ladder as shapeProfReport, deliberately, because
-// a count is not exempt from a promise made to a learner. Two rules carry over:
-//   * report_mode 'none' -> no numbers at all. The professor configured this
-//     probe to share nothing, and "14 students completed" is something.
-//   * a session whose disclosed_mode was 'none' is invisible even if the mode
-//     was later raised. That student was told nothing would reach their
-//     professor, and a later config bump does not reach back and break it. Same
-//     write-once provenance rule shapeProfReport documents at length.
-// The student's own student_share_level is NOT consulted: completion is the
-// FLOOR of that ladder (a student may move ABOVE completion, never below), so
-// anyone visible at all is visible at completion level. If that floor ever
-// changes, this function has to change with it.
+// PRIVACY: this tracks shapeProfReport exactly, deliberately, because a count is
+// not exempt from a promise made to a learner. After auto-report one rule is left:
+//   * report_mode 'none' -> no numbers at all. That material shares nothing (a
+//     learner's own project probe), and "14 students completed" is something.
+// The per-session disclosed_mode filter is GONE, matching shapeProfReport: it was
+// the ladder's write-once provenance gate, and there is no ladder. disclosed_mode
+// is still written and still means what it meant; it just no longer decides.
 // ============================================================
 
 // The funnel, in true pipeline order. Each stage is a superset of the next, so
@@ -2533,9 +2540,9 @@ function shapeCompletionCounts({ reportMode, status, sessions }) {
   // class the professor opted out of seeing.
   if (mat === 0) return { mode: 'none', state: 'sharing_off' };
 
-  const visible = (sessions || []).filter(
-    (s) => (REPORT_MODE_ORDER[s.disclosedMode] ?? 0) > 0,
-  );
+  // Every session of a material that shares at all is counted (auto-report). See
+  // the PRIVACY note above for what stopped filtering here and why.
+  const visible = sessions || [];
 
   // Group by student. AUDIT: a null user_id (anonymous / pre-auth mint) cannot be
   // deduped, so each gets its own synthetic key. Collapsing them into one phantom

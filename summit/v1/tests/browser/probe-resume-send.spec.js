@@ -69,7 +69,7 @@
 
 const { test, expect } = require('@playwright/test');
 const { SHORT, PHONE, expectBottomReachable } = require('./helpers/scroll.js');
-const { beginAnonymous } = require('./helpers/probe-start.js');
+const { beginNamed } = require('./helpers/probe-start.js');
 
 const sse = (events) => ({
   status: 200,
@@ -155,7 +155,7 @@ test('a mid-scan reload leaves the scan SENDABLE', async ({ page }) => {
   const sent = await stub(page);
 
   await page.goto('/probe.html?materialId=m1');
-  await beginAnonymous(page);
+  await beginNamed(page);
   await expect(page.locator('#messages')).toContainText('Next question');
 
   // A real reload, on the URL the page rewrote for itself (stampSessionUrl). This is

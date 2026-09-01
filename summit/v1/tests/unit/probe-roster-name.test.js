@@ -123,20 +123,24 @@ test('a mixed class lists both, in input order, without collapsing them together
   assert.equal(r.length, 3);
 });
 
-// The anonymous learner is not a second-class citizen in the numbers: their scores
-// feed the class map exactly as a named learner's do. That is what makes "stay
-// anonymous" a real option rather than a penalty, which is how the start screen
-// words it.
-test('an anonymous learner still feeds the class totals', () => {
+// A NULL NAME IS NOW A LEGACY ROW, NOT A CHOICE (auto-report, 2026-09-01). The start
+// screen requires a name, so a fresh session always carries one. This test used to
+// say "an anonymous learner still feeds the class totals" and defend the anonymous
+// route as a real, unpenalised option; that route is gone. What survives, and what
+// this now pins, is that a row WITHOUT a name still counts in full rather than being
+// dropped -- the 92-of-99 legacy sessions, and any future null, must not silently
+// vanish from a professor's class map.
+test('a session with no stored name still feeds the class totals', () => {
   const out = shapeProfReport({
     reportMode: PROF_MATERIAL_REPORT_MODE,
-    sessions: [sess({ name: null, studentShareLevel: 'aggregate_gaps' })],
+    sessions: [sess({ name: null })],
     principleLabels: LABELS,
   });
   const p1 = out.aggregate.find((a) => a.principleId === 'p1');
   assert.equal(p1.n, 1);
   assert.equal(p1.meanScore, 70);
-  assert.deepEqual(out.students || [], [], 'and stays out of the named breakdown');
+  assert.equal(out.students.length, 1, 'and it reaches the named block like any other');
+  assert.equal(out.students[0].name, 'Anonymous', 'under the fallback, never an identifier');
 });
 
 // The named per-student block is the top rung. It must carry the same fallback: a
@@ -145,7 +149,7 @@ test('an anonymous learner still feeds the class totals', () => {
 test('the named-gaps block uses the same fallback, not an identifier', () => {
   const out = shapeProfReport({
     reportMode: PROF_MATERIAL_REPORT_MODE,
-    sessions: [sess({ name: null, studentShareLevel: 'named_gaps' })],
+    sessions: [sess({ name: null })],
     principleLabels: LABELS,
   });
   assert.equal(out.students.length, 1);

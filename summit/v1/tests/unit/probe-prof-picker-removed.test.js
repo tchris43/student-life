@@ -166,59 +166,34 @@ test('a client-supplied reportMode is IGNORED, not honoured and not rejected', a
 const LABELS = { p1: 'Recursion', p2: 'Base case' };
 const sess = (over = {}) => ({
   sessionId: 's1', name: 'Alex', completion: 'complete', phase: 'probe_v2_report',
-  disclosedMode: 'named_gaps', studentShareLevel: null,
+  disclosedMode: 'named_gaps',
   principleGaps: [{ principle_id: 'p1', score: 80 }], ...over,
 });
 
-test('a session locked at none stays invisible at the pinned ceiling', () => {
+// AUTO-REPORT (2026-09-01) DELETED THE FOUR LADDER TESTS THAT STOOD HERE. They
+// asserted that a told-nothing session stayed invisible, that a later opt-in could
+// not lift it, that silence meant completion-only, and that the anonymous middle
+// rung survived the pin. None of those behaviours exists: shapeProfReport has no
+// per-session ceiling left, and there is no rung to choose.
+//
+// WHAT THE PIN MEANS NOW, and why it is still worth a test: it is the reason a
+// professor-created material lands somewhere the shares-anything check passes. It is
+// no longer a CEILING over anybody -- if it ever reads as one again, the constant
+// -visibility contract in probe-v2-prof-report.test.js is what catches it.
+test('the pinned mode reports its sessions in full, with no session-level cap', () => {
   const r = shapeProfReport({
     reportMode: PROF_MATERIAL_REPORT_MODE,
-    sessions: [sess({ disclosedMode: 'none' })],
+    sessions: [
+      sess({ sessionId: 'a', name: 'Alex' }),
+      // Both fields that USED to suppress a session, at their most restrictive.
+      sess({ sessionId: 'b', name: 'Bo', disclosedMode: 'none', studentShareLevel: 'completion' }),
+    ],
     principleLabels: LABELS,
   });
-  assert.equal(r.roster.length, 0,
-    'told nothing would be shared, so nothing is — not even the completion floor');
-  assert.ok(!r.students || r.students.length === 0);
-});
-
-test('and it stays invisible even if that student later opted in', () => {
-  const r = shapeProfReport({
-    reportMode: PROF_MATERIAL_REPORT_MODE,
-    sessions: [sess({ disclosedMode: 'none', studentShareLevel: 'named_gaps' })],
-    principleLabels: LABELS,
-  });
-  assert.equal(r.roster.length, 0, 'the promise made at probe start wins over a later yes');
-});
-
-// The pin raises the CEILING. It must not raise anybody's actual level: a student who
-// has never answered the share ask sits at the completion floor and stays there, which
-// is why the professor's class map is empty until students share (surfaced separately
-// for Taylor, not fixed here).
-test('the pin does not opt anyone in — silence is still completion-only', () => {
-  const r = shapeProfReport({
-    reportMode: PROF_MATERIAL_REPORT_MODE,
-    sessions: [sess({ studentShareLevel: null })],
-    principleLabels: LABELS,
-  });
-  assert.deepEqual(r.roster.map((x) => x.name), ['Alex'], 'the floor: name + completion');
-  assert.deepEqual(r.students || [], [], 'and nothing above it');
-  const p1 = r.aggregate.find((a) => a.principleId === 'p1');
-  assert.equal(p1.n, 0, 'an unanswered student feeds no class average either');
-});
-
-// The middle rung, which the professor's picker used to be the thing that granted.
-// It has to survive him losing the picker (Taylor ruled 2026-08-27: keep three rungs)
-// or the anonymous class map has no way to exist.
-test('the anonymous middle rung still works at the pinned ceiling', () => {
-  const r = shapeProfReport({
-    reportMode: PROF_MATERIAL_REPORT_MODE,
-    sessions: [sess({ studentShareLevel: 'aggregate_gaps' })],
-    principleLabels: LABELS,
-  });
-  assert.deepEqual(r.students || [], [], 'no named breakdown for a student who chose anonymous');
-  const p1 = r.aggregate.find((a) => a.principleId === 'p1');
-  assert.equal(p1.n, 1, 'but they DO feed the class map — that is the whole point of the rung');
-  assert.equal(p1.meanScore, 80);
+  assert.deepEqual(r.roster.map((x) => x.name).sort(), ['Alex', 'Bo']);
+  assert.deepEqual(r.students.map((x) => x.name).sort(), ['Alex', 'Bo'],
+    'the pin is a mint value, not a ceiling — nothing on the session reduces it');
+  assert.equal(r.aggregate.find((a) => a.principleId === 'p1').n, 2);
 });
 
 // ── THE NOTICE ──────────────────────────────────────────────────────────────
@@ -256,9 +231,11 @@ test('the notice sits on the start screen, above Begin, and not as a persistent 
   // The NAME CHOICE (2026-08-27) sits between them: the notice says what crosses, the
   // choice decides which name crosses, and Begin is the irreversible act. Any other
   // order asks for the decision before explaining it, or after taking it.
-  const nameChoice = html.indexOf('id="nameChoice"');
-  assert.ok(nameChoice > notice && nameChoice < begin,
-    'the name choice must sit between the notice and Begin');
+  const nameRow = html.indexOf('id="ncNameRow"');
+  assert.ok(nameRow > notice && nameRow < begin,
+    'the required name field must sit between the notice and Begin');
+  assert.ok(!/id="ncAnon"/.test(html),
+    'the anonymous route is gone -- auto-report removed the only alternative to naming yourself');
   assert.ok(
     !/id="disclosureNotice"/.test(html),
     'the persistent in-chat banner is gone — a longer banner through the scan was the regression',

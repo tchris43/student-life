@@ -24,7 +24,7 @@
 // Run: npx playwright test tests/browser/transfer-composer.spec.js
 
 const { test, expect } = require('@playwright/test');
-const { beginAnonymous } = require('./helpers/probe-start.js');
+const { beginNamed } = require('./helpers/probe-start.js');
 
 // 860 is the breakpoint itself; 771 is where Taylor's screenshot came from; the
 // short heights are real laptops. A full-height desktop viewport hides this bug
@@ -68,7 +68,7 @@ async function openTransfer(page, viewport) {
   ])));
 
   await page.goto('/probe.html?materialId=m1');
-  await beginAnonymous(page);
+  await beginNamed(page);
   await page.waitForSelector('#chatScreen[data-mode="transfer"]');
   // The reveal is animated; measure after it settles or the numbers are mid-flight.
   await page.waitForTimeout(350);

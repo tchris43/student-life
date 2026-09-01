@@ -21,7 +21,7 @@
 // Run: npx playwright test tests/browser/probe-screens.spec.js
 
 const { test, expect } = require('@playwright/test');
-const { beginAnonymous } = require('./helpers/probe-start.js');
+const { beginNamed } = require('./helpers/probe-start.js');
 const path = require('path');
 
 const VP = { width: 1297, height: 530 };
@@ -59,7 +59,7 @@ const READY = {
   ],
   gapClasses: null, cards: CARDS, transfer: null, lectureScore: 58,
   headline: 'You can build the recursion. You can\'t yet say what the memo is keyed on.',
-  projectId: null, shareMode: 'named_gaps', shareLevel: null,
+  projectId: null, shareMode: 'named_gaps',
 };
 
 /** Everything the page talks to, stubbed. `chat` and `result` vary per screen. */
@@ -136,7 +136,7 @@ test('screen: session', async ({ page }) => {
     { type: 'done' },
   ] });
   await page.goto('/probe.html?materialId=m1');
-  await beginAnonymous(page);
+  await beginNamed(page);
   await expect(page.locator('#messages')).toContainText('smallest version');
   await page.waitForTimeout(300);
   await assertSane(page, 'session');
@@ -153,7 +153,7 @@ test('screen: closing problem', async ({ page }) => {
     { type: 'done' },
   ] });
   await page.goto('/probe.html?materialId=m1');
-  await beginAnonymous(page);
+  await beginNamed(page);
   await page.waitForSelector('#chatScreen[data-mode="transfer"]');
   await page.waitForTimeout(350);
   await assertSane(page, 'closing problem');
@@ -168,7 +168,7 @@ test('screen: scoring', async ({ page }) => {
     result: { status: 'scoring' },
   });
   await page.goto('/probe.html?materialId=m1');
-  await beginAnonymous(page);
+  await beginNamed(page);
   await expect(page.locator('#resultScreen')).toBeVisible();
   await page.waitForTimeout(500);
   await assertSane(page, 'scoring');

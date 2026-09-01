@@ -1,34 +1,26 @@
-// Shared helper for the probe START SCREEN (2026-08-27).
+// Shared helper for the probe START SCREEN.
 //
-// WHY IT EXISTS. Begin used to be a single unconditional button. It is now gated on
-// the learner answering the NAME CHOICE — "put my name on it" (with a name typed) or
-// "stay anonymous" — because a field that silently defaults to anonymous is not
-// consent, and neither is one everybody drifts into naming themselves in. Every spec
-// that starts a scan therefore has to make that choice first, exactly as a learner
-// would.
+// REWRITTEN 2026-09-01 for AUTO-REPORT. Begin used to be gated on a CHOICE between
+// "put my name on it" and "stay anonymous". The anonymous route is gone: a completed
+// probe reports the learner's name and gaps to their professor automatically, so the
+// name is simply REQUIRED and Begin opens once one is typed.
+//
+// `beginAnonymous` IS DELETED rather than aliased to `beginNamed`. An alias would let
+// a spec keep asserting an anonymous start while silently exercising a named one,
+// which is exactly the kind of test that passes after the behaviour it named is gone.
+// Every caller had to be looked at, and was.
 //
 // DELIBERATELY NOT A `page.evaluate` THAT UN-DISABLES THE BUTTON. The gate is the
-// feature. A helper that reached past it would let a future regression that breaks
-// the choice sail through every spec in the suite, which is the whole failure mode
-// browser tests exist to catch. These helpers click what a human clicks.
+// feature: a blank-accepting name field would be the removed anonymous route wearing
+// a different label. A helper that reached past it would let that regression sail
+// through every spec in the suite. These helpers click what a human clicks.
 
 /**
- * Choose "stay anonymous" and press Begin. The default for specs that are testing
- * something else entirely and just need the scan open.
- */
-async function beginAnonymous(page) {
-  await page.locator('#ncAnon').check();
-  await page.locator('#beginBtn').click();
-}
-
-/**
- * Choose "put my name on it", type a name, and press Begin. Use in any spec that
- * asserts on what reaches the professor.
+ * Type a name and press Begin. The name is required, so this is the only way in.
  */
 async function beginNamed(page, name = 'Alex Whitmore') {
-  await page.locator('#ncNamed').check();
   await page.locator('#testerNameInput').fill(name);
   await page.locator('#beginBtn').click();
 }
 
-module.exports = { beginAnonymous, beginNamed };
+module.exports = { beginNamed };
