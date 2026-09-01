@@ -1517,7 +1517,19 @@ function buildProberMessages(payload, clientMessages, probeConfig, keepBridgeVal
   // references ever turn out to cost anything, emit a one-line block saying the
   // order is unavailable rather than nothing.
   if (withScanOrder) {
-    const block = require('./probe-apex.js').formatScanOrder(payload);
+    // #344 item 7: the professor's CONFIRMED scan wins over the computed ranking.
+    // The computed one ranks apexes by how much sits beneath them — a good default
+    // and the only thing available before #344 — but a professor who sat through the
+    // design session ordered this list himself, and quietly re-ranking it would
+    // discard the one decision that session existed to collect.
+    // Absent a confirmed plan this is null and the computed block runs unchanged,
+    // which is every material carved before the cutover.
+    const labels = {};
+    for (const p of (payload && payload.principle_hierarchy) || []) {
+      if (p && typeof p.id === 'string') labels[p.id] = p.label;
+    }
+    const confirmed = require('./probe-design-plan.js').buildScanOrderBlock(probeConfig, labels);
+    const block = confirmed || require('./probe-apex.js').formatScanOrder(payload);
     if (block) firstBlocks.push({ type: 'text', text: block });
   }
   return [
