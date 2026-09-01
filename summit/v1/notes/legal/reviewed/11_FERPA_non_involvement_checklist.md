@@ -1,5 +1,29 @@
 # FERPA non-involvement checklist
 
+> **⚠️ REVISED 2026-08-31 — READ BEFORE USING THIS CHECKLIST.**
+> Summit now **auto-reports** each completing student's name and gaps to the professor.
+> The sharing ladder is gone: no rungs, no end-of-probe ask, no anonymous option, and
+> `report_mode` is retired. Every checklist item below that verifies a rung, a level, a
+> student choice, or the anonymous path is **superseded** — those behaviors no longer
+> exist to verify. See `notes/specs/probe_scoring_report_spec.md` § Consent.
+>
+> **The position in this document is UNCHANGED and the reasoning below still holds**,
+> because it never rested on the ladder. It rests on two facts, both still true:
+> **(1)** Summit receives no roster and no record from the institution — students create
+> their own accounts and supply their own names; **(2)** use is voluntary, backed by a real
+> alternative assignment. zyBooks operates on exactly this footing, reporting names,
+> emails, and per-activity scores with no student choice while stating it is **not a
+> "School Official"** under FERPA (https://www.zybooks.com/statement-ferpa/).
+>
+> **What DID get more fragile:** anonymity was one of two routes a student had to avoid
+> disclosure. Only §2.3's alternative assignment remains, so trigger (a) — required use
+> with no alternative — is now the single thing standing between this pilot and the
+> institutional process. Verify §2.3 harder than anything else on this list.
+>
+> **Retired as a trigger: (d), "the professor sets a sharing level on students' behalf."**
+> There is no sharing level for anyone to set. It returns the moment any per-student
+> instructor control is built.
+
 **Created 2026-08-26.** The pilot's position is that **FERPA does not attach to Summit
 at all** — not that Summit complies with it. Those are different claims and only the
 first one is cheap. Every line below exists to keep the first one true.

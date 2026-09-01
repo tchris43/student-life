@@ -39,20 +39,45 @@
 
 ## 1. Product and the three-tier data model
 
+*(REVISED 2026-08-31. The prior version defined Tier 3 partly by whether students are
+**identified by default**. That was the wrong axis and is corrected below: what triggers
+the school process is where the identity **comes from** and whether use is compelled —
+not whether disclosure is automatic. See the zyBooks note under the table.)*
+
 | Tier | What the instructor sees | School process required |
 |---|---|---|
-| **Tier 1** | Aggregate, class-level — which concepts the class is collectively weak on. No individual attribution. | **None.** This is the fall pilot. |
-| **Tier 2** | An individual student's results, **only because that student chose to share them** — revocable in both directions (migration 064). | **None.** Student-initiated disclosure. |
-| **Tier 3** | Roster-linked dashboard identifying students by default, **or** required/graded use. | **FERPA designation + DPA + security review.** Not built, not this fall. |
+| **Tier 1** | Aggregate, class-level — which concepts the class is collectively weak on. No individual attribution. | **None.** |
+| **Tier 2** | An individual student's results, under **the name that student gave us at signup**, disclosed to them before use. Automatic on completion. Voluntary because the student chose to use Summit, having a real alternative. | **None.** Student-supplied identity, student-initiated participation. **This is the fall pilot.** |
+| **Tier 3** | A **roster-linked** dashboard — identity supplied by the institution rather than the student — **or** required use with no alternative, **or** grading *results* rather than completion. | **FERPA designation + DPA + security review.** Not built, not this fall. |
 
-The fall pilot with Prof. Reynolds runs at **Tier 1–2 only**. The governing idea:
+The fall pilot with Prof. Reynolds runs at **Tier 2**. The governing idea is unchanged:
 **Summit is not a university vendor here — it is a tool students choose to use, that
-happens to let them show results to their professor.** So long as that holds, the
-student is the discloser and no institutional record changes hands.
+happens to show results to their professor.** So long as that holds, the student is the
+discloser and no institutional record changes hands.
 
-**Four things end that**, each requiring the school process first: required use with no
-alternative · grading *results* rather than completion · a roster arriving · the
-professor setting sharing on students' behalf.
+> **Why automatic disclosure does not move this to Tier 3 — the zyBooks precedent.**
+> zyBooks reports every student's name, email, section, and per-activity scores to the
+> instructor with no student-side choice, and states plainly that it is **not a "School
+> Official"** under FERPA: students supply their own names and emails, so FERPA does not
+> reach a third party receiving data *from the student* rather than *from the school*
+> (https://www.zybooks.com/statement-ferpa/). Summit's position is identical — no roster,
+> no LMS integration, no institutional record, no instruction from the school. The
+> load-bearing facts are the **source of the identity** and the **existence of a real
+> alternative**, and both are unchanged.
+
+**Three things end that**, each requiring the school process first: required use with no
+alternative · grading *results* rather than completion · a roster arriving.
+
+*(The former fourth trigger — "the professor setting sharing on students' behalf" —
+is retired as a trigger because there is no sharing level for anyone to set. The
+professor configures nothing; visibility is fixed by us and identical for every student.
+Should a per-student instructor control ever be built, it returns to this list.)*
+
+**The alternative assignment is now the entire voluntariness argument.** Students
+previously had two routes out — the alternative assignment, or participating anonymously.
+Anonymity is gone, so §2.3 of the pilot understanding carries it alone. A professor
+offering credit for completion **must** offer an alternative of comparable effort and
+equal credit, or the pilot is at Tier 3 whatever this document says.
 
 ## 2. Data flow
 

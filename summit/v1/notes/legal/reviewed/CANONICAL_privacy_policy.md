@@ -91,12 +91,13 @@ information.**
 compute (Render); and transactional email (Resend). **We do not use any third-party
 analytics or advertising provider.** A current list is available on request.
 
-**5.2 Instructors.** *(REWRITTEN 2026-08-27 — Scott's original described an
-enrollment-based model the Service does not implement.)*
-If you use a probe a professor published, what that professor can see is governed
-entirely by Section 7 and by **your own choice**, not by any arrangement between us and
-your school. We do not share your individual results with an instructor except at a
-level you selected.
+**5.2 Instructors.** *(REWRITTEN 2026-08-31 — supersedes the 2026-08-27 version, which
+described a per-result choice the Service no longer offers.)*
+If you complete a probe a professor published, we share your name and that probe's
+results with him. What he sees is set out in full in Section 7. It is governed by this
+policy, **not** by any arrangement between us and your school — we have no agreement with
+your institution, receive no roster from it, and act on no instruction from it. Your
+choice is whether to use Summit for the class at all (see 7.4).
 
 **5.3 Legal, safety, and rights.** We may disclose information if required by law or
 legal process, or where we believe in good faith it is necessary to protect the rights,
@@ -125,44 +126,49 @@ carried out.
 
 ## 7. What Your Professor Can See
 
-*(REWRITTEN 2026-08-27. This section is the one students actually need, and it must
-match the product exactly.)*
+*(REWRITTEN 2026-08-31. Supersedes the 2026-08-27 version, which described a
+per-result sharing choice that no longer exists. This section is the one students
+actually need, and it must match the product exactly.)*
 
-**7.1 You choose, and only you.** A professor who publishes a probe does **not** set what
-he can see about you — there is no control anywhere in Summit that lets him. You choose
-your own level, and you can change it in either direction at any time.
+**7.1 If you complete a probe for a class, your professor sees your results.** This is
+how Summit works, it is the same for everyone, and we tell you here rather than asking
+you later. When you complete a probe a professor published, he sees **the name on your
+account and the specific gaps your probe found.**
 
-**We ask you after your probe, on your results screen**, once you have read what you would
-actually be sharing. Until you answer, only the first row applies: silence is not
-agreement, and we never treat it as a yes.
-
-| Your choice | What your professor sees |
+| What your professor sees | |
 |---|---|
-| **Completion** (the floor) | The name you gave — or "Anonymous" if you chose that — and that you completed the probe. Not your answers, not your results. |
-| **Aggregate** | The above, plus your results folded into class-level totals, with no individual attribution — including the shared misconceptions described in 7.3. |
-| **Named** | The above, plus your own specific gaps, listed under the name you gave — or under "Anonymous", if that is what you chose. Sharing your gaps and being named are **separate choices**; picking this one does not undo the other. |
+| **Your name** | The name on your Summit account — the one you gave when you signed up. |
+| **Your gaps** | The specific concepts your probe found you were shaky on. |
+| **Whether you finished** | If you start a probe and do not finish it, he sees that you started and did not finish, and no results. |
 
-**7.2 You decide, before you begin, whether your professor sees your name.** The start
-screen asks you directly, and it will not let you past without an answer: give the name
-your professor knows you by, or choose to stay anonymous. There is no default and no
-drift — a name you never chose is not a name you gave. Whichever you pick applies at
-every level, including the lowest.
+There is no per-result choice to make, no sharing level to set, and no anonymous option.
+We removed them because almost nobody used them and their real effect was to hide
+participation rather than protect anyone — and because a diagnostic the professor cannot
+see cannot do the job he adopted it for.
 
-If you stay anonymous, your professor sees "Anonymous" on his list and cannot tell which
-row is yours. Your answers still count toward the class totals in 7.3. **But he also
-cannot award you completion credit, because he cannot give credit to a row he cannot
-identify** — so where a professor has offered credit for completing a probe, staying
-anonymous means asking him for the alternative assignment instead.
+**7.2 What he does NOT see.** Your conversation transcript, your email address, anything
+you did in a different class, or anything from a paid Summit session you started on your
+own. He sees results from probes he published, and nothing else.
 
-**Once you have given a name, it is on his list and you cannot take it back** — see 7.4.
-That is why the choice comes before you start rather than after.
+**7.3 Your professor sets nothing.** There is no control anywhere in Summit that lets an
+instructor choose what he can see about you, raise it, or single you out. What he sees is
+fixed by us, disclosed here, and identical for every student.
 
-**What "anonymous" does and does not mean.** It means your name is not attached. It does
-not mean your row is untraceable: you are still a separate row on the list, so your
-professor can see how many people took it anonymously and can read each anonymous set of
-gaps on its own. In a small class — or if you have mentioned taking it — someone could
-work out which row is yours. We would rather say that plainly than let you rely on
-something we cannot guarantee.
+**7.4 If you would rather he did not see your results, do not use Summit for the class.**
+That is the real choice, and it is why it belongs before you start rather than after.
+Where a professor offers credit for completing a probe, he must also offer an
+**alternative assignment of comparable effort and equal credit** — so declining costs you
+nothing. Ask him for it.
+
+**We will not pretend this is reversible.** Once your results have reached your professor
+we cannot un-tell him, and we would rather say so plainly than offer a retraction that
+does not really retract. Deleting your account stops future sharing and removes your data
+from Summit (see section 8); it does not reach what he has already seen.
+
+**7.5 We never receive a roster.** Your school does not give us a class list, and we do
+not connect your account to one. The name your professor sees is the name **you** gave
+us. If it is not the name he knows you by, he may not be able to match you — which also
+means a name you would rather not use is a name we never had.
 
 **7.3 Class misconceptions — what "aggregate" actually shows, and what it never shows.**
 At the aggregate level and above, your professor sees a map of the mistaken ideas his
@@ -178,18 +184,10 @@ class holds. Two rules govern it, and neither is ours to relax quietly:
   that, he is told the class is too small and shown nothing. This exists so that in a
   small class "someone believes X" cannot become "you believe X."
 
-**7.4 Completion is a floor you cannot drop below.** Once you begin a probe, you can lower
-what you share, but your professor will always be able to see **that you took it**. We
-tell you this before you start because it would be misleading to say you can take back
-everything.
-
-**7.5 Changes take effect on next load.** If you lower your sharing level while your
-professor has the class view open, his screen keeps showing the previous view until it is
-reloaded.
-
-**7.6 If a probe promised nothing would be shared, nothing ever is.** The level in force
-when you began is locked to your session. A professor who later widens what a probe shares
-cannot reach back and widen yours.
+**7.6 Sessions from before 2026-08-31 keep the terms they were taken under.** If you used
+Summit while the older sharing choice existed, whatever you chose then still governs that
+session. This change is not applied backwards, and a session you kept private stays
+private.
 
 **7.7 Required, graded, or roster-linked use.** We do not offer required or graded use,
 or a roster-linked dashboard identifying individual students, unless the institution and
