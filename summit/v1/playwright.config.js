@@ -69,7 +69,27 @@ module.exports = defineConfig({
     // construction, which is the only thing cross-env was doing here.
     // Origin: Taylor 2026-09-01, when the browser tier first ran inside the deploy gate.
     command: `node server.js`,
-    env: { PORT: String(PORT), TEST_MOCK_ANTHROPIC: '1' },
+    //
+    // SUPABASE IS BLANKED — and the reason is CORRECTNESS, not speed. This was
+    // committed once (74d3322), reverted with no explanation (59e3252), and is
+    // restored here with the measurement that settles it. Same machine, same commit,
+    // full tier, back to back:
+    //     with these two set     215 passed, 0 failed, 58.9s
+    //     without them           214 passed, 1 FAILED, 49.0s
+    // The casualty is always the same spec — paywall.spec.js "Stripe Buy click WITH
+    // Supabase session attaches Authorization: Bearer header". With a real Supabase
+    // configured the server takes a different path and the spec's stubbed session
+    // does not hold.
+    //
+    // The original commit justified this as a 21-minute slowdown. That did NOT
+    // reproduce (49s vs 59s — blanking is marginally SLOWER), and overselling it is
+    // the likeliest reason someone reverted it. The honest case is narrower and
+    // stronger: without this, the tier's result depends on whether the developer's
+    // .env happens to be populated, so main is green on one checkout and red on
+    // another. Mirrors what the node tier already does (tests/run-gate.js).
+    // db.isEnabled() reads '' as falsy, so the server falls back to CSV/in-memory.
+    // Origin: Taylor 2026-09-01.
+    env: { PORT: String(PORT), TEST_MOCK_ANTHROPIC: '1', SUPABASE_URL: '', SUPABASE_SERVICE_KEY: '' },
     url: BASE_URL,
     reuseExistingServer: REUSE,
     timeout: 30_000,
