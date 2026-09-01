@@ -36,6 +36,12 @@ const PRICES = {
       cache_creation: 3.75,
       cache_read: 0.3,
     },
+    'claude-haiku-4-5': {
+      input: 1.0,
+      output: 5.0,
+      cache_creation: 1.25,
+      cache_read: 0.1,
+    },
   },
 };
 
@@ -101,6 +107,77 @@ test('calcCost: unknown model falls back to _fallback_model rates', () => {
   };
   // Falls back to opus-4-6: 1e6 input * 15 / 1e6 = $15.00
   assert.strictEqual(tokenUsage.calcCost(usage, PRICES), 15);
+});
+
+// Test 4b: a DATED model id (the shape the Anthropic SDK actually returns,
+// e.g. claude-haiku-4-5-20251001) must price at its own family's rate via a
+// longest-prefix match -- NOT at the _fallback_model rate.
+// Counter-example: this fails if calcCost resolves rates by exact key only;
+// the dated id misses 'claude-haiku-4-5' and falls through to opus-4-6,
+// returning $15.00 instead of $1.00 (15x overstatement). That was the live
+// bug: 816 real token_usage rows carry the dated Haiku id.
+test('calcCost: dated model id resolves to its family rate, not the fallback', () => {
+  const usage = {
+    model: 'claude-haiku-4-5-20251001',
+    inputTokens: 1_000_000,
+    outputTokens: 0,
+    cacheCreationInputTokens: 0,
+    cacheReadInputTokens: 0,
+  };
+  // Haiku 4.5: 1e6 input * 1.00 / 1e6 = $1.00
+  assert.strictEqual(tokenUsage.calcCost(usage, PRICES), 1);
+});
+
+// Test 4c: a bare known id is unaffected by the prefix rung.
+// Counter-example: fails if the exact-key rung is dropped AND the prefix rung
+// is written to require a non-empty suffix. (Note: exact-vs-prefix ORDER is
+// unobservable -- an exact key is its own longest prefix -- so this pins the
+// result, not the order.)
+test('calcCost: bare known model id still prices exactly', () => {
+  const usage = {
+    model: 'claude-haiku-4-5',
+    inputTokens: 1_000_000,
+    outputTokens: 0,
+    cacheCreationInputTokens: 0,
+    cacheReadInputTokens: 0,
+  };
+  assert.strictEqual(tokenUsage.calcCost(usage, PRICES), 1);
+});
+
+// Test 4d: CONTRACT TEST on calcCost's rate resolution. Consumers
+// (token-usage.js aggregate + aggregateForSession, and the admin
+// /api/admin/token-usage endpoint that renders both) all assume:
+// exact key -> longest `-`-bounded prefix -> _fallback_model.
+// Counter-example: fails if the prefix pick is not the LONGEST match, if the
+// `-` boundary is dropped (a longer digit-suffixed id would wrongly inherit),
+// if a null/undefined model throws instead of falling back, or if the
+// fallback rung is removed.
+test('calcCost: contract -- exact, then longest prefix, then _fallback_model', () => {
+  const prices = {
+    _fallback_model: 'fb',
+    models: {
+      fb: { input: 100 },
+      'a-1': { input: 2 },
+      'a-1-2': { input: 3 },
+      'a-1-2-3': { input: 4 },
+    },
+  };
+  const at = (model) =>
+    tokenUsage.calcCost({ model, inputTokens: 1_000_000 }, prices);
+
+  // rung 1 -- an exact key prices at its own rate, not a neighbour's
+  assert.strictEqual(at('a-1'), 2, 'exact key must price exactly');
+  // rung 2 -- longest prefix wins over shorter prefixes
+  assert.strictEqual(at('a-1-2-3-9'), 4, 'longest prefix must win');
+  assert.strictEqual(at('a-1-2-9'), 3, 'next-longest prefix must win');
+  // the `-` boundary -- a longer id that merely shares characters must NOT
+  // inherit the shorter key's rate
+  assert.strictEqual(at('a-12'), 100, 'prefix must end at a - boundary');
+  // rung 3 -- no prefix at all falls back
+  assert.strictEqual(at('zzz'), 100, 'unknown model must hit _fallback_model');
+  // a missing/null model must not throw; it falls back
+  assert.strictEqual(at(undefined), 100, 'missing model must fall back, not throw');
+  assert.strictEqual(at(null), 100, 'null model must fall back, not throw');
 });
 
 // Test 5: snake_case input keys (DB rows) work too.
