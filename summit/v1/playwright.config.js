@@ -1,9 +1,32 @@
-// Playwright config — minimal scope for now: chromium only, smoke tests in
-// tests/browser/. Server is started in TEST_MOCK_ANTHROPIC=1 mode so tests
-// don't hit the real Anthropic API. Tests inject markdown directly via
-// window.appendMessage rather than going through the chat round-trip, so the
-// mock mode is just there to keep the server happy.
+// Playwright config — chromium only, smoke tests in tests/browser/. Server is
+// started in TEST_MOCK_ANTHROPIC=1 mode so tests don't hit the real Anthropic API.
+// Tests inject markdown directly via window.appendMessage rather than going through
+// the chat round-trip, so the mock mode is just there to keep the server happy.
+//
+// PORT / reuse policy — this is load-bearing, don't "simplify" it back:
+//   The old config hardcoded :3000 with reuseExistingServer:!CI. Port 3000 is
+//   routinely held by another checkout's dev server, and Playwright's reuse check
+//   is only "does something answer 200 here" — so EVERY browser spec would silently
+//   run against a DIFFERENT app and fail in confusing, unrelated ways. That is a
+//   failure mode where the tests lie, which is worse than not having them.
+//   So: default to 3088 (the same collision-dodging port the deploy gate uses),
+//   and NEVER reuse a stranger's server. With reuseExistingServer:false, an
+//   occupied port is a loud startup error naming the port instead of a silent
+//   wrong-app run.
+//   Escape hatches, both explicit and opt-in only:
+//     PW_PORT=<n>        run against a different port
+//     PW_REUSE_SERVER=1  attach to an already-running server on PW_PORT (fast
+//                        iteration; you are asserting it is THIS app)
 const { defineConfig, devices } = require('@playwright/test');
+
+const PORT = Number(process.env.PW_PORT || 3088);
+if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
+  throw new Error(`PW_PORT must be a valid port number, got: ${process.env.PW_PORT}`);
+}
+const BASE_URL = `http://localhost:${PORT}`;
+// AUDIT: opt-in only. Turning this on by default is exactly the bug this config
+// was rewritten to remove — Playwright cannot tell our server from someone else's.
+const REUSE = process.env.PW_REUSE_SERVER === '1';
 
 module.exports = defineConfig({
   testDir: './tests/browser',
@@ -13,7 +36,7 @@ module.exports = defineConfig({
   workers: process.env.CI ? 1 : undefined,
   reporter: 'list',
   use: {
-    baseURL: 'http://localhost:3000',
+    baseURL: BASE_URL,
     trace: 'on-first-retry',
   },
   projects: [
@@ -23,9 +46,11 @@ module.exports = defineConfig({
     },
   ],
   webServer: {
-    command: 'cross-env TEST_MOCK_ANTHROPIC=1 node server.js',
-    url: 'http://localhost:3000',
-    reuseExistingServer: !process.env.CI,
+    // PORT is passed through explicitly so the app listens where baseURL points.
+    // If these two ever drift, every spec 404s — keep them both derived from PORT.
+    command: `cross-env PORT=${PORT} TEST_MOCK_ANTHROPIC=1 node server.js`,
+    url: BASE_URL,
+    reuseExistingServer: REUSE,
     timeout: 30_000,
   },
 });

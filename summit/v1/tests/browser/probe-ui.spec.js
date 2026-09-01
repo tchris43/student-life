@@ -24,30 +24,50 @@ const NAMED_REPORT = {
 };
 
 // ── class-gap-map: demo preview ───────────────────────────────────────
+// The demo fixture is DESIGN copy and gets re-themed (econ -> recursion, 844be08),
+// so this asserts the fixture REACHES the DOM rather than naming a student. Reading
+// the roster out of the page's own PREVIEW const is what keeps it from going stale
+// again: a re-theme moves the expected value with the fixture, a broken render still
+// fails. Counter-example: drop the renderStudentList('') call in renderLive -> red.
 test('class map preview (named) shows mean scores + named students + the demo nav', async ({ page }) => {
   await page.goto('/class-gap-map.html?preview=named');
+  const names = await page.evaluate(() => PREVIEW.named.students.map((s) => s.name));
+  expect(names.length).toBeGreaterThan(0);
   await expect(page.locator('#concepts')).toContainText('avg');
-  await expect(page.locator('#studentList')).toContainText('Alex Chen');
+  for (const name of names) await expect(page.locator('#studentList')).toContainText(name);
   await expect(page.locator('#viewNav')).toBeVisible();           // demo keeps the switcher
   await expect(page.locator('#footnote')).toContainText('individual'); // named footnote
 });
 
-// ── class-gap-map: LIVE hides the demo nav + shows teach-next once completers exist ─
-test('class map LIVE (with completers) hides the demo nav + shows where-to-review', async ({ page }) => {
+// ── class-gap-map: LIVE hides the demo nav + drills down per student ─────
+// The "where to spend review time" block (#teachNext) was REMOVED on purpose in
+// 844be08 -- the map already ranks weakest-first and labels the bands, so the
+// summary said it twice. What live+named actually owes the professor now is the
+// per-student drill-down and the consent footnote; that is what this pins instead.
+test('class map LIVE (with completers) hides the demo nav + shows the named drill-down', async ({ page }) => {
   await page.route('**/api/probe/v2/material/*/reports', (r) => r.fulfill({ json: NAMED_REPORT }));
   await page.goto('/class-gap-map.html?materialId=m1');
   await expect(page.locator('#concepts')).toContainText('Coase theorem');
   await expect(page.locator('#viewNav')).toBeHidden();           // live: NO demo switcher
-  await expect(page.locator('#teachNext')).toBeVisible();        // completers → teach-next shows
-  await expect(page.locator('#teachNext')).toContainText('Where to spend review time');
+  await expect(page.locator('#studentsSection')).toBeVisible();  // named -> per-student drill-down
+  await expect(page.locator('#studentList')).toContainText('Alex Chen');
+  await expect(page.locator('#footnote')).toContainText('individual'); // named consent footnote
 });
 
-test('class map LIVE with ZERO completers hides where-to-review + shows empty state', async ({ page }) => {
+// #teachNext is gone (844be08), so its hidden-ness is no longer the thing under
+// test — the empty state is.
+test('class map LIVE with ZERO completers hides the drill-down + shows empty state', async ({ page }) => {
   const empty = { mode: 'named_gaps', roster: [{ sessionId: 'x', name: 'X', status: 'in_progress' }], aggregate: [{ principleId: 'p1', label: 'Externalities', meanScore: null, n: 0 }], students: [] };
   await page.route('**/api/probe/v2/material/*/reports', (r) => r.fulfill({ json: empty }));
   await page.goto('/class-gap-map.html?materialId=m2');
-  await expect(page.locator('#teachNext')).toBeHidden();         // no completers → no teach-next
   await expect(page.locator('#state')).toContainText('No students have completed');
+  // OPEN (unruled, surfaced 2026-09-01): renderLive currently ALSO shows the
+  // "Individual students" section here — named_gaps + students:[] still passes the
+  // Array.isArray() branch — so the professor gets an empty drill-down header under
+  // the empty state. Deliberately NOT asserted either way: whether that section
+  // should appear with zero completers is Taylor's call, not the test's to lock in.
+  // The old assertion here was on #teachNext, which no longer exists, so it passed
+  // vacuously and hid this. Add the assertion once the intended behavior is ruled.
 });
 
 // ── professor hub: material list + actions ────────────────────────────
@@ -87,11 +107,18 @@ test('professor hub lists materials with status-appropriate actions', async ({ p
 });
 
 // ── decomposition review: sample (demo) vs live publish bar ────────────
-test('decomposition view (sample/demo) renders principles + seeds + source link, no publish bar', async ({ page }) => {
+// The demo no longer fetches sample-decomposition.json -- it renders the inline
+// SAMPLE_DECOMP recursion unit, and #sourceLink is deliberately hidden because that
+// sample has no source PDF behind it (see the boot() comment in the page). Same
+// stale-proofing as the class-map preview: read the expected labels out of the
+// page's own fixture. Counter-example: return before render(payload) -> red.
+test('decomposition view (sample/demo) renders principles + seeds, no source link, no publish bar', async ({ page }) => {
   await page.goto('/decomposition-view.html');
-  await expect(page.locator('#principles')).toContainText('Externalities', { timeout: 10_000 }); // from sample-decomposition.json
+  const labels = await page.evaluate(() => SAMPLE_DECOMP.principle_hierarchy.map((p) => p.label));
+  expect(labels.length).toBeGreaterThan(0);
+  for (const label of labels) await expect(page.locator('#principles')).toContainText(label, { timeout: 10_000 });
   await expect(page.locator('#seeds')).toContainText('Problem 1');
-  await expect(page.locator('#sourceLink')).toBeVisible();        // demo: link to the source PDF
+  await expect(page.locator('#sourceLink')).toBeHidden();         // recursion sample has no source PDF
   await expect(page.locator('#publishBar')).toBeHidden();         // demo: no publish action
 });
 
