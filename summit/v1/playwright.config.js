@@ -57,18 +57,7 @@ module.exports = defineConfig({
     // construction, which is the only thing cross-env was doing here.
     // Origin: Taylor 2026-09-01, when the browser tier first ran inside the deploy gate.
     command: `node server.js`,
-    //
-    // SUPABASE IS BLANKED, mirroring what the node tier already does for its own
-    // server (tests/run-gate.js:165). Without this the browser tier inherits the
-    // checkout's REAL .env: every request the server makes goes to the live project
-    // and, with no network, spends a 10s UND_ERR_CONNECT_TIMEOUT before failing.
-    // The tier does not just get slow (21 min vs 55s) — it gets NONDETERMINISTIC,
-    // failing a rotating handful of specs that have nothing to do with the change
-    // under test, and only in checkouts that have a populated .env. db.isEnabled()
-    // reads '' as falsy, so the server falls back to CSV/in-memory exactly as the
-    // node tier already runs it. Origin: Taylor 2026-09-01, first gate run after
-    // the browser tier landed — 4 unrelated specs red on main, green with these set.
-    env: { PORT: String(PORT), TEST_MOCK_ANTHROPIC: '1', SUPABASE_URL: '', SUPABASE_SERVICE_KEY: '' },
+    env: { PORT: String(PORT), TEST_MOCK_ANTHROPIC: '1' },
     url: BASE_URL,
     reuseExistingServer: REUSE,
     timeout: 30_000,
