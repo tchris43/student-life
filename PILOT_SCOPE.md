@@ -43,7 +43,10 @@ Replace the numeric grading scale with a tiered scale: **Core → Advanced → M
 - Non-goal: don't build a configurable/arbitrary-tier system for this pilot — hardcode the pilot's tier set and rubrics, generalize later if it proves out.
 
 ## Blockers (must fix before pilot can run)
-1. Exam upload rejects code-based exam content (intro CS blocker)
+1. ~~Exam upload rejects code-based exam content (intro CS blocker)~~ — **FIXED 2026-08-31** (`cc60dbf`, merged to main, **not yet pushed/deployed**).
+   Cause: the extractor knew five extensions, so a `.py`/`.java`/`.sql` exam fell through and was refused with no trace anywhere.
+   Fix: source-code files now read as text; unreadable types (`.zip`, legacy `.doc`) refuse with a message naming the extension and what to send instead; every refusal logs `ext=<ext>`.
+   **Still open — ask Reynolds for the actual filename that failed.** The diagnosis was inferred from the code, never confirmed against his file, because the old refusal left no trace. If his exam was a PDF that failed for another reason, this fix does not cover it. (Otherwise: wait for `ext=` to appear in Render's logs on his next attempt.)
 2. Probe questions don't format well
 3. Original question generation doesn't work
 4. Decomposer/architect pipeline ordering — evaluate placing master decomposer + architect at the end of probe/decompose
@@ -52,8 +55,9 @@ Replace the numeric grading scale with a tiered scale: **Core → Advanced → M
 
 ## Open decisions
 - [ ] Confirm the three success metrics above with Reynolds directly — does he agree these are the right bars, and does he have a timeline/deadline per class?
-- [ ] What's the minimum viable fix for the upload rejection — reject gracefully with guidance, or actually parse code-based questions?
+- [x] ~~What's the minimum viable fix for the upload rejection?~~ **RESOLVED 2026-08-31: both.** The fork was a false either/or — a source file is already plain UTF-8, so parsing code was a one-line change, not a separate build. Graceful refusal is still needed for `.zip`/`.doc`.
+- [ ] `.ipynb` (Jupyter notebooks) are currently read as raw JSON — the code is there but wrapped in cell scaffolding the probe sees as source material. Left as-is (failure would be loud, not silent); revisit if a notebook produces a junky probe. Alternative: refuse them with "export as .py".
 - [ ] Final tier names/count for the grading scale, and who owns writing the per-class rubrics (you, Reynolds, or jointly)?
 
 ---
-*Last updated: 2026-08-31. Anything not traceable to a line above is backlog — log it in BACKLOG.md, don't build it.*
+*Last updated: 2026-08-31 (blocker #1 fixed). Anything not traceable to a line above is backlog — log it in BACKLOG.md, don't build it.*
