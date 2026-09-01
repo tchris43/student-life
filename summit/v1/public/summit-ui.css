@@ -120,6 +120,22 @@
   --su-held-fill:  #08825E;   /* mark  */
   --su-held-wash:  #E0F0EA;
 
+  /* ── on-dark accent ─────────────────────────────────────────────────────
+     IN ONE LINE: the accent's counterpart for anything sitting ON the deep-accent
+     band, where --su-accent IS the background and would render invisible.
+
+     WHY IT EXISTS. Retiring coral 2026-09-01 exposed a hole: the dashboard's nav
+     and hamburger hovers were coral BECAUSE coral was the only colour in the
+     palette that showed up against the navy band. Swapping them to --su-accent
+     would have made them disappear -- a hover state you cannot see is not a subtle
+     design, it is a broken affordance, the same argument as --su-line-strong.
+
+     A lighter step of the SAME navy family, so the band still reads as one
+     surface. Use it for hover fills and borders on .su-band and anything else
+     drawn on --su-accent-deep. It is NOT a second accent: nothing on light ground
+     should ever take it. */
+  --su-accent-on-dark: #4A4A7A;
+
   /* ── progress ───────────────────────────────────────────────────────────
      IN ONE LINE: a filled progress bar is neither an action nor a state, so it
      gets its own neutral token instead of borrowing the accent or a state colour.

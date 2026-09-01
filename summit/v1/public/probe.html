@@ -1144,13 +1144,13 @@
     .rep .pane-scroll .messages{min-height:100%; overflow:visible;}
     .rep .message{scroll-margin:24px;}
     .rep .message mark{
-      background:rgba(232,93,74,.32); color:inherit; border-radius:3px; padding:0 2px;
+      background:var(--su-accent-soft); color:inherit; border-radius:3px; padding:0 2px;
     }
-    .rep .message.user.hit{box-shadow:0 0 0 2px #E85D4A, 0 6px 18px rgba(232,93,74,.22);}
+    .rep .message.user.hit{box-shadow:0 0 0 2px var(--su-accent), 0 6px 18px color-mix(in srgb, var(--su-accent) 22%, transparent);}
     .rep .message.user.flash{animation:rep-land 1.4s ease-out 1;}
     @keyframes rep-land{
-      0%,25%{box-shadow:0 0 0 4px rgba(232,93,74,.55), 0 6px 18px rgba(232,93,74,.3);}
-      100%{box-shadow:0 0 0 2px #E85D4A, 0 6px 18px rgba(232,93,74,.22);}
+      0%,25%{box-shadow:0 0 0 4px color-mix(in srgb, var(--su-accent) 55%, transparent), 0 6px 18px color-mix(in srgb, var(--su-accent) 30%, transparent);}
+      100%{box-shadow:0 0 0 2px var(--su-accent), 0 6px 18px color-mix(in srgb, var(--su-accent) 22%, transparent);}
     }
     @media (prefers-reduced-motion:reduce){ .rep .message.user.flash{animation:none;} }
     .rep .composer-replay{

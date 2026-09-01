@@ -92,6 +92,11 @@ stack) · `--su-mono`. **Summit ships NO webfonts**, so no font license attaches
 keep it that way unless adopting Public Sans (public domain; the CSS documents the
 exact steps).
 
+**On dark** `--su-accent-on-dark` #4A4A7A — the accent's counterpart for anything
+drawn ON `--su-accent-deep` (band hovers, the menu dropdown), where `--su-accent`
+*is* the background and would render invisible. **Not a second accent** — nothing
+on light ground ever takes it.
+
 **Progress** `--su-progress` #4A5568 — a filled bar is neither an action nor a
 state, so it takes its own neutral token. Never the accent (not pressable), never
 `--su-shaky-fill` (shaky means *wobbling*; normal progress is not a warning).
