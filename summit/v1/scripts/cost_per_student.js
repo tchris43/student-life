@@ -72,17 +72,36 @@ function costOf(row, rates) {
 // Row classification
 // ============================================================
 
-// AUDIT: a KNOWN pollution source, not a heuristic.
-// tests/unit/call-model-with-tool-streaming.test.js:28 deletes
-// TEST_MOCK_ANTHROPIC, which disarms the #227 guard in token-usage.js, so a
-// local gate run writes its mock fixture (model 'claude-haiku-4-5', usage
-// {10, 20}) into PRODUCTION token_usage with is_test=false. 7,014 such rows
-// existed by 2026-09-01 -- 75% of the 30-day row count. They carry no real
-// tokens so they cost nothing, but they destroy any calls-per-session or
-// throughput read. Excluded here and COUNTED, so the exclusion is reported
-// rather than hidden.
+// AUDIT: a KNOWN pollution source with CONFIRMED attribution (#350), not a
+// heuristic guess. tests/unit/call-model-with-tool-streaming.test.js:28 deletes
+// TEST_MOCK_ANTHROPIC -- correctly, since it needs callModelWithTool's real
+// branch behind a mock Anthropic *client* -- but that is exactly the env var
+// the #227 DB guard in token-usage.js keys off, so the guard never fires while
+// the test still loads a .env pointing at production. Proven by spying on
+// db.recordTokenUsage inside that test: reverted, it emits the production burst
+// signature exactly (1 decompose-runner + 1 synthesis + 10 decompose_source,
+// claude-haiku-4-5, is_test=false); fixed, zero writes with db.isEnabled()
+// still true.
+//
+// The writer IS the deploy gate, so the count climbs on every machine until the
+// fix lands on main -- 7,014 -> 7,050 -> 7,554 observed within hours on
+// 2026-09-01, around 75% of the 30-day row count. The rows carry no real tokens
+// so they cost nothing, but they destroy any calls-per-session or throughput
+// read. Excluded here and COUNTED, so the exclusion is reported, not hidden.
+//
+// session_id IS NULL is the third clause because a headless carve has no
+// session, and all observed stub rows carry it. It excludes nothing intended
+// and rules out any real learner row that happens to total 10/20 tokens.
+//
+// SUNSET: once migrations/099_token_usage_test_harness_backfill.sql is applied
+// these rows carry is_test=true and the ordinary filter catches them. Keep this
+// predicate as a belt for pre-backfill snapshots and for any stragglers written
+// between the backfill and the fix reaching every machine.
 function isTestStub(r) {
-  return r.model === 'claude-haiku-4-5' && r.input_tokens === 10 && r.output_tokens === 20;
+  return r.model === 'claude-haiku-4-5'
+    && r.input_tokens === 10
+    && r.output_tokens === 20
+    && r.session_id === null;
 }
 
 // AUDIT: server.js:1710 records `endpoint: options.endpoint` and
@@ -101,6 +120,12 @@ const UNATTRIBUTED_LEARNER_SIDE = ['probe_meta'];
 const UNATTRIBUTED_MATERIAL_SIDE = [
   'decompose_source', 'decompose', 'decompose-runner',
   'triage_leaves', 'concept_tagger', 'ocr_page', 'synthesis',
+  // Added 2026-09-01 after the UNCLASSIFIED branch below flagged it on a later
+  // run -- it did not exist in the first 30-day window. Material-side: it carves
+  // a professor's uploaded probe material, so it runs once per upload and
+  // amortizes across the class rather than per student. That the loud branch
+  // caught a genuinely new call site is the point of having it.
+  'probe_decompose',
 ];
 
 // ============================================================
