@@ -28,6 +28,10 @@
 'use strict';
 
 const { isFlagOn } = require('./feature-flags.js');
+const { step, hydrate } = require('./fluency-drill-machine.js');
+const { gradeSlots, gradeSequence } = require('./fluency-grader.js');
+// NOTE the dependency DIRECTION: this module knows the drill machine; the drill
+// machine does not know this one. That is what keeps option B cycle-free.
 
 const LEVEL = { LEAF: 'leaf', MOVEMENT: 'movement', SESSION: 'session' };
 
@@ -264,6 +268,189 @@ function nextRung(ladder, state = {}, config = DEFAULT_ESCALATION_CONFIG) {
   return { level: LEVEL.LEAF, units: [], cue: '' };
 }
 
+// =====================================================================
+// runEscalatedTurn — THE WRAPPER (Taylor ruled option B, 2026-09-01).
+// =====================================================================
+// The chunk rungs are handled HERE, and the leaf rung is delegated to
+// fluency-drill-machine.step() completely untouched.
+//
+// WHY NOT WIDEN step() INSTEAD: step()'s purity is the mechanism that makes a
+// resent turn reproduce the same rep, so the caller can collapse it onto the row
+// it already wrote (#271). Widening its signature to carry the ladder and the rep
+// ledger would put the ladder inside that guarantee — and a regression there is
+// silent, showing up as double-banked productions inflating retention rather than
+// as a crash. This direction also keeps the dependency one-way: the drill machine
+// does not know the ladder exists, so there is no require cycle.
+//
+// CHUNK STATE rides in the SAME persisted blob under its own `chunk` key, which
+// fluency-drill-machine.hydrate() neither reads nor preserves — so the wrapper
+// hydrates and re-attaches it itself. A corrupted blob restarts the chunk turn
+// rather than erroring, matching the machine's own posture.
+//
+// A CHUNK RUNG IS ONLY OFFERED WHEN THE LEAF MACHINE IS IDLE OR DONE. Offering one
+// while a leaf cue is outstanding would drop the question the learner is currently
+// answering, and their next message would be graded against the wrong thing.
+//
+// THERE IS STILL NO DEMOTION. A failed movement or span logs its rep and says what
+// came apart; nothing is demoted, because what a demotion DOES is #345 forks 2-4
+// and is Scott's to rule. Read escalationOpenForks() before extending this.
+
+function hydrateChunk(raw) {
+  const c = (raw && typeof raw === 'object') ? raw.chunk : null;
+  if (!c || typeof c !== 'object') return { asked: null, turn: 0 };
+  return {
+    asked: (c.asked && typeof c.asked === 'object') ? c.asked : null,
+    turn: Number.isInteger(c.turn) ? c.turn : 0,
+  };
+}
+
+// The rep a chunk production banks. `turn` is the ENTRY turn, exactly as the leaf
+// machine does it: the same key that lets a resent turn collapse onto its row
+// instead of banking the production twice. Migration 094's second partial index
+// covers the node-less session case, which 084's index cannot see.
+function chunkRep({
+  level, nodeId, scopeId, spanEnd, pass, turn,
+}) {
+  return {
+    type: 'rep',
+    nodeId: nodeId || null,
+    scopeId: scopeId || null,
+    level,
+    spanEnd: spanEnd || null,
+    outcome: pass ? 'pass' : 'fail',
+    // A chunk production is unaided by construction — there is no reveal-and-retry
+    // path above leaf grain yet, so every rep here is a cold pull.
+    assistanceLevel: pass ? 'none' : 'conceptual',
+    turn,
+  };
+}
+
+function runEscalatedTurn(prior, learnerText, ctx = {}) {
+  const {
+    queue = [], ladder = [], repsByLeafId = {}, sessionReps = [], movementReps = [],
+    sessionLabel = null, scopeId = null, config = DEFAULT_ESCALATION_CONFIG,
+  } = ctx;
+
+  const chunk = hydrateChunk(prior);
+  const leafState = hydrate(prior);
+
+  // ---- a chunk cue is outstanding: this turn is the answer to it. -----------
+  if (chunk.asked) {
+    return gradeChunkTurn(prior, learnerText, chunk, {
+      ladder, scopeId, leafState,
+    });
+  }
+
+  // ---- mid-leaf-ask: the leaf machine owns this turn, untouched. ------------
+  const leafIdle = leafState.state === 'idle' || leafState.state === 'done';
+  if (!leafIdle) {
+    const r = step(prior, learnerText, queue);
+    return { ...r, state: { ...r.state, chunk }, rung: { level: LEVEL.LEAF } };
+  }
+
+  const rung = nextRung(ladder, {
+    repsByLeafId, sessionReps, movementReps, sessionLabel,
+  }, config);
+
+  if (rung.level === LEVEL.LEAF) {
+    const r = step(prior, learnerText, queue);
+    return { ...r, state: { ...r.state, chunk }, rung };
+  }
+
+  // ---- ASK the chunk cue. Ends the turn: no grading rides along. ------------
+  return {
+    state: {
+      ...leafState,
+      chunk: {
+        turn: chunk.turn,
+        asked: {
+          level: rung.level,
+          unitKeys: rung.units.map((u) => u.nodeKey),
+          spanEnd: rung.spanEnd || null,
+        },
+      },
+    },
+    emissions: [{ kind: 'say', text: rung.cue }],
+    effects: [],
+    rung,
+  };
+}
+
+function gradeChunkTurn(prior, learnerText, chunk, { ladder, scopeId, leafState }) {
+  const { level, unitKeys, spanEnd } = chunk.asked;
+  const units = unitKeys
+    .map((k) => ladder.find((u) => u.nodeKey === k))
+    .filter(Boolean);
+
+  const cleared = {
+    ...leafState,
+    chunk: { turn: chunk.turn + 1, asked: null },
+  };
+
+  // A ladder that changed under the learner (scope edited, a leaf ignored) cannot
+  // be graded against — re-ask rather than grade against a stale target.
+  if (units.length !== unitKeys.length) {
+    return {
+      state: cleared,
+      emissions: [{ kind: 'say', text: 'Let us take that one again.' }],
+      effects: [],
+      rung: { level },
+    };
+  }
+
+  // NO PENALTY for a not-yet (Scott's rider, carried up from the leaf rung). The
+  // grader flags it; nothing is banked in either direction.
+  const verdict = level === LEVEL.SESSION
+    ? gradeSequence(learnerText, units)
+    : gradeSlots(learnerText, units[0].leaves);
+
+  if (verdict.nonAttempt) {
+    return {
+      state: cleared,
+      emissions: [{ kind: 'say', text: 'No problem — that one comes back around.' }],
+      effects: [],
+      rung: { level },
+    };
+  }
+
+  const effects = [chunkRep({
+    level,
+    nodeId: level === LEVEL.MOVEMENT ? units[0].id : null,
+    scopeId,
+    spanEnd: level === LEVEL.SESSION ? spanEnd : null,
+    pass: verdict.pass,
+    turn: chunk.turn,
+  })];
+
+  const emissions = [];
+  if (verdict.pass) {
+    emissions.push({
+      kind: 'say',
+      text: level === LEVEL.SESSION
+        // Scott, Ruling 6: the whole-session production is the CLOSE, in capacity
+        // language — never a grade, never "permanently mastered."
+        ? 'That is the whole thing, in order. Watch how much of it fired at once.'
+        : 'Clean — the whole movement, in one pull.',
+    });
+  } else if (verdict.failureMode === 'order') {
+    // The association is the weak thing, not the leaves. What to DO about that is
+    // #345 fork 4 and is not built, so this SAYS it and demotes nothing.
+    emissions.push({ kind: 'say', text: 'Every piece was there, but the order came apart. That link is the thing to work.' });
+  } else {
+    const weak = verdict.slots.filter((s) => !s.pass).map((s) => s.nodeKey);
+    emissions.push({
+      kind: 'say',
+      text: weak.length
+        ? `Close — these came up short: ${weak.join(', ')}.`
+        : 'Not quite yet.',
+    });
+  }
+
+  return {
+    state: cleared, emissions, effects, rung: { level }, verdict,
+  };
+}
+
 module.exports = {
   LEVEL,
   DEFAULT_ESCALATION_CONFIG,
@@ -277,4 +464,6 @@ module.exports = {
   openMovements,
   currentSpan,
   nextRung,
+  runEscalatedTurn,
+  hydrateChunk,
 };

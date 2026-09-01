@@ -24,6 +24,10 @@
 'use strict';
 
 const { step, hydrate } = require('./fluency-drill-machine.js');
+// #324 — the rung ladder. OPTIONAL: absent `escalation` means this file behaves
+// exactly as it did before the ladder existed, which is the state every caller
+// is in until FLUENCY_ESCALATION_ENABLED is flipped.
+const { runEscalatedTurn } = require('./fluency-escalation.js');
 
 function writeSse(res, payload) {
   res.write(`data: ${JSON.stringify(payload)}\n\n`);
@@ -51,7 +55,9 @@ function writeSse(res, payload) {
 // order were flipped and it died between them, the drill would advance past work
 // it never banked — a silent loss from the ledger that drives all future spacing.
 // -----------------------------------------------------------------------------
-async function runDeterministicDrill(deps, res, { sessionId, learnerText, queue }) {
+async function runDeterministicDrill(deps, res, {
+  sessionId, learnerText, queue, escalation = null,
+}) {
   const { db } = deps;
 
   let prior = null;
@@ -61,7 +67,12 @@ async function runDeterministicDrill(deps, res, { sessionId, learnerText, queue 
     console.error(`[fluency-drill-det] state read failed session=${sessionId}: ${err.message}`);
   }
 
-  const result = step(hydrate(prior), learnerText, queue);
+  // ONE pure step either way. With the ladder on, the wrapper handles the chunk
+  // rungs itself and delegates the leaf rung straight back to step() — so the
+  // leaf path is byte-for-byte what it was (Taylor ruled option B, 2026-09-01).
+  const result = escalation
+    ? runEscalatedTurn(prior, learnerText, { ...escalation, queue })
+    : step(hydrate(prior), learnerText, queue);
 
   // --- 3. reps. Fault-isolated per rep: a failed ledger write must not cost the
   // learner the turn, and must not silently look like a pass either — it logs.
@@ -84,6 +95,12 @@ async function runDeterministicDrill(deps, res, { sessionId, learnerText, queue 
         // retention for the node. Only this path passes it; the other callers of
         // appendFluencyRep have no turn and are deliberately left un-deduped.
         turnIndex: effect.turn,
+        // #324 grain. A leaf effect carries none of these and lands exactly as
+        // before; a chunk effect carries the level, and a SESSION effect is
+        // node-less and identified by scope instead (migration 094).
+        level: effect.level || null,
+        scopeId: effect.scopeId || null,
+        spanEnd: effect.spanEnd || null,
       });
     } catch (err) {
       console.error(

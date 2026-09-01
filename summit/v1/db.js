@@ -4305,7 +4305,7 @@ async function getEncodingStatus(sessionId) {
 // rather than written as an orphan.
 async function appendFluencyRep({
   nodeId, drillSessionId = null, assistanceLevel = null, latencyMs = null, outcome = null,
-  turnIndex = null, level = null, scopeId = null,
+  turnIndex = null, level = null, scopeId = null, spanEnd = null,
 }) {
   const client = getClient();
   if (!client) throw new Error('appendFluencyRep requires Supabase to be configured');
@@ -4323,6 +4323,10 @@ async function appendFluencyRep({
   };
   if (level !== null && level !== undefined) row.level = level;
   if (scopeId !== null && scopeId !== undefined) row.scope_id = scopeId;
+  // #324 WHICH cumulative span this production covered (migration 097). Without
+  // it the span can only be inferred by COUNTING clean session reps, which
+  // silently advances a learner who REPEATS a span they had already cleared.
+  if (spanEnd !== null && spanEnd !== undefined) row.span_end = spanEnd;
   if (turnIndex !== null && turnIndex !== undefined) row.turn_index = turnIndex;
 
   // The keyed path UPSERTS against the partial unique index and ignores the

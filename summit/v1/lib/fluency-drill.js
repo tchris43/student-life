@@ -27,6 +27,10 @@ const { isUploadScopeId } = require('./fluency-upload.js');
 // #283 — the deterministic drill loop. Required unconditionally (it is cheap and
 // pure at load); whether it RUNS is the FLUENCY_DETERMINISTIC_DRILL flag below.
 const { runDeterministicDrill } = require('./fluency-drill-deterministic.js');
+// #324 — the rung ladder, dark behind its own flag.
+const {
+  buildLadder, escalationEnabled, LEVEL,
+} = require('./fluency-escalation.js');
 // #282 — one row per generation that never reached the learner (migration 083).
 const { recordGenerationFailure, PHASE } = require('./generation-failures.js');
 // Cost/latency capture only (migration 066) — fire-and-forget telemetry with no
@@ -464,7 +468,18 @@ async function buildDrillContext(deps, { scope }) {
   // is due first?". Returning the queue's own order is what keeps the rebuilt
   // drill on the same strength scheduler the LLM drill reads from its context.
   const orderedNodes = queue.map((scored) => scored.node);
-  return { contextText, nodeIndex, orderedNodes, drillableCount: drillable.length };
+  // #324 — the escalation ladder needs the WHOLE tree (trunks included), not the
+  // drillable leaf queue, plus the rep ledger it derives every rung from. Both
+  // are already in hand here; returning them avoids a second round-trip and
+  // guarantees the ladder and the queue are built from the same read.
+  return {
+    contextText,
+    nodeIndex,
+    orderedNodes,
+    drillableCount: drillable.length,
+    allNodes: nodes,
+    repsByNodeId: groupByNodeId(repsFlat),
+  };
 }
 
 // -----------------------------------------------------------------------------
@@ -682,6 +697,38 @@ function isFluencyEntitled(/* req, deps */) {
   return isFlagOn('FLUENCY_ENCODING_ENABLED');
 }
 
+// -----------------------------------------------------------------------------
+// buildEscalationContext — everything the ladder needs, split out of ONE read.
+//
+// The rep ledger is partitioned by GRAIN here rather than in the ladder, because
+// migration 094's rule is a storage fact, not a pedagogy one: NULL level means a
+// row written before chunk drilling existed and reads as a leaf. Getting that
+// backwards would let a movement recitation inflate the retention of every leaf
+// inside it -- the exact failure 094 exists to prevent.
+// -----------------------------------------------------------------------------
+function buildEscalationContext(ctx, scope) {
+  const byGrain = (rows, want) => (rows || []).filter((r) => (
+    want === LEVEL.LEAF ? (r.level == null || r.level === LEVEL.LEAF) : r.level === want
+  ));
+  const all = Object.values(ctx.repsByNodeId || {}).flat();
+  const repsByLeafId = {};
+  for (const [nodeId, rows] of Object.entries(ctx.repsByNodeId || {})) {
+    repsByLeafId[nodeId] = byGrain(rows, LEVEL.LEAF);
+  }
+  return {
+    ladder: buildLadder(ctx.allNodes || []),
+    repsByLeafId,
+    movementReps: byGrain(all, LEVEL.MOVEMENT),
+    // AUDIT: session-grain reps are node-less, so they are NOT in repsByNodeId --
+    // that map is keyed by node id and getFluencyRepsByNodeIds filters on it. The
+    // span therefore reads as un-started until a scope-keyed read is added. The
+    // cumulative rung re-offers span 1-2 in the meantime; it never skips ahead.
+    sessionReps: [],
+    sessionLabel: null,
+    scopeId: scopeIdOf(scope),
+  };
+}
+
 // #283 — is the rebuilt deterministic loop live for this process? Read PER CALL,
 // never cached at module load, so the flag can be flipped on Render without a
 // code change and so tests can toggle it without re-requiring the module.
@@ -790,8 +837,13 @@ async function handleFluencyDrill(req, res, deps) {
       // (Deliberately NOT Array.from(nodeIndex.values()): that Map is built in
       // DB order and would silently drop the scheduler on the floor.)
       const detQueue = orderedNodes;
+      // #324 — dark by default. With the flag off this stays null and the drill
+      // is the leaf-only loop it has always been.
+      const escalation = escalationEnabled()
+        ? buildEscalationContext(ctx, scope)
+        : null;
       const fullResponse = await runDeterministicDrill(deps, res, {
-        sessionId, learnerText, queue: detQueue,
+        sessionId, learnerText, queue: detQueue, escalation,
       });
       persistDrillExchange(deps, {
         sessionId, messages, fullResponse, systemPromptChars: 0, consent: false,
@@ -830,6 +882,7 @@ async function handleFluencyDrill(req, res, deps) {
 module.exports = {
   handleFluencyDrill,
   buildDrillContext,
+  buildEscalationContext,
   buildDispatch,
   streamDrillTurn,
   runDrill,
