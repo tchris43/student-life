@@ -345,10 +345,15 @@ async function buildDrillContext(deps, { scope }) {
     return { contextText: '\n\n# DRILL QUEUE\n(No consolidated nodes in this scope yet.)\n', nodeIndex: new Map(), drillableCount: 0 };
   }
   const nodeIds = nodes.map((n) => n.id);
-  const [repsFlat, speedFlat, tracesByNodeId] = await Promise.all([
+  const [repsFlat, speedFlat, tracesByNodeId, sessionReps] = await Promise.all([
     deps.db.getFluencyRepsByNodeIds(nodeIds),
     deps.db.getFluencySpeedItemsByNodeIds(nodeIds),
     deps.db.getFluencyTracesByNodeIds(nodeIds), // AC16: the agent's ground truth per node
+    // #324 - node-less session reps, invisible to the node-keyed read above. Only
+    // fetched when the ladder is on, so the flag-off path costs no extra query.
+    escalationEnabled() && deps.db.getFluencySessionReps
+      ? deps.db.getFluencySessionReps(scopeId)
+      : Promise.resolve([]),
   ]);
 
   // BUILT-GATE (2026-07-18). A node is DRILLABLE only if the learner has GENERATED
@@ -479,6 +484,7 @@ async function buildDrillContext(deps, { scope }) {
     drillableCount: drillable.length,
     allNodes: nodes,
     repsByNodeId: groupByNodeId(repsFlat),
+    sessionReps,
   };
 }
 
@@ -719,11 +725,9 @@ function buildEscalationContext(ctx, scope) {
     ladder: buildLadder(ctx.allNodes || []),
     repsByLeafId,
     movementReps: byGrain(all, LEVEL.MOVEMENT),
-    // AUDIT: session-grain reps are node-less, so they are NOT in repsByNodeId --
-    // that map is keyed by node id and getFluencyRepsByNodeIds filters on it. The
-    // span therefore reads as un-started until a scope-keyed read is added. The
-    // cumulative rung re-offers span 1-2 in the meantime; it never skips ahead.
-    sessionReps: [],
+    // Node-less by construction, so they arrive from their OWN scope-keyed read
+    // (db.getFluencySessionReps) rather than from the node-keyed one above.
+    sessionReps: ctx.sessionReps || [],
     sessionLabel: null,
     scopeId: scopeIdOf(scope),
   };
