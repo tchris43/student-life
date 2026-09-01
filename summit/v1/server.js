@@ -43,6 +43,7 @@ const conceptTagger = require('./lib/concept-tagger.js');
 // 2026-08-31: the professor's carve had no failure record — see runDecomposeJob.
 const { recordGenerationFailure, PHASE } = require('./lib/generation-failures.js');
 const probeClassFraming = require('./lib/probe-class-framing.js');
+const probeCarve = require('./lib/probe-carve.js');   // #344 -- Scott's Probe Decomposer
 const transferClose = require('./lib/transfer-close.js');
 const transferRead = require('./lib/transfer-read.js');
 const probeOnProject = require('./lib/probe-on-project.js');
@@ -10057,7 +10058,7 @@ async function runDecomposeJob(materialId, ownerUserId, sourceMaterial, opts = {
   // without booting a server and breaking Anthropic — so the failure paths were the
   // least-covered code on the professor's side of the product. Defaults to the real
   // modules; production call sites pass nothing and are unchanged.
-  const io = opts.io || { db, probeV2, conceptTagger };
+  const io = opts.io || { db, probeV2, conceptTagger, probeCarve };
   // draftsOptedIn is captured by the CALLER at fire time (browserOptedIntoDrafts(req)),
   // because this job outlives the request. Absent → false → published prompt.
   const deps = opts.decomposerDeps
@@ -10079,7 +10080,36 @@ async function runDecomposeJob(materialId, ownerUserId, sourceMaterial, opts = {
   try {
     for (let attempt = 1; attempt <= DECOMPOSER_MAX_ATTEMPTS; attempt += 1) {
       decomposeProgress.set(materialId, { attempt, startedAt });
-      try { payload = await io.probeV2.runDecomposer(sourceMaterial, deps); break; }
+      try {
+        // #344 item 2: Scott's Probe Decomposer, on the shared decompose_source
+        // contract. It DECLINES rather than throws -- disabled by the kill switch,
+        // prompt not published, model refused the tool, output truncated, or the
+        // carve failed probe validation -- and every decline falls through to the
+        // old carve below. A professor whose material will not decompose is a dead
+        // pilot surface; "the new path was not ready" must never be the reason.
+        // The guard is not defensive padding: `io` is an injection point, and a
+        // caller that supplies a partial one must get the LEGACY carve rather than a
+        // TypeError inside a background job whose whole contract is that it never
+        // throws into its caller.
+        const probeAttempt = (opts.probeDesignSession === false || !io.probeCarve)
+          ? { ok: false, reason: 'not_a_probe' }
+          : await io.probeCarve.runProbeCarve(sourceMaterial, {
+            callModelWithTool,
+            draft: opts.draftProbeDecomposer || null,
+            classFraming: opts.classFraming || null,
+            // console, not a `logger` binding: runDecomposeJob logs to console
+            // throughout and there is no logger in this scope. Passing an undefined
+            // one turned every carve into a ReferenceError caught by the retry loop,
+            // which then recorded three identical failures and fell through to a
+            // dead material -- caught by the fallback tests, not by code review.
+            logger: console,
+          });
+        if (probeAttempt.ok) { payload = probeAttempt.payload; break; }
+        if (probeAttempt.reason !== 'disabled' && probeAttempt.reason !== 'not_a_probe') {
+          console.warn(`[probe-v2/configure] probe carve declined (${probeAttempt.reason}) material=${materialId} -- falling back to the legacy carve`);
+        }
+        payload = await io.probeV2.runDecomposer(sourceMaterial, deps); break;
+      }
       catch (err) {
         lastErr = err;
         // Per-attempt log (the retries were previously silent — only the FINAL

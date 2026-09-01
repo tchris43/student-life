@@ -107,3 +107,64 @@ test('recording can never break the carve', async () => {
   f.io.db.insertGenerationFailure = async () => { throw new Error('the failure table is itself down'); };
   await assert.doesNotReject(() => runDecomposeJob('mat-6', 'user-1', 'source', OPTS(f.io)));
 });
+
+// ── #344 item 2: the new carve, and the fallback that makes it safe ──
+// The Probe Decomposer runs FIRST on every upload. Every way it can decline has to
+// land on the legacy carve rather than on a failed material, because a professor
+// cannot re-run a carve and the material is terminal.
+
+function ioWithProbeCarve(probeResult, { legacyThrows = false } = {}) {
+  const rows = [];
+  const calls = { probe: 0, legacy: 0 };
+  return {
+    rows,
+    calls,
+    io: {
+      db: {
+        insertGenerationFailure: async (r) => { rows.push(r); return true; },
+        markProbeMaterialFailed: async () => true,
+        setProbePayload: async () => true,
+        publishProbeMaterial: async () => true,
+      },
+      probeCarve: {
+        runProbeCarve: async () => { calls.probe += 1; return probeResult; },
+      },
+      probeV2: {
+        runDecomposer: async () => {
+          calls.legacy += 1;
+          if (legacyThrows) throw new Error('legacy carve failed too');
+          return { principle_hierarchy: [], seeds: [], depth_target: 'legacy' };
+        },
+        deriveGapfinderTargetAreas: () => null,
+      },
+      conceptTagger: { tagAndApply: async () => 0 },
+    },
+  };
+}
+
+const CARVE_OPTS = (io) => ({ io, decomposerDeps: { callModelWithTool: null, systemPrompt: '', validatePayload: () => true } });
+
+test('a good probe carve is used, and the legacy carve never runs', async () => {
+  const f = ioWithProbeCarve({ ok: true, payload: { decomposition: [], depth_target: 'exam' } });
+  await runDecomposeJob('m-new', 'u1', 'source', CARVE_OPTS(f.io));
+  assert.equal(f.calls.probe, 1);
+  assert.equal(f.calls.legacy, 0, 'a successful new carve must not also bill the old one');
+});
+
+test('every decline falls back to the legacy carve rather than failing the material', async () => {
+  for (const reason of ['disabled', 'no_prompt', 'scaffold', 'invalid', 'truncated', 'no_tool_use']) {
+    const f = ioWithProbeCarve({ ok: false, reason });
+    await runDecomposeJob('m-' + reason, 'u1', 'source', CARVE_OPTS(f.io));
+    assert.equal(f.calls.legacy, 1, `${reason} must fall back`);
+    assert.equal(f.rows.length, 0, `${reason} is a fallback, not a recorded failure`);
+  }
+});
+
+test('a fallback that ALSO fails is recorded, as it was before', async () => {
+  // The failure row still has to appear when both carves are gone -- otherwise the
+  // new path would have quietly removed the instrumentation added an hour earlier.
+  const f = ioWithProbeCarve({ ok: false, reason: 'invalid' }, { legacyThrows: true });
+  await runDecomposeJob('m-both', 'u1', 'source', CARVE_OPTS(f.io));
+  assert.ok(f.rows.length >= 1);
+  assert.equal(f.rows[0].agent, 'decomposer');
+});
