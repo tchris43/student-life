@@ -103,7 +103,22 @@ async function runProbeCarve(sourceMaterial, deps = {}) {
     [{ role: 'user', content: buildCarveMessage(sourceMaterial, deps.classFraming) }],
     PROBE_DECOMPOSE_TOOL,
     {
-      model: deps.model || process.env.PROBE_DECOMPOSER_MODEL || process.env.DECOMPOSER_MODEL || 'claude-sonnet-4-6',
+      // OPUS 5, matching the project carve (Taylor ruled 2026-09-01). Scott's own
+      // framing: the carve is the pedagogy artifact every downstream agent builds
+      // on, and a weak carve DEGRADES SILENTLY rather than failing — which is the
+      // worst failure shape to economise on. `effort` must sit inside output_config;
+      // top-level is ignored without error. Thinking needs no flag: it is on by
+      // default on Opus 5, and effort is what sets its depth.
+      // COST: ~5x Sonnet per token, roughly $1 per upload against ~$0.20. A carve
+      // runs ONCE per material, so at pilot scale this is noise. Watch
+      // token_usage WHERE endpoint='probe_decompose'.
+      model: deps.model || process.env.PROBE_DECOMPOSER_MODEL || 'claude-opus-5',
+      output_config: { effort: 'medium' },
+      // NO PROMPT CACHE, same measured reasoning as the project carve: a carve runs
+      // once per material and the next is hours away, so the 5-minute ephemeral
+      // cache can never be read. Writing it costs 1.25x input for a benefit that by
+      // construction cannot arrive.
+      cache: false,
       // ⚠ `stream: true` IS LOAD-BEARING — DO NOT REMOVE IT TO "SIMPLIFY".
       // Without it the SDK hard-caps NON-streaming calls at 21,333 max_tokens and
       // throws client-side, before the network request, because the projected
