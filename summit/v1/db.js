@@ -6254,22 +6254,11 @@ async function getProbeResult(sessionId) {
   if (!client) throw new Error('getProbeResult requires Supabase to be configured');
   const { data, error } = await client
     .from('sessions')
-    // disclosed_mode + student_share_level added 2026-08-03 (migration 064): the
-    // client needs BOTH to render the share ask — what this probe is able to share
-    // (provenance, so a resumed session can ask too) and what the learner currently
-    // chose (so the control shows their real state after a reload). Both are the
-    // learner's OWN consent state, not prof content — the prof_report firewall is
-    // untouched and stays structurally absent from this select.
-    // probe_cards added 2026-08-17 (migration 080). FIREWALL-SAFE: a card carries
-    // the learner's OWN belief as the Scorer read it, plus a problem POINTER and
-    // one sentence about what will go wrong — no answer, no mechanism, no
-    // gap-fill. The prof_report stays structurally absent from this select.
-    // probe_scoring_started_at added 2026-08-28 — the SCORING LEASE STAMP. Read
-    // here so handleProbeV2Result can tell a score that is genuinely in flight from
-    // one whose claimant died, and re-fire only the second. Not learner content and
-    // never emitted to the client; it decides a server-side branch. See the
-    // stranded-scoring note in DEBUGGING.md.
-    .select('user_id, phase, probe_completion, probe_student_report, probe_principle_gaps, probe_gap_classes, probe_cards, probe_transfer, probe_lecture_score, project_id, disclosed_mode, student_share_level, tester_name, probe_scoring_started_at')
+    // disclosed_mode (migration 064) is read so a RESUMED session can render the
+    // same disclosure sentence /start showed -- it is provenance (what this learner
+    // was told), the learner's own state, not prof content. student_share_level is
+    // NO LONGER read here: auto-report removed the share ask that consumed it.
+    .select('user_id, phase, probe_completion, probe_student_report, probe_principle_gaps, probe_gap_classes, probe_cards, probe_transfer, probe_lecture_score, project_id, disclosed_mode, tester_name, probe_scoring_started_at')
     .eq('session_id', sessionId)
     .maybeSingle();
   if (error) throw new Error(`getProbeResult failed: ${error.message}`);
@@ -6305,8 +6294,7 @@ async function getProbeResult(sessionId) {
       : null,
     lectureScore: data.probe_lecture_score ?? null,     // 0-100 rollup; null until the Scorer emits it
     projectId: data.project_id ?? null,   // non-null → a project probe (offer "next session", not the free-Summit CTA)
-    shareMode: data.disclosed_mode ?? null,        // the ceiling this probe can ever share
-    shareLevel: data.student_share_level ?? null,  // the learner's own current choice; null = completion only
+    shareMode: data.disclosed_mode ?? null,        // provenance: what this learner was told at their own mint
     // The learner's OWN display name, read so handleProbeV2Result can answer "do
     // your gaps arrive with your name on them" (2026-08-27). It is reduced to a
     // BOOLEAN there and never leaves the server as a string — this is the learner's
@@ -6867,9 +6855,11 @@ async function getProbeReportsForMaterial(materialId, ownerUserId) {
   if (!mat) return null; // not found OR not owner — no leak
   const { data: rows, error: e2 } = await client
     .from('sessions')
-    // student_share_level added 2026-08-03 — the student's own opt-in level, now the
-    // ceiling shapeProfReport caps against (disclosed_mode is provenance + the
-    // told-nothing suppressor only). Migration 064.
+    // student_share_level is NOT selected (auto-report, 2026-09-01). The column
+    // still holds what 23 learners chose, but nothing caps against it any more --
+    // shapeProfReport has no ceiling left. Selecting it would hand the shaper a
+    // consent input that reads as live and decides nothing.
+    // disclosed_mode stays: provenance, and still the value the learner was shown.
     // user_id added 2026-08-26 for THE OWNER'S-OWN-SESSION FILTER below. It is
     // read and dropped here -- it never reaches shapeProfReport and never leaves
     // the server.
@@ -6877,7 +6867,7 @@ async function getProbeReportsForMaterial(materialId, ownerUserId) {
     // column holds the learner's full cards, VERBATIM QUOTES INCLUDED -- only
     // shapeProfReport decides what crosses, and at aggregate it takes `label` and
     // nothing else. Never hand this column to a professor-facing response raw.
-    .select('session_id, user_id, created_at, tester_name, probe_completion, phase, disclosed_mode, student_share_level, probe_principle_gaps, probe_prof_report, probe_cards')
+    .select('session_id, user_id, created_at, tester_name, probe_completion, phase, disclosed_mode, probe_principle_gaps, probe_prof_report, probe_cards')
     .eq('material_id', materialId);
   if (e2) throw new Error(`getProbeReportsForMaterial failed: ${e2.message}`);
   const principleLabels = {};
@@ -6905,7 +6895,6 @@ async function getProbeReportsForMaterial(materialId, ownerUserId) {
     completion: r.probe_completion,
     phase: r.phase,
     disclosedMode: r.disclosed_mode,
-    studentShareLevel: r.student_share_level,
     principleGaps: r.probe_principle_gaps,
     profReport: r.probe_prof_report,
     cards: r.probe_cards,
@@ -6914,35 +6903,16 @@ async function getProbeReportsForMaterial(materialId, ownerUserId) {
 }
 
 // The student's OWN opt-in level for professor visibility (migration 064, spec
-// § Consent). OWNER-SCOPED: the .eq('user_id') makes a non-owner's write flip zero
-// rows — a data-layer backstop behind the endpoint's ownership check, same posture
-// as atomic_begin_scoring. Returns true if a row actually moved, so the caller can
-// 404 without leaking whether the session exists.
+// setStudentShareLevel IS DELETED (auto-report, 2026-09-01). It was the writer for
+// the learner's own sharing rung, and there is no rung to set: a completed probe
+// reports the learner's name and gaps automatically. The COLUMN
+// sessions.student_share_level deliberately STAYS -- 23 learners really did choose
+// a level and destroying that record is not part of this change -- but nothing
+// writes it any more and nothing reads it to decide visibility.
 //
-// Mutable in BOTH directions and repeatedly — unlike disclosed_mode, which is
-// write-once. Taylor ruled 2026-08-03 that a student may raise as well as lower.
-// Storing the concrete LEVEL (not a boolean "yes") is what stops a later prof
-// report_mode bump from silently escalating an existing opt-in.
-async function setStudentShareLevel({ sessionId, userId, level }) {
-  const client = getClient();
-  if (!client) throw new Error('setStudentShareLevel requires Supabase to be configured');
-  if (!sessionId || !userId) throw new Error('setStudentShareLevel: sessionId and userId are required');
-  // AUDIT: whitelist, not passthrough — an unrecognized level would read as ordinal
-  // 0 in shapeProfReport and silently drop the student to completion-only rather
-  // than erroring. Reject at the boundary so that can't happen quietly.
-  const ALLOWED = ['completion', 'aggregate_gaps', 'named_gaps'];
-  if (!ALLOWED.includes(level)) {
-    throw new Error(`setStudentShareLevel: invalid level '${level}'`);
-  }
-  const { data, error } = await client
-    .from('sessions')
-    .update({ student_share_level: level })
-    .eq('session_id', sessionId)
-    .eq('user_id', userId)
-    .select('session_id');
-  if (error) throw new Error(`setStudentShareLevel failed: ${error.message}`);
-  return Array.isArray(data) && data.length > 0;
-}
+// Its endpoint (POST /api/probe/v2/:sessionId/share-level) is gone with it. Do not
+// reintroduce either without re-ruling the consent model; see
+// notes/specs/probe_scoring_report_spec.md § Consent.
 
 // Owner-scoped: the professor's materials (newest first) for the prof hub list.
 // Status-only metadata — never the payload/answer key.
@@ -7140,7 +7110,7 @@ module.exports = {
   getProjectIsTemplate,
   getProbeMaterialStatusById,
   getProbeReportsForMaterial,
-  setStudentShareLevel,
+
   listProbeMaterials,
   getProbeCompletionCounts,
   isNotOwnersOwnSession,   // A11 -- any new professor-facing sessions reader must apply it

@@ -10263,11 +10263,12 @@ app.post('/api/probe/v2/configure', handleUpload, async (req, res) => {
     // §2), and it read as wrong to the professor himself: "I can also choose the
     // privacy, but that is weird because I thought my students had to choose that."
     //
-    // Every professor-created material now pins to the TOP of the ladder, so the
-    // material's ceiling can never bind and the STUDENT's own stored level
-    // (sessions.student_share_level) is the only thing that decides what he sees.
-    // The column and shapeProfReport's Math.min ceiling stay exactly as they were —
-    // this pins the input, it does not remove the mechanism.
+    // Every professor-created material is minted at the TOP of the old ladder, which
+    // since AUTO-REPORT (2026-09-01) simply means "this material shares". There is no
+    // ceiling left for it to be the top OF: shapeProfReport's Math.min is deleted and
+    // sessions.student_share_level decides nothing. What survives here is the reason
+    // the professor sets no value — that is trigger (d) above, and it is now true by
+    // construction rather than by a pinned input.
     //
     // NOT a widening of anything already minted: disclosed_mode is locked write-once
     // at probe start, so raising a material's ceiling cannot reach back into a
@@ -10844,38 +10845,20 @@ app.get('/api/probe/v2/material/:materialId/reports', async (req, res) => {
   }
 });
 
-// POST /api/probe/v2/:sessionId/share-level — the STUDENT's own opt-in for how much
-// of their probe their professor may see (migration 064, spec § Consent). Owner-scoped:
-// a session that isn't theirs 404s (no existence leak), and db.setStudentShareLevel
-// re-scopes on user_id so a non-owner write flips zero rows regardless.
+// POST /api/probe/v2/:sessionId/share-level IS DELETED (auto-report, 2026-09-01).
 //
-// Callable repeatedly, in BOTH directions — this is the "change your mind later"
-// surface, not a one-time gate. Completion-only visibility is NOT settable away from
-// here: it is the floor, applied in shapeProfReport, so the lowest a student can go
-// via this endpoint is 'completion'.
-app.post('/api/probe/v2/:sessionId/share-level', async (req, res) => {
-  try {
-    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
-    const { sessionId } = req.params;
-    if (!isValidSessionId(sessionId)) return res.status(404).json({ error: 'not_found' });
-    const { level } = req.body || {};
-    // AUDIT: the whitelist lives in db.setStudentShareLevel (single source of truth);
-    // an unknown level throws there and surfaces as a 400 here, never a silent
-    // downgrade to completion-only.
-    let moved;
-    try {
-      moved = await db.setStudentShareLevel({ sessionId, userId: req.user_id, level });
-    } catch (err) {
-      if (/invalid level/.test(err.message)) return res.status(400).json({ error: 'invalid_level' });
-      throw err;
-    }
-    if (!moved) return res.status(404).json({ error: 'not_found' });   // not theirs / no such session
-    return res.status(200).json({ ok: true, level });
-  } catch (err) {
-    console.error('[probe-v2/share-level] failed:', err.message);
-    return res.status(500).json({ error: 'internal' });
-  }
-});
+// It was the learner's "change how much my professor sees" surface. There is no
+// such choice any more: a completed probe reports their name and gaps
+// automatically, disclosed on the start screen before the first question
+// (notes/specs/probe_scoring_report_spec.md § Consent, privacy policy §7).
+//
+// GONE RATHER THAN 410'd on purpose. A route that answers at all is a route a
+// client can be written against, and the one thing this consent model must never
+// grow back is a post-hoc control that implies results can be retracted -- privacy
+// policy §7 says plainly that they cannot. An unknown path 404s, which is the
+// honest answer.
+//
+// db.setStudentShareLevel is deleted with it. The COLUMN stays; see db.js.
 
 app.post('/api/experiment/event', async (req, res) => {
   try {

@@ -50,17 +50,14 @@
 
 const { test, expect } = require('@playwright/test');
 const { SHORT, PHONE, expectBottomReachable, wheelToBottom } = require('./helpers/scroll.js');
-const { beginAnonymous, beginNamed } = require('./helpers/probe-start.js');
+const { beginNamed } = require('./helpers/probe-start.js');
 
 // The ruled wording (lib/probe-v2.js DISCLOSURE_NOTICE). Duplicated here
 // deliberately: this spec's job is to check what a HUMAN reads, so importing the
 // constant would let a silent reword pass on both sides at once.
 const NOTICE =
-  "Before you start: your professor will see that you completed this probe, and whichever "
-  + "name you choose to put on it — that part you can't take back. You can choose to stay "
-  + "anonymous instead. They won't see your answers or your results unless you choose to "
-  + "share them afterward. This is optional and doesn't affect your grade. If your "
-  + "professor assigned it, you can ask for an alternate assignment instead.";
+  'Before you start: your professor will see the name you give below and the gaps '
+  + 'this probe finds. This is not a grade.';
 
 const sse = (events) => ({
   status: 200,
@@ -103,58 +100,68 @@ test('the notice is on screen BEFORE the learner can begin', async ({ page }) =>
     .toBeVisible();
   await expect(notice(page)).toHaveText(NOTICE);
 
-  // ORDER ON SCREEN: notice, then the choice it qualifies, then the irreversible act.
-  // Any other order asks for the decision before explaining it, or after taking it.
+  // ORDER ON SCREEN: notice, then the name it asks for, then the irreversible act.
+  // Any other order asks for the name before explaining where it goes, or after.
   const n = await notice(page).boundingBox();
-  const c = await page.locator('#nameChoice').boundingBox();
+  const c = await page.locator('#ncNameRow').boundingBox();
   const b = await page.locator('#beginBtn').boundingBox();
-  expect(n.y + n.height, 'the notice must sit above the name choice').toBeLessThanOrEqual(c.y + 1);
-  expect(c.y + c.height, 'the name choice must sit above Begin').toBeLessThanOrEqual(b.y + 1);
+  expect(n.y + n.height, 'the notice must sit above the name field').toBeLessThanOrEqual(c.y + 1);
+  expect(c.y + c.height, 'the name field must sit above Begin').toBeLessThanOrEqual(b.y + 1);
 
   // No requests needed: the sentence is in the markup, so a slow or failed /start
   // cannot leave the learner un-told.
-  await expect(notice(page)).toContainText('whichever name you choose to put on it');
+  await expect(notice(page)).toContainText('the name you give below and the gaps this probe finds');
 });
 
-// ── THE NAME CHOICE IS A GATE, NOT A FIELD ──────────────────────────────────
-// The disclosure promises the professor sees the name the learner gives. Until this
-// shipped, the probe UI never collected one: tester_name was NULL on 92 of 99 live
-// sessions and every roster row read "Anonymous" — the copy promising something the
-// payload did not deliver. A blank field that defaults to anonymous would have been
-// the same defect with a text box in front of it, so Begin does not open until the
-// learner has actually answered.
-test('Begin is closed until the learner chooses how to appear', async ({ page }) => {
+// THE LADDER MUST NOT COME BACK, asserted where a learner would meet it. These are
+// the exact controls auto-report removed; each count is a regression tripwire.
+test('the start screen offers no anonymous route and no sharing choice', async ({ page }) => {
   await page.setViewportSize(SHORT);
   await stub(page);
   await page.goto('/probe.html?materialId=m1');
 
-  await expect(page.locator('#beginBtn'), 'nothing is preselected, so nothing is decided yet')
-    .toBeDisabled();
-  await expect(page.locator('#ncNamed')).not.toBeChecked();
-  await expect(page.locator('#ncAnon')).not.toBeChecked();
-  // The name box is not even on screen until the named route is picked — an
-  // always-visible field is the silent default this control exists to remove.
-  await expect(page.locator('#ncNameRow')).toBeHidden();
+  expect(await page.locator('#ncAnon').count(), 'the anonymous option is gone').toBe(0);
+  expect(await page.locator('#ncNamed').count(), 'and so is the named/anonymous radio pair').toBe(0);
+  expect(await page.locator('#nameChoice').count(), 'the whole choice fieldset is gone').toBe(0);
+  await expect(notice(page), 'and the copy must not offer one either')
+    .not.toContainText('anonymous');
+});
 
-  // Picking "put my name on it" is NOT enough on its own: an empty box would fall
-  // through to anonymous, which is the choice they did not make.
-  await page.locator('#ncNamed').check();
+// ── THE NAME IS REQUIRED, NOT OPTIONAL ──
+// The disclosure promises the professor sees the name the learner gives, so there
+// must be one. Under auto-report this is stricter than it was: there is no anonymous
+// route to fall through to, which means a blank-accepting field would silently
+// recreate the route the consent model just removed. Begin stays shut until a
+// non-whitespace name is typed.
+// Counter-example: dropping the `disabled` toggle in paintNameChoice, or accepting
+// a whitespace name, turns this red.
+test('Begin is closed until the learner gives a name', async ({ page }) => {
+  await page.setViewportSize(SHORT);
+  await stub(page);
+  await page.goto('/probe.html?materialId=m1');
+
+  await expect(page.locator('#beginBtn'), 'no name yet, so nothing may start')
+    .toBeDisabled();
+  // The field is on screen from the start now: there is no route it competes with,
+  // so hiding it behind a radio would only add a step.
   await expect(page.locator('#ncNameRow')).toBeVisible();
-  await expect(page.locator('#beginBtn'), 'an empty name must not open Begin').toBeDisabled();
-  await expect(page.locator('#ncState')).toContainText('stay anonymous');
+  await expect(page.locator('#testerNameInput')).toHaveValue('');
 
   await page.locator('#testerNameInput').fill('Alex Whitmore');
   await expect(page.locator('#beginBtn')).toBeEnabled();
 
   // Whitespace is not a name. It would render as a blank cell in the professor's
-  // roster and send him hunting for a student who is not missing.
+  // roster and send him hunting for a student who is not missing — and, worse now,
+  // it is the nearest thing left to an anonymous start.
   await page.locator('#testerNameInput').fill('   ');
   await expect(page.locator('#beginBtn'), 'whitespace must not count as a name').toBeDisabled();
+  await expect(page.locator('#ncState')).toContainText('recognise');
 
-  // Anonymous is a real, equal route — it opens Begin on its own, with no field.
-  await page.locator('#ncAnon').check();
-  await expect(page.locator('#ncNameRow')).toBeHidden();
-  await expect(page.locator('#beginBtn')).toBeEnabled();
+  // Clearing it entirely closes Begin again and says nothing accusatory — an
+  // untouched-looking field should not wear an error.
+  await page.locator('#testerNameInput').fill('');
+  await expect(page.locator('#beginBtn')).toBeDisabled();
+  await expect(page.locator('#ncState')).toHaveText('');
 });
 
 // The name has to REACH the server, or the whole choice is theatre. It rides the chat
@@ -173,21 +180,14 @@ test('the chosen name is sent with the turn', async ({ page }) => {
   expect(bodies[0].testerName, 'the name never left the browser').toBe('Alex Whitmore');
 });
 
-test('and staying anonymous sends NO name — not an empty string', async ({ page }) => {
-  await page.setViewportSize(SHORT);
-  await stub(page);
-  const bodies = [];
-  await page.route('**/api/chat', (r) => {
-    bodies.push(JSON.parse(r.request().postData() || '{}'));
-    return r.fulfill(sse([{ type: 'token', content: 'First question.' }, { type: 'done' }]));
-  });
-  await page.goto('/probe.html?materialId=m1');
-  await beginAnonymous(page);
-  await expect(page.locator('#messages')).toContainText('First question');
-  // null, not '' — an empty string is still a value, and db.js only skips the write
-  // on a falsy one. Both are falsy today; asserting null keeps it that way on purpose.
-  expect(bodies[0].testerName, 'anonymity must not travel as a blank name').toBe(null);
-});
+// The anonymous counterpart of the test above IS DELETED (auto-report, 2026-09-01).
+// It asserted that staying anonymous sent `testerName: null` rather than an empty
+// string. There is no anonymous route to take, and Begin cannot be reached without a
+// name, so the case it described is now unreachable rather than merely untested.
+//
+// The null-not-empty-string discipline it protected still matters on the server:
+// db.js's recordChatExchange only skips the write on a falsy value. It is pinned
+// there, in tests/unit, not here.
 
 // ── THE WALK COMPLAINT, PINNED ──────────────────────────────────────────────
 // "The consent thing is kinda annoying to see the entire time." / "This consent thing
@@ -200,7 +200,7 @@ test('and it does NOT follow the learner into the scan', async ({ page }) => {
     start: { ok: true, sessionId: 's1', resumed: false, disclosure: { mode: 'named_gaps', notice: NOTICE } },
   });
   await page.goto('/probe.html?materialId=m1');
-  await beginAnonymous(page);
+  await beginNamed(page);
   await expect(page.locator('#messages')).toContainText('smallest version');
 
   await expect(notice(page), 'the pre-start notice must not persist through the scan')
@@ -227,7 +227,7 @@ test('and it does NOT follow the learner into the scan', async ({ page }) => {
 test('resume: no notice, because there is no second Begin to precede', async ({ page }) => {
   await page.setViewportSize(SHORT);
   await stub(page, {
-    result: { status: 'in_progress', shareMode: 'named_gaps', shareLevel: null, disclosureNotice: NOTICE },
+    result: { status: 'in_progress', shareMode: 'named_gaps', disclosureNotice: NOTICE },
   });
   await page.goto('/probe.html?sessionId=probe-v2-abc');
   await expect(page.locator('#chatScreen')).toBeVisible();
@@ -249,21 +249,21 @@ test('resume: no notice, because there is no second Begin to precede', async ({ 
 test('a session minted elsewhere, with nothing answered yet, still gets the start screen', async ({ page }) => {
   await page.setViewportSize(SHORT);
   await stub(page, {
-    result: { status: 'in_progress', shareMode: 'named_gaps', shareLevel: null, disclosureNotice: NOTICE },
+    result: { status: 'in_progress', shareMode: 'named_gaps', disclosureNotice: NOTICE },
   });
   // No turns: the server minted this session, nobody has answered anything.
   await page.route('**/api/probe/v2/*/transcript', (r) => r.fulfill({ json: { turns: [] } }));
 
   await page.goto('/probe.html?sessionId=probe-v2-forked');
   await expect(notice(page), 'a forked learner is told nothing').toBeVisible();
-  await expect(page.locator('#nameChoice'), 'and is never asked how to appear').toBeVisible();
+  await expect(page.locator('#ncNameRow'), 'and is still asked for a name').toBeVisible();
   await expect(page.locator('#beginBtn')).toBeDisabled();
 
   // Begin here must NOT mint a second session — this one already exists. It opens the
   // diagnostic on the id we arrived with.
   let started = 0;
   await page.route('**/api/probe/v2/start', (r) => { started += 1; return r.fulfill({ json: {} }); });
-  await beginAnonymous(page);
+  await beginNamed(page);
   await expect(page.locator('#messages')).toContainText('smallest version');
   expect(started, 'the forked session must not be re-minted').toBe(0);
 });
@@ -275,7 +275,7 @@ test('a session minted elsewhere, with nothing answered yet, still gets the star
 test('but a learner with answers behind them goes straight back into the scan', async ({ page }) => {
   await page.setViewportSize(SHORT);
   await stub(page, {
-    result: { status: 'in_progress', shareMode: 'named_gaps', shareLevel: null, disclosureNotice: NOTICE },
+    result: { status: 'in_progress', shareMode: 'named_gaps', disclosureNotice: NOTICE },
   });
   await page.goto('/probe.html?sessionId=probe-v2-abc');
   await expect(page.locator('#chatScreen')).toBeVisible();
@@ -294,9 +294,10 @@ for (const [name, vp] of [['laptop 1280x480', SHORT], ['phone 390x620', PHONE]])
     await page.goto('/probe.html?materialId=m1');
     await expect(notice(page)).toBeVisible();
 
-    // Choose first: a DISABLED Begin is not a reachable one, and the point of this
-    // test is that the learner can get to the button they are able to press.
-    await page.locator('#ncAnon').check();
+    // Give a name first: a DISABLED Begin is not a reachable one, and the point of
+    // this test is that the learner can get to the button they are able to press.
+    // (The anonymous route this used to click is gone -- the name is required now.)
+    await page.locator('#testerNameInput').fill('Alex Whitmore');
     await expectBottomReachable(page, '#startScreen', '#beginBtn');
     await wheelToBottom(page, '#startScreen');
     const over = await page.evaluate(() =>

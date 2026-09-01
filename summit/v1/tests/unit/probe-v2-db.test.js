@@ -483,7 +483,7 @@ test('getProbeResult selects student_report + principle scores (+status) and NEV
   });
   db.__setMockClient(client);
   const r = await db.getProbeResult('s1');
-  // shareMode/shareLevel (migration 064) are the learner's OWN consent state — needed
+  // shareMode (migration 064) is the learner's OWN disclosure provenance — needed
   // client-side to render the share ask on a resumed session and to show their real
   // stored choice after a reload. They are not prof content; the firewall assertion
   // below is unchanged and still the load-bearing one.
@@ -498,7 +498,7 @@ test('getProbeResult selects student_report + principle scores (+status) and NEV
   // the share ask's top rung. It is reduced to a BOOLEAN (`hasName`) there and never
   // leaves the server as a string. Null here — this fake row has no tester_name,
   // which is the state 92 of 99 live sessions were in before the name choice shipped.
-  assert.deepEqual(r, { userId: 'u1', phase: 'probe_v2_report', completion: 'complete', studentReport: { s: 1 }, principleGaps: [{ principle_id: 'P1', score: 68 }], headline: null, gapClasses: [{ principle_id: 'P1', class: 'term' }], cards: null, transfer: { problem: 'Write uniquePaths(grid).', answer: 'memoise on (r,c)', read: null }, lectureScore: 55, projectId: 'proj-x', shareMode: 'named_gaps', shareLevel: 'completion', testerName: null, scoringStartedAt: null });
+  assert.deepEqual(r, { userId: 'u1', phase: 'probe_v2_report', completion: 'complete', studentReport: { s: 1 }, principleGaps: [{ principle_id: 'P1', score: 68 }], headline: null, gapClasses: [{ principle_id: 'P1', class: 'term' }], cards: null, transfer: { problem: 'Write uniquePaths(grid).', answer: 'memoise on (r,c)', read: null }, lectureScore: 55, projectId: 'proj-x', shareMode: 'named_gaps', testerName: null, scoringStartedAt: null });
   // FIREWALL (081): the stored transfer block holds the material's rubric AND its
   // answer key. Returning either would hand the learner the solution to the problem
   // they were just graded on, and leak the grading standard for every future learner
@@ -811,7 +811,7 @@ test('getProbeMaterialConfig returns null for non-owner', async () => {
 test('getProbeReportsForMaterial owner-gates, builds labels, maps sessions', async () => {
   const { client } = buildFakeClient({
     selectSingleReturn: { data: { report_mode: 'named_gaps', probe_payload: { principle_hierarchy: [{ id: 'p1', label: 'Elasticity' }] } }, error: null },
-    selectListReturn: { data: [{ session_id: 's1', tester_name: 'Alex', probe_completion: 'complete', phase: 'probe_v2_report', disclosed_mode: 'named_gaps', student_share_level: 'aggregate_gaps', probe_principle_gaps: [{ principle_id: 'p1', score: 35 }], probe_prof_report: 'gap text' }], error: null },
+    selectListReturn: { data: [{ session_id: 's1', tester_name: 'Alex', probe_completion: 'complete', phase: 'probe_v2_report', disclosed_mode: 'named_gaps', student_share_level: 'aggregate_gaps', /* still in the row, deliberately NOT mapped through */ probe_principle_gaps: [{ principle_id: 'p1', score: 35 }], probe_prof_report: 'gap text' }], error: null },
   });
   db.__setMockClient(client);
   const r = await db.getProbeReportsForMaterial('m1', 'prof1');
@@ -820,7 +820,7 @@ test('getProbeReportsForMaterial owner-gates, builds labels, maps sessions', asy
   assert.equal(r.sessions.length, 1);
   // studentKey/createdAt added 2026-08-26 for the one-student-one-row dedupe. This row
   // has no user_id, so studentKey is null -- an unkeyed row is never collapsed.
-  assert.deepEqual(r.sessions[0], { sessionId: 's1', studentKey: null, createdAt: undefined, name: 'Alex', completion: 'complete', phase: 'probe_v2_report', disclosedMode: 'named_gaps', studentShareLevel: 'aggregate_gaps', principleGaps: [{ principle_id: 'p1', score: 35 }], profReport: 'gap text', cards: undefined });
+  assert.deepEqual(r.sessions[0], { sessionId: 's1', studentKey: null, createdAt: undefined, name: 'Alex', completion: 'complete', phase: 'probe_v2_report', disclosedMode: 'named_gaps', principleGaps: [{ principle_id: 'p1', score: 35 }], profReport: 'gap text', cards: undefined });
 });
 
 // CONTRACT: repeat attempts by ONE learner must arrive carrying the SAME
@@ -852,11 +852,13 @@ test("getProbeReportsForMaterial: one learner's repeat attempts share one studen
 });
 
 // CONTRACT: the student's opt-in level must reach shapeProfReport. If this select
-// ever drops the column, every row reads studentShareLevel undefined → ordinal 0 →
-// the completion floor → every class silently collapses to a roster with no scores,
-// and nothing errors. Migration 064 / spec § Consent.
-// Counter-example: removing `student_share_level` from the select list → red here.
-test('getProbeReportsForMaterial selects student_share_level (opt-in reaches the ladder)', async () => {
+// AUTO-REPORT (2026-09-01): the opposite contract now holds. `student_share_level`
+// must NOT be selected -- nothing caps against it, and handing shapeProfReport a
+// consent input that decides nothing is how a dead control gets mistaken for a live
+// one. `disclosed_mode` is still selected: it is provenance and still the value the
+// learner was shown at their own mint.
+// Counter-example: re-adding `student_share_level` to the select list → red here.
+test('getProbeReportsForMaterial does NOT select the retired opt-in column', async () => {
   const { client, calls } = buildFakeClient({
     selectSingleReturn: { data: { report_mode: 'named_gaps', probe_payload: {} }, error: null },
     selectListReturn: { data: [], error: null },
@@ -865,8 +867,9 @@ test('getProbeReportsForMaterial selects student_share_level (opt-in reaches the
   await db.getProbeReportsForMaterial('m1', 'prof1');
   const sessionsSelect = calls.selects.find((c) => c.table === 'sessions');
   assert.ok(sessionsSelect, 'the sessions query ran');
-  assert.ok(sessionsSelect.fields.includes('student_share_level'), 'must select the student opt-in level');
-  assert.ok(sessionsSelect.fields.includes('disclosed_mode'), 'and still the told-nothing provenance');
+  assert.ok(!sessionsSelect.fields.includes('student_share_level'),
+    'the retired opt-in column must not be read back into the shaper');
+  assert.ok(sessionsSelect.fields.includes('disclosed_mode'), 'and still the provenance column');
 });
 
 // ── THE PREVIEW FILTER (walk 2026-08-26, blocker 6) ───────────────────
@@ -940,62 +943,14 @@ test('getProbeReportsForMaterial returns null for non-owner / unknown material',
   assert.equal(await db.getProbeReportsForMaterial('m1', 'attacker'), null);
 });
 
-// ── setStudentShareLevel (the student's own opt-in write) ─────────────
-// OWNER-SCOPED: the .eq('user_id') is a data-layer backstop behind the endpoint's
-// check — a non-owner write must flip zero rows even if the endpoint were bypassed.
-// Counter-example: dropping the user_id filter → any signed-in user could raise
-// another student's exposure to their professor.
-test('setStudentShareLevel scopes the write to session_id AND user_id', async () => {
-  const { client, calls } = buildFakeClient({ updateReturn: { data: [{ session_id: 's1' }], error: null } });
-  db.__setMockClient(client);
-  const moved = await db.setStudentShareLevel({ sessionId: 's1', userId: 'u1', level: 'named_gaps' });
-  assert.equal(moved, true);
-  assert.equal(calls.updates.length, 1);
-  assert.equal(calls.updates[0].table, 'sessions');
-  assert.deepEqual(calls.updates[0].args, { student_share_level: 'named_gaps' });
-  assert.equal(calls.updates[0].where.session_id, 's1');
-  assert.equal(calls.updates[0].where.user_id, 'u1', 'OWNER GATE: must filter on user_id');
-});
-
-test('setStudentShareLevel returns false when no row matched (not the owner / no such session)', async () => {
-  const { client } = buildFakeClient({ updateReturn: { data: [], error: null } });
-  db.__setMockClient(client);
-  assert.equal(await db.setStudentShareLevel({ sessionId: 's1', userId: 'attacker', level: 'named_gaps' }), false);
-});
-
-// A level off the ladder must be REJECTED, not stored. Stored, it would read as
-// ordinal 0 in shapeProfReport and silently drop the student to completion-only —
-// a privacy-safe direction, but a silent one: the student thinks they shared and
-// the professor sees nothing, with no error anywhere.
-// Counter-example: passing `level` straight through → this test goes red.
-test('setStudentShareLevel rejects a level that is not on the ladder', async () => {
-  const { client, calls } = buildFakeClient({ updateReturn: { data: [{ session_id: 's1' }], error: null } });
-  db.__setMockClient(client);
-  for (const bad of ['none', 'EVERYTHING', '', null, undefined, 'NAMED_GAPS']) {
-    await assert.rejects(
-      () => db.setStudentShareLevel({ sessionId: 's1', userId: 'u1', level: bad }),
-      /invalid level/,
-      `level '${bad}' must be rejected`,
-    );
-  }
-  assert.equal(calls.updates.length, 0, 'no write reached the DB for any invalid level');
-});
-
-// 'none' specifically is NOT settable here: completion is the floor and is applied
-// in shapeProfReport, so opting out entirely is not a thing this endpoint can do.
-// Guards against a future "let students fully hide" change landing silently.
-test('setStudentShareLevel cannot set none — completion is the floor, not a choice', async () => {
-  const { client } = buildFakeClient({ updateReturn: { data: [{ session_id: 's1' }], error: null } });
-  db.__setMockClient(client);
-  await assert.rejects(() => db.setStudentShareLevel({ sessionId: 's1', userId: 'u1', level: 'none' }), /invalid level/);
-});
-
-test('setStudentShareLevel requires sessionId and userId', async () => {
-  const { client } = buildFakeClient({});
-  db.__setMockClient(client);
-  await assert.rejects(() => db.setStudentShareLevel({ sessionId: '', userId: 'u1', level: 'named_gaps' }), /required/);
-  await assert.rejects(() => db.setStudentShareLevel({ sessionId: 's1', userId: null, level: 'named_gaps' }), /required/);
-});
+// setStudentShareLevel's TESTS ARE DELETED with the function (auto-report,
+// 2026-09-01). They pinned the owner-scoped write, the level whitelist, and that
+// 'none' was not settable because completion was the floor. There is no write and
+// no floor: a completed probe reports in full and the learner sets nothing.
+//
+// The COLUMN sessions.student_share_level still exists and still holds what 23
+// learners chose. If a writer is ever reintroduced, these tests are the shape it
+// needs -- but reintroducing one is a consent-model change, not a restoration.
 
 // ── listProbeMaterials (prof hub) ─────────────────────────────────────
 test('listProbeMaterials returns the owner\'s materials (newest first), mapped', async () => {
