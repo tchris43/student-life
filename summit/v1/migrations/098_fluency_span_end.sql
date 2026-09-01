@@ -1,5 +1,5 @@
 -- =====================================================================
--- 097 - fluency: a cumulative-session rep records WHICH span it covered
+-- 098 - fluency: a cumulative-session rep records WHICH span it covered
 -- =====================================================================
 -- IN ONE LINE: the session rung climbs 1-2, 1-3, ... 1-6, and a rep row cannot
 -- currently say which of those the learner actually produced - so the span has

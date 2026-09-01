@@ -4323,7 +4323,7 @@ async function appendFluencyRep({
   };
   if (level !== null && level !== undefined) row.level = level;
   if (scopeId !== null && scopeId !== undefined) row.scope_id = scopeId;
-  // #324 WHICH cumulative span this production covered (migration 097). Without
+  // #324 WHICH cumulative span this production covered (migration 098). Without
   // it the span can only be inferred by COUNTING clean session reps, which
   // silently advances a learner who REPEATS a span they had already cleared.
   if (spanEnd !== null && spanEnd !== undefined) row.span_end = spanEnd;
@@ -4542,7 +4542,7 @@ async function getFluencyRepsByNodeIds(nodeIds) {
 //
 // Reads through 094's (scope_id, level, created_at) index. A handful of rows per
 // learner per scope - one per span the learner has ever produced.
-// AUDIT: span_end arrives NULL until migration 097 is applied. currentSpan
+// AUDIT: span_end arrives NULL until migration 098 is applied. currentSpan
 // requires a finite span_end, so an un-migrated deployment simply re-offers span
 // 1-2 rather than advancing on a number it cannot read. Degrades, never skips.
 // -----------------------------------------------------------------------------
