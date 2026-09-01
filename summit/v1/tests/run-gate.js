@@ -202,10 +202,14 @@ async function main() {
   // (fails with Module._resolveFilename). The wrapper enumerates files and
   // passes them as explicit args. Adding a new *.test.js file under
   // tests/unit/ still lights it up automatically.
+  // AUDIT (#350): SUMMIT_TEST_HARNESS is threaded through so token-usage.js can
+  // tell "this process is a test" from "this process is in mock mode" — a unit
+  // test may legitimately clear TEST_MOCK_ANTHROPIC and still must never write
+  // to the production cost table.
   const unitResult = spawnSync(
     process.execPath,
     ['tests/run-unit.js'],
-    { stdio: 'inherit' }
+    { stdio: 'inherit', env: { ...process.env, SUMMIT_TEST_HARNESS: '1' } }
   );
   if (unitResult.status !== 0) failed = 1;
 

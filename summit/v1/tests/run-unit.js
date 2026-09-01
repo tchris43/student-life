@@ -20,10 +20,15 @@ if (files.length === 0) {
   process.exit(0);
 }
 
+// AUDIT (#350): SUMMIT_TEST_HARNESS marks the child as a test process so
+// token-usage.js refuses to write to production Supabase and flags any row it
+// does build as is_test. `node --test` also sets NODE_TEST_CONTEXT, which
+// token-usage.js accepts as the same signal — this is the explicit belt to that
+// implicit brace, and the one to copy into any future runner.
 const result = spawnSync(
   process.execPath,
   ['--test', ...files],
-  { stdio: 'inherit' }
+  { stdio: 'inherit', env: { ...process.env, SUMMIT_TEST_HARNESS: '1' } }
 );
 
 process.exit(result.status === null ? 1 : result.status);
