@@ -208,15 +208,16 @@ function isNonAttempt(learnerText) {
 // Every slot draws from ONE pool of the learner's produced words, so a word said
 // once cannot satisfy two leaves. Slots are served LONGEST CANONICAL FIRST: when
 // two leaves share a word, the more specific leaf claims it, and the leaf that was
-// genuinely not produced is the one marked weak. Serving shortest-first inverts
-// that and blames the wrong leaf — which matters because the marked leaf is the
-// one the queue demotes.
-// AUDIT: at session grain the pool spans EVERY movement, so in principle a word
-// from movement 5 can be consumed by a slot in movement 1. Harmless while the
-// production is roughly in order (the common case), and it is what keeps the
-// one-word-one-slot rule true across the whole production. If cross-movement bleed
-// ever shows up in real transcripts, the fix is to segment the pool by movement —
-// which needs movement boundaries the learner does not currently mark.
+// genuinely not produced is the one marked weak.
+//
+// TWO ROUNDS, EXACT BEFORE FUZZY — and the rounds are GLOBAL, not per-slot.
+// The typo budget is measured against the EXPECTED word, so "prophecy" sits one
+// edit from "prophesy". Served first, a longer slot would fuzzy-claim a word that
+// another leaf owns outright, and BOTH verdicts invert: the leaf the learner never
+// said passes, the leaf they did say is marked weak, and the queue demotes the
+// wrong one. Exact-first within a single slot's pass does not fix it — the round
+// has to be global, so every leaf lands its exact claims before any fuzz is spent.
+// (gradeAnswer cannot have this bug: its fuzz only ever ranges over one canonical.)
 function assignSlots(learnerText, slots) {
   const pool = contentWords(learnerText).map((w, i) => ({ w, i, spent: false }));
 
@@ -229,46 +230,111 @@ function assignSlots(learnerText, slots) {
     .slice()
     .sort((a, b) => (b.expected.length - a.expected.length) || (a.idx - b.idx));
 
-  const results = new Array(slots.length);
-  for (const entry of serveOrder) {
-    const missing = [];
-    const consumedAt = [];
-    for (const want of entry.expected) {
-      const hit = pool.find((u) => !u.spent && wordMatches(want, u.w));
-      if (!hit) missing.push(want);
-      else {
-        hit.spent = true;
-        consumedAt.push(hit.i);
+  const stillWanted = new Map(prepared.map((e) => [e.idx, e.expected.slice()]));
+  const consumedAt = new Map(prepared.map((e) => [e.idx, []]));
+
+  for (const exactOnly of [true, false]) {
+    for (const entry of serveOrder) {
+      const unmatched = [];
+      for (const want of stillWanted.get(entry.idx)) {
+        const hit = pool.find((u) => !u.spent
+          && (exactOnly ? u.w === want : wordMatches(want, u.w)));
+        if (hit) {
+          hit.spent = true;
+          consumedAt.get(entry.idx).push(hit.i);
+        } else unmatched.push(want);
       }
+      stillWanted.set(entry.idx, unmatched);
     }
-    // A canonical with no content words is UNGRADABLE, never a free pass — same
+  }
+
+  return prepared.map((entry) => {
+    // A canonical with no content words is UNGRADABLE, never a free pass — the same
     // guard as gradeAnswer. The canonical-gate (#267) keeps such a leaf out of the
     // queue, so its movement can never be complete and this stays a guard.
     const ungradable = entry.expected.length === 0;
-    results[entry.idx] = {
+    const missing = stillWanted.get(entry.idx);
+    return {
       nodeKey: entry.slot.nodeKey,
       pass: !ungradable && missing.length === 0,
       missing,
       expectedCount: entry.expected.length,
       ungradable,
-      // Where in the production this slot's earliest word landed. NULL when nothing
-      // matched. This is the only positional signal the session grain has.
-      firstIndex: consumedAt.length ? Math.min(...consumedAt) : null,
     };
-  }
-  return results;
+  });
 }
 
 // -----------------------------------------------------------------------------
-// gradeSlots — ONE movement. Returns { slots, pass, failureMode }.
+// sequencePositions — WHERE each movement landed. A SEPARATE left-to-right pass.
+//
+// WHY IT IS NOT DERIVED FROM assignSlots' consumption: one pool cannot answer two
+// different questions. "Which leaf is weak" wants Scott's longest-first pooling;
+// "what order did the movements come in" wants a left-to-right read. Deriving
+// position from the content pool lets a LATER movement reach back and claim an
+// EARLIER occurrence of a recurring word — and "servant" recurs across unit_1 and
+// unit_2 in the real baee2201 carve. The result was a perfectly-ordered recitation
+// graded as an order failure, which under Scott's demotion rule re-drills the
+// movement association on a learner who did it right. No positional statistic over
+// the shared pool fixes that (min and median both still invert); the read has to be
+// its own pass.
+//
+// The cursor only moves FORWARD, so a correct recitation is monotone by
+// construction. A movement that cannot find ALL its words at or after the cursor is
+// OUT OF PLACE — its words exist, just not here, which is exactly a scramble.
+function sequencePositions(learnerText, units) {
+  const pool = contentWords(learnerText);
+  const spent = new Set();
+  const positions = [];
+  let cursor = 0;
+  let ok = true;
+
+  for (const unit of units) {
+    const leaves = Array.isArray(unit.leaves) ? unit.leaves : [];
+    const expected = leaves.flatMap((l) => contentWords(l.canonicalText));
+    if (!expected.length) { positions.push(null); continue; }  // leafless: no opinion
+
+    const hits = [];
+    for (const want of expected) {
+      for (let i = cursor; i < pool.length; i += 1) {
+        if (spent.has(i)) continue;
+        if (wordMatches(want, pool[i])) { spent.add(i); hits.push(i); break; }
+      }
+    }
+    // PARTIAL counts as out of place, not as "close enough". A movement recited in
+    // the wrong slot typically finds one stray recurring word ahead of the cursor
+    // and nothing else — accepting that would read a scramble as ordered.
+    if (hits.length < expected.length) { positions.push(null); ok = false; continue; }
+    const start = Math.min(...hits);
+    positions.push(start);
+    cursor = start + 1;
+  }
+  return { positions, ok };
+}
+
+// -----------------------------------------------------------------------------
+// gradeSlots — ONE movement. Returns { slots, pass, failureMode, nonAttempt }.
 //   slots       — per-leaf verdicts in AUTHORED order (the demotion list).
-//   failureMode — 'content' or null. NEVER 'order': see the header.
+//   failureMode — 'content' | 'ungradable' | null. NEVER 'order': see the header.
+//   nonAttempt  — a shrug. Scott's no-penalty rider: the caller logs NO rep and
+//                 demotes nothing. The leaf rung guards this in the state machine;
+//                 the flag is here so the movement rung cannot forget to.
 // -----------------------------------------------------------------------------
 function gradeSlots(learnerText, slots) {
   const list = Array.isArray(slots) ? slots : [];
   const graded = assignSlots(learnerText, list);
-  const pass = list.length > 0 && graded.every((s) => s.pass);
-  return { slots: graded, pass, failureMode: pass ? null : 'content' };
+  const nonAttempt = isNonAttempt(learnerText);
+
+  // Nothing to grade against. 'content' would assert a claim about the learner's
+  // production that no slot supports, and a caller demoting "every failing slot"
+  // would demote nothing while the movement never passed.
+  if (!list.length) {
+    return { slots: graded, pass: false, failureMode: 'ungradable', nonAttempt };
+  }
+  if (nonAttempt) {
+    return { slots: graded, pass: false, failureMode: null, nonAttempt: true };
+  }
+  const pass = graded.every((s) => s.pass);
+  return { slots: graded, pass, failureMode: pass ? null : 'content', nonAttempt: false };
 }
 
 // -----------------------------------------------------------------------------
@@ -276,15 +342,19 @@ function gradeSlots(learnerText, slots) {
 //   units : [{ nodeKey, label, leaves: [{ nodeKey, canonicalText }] }] in unit
 //           order — the caller sorts by the integer in `unit_<N>_...`, never
 //           lexically (a lexical sort passes on six movements and mis-orders at
-//           unit_10).
+//           unit_10). AUDIT: this function TRUSTS that ordering and cannot detect
+//           a caller that got it wrong.
 //
-// Returns { units, slots, pass, sequenceOk, failureMode }.
+// Returns { units, slots, pass, sequenceOk, failureMode, nonAttempt }.
+//   sequenceOk — true | false | NULL. Null means "not asked": content already
+//                failed, so position is not evidence. A caller reading this instead
+//                of failureMode must not be able to double-demote.
 //
-// CONTENT TAKES PRECEDENCE OVER ORDER. [ASSUMED — not sourced from Scott.]
+// CONTENT TAKES PRECEDENCE OVER ORDER. [ASSUMED — #345 fork 7, with Scott.]
 // A movement with a missing leaf cannot be located in the production reliably, so
-// its position is not evidence of anything. Reporting 'order' there would re-drill
-// the movement association while leaving the genuinely-weak leaf strong — the
-// expensive direction of Scott's two failure modes.
+// its position proves nothing. Reporting 'order' there would re-drill the movement
+// association while leaving the genuinely-weak leaf strong — the expensive
+// direction of Scott's two failure modes.
 // -----------------------------------------------------------------------------
 function gradeSequence(learnerText, units) {
   const list = Array.isArray(units) ? units : [];
@@ -297,40 +367,60 @@ function gradeSequence(learnerText, units) {
   }
 
   const graded = assignSlots(learnerText, flat);
+  const nonAttempt = isNonAttempt(learnerText);
+  const { positions, ok: orderOk } = sequencePositions(learnerText, list);
 
-  const unitRows = spans.map(({ unit, from, to }) => {
+  const unitRows = spans.map(({ unit, from, to }, i) => {
     const mine = graded.slice(from, to);
-    const positions = mine.map((s) => s.firstIndex).filter((i) => i !== null);
     return {
       nodeKey: unit.nodeKey,
       label: unit.label,
-      pass: mine.length > 0 && mine.every((s) => s.pass),
+      // A movement with no leaves is UNGRADABLE, not failed. Reporting false here
+      // while the session reported true made the two grains contradict each other on
+      // one verdict, and whichever the engine read decided whether that movement was
+      // demoted forever on a session the matcher called clean.
+      pass: mine.length ? mine.every((s) => s.pass) : null,
+      ungradable: mine.length === 0,
       slots: mine,
-      // A movement the learner never produced has NO position — it is excluded
-      // from the order check rather than read as a scrambled one.
-      firstIndex: positions.length ? Math.min(...positions) : null,
+      firstIndex: positions[i],
     };
   });
 
-  const contentOk = flat.length > 0 && graded.every((s) => s.pass);
-
-  // Strictly increasing over the movements that actually appeared.
-  const seen = unitRows.map((u) => u.firstIndex).filter((i) => i !== null);
-  let sequenceOk = true;
-  for (let i = 1; i < seen.length; i += 1) {
-    if (seen[i] <= seen[i - 1]) { sequenceOk = false; break; }
+  if (!flat.length) {
+    return {
+      units: unitRows,
+      slots: graded,
+      pass: false,
+      sequenceOk: null,
+      failureMode: 'ungradable',
+      nonAttempt,
+    };
   }
+  if (nonAttempt) {
+    return {
+      units: unitRows,
+      slots: graded,
+      pass: false,
+      sequenceOk: null,
+      failureMode: null,
+      nonAttempt: true,
+    };
+  }
+
+  const contentOk = graded.every((s) => s.pass);
+  const sequenceOk = contentOk ? orderOk : null;   // null = not asked
 
   let failureMode = null;
   if (!contentOk) failureMode = 'content';
-  else if (!sequenceOk) failureMode = 'order';
+  else if (!orderOk) failureMode = 'order';
 
   return {
     units: unitRows,
     slots: graded,
-    pass: contentOk && sequenceOk,
+    pass: contentOk && orderOk,
     sequenceOk,
     failureMode,
+    nonAttempt: false,
   };
 }
 

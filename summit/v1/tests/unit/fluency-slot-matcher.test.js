@@ -220,3 +220,123 @@ test('gradeSequence reports per-movement rows as well as per-slot rows', () => {
   assert.strictEqual(v.units[0].nodeKey, 'unit_1_servant_presented');
   assert.strictEqual(v.units[0].pass, true);
 });
+
+// =============================================================================
+// INTENT-CHECK FINDINGS on 921dc49 — six verified defects, Taylor ruled 2026-09-01.
+// Each of these was RED against 921dc49 and names the wrong behavior it replaces.
+// =============================================================================
+
+// --- finding 1: a recurring word must not invert the sequence check ----------
+
+const RECURRING = [
+  { nodeKey: 'unit_1', label: 'Servant Presented', leaves: [{ nodeKey: 'a', canonicalText: 'servant' }] },
+  { nodeKey: 'unit_2', label: 'Isles', leaves: [{ nodeKey: 'b', canonicalText: 'isles await instruction' }] },
+  { nodeKey: 'unit_3', label: 'New Song', leaves: [{ nodeKey: 'c', canonicalText: 'great servant song sung loudly' }] },
+];
+
+test('a word that recurs across movements does not invert the order check', () => {
+  // THE BUG 921dc49 SHIPPED: "servant" appears in movements 1 and 3 — the shape of
+  // the real baee2201 carve (Servant Presented / Servant Commissioned). Longest-first
+  // pooling served movement 3 first, it claimed the FIRST "servant" at index 0, and a
+  // perfectly-ordered recitation graded as failureMode 'order' — which under Scott's
+  // rule re-drills the movement association on a learner who did it right.
+  // Counter-example: deriving the order check from the content pool's consumption
+  // indices (min OR median) instead of from its own left-to-right pass.
+  const v = gradeSequence(
+    'servant. isles await instruction. great servant song sung loudly.',
+    RECURRING,
+  );
+  assert.strictEqual(v.pass, true);
+  assert.strictEqual(v.sequenceOk, true);
+  assert.strictEqual(v.failureMode, null);
+});
+
+test('the order check still catches a scramble when words recur', () => {
+  // The positive above must not have been bought by disabling the check.
+  // Counter-example: making sequenceOk unconditionally true.
+  const v = gradeSequence(
+    'great servant song sung loudly. isles await instruction. servant.',
+    RECURRING,
+  );
+  assert.strictEqual(v.sequenceOk, false);
+  assert.strictEqual(v.failureMode, 'order');
+});
+
+// --- finding 2: a fuzzy match must not steal another leaf's word -------------
+
+test('an exact match outranks another slot\'s fuzzy claim on the same word', () => {
+  // THE BUG: "prophecy" is within one edit of "prophesy", so the longer slot served
+  // first claimed the learner's "prophesy" and passed, while the leaf they ACTUALLY
+  // produced was marked weak. Both verdicts inverted, and the queue demoted the
+  // wrong leaf. Impossible in gradeAnswer — only pooling creates it.
+  // Counter-example: a single consumption round that accepts a fuzzy hit before
+  // every slot has had its exact claims.
+  const v = gradeSlots('prophesy spoken', [
+    { nodeKey: 'A', canonicalText: 'prophecy spoken' },
+    { nodeKey: 'B', canonicalText: 'prophesy' },
+  ]);
+  assert.strictEqual(bySlot(v, 'B').pass, true);
+  assert.strictEqual(bySlot(v, 'A').pass, false);
+});
+
+test('a genuine typo is still forgiven when no other slot wants the word', () => {
+  // The exact-first rounds must not have turned the typo budget off.
+  // Counter-example: dropping the fuzzy round entirely.
+  const v = gradeSlots('coastlnds peoples', [{ nodeKey: 'x', canonicalText: 'coastlands peoples' }]);
+  assert.strictEqual(bySlot(v, 'x').pass, true);
+});
+
+// --- finding 3: a shrug is not a movement-wide failure -----------------------
+
+test('a non-attempt at movement grain is flagged, not scored as a wipeout', () => {
+  // Scott's no-penalty rider: a shrug must never damage the ledger. The leaf rung
+  // guards this (fluency-drill-machine isNonAttempt); nothing carried it up, so
+  // gradeSlots('idk') failed every leaf in the movement.
+  // Counter-example: removing the nonAttempt flag and letting the caller infer it.
+  const v = gradeSlots('idk', UNIT_1);
+  assert.strictEqual(v.nonAttempt, true);
+  assert.strictEqual(v.pass, false);
+  assert.strictEqual(v.failureMode, null, 'a shrug demotes nothing');
+});
+
+test('a real attempt is never flagged as a non-attempt', () => {
+  // Counter-example: an over-broad non-attempt regex.
+  assert.strictEqual(gradeSlots('A bruised reed he will not break', UNIT_1).nonAttempt, false);
+});
+
+// --- findings 4 and 5: ungradable is its own answer --------------------------
+
+test('an empty slot list is ungradable, not a content failure', () => {
+  // The one input where pass and failureMode disagreed: 'content' asserts a claim
+  // about the learner's production that no slot supports, and a caller demoting
+  // "every failing slot" demotes nothing.
+  // Counter-example: failureMode: pass ? null : 'content'.
+  const v = gradeSlots('anything', []);
+  assert.strictEqual(v.pass, false);
+  assert.strictEqual(v.failureMode, 'ungradable');
+});
+
+test('a movement with no leaves is ungradable rather than failed', () => {
+  // 921dc49 reported units[1].pass === false while the session reported pass === true
+  // — the two grains contradicting each other on one verdict. Whichever the engine
+  // read decided if that movement was demoted forever on a clean session.
+  // Counter-example: pass: mine.length > 0 && mine.every(...).
+  const v = gradeSequence('servant', [
+    { nodeKey: 'u1', leaves: [{ nodeKey: 'a', canonicalText: 'servant' }] },
+    { nodeKey: 'u2', leaves: [] },
+  ]);
+  assert.strictEqual(v.units[1].pass, null);
+  assert.strictEqual(v.units[1].ungradable, true);
+  assert.strictEqual(v.pass, true, 'an empty movement does not fail the session');
+});
+
+// --- finding 6: sequenceOk must not outlive the content-precedence rule ------
+
+test('sequenceOk is null when content already failed', () => {
+  // The content-beats-order precedence lived only in failureMode, so a caller
+  // reading sequenceOk directly double-demoted: the weak leaf AND the association.
+  // Counter-example: returning the computed boolean regardless of contentOk.
+  const v = gradeSequence('bruised reed unbroken. kedar villages lift. isles await instruction.', SESSION);
+  assert.strictEqual(v.failureMode, 'content');
+  assert.strictEqual(v.sequenceOk, null);
+});
