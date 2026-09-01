@@ -210,6 +210,32 @@ async function main() {
   if (unitResult.status !== 0) failed = 1;
 
   console.log('');
+  console.log('========================================');
+  console.log('  BROWSER TIER');
+  console.log('========================================');
+  // WHY THIS TIER EXISTS (added 2026-09-01). It did not, and that is exactly how
+  // scroll-reachability.spec.js sat fully red for twelve days while every push
+  // reported "ALL TIERS PASSED": its openReport helper asserted a screen that
+  // stopped being the landing view on 2026-08-20, so four scroll tests timed out
+  // before a single assertion ran. A suite nothing runs is the same as no suite.
+  //
+  // These are the ONLY tests that can settle a scroll/overflow/mobile-layout claim,
+  // per CLAUDE.md -- reading CSS cannot. That makes them gate material, not optional.
+  //
+  // Playwright starts and stops its own server per playwright.config.js, separate
+  // from the one the gate spawns above, so no PORT is threaded through here.
+  //
+  // AUDIT: this is the slowest tier (~10-30s). If it ever becomes the reason someone
+  // wants to bypass the gate, the answer is to speed it up or shard it -- never to
+  // drop it back out. A gate that can be waived is theater.
+  const browserResult = spawnSync(
+    process.execPath,
+    ['node_modules/@playwright/test/cli.js', 'test', '--reporter=line'],
+    { stdio: 'inherit' }
+  );
+  if (browserResult.status !== 0) failed = 1;
+
+  console.log('');
   if (failed === 0) {
     console.log('ALL TIERS PASSED. Deploy gate clear.');
   } else {
