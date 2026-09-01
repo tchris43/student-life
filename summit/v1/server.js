@@ -44,6 +44,8 @@ const conceptTagger = require('./lib/concept-tagger.js');
 const { recordGenerationFailure, PHASE } = require('./lib/generation-failures.js');
 const probeClassFraming = require('./lib/probe-class-framing.js');
 const probeCarve = require('./lib/probe-carve.js');   // #344 -- Scott's Probe Decomposer
+const probeDesignSession = require('./lib/probe-design-session.js');
+const probeDesignChat = require('./lib/probe-design-chat.js');
 const transferClose = require('./lib/transfer-close.js');
 const transferRead = require('./lib/transfer-read.js');
 const probeOnProject = require('./lib/probe-on-project.js');
@@ -2517,6 +2519,26 @@ function shouldRunCloseNet({
 // Deps bundle for the Curriculum Designer handler (Master Builder Phase 1).
 // The tool input_schema is the locked master_gameplan contract; validateMaster
 // is the shape + dependency-completeness gate.
+// #344 — the probe design session's deps. Deliberately SMALLER than the project
+// designer's: no credit gate, no schema validators threaded through (the probe ones
+// live in lib and are imported there), no decompose-split machinery. The handler
+// owns a plain two-phase loop and needs exactly this much.
+function buildProbeDesignDeps(req) {
+  return {
+    db,
+    isValidSessionId,
+    callModel,
+    // Draft-aware, same as every other prompt loader here: Scott can dev-draft the
+    // Intake and the Architect and test them before publishing, which is the whole
+    // point of registering the keys in VALID_AGENTS (item 1).
+    loadPrompt: (agent) => {
+      const draft = req ? getDraftPromptForAgent(req, agent) : null;
+      if (draft) return draft;
+      try { return fs.readFileSync(livePromptPath(agent), 'utf8'); } catch (_) { return null; }
+    },
+  };
+}
+
 function buildDesignerDeps(req) {
   return {
     db,
@@ -2743,6 +2765,14 @@ app.post('/api/chat', async (req, res) => {
       // POST /api/probe/v2/start (the entry gate), so it's never a first turn here.
       if (existingSessionMeta && probeV2.PROBE_V2_PHASES.has(existingSessionMeta.phase)) {
         return probeV2.handleProbeV2Chat(req, res, buildProberDeps(req));
+      }
+      // #344: a PROBE DESIGN session routes on phase, like every branch above it.
+      // Placed before the Curriculum Designer branch because the two phase sets are
+      // disjoint and the probe one is cheaper to test; order is not load-bearing.
+      // The session is minted by this handler's own first turn, so there is no
+      // separate entry gate to keep in step.
+      if (existingSessionMeta && probeDesignSession.DESIGN_PHASES.has(existingSessionMeta.phase)) {
+        return probeDesignChat.handleProbeDesignChat(req, res, buildProbeDesignDeps(req));
       }
       // Curriculum Designer (Master Builder Phase 1): a resumed design session
       // routes to the design handler purely on phase (like the probe branches).
