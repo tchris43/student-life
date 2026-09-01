@@ -42,6 +42,7 @@ const misconceptionCards = require('./lib/misconception-cards.js');
 const conceptTagger = require('./lib/concept-tagger.js');
 // 2026-08-31: the professor's carve had no failure record — see runDecomposeJob.
 const { recordGenerationFailure, PHASE } = require('./lib/generation-failures.js');
+const probeClassFraming = require('./lib/probe-class-framing.js');
 const transferClose = require('./lib/transfer-close.js');
 const transferRead = require('./lib/transfer-read.js');
 const probeOnProject = require('./lib/probe-on-project.js');
@@ -10050,7 +10051,14 @@ async function runDecomposeJob(materialId, ownerUserId, sourceMaterial, opts = {
   // draftsOptedIn is captured by the CALLER at fire time (browserOptedIntoDrafts(req)),
   // because this job outlives the request. Absent → false → published prompt.
   const deps = opts.decomposerDeps
-    || buildDecomposerDeps(opts.assessmentFormat, !!opts.draftsOptedIn);
+    || {
+      ...buildDecomposerDeps(opts.assessmentFormat, !!opts.draftsOptedIn),
+      // Blocker #4: the professor's framing, ALREADY RENDERED by the route
+      // (lib/probe-class-framing.js owns the allowlist and the header). Absent on
+      // the first, blind carve and on every material nobody framed — which is what
+      // keeps an unconfigured carve byte-identical to today's.
+      classFraming: opts.classFraming || null,
+    };
   // What recordGenerationFailure needs, and the reason it was never called here:
   // buildDecomposerDeps carries the model plumbing, not the database.
   const failureDeps = { db: io.db };
@@ -10731,7 +10739,10 @@ app.get('/api/probe/v2/material/:materialId/payload', async (req, res) => {
       const isTemplate = await db.getProjectIsTemplate(cfg.projectId);
       if (!isTemplate) return res.status(404).json({ error: 'material_not_found' });
     }
-    return res.status(200).json({ payload: cfg.payload, status: cfg.status, reportMode: cfg.reportMode });
+    // framing: his OWN words back, so the form prefills instead of asking twice.
+    // Only the framing block crosses — the rest of probe_config is machinery.
+    const framing = (cfg.probeConfig && cfg.probeConfig.class_framing) || null;
+    return res.status(200).json({ payload: cfg.payload, status: cfg.status, reportMode: cfg.reportMode, framing });
   } catch (err) {
     console.error('[probe-v2/material-payload] failed:', err.message);
     return res.status(500).json({ error: 'internal' });
@@ -10750,6 +10761,114 @@ app.post('/api/probe/v2/material/:materialId/publish', async (req, res) => {
     return res.status(200).json({ ok: true, status: 'published' });
   } catch (err) {
     console.error('[probe-v2/material-publish] failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
+// ===========================================================================
+// BLOCKER #4 — the professor configures his own probe, between carve and publish.
+// ===========================================================================
+// Three routes, all owner-scoped, all refusing to touch a PUBLISHED material:
+//   POST  …/framing        save his framing (who the class is, how the exam asks)
+//   POST  …/reframe        carve again with that framing in context
+//   PATCH …/seed/:index    rewrite one question in his own hand
+//
+// ORDER (Taylor ruled 2026-08-31, mirroring a project): the first carve fires on
+// upload, blind — Scott's #256 standard-blindness — and he fills the form while it
+// runs. So applying framing is normally a SECOND carve, and the blind one stays on
+// the record as what the source alone said.
+//
+// Everything here is OPTIONAL. Publish works untouched on a material nobody framed,
+// which is what keeps the 15 already-published materials and a professor in a hurry
+// both working.
+
+app.post('/api/probe/v2/material/:materialId/framing', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    // normalizeClassFraming owns the allowlist and the length cap — this text is
+    // concatenated into the Decomposer's user message, so an un-allowlisted body
+    // would be a wider write than the upload beside it.
+    const framing = probeClassFraming.normalizeClassFraming(req.body && req.body.framing);
+    const saved = await db.saveProbeClassFraming(req.params.materialId, req.user_id, framing);
+    // false covers both "not yours / not there" and "already published". They are
+    // deliberately NOT distinguished to a caller who may not own the material.
+    if (!saved) return res.status(409).json({ error: 'not_editable' });
+    return res.status(200).json({ ok: true, framing });
+  } catch (err) {
+    console.error('[probe-v2/material-framing] failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
+app.post('/api/probe/v2/material/:materialId/reframe', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const { materialId } = req.params;
+    const mat = await db.getProbeMaterialForReview(materialId, req.user_id);
+    if (!mat) return res.status(404).json({ error: 'material_not_found' });
+    // canReframe is the ONLY place this decision lives (lib/probe-class-framing.js):
+    // 'ready' and nothing else. 'decomposing' would race the carve already running,
+    // and 'published' is a class mid-scan.
+    if (!probeClassFraming.canReframe(mat.status)) {
+      return res.status(409).json({ error: 'not_reframable', status: mat.status });
+    }
+    const cfg = mat.probeConfig || {};
+    const framingBlock = probeClassFraming.renderClassFramingBlock(cfg.class_framing);
+    if (!framingBlock) return res.status(400).json({ error: 'no_framing' });
+    if (!mat.sourceText) return res.status(409).json({ error: 'no_source_text' });
+    // Flip to 'decomposing' FIRST. runDecomposeJob's own writes are guarded on that
+    // status, so without the flip the re-carve would run to completion, cost a full
+    // Decomposer call, and then be silently dropped by the guard.
+    const flipped = await db.markProbeMaterialDecomposing(materialId, req.user_id);
+    if (!flipped) return res.status(409).json({ error: 'not_reframable', status: mat.status });
+    // Unawaited, exactly like the configure path — the professor polls /status. A
+    // rejection here would be an unhandledRejection; runDecomposeJob marks 'failed'
+    // on every expected path and now records a generation_failures row too.
+    runDecomposeJob(materialId, req.user_id, mat.sourceText, {
+      probeConfig: cfg,
+      assessmentFormat: cfg.assessment_format,
+      classFraming: framingBlock,
+      draftsOptedIn: browserOptedIntoDrafts(req),
+    }).catch((e) => console.error(`[probe-v2/reframe] job rejected material=${materialId}:`, e && e.message));
+    return res.status(202).json({ ok: true, status: 'decomposing' });
+  } catch (err) {
+    console.error('[probe-v2/material-reframe] failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
+app.patch('/api/probe/v2/material/:materialId/seed/:index', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const { materialId } = req.params;
+    const index = Number(req.params.index);
+    const cfg = await db.getProbeMaterialConfig(materialId, req.user_id);
+    if (!cfg) return res.status(404).json({ error: 'material_not_found' });
+    if (cfg.status !== 'ready') return res.status(409).json({ error: 'not_editable', status: cfg.status });
+    let next;
+    try {
+      next = probeClassFraming.applySeedEdit(cfg.payload, index, {
+        problem: req.body && req.body.problem,
+        code: req.body && req.body.code,
+      });
+    } catch (e) {
+      // The pure function's message names what was wrong (empty question, index out
+      // of range) and is safe to surface — it describes his own input, nothing else.
+      return res.status(400).json({ error: 'invalid_edit', detail: e.message });
+    }
+    const wrote = await db.replaceProbePayload(materialId, req.user_id, next);
+    if (!wrote) return res.status(409).json({ error: 'not_editable' });
+    // ANSWER-KEY DRIFT, surfaced rather than hidden. He edited the QUESTION; the
+    // answer and rubric are untouched and were written against the OLD wording, and
+    // the Scorer grades against them. A small rewording is fine; a different
+    // question means the key is now wrong and only he can know which this was.
+    return res.status(200).json({
+      ok: true,
+      answerKeyUnchanged: true,
+      warning: 'The answer key and rubric for this question were not changed. If you changed what the question asks, re-carve instead of editing.',
+    });
+  } catch (err) {
+    console.error('[probe-v2/material-seed-edit] failed:', err.message);
     return res.status(500).json({ error: 'internal' });
   }
 });

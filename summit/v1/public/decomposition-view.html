@@ -84,6 +84,21 @@
     .backlink { display: inline-block; margin-top: 6px; font-size: 13.5px; color: #3d6699; text-decoration: none; }
     .backlink:hover { text-decoration: underline; }
 
+    /* Framing form (blocker #4) — the professor's half of his own probe. Left
+       aligned and plain on purpose: this is a form he operates, not a hero. */
+    .fr-field { margin-bottom: 14px; }
+    .fr-field label { display: block; font-size: 12px; font-weight: 700; letter-spacing: 0.3px; text-transform: uppercase; color: #6a6a62; margin-bottom: 5px; }
+    .fr-field .hint { font-weight: 400; text-transform: none; letter-spacing: 0; color: #9a9a92; font-size: 12.5px; }
+    .fr-field textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 13.5px; line-height: 1.5; padding: 9px 11px; border: 1px solid #dcdcd6; border-radius: 8px; background: #fff; resize: vertical; min-height: 52px; }
+    .fr-field textarea:focus { outline: 2px solid #b7b7d8; outline-offset: -1px; }
+    .fr-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+    .fr-note { font-size: 12.5px; color: #8a8a82; margin: 10px 0 0; }
+    .fr-warn { font-size: 12.5px; color: #a2603c; margin: 8px 0 0; }
+    .seed-edit { margin-top: 10px; }
+    .seed-edit textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 13.5px; line-height: 1.55; padding: 9px 11px; border: 1px solid #dcdcd6; border-radius: 8px; resize: vertical; min-height: 90px; }
+    .seed-edit .row { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+    .link-btn { background: none; border: 0; padding: 0; font: inherit; font-size: 12.5px; color: #3d6699; cursor: pointer; text-decoration: underline; }
+
     /* publish bar (review → publish) */
     .pub-note { font-size: 14px; line-height: 1.55; color: #4a4a46; margin-bottom: 12px; }
     .act { display: inline-block; font-size: 14px; font-weight: 600; padding: 9px 16px; border-radius: 9px; text-decoration: none; border: none; cursor: pointer; margin-right: 8px; }
@@ -143,6 +158,22 @@
     <div class="card" id="depthCard" style="display:none">
       <div class="section-label">Exam-relevant depth target</div>
       <div class="depth" id="depth"></div>
+    </div>
+
+    <!-- FRAMING (blocker #4). Sits ABOVE the problems because it is what would
+         change them, and below concepts/depth because those are what he rules on
+         first. Hidden entirely in sample mode and once the material is published —
+         a published probe's link is in a syllabus and learners may be mid-scan. -->
+    <div class="card" id="framingCard" style="display:none">
+      <div class="section-label">Frame this probe for your class</div>
+      <p class="card-sub">Optional. Summit carved the material on its own, knowing nothing about your students. Tell it what it is missing and it will rewrite the questions — the concepts and the source stay as they are.</p>
+      <div id="framingFields"></div>
+      <div class="fr-actions">
+        <button type="button" class="act act-secondary" id="framingSave">Save</button>
+        <button type="button" class="act act-publish" id="framingRecarve">Rewrite the questions for my class</button>
+        <span class="fr-note" id="framingState"></span>
+      </div>
+      <p class="fr-note">Rewriting runs the decomposer again over the same source with your notes in front of it. It replaces the current questions and their answer keys, and takes a minute or two.</p>
     </div>
 
     <div class="card" id="seedsCard" style="display:none">
@@ -294,6 +325,10 @@
         // Only attach if something actually landed inside — a seed with no answer,
         // rubric, or extensions would otherwise show a toggle that opens to nothing.
         if (more.childElementCount > 1) seed.appendChild(more);
+        // The editor attaches ONLY on a live material the professor still owns
+        // and has not published. The sample decomposition has no material to
+        // write to, and a published one is a class mid-scan.
+        if (window.__EDITABLE_MATERIAL_ID) attachSeedEditor(seed, window.__EDITABLE_MATERIAL_ID, i, s);
         sc.appendChild(seed);
       });
       if ((payload.seeds || []).length) { $('seedsLabel').textContent = (payload.seeds.length) + ' probe problems'; $('seedsCard').style.display = ''; }
@@ -340,6 +375,160 @@
       }
     }
 
+    // ============================================================
+    // BLOCKER #4 — the professor's framing, and his own hand on a question.
+    // ============================================================
+    // The field list mirrors FRAMING_FIELDS in lib/probe-class-framing.js. It is
+    // duplicated here rather than fetched because it is a FORM LAYOUT, and the
+    // server's allowlist — not this list — decides what may be stored: an extra
+    // field here would simply be dropped, which is the safe direction for a drift.
+    const FRAMING_FIELDS = [
+      ['classContext', 'Who is in this class', 'Year, major, what they have already had. "CS 111, first-semester majors, most have never written a loop."'],
+      ['examFormat', 'How your exam asks', 'Format, length, register. Not the exam itself.'],
+      ['emphasize', 'What to lean on', 'The concepts you actually care whether they hold.'],
+      ['avoid', 'What to leave alone', 'Anything out of scope, or that you have not covered yet.'],
+      ['depthNote', 'How deep to go', 'Where "good enough" sits for this class.'],
+    ];
+
+    let FRAMING_MATERIAL_ID = null;
+
+    function framingNote(text, warn) {
+      const el = $('framingState');
+      el.textContent = text || '';
+      el.className = warn ? 'fr-warn' : 'fr-note';
+    }
+
+    function renderFramingForm(materialId, saved) {
+      FRAMING_MATERIAL_ID = materialId;
+      const box = $('framingFields');
+      box.textContent = '';
+      FRAMING_FIELDS.forEach(function (f) {
+        const key = f[0];
+        const wrap = document.createElement('div'); wrap.className = 'fr-field';
+        const lab = document.createElement('label'); lab.setAttribute('for', 'fr_' + key);
+        lab.appendChild(document.createTextNode(f[1] + ' '));
+        const h = document.createElement('span'); h.className = 'hint'; h.textContent = f[2];
+        lab.appendChild(h);
+        const ta = document.createElement('textarea'); ta.id = 'fr_' + key; ta.rows = 2;
+        // .value, never innerHTML — this is his own stored text coming back out.
+        ta.value = (saved && typeof saved[key] === 'string') ? saved[key] : '';
+        wrap.appendChild(lab); wrap.appendChild(ta); box.appendChild(wrap);
+      });
+      $('framingCard').style.display = '';
+      $('framingSave').addEventListener('click', saveFraming);
+      $('framingRecarve').addEventListener('click', recarve);
+    }
+
+    function readFraming() {
+      const out = {};
+      FRAMING_FIELDS.forEach(function (f) { out[f[0]] = ($('fr_' + f[0]) || {}).value || ''; });
+      return out;
+    }
+
+    async function saveFraming() {
+      framingNote('Saving…');
+      try {
+        const res = await window.authedFetch('/api/probe/v2/material/' + encodeURIComponent(FRAMING_MATERIAL_ID) + '/framing', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ framing: readFraming() }),
+        });
+        if (res.ok) { framingNote('Saved.'); return true; }
+        // 409 is the published guard, and it is the one a professor can actually hit
+        // by leaving a tab open — so it gets a sentence rather than an error code.
+        framingNote(res.status === 409
+          ? 'This probe is already published, so it can no longer be changed.'
+          : 'Could not save (error ' + res.status + ').', true);
+      } catch (e) { framingNote('Could not save.', true); }
+      return false;
+    }
+
+    async function recarve() {
+      // SAVE FIRST, ALWAYS. Otherwise the rewrite runs on whatever was stored last
+      // time, and he watches two minutes of work produce questions framed by an
+      // earlier draft with nothing on screen saying why.
+      if (!(await saveFraming())) return;
+      framingNote('Rewriting the questions…');
+      $('framingRecarve').disabled = true;
+      try {
+        const res = await window.authedFetch('/api/probe/v2/material/' + encodeURIComponent(FRAMING_MATERIAL_ID) + '/reframe', { method: 'POST' });
+        if (res.status === 400) { framingNote('Fill in at least one field first.', true); $('framingRecarve').disabled = false; return; }
+        if (!res.ok) {
+          framingNote(res.status === 409
+            ? 'This probe cannot be rewritten right now — reload to see where it is.'
+            : 'Could not start the rewrite (error ' + res.status + ').', true);
+          $('framingRecarve').disabled = false; return;
+        }
+        pollReframe();
+      } catch (e) { framingNote('Could not start the rewrite.', true); $('framingRecarve').disabled = false; }
+    }
+
+    function pollReframe() {
+      // BOUNDED, and it SAYS SO when it gives up. watchDecomposing on the professor
+      // hub gives up silently at ~6 min and leaves a dead spinner
+      // (notes/probe_pilot_readiness.md) — a professor with no message assumes it is
+      // broken and re-uploads, which is how you get duplicate materials.
+      const started = Date.now();
+      const MAX_MS = 6 * 60 * 1000;
+      const tick = async function () {
+        if (Date.now() - started > MAX_MS) {
+          framingNote('Still working after six minutes. Reload the page to see where it got to.', true);
+          $('framingRecarve').disabled = false;
+          return;
+        }
+        try {
+          const res = await window.authedFetch('/api/probe/v2/material/' + encodeURIComponent(FRAMING_MATERIAL_ID) + '/payload');
+          if (res.ok) {
+            const body = await res.json();
+            if (body.status === 'ready') { window.location.reload(); return; }
+            if (body.status === 'failed') {
+              framingNote('The rewrite failed and the earlier questions did not survive it. Reload to see the current state.', true);
+              $('framingRecarve').disabled = false;
+              return;
+            }
+          }
+        } catch (e) { /* a blip is not a failure — keep polling */ }
+        setTimeout(tick, 4000);
+      };
+      setTimeout(tick, 4000);
+    }
+
+    // --- one question, in his own hand -------------------------------
+    function attachSeedEditor(seedEl, materialId, index, seed) {
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'link-btn'; btn.textContent = 'Edit this question';
+      const box = document.createElement('div'); box.className = 'seed-edit'; box.hidden = true;
+      const ta = document.createElement('textarea'); ta.value = seed.problem || '';
+      const row = document.createElement('div'); row.className = 'row';
+      const save = document.createElement('button'); save.type = 'button'; save.className = 'act act-secondary'; save.textContent = 'Save question';
+      const cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'link-btn'; cancel.textContent = 'Cancel';
+      const note = document.createElement('span'); note.className = 'fr-note';
+      row.appendChild(save); row.appendChild(cancel); row.appendChild(note);
+      box.appendChild(ta); box.appendChild(row);
+      // THE WARNING IS PERMANENT, not a toast that flashes past. He is editing the
+      // question while the answer key underneath it stays exactly as written — and
+      // the Scorer grades against that key. Rewording is fine; changing what the
+      // question ASKS makes the key wrong, and only he can tell which he just did.
+      const warn = document.createElement('p'); warn.className = 'fr-warn';
+      warn.textContent = 'The answer key and rubric stay as they are. Reword freely — but if you change what the question asks, use "Rewrite the questions for my class" instead, so the key is regenerated with it.';
+      box.appendChild(warn);
+
+      btn.addEventListener('click', function () { box.hidden = !box.hidden; if (!box.hidden) ta.focus(); });
+      cancel.addEventListener('click', function () { ta.value = seed.problem || ''; box.hidden = true; note.textContent = ''; });
+      save.addEventListener('click', async function () {
+        note.textContent = 'Saving…';
+        try {
+          const res = await window.authedFetch(
+            '/api/probe/v2/material/' + encodeURIComponent(materialId) + '/seed/' + index,
+            { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ problem: ta.value, code: seed.code || '' }) },
+          );
+          if (res.ok) { window.location.reload(); return; }
+          const body = await res.json().catch(function () { return {}; });
+          note.textContent = body.detail || ('Could not save (error ' + res.status + ').');
+        } catch (e) { note.textContent = 'Could not save.'; }
+      });
+      seedEl.appendChild(btn); seedEl.appendChild(box);
+    }
+
     (async function boot() {
       const params = new URLSearchParams(window.location.search);
       const materialId = params.get('materialId');
@@ -363,7 +552,12 @@
           payload = body.payload;
           if (!payload) { setState('This material hasn’t finished decomposing yet.', false); return; }
           setState('', false);
+          // Blocker #4. 'ready' is the only editable state: 'published' means the
+          // link is in a syllabus and learners may be mid-scan, and anything else
+          // has no payload to edit. Set BEFORE render() — the seed rows read it.
+          window.__EDITABLE_MATERIAL_ID = body.status === 'ready' ? materialId : null;
           render(payload);
+          if (body.status === 'ready') renderFramingForm(materialId, body.framing);
           renderPublishBar(materialId, body.status);
           return;
         }

@@ -58,6 +58,9 @@ function buildFakeClient({ rpcReturn = { data: null, error: null }, updateReturn
           const builder = {
             eq(col, val) { ctx.where[col] = val; return builder; },
             lt(col, val) { ctx.where[col] = { lt: val }; return builder; },
+            // .neq() — the away-from-'published' guard (blocker #4). Recorded the
+            // same way as .eq() so a test can assert the guard was actually applied.
+            neq(col, val) { ctx.where[col] = { neq: val }; return builder; },
             // .update().eq().select(fields) — the returning form, used by
             // setStudentShareLevel to learn whether a row actually moved (an
             // owner-scoped write that matches nothing must be distinguishable
@@ -796,8 +799,21 @@ test('getProbeMaterialConfig returns payload+status+reportMode, owner-scoped', a
   });
   db.__setMockClient(client);
   const r = await db.getProbeMaterialConfig('m1', 'prof1');
-  assert.deepEqual(r, { payload: { p: 1 }, status: 'ready', reportMode: 'named_gaps', projectId: 'proj9' });
+  // probeConfig joined 2026-08-31 (blocker #4) so the review screen can prefill the
+  // professor's framing form. NULL when the row has none — the deepEqual is exact on
+  // purpose, so the next field added here has to be looked at rather than absorbed.
+  assert.deepEqual(r, { payload: { p: 1 }, status: 'ready', reportMode: 'named_gaps', projectId: 'proj9', probeConfig: null });
   assert.equal(calls.selects[0].where.owner_user_id, 'prof1');
+});
+
+test('getProbeMaterialConfig hands back a stored probe_config', async () => {
+  const cfg = { mode: 'gapfinder', class_framing: { classContext: 'CS 111' } };
+  const { client } = buildFakeClient({
+    selectSingleReturn: { data: { probe_payload: { p: 1 }, payload_status: 'ready', report_mode: 'none', project_id: null, probe_config: cfg }, error: null },
+  });
+  db.__setMockClient(client);
+  const r = await db.getProbeMaterialConfig('m1', 'prof1');
+  assert.deepEqual(r.probeConfig, cfg);
 });
 
 test('getProbeMaterialConfig returns null for non-owner', async () => {
@@ -1157,4 +1173,84 @@ test('an absent or empty gap_classes is stored as NULL, never []', async () => {
   // NULL means "the Scorer asserted no classification". [] would read as "it
   // classified and found none", which is a different claim and would make a
   // Scorer that silently stopped emitting look like a deliberate empty result.
+});
+
+// ── blocker #4: the professor's framing + hand edits ──────────────────
+// The GUARDS are the whole point of these. A published material's link is in a
+// syllabus and learners may be mid-scan; re-carving or reframing under them
+// renumbers the ground they are standing on — the same reason decompose-runner
+// refuses to re-carve a designed project. Everything else here is bookkeeping.
+
+test('saveProbeClassFraming refuses a published material', async () => {
+  const { client, calls } = buildFakeClient({
+    selectSingleReturn: { data: { probe_config: { mode: 'gapfinder' }, payload_status: 'published' }, error: null },
+  });
+  db.__setMockClient(client);
+  const ok = await db.saveProbeClassFraming('m1', 'prof1', { classContext: 'CS 111' });
+  assert.equal(ok, false);
+  assert.equal(calls.updates.length, 0, 'a published material must not even be written to');
+});
+
+test('saveProbeClassFraming MERGES into probe_config, never replaces it', async () => {
+  // The counter-example: writing `{ class_framing }` flat would drop `mode` and
+  // `gapfinder_target_areas`, silently downgrading the material to a mode-less
+  // carve — the failure getProbeMaterialForReview's own comment warns about.
+  const { client, calls } = buildFakeClient({
+    selectSingleReturn: { data: { probe_config: { mode: 'gapfinder', gapfinder_target_areas: 6 }, payload_status: 'ready' }, error: null },
+    updateReturn: { error: null },
+  });
+  db.__setMockClient(client);
+  const ok = await db.saveProbeClassFraming('m1', 'prof1', { classContext: 'CS 111' });
+  assert.equal(ok, true);
+  assert.deepEqual(calls.updates[0].args.probe_config, {
+    mode: 'gapfinder', gapfinder_target_areas: 6, class_framing: { classContext: 'CS 111' },
+  });
+  assert.equal(calls.updates[0].where.owner_user_id, 'prof1');
+  assert.deepEqual(calls.updates[0].where.payload_status, { neq: 'published' }, 'the guard rides on the write too');
+});
+
+test('saveProbeClassFraming with null framing clears it and keeps the rest', async () => {
+  const { client, calls } = buildFakeClient({
+    selectSingleReturn: { data: { probe_config: { mode: 'gapfinder', class_framing: { classContext: 'old' } }, payload_status: 'ready' }, error: null },
+    updateReturn: { error: null },
+  });
+  db.__setMockClient(client);
+  await db.saveProbeClassFraming('m1', 'prof1', null);
+  assert.deepEqual(calls.updates[0].args.probe_config, { mode: 'gapfinder' });
+});
+
+test('saveProbeClassFraming on a material that is not yours is a refusal, not a throw', async () => {
+  const { client } = buildFakeClient({ selectSingleReturn: { data: null, error: null } });
+  db.__setMockClient(client);
+  assert.equal(await db.saveProbeClassFraming('m1', 'someone-else', { classContext: 'x' }), false);
+});
+
+test('replaceProbePayload writes only on a ready, owner-matched material', async () => {
+  const { client, calls } = buildFakeClient({ updateReturn: { data: [{ material_id: 'm1' }], error: null } });
+  db.__setMockClient(client);
+  assert.equal(await db.replaceProbePayload('m1', 'prof1', { seeds: [] }), true);
+  assert.equal(calls.updates[0].where.payload_status, 'ready', 'never a published or in-flight material');
+  assert.equal(calls.updates[0].where.owner_user_id, 'prof1');
+});
+
+test('replaceProbePayload reports a no-op when the guard refuses', async () => {
+  // 0 rows is the INTENDED outcome when the material moved on — the route turns it
+  // into a 409 rather than telling the professor his edit was saved when it wasn't.
+  const { client } = buildFakeClient({ updateReturn: { data: [], error: null } });
+  db.__setMockClient(client);
+  assert.equal(await db.replaceProbePayload('m1', 'prof1', { seeds: [] }), false);
+});
+
+test('markProbeMaterialDecomposing only moves a ready material', async () => {
+  const { client, calls } = buildFakeClient({ updateReturn: { data: [{ material_id: 'm1' }], error: null } });
+  db.__setMockClient(client);
+  assert.equal(await db.markProbeMaterialDecomposing('m1', 'prof1'), true);
+  assert.equal(calls.updates[0].where.payload_status, 'ready');
+  assert.deepEqual(calls.updates[0].args, { payload_status: 'decomposing' });
+});
+
+test('markProbeMaterialDecomposing cannot pull a published material out from under a class', async () => {
+  const { client } = buildFakeClient({ updateReturn: { data: [], error: null } });
+  db.__setMockClient(client);
+  assert.equal(await db.markProbeMaterialDecomposing('m1', 'prof1'), false);
 });

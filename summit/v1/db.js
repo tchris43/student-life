@@ -6444,6 +6444,88 @@ async function setProbePayload(materialId, ownerUserId, payload, probeConfig) {
   if (error) throw new Error(`setProbePayload failed: ${error.message}`);
 }
 
+// ---------------------------------------------------------------------------
+// The professor's framing for his own class (blocker #4, 2026-08-31).
+// ---------------------------------------------------------------------------
+// Merged INTO probe_config rather than given its own column: probe_config is
+// already the prof-set config bag (#185), already read back by runDecomposeJob,
+// and already travels with the material everywhere it needs to. A column would
+// have been a migration plus a second thing to remember to select.
+//
+// STATUS-GUARDED AWAY FROM 'published'. A published material's link is in a
+// syllabus and learners may be mid-scan; the framing is what a re-carve would run
+// on, so letting it change under them is the same defect as re-carving a designed
+// project. Guarded here AND at the route, because this is the write that lasts.
+// Returns true when a row moved, false when the guard refused it.
+async function saveProbeClassFraming(materialId, ownerUserId, framing) {
+  const client = getClient();
+  if (!client) throw new Error('saveProbeClassFraming requires Supabase to be configured');
+  const { data: existing, error: readErr } = await client
+    .from('probe_materials')
+    .select('probe_config, payload_status')
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId)
+    .maybeSingle();
+  if (readErr) throw new Error(`saveProbeClassFraming read failed: ${readErr.message}`);
+  if (!existing) return false;
+  if (existing.payload_status === 'published') return false;
+  // SPREAD, never replace: probe_config carries `mode` and the derived
+  // `gapfinder_target_areas`, and clobbering those would silently downgrade the
+  // material to a mode-less carve — the exact failure getProbeMaterialForReview's
+  // comment warns about one function up.
+  const next = { ...(existing.probe_config || {}) };
+  if (framing) next.class_framing = framing; else delete next.class_framing;
+  const { error } = await client
+    .from('probe_materials')
+    .update({ probe_config: next })
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId)
+    .neq('payload_status', 'published');
+  if (error) throw new Error(`saveProbeClassFraming failed: ${error.message}`);
+  return true;
+}
+
+// Replace the carve on a material the professor has NOT published yet — the
+// landing point for both a re-carve under his framing and a hand-edited question.
+//
+// GUARDED TO 'ready', which is the whole safety story: 'decomposing' means a carve
+// is already in flight and this would race it, and 'published' means learners are
+// on it. setProbePayload cannot be reused — it guards on 'decomposing' because it
+// is the FIRST write, and this one is by definition a second.
+// Returns true when a row moved, false when the guard refused it.
+async function replaceProbePayload(materialId, ownerUserId, payload) {
+  const client = getClient();
+  if (!client) throw new Error('replaceProbePayload requires Supabase to be configured');
+  const { data, error } = await client
+    .from('probe_materials')
+    .update({ probe_payload: payload })
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId)
+    .eq('payload_status', 'ready')
+    .select('material_id');
+  if (error) throw new Error(`replaceProbePayload failed: ${error.message}`);
+  return Array.isArray(data) && data.length > 0;
+}
+
+// Move a 'ready' material back to 'decomposing' so a re-carve can run through the
+// existing runDecomposeJob path unchanged — that job's own writes are guarded on
+// 'decomposing', so without this flip a re-carve would complete and then silently
+// drop its result. Guarded to 'ready' so it can never pull a published material
+// out from under a class.
+async function markProbeMaterialDecomposing(materialId, ownerUserId) {
+  const client = getClient();
+  if (!client) throw new Error('markProbeMaterialDecomposing requires Supabase to be configured');
+  const { data, error } = await client
+    .from('probe_materials')
+    .update({ payload_status: 'decomposing' })
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId)
+    .eq('payload_status', 'ready')
+    .select('material_id');
+  if (error) throw new Error(`markProbeMaterialDecomposing failed: ${error.message}`);
+  return Array.isArray(data) && data.length > 0;
+}
+
 // Publish a material so the entry gate (getProbePayload status check) accepts it.
 // Owner-scoped + status-guarded: only a 'ready' material publishes — you can't
 // publish one that never decomposed (prevents no_payload cause C). The configure
@@ -6665,12 +6747,15 @@ async function getProbeMaterialConfig(materialId, ownerUserId) {
   if (!client) throw new Error('getProbeMaterialConfig requires Supabase to be configured');
   const { data, error } = await client
     .from('probe_materials')
-    .select('probe_payload, payload_status, report_mode, project_id')
+    // probe_config joins here (blocker #4) so the review screen can prefill the
+    // professor's framing form from what he saved last time. It is his own text,
+    // and this route is already owner-scoped.
+    .select('probe_payload, payload_status, report_mode, project_id, probe_config')
     .eq('material_id', materialId)
     .eq('owner_user_id', ownerUserId)
     .maybeSingle();
   if (error) throw new Error(`getProbeMaterialConfig failed: ${error.message}`);
-  return data ? { payload: data.probe_payload, status: data.payload_status, reportMode: data.report_mode, projectId: data.project_id } : null;
+  return data ? { payload: data.probe_payload, status: data.payload_status, reportMode: data.report_mode, projectId: data.project_id, probeConfig: data.probe_config || null } : null;
 }
 
 // Leak guard helper (migration 040, plan §2.5): is the project a course template?
@@ -7019,6 +7104,9 @@ module.exports = {
   persistProbeCards,
   touchProbeScoringLease,
   getProbeTranscriptForOwner,
+  saveProbeClassFraming,
+  replaceProbePayload,
+  markProbeMaterialDecomposing,
   insertGenerationFailure,
   insertPrincipleGeneration,      // #328, migration 093 — the within-principle bar's series
   checkPrincipleGenerationTable,  // #328 — boot tripwire: the insert is fire-and-forget, so a
