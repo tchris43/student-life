@@ -1,0 +1,42 @@
+{
+  "_note": "REAL carve pulled from the live DB 2026-09-01: scope baee2201-56c8-4f25-8515-d0a2853faa35, Isaiah 42. 6 trunks / 23 leaves, every node canonical-bearing, 0 conceptual / 23 recall. This is the scope Scott's coordinated-cutover rule names as the end-to-end gate for #324. Do not hand-edit: re-pull if the carve changes.",
+  "scopeId": "baee2201-56c8-4f25-8515-d0a2853faa35",
+  "sessionLabel": "Isaiah 42",
+  "nodes": [
+    { "id": "6c7cbae2", "nodeKey": "unit_1_servant_presented", "label": "The Servant Presented", "parentNodeKey": null, "canonicalText": "A figure upheld, elect, Spirit-endowed, commissioned to bring justice to the nations through preservation rather than destruction" },
+    { "id": "1ce51225", "nodeKey": "unit_2_servant_commissioned", "label": "The Servant Commissioned", "parentNodeKey": null, "canonicalText": "A figure given as covenant to the people and light to the nations, commissioned to open blind eyes and release the imprisoned" },
+    { "id": "89e565d1", "nodeKey": "unit_3_new_song", "label": "The New Song", "parentNodeKey": null, "canonicalText": "The nations at the ends of the earth are commanded to sing a new song, while the covenant people are conspicuously absent from the choir" },
+    { "id": "ff75fb93", "nodeKey": "unit_4_going_forth", "label": "The Going Forth", "parentNodeKey": null, "canonicalText": "The LORD goes forth as warrior and woman in travail, wrecking the landscape and leading the blind through it, while the idol-choosers are turned back and ashamed" },
+    { "id": "0b6ccb22", "nodeKey": "unit_5_servant_indicted", "label": "The Servant Indicted", "parentNodeKey": null, "canonicalText": "The servant commissioned to open blind eyes and release the imprisoned is himself blind, robbed, imprisoned, and unaware of the judgment delivered upon him" },
+    { "id": "00daf18c", "nodeKey": "unit_6_verdict_owned", "label": "The Verdict Owned", "parentNodeKey": null, "canonicalText": "The LORD claims responsibility for the exile, establishing that Babylon is employed, not triumphant, and that a sovereign God can undo what he imposed" },
+
+    { "id": "c68ee4ad", "nodeKey": "bruised_reed_smoking_flax", "label": "Bruised reed; smoking flax", "parentNodeKey": "unit_1_servant_presented", "canonicalText": "A crushed stalk; a guttering wick" },
+    { "id": "9271ac63", "nodeKey": "mishpat_three_uses", "label": "Mishpat (judgment) — three escalations", "parentNodeKey": "unit_1_servant_presented", "canonicalText": "To the Gentiles (v. 1); unto truth (v. 3); in the earth (v. 4)" },
+    { "id": "63916793", "nodeKey": "servant_credentials", "label": "Four credentials of the servant", "parentNodeKey": "unit_1_servant_presented", "canonicalText": "Upheld; elect; soul's delight; Spirit-endowed" },
+
+    { "id": "6dcb5621", "nodeKey": "advance_announcement", "label": "Advance announcement criterion", "parentNodeKey": "unit_2_servant_commissioned", "canonicalText": "Former things come to pass; new things declared before they spring forth" },
+    { "id": "a1161ec4", "nodeKey": "covenant_of_people", "label": "Given as a covenant of the people", "parentNodeKey": "unit_2_servant_commissioned", "canonicalText": "A person functioning as the covenant itself, not making one" },
+    { "id": "55e599d8", "nodeKey": "creation_credential", "label": "Creation as credential", "parentNodeKey": "unit_2_servant_commissioned", "canonicalText": "Created heavens, stretched them out, spread forth earth, gives breath and spirit to all people" },
+    { "id": "676d3c5f", "nodeKey": "light_of_gentiles", "label": "Light of the Gentiles", "parentNodeKey": "unit_2_servant_commissioned", "canonicalText": "The servant's office to the nations" },
+    { "id": "8f0cd529", "nodeKey": "three_liberations", "label": "Three liberation tasks", "parentNodeKey": "unit_2_servant_commissioned", "canonicalText": "Open blind eyes; bring prisoners out of prison; release those in darkness" },
+
+    { "id": "9c38c0d5", "nodeKey": "isles_arc", "label": "The isles' arc across two chapters", "parentNodeKey": "unit_3_new_song", "canonicalText": "Summoned (41:1); afraid (41:5); waiting (42:4); singing (42:10–12)" },
+    { "id": "13682539", "nodeKey": "kedar", "label": "Kedar", "parentNodeKey": "unit_3_new_song", "canonicalText": "Ishmaelite desert tent-tribes" },
+    { "id": "a6f6ae5d", "nodeKey": "the_rock", "label": "The rock (sela)", "parentNodeKey": "unit_3_new_song", "canonicalText": "Cliff-country; possibly the Edomite city" },
+
+    { "id": "afdf341f", "nodeKey": "confession_of_silence", "label": "Confession of silence", "parentNodeKey": "unit_4_going_forth", "canonicalText": "\"I have long time holden my peace; I have been still, and refrained myself\"" },
+    { "id": "6395ca1b", "nodeKey": "strongest_promise", "label": "The strongest promise in the chapter", "parentNodeKey": "unit_4_going_forth", "canonicalText": "\"These things will I do unto them, and not forsake them\"" },
+    { "id": "fc80495f", "nodeKey": "warrior_image", "label": "The warrior image", "parentNodeKey": "unit_4_going_forth", "canonicalText": "Force, initiative, open hostility toward what stands in the way" },
+    { "id": "b7ad7b61", "nodeKey": "woman_travail_image", "label": "The woman in travail image", "parentNodeKey": "unit_4_going_forth", "canonicalText": "Cost, urgency, a thing being brought forth rather than merely defeated" },
+
+    { "id": "ba846669", "nodeKey": "ebed_servant_word", "label": "Ebed (servant) — opening and indictment", "parentNodeKey": "unit_5_servant_indicted", "canonicalText": "The same word used in v. 1 (presentation) and v. 19 (indictment)" },
+    { "id": "4eb94397", "nodeKey": "failure_of_retention", "label": "Failure of retention", "parentNodeKey": "unit_5_servant_indicted", "canonicalText": "Seeing many things but not observing; ears opened but not hearing" },
+    { "id": "936fd25d", "nodeKey": "law_standing", "label": "The law's standing", "parentNodeKey": "unit_5_servant_indicted", "canonicalText": "The LORD is well pleased for his righteousness' sake; he will magnify the law and make it honourable" },
+    { "id": "1410b8df", "nodeKey": "servant_condition", "label": "The servant's condition in v. 22", "parentNodeKey": "unit_5_servant_indicted", "canonicalText": "Robbed, spoiled, snared in holes, hidden in prison houses, prey with no deliverer" },
+
+    { "id": "de525886", "nodeKey": "babylon_employed", "label": "Babylon employed, not triumphant", "parentNodeKey": "unit_6_verdict_owned", "canonicalText": "If the LORD gave Jacob for a spoil, then Babylon is employed by the LORD, not triumphant over him" },
+    { "id": "ecff8105", "nodeKey": "court_question_form", "label": "Court-question form", "parentNodeKey": "unit_6_verdict_owned", "canonicalText": "\"Who gave Jacob for a spoil, and Israel to the robbers? did not the LORD?\"" },
+    { "id": "28311b03", "nodeKey": "judgment_missed", "label": "Judgment delivered and missed", "parentNodeKey": "unit_6_verdict_owned", "canonicalText": "\"It hath set him on fire round about, yet he knew not; and it burned him, yet he laid it not to heart\"" },
+    { "id": "dda0109b", "nodeKey": "sovereign_vs_defeated", "label": "Sovereign God vs. defeated god", "parentNodeKey": "unit_6_verdict_owned", "canonicalText": "A god who was beaten cannot undo the outcome; a god who imposed it can" }
+  ]
+}
