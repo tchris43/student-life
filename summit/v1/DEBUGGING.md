@@ -1381,3 +1381,27 @@ at `PHASE.STREAM`, both persist the turn with `TURN_FAILED_MARKER`, both emit
 - If the scoring screen says "taking longer than usual" during a normal scan: check `SCORING_STAGES` in `public/probe.html`. Thresholds are percentiles of `token_usage.latency_ms` for endpoint `probe-score` (n=22 at 2026-08-28: p50 67.3s, p95 73.3s, max 94.9s). Any stage that apologises at or below p95 is the bug; `tests/browser/scoring-wait.spec.js` asserts it.
 - If a learner gets "taking longer than expected" on a scan that actually finished: check `pollBudgetSpentMs()` -- the six-minute budget must accumulate VISIBLE time only, or a locked phone burns it while its timers are throttled.
 - If you need the real scoring latency: query `token_usage.latency_ms`, NOT `sessions.probe_scoring_started_at` -- that column is a claim lease and is re-stamped, reading 5-9s for genuinely long waits.
+
+## Billing — why a session may run and charge nothing (2026-09-01)
+
+- If a project session ran, spent real money, and `credit_balance` did not move:
+  check the session's `phase` FIRST. A `design` / `design_architect` session is
+  dispatched to the Curriculum Designer at server.js:2978 and RETURNS there —
+  above the paywall gate at server.js:3021. Design is free BY RULING
+  (lib/curriculum-designer.js:949) and ungated by ACCEPTED GAP (Taylor
+  2026-09-01, acquisition spend). Cost: avg $0.20, max $0.64 per completed
+  design vs a $0.32 credit. Pinned by tests/unit/design-credit-leak.test.js.
+- If you are using `profiles.total_paid_sessions` to decide whether billing
+  works: STOP. That column is read but NEVER written — not by any code path and
+  not by the atomic_decrement_credit RPC. It is permanently 0 for every user and
+  proves nothing either way.
+- If you need to know whether a specific session was charged: you cannot find
+  out. atomic_decrement_credit writes no audit row, and credit_grants records
+  Stripe purchases only (signup grants via migration 007 and redeem codes via
+  006 add credits with no row). `granted - balance` is therefore blind. Refunds
+  have a ledger (credit_refunds_owed); charges do not.
+- If a free-tier user reached an expensive path without a 402: the paywall gate
+  is POSITIONAL, not a function anyone calls. Anything that `return`s before
+  server.js:3021 is unpaywalled by construction — today that is the designer
+  (:2978), probe-first (:2856), and the freemium probe (:2983).
+- Full write-up: notes/billing_charge_path_findings.md
