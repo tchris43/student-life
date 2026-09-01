@@ -191,6 +191,13 @@ const PERSIST_AGENT_LABELS = [
   'prober', 'scorer',
   'agent1_why_summit', 'agent2_why_summit', 'agent3_why_summit',
   'master_intake', 'master_architect',
+  // #344 item 4 — the probe design session, mirroring master_intake/master_architect
+  // deliberately so analytics can compare the two without a mapping table. Widened
+  // by migration 097 IN THE SAME COMMIT, per the rule above: messages_agent_check has
+  // silently lost transcripts three times when a label shipped ahead of its CHECK.
+  // NOTE: 'probe_intake' is an AGENT here; the identically named sessions.phase
+  // belongs to the old probe flow and is unrelated.
+  'probe_intake', 'probe_architect',
   'fluency_drill',
   // The session-CLOSE scoring turn (2026-08-03). Widened by migration 065 in the
   // same commit. Deliberately NOT reusing 'scorer' — that labels the PROBE scorer,
