@@ -47,9 +47,10 @@ ALTER TABLE public.credit_grants
   ADD COLUMN IF NOT EXISTS credits_revoked integer NOT NULL DEFAULT 0;
 
 -- Backfill is a no-op by construction: the DEFAULT 0 applies to every existing
--- row, and the only grant on file at write time is unrefunded. Stated explicitly
--- because "0" is the correct historical value only while no partial refund has
--- ever been processed — which is true precisely because the feature did not exist.
+-- row, and all four grants on file at write time are unrefunded. Stated
+-- explicitly because "0" is the correct historical value only while no partial
+-- refund has ever been processed — which is true precisely because the feature
+-- did not exist. Verified against the live table before applying, 2026-09-01.
 COMMENT ON COLUMN public.credit_grants.credits_revoked IS
   'Cumulative credits taken back by refunds. Reaches credits_granted on full refund, at which point refunded_at is stamped.';
 
