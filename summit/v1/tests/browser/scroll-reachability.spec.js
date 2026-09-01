@@ -19,19 +19,16 @@ const NOTES = Array.from({ length: 6 }, (_, i) => ({
   belief: `The learner believes thing number ${i + 1}, at length, `.repeat(6),
   said: `And here is the sentence they actually said about ${i + 1}. `.repeat(4),
   fix: `Here is the correction for ${i + 1}, written out fully. `.repeat(10),
-  // principle_id is REQUIRED: probe.html:3340 filters cards without one, so a card
-  // set that carries only `principle` draws no map rows and renderReport silently
-  // falls back to prose -- no .rep, and every assertion below never runs. The
-  // renderer started keying on it 2026-08-28; this fixture predated that.
-  principle_id: `p${i + 1}`,
+  principle_id: `P${i + 1}`,
+  score: 30 + i,
   quote_turn: i + 1,
   problem: { id: `LC${100 + i}`, title: `Problem ${i + 1}`, why: 'Because it separates the belief.' },
 }));
 const CARDS = [
   ...NOTES,
-  { kind: 'held', label: 'Held idea A', principle_id: 'p7', principle: 'Principle 7' },
-  { kind: 'unprobed', label: 'Never asked about B', principle_id: 'p8', principle: 'Principle 8' },
-  { kind: 'gap', label: 'Nothing produced C', principle_id: 'p9', principle: 'Principle 9' },
+  { kind: 'held', label: 'Held idea A', principle_id: 'P7', score: 88 },
+  { kind: 'unprobed', label: 'Never asked about B', principle_id: 'P8' },
+  { kind: 'gap', label: 'Nothing produced C', principle_id: 'P9', score: 20 },
 ];
 const RESULT = {
   status: 'ready',
@@ -47,6 +44,13 @@ const TRANSCRIPT = {
   })),
 };
 
+// WHY EVERY CARD CARRIES principle_id (corrected 2026-09-01). renderReport branches
+// on `arrRows(cards).length`, and arrRows FILTERS OUT any card without a
+// principle_id (probe.html:3337) — so the old fixture, which had none, fell through
+// to the raw-markdown prose fallback. `.rep` was never built, all four tests failed
+// at openReport, and none of them had been exercising the report layout at all.
+// A card set that cannot draw a map is a real (prose) case, but it is not this one.
+
 /** Stub everything probe.html needs to paint a finished report with no network. */
 async function openReport(page) {
   await page.route('**/@supabase/supabase-js@*', (r) => r.fulfill({
@@ -57,16 +61,14 @@ async function openReport(page) {
   await page.route('**/api/probe/v2/*/result', (r) => r.fulfill({ json: RESULT }));
   await page.route('**/api/probe/v2/*/transcript', (r) => r.fulfill({ json: TRANSCRIPT }));
   await page.goto('/probe.html?sessionId=s1');
-
-  // ARRIVAL FIRST. probe.html:3610 -- Taylor ruled the pre-note arrival screen on
-  // 2026-08-20, and .rep stopped being what a finished session LANDS on. It is now
-  // reached by clicking "Walk me through them" (#arrGo), or a jump row. This helper
-  // asserted .rep on load, so from that day it timed out before a single assertion
-  // below ever ran -- four scroll tests silently protecting nothing. Found 2026-09-01
-  // by running the suite, not by reading it: these specs are outside the deploy gate.
+  // The learner LANDS on the arrival map now (Taylor 2026-08-20); .rep is the
+  // per-note stepper reached from it. Both are scroll surfaces, so both get tested.
   await expect(page.locator('.arr')).toBeVisible();
-  await page.locator('#arrGo').click();
+}
 
+/** Walk from the arrival map into the per-note stepper, the way a learner does. */
+async function enterStepper(page) {
+  await page.locator('#arrGo').click();
   await expect(page.locator('.rep')).toBeVisible();
   await expect(page.locator('.rep .composer-replay')).toBeAttached();
 }
@@ -79,13 +81,46 @@ async function openReport(page) {
 test('report: a learner can wheel to the bottom of a long report', async ({ page }) => {
   await page.setViewportSize(SHORT);
   await openReport(page);
+  await enterStepper(page);
   await expectBottomReachable(page, '.rep', '.rep .composer-replay');
 });
 
 test('report on a phone: the bottom is still reachable', async ({ page }) => {
   await page.setViewportSize(PHONE);
   await openReport(page);
+  await enterStepper(page);
   await expectBottomReachable(page, '.rep', '.rep .composer-replay');
+});
+
+// ── the ARRIVAL map: the screen the learner actually lands on ──────────
+// Added 2026-09-01. The stepper stopped being the landing view in the
+// 2026-08-20 arrival-screen change, so the net above had quietly stopped
+// covering the first thing a learner sees. Counter-example: add
+// `overflow:hidden` to `.arr` (or give #resultScreen a fixed height) -> fails.
+// The target is the "All your probes" escape, NOT #arrGo. probe.html:1729 calls
+// that link the "always-present escape so the result screen is never a dead-end",
+// and it sits BELOW the map — so it is both the true bottom of the page and the
+// element whose unreachability actually strands a learner. #arrGo is mid-page: a
+// wheel to the real bottom scrolls it back off the TOP, which is how this was
+// caught. Counter-example: add `overflow:hidden` to #resultScreen -> both fail.
+const ESCAPE = '#resultScreen a.btn-secondary[href="/onboarding/dashboard.html"]';
+
+test('arrival map: a learner can wheel to the bottom of it', async ({ page }) => {
+  await page.setViewportSize(SHORT);
+  await openReport(page);
+  await expectBottomReachable(page, '.arr', ESCAPE);
+});
+
+test('arrival map on a phone: the bottom is still reachable', async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await openReport(page);
+  await expectBottomReachable(page, '.arr', ESCAPE);
+});
+
+test('arrival map on a phone: the page does not scroll sideways', async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await openReport(page);
+  await expectNoHorizontalOverflow(page);
 });
 
 // ── the other half: nothing runs off the side ─────────────────────────
@@ -94,6 +129,7 @@ test('report on a phone: the bottom is still reachable', async ({ page }) => {
 test('report on a phone: the page does not scroll sideways', async ({ page }) => {
   await page.setViewportSize(PHONE);
   await openReport(page);
+  await enterStepper(page);
   await expectNoHorizontalOverflow(page);
 });
 
@@ -103,6 +139,7 @@ test('report on a phone: the page does not scroll sideways', async ({ page }) =>
 test('report: the session replay pane scrolls to its last turn', async ({ page }) => {
   await page.setViewportSize(SHORT);
   await openReport(page);
+  await enterStepper(page);
   const scroller = page.locator('#repScroller');
   await expect(scroller).toBeVisible();
   const moved = await scroller.evaluate((el) => {
