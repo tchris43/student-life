@@ -104,11 +104,23 @@ async function runProbeCarve(sourceMaterial, deps = {}) {
     PROBE_DECOMPOSE_TOOL,
     {
       model: deps.model || process.env.PROBE_DECOMPOSER_MODEL || process.env.DECOMPOSER_MODEL || 'claude-sonnet-4-6',
-      // Same reasoning as the old probe carve's 16k: this runs ONCE per material, so
-      // the one-time output cost is negligible and the real risk is TRUNCATION. The
-      // new shape is strictly LARGER than the old one — a scoring_path and a seed per
-      // node where there used to be a flat seeds array — so the cap goes up with it.
-      max_tokens: 24000,
+      // ⚠ `stream: true` IS LOAD-BEARING — DO NOT REMOVE IT TO "SIMPLIFY".
+      // Without it the SDK hard-caps NON-streaming calls at 21,333 max_tokens and
+      // throws client-side, before the network request, because the projected
+      // duration exceeds its 10-minute default timeout. This exact bug shipped in
+      // #256 at 32000 and stayed invisible for two weeks — every headless carve threw,
+      // reported a generic reason, and wrote zero token_usage rows — until #263 turned
+      // the carve into a session gate and it became a lockout.
+      //
+      // It reproduced here on the FIRST real call, at 24000, and it would have been
+      // invisible again: the fallback would have quietly served the legacy carve on
+      // every upload while the tests (which inject a fake model) stayed green.
+      stream: true,
+      // The new shape is strictly LARGER than the old flat one — a scoring_path, an
+      // open_question and a seed per node where there used to be one seeds array — so
+      // the old 16k cap is not enough headroom. max_tokens is a CAP, not a spend: a
+      // carve that finishes early costs the same either way.
+      max_tokens: 32000,
       endpoint: 'probe_decompose',
     },
   );
