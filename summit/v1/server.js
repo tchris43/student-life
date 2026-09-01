@@ -720,10 +720,60 @@ const upload = multer({
 const TEXT_EXTENSIONS = ['.txt', '.md', '.csv'];
 const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.gif'];
 
+// Source-code files. PILOT_SCOPE blocker #1: Reynolds' intro-CS exams include
+// code-based questions, and a `.py` / `.java` / `.sql` file used to fall through
+// to the final `Unsupported file type` leg. Nothing else was needed to read them
+// — a source file IS plain UTF-8 text, so they join the branch `.txt` already
+// used rather than getting a parser of their own.
+//
+// AUDIT — WHY THERE IS NO SANITIZING HERE, AND WHY ADDING SOME WOULD BE A BUG.
+// An uploaded file is never executed: the buffer becomes a STRING, and the only
+// two places it goes are (a) a `<textarea>.value` on the professor's review page
+// (public/probe-text-review.html:222) and (b) a model prompt. It is never eval'd,
+// never require'd, and never assigned through innerHTML — verified 2026-08-31.
+// So there is nothing here to escape, and escaping WOULD corrupt the exam:
+// `#include <vector>`, `a < b`, and `List<String>` all become nonsense. If a
+// future edit ever renders source text as HTML, THAT render is where escaping
+// belongs — this function must keep returning the file's bytes verbatim.
+// (Prompt injection via uploaded text is a real standing concern, but it is
+// identical for .txt and .pdf and is not changed by this list.)
+const CODE_EXTENSIONS = [
+  '.py', '.java', '.c', '.h', '.cpp', '.cc', '.hpp', '.cs', '.js', '.jsx',
+  '.ts', '.tsx', '.go', '.rb', '.rs', '.php', '.swift', '.kt', '.scala',
+  '.r', '.m', '.pl', '.lua', '.sh', '.sql', '.json', '.yaml', '.yml',
+  '.xml', '.html', '.css', '.ipynb',
+];
+
+// The single list of extensions read straight off the wire as UTF-8 text.
+const READABLE_TEXT_EXTENSIONS = [...TEXT_EXTENSIONS, ...CODE_EXTENSIONS];
+
+// Human-readable extension list for the refusal message. Kept short on purpose —
+// naming all 35 would bury the point.
+const SUPPORTED_TYPES_SENTENCE =
+  '.pdf, .docx, .pptx, .txt, .md, .csv, and source-code files ' +
+  '(.py, .java, .c, .cpp, .js, .sql, and similar)';
+
+// The professor-facing sentence for a file type Summit cannot read.
+//
+// AUDIT — WHAT MAY AND MAY NOT CROSS THIS BOUNDARY (Taylor ruled 2026-08-31:
+// a detail is fine "if it doesn't give a hacking clue"). What crosses: the
+// rejected extension and the supported-type list — both already public in the
+// upload control's `accept=` attribute, so this reveals nothing new. What must
+// NEVER cross: parser error text, module names, stack frames, or filesystem
+// paths. Those stay in console.error, server-side. Note this takes only the
+// EXTENSION off the name, never echoing the caller-controlled filename back.
+function unsupportedFileTypeMessage(filename) {
+  const ext = path.extname(filename || '').toLowerCase();
+  const named = ext ? `${ext} files` : 'files without an extension';
+  return `Summit cannot read ${named}. Send the exam as ${SUPPORTED_TYPES_SENTENCE} ` +
+    `— or paste the text directly. If it is a Word .doc, open it and "Save As" .docx; ` +
+    `if it is a .zip, upload the individual files.`;
+}
+
 async function extractTextRaw(buffer, filename) {
   const ext = path.extname(filename).toLowerCase();
 
-  if (TEXT_EXTENSIONS.includes(ext)) {
+  if (READABLE_TEXT_EXTENSIONS.includes(ext)) {
     return buffer.toString('utf-8');
   }
 
@@ -767,7 +817,16 @@ async function extractTextRaw(buffer, filename) {
     );
   }
 
-  throw new Error(`Unsupported file type: ${ext}`);
+  // AUDIT: tagged with `.code` and `.detail` so a call site can tell "the
+  // professor sent the wrong kind of file" (his to fix, say so) apart from "a
+  // parser library broke" (ours to fix, stays internal). Before this they were
+  // the same anonymous Error and both surfaced as a bare `could_not_read_file`,
+  // which is exactly why blocker #1 read as a mystery. Keep the message prefix
+  // — tests/unit/extract-text.test.js pins it.
+  const err = new Error(`Unsupported file type: ${ext || '(none)'}`);
+  err.code = 'unsupported_file_type';
+  err.detail = unsupportedFileTypeMessage(filename);
+  throw err;
 }
 
 // The invariant every caller of extractText relies on: it resolves a STRING or
@@ -1881,8 +1940,25 @@ app.post('/api/upload', handleUpload, async (req, res) => {
         : {}),
     });
   } catch (err) {
-    console.error(`File extraction error for ${filename}:`, err.message);
-    res.status(400).json({ error: `Could not extract text from ${filename}: ${err.message}` });
+    // THE TRACE (PILOT blocker #1) — log the extension so a refusal is
+    // diagnosable. See the matching block in /api/probe/v2/configure.
+    const failedExt = path.extname(filename || '').toLowerCase() || '(none)';
+    console.error(
+      `File extraction error for ${filename} ext=${failedExt} code=${err.code || 'parser_error'}:`,
+      err.message,
+    );
+    // AUDIT: this path historically echoed err.message — internal parser text —
+    // straight into the response. It now follows the same convention as the other
+    // two upload endpoints and the one this endpoint's own consumer documents
+    // (public/index.html:3037): `error` is the machine code, `detail` is the
+    // human sentence. An unsupported type gets the actionable sentence; a parser
+    // failure's message stays in the log above and never crosses the wire.
+    res.status(400).json({
+      error: 'could_not_read_file',
+      detail: err.code === 'unsupported_file_type'
+        ? err.detail
+        : `Could not extract text from ${filename}. It may be corrupted.`,
+    });
   }
 });
 
@@ -8316,11 +8392,20 @@ app.post(
           : {}),
       });
     } catch (err) {
+      // THE TRACE (PILOT blocker #1) — extension included so a refusal is
+      // diagnosable. See the matching block in /api/probe/v2/configure.
+      const failedExt = path.extname(filename || '').toLowerCase() || '(none)';
       console.error(
-        `[POST /api/projects/:id/source] parse/store failed project=${req.params.id} file=${filename}:`,
+        `[POST /api/projects/:id/source] parse/store failed project=${req.params.id} file=${filename} ext=${failedExt} code=${err.code || 'parser_error'}:`,
         err.message,
       );
-      res.status(400).json({ error: 'parse_or_store_failed', detail: err.message });
+      // An unsupported file type is the uploader's to fix and gets the sentence
+      // saying how. Anything else is internal — its message stays in the log
+      // above rather than going back over the wire.
+      if (err.code === 'unsupported_file_type') {
+        return res.status(400).json({ error: 'could_not_read_file', detail: err.detail });
+      }
+      res.status(400).json({ error: 'parse_or_store_failed' });
     }
   },
 );
@@ -10288,8 +10373,23 @@ app.post('/api/probe/v2/configure', handleUpload, async (req, res) => {
         try {
           sourceMaterial = await extractText(req.file.buffer, req.file.originalname);
         } catch (e) {
-          console.error('[probe-v2/configure] extractText failed:', e.message);
-          return res.status(400).json({ error: 'could_not_read_file' });
+          // THE TRACE (PILOT blocker #1). Every refusal now logs the extension,
+          // so the next one is diagnosable from Render's logs instead of leaving
+          // nothing anywhere — which is what made a code-file rejection look like
+          // a mystery. Deliberately a log line and NOT a database row: a row would
+          // newly retain a professor's filename for a file we otherwise discard.
+          const ext = path.extname(req.file.originalname || '').toLowerCase() || '(none)';
+          console.error(
+            `[probe-v2/configure] extractText failed ext=${ext} code=${e.code || 'parser_error'}:`,
+            e.message,
+          );
+          // An unsupported type is the professor's to fix in one action, so it
+          // gets the sentence saying which action. A parser failure is ours, and
+          // its message stays in the log above.
+          return res.status(400).json({
+            error: 'could_not_read_file',
+            ...(e.code === 'unsupported_file_type' ? { detail: e.detail } : {}),
+          });
         }
       }
 
@@ -11392,7 +11492,9 @@ module.exports = {
   buildWhySummitSeedBlock, // exported for unit tests (Why Summit probe seed block)
   buildCrossProjectStyleBlock, // exported for unit tests (bug #91 cross-project style carry)
   excludeIndictmentExchange, // exported for unit tests (Why Summit A4 indictment exclusion)
-  extractText, // exported for unit tests (PDF/docx/pptx/text extraction)
+  extractText, // exported for unit tests (PDF/docx/pptx/code/text extraction)
+  unsupportedFileTypeMessage, // exported for unit tests (blocker #1 actionable refusal)
+  READABLE_TEXT_EXTENSIONS, // exported for unit tests (blocker #1 code-file allowlist)
   unusableSourceReason, // exported for unit tests (scanned-PDF / empty-extraction guard)
   __setMockStripeClient, // test-only Stripe client override
   __setMockAnthropicClient, // test-only Anthropic client override
