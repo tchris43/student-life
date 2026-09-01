@@ -40,6 +40,8 @@ const ocr = require('./lib/ocr.js');   // page selection + scanned-source OCR (m
 const firstSessionProbe = require('./lib/first-session-probe.js');
 const misconceptionCards = require('./lib/misconception-cards.js');
 const conceptTagger = require('./lib/concept-tagger.js');
+// 2026-08-31: the professor's carve had no failure record — see runDecomposeJob.
+const { recordGenerationFailure, PHASE } = require('./lib/generation-failures.js');
 const transferClose = require('./lib/transfer-close.js');
 const transferRead = require('./lib/transfer-read.js');
 const probeOnProject = require('./lib/probe-on-project.js');
@@ -10039,26 +10041,57 @@ async function runDecomposeJob(materialId, ownerUserId, sourceMaterial, opts = {
   // professor to review, so 'ready' would strand the probe unpublished. Course
   // templates leave this false and stop at 'ready' for the prof to review+publish.
   const autoPublish = !!opts.autoPublish;
+  // COLLABORATOR SEAM (2026-08-31). This job's whole job is to survive failure
+  // gracefully, and until now none of that behavior was reachable from a test
+  // without booting a server and breaking Anthropic — so the failure paths were the
+  // least-covered code on the professor's side of the product. Defaults to the real
+  // modules; production call sites pass nothing and are unchanged.
+  const io = opts.io || { db, probeV2, conceptTagger };
   // draftsOptedIn is captured by the CALLER at fire time (browserOptedIntoDrafts(req)),
   // because this job outlives the request. Absent → false → published prompt.
-  const deps = buildDecomposerDeps(opts.assessmentFormat, !!opts.draftsOptedIn);
+  const deps = opts.decomposerDeps
+    || buildDecomposerDeps(opts.assessmentFormat, !!opts.draftsOptedIn);
+  // What recordGenerationFailure needs, and the reason it was never called here:
+  // buildDecomposerDeps carries the model plumbing, not the database.
+  const failureDeps = { db: io.db };
+  const decomposerModel = process.env.DECOMPOSER_MODEL || null;
   let payload = null;
   let lastErr = null;
   const startedAt = Date.now();
   try {
     for (let attempt = 1; attempt <= DECOMPOSER_MAX_ATTEMPTS; attempt += 1) {
       decomposeProgress.set(materialId, { attempt, startedAt });
-      try { payload = await probeV2.runDecomposer(sourceMaterial, deps); break; }
+      try { payload = await io.probeV2.runDecomposer(sourceMaterial, deps); break; }
       catch (err) {
         lastErr = err;
         // Per-attempt log (the retries were previously silent — only the FINAL
         // failure logged, so a slow retry-loop looked identical to a hang).
         console.warn(`[probe-v2/configure] decompose attempt ${attempt}/${DECOMPOSER_MAX_ATTEMPTS} failed material=${materialId}: ${err && err.message}`);
+        // ONE ROW PER ATTEMPT, not one per job. The console line above already had
+        // the attempt number and it is exactly what is gone by the time anyone
+        // asks — a material that took three passes and one that took one are
+        // indistinguishable afterwards, and a recovered carve leaves no trace at
+        // all. Fire-and-forget, like every other caller: this runs on a path that
+        // is already failing and must never become the reason it failed.
+        recordGenerationFailure(failureDeps, {
+          userId: ownerUserId,
+          endpoint: 'probe-v2-configure',
+          agent: 'decomposer',
+          model: decomposerModel,
+          phase: PHASE.REQUEST,
+          error: err,
+          attempt,
+          systemPromptChars: deps && deps.systemPrompt ? deps.systemPrompt.length : null,
+          // sessionId is null on purpose — a carve belongs to a MATERIAL, and there
+          // is no session yet. materialId is the handle a professor can be asked
+          // about ("the upload that failed"), so it rides in meta.
+          meta: { materialId, sourceChars: typeof sourceMaterial === 'string' ? sourceMaterial.length : null },
+        });
       }
     }
     if (!payload) {
       console.error(`[probe-v2/configure] decompose failed material=${materialId} after ${DECOMPOSER_MAX_ATTEMPTS} attempts:`, lastErr && lastErr.message);
-      await db.markProbeMaterialFailed(materialId, ownerUserId);
+      await io.db.markProbeMaterialFailed(materialId, ownerUserId);
       return;
     }
     // Gap-Finder scan size (#210, Scott's ruling + Taylor's Rule A): the creator's
@@ -10071,7 +10104,7 @@ async function runDecomposeJob(materialId, ownerUserId, sourceMaterial, opts = {
     const createConfig = opts.probeConfig;
     if (createConfig && createConfig.mode === 'gapfinder'
         && (createConfig.gapfinder_target_areas === undefined || createConfig.gapfinder_target_areas === null)) {
-      const derived = probeV2.deriveGapfinderTargetAreas(payload);
+      const derived = io.probeV2.deriveGapfinderTargetAreas(payload);
       if (derived) {
         configPatch = { ...createConfig, gapfinder_target_areas: derived };
         console.log(`[probe-v2/configure] derived gapfinder scan size material=${materialId} areas=${derived}`);
@@ -10087,7 +10120,7 @@ async function runDecomposeJob(materialId, ownerUserId, sourceMaterial, opts = {
     // cannot throw (tagAndApply swallows everything). A tagging failure must never
     // cost a learner their carve — an untagged carve behaves exactly as every carve
     // did before this shipped, degrading to the material-keyed lookup.
-    const taggedCount = await conceptTagger.tagAndApply(payload, callModelWithTool);
+    const taggedCount = await io.conceptTagger.tagAndApply(payload, callModelWithTool);
     if (taggedCount > 0) {
       console.log(`[probe-v2/configure] concept-tagged ${taggedCount} principles material=${materialId}`);
     }
@@ -10096,13 +10129,25 @@ async function runDecomposeJob(materialId, ownerUserId, sourceMaterial, opts = {
     // (spec A9). A write that throws AFTER a good decompose lands as 'failed' so the
     // status poll terminates instead of stranding at 'decomposing'.
     try {
-      await db.setProbePayload(materialId, ownerUserId, payload, configPatch);   // → 'ready'
+      await io.db.setProbePayload(materialId, ownerUserId, payload, configPatch);   // → 'ready'
       if (autoPublish) {
-        await db.publishProbeMaterial(materialId, ownerUserId);       // 'ready' → 'published' (learner: no review gate)
+        await io.db.publishProbeMaterial(materialId, ownerUserId);       // 'ready' → 'published' (learner: no review gate)
       }
     } catch (err) {
       console.error(`[probe-v2/configure] persist failed material=${materialId}:`, err && err.message);
-      await db.markProbeMaterialFailed(materialId, ownerUserId);
+      // PHASE.PERSIST, not REQUEST: a carve that succeeded and was then lost is a
+      // different incident from one that never came back, and it costs a real
+      // Decomposer run. Collapsing the two would hide the more expensive one.
+      recordGenerationFailure(failureDeps, {
+        userId: ownerUserId,
+        endpoint: 'probe-v2-configure',
+        agent: 'decomposer',
+        model: decomposerModel,
+        phase: PHASE.PERSIST,
+        error: err,
+        meta: { materialId, carveSucceeded: true },
+      });
+      await io.db.markProbeMaterialFailed(materialId, ownerUserId);
     }
   } finally {
     decomposeProgress.delete(materialId);
@@ -11358,6 +11403,9 @@ if (require.main === module) {
 // `require('./server.js')` and pull these out for direct unit testing.
 module.exports = {
   app,
+  runDecomposeJob, // exported for unit tests (the professor-facing failure paths --
+                   // a failed carve is terminal and he cannot retry it, so the row
+                   // it leaves behind is the only diagnosis anyone will ever get)
   // Exported for unit tests. normalizeTesterName is what stands between a
   // learner-supplied string and a professor's roster; buildProberDeps is where the
   // name was silently dropped (testerName: null) while the UI collected it correctly
