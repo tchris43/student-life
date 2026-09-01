@@ -27,12 +27,18 @@ const SAMPLE_MARKDOWN = [
   "4. **SSE lifecycle** — no `req.on('close', ...)` cleanup on disconnect",
 ].join('\n');
 
-// Bypass first-visit redirect to /intro.html (see index.html:14-19).
+// Reaching the chat UI at all: bare `/` bounces to /intro.html unless the visitor
+// is signed in OR is in Public Demo Mode. The old localStorage 'summit_consent'
+// bypass this spec used stopped being the gate (index.html now checks the Supabase
+// auth key, then a server-side consentSeenAt), so every test here was running
+// against /intro.html — where window.appendMessage does not exist. ?demo=1 is the
+// supported no-auth entry into the same chat UI, so use that rather than forging a
+// session: this spec tests the RENDERER, and demo mode does not change it.
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => {
-    try { localStorage.setItem('summit_consent', 'true'); } catch (_) {}
-  });
-  await page.goto('/');
+  await page.goto('/?demo=1');
+  // appendMessage is what every test here drives; if the gate ever moves again,
+  // fail HERE with a clear message instead of four confusing "not a function"s.
+  await page.waitForFunction(() => typeof window.appendMessage === 'function');
 });
 
 test('assistant bubble renders markdown structure (desktop)', async ({ page }) => {
