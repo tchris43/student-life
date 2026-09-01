@@ -84,16 +84,11 @@
     .backlink { display: inline-block; margin-top: 6px; font-size: 13.5px; color: #3d6699; text-decoration: none; }
     .backlink:hover { text-decoration: underline; }
 
-    /* Framing form (blocker #4) — the professor's half of his own probe. Left
-       aligned and plain on purpose: this is a form he operates, not a hero. */
-    .fr-field { margin-bottom: 14px; }
-    .fr-field label { display: block; font-size: 12px; font-weight: 700; letter-spacing: 0.3px; text-transform: uppercase; color: #6a6a62; margin-bottom: 5px; }
-    .fr-field .hint { font-weight: 400; text-transform: none; letter-spacing: 0; color: #9a9a92; font-size: 12.5px; }
-    .fr-field textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 13.5px; line-height: 1.5; padding: 9px 11px; border: 1px solid #dcdcd6; border-radius: 8px; background: #fff; resize: vertical; min-height: 52px; }
-    .fr-field textarea:focus { outline: 2px solid #b7b7d8; outline-offset: -1px; }
-    .fr-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
-    .fr-note { font-size: 12.5px; color: #8a8a82; margin: 10px 0 0; }
-    .fr-warn { font-size: 12.5px; color: #a2603c; margin: 8px 0 0; }
+    /* The framing form's CSS was removed 2026-09-01 — the pre-probe design session
+       (#344) replaces it. Its job (who the class is, what to leave alone) is now the
+       Probe-Intake's conversation, and two surfaces collecting the same thing is how
+       they drift. The seed-editor rules below stay: hand-editing one question's
+       wording is not something the design session does. */
     .seed-edit { margin-top: 10px; }
     .seed-edit textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 13.5px; line-height: 1.55; padding: 9px 11px; border: 1px solid #dcdcd6; border-radius: 8px; resize: vertical; min-height: 90px; }
     .seed-edit .row { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
@@ -158,22 +153,6 @@
     <div class="card" id="depthCard" style="display:none">
       <div class="section-label">Exam-relevant depth target</div>
       <div class="depth" id="depth"></div>
-    </div>
-
-    <!-- FRAMING (blocker #4). Sits ABOVE the problems because it is what would
-         change them, and below concepts/depth because those are what he rules on
-         first. Hidden entirely in sample mode and once the material is published —
-         a published probe's link is in a syllabus and learners may be mid-scan. -->
-    <div class="card" id="framingCard" style="display:none">
-      <div class="section-label">Frame this probe for your class</div>
-      <p class="card-sub">Optional. Summit carved the material on its own, knowing nothing about your students. Tell it what it is missing and it will rewrite the questions — the concepts and the source stay as they are.</p>
-      <div id="framingFields"></div>
-      <div class="fr-actions">
-        <button type="button" class="act act-secondary" id="framingSave">Save</button>
-        <button type="button" class="act act-publish" id="framingRecarve">Rewrite the questions for my class</button>
-        <span class="fr-note" id="framingState"></span>
-      </div>
-      <p class="fr-note">Rewriting runs the decomposer again over the same source with your notes in front of it. It replaces the current questions and their answer keys, and takes a minute or two.</p>
     </div>
 
     <div class="card" id="seedsCard" style="display:none">
@@ -376,141 +355,13 @@
     }
 
     // ============================================================
-    // BLOCKER #4 — the professor's framing, and his own hand on a question.
+    // The professor's own hand on a single question.
     // ============================================================
-    // The field list mirrors FRAMING_FIELDS in lib/probe-class-framing.js. It is
-    // duplicated here rather than fetched because it is a FORM LAYOUT, and the
-    // server's allowlist — not this list — decides what may be stored: an extra
-    // field here would simply be dropped, which is the safe direction for a drift.
-    const FRAMING_FIELDS = [
-      ['classContext', 'Who is in this class', 'Year, major, what they have already had. "CS 111, first-semester majors, most have never written a loop."'],
-      ['examFormat', 'How your exam asks', 'Format, length, register. Not the exam itself.'],
-      ['emphasize', 'What to lean on', 'The concepts you actually care whether they hold.'],
-      ['avoid', 'What to leave alone', 'Anything out of scope, or that you have not covered yet.'],
-    ];
-
-    let FRAMING_MATERIAL_ID = null;
-
-    function framingNote(text, warn) {
-      const el = $('framingState');
-      el.textContent = text || '';
-      el.className = warn ? 'fr-warn' : 'fr-note';
-    }
-
-    function renderFramingForm(materialId, saved, reframable) {
-      FRAMING_MATERIAL_ID = materialId;
-      const box = $('framingFields');
-      box.textContent = '';
-      FRAMING_FIELDS.forEach(function (f) {
-        const key = f[0];
-        const wrap = document.createElement('div'); wrap.className = 'fr-field';
-        const lab = document.createElement('label'); lab.setAttribute('for', 'fr_' + key);
-        lab.appendChild(document.createTextNode(f[1] + ' '));
-        const h = document.createElement('span'); h.className = 'hint'; h.textContent = f[2];
-        lab.appendChild(h);
-        const ta = document.createElement('textarea'); ta.id = 'fr_' + key; ta.rows = 2;
-        // .value, never innerHTML — this is his own stored text coming back out.
-        ta.value = (saved && typeof saved[key] === 'string') ? saved[key] : '';
-        wrap.appendChild(lab); wrap.appendChild(ta); box.appendChild(wrap);
-      });
-      $('framingCard').style.display = '';
-      $('framingSave').addEventListener('click', saveFraming);
-      const recarveBtn = $('framingRecarve');
-      // A material carved before 2026-08-31 kept no source text, so it can never be
-      // re-carved. Say that HERE, next to a disabled button — not as a 409 after he
-      // has filled the form in and waited on a spinner, which is exactly how this
-      // was found. Saving the framing still works; it just has nothing to run on.
-      if (reframable === false) {
-        recarveBtn.disabled = true;
-        recarveBtn.title = 'This material was uploaded before Summit kept the source text, so it cannot be re-carved. Re-upload it to rewrite the questions.';
-        framingNote('Saved framing applies to a re-upload — this material predates Summit keeping its source text, so it cannot be rewritten in place.');
-      } else {
-        recarveBtn.addEventListener('click', recarve);
-      }
-    }
-
-    function readFraming() {
-      const out = {};
-      FRAMING_FIELDS.forEach(function (f) { out[f[0]] = ($('fr_' + f[0]) || {}).value || ''; });
-      return out;
-    }
-
-    async function saveFraming() {
-      framingNote('Saving…');
-      try {
-        const res = await window.authedFetch('/api/probe/v2/material/' + encodeURIComponent(FRAMING_MATERIAL_ID) + '/framing', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ framing: readFraming() }),
-        });
-        if (res.ok) { framingNote('Saved.'); return true; }
-        // 409 is the published guard, and it is the one a professor can actually hit
-        // by leaving a tab open — so it gets a sentence rather than an error code.
-        framingNote(res.status === 409
-          ? 'This probe is already published, so it can no longer be changed.'
-          : 'Could not save (error ' + res.status + ').', true);
-      } catch (e) { framingNote('Could not save.', true); }
-      return false;
-    }
-
-    async function recarve() {
-      // SAVE FIRST, ALWAYS. Otherwise the rewrite runs on whatever was stored last
-      // time, and he watches two minutes of work produce questions framed by an
-      // earlier draft with nothing on screen saying why.
-      if (!(await saveFraming())) return;
-      framingNote('Rewriting the questions…');
-      $('framingRecarve').disabled = true;
-      try {
-        const res = await window.authedFetch('/api/probe/v2/material/' + encodeURIComponent(FRAMING_MATERIAL_ID) + '/reframe', { method: 'POST' });
-        if (res.status === 400) { framingNote('Fill in at least one field first.', true); $('framingRecarve').disabled = false; return; }
-        if (!res.ok) {
-          // The two 409s mean very different things to a professor and used to read
-          // identically — "cannot be rewritten right now" was shown for a material
-          // that could never be rewritten at all, which sent the reader looking for
-          // a race that was not there.
-          const body = await res.json().catch(function () { return {}; });
-          let msg = 'Could not start the rewrite (error ' + res.status + ').';
-          if (body.error === 'no_source_text') {
-            msg = 'This material was uploaded before Summit kept the source text, so it cannot be re-carved. Re-upload it to rewrite the questions.';
-          } else if (res.status === 409) {
-            msg = 'This probe cannot be rewritten right now — reload to see where it is.';
-          }
-          framingNote(msg, true);
-          $('framingRecarve').disabled = false; return;
-        }
-        pollReframe();
-      } catch (e) { framingNote('Could not start the rewrite.', true); $('framingRecarve').disabled = false; }
-    }
-
-    function pollReframe() {
-      // BOUNDED, and it SAYS SO when it gives up. watchDecomposing on the professor
-      // hub gives up silently at ~6 min and leaves a dead spinner
-      // (notes/probe_pilot_readiness.md) — a professor with no message assumes it is
-      // broken and re-uploads, which is how you get duplicate materials.
-      const started = Date.now();
-      const MAX_MS = 6 * 60 * 1000;
-      const tick = async function () {
-        if (Date.now() - started > MAX_MS) {
-          framingNote('Still working after six minutes. Reload the page to see where it got to.', true);
-          $('framingRecarve').disabled = false;
-          return;
-        }
-        try {
-          const res = await window.authedFetch('/api/probe/v2/material/' + encodeURIComponent(FRAMING_MATERIAL_ID) + '/payload');
-          if (res.ok) {
-            const body = await res.json();
-            if (body.status === 'ready') { window.location.reload(); return; }
-            if (body.status === 'failed') {
-              framingNote('The rewrite failed and the earlier questions did not survive it. Reload to see the current state.', true);
-              $('framingRecarve').disabled = false;
-              return;
-            }
-          }
-        } catch (e) { /* a blip is not a failure — keep polling */ }
-        setTimeout(tick, 4000);
-      };
-      setTimeout(tick, 4000);
-    }
-
+    // The framing FORM that used to live here was removed 2026-09-01: the pre-probe
+    // design session (#344) collects the same thing in conversation, and two surfaces
+    // asking a professor who his class is would drift apart the first time either
+    // changed. What survives is the narrow thing the session does NOT do — rewording
+    // one question by hand.
     // --- one question, in his own hand -------------------------------
     function attachSeedEditor(seedEl, materialId, index, seed) {
       const btn = document.createElement('button');
@@ -576,7 +427,6 @@
           // has no payload to edit. Set BEFORE render() — the seed rows read it.
           window.__EDITABLE_MATERIAL_ID = body.status === 'ready' ? materialId : null;
           render(payload);
-          if (body.status === 'ready') renderFramingForm(materialId, body.framing, body.reframable);
           renderPublishBar(materialId, body.status);
           return;
         }

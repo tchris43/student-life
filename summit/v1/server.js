@@ -46,6 +46,8 @@ const probeClassFraming = require('./lib/probe-class-framing.js');
 const probeCarve = require('./lib/probe-carve.js');   // #344 -- Scott's Probe Decomposer
 const probeDesignSession = require('./lib/probe-design-session.js');
 const probeDesignChat = require('./lib/probe-design-chat.js');
+const probeDesignPlan = require('./lib/probe-design-plan.js');
+const probeLegacyView = require('./lib/probe-legacy-view.js');
 const transferClose = require('./lib/transfer-close.js');
 const transferRead = require('./lib/transfer-read.js');
 const probeOnProject = require('./lib/probe-on-project.js');
@@ -10821,16 +10823,17 @@ app.get('/api/probe/v2/material/:materialId/payload', async (req, res) => {
       const isTemplate = await db.getProjectIsTemplate(cfg.projectId);
       if (!isTemplate) return res.status(404).json({ error: 'material_not_found' });
     }
-    // framing: his OWN words back, so the form prefills instead of asking twice.
-    // Only the framing block crosses — the rest of probe_config is machinery.
-    const framing = (cfg.probeConfig && cfg.probeConfig.class_framing) || null;
-    // reframable answers the question the button needs BEFORE it is clicked. A
-    // material carved before 2026-08-31 kept no source text, so it can never be
-    // re-carved — and telling the professor that up front beats a 409 after he has
-    // filled in the form and waited for a spinner.
-    const reframable = probeClassFraming.canReframe(cfg.status) && !!cfg.hasSourceText;
+    // `designable` replaced `reframable` on 2026-09-01. The question the professor's
+    // screen needs answered is now whether a DESIGN SESSION can run, not whether a
+    // one-shot reframe can — and both rest on the same two facts (a new-shape carve,
+    // and a source to re-carve from), so the check moved rather than being duplicated.
+    const designable = cfg.status === 'ready' && probeDesignPlan.shouldRunDesignSession({
+      autoPublish: false,
+      hasSource: !!cfg.hasSourceText,
+      carveIsNew: probeLegacyView.isNewCarveShape(cfg.payload),
+    });
     // title so the design screen can name the material without a second fetch.
-    return res.status(200).json({ payload: cfg.payload, status: cfg.status, reportMode: cfg.reportMode, framing, reframable, title: cfg.title });
+    return res.status(200).json({ payload: cfg.payload, status: cfg.status, reportMode: cfg.reportMode, designable, title: cfg.title });
   } catch (err) {
     console.error('[probe-v2/material-payload] failed:', err.message);
     return res.status(500).json({ error: 'internal' });
@@ -10854,77 +10857,23 @@ app.post('/api/probe/v2/material/:materialId/publish', async (req, res) => {
 });
 
 // ===========================================================================
-// BLOCKER #4 — the professor configures his own probe, between carve and publish.
+// The professor's hand-edit of one question, between carve and publish.
 // ===========================================================================
-// Three routes, all owner-scoped, all refusing to touch a PUBLISHED material:
-//   POST  …/framing        save his framing (who the class is, how the exam asks)
-//   POST  …/reframe        carve again with that framing in context
-//   PATCH …/seed/:index    rewrite one question in his own hand
+// The FRAMING and REFRAME routes that used to live here were removed 2026-09-01.
+// Scott's pre-probe design session (#344) collects the same thing in conversation
+// and re-carves through the Architect's capped scoped-recall rather than a whole
+// re-carve on a free-text form, so keeping both would have been two ways to bend the
+// same carve — drifting the first time either changed.
 //
-// ORDER (Taylor ruled 2026-08-31, mirroring a project): the first carve fires on
-// upload, blind — Scott's #256 standard-blindness — and he fills the form while it
-// runs. So applying framing is normally a SECOND carve, and the blind one stays on
-// the record as what the source alone said.
+// The endpoints went with the form deliberately. An authenticated professor could
+// still have POSTed /reframe by URL and silently replaced a material's questions
+// with no surface anywhere saying why; a dead route that re-carves is a liability,
+// not a spare part.
 //
-// Everything here is OPTIONAL. Publish works untouched on a material nobody framed,
-// which is what keeps the 15 already-published materials and a professor in a hurry
-// both working.
-
-app.post('/api/probe/v2/material/:materialId/framing', async (req, res) => {
-  try {
-    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
-    // normalizeClassFraming owns the allowlist and the length cap — this text is
-    // concatenated into the Decomposer's user message, so an un-allowlisted body
-    // would be a wider write than the upload beside it.
-    const framing = probeClassFraming.normalizeClassFraming(req.body && req.body.framing);
-    const saved = await db.saveProbeClassFraming(req.params.materialId, req.user_id, framing);
-    // false covers both "not yours / not there" and "already published". They are
-    // deliberately NOT distinguished to a caller who may not own the material.
-    if (!saved) return res.status(409).json({ error: 'not_editable' });
-    return res.status(200).json({ ok: true, framing });
-  } catch (err) {
-    console.error('[probe-v2/material-framing] failed:', err.message);
-    return res.status(500).json({ error: 'internal' });
-  }
-});
-
-app.post('/api/probe/v2/material/:materialId/reframe', async (req, res) => {
-  try {
-    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
-    const { materialId } = req.params;
-    const mat = await db.getProbeMaterialForReview(materialId, req.user_id);
-    if (!mat) return res.status(404).json({ error: 'material_not_found' });
-    // canReframe is the ONLY place this decision lives (lib/probe-class-framing.js):
-    // 'ready' and nothing else. 'decomposing' would race the carve already running,
-    // and 'published' is a class mid-scan.
-    if (!probeClassFraming.canReframe(mat.status)) {
-      return res.status(409).json({ error: 'not_reframable', status: mat.status });
-    }
-    const cfg = mat.probeConfig || {};
-    const framingBlock = probeClassFraming.renderClassFramingBlock(cfg.class_framing);
-    if (!framingBlock) return res.status(400).json({ error: 'no_framing' });
-    if (!mat.sourceText) return res.status(409).json({ error: 'no_source_text' });
-    // Flip to 'decomposing' FIRST. runDecomposeJob's own writes are guarded on that
-    // status, so without the flip the re-carve would run to completion, cost a full
-    // Decomposer call, and then be silently dropped by the guard.
-    const flipped = await db.markProbeMaterialDecomposing(materialId, req.user_id);
-    if (!flipped) return res.status(409).json({ error: 'not_reframable', status: mat.status });
-    // Unawaited, exactly like the configure path — the professor polls /status. A
-    // rejection here would be an unhandledRejection; runDecomposeJob marks 'failed'
-    // on every expected path and now records a generation_failures row too.
-    runDecomposeJob(materialId, req.user_id, mat.sourceText, {
-      probeConfig: cfg,
-      assessmentFormat: cfg.assessment_format,
-      classFraming: framingBlock,
-      draftsOptedIn: browserOptedIntoDrafts(req),
-    }).catch((e) => console.error(`[probe-v2/reframe] job rejected material=${materialId}:`, e && e.message));
-    return res.status(202).json({ ok: true, status: 'decomposing' });
-  } catch (err) {
-    console.error('[probe-v2/material-reframe] failed:', err.message);
-    return res.status(500).json({ error: 'internal' });
-  }
-});
-
+// What survives is the one thing the design session does NOT do: rewording a single
+// question by hand. lib/probe-class-framing.js also survives — applySeedEdit is what
+// this route calls, and runProbeCarve still accepts a classFraming block for when
+// the Intake's notes are wired into the carve.
 app.patch('/api/probe/v2/material/:materialId/seed/:index', async (req, res) => {
   try {
     if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
