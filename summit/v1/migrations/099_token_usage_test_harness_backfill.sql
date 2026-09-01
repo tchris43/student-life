@@ -30,6 +30,9 @@
 -- on claude-haiku-4-5, so genuine bare-haiku learner rows can appear at any
 -- time, and flipping one of those to is_test = true would hide real traffic
 -- from every cost read -- the same silent error pointed the other way.
+-- session_id IS NULL narrows it further at zero cost: all 7,554 stub rows carry
+-- a null session_id (the headless carve has no session), so the clause excludes
+-- nothing we mean to flag while ruling out every learner row that has one.
 --
 -- REVERSIBILITY: is_test is a flag, not a delete. The audit trail is preserved
 -- in full and the rows remain readable via the dashboard's ?include_test=1.
@@ -37,19 +40,20 @@
 -- Count before (expect ~7,400+; re-check immediately before applying).
 -- SELECT count(*) FROM token_usage
 --  WHERE is_test = false AND model = 'claude-haiku-4-5'
---    AND input_tokens = 10 AND output_tokens = 20;
+--    AND input_tokens = 10 AND output_tokens = 20 AND session_id IS NULL;
 
 UPDATE token_usage
    SET is_test = true
  WHERE is_test = false
    AND model = 'claude-haiku-4-5'
    AND input_tokens = 10
-   AND output_tokens = 20;
+   AND output_tokens = 20
+   AND session_id IS NULL;
 
 -- Count after (expect 0).
 -- SELECT count(*) FROM token_usage
 --  WHERE is_test = false AND model = 'claude-haiku-4-5'
---    AND input_tokens = 10 AND output_tokens = 20;
+--    AND input_tokens = 10 AND output_tokens = 20 AND session_id IS NULL;
 
 -- The 063 comment named only the two env vars that existed then. A third
 -- signal now sets the flag, and it is the one the #350 leak needed.

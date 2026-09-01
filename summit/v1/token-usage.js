@@ -77,7 +77,13 @@ function isSyntheticTraffic() {
 function isTestHarness() {
   return (
     process.env.SUMMIT_TEST_HARNESS === '1' ||
-    typeof process.env.NODE_TEST_CONTEXT === 'string'
+    // AUDIT: non-empty, not merely `typeof === 'string'`. A declared-but-blank
+    // NODE_TEST_CONTEXT='' would otherwise read as "under test" and silently stop
+    // recording REAL learner spend — the same failure this fix exists to prevent,
+    // pointed the other way and strictly worse. Node sets 'child-v8' or
+    // 'top-level' here, never '', so nothing legitimate is excluded. Matches
+    // lib/feature-flags.js's rule that '' never reads as on.
+    !!process.env.NODE_TEST_CONTEXT
   );
 }
 

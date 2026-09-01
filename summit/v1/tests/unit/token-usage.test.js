@@ -550,10 +550,11 @@ test('integration: mock /api/chat writes a token-usage CSV row', async () => {
 // cost table as is_test=false. 7,410 such rows accumulated between 2026-08-12
 // and 2026-09-01, all carrying the stub's fixed 10-in/20-out token counts.
 //
-// The fix is two-layered on purpose and BOTH layers are asserted here:
-//   1. under the test harness the row must not reach the DB at all, and
-//   2. the row must still be built with isTest=true, so that if it ever does
-//      land (a path this guard doesn't cover) it cannot read as learner traffic.
+// The fix is two-layered on purpose. THIS test covers layer 1 (the row never
+// reaches the DB) and asserts layer 2 only through isSyntheticTraffic(), because
+// the CSV a harness run actually falls through to has no is_test column to read
+// (see CSV_HEADER in token-usage.js). Layer 2 is asserted on a real built row by
+// the third #350 test below, which is DB-bound and can inspect it.
 //
 // Counter-example: drop `isTestHarness()` from either the DB-routing guard or
 // isSyntheticTraffic() in token-usage.js → the matching assertion fails.
@@ -611,6 +612,10 @@ test('CONTRACT #350: a real-spend synthetic eval still writes to the DB, flagged
   const originalMock = process.env.TEST_MOCK_ANTHROPIC;
   const originalHarness = process.env.SUMMIT_TEST_HARNESS;
   const originalNodeTest = process.env.NODE_TEST_CONTEXT;
+  // Snapshotted like the rest: an eval workflow legitimately exports this in the
+  // shell, and deleting it unconditionally would strip it for every later test
+  // in this process.
+  const originalSynthetic = process.env.SUMMIT_SYNTHETIC_TRAFFIC;
   const rowsHandedToDb = [];
 
   db.isEnabled = () => true;
@@ -634,7 +639,8 @@ test('CONTRACT #350: a real-spend synthetic eval still writes to the DB, flagged
     assert.strictEqual(rowsHandedToDb.length, 1, 'billed eval spend must still be recorded');
     assert.strictEqual(rowsHandedToDb[0].isTest, true, 'and must be flagged synthetic');
   } finally {
-    delete process.env.SUMMIT_SYNTHETIC_TRAFFIC;
+    if (originalSynthetic === undefined) delete process.env.SUMMIT_SYNTHETIC_TRAFFIC;
+    else process.env.SUMMIT_SYNTHETIC_TRAFFIC = originalSynthetic;
     if (originalMock === undefined) delete process.env.TEST_MOCK_ANTHROPIC;
     else process.env.TEST_MOCK_ANTHROPIC = originalMock;
     if (originalHarness === undefined) delete process.env.SUMMIT_TEST_HARNESS;
