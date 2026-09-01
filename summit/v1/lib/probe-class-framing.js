@@ -54,7 +54,9 @@ const FRAMING_FIELDS = [
   ['examFormat', 'HOW THE ASSESSMENT ASKS'],
   ['emphasize', 'WHAT TO LEAN ON'],
   ['avoid', 'WHAT TO LEAVE ALONE'],
-  ['depthNote', 'HOW DEEP TO GO'],
+  // depthNote was dropped 2026-08-31: Taylor filled it with "like I said" on the
+  // first real run, which is the form telling you the field is redundant. Depth is
+  // already implied by who the class is and how the exam asks.
 ];
 
 // normalizeClassFraming — the form's POST body → what gets stored. PURE.

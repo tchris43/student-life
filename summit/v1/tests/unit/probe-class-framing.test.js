@@ -228,3 +228,27 @@ test('framing and assessment format coexist', async () => {
   assert.ok(c.seen.user.includes('Multiple choice, 90 minutes.'));
   assert.ok(c.seen.user.includes('Base cases.'));
 });
+
+// ── found by driving it (2026-08-31) ─────────────────────────────────
+// The reframe route 409'd on the first real upload. Cause: source_text was only
+// ever persisted on the OCR/text-review path, so a normally-uploaded material
+// carved once and then threw its own source away — and a re-carve has nothing to
+// carve. Every material in the live DB except one had source_text NULL.
+//
+// The fix is at the upload (persist it) and at the review screen (say so instead
+// of offering a button that cannot work). These pin the parts that are pure.
+
+test('the depth field is gone from the allowlist', () => {
+  // Dropped after the first real run: Taylor filled it with "like I said", which is
+  // a form telling you the field is redundant. Pinned so it does not drift back in
+  // via a copy-paste of the earlier list.
+  const { FRAMING_FIELDS } = require('../../lib/probe-class-framing.js');
+  assert.deepEqual(FRAMING_FIELDS.map((f) => f[0]), ['classContext', 'examFormat', 'emphasize', 'avoid']);
+  assert.equal(normalizeClassFraming({ depthNote: 'still here?' }), null, 'a dropped field must not be storable');
+});
+
+test('a framing block never renders a depth heading', () => {
+  const block = renderClassFramingBlock({ classContext: 'CS 111', depthNote: 'ignored' });
+  assert.ok(block.includes('CS 111'));
+  assert.equal(/deep/i.test(block), false);
+});

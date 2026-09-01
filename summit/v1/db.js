@@ -6750,12 +6750,17 @@ async function getProbeMaterialConfig(materialId, ownerUserId) {
     // probe_config joins here (blocker #4) so the review screen can prefill the
     // professor's framing form from what he saved last time. It is his own text,
     // and this route is already owner-scoped.
-    .select('probe_payload, payload_status, report_mode, project_id, probe_config')
+    // source_text is selected as a NULL-CHECK ONLY (see the mapper): whether the
+    // material can still be re-carved. The text itself is never returned here.
+    .select('probe_payload, payload_status, report_mode, project_id, probe_config, source_text')
     .eq('material_id', materialId)
     .eq('owner_user_id', ownerUserId)
     .maybeSingle();
   if (error) throw new Error(`getProbeMaterialConfig failed: ${error.message}`);
-  return data ? { payload: data.probe_payload, status: data.payload_status, reportMode: data.report_mode, projectId: data.project_id, probeConfig: data.probe_config || null } : null;
+  // hasSourceText, not sourceText. The caller only needs to know whether a
+  // re-carve is possible; shipping the whole source to a browser to answer a
+  // boolean would be a payload nobody asked for.
+  return data ? { payload: data.probe_payload, status: data.payload_status, reportMode: data.report_mode, projectId: data.project_id, probeConfig: data.probe_config || null, hasSourceText: !!data.source_text } : null;
 }
 
 // Leak guard helper (migration 040, plan §2.5): is the project a course template?

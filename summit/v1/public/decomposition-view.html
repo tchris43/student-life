@@ -387,7 +387,6 @@
       ['examFormat', 'How your exam asks', 'Format, length, register. Not the exam itself.'],
       ['emphasize', 'What to lean on', 'The concepts you actually care whether they hold.'],
       ['avoid', 'What to leave alone', 'Anything out of scope, or that you have not covered yet.'],
-      ['depthNote', 'How deep to go', 'Where "good enough" sits for this class.'],
     ];
 
     let FRAMING_MATERIAL_ID = null;
@@ -398,7 +397,7 @@
       el.className = warn ? 'fr-warn' : 'fr-note';
     }
 
-    function renderFramingForm(materialId, saved) {
+    function renderFramingForm(materialId, saved, reframable) {
       FRAMING_MATERIAL_ID = materialId;
       const box = $('framingFields');
       box.textContent = '';
@@ -416,7 +415,18 @@
       });
       $('framingCard').style.display = '';
       $('framingSave').addEventListener('click', saveFraming);
-      $('framingRecarve').addEventListener('click', recarve);
+      const recarveBtn = $('framingRecarve');
+      // A material carved before 2026-08-31 kept no source text, so it can never be
+      // re-carved. Say that HERE, next to a disabled button — not as a 409 after he
+      // has filled the form in and waited on a spinner, which is exactly how this
+      // was found. Saving the framing still works; it just has nothing to run on.
+      if (reframable === false) {
+        recarveBtn.disabled = true;
+        recarveBtn.title = 'This material was uploaded before Summit kept the source text, so it cannot be re-carved. Re-upload it to rewrite the questions.';
+        framingNote('Saved framing applies to a re-upload — this material predates Summit keeping its source text, so it cannot be rewritten in place.');
+      } else {
+        recarveBtn.addEventListener('click', recarve);
+      }
     }
 
     function readFraming() {
@@ -453,9 +463,18 @@
         const res = await window.authedFetch('/api/probe/v2/material/' + encodeURIComponent(FRAMING_MATERIAL_ID) + '/reframe', { method: 'POST' });
         if (res.status === 400) { framingNote('Fill in at least one field first.', true); $('framingRecarve').disabled = false; return; }
         if (!res.ok) {
-          framingNote(res.status === 409
-            ? 'This probe cannot be rewritten right now — reload to see where it is.'
-            : 'Could not start the rewrite (error ' + res.status + ').', true);
+          // The two 409s mean very different things to a professor and used to read
+          // identically — "cannot be rewritten right now" was shown for a material
+          // that could never be rewritten at all, which sent the reader looking for
+          // a race that was not there.
+          const body = await res.json().catch(function () { return {}; });
+          let msg = 'Could not start the rewrite (error ' + res.status + ').';
+          if (body.error === 'no_source_text') {
+            msg = 'This material was uploaded before Summit kept the source text, so it cannot be re-carved. Re-upload it to rewrite the questions.';
+          } else if (res.status === 409) {
+            msg = 'This probe cannot be rewritten right now — reload to see where it is.';
+          }
+          framingNote(msg, true);
           $('framingRecarve').disabled = false; return;
         }
         pollReframe();
@@ -557,7 +576,7 @@
           // has no payload to edit. Set BEFORE render() — the seed rows read it.
           window.__EDITABLE_MATERIAL_ID = body.status === 'ready' ? materialId : null;
           render(payload);
-          if (body.status === 'ready') renderFramingForm(materialId, body.framing);
+          if (body.status === 'ready') renderFramingForm(materialId, body.framing, body.reframable);
           renderPublishBar(materialId, body.status);
           return;
         }

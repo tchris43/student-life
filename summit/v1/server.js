@@ -507,6 +507,16 @@ const VALID_AGENTS = new Set([
   // that no run will ever use. Wire it through getDraftPromptForAgent if Scott needs to
   // test Mode 2 before publishing.
   'agent_master_architect_mode2', // Curriculum Designer — Architect Mode 2 (episode authoring)
+  // Added 2026-09-01 (#344) — the PRE-PROBE DESIGN SESSION. Scott's three prompts give
+  // a professor publishing a probe the same experience a learner gets before a project:
+  // a silent carve, a short design conversation, a compiled plan he confirms.
+  // Registering the keys FIRST is item 1 of his ten, and it is the item that has bitten
+  // twice already (agent_leaf_triage, agent3_project): without it the prompt cannot be
+  // published or edited from the admin panel at all, so Scott authors a file the system
+  // has no way to reach.
+  'agent_probe_decomposer', // Probe carve on the decompose_source contract (+ per-node seed, depth_target)
+  'agent_probe_intake',     // Professor-facing: the door (mode) and the budget
+  'agent_probe_architect',  // Compiles propose_scan; display → confirm → publish
 ]);
 
 function livePromptPath(agent) { return path.join(__dirname, 'prompts', `${agent}.md`); }
@@ -10395,7 +10405,19 @@ app.post('/api/probe/v2/configure', handleUpload, async (req, res) => {
       });
     }
 
-    const materialId = await db.createProbeMaterial({ ownerUserId: req.user_id, title, courseId, reportMode, probeConfig: cfg });
+    // sourceText PERSISTED (2026-08-31, blocker #4). It used to be stored only on
+    // the OCR/text-review path, so a normally-uploaded material carved once and then
+    // threw its own source away — and every later operation that needs the source
+    // was impossible. Found by driving the reframe on a real upload: the route 409'd
+    // because the material it was asked to re-carve had nothing left to carve.
+    // AUDIT: this is the professor's uploaded course material sitting in a column
+    // that was previously null for most rows. It is already what the carve was built
+    // from and it is owner-scoped everywhere it is read; the change is that it now
+    // OUTLIVES the carve. If retention ever needs to be bounded, this is the row.
+    const materialId = await db.createProbeMaterial({
+      ownerUserId: req.user_id, title, courseId, reportMode, probeConfig: cfg,
+      sourceText: sourceMaterial,
+    });
     // Fire-and-forget — NOT awaited. The .catch is mandatory (an unawaited
     // rejection is an unhandledRejection); runDecomposeJob already marks 'failed'
     // on expected paths, so this only traps a truly unexpected throw.
@@ -10742,7 +10764,12 @@ app.get('/api/probe/v2/material/:materialId/payload', async (req, res) => {
     // framing: his OWN words back, so the form prefills instead of asking twice.
     // Only the framing block crosses — the rest of probe_config is machinery.
     const framing = (cfg.probeConfig && cfg.probeConfig.class_framing) || null;
-    return res.status(200).json({ payload: cfg.payload, status: cfg.status, reportMode: cfg.reportMode, framing });
+    // reframable answers the question the button needs BEFORE it is clicked. A
+    // material carved before 2026-08-31 kept no source text, so it can never be
+    // re-carved — and telling the professor that up front beats a 409 after he has
+    // filled in the form and waited for a spinner.
+    const reframable = probeClassFraming.canReframe(cfg.status) && !!cfg.hasSourceText;
+    return res.status(200).json({ payload: cfg.payload, status: cfg.status, reportMode: cfg.reportMode, framing, reframable });
   } catch (err) {
     console.error('[probe-v2/material-payload] failed:', err.message);
     return res.status(500).json({ error: 'internal' });

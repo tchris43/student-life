@@ -802,7 +802,9 @@ test('getProbeMaterialConfig returns payload+status+reportMode, owner-scoped', a
   // probeConfig joined 2026-08-31 (blocker #4) so the review screen can prefill the
   // professor's framing form. NULL when the row has none — the deepEqual is exact on
   // purpose, so the next field added here has to be looked at rather than absorbed.
-  assert.deepEqual(r, { payload: { p: 1 }, status: 'ready', reportMode: 'named_gaps', projectId: 'proj9', probeConfig: null });
+  // hasSourceText joined 2026-08-31 so the review screen can disable the rewrite
+  // button on a material carved before the source was kept. Boolean, not the text.
+  assert.deepEqual(r, { payload: { p: 1 }, status: 'ready', reportMode: 'named_gaps', projectId: 'proj9', probeConfig: null, hasSourceText: false });
   assert.equal(calls.selects[0].where.owner_user_id, 'prof1');
 });
 
@@ -814,6 +816,7 @@ test('getProbeMaterialConfig hands back a stored probe_config', async () => {
   db.__setMockClient(client);
   const r = await db.getProbeMaterialConfig('m1', 'prof1');
   assert.deepEqual(r.probeConfig, cfg);
+  assert.equal(r.hasSourceText, false, 'absent source_text reads as false, not undefined');
 });
 
 test('getProbeMaterialConfig returns null for non-owner', async () => {
@@ -1253,4 +1256,16 @@ test('markProbeMaterialDecomposing cannot pull a published material out from und
   const { client } = buildFakeClient({ updateReturn: { data: [], error: null } });
   db.__setMockClient(client);
   assert.equal(await db.markProbeMaterialDecomposing('m1', 'prof1'), false);
+});
+
+test('getProbeMaterialConfig reports hasSourceText WITHOUT returning the source', async () => {
+  // The boolean is what the review screen needs; shipping a professor's whole
+  // uploaded document to a browser to answer it would be a payload nobody asked for.
+  const { client } = buildFakeClient({
+    selectSingleReturn: { data: { probe_payload: {}, payload_status: 'ready', report_mode: 'none', project_id: null, probe_config: null, source_text: 'the whole lecture' }, error: null },
+  });
+  db.__setMockClient(client);
+  const r = await db.getProbeMaterialConfig('m1', 'prof1');
+  assert.equal(r.hasSourceText, true);
+  assert.equal('sourceText' in r, false, 'the text itself must not cross');
 });
