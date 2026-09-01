@@ -39,7 +39,14 @@ Single source of truth for what we're building for this pilot. If it's not in he
 ## Grading scale
 Replace the numeric grading scale with a tiered scale: **Core → Advanced → Mastery** (naming TBD — confirm final tier names and count with Reynolds).
 - Each tier needs a clear, explicit rubric — not just a score cutoff translated into a label. A student (and Reynolds) should be able to read the rubric and know exactly what separates "Core" from "Advanced" for a given concept.
-- This applies across all three classes, but the rubric content per tier will differ by class (readiness vs. diagnostic vs. mastery-of-concept).
+- **REVISED 2026-09-01 (Taylor): ONE general-purpose rubric, not one per class.** This line
+  previously said the rubric content would differ by class. It does not. The tier definitions
+  are written once and apply everywhere — which fits the instrument, since the Scorer's own
+  anchors describe the *quality of what the learner produced*, not the subject matter. What
+  differs by class is how the tiers are USED (readiness signal vs. diagnostic vs. mastery
+  confirmation), not what Core or Advanced mean.
+- **Taylor and Scott write the rubric — not Reynolds.** He confirms the tier names and count;
+  he does not author the definitions.
 - Non-goal: don't build a configurable/arbitrary-tier system for this pilot — hardcode the pilot's tier set and rubrics, generalize later if it proves out.
 
 ## Blockers (must fix before pilot can run)
@@ -57,7 +64,13 @@ Replace the numeric grading scale with a tiered scale: **Core → Advanced → M
 - [ ] Confirm the three success metrics above with Reynolds directly — does he agree these are the right bars, and does he have a timeline/deadline per class?
 - [x] ~~What's the minimum viable fix for the upload rejection?~~ **RESOLVED 2026-08-31: both.** The fork was a false either/or — a source file is already plain UTF-8, so parsing code was a one-line change, not a separate build. Graceful refusal is still needed for `.zip`/`.doc`.
 - [ ] `.ipynb` (Jupyter notebooks) are currently read as raw JSON — the code is there but wrapped in cell scaffolding the probe sees as source material. Left as-is (failure would be loud, not silent); revisit if a notebook produces a junky probe. Alternative: refuse them with "export as .py".
-- [ ] Final tier names/count for the grading scale, and who owns writing the per-class rubrics (you, Reynolds, or jointly)?
+- [x] ~~Who owns writing the rubrics?~~ **RESOLVED 2026-09-01: Taylor and Scott, and it is ONE
+  general-purpose rubric rather than one per class.** See the Grading scale section.
+- [ ] Final tier names/count for the grading scale — still Reynolds' to confirm.
+- [ ] Where the tier cutoffs land, pending Scott on todo #348. Real distribution today: lecture
+  median **51**, p90 **72**; per-principle median **60**, p90 **75**. A 70 floor for Core would
+  put ~85% of lectures below the bottom named tier, so the cutoffs cannot be set until Scott
+  rules whether the Scorer is calibrated correctly or drifting harsh.
 
 ---
 *Last updated: 2026-08-31 (blocker #1 fixed). Anything not traceable to a line above is backlog — log it in BACKLOG.md, don't build it.*
