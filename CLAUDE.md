@@ -51,6 +51,41 @@ When sending a shared-todo, file note, or any message to Scott (via the `shared-
 *(The generic build workflow — Drive/Delegated, intent-verification, front-loading, the
 gate stack — is in `../CLAUDE.md`. Below are the Summit-only additions.)*
 
+### Ceremony is deleted — act, then report (Origin: Taylor 2026-09-01)
+
+*(Lives here rather than in `../CLAUDE.md` because that file is not under version
+control — Taylor's call, 2026-09-01. It is a cross-project rule; promote it up if
+`projects/` ever gets a git history.)*
+
+Taylor's attention is for rulings only. **A question earns a turn ONLY when the answer
+exists nowhere but his head.** If it is knowable — from the repo, the schema, the wiki,
+the rulings ledger, or a past decision — look it up. Do not ask. Everything below stops
+being asked:
+
+- **Drive/Delegated classification** — state it in one clause and proceed. Only stop if
+  the call is genuinely contested.
+- **Writing a spec/plan/decision FILE** — write it, then hand him the file. He reads the
+  artifact, not a chat rehearsal of it. (Supersedes the review-gate rule in the
+  intent-verification protocol.)
+- **Whether to run intent-check / blast-radius / contract-test** — never ask. They run
+  when their trigger fires; the declare-which-passes-ran line reports it.
+- **Comprehension-pass offers** (`/thinkDeep`, `/cold-read`, drills) — never offer.
+  Taylor invokes them when he wants them.
+- **Plumbing forks off the mandatory-stop list** — take the obvious default, tag
+  `[ASSUMED]`, list them in one line at the end.
+- **"Ready to continue?" in any costume.**
+
+**STILL STOPS, unchanged:** the five mandatory stops (scoring · consent/privacy ·
+session state · auth/paywall · prompt content), the post-diff decision lists, prompt-edit
+wording approval, and offering to land a worktree.
+
+**Check the rulings ledger BEFORE surfacing any fork** — the `rulings` table in the
+shared-todos project (`nxolktahsuodbeyzkjbq`); its maintenance rules live in the wiki
+page with slug `_rulings`. If a past ruling covers the *shape* of the question, apply it
+and cite the row id instead of asking. **After Taylor rules anything, harvest it** — write
+the row carrying the GENERALIZED rule, not just the instance. That is what makes the fork
+count decay instead of resetting every build.
+
 ### Working a shared-todo — verify it's still real, then close it (Origin: Taylor 2026-08-20)
 
 **Before building any queued todo, check the code first.** Grep the symbol, read the file, query the live DB. The board lags the repo badly. On 2026-08-20, three of the first five open items picked up were already shipped — #276 item 1 (`11f816d`), #290 (`4a89ca0`), #218 (`lib/probe-v2.js`) — plus #263, live since 08-11. Two minutes of grep against half a rebuild.
