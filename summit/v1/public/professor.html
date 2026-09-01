@@ -991,6 +991,14 @@
       //
       // Published: the report he came for, then the link he sends, then the two
       // he uses once. Ready: publishing is the only thing to do, so it leads.
+      // #344: a READY material with a new-shape carve gets the design session as its
+      // lead action instead of a bare Publish. `designable` comes from the server so
+      // the client is not deciding it from a payload shape it would have to know
+      // about; absent (an older build, or a legacy carve) it falls through to the
+      // publish button exactly as before.
+      if (m.status === 'ready' && m.designable) {
+        actions.appendChild(actionLink('Design this probe', '/probe-design.html?materialId=' + mid, 'act-primary'));
+      }
       if (m.status === 'published' && m.reportMode !== 'none') {
         actions.appendChild(actionLink('View class report', '/class-gap-map.html?materialId=' + mid, 'act-primary'));
       }

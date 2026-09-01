@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Summit — Design your probe</title>
+  <link rel="stylesheet" href="/theme.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.1"></script>
+  <script>
+    const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
+    window.supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    window.authedFetch = async function authedFetch(url, options) {
+      const opts = options || {};
+      const headers = Object.assign({}, opts.headers || {});
+      try {
+        const { data } = await window.supabaseClient.auth.getSession();
+        const token = data && data.session && data.session.access_token;
+        if (token) headers['Authorization'] = 'Bearer ' + token;
+      } catch (e) { /* unauthed; the server 401s */ }
+      return fetch(url, Object.assign({}, opts, { headers }));
+    };
+  </script>
+  <style>
+    /* ============================================================
+       THE PROBE DESIGN SESSION (#344 item 8).
+       A professor publishing a probe gets the same pre-project experience a
+       learner gets before a project: a short conversation, a compiled plan he
+       confirms, and confirming publishes.
+
+       LEFT-ALIGNED AND NARROW, deliberately. This is a surface he OPERATES, not
+       a page he reads — per the "it still looks AI" checklist in CLAUDE.md, a
+       centred column of soft cards is the single biggest tell.
+       ============================================================ */
+    body { display: flex; flex-direction: column; background: #f5f5f7; }
+    .dz-main { width: 100%; max-width: 720px; margin: 26px auto 40px; padding: 0 20px; box-sizing: border-box; }
+
+    .dz-head { margin-bottom: 18px; }
+    .dz-head h1 { font-size: 21px; font-weight: 700; color: #2a2a2a; margin-bottom: 4px; }
+    .dz-head .sub { font-size: 13.5px; line-height: 1.55; color: #7a7a72; }
+    .dz-head .mat { font-size: 12px; letter-spacing: .5px; text-transform: uppercase; color: #9a9a92; margin-bottom: 6px; }
+
+    /* the conversation */
+    .dz-thread { display: flex; flex-direction: column; gap: 14px; margin-bottom: 20px; }
+    .msg { font-size: 14.5px; line-height: 1.6; overflow-wrap: break-word; }
+    .msg.them { color: #2a2a2a; }
+    .msg.me { color: #3a3a36; background: #ecedf2; border-radius: 10px; padding: 10px 13px; align-self: flex-end; max-width: 82%; }
+    /* pre-wrap so the plan's indented list keeps its shape — the rendered plan is
+       plain text with real line breaks, and collapsing them is the same defect
+       the seed problems had. */
+    .msg.plan { white-space: pre-wrap; background: #fbfbf8; border: 1px solid #e8e8e2; border-left: 3px solid #1a1a3e; border-radius: 8px; padding: 15px 17px; font-size: 14px; }
+    .msg.sys { font-size: 13px; color: #8a8a82; font-style: italic; }
+    .msg.err { font-size: 13.5px; color: #a2603c; }
+
+    .dots { display: inline-flex; gap: 4px; }
+    .dots i { width: 5px; height: 5px; border-radius: 50%; background: #b7b7c8; animation: dz 1.2s infinite; }
+    .dots i:nth-child(2) { animation-delay: .18s; }
+    .dots i:nth-child(3) { animation-delay: .36s; }
+    @keyframes dz { 0%,60%,100% { opacity:.28 } 30% { opacity:1 } }
+
+    /* the composer */
+    .dz-compose { display: flex; gap: 10px; align-items: flex-end; }
+    .dz-compose textarea {
+      flex: 1; font: inherit; font-size: 14.5px; line-height: 1.5; padding: 11px 13px;
+      border: 1px solid #dcdcd6; border-radius: 10px; background: #fff; resize: vertical; min-height: 46px;
+    }
+    .dz-compose textarea:focus { outline: 2px solid #b7b7d8; outline-offset: -1px; }
+    .btn { font: inherit; font-size: 14px; font-weight: 600; padding: 11px 18px; border-radius: 8px; border: 1px solid transparent; cursor: pointer; }
+    .btn-primary { background: #1a1a3e; color: #fff; }
+    .btn-primary:hover { background: #2a2a52; }
+    .btn-publish { background: #cf5b4e; color: #fff; }
+    .btn-publish:hover { background: #b94d41; }
+    .btn-quiet { background: #fff; color: #3a3a36; border-color: #dcdcd6; }
+    .btn:disabled { opacity: .5; cursor: default; }
+
+    /* the confirm bar — only ever shown under a rendered plan */
+    .dz-confirm { display: none; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
+    .dz-confirm .note { font-size: 12.5px; color: #8a8a82; }
+
+    .dz-done { display: none; background: #e3f1ea; border: 1px solid #bcdccb; border-radius: 10px; padding: 16px 18px; }
+    .dz-done h2 { font-size: 16px; font-weight: 700; color: #2f6b4a; margin-bottom: 5px; }
+    .dz-done p { font-size: 13.5px; line-height: 1.55; color: #3c6b52; margin-bottom: 10px; }
+    .dz-done a { color: #2f6b4a; }
+
+    .backlink { display: inline-block; margin-top: 16px; font-size: 13.5px; color: #3d6699; text-decoration: none; }
+    .backlink:hover { text-decoration: underline; }
+
+    @media (max-width: 560px) {
+      .dz-main { margin-top: 16px; }
+      .msg.me { max-width: 92%; }
+      .dz-compose { flex-direction: column; align-items: stretch; }
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="header-left">
+      <svg class="header-logo" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Summit logo">
+        <polygon points="14,4 26,24 2,24" fill="#8a8ab0" opacity="0.6"/>
+        <polygon points="14,4 20,24 8,24" fill="#c0c0d8"/>
+      </svg>
+      <h1>SUMMIT</h1>
+      <span class="header-subtitle">Design your probe</span>
+    </div>
+  </header>
+
+  <main class="dz-main">
+    <div class="dz-head">
+      <div class="mat" id="matTitle"></div>
+      <h1>Set this probe up for your class</h1>
+      <p class="sub">Two things to settle: what kind of check it is, and how long your
+        students should spend. Then you get a plan to confirm before anything publishes.</p>
+    </div>
+
+    <div class="dz-thread" id="thread"></div>
+
+    <div class="dz-compose" id="composer">
+      <textarea id="input" rows="2" placeholder="Type your answer…" aria-label="Your reply"></textarea>
+      <button type="button" class="btn btn-primary" id="send">Send</button>
+    </div>
+
+    <div class="dz-confirm" id="confirmBar">
+      <button type="button" class="btn btn-publish" id="confirmBtn">Confirm and publish</button>
+      <span class="note">Or tell me what to change — type it above.</span>
+    </div>
+
+    <div class="dz-done" id="doneBox">
+      <h2>Published</h2>
+      <p>Your probe is live. The link below is what you give your class.</p>
+      <a id="doneLink" href="#">Back to your materials</a>
+    </div>
+
+    <a class="backlink" id="backLink" href="/professor.html">◂ Back to materials</a>
+  </main>
+
+  <script>
+    'use strict';
+    const $ = (id) => document.getElementById(id);
+    const params = new URLSearchParams(location.search);
+    const MATERIAL_ID = params.get('materialId');
+
+    // The session id is minted CLIENT-side and stamped into the URL on the first
+    // turn, mirroring the probe: it is what makes the session resumable when the
+    // professor closes the tab mid-conversation. A design session he cannot get
+    // back to is one he abandons and re-uploads for.
+    let sessionId = params.get('session');
+    if (!sessionId) {
+      sessionId = 'probe-design-' + (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(16).slice(2));
+      const u = new URL(location.href);
+      u.searchParams.set('session', sessionId);
+      history.replaceState(null, '', u);
+    }
+
+    // The running transcript, sent back each turn. The server persists its own copy;
+    // this is what the MODEL sees, and it is why a reload resumes mid-conversation.
+    const messages = [];
+    // The plan currently on screen, held so a confirm can be matched to what he was
+    // actually shown. The SERVER re-reads and re-validates its own stored copy before
+    // publishing — this is never the thing that gets written.
+    let shownPlan = null;
+    let busy = false;
+
+    function add(cls, text) {
+      const d = document.createElement('div');
+      d.className = 'msg ' + cls;
+      d.textContent = text;                 // textContent everywhere — model-authored
+      $('thread').appendChild(d);
+      d.scrollIntoView({ block: 'end', behavior: 'smooth' });
+      return d;
+    }
+    function thinking() {
+      const d = document.createElement('div');
+      d.className = 'msg them';
+      d.innerHTML = '<span class="dots"><i></i><i></i><i></i></span>';
+      $('thread').appendChild(d);
+      d.scrollIntoView({ block: 'end' });
+      return d;
+    }
+    function setBusy(v) {
+      busy = v;
+      $('send').disabled = v;
+      $('confirmBtn').disabled = v;
+    }
+    function showConfirm(on) { $('confirmBar').style.display = on ? 'flex' : 'none'; }
+
+    async function turn({ reply = null } = {}) {
+      if (busy) return;
+      setBusy(true);
+      showConfirm(false);
+      const bubble = thinking();
+      let painted = '';
+      try {
+        const res = await window.authedFetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sessionId, materialId: MATERIAL_ID, messages, reply }),
+        });
+        if (!res.ok) {
+          bubble.remove();
+          add('err', res.status === 401
+            ? 'Your sign-in expired. Reload the page and sign in again — nothing is lost.'
+            : 'Something went wrong (error ' + res.status + '). Try that again.');
+          setBusy(false);
+          return;
+        }
+        const reader = res.body.getReader();
+        const dec = new TextDecoder();
+        let buf = '';
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          const parts = buf.split('\n\n');
+          buf = parts.pop();
+          for (const p of parts) {
+            const line = p.replace(/^data: /, '').trim();
+            if (!line) continue;
+            let evt; try { evt = JSON.parse(line); } catch (e) { continue; }
+
+            if (evt.type === 'delta') {
+              if (!painted) bubble.textContent = '';
+              painted += evt.text;
+              bubble.textContent = painted;
+            } else if (evt.type === 'phase') {
+              // Intake settled. Nothing to say — the Architect speaks next, and
+              // announcing a phase change would be narrating our own machinery.
+            } else if (evt.type === 'plan') {
+              if (!painted) bubble.remove();
+              shownPlan = evt.plan || null;
+              // evt.display is SENTENCES, built server-side. evt.plan is machinery
+              // and is never rendered.
+              add('plan', evt.display || '(the plan could not be rendered)');
+              showConfirm(true);
+            } else if (evt.type === 'published') {
+              if (!painted) bubble.remove();
+              $('composer').style.display = 'none';
+              showConfirm(false);
+              $('doneBox').style.display = 'block';
+              $('doneLink').href = '/professor.html';
+              $('doneBox').scrollIntoView({ block: 'end', behavior: 'smooth' });
+            } else if (evt.type === 'retry') {
+              if (!painted) bubble.remove();
+              // Honest copy. A professor told "try again" with no reason assumes the
+              // product is broken; told what happened, he re-sends once.
+              add('sys', 'That came back unusable — asking again.');
+              setTimeout(() => turn({}), 400);
+            } else if (evt.type === 'recarve_requested') {
+              if (!painted) bubble.remove();
+              add('sys', 'That is not in the material Summit carved. Checking whether the source covers it — if it does not, I will say so rather than invent it.');
+            } else if (evt.type === 'error') {
+              if (!painted) bubble.remove();
+              add('err', evt.error === 'prompt_not_published'
+                ? 'This probe design session is not switched on yet — its prompts have not been published. Publish from the materials page instead.'
+                : evt.error === 'plan_no_longer_valid'
+                  ? 'The material changed since that plan was made, so it is no longer safe to publish. Ask me for a fresh plan.'
+                  : evt.error === 'turn_truncated'
+                    ? 'That answer got cut off mid-thought. Send it again.'
+                    : 'Something went wrong. Try that again.');
+            }
+          }
+        }
+        if (painted) messages.push({ role: 'assistant', content: painted });
+        else if (bubble.parentNode) bubble.remove();
+      } catch (e) {
+        if (bubble.parentNode) bubble.remove();
+        add('err', 'Lost the connection. Your place is saved — reload to pick it up.');
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    function send() {
+      const text = $('input').value.trim();
+      if (!text || busy) return;
+      $('input').value = '';
+      add('me', text);
+      messages.push({ role: 'user', content: text });
+      // A typed message while a plan is on screen IS the correction path — the
+      // server classifies it, and anything short of an unambiguous yes goes back to
+      // the Architect rather than publishing.
+      turn({ reply: shownPlan ? text : null });
+    }
+
+    $('send').addEventListener('click', send);
+    $('input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+    });
+    $('confirmBtn').addEventListener('click', () => {
+      if (busy) return;
+      add('me', 'Confirmed.');
+      turn({ reply: 'yes' });
+    });
+
+    (async function boot() {
+      if (!MATERIAL_ID) {
+        add('err', 'No material named. Open this from your materials page.');
+        $('composer').style.display = 'none';
+        return;
+      }
+      $('backLink').href = '/professor.html';
+      try {
+        const res = await window.authedFetch('/api/probe/v2/material/' + encodeURIComponent(MATERIAL_ID) + '/payload');
+        if (res.ok) {
+          const body = await res.json();
+          $('matTitle').textContent = body.title || '';
+          if (body.status === 'published') {
+            add('sys', 'This probe is already published, so it cannot be redesigned. Its link is already with your class.');
+            $('composer').style.display = 'none';
+            return;
+          }
+        }
+      } catch (e) { /* the first turn will surface anything real */ }
+      // Kick the Intake off with no professor message — the opening context is the
+      // carve, and it speaks first.
+      turn({});
+    })();
+  </script>
+</body>
+</html>

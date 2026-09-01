@@ -10829,7 +10829,8 @@ app.get('/api/probe/v2/material/:materialId/payload', async (req, res) => {
     // re-carved — and telling the professor that up front beats a 409 after he has
     // filled in the form and waited for a spinner.
     const reframable = probeClassFraming.canReframe(cfg.status) && !!cfg.hasSourceText;
-    return res.status(200).json({ payload: cfg.payload, status: cfg.status, reportMode: cfg.reportMode, framing, reframable });
+    // title so the design screen can name the material without a second fetch.
+    return res.status(200).json({ payload: cfg.payload, status: cfg.status, reportMode: cfg.reportMode, framing, reframable, title: cfg.title });
   } catch (err) {
     console.error('[probe-v2/material-payload] failed:', err.message);
     return res.status(500).json({ error: 'internal' });

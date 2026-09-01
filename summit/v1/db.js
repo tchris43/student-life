@@ -6784,7 +6784,7 @@ async function getProbeMaterialConfig(materialId, ownerUserId) {
     // and this route is already owner-scoped.
     // source_text is selected as a NULL-CHECK ONLY (see the mapper): whether the
     // material can still be re-carved. The text itself is never returned here.
-    .select('probe_payload, payload_status, report_mode, project_id, probe_config, source_text')
+    .select('probe_payload, payload_status, report_mode, project_id, probe_config, source_text, title')
     .eq('material_id', materialId)
     .eq('owner_user_id', ownerUserId)
     .maybeSingle();
@@ -6792,7 +6792,7 @@ async function getProbeMaterialConfig(materialId, ownerUserId) {
   // hasSourceText, not sourceText. The caller only needs to know whether a
   // re-carve is possible; shipping the whole source to a browser to answer a
   // boolean would be a payload nobody asked for.
-  return data ? { payload: data.probe_payload, status: data.payload_status, reportMode: data.report_mode, projectId: data.project_id, probeConfig: data.probe_config || null, hasSourceText: !!data.source_text } : null;
+  return data ? { payload: data.probe_payload, status: data.payload_status, reportMode: data.report_mode, projectId: data.project_id, probeConfig: data.probe_config || null, hasSourceText: !!data.source_text, title: data.title || null } : null;
 }
 
 // Leak guard helper (migration 040, plan §2.5): is the project a course template?
@@ -6993,7 +6993,13 @@ async function listProbeMaterials(ownerUserId) {
   if (!ownerUserId) throw new Error('listProbeMaterials: ownerUserId is required');
   const { data, error } = await client
     .from('probe_materials')
-    .select('material_id, title, payload_status, report_mode, course_id, created_at')
+    // #344: probe_payload and source_text ride along ONLY to answer a boolean --
+    // is this material designable (a new-shape carve, with a source to re-carve
+    // from). The payload itself is the answer key, so it is reduced to `designable`
+    // in the mapper below and NEVER leaves this function. A list endpoint that
+    // returned every material's carve would be the widest answer-key leak in the
+    // product.
+    .select('material_id, title, payload_status, report_mode, course_id, created_at, probe_payload, source_text')
     .eq('owner_user_id', ownerUserId)
     .order('created_at', { ascending: false });
   if (error) throw new Error(`listProbeMaterials failed: ${error.message}`);
@@ -7004,6 +7010,10 @@ async function listProbeMaterials(ownerUserId) {
     reportMode: r.report_mode,
     courseId: r.course_id,
     createdAt: r.created_at,
+    // A BOOLEAN, never the carve. `decomposition` is the new-shape marker (see
+    // lib/probe-legacy-view.js isNewCarveShape) and source_text is what a re-carve
+    // would need; both are required before a design session can run.
+    designable: !!(r.probe_payload && Array.isArray(r.probe_payload.decomposition) && r.source_text),
   }));
 }
 

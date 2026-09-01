@@ -804,7 +804,7 @@ test('getProbeMaterialConfig returns payload+status+reportMode, owner-scoped', a
   // purpose, so the next field added here has to be looked at rather than absorbed.
   // hasSourceText joined 2026-08-31 so the review screen can disable the rewrite
   // button on a material carved before the source was kept. Boolean, not the text.
-  assert.deepEqual(r, { payload: { p: 1 }, status: 'ready', reportMode: 'named_gaps', projectId: 'proj9', probeConfig: null, hasSourceText: false });
+  assert.deepEqual(r, { payload: { p: 1 }, status: 'ready', reportMode: 'named_gaps', projectId: 'proj9', probeConfig: null, hasSourceText: false, title: null });
   assert.equal(calls.selects[0].where.owner_user_id, 'prof1');
 });
 
@@ -1027,7 +1027,10 @@ test('listProbeMaterials returns the owner\'s materials (newest first), mapped',
   db.__setMockClient(client);
   const r = await db.listProbeMaterials('prof1');
   assert.equal(r.length, 2);
-  assert.deepEqual(r[0], { materialId: 'm2', title: 'Unit 2', status: 'published', reportMode: 'named_gaps', courseId: null, createdAt: '2026-06-14' });
+  // designable joined 2026-09-01 (#344). False here: this fixture carries no
+  // probe_payload at all, which is the correct answer for a material that has not
+  // carved. The deepEqual stays exact so the next field added has to be looked at.
+  assert.deepEqual(r[0], { materialId: 'm2', title: 'Unit 2', status: 'published', reportMode: 'named_gaps', courseId: null, createdAt: '2026-06-14', designable: false });
   assert.equal(r[1].status, 'ready');
   const sel = calls.selects.find((c) => c.table === 'probe_materials');
   assert.equal(sel.where.owner_user_id, 'prof1');
@@ -1268,4 +1271,37 @@ test('getProbeMaterialConfig reports hasSourceText WITHOUT returning the source'
   const r = await db.getProbeMaterialConfig('m1', 'prof1');
   assert.equal(r.hasSourceText, true);
   assert.equal('sourceText' in r, false, 'the text itself must not cross');
+});
+
+// ── #344: the material list reports `designable`, never the carve ────
+// The payload IS the answer key. A list endpoint that returned every material's
+// carve would be the widest answer-key leak in the product, so the query reads it
+// only to answer a boolean and the mapper drops it.
+
+test('listProbeMaterials reports designable and NEVER returns the payload', async () => {
+  const { client } = buildFakeClient({
+    selectListReturn: {
+      data: [
+        { material_id: 'm1', title: 'New carve', payload_status: 'ready', report_mode: 'none', course_id: null, created_at: 'now',
+          probe_payload: { decomposition: [{ unit_id: 'u1' }], depth_target: 'SECRET DEPTH' }, source_text: 'the lecture' },
+        { material_id: 'm2', title: 'Legacy carve', payload_status: 'ready', report_mode: 'none', course_id: null, created_at: 'now',
+          probe_payload: { principle_hierarchy: [], seeds: [{ answer: 'SECRET ANSWER' }] }, source_text: 'the lecture' },
+        { material_id: 'm3', title: 'No source', payload_status: 'ready', report_mode: 'none', course_id: null, created_at: 'now',
+          probe_payload: { decomposition: [{ unit_id: 'u1' }] }, source_text: null },
+      ],
+      error: null,
+    },
+  });
+  db.__setMockClient(client);
+  const rows = await db.listProbeMaterials('prof1');
+
+  assert.equal(rows[0].designable, true, 'a new-shape carve with a source is designable');
+  assert.equal(rows[1].designable, false, 'a legacy flat carve is not');
+  assert.equal(rows[2].designable, false, 'no source text means no re-carve, so no session');
+
+  const serialised = JSON.stringify(rows);
+  assert.equal(serialised.includes('SECRET ANSWER'), false, 'no seed answer may reach a list response');
+  assert.equal(serialised.includes('SECRET DEPTH'), false);
+  assert.equal('probe_payload' in rows[0], false);
+  assert.equal('probePayload' in rows[0], false);
 });
