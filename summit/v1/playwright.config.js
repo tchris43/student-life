@@ -48,7 +48,16 @@ module.exports = defineConfig({
   webServer: {
     // PORT is passed through explicitly so the app listens where baseURL points.
     // If these two ever drift, every spec 404s — keep them both derived from PORT.
-    command: `cross-env PORT=${PORT} TEST_MOCK_ANTHROPIC=1 node server.js`,
+    //
+    // AUDIT: do NOT reintroduce `cross-env` here. It is installed, but Playwright
+    // spawns webServer without `node_modules/.bin` on PATH, so the command dies with
+    // "'cross-env' is not recognized" and the whole browser tier reports only
+    // "Process from config.webServer was not able to start" — an error that names the
+    // symptom and not the cause. Playwright's own `env` option is cross-platform by
+    // construction, which is the only thing cross-env was doing here.
+    // Origin: Taylor 2026-09-01, when the browser tier first ran inside the deploy gate.
+    command: `node server.js`,
+    env: { PORT: String(PORT), TEST_MOCK_ANTHROPIC: '1' },
     url: BASE_URL,
     reuseExistingServer: REUSE,
     timeout: 30_000,
