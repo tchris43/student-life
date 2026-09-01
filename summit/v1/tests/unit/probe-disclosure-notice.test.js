@@ -164,7 +164,7 @@ test('every mode above none has a notice, and none has exactly none', () => {
 test('the notice is the ruled wording, character for character', () => {
   assert.equal(
     DISCLOSURE_NOTICE,
-    "Before you start: when you finish this probe, your professor sees the name you give below and the gaps it finds. This is not a grade."
+    "Before you start: your professor will see the name you give below and the gaps this probe finds. This is not a grade."
   );
   for (const m of ['completion', 'aggregate_gaps', 'named_gaps']) {
     assert.equal(DISCLOSURE_NOTICES[m], DISCLOSURE_NOTICE,

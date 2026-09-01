@@ -56,8 +56,8 @@ const { beginNamed } = require('./helpers/probe-start.js');
 // deliberately: this spec's job is to check what a HUMAN reads, so importing the
 // constant would let a silent reword pass on both sides at once.
 const NOTICE =
-  'Before you start: when you finish this probe, your professor sees the name you '
-  + 'give below and the gaps it finds. This is not a grade.';
+  'Before you start: your professor will see the name you give below and the gaps '
+  + 'this probe finds. This is not a grade.';
 
 const sse = (events) => ({
   status: 200,
@@ -110,7 +110,7 @@ test('the notice is on screen BEFORE the learner can begin', async ({ page }) =>
 
   // No requests needed: the sentence is in the markup, so a slow or failed /start
   // cannot leave the learner un-told.
-  await expect(notice(page)).toContainText('the name you give below and the gaps it finds');
+  await expect(notice(page)).toContainText('the name you give below and the gaps this probe finds');
 });
 
 // THE LADDER MUST NOT COME BACK, asserted where a learner would meet it. These are

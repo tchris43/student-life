@@ -1544,7 +1544,7 @@
              is reading. Edit both or neither. It deliberately says "below" only in
              the HTML-adjacent sense that the name field follows it; the server
              constant carries the same words for the course-fork door. -->
-        <div class="disclosure disclosure-notice" id="startDisclosure">Before you start: when you finish this probe, your professor sees the name you give below and the gaps it finds. This is not a grade.</div>
+        <div class="disclosure disclosure-notice" id="startDisclosure">Before you start: your professor will see the name you give below and the gaps this probe finds. This is not a grade.</div>
         <!-- THE NAME (auto-report, 2026-09-01). REQUIRED, and no longer a choice
              between naming yourself and staying anonymous.
              WHY REQUIRED. The anonymous rung is gone from the product, and a name
@@ -3925,11 +3925,13 @@
     // on request; this is the in-product version of that promise for the one object a
     // probe learner actually has.
     //
-    // AUDIT — WHAT IT CANNOT DO. Deleting the scan does not reach what the professor
-    // has ALREADY seen; privacy policy §7 says so explicitly. The success sentence in
-    // doDeleteScan currently says "everything your instructor could see about it are
-    // gone", which reads as a retraction. Flagged for Taylor, deliberately NOT reworded
-    // here — it is consent copy and the fix is a ruling, not a tidy-up.
+    // AUDIT — WHAT IT CANNOT DO, and why the success copy is worded as it is.
+    // Deleting the scan does not reach what the professor has ALREADY seen; privacy
+    // policy §7 says so explicitly. The success sentence therefore claims only what
+    // is true — the conversation and results are gone FROM SUMMIT — and makes no
+    // claim about his copy in either direction (Taylor ruled 2026-09-01). An earlier
+    // version said "everything your instructor could see about it are gone", which
+    // read as a retraction the product cannot perform. Do not widen it back.
     //
     // Two clicks, never one: the first arms it, the second does it. There is no undo
     // on the server, so an accidental single click must not be able to destroy a
@@ -3972,7 +3974,7 @@
         $('summitCta').style.display = 'none';
         $('projectCta').style.display = 'none';
         $('emailCta').style.display = 'none';
-        $('deleteScanText').textContent = 'This probe has been deleted. Your conversation, your results, and everything your instructor could see about it are gone.';
+        $('deleteScanText').textContent = 'This probe has been deleted. Your conversation and your results are gone from Summit.';
         btn.hidden = true; cancel.hidden = true;
         state.textContent = '';
       } catch (e) {

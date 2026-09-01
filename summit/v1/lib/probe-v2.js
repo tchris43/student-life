@@ -2065,6 +2065,14 @@ const PROF_MATERIAL_REPORT_MODE = Object.keys(REPORT_MODE_ORDER)
 //   * "This is not a grade" — true, ours to say, and the direct answer to BYU CES
 //     SOC question 8 (voluntary and ungraded).
 //
+// IT NAMES NEITHER "START" NOR "FINISH" (Taylor ruled 2026-09-01), and that is a
+// correctness fix rather than a style one. An earlier draft said "when you finish
+// this probe, your professor sees..." — but an UNFINISHED probe also puts a NAMED
+// row on his list (shapeProfReport below; no gap content, by construction). Making
+// finishing the stated trigger would have been false for the learner who starts and
+// walks away. "Will see" is true on both branches. Do not reintroduce a condition
+// here without checking what an abandoned session actually reports.
+//
 // WHAT WAS DELIBERATELY LEFT OFF (Taylor ruled 2026-09-01, after two pushbacks):
 // the §2.3 alternate assignment. It is still the learner's only opt-out and it
 // still carries the voluntariness argument — it lives in privacy policy §7.4 and
@@ -2077,7 +2085,7 @@ const PROF_MATERIAL_REPORT_MODE = Object.keys(REPORT_MODE_ORDER)
 // against the copy rendered on public/probe.html's start screen. That pinning is
 // what stops the copy and the payload drifting apart — keep it.
 const DISCLOSURE_NOTICE =
-  "Before you start: when you finish this probe, your professor sees the name you give below and the gaps it finds. This is not a grade.";
+  "Before you start: your professor will see the name you give below and the gaps this probe finds. This is not a grade.";
 
 // The table is KEPT (rather than replaced by the bare string) so every existing call
 // site keeps its shape and its 'none' guard: a material that shares nothing must
