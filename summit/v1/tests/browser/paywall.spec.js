@@ -349,23 +349,12 @@ test('Stripe Buy click WITH Supabase session attaches Authorization: Bearer head
     { key: SUPABASE_AUTH_KEY, session: mockSession() },
   );
 
-  // DETERMINISM (2026-09-01): `requestSeen` is assigned inside the route handler,
-  // but the old wait was page.waitForRequest(), which resolves when the request
-  // is ISSUED — strictly before the handler runs. The assertion below raced that
-  // assignment and read null whenever the handler lost. It won for a long time;
-  // an unrelated paywall.html edit shifted the timing and it began losing every
-  // run. Waiting on a promise the HANDLER resolves removes the race at its
-  // source rather than widening a timeout. The behaviour under test — a Bearer
-  // header on the checkout call — is unchanged.
-  let resolveSeen;
-  const seenPromise = new Promise((resolve) => { resolveSeen = resolve; });
   let requestSeen = null;
   await page.route('**/api/stripe/create-checkout', async (route) => {
     requestSeen = {
       method: route.request().method(),
       headers: route.request().headers(),
     };
-    resolveSeen();
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -377,14 +366,22 @@ test('Stripe Buy click WITH Supabase session attaches Authorization: Bearer head
   await page.goto('/onboarding/paywall.html?stripe=1');
   await page.waitForFunction(() => typeof window.authedFetch === 'function', { timeout: 5000 });
 
+  // CRITICAL: set up waitForRequest BEFORE click. The fetch happens during
+  // the click promise chain, so we need to be listening first.
+  const requestPromise = page.waitForRequest('**/api/stripe/create-checkout', { timeout: 5000 });
   await page.click('#add-payment-btn');
-  // Resolved by the route handler AFTER it records the request, so requestSeen
-  // is guaranteed populated by the time this returns.
-  await Promise.race([
-    seenPromise,
-    new Promise((_, reject) => setTimeout(
-      () => reject(new Error('create-checkout was never requested')), 5000)),
-  ]);
+  const stripeRequest = await requestPromise;
+
+  // READ THE HEADERS OFF THE REQUEST WE AWAITED, NOT OFF THE ROUTE HANDLER'S
+  // SIDE-CHANNEL (fixed 2026-09-01). `requestSeen` is assigned inside the
+  // page.route callback, which resolves on its own timeline: waitForRequest could
+  // return while that callback had not yet run, and the very next line asserted
+  // `requestSeen` was not null. That is a race, and it stayed invisible until the
+  // browser tier joined the deploy gate -- under load the two timelines separate
+  // often enough to block roughly one push in three.
+  // The awaited request IS the request, so take the headers from it. requestSeen is
+  // kept only as a fallback for the (now impossible) case where it landed first.
+  requestSeen = requestSeen || { method: stripeRequest.method(), headers: stripeRequest.headers() };
 
   expect(requestSeen).not.toBeNull();
   expect(requestSeen.method).toBe('POST');
