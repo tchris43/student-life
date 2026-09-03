@@ -172,7 +172,15 @@ async function handleProbeDesignChat(req, res, deps) {
         content: probeDesignSession.buildIntakeContext(carve, { title: material.title || null }),
       });
     } else {
-      modelMessages.push({ role: 'user', content: buildArchitectContext(carve, session) });
+      // `pending_intake` on the material, not a field on the session row: a resumed
+      // session re-reads the material anyway, and putting it there means one place
+      // holds everything the design session has decided so far.
+      modelMessages.push({
+        role: 'user',
+        content: buildArchitectContext(carve, {
+          designSettled: (material.probeConfig && material.probeConfig.pending_intake) || null,
+        }),
+      });
     }
     for (const m of Array.isArray(messages) ? messages : []) {
       if (m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string') {
@@ -203,8 +211,46 @@ async function handleProbeDesignChat(req, res, deps) {
     await persist(deps, { sessionId, phase, messages, reply, turn, logger });
 
     if (decision.action === 'advance') {
+      // ADVANCE THEN IMMEDIATELY RUN THE ARCHITECT, in this same request.
+      //
+      // THE BUG THIS FIXES, found by driving it: the handler used to advance the
+      // phase, emit `phase`, and end the turn. Nothing spoke next. The professor
+      // clicked "a map of the class", the dots ran for a second, and then the screen
+      // went quiet with no message and no error — because there IS no professor input
+      // between the Intake settling and the Architect compiling. He would have had to
+      // type something into a conversation that looked finished to un-stick it.
+      //
+      // The client comment said "the Architect speaks next", which was the intent and
+      // not the behaviour. Server logs were empty because nothing failed.
       await deps.db.setSessionPhase(sessionId, PHASES.ARCHITECT);
-      writeSse(res, { type: 'phase', phase: PHASES.ARCHITECT, settled: decision.plan || null });
+      // Stash what Intake settled so a RESUMED session (closed tab, reload) reaches
+      // the Architect with the professor's choices intact rather than an empty
+      // context — the same class of gap as the pending plan.
+      const settled = decision.plan || null;
+      if (settled) {
+        try {
+          await deps.db.setProbeConfig(mid, req.user_id, {
+            ...(material.probeConfig || {}), pending_intake: settled,
+          });
+        } catch (err) {
+          logger.error(`[probe-design] could not stash the intake result material=${mid}: ${err.message}`);
+        }
+      }
+      writeSse(res, { type: 'phase', phase: PHASES.ARCHITECT, settled });
+      // Fall straight through into the Architect pass. Its own decision handling is
+      // below, reached by reassigning the loop variables rather than duplicating it.
+      const arch = await runArchitectPass(res, deps, {
+        sessionId, mid, userId: req.user_id, carve, material, settled, logger,
+      });
+      if (arch && arch.plan) {
+        writeSse(res, {
+          type: 'plan',
+          display: probeDesignSession.renderScanPlan(arch.plan, probeDesignSession.labelMapOf(carve)),
+          plan: arch.plan,
+        });
+      } else if (arch && arch.retry) {
+        writeSse(res, { type: 'retry', reason: arch.reason, errors: arch.errors || null });
+      }
     } else if (decision.action === 'display') {
       // PERSIST IT AS PENDING BEFORE SHOWING IT. The confirm arrives on a LATER
       // request, which re-reads the material from the database — so a plan that only
@@ -244,6 +290,55 @@ async function handleProbeDesignChat(req, res, deps) {
     try { writeSse(res, { type: 'error', error: 'handler_failed' }); } catch (_) { /* closed */ }
     return res.end();
   }
+}
+
+// runArchitectPass — one Architect turn, invoked either by the chain above (right
+// after Intake settles) or by a resumed session's own turn. Returns { plan } on a
+// valid proposal, { retry, reason, errors } otherwise. Streams its prose as it goes.
+//
+// It STASHES a valid plan before returning, for the same reason the display path does:
+// the confirm arrives on a later request that re-reads the material, so a plan living
+// only in this response is gone by the time the professor says yes.
+async function runArchitectPass(res, deps, { sessionId, mid, userId, carve, material, settled, logger }) {
+  const systemPrompt = deps.loadPrompt(PROMPT_BY_PHASE[PHASES.ARCHITECT]);
+  if (!systemPrompt) {
+    writeSse(res, { type: 'error', error: 'prompt_not_published', agent: PROMPT_BY_PHASE[PHASES.ARCHITECT] });
+    return null;
+  }
+  const stream = await deps.callModel(
+    systemPrompt,
+    [{ role: 'user', content: buildArchitectContext(carve, { designSettled: settled }) }],
+    { tools: [PROPOSE_SCAN_TOOL], max_tokens: 16000, endpoint: 'probe_design_architect' },
+  );
+  const turn = await consumeTurn(stream, res);
+  if (turn.toolJsonSeen && !turn.toolInput) {
+    writeSse(res, { type: 'error', error: 'turn_truncated' });
+    return null;
+  }
+  const d = decideDesignTurn({
+    phase: PHASES.ARCHITECT, toolName: turn.toolName, toolInput: turn.toolInput, prose: turn.prose, carve,
+  });
+  try {
+    await persist(deps, { sessionId, phase: PHASES.ARCHITECT, messages: [], reply: null, turn, logger });
+  } catch (_) { /* persist already swallows; belt and braces on the chained path */ }
+
+  if (d.action === 'display') {
+    try {
+      await deps.db.setProbeConfig(mid, userId, {
+        ...(material.probeConfig || {}), pending_intake: settled || undefined, pending_scan_plan: d.plan,
+      });
+    } catch (err) {
+      logger.error(`[probe-design] could not stash the pending plan material=${mid}: ${err.message}`);
+    }
+    return { plan: d.plan };
+  }
+  if (d.action === 'retry') {
+    logger.warn(`[probe-design] architect ${d.reason} session=${sessionId}`);
+    return { retry: true, reason: d.reason, errors: d.errors || null };
+  }
+  // 'ask' — the Architect had something to say and no plan yet. Its prose already
+  // streamed; there is nothing further to emit.
+  return null;
 }
 
 // The Architect's context: the carve it sequences, and what the Intake settled.
@@ -311,6 +406,7 @@ async function publishFromSession(res, deps, { mid, userId, sessionId, material,
 
 module.exports = {
   handleProbeDesignChat,
+  runArchitectPass,
   consumeTurn,
   buildArchitectContext,
   INTAKE_COMPLETE_TOOL,

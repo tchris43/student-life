@@ -206,14 +206,21 @@ test('intake_complete advances the phase and says so on the wire', async () => {
 test('a TOOL-ONLY turn never persists an empty assistant message', async () => {
   // Storing '' re-sends an empty assistant message on the next turn, which Anthropic
   // rejects — the defect that bricked probe-v2-aff5e753 permanently.
-  let recorded = null;
+  // Collect ALL writes: settling the Intake now chains straight into an Architect
+  // pass, so this turn persists twice and asserting on "the last one" would silently
+  // start testing the Architect instead.
+  const recorded = [];
   const deps = baseDeps({
     callModel: async () => streamOf([toolStart('intake_complete'), jsonDelta('{"probe_mode":"gapfinder","coverage":"load_bearing","minutes_estimate":15}')]),
   });
-  deps.db.recordChatExchange = async (a) => { recorded = a; return true; };
+  deps.db.recordChatExchange = async (a) => { recorded.push(a); return true; };
   await chat.handleProbeDesignChat(REQ({ messages: [{ role: 'user', content: '15 minutes' }] }), fakeRes(), deps);
-  assert.ok(recorded.assistantContent.trim().length > 0);
-  assert.equal(recorded.agent, 'probe_intake');
+  const intake = recorded.find((r) => r.agent === 'probe_intake');
+  assert.ok(intake, 'the Intake turn must be written down');
+  assert.ok(intake.assistantContent.trim().length > 0);
+  for (const r of recorded) {
+    assert.ok(r.assistantContent.trim().length > 0, `${r.agent} persisted an empty assistant message`);
+  }
 });
 
 test('the persist uses the field names db._writeExchange actually reads', async () => {
@@ -441,4 +448,98 @@ test('a first turn with NO client messages still carries the carve context', asy
   await chat.handleProbeDesignChat({ user_id: 'p', body: { sessionId: 's1', materialId: 'm1' } }, fakeRes(), deps);
   assert.equal(sent.length, 1);
   assert.ok(/Principles:/.test(sent[0].content));
+});
+
+// ── the dead end (found by driving it, 2026-09-01) ───────────────────
+// The professor clicked "a map of the class", the dots ran for a second, and the
+// screen went quiet. No error, no server log — because nothing had FAILED. The
+// handler advanced the phase, emitted `phase`, and ended the turn, and nothing spoke
+// next. There is no professor input between the Intake settling and the Architect
+// compiling, so he was left looking at a finished-looking conversation that needed a
+// message to un-stick it.
+//
+// The client comment said "the Architect speaks next" — the intent, not the
+// behaviour. Two comments in this feature have now described a thing the code did not
+// do; both read fine.
+
+test('settling the Intake runs the ARCHITECT in the same turn', async () => {
+  let call = 0;
+  const deps = baseDeps({
+    callModel: async () => {
+      call += 1;
+      if (call === 1) {
+        return streamOf([toolStart('intake_complete'),
+          jsonDelta('{"probe_mode":"gapfinder","coverage":"every_principle","minutes_estimate":11}')]);
+      }
+      return streamOf([toolStart('propose_scan'), jsonDelta(JSON.stringify(VALID_PLAN))]);
+    },
+  });
+  deps.db.getProbeMaterialConfig = async () => ({ payload: VALID_CARVE, status: 'ready', probeConfig: {} });
+  const res = fakeRes();
+  await chat.handleProbeDesignChat(REQ(), res, deps);
+
+  assert.equal(call, 2, 'the Architect must run without waiting for another message');
+  assert.ok(res.events.some((e) => e.type === 'plan'), 'and the professor must end the turn holding a plan');
+});
+
+test("what the Intake settled reaches the Architect, not an empty context", async () => {
+  let architectSaw = null;
+  let call = 0;
+  const deps = baseDeps({
+    callModel: async (_sys, msgs) => {
+      call += 1;
+      if (call === 1) {
+        return streamOf([toolStart('intake_complete'),
+          jsonDelta('{"probe_mode":"gapfinder","coverage":"top_structure","minutes_estimate":11,"notes":"we have not covered resizing"}')]);
+      }
+      architectSaw = msgs[0].content;
+      return streamOf([toolStart('propose_scan'), jsonDelta(JSON.stringify(VALID_PLAN))]);
+    },
+  });
+  deps.db.getProbeMaterialConfig = async () => ({ payload: VALID_CARVE, status: 'ready', probeConfig: {} });
+  await chat.handleProbeDesignChat(REQ(), fakeRes(), deps);
+  assert.ok(architectSaw.includes('top_structure'));
+  // The third drop ground arrives through `notes` or not at all — an Architect that
+  // never hears "we have not covered resizing" cannot mark it skipped.
+  assert.ok(architectSaw.includes('we have not covered resizing'));
+});
+
+test('the settled intake is stashed so a RESUMED session still has it', async () => {
+  const writes = [];
+  let call = 0;
+  const deps = baseDeps({
+    callModel: async () => {
+      call += 1;
+      if (call === 1) {
+        return streamOf([toolStart('intake_complete'),
+          jsonDelta('{"probe_mode":"gapfinder","coverage":"every_principle","minutes_estimate":11}')]);
+      }
+      return streamOf([toolStart('propose_scan'), jsonDelta(JSON.stringify(VALID_PLAN))]);
+    },
+  });
+  deps.db.getProbeMaterialConfig = async () => ({ payload: VALID_CARVE, status: 'ready', probeConfig: {} });
+  deps.db.setProbeConfig = async (_m, _u, cfg) => { writes.push(cfg); return true; };
+  await chat.handleProbeDesignChat(REQ(), fakeRes(), deps);
+  assert.ok(writes.some((w) => w.pending_intake && w.pending_intake.probe_mode === 'gapfinder'),
+    'a closed tab must not lose the door the professor chose');
+});
+
+test('an Architect that fails after a good Intake reports it, rather than going quiet', async () => {
+  // The failure shape that produced the original dead end: the turn must never end
+  // with the professor holding nothing and no explanation.
+  let call = 0;
+  const deps = baseDeps({
+    callModel: async () => {
+      call += 1;
+      if (call === 1) {
+        return streamOf([toolStart('intake_complete'),
+          jsonDelta('{"probe_mode":"gapfinder","coverage":"every_principle","minutes_estimate":11}')]);
+      }
+      return streamOf([]);   // the Architect says nothing at all
+    },
+  });
+  deps.db.getProbeMaterialConfig = async () => ({ payload: VALID_CARVE, status: 'ready', probeConfig: {} });
+  const res = fakeRes();
+  await chat.handleProbeDesignChat(REQ(), res, deps);
+  assert.ok(res.events.some((e) => e.type === 'retry'), 'silence must surface as something');
 });
