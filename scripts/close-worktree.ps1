@@ -82,12 +82,61 @@ if ($LASTEXITCODE -ne 0) { Die "not a git repository: $Repo" }
 
 $wtPath = $null
 $current = $null
+$currentHead = $null
+$detached = @{}
 foreach ($line in $porcelain) {
-  if ($line -like 'worktree *') { $current = $line.Substring(9).Trim() }
+  if ($line -like 'worktree *')  { $current = $line.Substring(9).Trim(); $currentHead = $null }
+  elseif ($line -like 'HEAD *')  { $currentHead = $line.Substring(5).Trim() }
+  elseif ($line -eq 'detached')  { $detached[$current] = $currentHead }
   elseif ($line -eq "branch refs/heads/$Branch") { $wtPath = $current }
 }
 
-if (-not $wtPath) { Die "no worktree is checked out on branch '$Branch'. Existing worktrees:`n$($porcelain -join "`n")" }
+if (-not $wtPath) {
+  # "No worktree holds this branch" has THREE causes that want three different
+  # answers, and collapsing them into one message sends you hunting for a
+  # problem that isn't there. Diagnose instead of guessing.
+  #
+  #   a) SOMEBODY ALREADY LANDED IT. The commits are in main; the branch and its
+  #      worktree may already be gone. Nothing is wrong and nothing is left to
+  #      do -- but the old message read like a setup error.
+  #   b) THE WORKTREE IS DETACHED. git prints `detached` in place of
+  #      `branch refs/heads/...`, so the loop above never matches even though
+  #      the folder is sitting right there on the branch tip. One checkout fixes
+  #      it, and you cannot guess that from "no worktree".
+  #   c) Genuinely no such branch.
+  #
+  # Origin: Taylor 2026-09-03 -- (a) and (b) both surfaced as (c) in one sitting.
+
+  $tip = & git -C $Repo rev-parse --verify --quiet "refs/heads/$Branch"
+
+  if ($tip) {
+    & git -C $Repo merge-base --is-ancestor $Branch main
+    if ($LASTEXITCODE -eq 0) {
+      Ok "'$Branch' is ALREADY MERGED into main -- nothing to land."
+      Warn "the branch still exists. Delete it with:"
+      Warn "    git -C `"$Repo`" branch -d $Branch"
+      exit 0
+    }
+
+    $stray = $detached.GetEnumerator() | Where-Object { $_.Value -eq $tip.Trim() } | Select-Object -First 1
+    if ($stray) {
+      Die "'$Branch' has a worktree at $($stray.Key), but it is in DETACHED HEAD -- git does not report it as holding the branch. Reattach it first:`n    git -C `"$($stray.Key)`" checkout $Branch"
+    }
+
+    Die "no worktree is checked out on branch '$Branch'. Existing worktrees:`n$($porcelain -join "`n")"
+  }
+
+  # The branch itself is gone. If main carries a merge commit naming it, it
+  # landed -- almost always another session running this same script.
+  $landed = & git -C $Repo log main --merges --oneline "--grep=$Branch" -1
+  if ($landed) {
+    Ok "'$Branch' was ALREADY LANDED and cleaned up -- nothing to do."
+    Ok "  $landed"
+    exit 0
+  }
+
+  Die "there is no branch '$Branch', and no worktree holding it. Existing worktrees:`n$($porcelain -join "`n")"
+}
 
 $wtFull   = [IO.Path]::GetFullPath($wtPath)
 $repoFull = [IO.Path]::GetFullPath($Repo)
