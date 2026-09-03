@@ -310,6 +310,57 @@ function loadPrices() {
   }
 }
 
+// Resolve the per-million-token rates for a model id, in three rungs:
+//   1. exact key hit in prices.models
+//   2. else the LONGEST key that `model` starts with, at a `-` boundary
+//   3. else prices._fallback_model
+//
+// Rung 1 is an optimization, not a tie-break: an exact key IS its own longest
+// prefix, so rungs 1 and 2 can never disagree. Ordering between them is
+// unobservable -- don't write a test claiming to pin it.
+//
+// Rung 2 exists because the Anthropic SDK reports DATED model ids
+// (`claude-haiku-4-5-20251001`) while model-prices.json keys the bare family
+// (`claude-haiku-4-5`). Without it every dated row fell straight through to
+// _fallback_model (opus-4-6, $15/$75 per M) and was priced ~15x too high --
+// 816 live Haiku rows between 2026-05-22 and 2026-09-01 were affected, and
+// total spend read ~31% high. Same resolution order as ratesFor() in
+// scripts/cost_per_student.js -- which lives in the load-rehearsal worktree
+// and is NOT merged to main as of 2026-09-01; keep the two in sync if it lands.
+//
+// AUDIT: prefix matching assumes model ids are family-prefixed. If Anthropic
+// ever ships an id that starts with an existing key but belongs to a DIFFERENT
+// price tier, it would silently inherit the wrong rate. Two things limit the
+// blast radius: longest-match (a more specific key always wins) and the `-`
+// boundary (so `claude-opus-4-60` does NOT inherit `claude-opus-4-6`). The real
+// guard is still adding each new id to model-prices.json explicitly.
+//
+// AUDIT: rung 3 remains silent. An id sharing NO prefix with any key -- an old
+// naming scheme, or a non-Anthropic provider id like Ollama's `qwen3:8b` --
+// still prices at the opus-4-6 fallback with no signal. That is the same class
+// of silent mispricing this fix removes for dated ids, just via a different miss.
+function ratesForModel(model, prices) {
+  if (!prices || !prices.models) return null;
+  if (typeof model === 'string' && prices.models[model]) {
+    return prices.models[model];
+  }
+  if (typeof model === 'string') {
+    let best = null;
+    for (const key of Object.keys(prices.models)) {
+      if (!model.startsWith(key)) continue;
+      // Boundary: the remainder must be empty or start a new `-` segment, so
+      // a hypothetical `claude-opus-4-60` cannot inherit `claude-opus-4-6`.
+      const rest = model.slice(key.length);
+      if (rest !== '' && rest[0] !== '-') continue;
+      if (best === null || key.length > best.length) best = key;
+    }
+    if (best !== null) return prices.models[best];
+  }
+  return (
+    (prices._fallback_model && prices.models[prices._fallback_model]) || null
+  );
+}
+
 // Pure function. Given a usage row + a parsed prices object, return USD cost.
 // Token counts in `usage` are absolute (not millions). Prices in `prices.models`
 // are USD per 1M tokens.
@@ -320,15 +371,16 @@ function loadPrices() {
 // + cache_creation_input_tokens * cache_creation_price / 1e6
 // + cache_read_input_tokens * cache_read_price / 1e6
 //
-// Returns 0 if model is unknown and there's no fallback. Callers that need to
-// distinguish "real zero" from "unknown model" can check prices.models[model].
+// Rates are resolved by ratesForModel() above: exact key, then longest `-`
+// bounded prefix, then _fallback_model. Returns 0 only when no rung matches
+// (no fallback configured). NOTE: `prices.models[model]` is NO LONGER a valid
+// "was this priced?" check -- a dated id is absent from the table and still
+// prices correctly. There is currently no exported way to ask; add one if a
+// caller needs it.
 function calcCost(usage, prices) {
   if (!prices || !prices.models) return 0;
   const model = usage.model;
-  const rates =
-    prices.models[model] ||
-    (prices._fallback_model && prices.models[prices._fallback_model]) ||
-    null;
+  const rates = ratesForModel(model, prices);
   if (!rates) return 0;
 
   const inputT = usage.inputTokens || usage.input_tokens || 0;
