@@ -37,7 +37,36 @@ Single source of truth for what we're building for this pilot. If it's not in he
 ---
 
 ## Grading scale
-Replace the numeric grading scale with a tiered scale: **Core → Advanced → Mastery** (naming TBD — confirm final tier names and count with Reynolds).
+
+**THE LADDER — authored by Taylor 2026-09-01. Sent to Scott on #348; he rules, Reynolds
+confirms the names and the count.**
+
+| Tier | The learner… |
+|---|---|
+| **Practicing** | cannot derive the causal chain at all |
+| **Forming** | almost derives it, but not quite |
+| **Core** | derives it **after a nudge** |
+| **Advanced** | derives it **cold**, with no nudge |
+| **Mastery** | derives it cold **and** applies it to a transfer case |
+
+**Core is the bar.** A learner should aim for at least Core to feel ready to move forward.
+Practicing is paired with encouragement to keep learning — the two lowest names are
+deliberately non-punitive.
+
+**FIVE tiers, not three.** Three was not enough against real data: 72% of scored principles
+sit below 70, and "derives the chain" is a harder bar than 70, so most of a class would have
+landed in an unnamed state. Practicing and Forming give the majority case a name.
+
+**No weights, no point totals.** A weighted four-dimension rubric was drafted and discarded
+— every tier required the same mechanism level, so mechanism was acting as a *gate*, not a
+weight, and the tiers separate on independence and then transfer. It is a three-question
+decision tree; the arithmetic added nothing to argue about.
+
+**Open, with Scott (#348):** whether **correctness** gates entry to Core (a cleanly derived
+chain to a *wrong* answer currently reads as Core or Advanced), and whether **transfer** can
+promote a learner who still needs a nudge. Also unchanged: where the tiers cut against the
+Scorer's actual distribution.
+
 - Each tier needs a clear, explicit rubric — not just a score cutoff translated into a label. A student (and Reynolds) should be able to read the rubric and know exactly what separates "Core" from "Advanced" for a given concept.
 - **REVISED 2026-09-01 (Taylor): ONE general-purpose rubric, not one per class.** This line
   previously said the rubric content would differ by class. It does not. The tier definitions
