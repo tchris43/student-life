@@ -6,16 +6,17 @@
   <title>Summit — Course (Student View)</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
   <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/summit-ui.css">
   <style>
     body {
       margin: 0; padding: 0;
       font-family: system-ui, -apple-system, sans-serif;
-      color: #222; line-height: 1.5; background: white;
+      color: var(--su-ink); line-height: 1.5; background: white;
     }
 
     .page-header {
-      background: linear-gradient(135deg, #1a1a3e 0%, #2a2a52 100%);
-      border-bottom: 1px solid #3a3a5e;
+      background: var(--su-accent-deep);   /* solid, matching .su-band -- no gradient */
+      border-bottom: 1px solid var(--su-accent-on-dark);
       padding: 16px 24px;
       display: flex; align-items: center; justify-content: space-between;
     }
@@ -28,7 +29,7 @@
       margin: 0; font-size: 1.05em; font-weight: 600;
       letter-spacing: 0.05em; color: #ffffff;
     }
-    .page-header .breadcrumb { font-size: 0.85em; color: #a0a0c0; margin-left: 12px; }
+    .page-header .breadcrumb { font-size: 0.85em; color: var(--su-accent-soft); margin-left: 12px; }
     .page-header .breadcrumb a { color: var(--su-on-accent, #FFFFFF); text-decoration: none; }
     .page-header .breadcrumb a:hover { color: #ffffff; text-decoration: underline; }
 
@@ -45,7 +46,7 @@
       font-size: 0.9em; color: #6b5500;
     }
     .preview-banner a {
-      color: #1a1a3e;
+      color: var(--su-accent-deep);
       text-decoration: none;
       font-weight: 500;
       font-size: 0.9em;
@@ -53,17 +54,17 @@
     .preview-banner a:hover { text-decoration: underline; }
 
     .course-hero { margin-bottom: 36px; }
-    .course-hero h1 { font-size: 1.6em; font-weight: 600; margin: 0 0 8px 0; color: #1a1a3e; }
-    .course-hero .description { color: #555; margin: 0 0 12px 0; max-width: 640px; }
-    .course-hero .description.empty { color: #999; font-style: italic; }
+    .course-hero h1 { font-size: 1.6em; font-weight: 600; margin: 0 0 8px 0; color: var(--su-accent-deep); }
+    .course-hero .description { color: var(--su-mid); margin: 0 0 12px 0; max-width: 640px; }
+    .course-hero .description.empty { color: var(--su-mute); font-style: italic; }
 
     .section { margin-bottom: 40px; }
-    .section h2 { font-size: 1.15em; margin: 0 0 12px 0; color: #444; font-weight: 600; }
-    .section .section-sub { font-size: 0.85em; color: #888; margin: 0 0 16px 0; }
+    .section h2 { font-size: 1.15em; margin: 0 0 12px 0; color: var(--su-mid); font-weight: 600; }
+    .section .section-sub { font-size: 0.85em; color: var(--su-mute); margin: 0 0 16px 0; }
 
     .item-row {
       display: flex; align-items: center; justify-content: space-between; gap: 16px;
-      background: white; border: 1px solid #e5e5e5; border-radius: 8px;
+      background: white; border: 1px solid var(--su-hair); border-radius: 8px;
       padding: 14px 16px; margin-bottom: 10px;
     }
     .item-row.locked {
@@ -72,8 +73,8 @@
     }
     .item-row .left { min-width: 0; flex-grow: 1; }
     .item-row .name-line { display: flex; align-items: center; gap: 8px; margin: 0 0 4px 0; flex-wrap: wrap; }
-    .item-row .name { font-weight: 600; color: #1a1a3e; }
-    .item-row.locked .name { color: #777; }
+    .item-row .name { font-weight: 600; color: var(--su-accent-deep); }
+    .item-row.locked .name { color: var(--su-mute); }
     .item-row .type-badge {
       font-size: 0.7em; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;
       padding: 2px 7px; border-radius: 999px;
@@ -83,40 +84,40 @@
     .item-row .status-badge {
       font-size: 0.7em; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;
       padding: 2px 7px; border-radius: 999px;
-      background: #f5f5f8; color: #666;
+      background: var(--su-bg-alt); color: var(--su-mid);
     }
-    .item-row .status-badge.in-progress { background: #fdf2e8; color: #b8590f; }
-    .item-row .desc { font-size: 0.88em; color: #666; margin: 4px 0 0 0; }
-    .item-row .meta { font-size: 0.82em; color: #888; margin: 4px 0 0 0; }
+    .item-row .status-badge.in-progress { background: #fdf2e8; color: var(--su-shaky); }
+    .item-row .desc { font-size: 0.88em; color: var(--su-mid); margin: 4px 0 0 0; }
+    .item-row .meta { font-size: 0.82em; color: var(--su-mute); margin: 4px 0 0 0; }
     .item-row .right { flex-shrink: 0; }
 
     button.primary, a.primary {
-      padding: 10px 18px; font-size: 0.95em; background: #e85d4a; color: white;
+      padding: 10px 18px; font-size: 0.95em; background: var(--su-accent); color: white;
       border: none; border-radius: 6px; cursor: pointer; font-weight: 500;
       min-height: 40px; text-decoration: none;
       display: inline-flex; align-items: center; justify-content: center;
     }
-    button.primary:hover, a.primary:hover { background: #d04a37; }
+    button.primary:hover, a.primary:hover { background: var(--su-accent-deep); }
     button.primary:disabled, a.primary.disabled {
       background: #ccc; cursor: not-allowed; pointer-events: none;
     }
     button.secondary, a.secondary {
-      padding: 10px 18px; font-size: 0.95em; background: white; color: #444;
-      border: 1px solid #cfcfd6; border-radius: 6px; cursor: pointer; min-height: 40px;
+      padding: 10px 18px; font-size: 0.95em; background: white; color: var(--su-mid);
+      border: 1px solid var(--su-hair); border-radius: 6px; cursor: pointer; min-height: 40px;
       text-decoration: none; display: inline-flex; align-items: center; justify-content: center;
     }
-    button.secondary:hover, a.secondary:hover { background: #f5f5f8; }
+    button.secondary:hover, a.secondary:hover { background: var(--su-bg-alt); }
     button.locked-btn {
-      padding: 10px 18px; font-size: 0.9em; background: #f5f5f8; color: #888;
+      padding: 10px 18px; font-size: 0.9em; background: var(--su-bg-alt); color: var(--su-mute);
       border: 1px solid #e0e0e6; border-radius: 6px;
       cursor: not-allowed; min-height: 40px;
       display: inline-flex; align-items: center; gap: 6px;
     }
 
-    .empty-list { color: #888; font-style: italic; padding: 12px 0; }
-    .loading { text-align: center; color: #888; padding: 40px; }
+    .empty-list { color: var(--su-mute); font-style: italic; padding: 12px 0; }
+    .loading { text-align: center; color: var(--su-mute); padding: 40px; }
     .error-banner {
-      background: #fff5f5; border: 1px solid #f5c6cb; color: #721c24;
+      background: var(--su-gap-wash); border: 1px solid var(--su-gap-wash); color: #721c24;
       padding: 12px 16px; border-radius: 6px; margin-bottom: 16px;
     }
 
@@ -139,8 +140,8 @@
         <polygon points="14,1 19,2.5 14,4" fill="#e85d4a"/>
       </svg>
       <h1>SUMMIT</h1>
-      <span class="breadcrumb"><a href="/onboarding/dashboard.html">← Dashboard</a></span>
     </a>
+      <span class="breadcrumb"><a href="/onboarding/dashboard.html">← Dashboard</a></span>
   </header>
 
   <main class="container" id="container">
