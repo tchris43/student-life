@@ -100,13 +100,15 @@ test('paywall ?stripe=1 view shows Stripe Buy (not interest-capture)', async ({ 
 
   // Hero copy switches to "out of credits"
   await expect(page.locator('#hero-title')).toContainText('used all your credits');
-  await expect(page.locator('#hero-subtitle')).toContainText('$1.60');
+  // Migration 099: the 5-credit pack was retired; the paid path is the
+  // $7.99/mo subscription (Taylor ruled 2026-09-01).
+  await expect(page.locator('#hero-subtitle')).toContainText('$7.99/month');
 
   // Stripe card is visible; interest card is hidden
   await expect(page.locator('#stripe-card')).toBeVisible();
   await expect(page.locator('#interest-card')).toBeHidden();
-  await expect(page.locator('#add-payment-btn')).toContainText('Buy 5 credits');
-  await expect(page.locator('#add-payment-btn')).toContainText('$1.60');
+  await expect(page.locator('#add-payment-btn')).toContainText('Subscribe');
+  await expect(page.locator('#add-payment-btn')).toContainText('$7.99/month');
 });
 
 // =====================================================
@@ -345,12 +347,23 @@ test('Stripe Buy click WITH Supabase session attaches Authorization: Bearer head
     { key: SUPABASE_AUTH_KEY, session: mockSession() },
   );
 
+  // DETERMINISM (2026-09-01): `requestSeen` is assigned inside the route handler,
+  // but the old wait was page.waitForRequest(), which resolves when the request
+  // is ISSUED — strictly before the handler runs. The assertion below raced that
+  // assignment and read null whenever the handler lost. It won for a long time;
+  // an unrelated paywall.html edit shifted the timing and it began losing every
+  // run. Waiting on a promise the HANDLER resolves removes the race at its
+  // source rather than widening a timeout. The behaviour under test — a Bearer
+  // header on the checkout call — is unchanged.
+  let resolveSeen;
+  const seenPromise = new Promise((resolve) => { resolveSeen = resolve; });
   let requestSeen = null;
   await page.route('**/api/stripe/create-checkout', async (route) => {
     requestSeen = {
       method: route.request().method(),
       headers: route.request().headers(),
     };
+    resolveSeen();
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -362,11 +375,14 @@ test('Stripe Buy click WITH Supabase session attaches Authorization: Bearer head
   await page.goto('/onboarding/paywall.html?stripe=1');
   await page.waitForFunction(() => typeof window.authedFetch === 'function', { timeout: 5000 });
 
-  // CRITICAL: set up waitForRequest BEFORE click. The fetch happens during
-  // the click promise chain, so we need to be listening first.
-  const requestPromise = page.waitForRequest('**/api/stripe/create-checkout', { timeout: 5000 });
   await page.click('#add-payment-btn');
-  await requestPromise;
+  // Resolved by the route handler AFTER it records the request, so requestSeen
+  // is guaranteed populated by the time this returns.
+  await Promise.race([
+    seenPromise,
+    new Promise((_, reject) => setTimeout(
+      () => reject(new Error('create-checkout was never requested')), 5000)),
+  ]);
 
   expect(requestSeen).not.toBeNull();
   expect(requestSeen.method).toBe('POST');

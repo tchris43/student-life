@@ -348,9 +348,13 @@ test('webhook spec 11: partial-spend refund → atomicStripeRefund result reflec
 test('webhook spec 12: unhandled event type → 200, idempotency recorded', async (t) => {
   const record = freshRecord();
   installDefaultMocks(record);
+  // NOTE: this was 'customer.subscription.deleted' until migration 099, which
+  // added real handling for the customer.subscription.* family. The spec is
+  // about the UNHANDLED fallback, so it needs a type Summit genuinely ignores —
+  // not a type that happens to be unhandled today and gets implemented later.
   const evt = {
     id: 'evt_unhandled',
-    type: 'customer.subscription.deleted',
+    type: 'payment_intent.created',
     data: { object: {} },
   };
   __setMockStripeClient(makeMockStripe(record, { event: evt }));

@@ -319,7 +319,10 @@ test('gate edge: creditBalance=0 + projectId in body → 402 no_credits, NOT rou
   // credit-less non-bypass user gets 402 (correct gating), not a probe.
   assert.equal(res.status, 402, 'project start is paywalled, not silently dropped into a sourceless probe');
   const body = await res.json();
-  assert.equal(body.error, 'no_credits');
+  // Migration 099 renamed this from 'no_credits' to 'no_access': credits are no
+  // longer the only paid path, so the old name would misreport a lapsed
+  // subscriber as merely out of credits. No frontend consumed the old string.
+  assert.equal(body.error, 'no_access');
 });
 
 // EDGE 5: explicit Probe button (probe:true) STILL routes to Probe even

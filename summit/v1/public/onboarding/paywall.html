@@ -231,7 +231,7 @@
     <!-- Stripe Checkout — SHOWN only with ?stripe=1 query param (testing only
          while LLC is pending and live mode isn't active). -->
     <div class="card hidden" id="stripe-card">
-      <button id="add-payment-btn">Buy 5 credits &mdash; $1.60</button>
+      <button id="add-payment-btn">Subscribe &mdash; $7.99/month</button>
       <div class="error" id="stripe-error"></div>
     </div>
 
@@ -257,7 +257,7 @@
       document.getElementById('stripe-card').classList.remove('hidden');
       document.getElementById('hero-title').textContent = "You've used all your credits";
       document.getElementById('hero-subtitle').innerHTML =
-        'Get 5 more credits to keep learning &mdash; <strong>$1.60</strong> (about $0.32 per session).';
+        'Keep learning with full access &mdash; <strong>$7.99/month</strong>. Cancel anytime; access runs to the end of the period you paid for.';
     }
 
     // ============================================================
@@ -432,11 +432,16 @@
             stripeError.textContent = 'Please sign in again — your session may have expired.';
           } else if (res.status === 503) {
             stripeError.textContent = 'Payment system is being set up. Please try again later.';
+          } else if (res.status === 409) {
+            // create-checkout refuses a second subscription for the same user.
+            // Without this the learner sees a raw error code and can keep
+            // clicking, which is how double billing starts.
+            stripeError.textContent = 'You already have an active subscription.';
           } else {
             stripeError.textContent = data.error || 'Something went wrong. Please try again.';
           }
           stripeBtn.disabled = false;
-          stripeBtn.textContent = 'Buy 5 credits — $1.60';
+          stripeBtn.textContent = 'Subscribe — $7.99/month';
           return;
         }
         const data = await res.json();
@@ -445,12 +450,12 @@
         } else {
           stripeError.textContent = 'Unexpected response. Please refresh and try again.';
           stripeBtn.disabled = false;
-          stripeBtn.textContent = 'Buy 5 credits — $1.60';
+          stripeBtn.textContent = 'Subscribe — $7.99/month';
         }
       } catch (err) {
         stripeError.textContent = 'Network error. Please check your connection and try again.';
         stripeBtn.disabled = false;
-        stripeBtn.textContent = 'Buy 5 credits — $1.60';
+        stripeBtn.textContent = 'Subscribe — $7.99/month';
       }
     });
   </script>

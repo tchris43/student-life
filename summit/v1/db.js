@@ -401,6 +401,11 @@ function _sessionRowToMeta(row) {
     // end_intake decrement checks userId truthiness before attempting RPC.
     userId: row.user_id ?? null,
     isBypassSession: !!row.is_bypass_session,
+    // Migration 099. How this session was paid for: 'bypass' | 'subscription' |
+    // 'credits'. NULL on every pre-099 row, which is why it defaults to
+    // 'credits' here rather than staying null — the decrement sites branch on
+    // it, and a null would make an old resumed session stop charging.
+    accessMode: row.access_mode ?? 'credits',
     // end_loop transfer_problem state (2026-05-27, migration 011). NULL when
     // no close is in flight. When set, contains {application_problem, tier?,
     // brief_summary?} — A3's tool input persisted across the turn boundary
@@ -953,6 +958,9 @@ async function _writeTokenUsage(row) {
     // data; only an explicitly-set level is stored.
     effort: row.effort || null,
     is_test: row.isTest === true,
+    // Migration 099. NULL = unpriced/unknown, NOT free. token-usage.js computes
+    // this; see the AUDIT there on why an unknown price must not become 0.
+    cost_usd: row.costUsd == null ? null : row.costUsd,
     created_at: row.createdAt,
   });
   if (error) throw new Error(`insert token_usage: ${error.message}`);
@@ -1392,6 +1400,132 @@ async function atomicDecrementCredit(userId) {
 }
 
 // ============================================================
+// Subscriptions — $7.99/mo full access (migration 099)
+// ============================================================
+//
+// Stripe is the source of truth. These functions read/write a local mirror so
+// the paywall gate can decide whether to serve a turn without a network call.
+//
+// ACCESS RULE, in one place so it cannot drift: a subscription grants access
+// when status is 'active' or 'trialing'. Everything else does not. cancel_at_
+// period_end is deliberately NOT part of it — a user who cancels keeps what
+// they paid for until current_period_end (Taylor ruled 2026-09-01), and gating
+// on the flag would cut them off the moment they clicked cancel.
+const SUBSCRIPTION_ACTIVE_STATUSES = new Set(['active', 'trialing']);
+
+// Read a user's subscription. Returns null when they have none.
+// Never throws — a subscription read failure must degrade to "no subscription"
+// rather than break the turn, because the credit path is still a valid way in.
+async function getSubscription(userId) {
+  const client = getClient();
+  if (!client || !userId) return null;
+  const { data, error } = await client
+    .from('subscriptions')
+    .select('user_id, stripe_customer_id, stripe_subscription_id, status, current_period_start, current_period_end, cancel_at_period_end, spend_cap_usd')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] getSubscription failed user=${userId}:`, error.message);
+    return null;
+  }
+  if (!data) return null;
+  return {
+    userId: data.user_id,
+    stripeCustomerId: data.stripe_customer_id,
+    stripeSubscriptionId: data.stripe_subscription_id,
+    status: data.status,
+    currentPeriodStart: data.current_period_start,
+    currentPeriodEnd: data.current_period_end,
+    cancelAtPeriodEnd: data.cancel_at_period_end === true,
+    spendCapUsd: data.spend_cap_usd == null ? null : Number(data.spend_cap_usd),
+    // Derived once here so no call site re-implements the status check.
+    isActive: SUBSCRIPTION_ACTIVE_STATUSES.has(data.status),
+  };
+}
+
+// Resolve the OWNER of a Stripe subscription/customer.
+//
+// WHY THIS EXISTS: only `checkout.session.completed` carries client_reference_id
+// (our user id). Every later subscription event — renewals, cancellations,
+// payment failures — identifies the customer by Stripe ids only. Without this
+// lookup those events have no user to apply to and the local mirror goes stale
+// the moment anything changes after signup.
+//
+// Prefers the subscription id (exact); falls back to customer id, which covers
+// the case where a subscription was replaced but the customer persists.
+async function getSubscriptionByStripe({ subscriptionId, customerId }) {
+  const client = getClient();
+  if (!client) return null;
+  for (const [column, value] of [
+    ['stripe_subscription_id', subscriptionId],
+    ['stripe_customer_id', customerId],
+  ]) {
+    if (!value) continue;
+    const { data, error } = await client
+      .from('subscriptions')
+      .select('user_id, stripe_customer_id, stripe_subscription_id, status')
+      .eq(column, value)
+      .maybeSingle();
+    if (error) {
+      console.error(`[db] getSubscriptionByStripe ${column} failed:`, error.message);
+      continue;
+    }
+    if (data) return { userId: data.user_id, stripeCustomerId: data.stripe_customer_id, stripeSubscriptionId: data.stripe_subscription_id, status: data.status };
+  }
+  return null;
+}
+
+// Upsert from a Stripe webhook. Keyed on user_id (one row per user), so a
+// resubscribe overwrites the old row and carries the new Stripe ids with it.
+//
+// AUDIT: THROWS on failure, unlike getSubscription. A webhook that cannot
+// persist must return 500 so Stripe retries — swallowing it would leave a
+// paying customer with no access and no trace.
+async function upsertSubscription({
+  userId, stripeCustomerId, stripeSubscriptionId, status,
+  currentPeriodStart, currentPeriodEnd, cancelAtPeriodEnd,
+}) {
+  const client = getClient();
+  if (!client) throw new Error('upsertSubscription requires Supabase to be configured');
+  if (!userId) throw new Error('upsertSubscription requires a userId');
+  const { error } = await client
+    .from('subscriptions')
+    .upsert({
+      user_id: userId,
+      stripe_customer_id: stripeCustomerId,
+      stripe_subscription_id: stripeSubscriptionId,
+      status,
+      current_period_start: currentPeriodStart,
+      current_period_end: currentPeriodEnd,
+      cancel_at_period_end: cancelAtPeriodEnd === true,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'user_id' });
+  if (error) throw new Error(`upsertSubscription: ${error.message}`);
+  return true;
+}
+
+// USD spent on this user's model calls since `since` (their period start).
+//
+// AUDIT: returns null — NOT 0 — when the read fails. 0 would read as "spent
+// nothing" and hand a subscriber unlimited access on a transient DB blip; the
+// caller decides what an unknown spend means (it fails OPEN, serving the turn,
+// because blocking a paying user on a read error is the worse failure).
+async function getPeriodSpendUsd(userId, since) {
+  const client = getClient();
+  if (!client || !userId || !since) return null;
+  const { data, error } = await client.rpc('subscription_period_spend', {
+    p_user_id: userId,
+    p_since: since,
+  });
+  if (error) {
+    console.error(`[db] getPeriodSpendUsd failed user=${userId}:`, error.message);
+    return null;
+  }
+  const n = Number(data);
+  return Number.isFinite(n) ? n : null;
+}
+
+// ============================================================
 // Why Summit — free-taste entitlement (migration 032)
 // Reuses free_full_session_claims (3-state: no row=available,
 // 'in_progress'=claimed/resumable, 'consumed'=used). See
@@ -1554,6 +1688,9 @@ async function insertSessionStub({
   projectId = null,
   bypassProjectCurriculum = false,
   tasteVariant = null,
+  // Migration 099. Defaulted to 'credits' so any caller that predates the
+  // subscription path keeps its exact previous behaviour at the decrement sites.
+  accessMode = 'credits',
 }) {
   const client = getClient();
   if (!client) throw new Error('insertSessionStub requires Supabase to be configured');
@@ -1565,6 +1702,7 @@ async function insertSessionStub({
     session_id: sessionId,
     user_id: userId,
     is_bypass_session: !!isBypassSession,
+    access_mode: accessMode,
     created_at: now,
     last_activity: now,
     message_count: 0,
@@ -7148,6 +7286,12 @@ module.exports = {
   recordTermsAcceptance,
   getLatestTermsAcceptance,
   atomicDecrementCredit,
+  // Subscriptions ($7.99/mo full access, migration 099)
+  getSubscription,
+  getSubscriptionByStripe,
+  upsertSubscription,
+  getPeriodSpendUsd,
+  SUBSCRIPTION_ACTIVE_STATUSES,
   // Why Summit free-taste entitlement (migration 032)
   getWhySummitEntitlement,
   claimFreeSession,

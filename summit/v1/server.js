@@ -66,6 +66,7 @@ const generatedCount = require('./lib/generated-count.js');
 // #321 — the session score, computed from A4's emitted counts. Pure + unit-tested.
 const { computeSessionScore, RUBRIC_VERSION_LEGACY } = require('./lib/computed-score.js');
 const { isProjectTrackSession } = require('./lib/project-track.js');
+const subscriptionAccess = require('./lib/subscription-access.js');
 const outboundWrites = require('./lib/outbound-writes.js');
 const projectSessionContext = require('./lib/project-session-context.js');
 
@@ -3005,10 +3006,27 @@ app.post('/api/chat', async (req, res) => {
         const explicitProbe = !!(req.body && req.body.probe === true);
         const startingProjectSession = !!(req.body && req.body.projectId);
         const routingProfile = await db.getProfile(req.user_id);
+
+        // Migration 099 — a SUBSCRIBER IS NOT A FREE-TIER EXPLORER.
+        // This branch reads creditBalance === 0 as "free tier", which was true
+        // while credits were the only paid path. A $7.99/mo subscriber holds
+        // ZERO credits by design, so without this check every subscriber is
+        // hijacked into the freemium probe and never reaches the paid session
+        // they are being billed for — silently, since the probe works fine.
+        //
+        // Read only in the case that would otherwise be hijacked (0 credits,
+        // non-bypass), so the common paths cost no extra query.
+        let routingHasSubscription = false;
+        if (routingProfile && routingProfile.creditBalance === 0 && !routingProfile.isBypass) {
+          const routingSub = await db.getSubscription(req.user_id);
+          routingHasSubscription = !!(routingSub && routingSub.isActive);
+        }
+
         if (
           explicitProbe
           || (!startingProjectSession
-            && routingProfile && routingProfile.creditBalance === 0 && !routingProfile.isBypass)
+            && routingProfile && routingProfile.creditBalance === 0 && !routingProfile.isBypass
+            && !routingHasSubscription)
         ) {
           return probeChat.handleProbeChat(req, res, {
             db,
@@ -3041,6 +3059,10 @@ app.post('/api/chat', async (req, res) => {
   // existing session row.
   let sessionUserId = null;
   let sessionIsBypass = false;
+  // Migration 099. 'bypass' | 'subscription' | 'credits'. Decides whether the
+  // credit decrement fires later in this request — a subscriber holds no
+  // credits, so charging them would 402 a paying user mid-session.
+  let sessionAccessMode = 'credits';
   if (isFirstTurn && db.isEnabled()) {
     if (!req.user_id) {
       return res.status(401).json({
@@ -3076,15 +3098,42 @@ app.post('/api/chat', async (req, res) => {
     // than SQL-bypassing all profiles because: (a) no DB state to selectively
     // un-bypass later, (b) auditable in code, (c) one-toggle in Render.
     // Origin: Taylor 2026-05-20.
+    // ---- Access decision (migration 099: subscription | credits | bypass) ----
+    // Order and rationale live in lib/subscription-access.js so the gate, the
+    // status endpoint, and the tests cannot drift apart on a money rule.
+    //
+    // SOFT BLOCK: the spend cap is enforced HERE, and this whole block runs on
+    // the FIRST TURN ONLY. That is what makes the block soft — a session already
+    // under way is never re-gated, so a learner who crosses the cap mid-session
+    // finishes it and meets the wall at their next session start (Taylor ruled
+    // 2026-09-01). Moving this onto every turn would silently make it hard.
     if (process.env.PAYWALL_DISABLED === '1' || profile.isBypass) {
       sessionIsBypass = true;
-    } else if (profile.creditBalance > 0) {
-      sessionIsBypass = false;
+      sessionAccessMode = 'bypass';
     } else {
-      return res.status(402).json({
-        error: 'no_credits',
-        message: 'No sessions remaining. Visit /onboarding/paywall.html to top up.',
+      const access = await subscriptionAccess.resolveAccess({
+        userId: req.user_id, profile, db,
       });
+      if (!access.allowed) {
+        if (access.reason === 'spend_cap_reached') {
+          // 429, not 402: they HAVE paid. A 402 here would send a paying
+          // subscriber to the buy page, which is both wrong and insulting.
+          return res.status(429).json({
+            error: 'spend_cap_reached',
+            message: "You've hit this month's usage limit. It resets when your next billing period starts.",
+            resetAt: access.resetAt,
+          });
+        }
+        return res.status(402).json({
+          error: 'no_access',
+          reason: access.reason,
+          message: access.reason === 'subscription_inactive'
+            ? 'Your subscription is not active. Visit /onboarding/paywall.html to restart it.'
+            : 'No sessions remaining. Visit /onboarding/paywall.html to subscribe.',
+        });
+      }
+      sessionIsBypass = false;
+      sessionAccessMode = access.mode;   // 'subscription' | 'credits'
     }
     sessionUserId = req.user_id;
     // AUDIT: project_id is optional on session creation. Frontend passes
@@ -3145,6 +3194,7 @@ app.post('/api/chat', async (req, res) => {
         sessionId,
         userId: req.user_id,
         isBypassSession: sessionIsBypass,
+        accessMode: sessionAccessMode,
         projectId: projectIdFromBody,
         bypassProjectCurriculum: bypassCurriculumFromBody,
       });
@@ -3170,6 +3220,9 @@ app.post('/api/chat', async (req, res) => {
     // end_intake decrement skips the credit math when userId is null.
     sessionUserId = existingSessionMeta?.userId ?? null;
     sessionIsBypass = !!existingSessionMeta?.isBypassSession;
+    // Migration 099. Defaults to 'credits' in _sessionRowToMeta for pre-099
+    // rows, so a resumed legacy session charges exactly as it did before.
+    sessionAccessMode = existingSessionMeta?.accessMode ?? 'credits';
   }
 
   const resolvedPhase = threeAgent.resolvePhase(existingSessionMeta);
@@ -3235,6 +3288,9 @@ app.post('/api/chat', async (req, res) => {
   if (projectTrack && phase === 'intake') {
     const chargeable = sessionUserId
       && !sessionIsBypass
+      // Migration 099: subscribers hold no credits; charging them would fail
+      // the decrement and 402 a paying user mid-session.
+      && sessionAccessMode !== 'subscription'
       && existingSessionMeta?.tasteVariant !== 'why_summit';
     let charged = false;
 
@@ -4660,7 +4716,8 @@ app.post('/api/chat', async (req, res) => {
         // A2 decrement below so the tested A2 credit/refund path stays untouched.
         let probeCreditDecremented = false;
         let canStartProbe = true;
-        if (sessionUserId && !sessionIsBypass) {
+        // Migration 099: subscribers are not charged a credit (they hold none).
+        if (sessionUserId && !sessionIsBypass && sessionAccessMode !== 'subscription') {
           try {
             const decResult = await db.atomicDecrementCredit(sessionUserId);
             if (decResult.success) {
@@ -4831,7 +4888,9 @@ app.post('/api/chat', async (req, res) => {
       // end_loop (consume hook). taste_variant is SERVER-STAMPED on the row by
       // /api/why-summit/start, never read from the request body, so this skip
       // cannot be forged to get free *standard* sessions.
-      if (sessionUserId && !sessionIsBypass && existingSessionMeta?.tasteVariant !== 'why_summit') {
+      // Migration 099: a SUBSCRIBER is never charged a credit — they hold none,
+      // so decrementing would fail and 402 a paying user mid-session.
+      if (sessionUserId && !sessionIsBypass && sessionAccessMode !== 'subscription' && existingSessionMeta?.tasteVariant !== 'why_summit') {
         try {
           const decResult = await db.atomicDecrementCredit(sessionUserId);
           if (decResult.success) {
@@ -7158,9 +7217,46 @@ app.get('/api/me/credits', async (req, res) => {
     console.error(`[me/credits] profile_missing user=${req.user_id}`);
     return res.status(500).json({ error: 'profile_missing' });
   }
+  // Migration 099: subscription state rides along on the SAME endpoint rather
+  // than a new one, because every caller that cares about "can I start a
+  // session" already polls this. A second endpoint would mean two round trips
+  // and two chances for the UI to render a stale half of the answer.
+  //
+  // AUDIT: read-only and best-effort. A subscription read failure degrades to
+  // "no subscription" in the payload rather than 500ing — this endpoint also
+  // drives the post-purchase poll on success.html, and failing it there would
+  // leave a learner who just paid staring at an error.
+  let subscription = null;
+  try {
+    const sub = await db.getSubscription(req.user_id);
+    if (sub) {
+      let spendUsd = null;
+      if (sub.isActive) {
+        spendUsd = await db.getPeriodSpendUsd(req.user_id, sub.currentPeriodStart);
+      }
+      const capUsd = subscriptionAccess.capForSubscription(sub);
+      subscription = {
+        status: sub.status,
+        isActive: sub.isActive,
+        // What the learner is shown as their reset date.
+        currentPeriodEnd: sub.currentPeriodEnd,
+        cancelAtPeriodEnd: sub.cancelAtPeriodEnd,
+        capUsd,
+        // NULL spend = unknown (read failed). The UI must render "unknown"
+        // rather than 0, or a blip would tell a capped user they have full
+        // headroom. atCap mirrors the gate's own fail-open behaviour.
+        spendUsd,
+        atCap: spendUsd == null ? false : spendUsd >= capUsd,
+      };
+    }
+  } catch (err) {
+    console.error(`[me/credits] subscription read failed user=${req.user_id}:`, err.message);
+  }
+
   return res.json({
     creditBalance: profile.creditBalance,
     isBypass: profile.isBypass,
+    subscription,
   });
 });
 
@@ -11175,10 +11271,47 @@ app.post('/api/stripe/create-checkout', async (req, res) => {
       return res.status(401).json({ error: 'sign_in_required' });
     }
     const stripe = getStripeClient();
-    const priceId = process.env.STRIPE_PRICE_5CREDITS;
+
+    // ---- SKU selection (migration 099) ----
+    // The $7.99/mo subscription is the ONLY thing sold as of 2026-09-01; the
+    // 5-credit pack was retired (Taylor's ruling). Existing credit balances are
+    // still honoured at the gate — they simply cannot be topped up any more.
+    //
+    // AUDIT — SECURITY: the price id is resolved SERVER-SIDE from an allow-listed
+    // key. It is never read from the request body. Accepting a client-supplied
+    // price id would let a caller check out against any price in the Stripe
+    // account, including a $0 one, and grant themselves a subscription free.
+    const SKUS = {
+      full_summit: {
+        priceId: process.env.STRIPE_PRICE_SUBSCRIPTION,
+        mode: 'subscription',
+      },
+    };
+    const requestedSku = (req.body && typeof req.body.sku === 'string' && req.body.sku)
+      || 'full_summit';
+    const sku = SKUS[requestedSku];
+    if (!sku) {
+      return res.status(400).json({ error: 'unknown_sku' });
+    }
+    const priceId = sku.priceId;
     if (!stripe || !priceId) {
-      console.error('[stripe/create-checkout] payment_not_configured: stripeClient=' + !!stripe + ' priceId=' + !!priceId);
+      console.error('[stripe/create-checkout] payment_not_configured: stripeClient=' + !!stripe + ' sku=' + requestedSku + ' priceId=' + !!priceId);
       return res.status(503).json({ error: 'payment_not_configured' });
+    }
+
+    // One subscription per user. Without this a learner who clicks Subscribe
+    // twice ends up billed twice for the same access, and the local mirror
+    // (keyed on user_id) would silently keep only the newer one — so the first
+    // subscription would bill forever with nothing in Summit pointing at it.
+    try {
+      const existingSub = await db.getSubscription(req.user_id);
+      if (existingSub && existingSub.isActive) {
+        return res.status(409).json({ error: 'already_subscribed' });
+      }
+    } catch (e) {
+      // Non-fatal: a read failure should not block a purchase. Worst case is the
+      // duplicate described above, which is recoverable in the Stripe dashboard.
+      console.error('[stripe/create-checkout] subscription pre-check failed:', e.message);
     }
 
     // Resolve canonical public URL for redirect destinations. Prefer explicit
@@ -11188,8 +11321,8 @@ app.post('/api/stripe/create-checkout', async (req, res) => {
       || `${req.protocol}://${req.get('host')}`;
 
     const session = await stripe.checkout.sessions.create({
-      mode: 'payment',                       // one-time, NOT subscription
-      currency: 'usd',                       // explicit — defensive; defaults from Price object anyway
+      // migration 099: recurring. Was 'payment' (one-time credit pack).
+      mode: sku.mode,
       line_items: [{ price: priceId, quantity: 1 }],
       client_reference_id: req.user_id,      // LOAD-BEARING: links payment to Summit user
       success_url: `${publicUrl}/onboarding/success.html?session_id={CHECKOUT_SESSION_ID}`,
@@ -11250,6 +11383,51 @@ app.post('/api/stripe/webhook', async (req, res) => {
           return res.status(200).json({ received: true, no_action: 'missing_client_ref' });
         }
 
+        // ---- SUBSCRIPTION checkout (migration 099) ----
+        // This is the ONLY thing sold as of 2026-09-01. The credit-pack branch
+        // below is retained for the historical one-time purchases already in
+        // Stripe (and any refund/replay of them), not because it is still sold.
+        //
+        // WHY WE RE-FETCH THE SUBSCRIPTION rather than trusting the session: the
+        // checkout session carries only the subscription ID, not its status or
+        // billing period, and the period end is what the learner is SHOWN as
+        // their reset date. Reading it from the source avoids persisting a
+        // guessed date.
+        if (session.mode === 'subscription') {
+          if (!session.subscription) {
+            console.error(`[stripe/webhook] subscription_checkout_missing_sub event_id=${event.id}`);
+            return res.status(500).json({ error: 'processing_error' });
+          }
+          // NO idempotency GATE here, deliberately — unlike the credit grant
+          // below, which is ADDITIVE and would double-grant on a Stripe retry.
+          // Upserting a subscription is naturally idempotent: same user_id, same
+          // Stripe ids, same period → the identical row.
+          //
+          // AUDIT: gating on recordStripeEventIfNew would be actively WRONG here.
+          // It returns false for a DB read error as well as for a duplicate, so a
+          // transient blip would be read as "already handled", the upsert would be
+          // skipped, and the customer would be charged monthly with no access and
+          // no row pointing at it. Applying twice costs nothing; skipping once
+          // costs a paying customer.
+          const sub = await stripe.subscriptions.retrieve(session.subscription);
+          await db.upsertSubscription({
+            userId,
+            stripeCustomerId: session.customer,
+            stripeSubscriptionId: sub.id,
+            status: sub.status,
+            currentPeriodStart: new Date(sub.current_period_start * 1000).toISOString(),
+            currentPeriodEnd: new Date(sub.current_period_end * 1000).toISOString(),
+            cancelAtPeriodEnd: sub.cancel_at_period_end === true,
+          });
+          // AUDIT: allow-list logging — ids and status only. Never the customer
+          // email or the raw event body.
+          // Audit trail only — the access decision above no longer depends on it,
+          // so a failure here must not fail the request.
+          await db.recordStripeEventIfNew(event.id);
+          console.log(`[stripe/webhook] subscription_started user_id=${userId} sub=${sub.id} status=${sub.status} event_id=${event.id}`);
+          return res.status(200).json({ received: true });
+        }
+
         // Defensive currency check — log if unexpected (don't block).
         if (session.currency && session.currency !== 'usd') {
           console.warn(`[stripe/webhook] unexpected_currency=${session.currency} event_id=${event.id}`);
@@ -11302,6 +11480,63 @@ app.post('/api/stripe/webhook', async (req, res) => {
         // AUDIT: allow-list logging — event.id, user_id, credits, payment_intent
         // are safe to log. Customer email, full event body, card details: never.
         console.log(`[stripe/webhook] credits_granted user_id=${userId} credits=${credits} event_id=${event.id} pi=${session.payment_intent}`);
+        return res.status(200).json({ received: true });
+      }
+
+      // ---- SUBSCRIPTION LIFECYCLE (migration 099) ----
+      // Renewals, cancellations, payment failures and plan changes all arrive
+      // here. Without these the local mirror is only ever correct at signup:
+      // a canceled subscriber would keep access forever, and a renewed one
+      // would be measured against a stale (already-ended) billing period, so
+      // their spend cap would never reset.
+      //
+      // Stripe's status vocabulary is written through VERBATIM — see the note
+      // on subscriptions.status in migration 099 for why we don't map it to a
+      // boolean here.
+      case 'customer.subscription.created':
+      case 'customer.subscription.updated':
+      case 'customer.subscription.deleted': {
+        const sub = event.data.object;
+
+        // Resolve the owner. Subscription events carry Stripe ids only, never
+        // our client_reference_id, so the local mirror is the only link back.
+        const owner = await db.getSubscriptionByStripe({
+          subscriptionId: sub.id,
+          customerId: sub.customer,
+        });
+
+        if (!owner) {
+          // Ordering race: Stripe can deliver customer.subscription.created
+          // BEFORE checkout.session.completed, which is the event that carries
+          // the user id. 500 so Stripe retries — by the next attempt the
+          // checkout event has normally landed and the row exists.
+          //
+          // AUDIT: this is deliberately a retry, not a 200. Swallowing it would
+          // permanently lose a cancellation or a status change for a real
+          // subscriber, and nothing downstream would ever notice.
+          console.warn(`[stripe/webhook] subscription_owner_unknown sub=${sub.id} customer=${sub.customer} event_id=${event.id} — retrying`);
+          return res.status(500).json({ error: 'owner_not_found_yet' });
+        }
+
+        // 'deleted' means the subscription has actually ended (not merely
+        // scheduled to). Stripe still sends the object with its final status;
+        // force 'canceled' so access closes even if that status lags.
+        const status = event.type === 'customer.subscription.deleted'
+          ? 'canceled'
+          : sub.status;
+
+        await db.upsertSubscription({
+          userId: owner.userId,
+          stripeCustomerId: sub.customer,
+          stripeSubscriptionId: sub.id,
+          status,
+          currentPeriodStart: new Date(sub.current_period_start * 1000).toISOString(),
+          currentPeriodEnd: new Date(sub.current_period_end * 1000).toISOString(),
+          cancelAtPeriodEnd: sub.cancel_at_period_end === true,
+        });
+
+        await db.recordStripeEventIfNew(event.id);
+        console.log(`[stripe/webhook] subscription_${event.type.split('.').pop()} user_id=${owner.userId} sub=${sub.id} status=${status} cancel_at_period_end=${sub.cancel_at_period_end === true} event_id=${event.id}`);
         return res.status(200).json({ received: true });
       }
 
