@@ -81,6 +81,28 @@ const MIN_PROBLEM_CHARS = 15;
 // the Finished button can still recover, an arm on a live session cannot be undone.
 const MIN_LOOP_TURNS_FOR_CLOSE = 9;
 
+// The A3 prompts that actually INSTRUCT the ⟦n/N⟧ progress marker. Both gate 0a's
+// counter and gate 0b's veto read that marker, so on a variant that never emits one
+// gate 0a is pinned at 1 (the net can never arm — dead, not merely floored) and gate
+// 0b abstains. The net is therefore skipped outright for those variants rather than
+// billing a Haiku classifier call on every loop turn that could not possibly arm.
+//
+// VERIFIED 2026-09-03 by grepping all five A3 prompts for the marker instruction:
+// agent3.md and agent3_project.md have it; agent3_why_summit.md,
+// demo/agent3_demo_standalone.md and agent3_single_gap.md do not.
+//
+// AN ALLOWLIST, NOT A DENYLIST, on purpose. A new A3 variant added later defaults to
+// "no net" and has to be added here deliberately. Both directions of a mistake here
+// only ever turn the net OFF — it cannot cause a false arm — so the value of the
+// allowlist is that adding a variant forces someone to look at this list, rather
+// than a new markerless variant silently getting a net that cannot work.
+const MARKER_EMITTING_A3_PROMPTS = new Set(['agent3', 'agent3_project']);
+
+// emitsProgressMarker(turnAgent) — can the close-detector net work on this variant?
+function emitsProgressMarker(turnAgent) {
+  return MARKER_EMITTING_A3_PROMPTS.has(turnAgent);
+}
+
 // countLoopTurns(messages) — A3 loop depth from a request's conversation array.
 // Counts assistant turns carrying the ⟦n/N⟧ principle marker, which ONLY A3 emits
 // (prompts/agent3.md: "Begin every message with the hidden marker … Every message
@@ -305,4 +327,6 @@ module.exports = {
   MIN_PROBLEM_CHARS,
   MIN_LOOP_TURNS_FOR_CLOSE,
   countLoopTurns,
+  emitsProgressMarker,
+  MARKER_EMITTING_A3_PROMPTS,
 };

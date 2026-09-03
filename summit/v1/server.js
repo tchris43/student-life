@@ -2565,10 +2565,16 @@ function salvageCloseProblem({
 // Pure + exported so the gate is unit-tested without booting the SSE handler.
 function shouldRunCloseNet({
   enabled, phase, a3EmptyTurn, closeArmedOrScored, validSessionId, dbEnabled,
-  clientDisconnected,
+  clientDisconnected, turnAgent,
 } = {}) {
   return enabled === true
     && phase === 'loop'
+    // Both of the net's deterministic gates read A3's ⟦n/N⟧ marker, and the taste,
+    // Why Summit and demo A3 variants never emit one — so on those the net could
+    // only ever classify (and bill) without being able to arm. Skip it there
+    // outright, so "no safety net on this surface" is explicit rather than an
+    // accident of prompt wording. Taylor ruled 2026-09-03.
+    && closeDetector.emitsProgressMarker(turnAgent) === true
     && a3EmptyTurn !== true
     && closeArmedOrScored !== true
     && validSessionId === true
@@ -5108,6 +5114,7 @@ app.post('/api/chat', async (req, res) => {
         validSessionId: isValidSessionId(sessionId),
         dbEnabled: db.isEnabled(),
         clientDisconnected,
+        turnAgent,
       })) {
         // Provenance for the logs: did A3 forget the tool entirely (the original
         // 02eb10e7 signature), or fire it and have the close fail to take (#198)?

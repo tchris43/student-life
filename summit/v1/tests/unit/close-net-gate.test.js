@@ -36,6 +36,10 @@ const OPEN_SESSION = {
   validSessionId: true,
   dbEnabled: true,
   clientDisconnected: false,
+  // The standard A3 prompt, which emits the ⟦n/N⟧ marker both of the net's
+  // deterministic gates read. Without it the net is skipped entirely — see the
+  // variant block at the bottom of this file.
+  turnAgent: 'agent3',
 };
 
 // =====================================================================
@@ -159,4 +163,57 @@ test('a truthy non-true closeArmedOrScored does NOT suppress (fail safe directio
   // RUN the net. Pinned deliberately: this documents that callers must pass a real
   // boolean, and fails if someone "helpfully" loosens it to a truthiness check.
   assert.equal(shouldRunCloseNet({ ...OPEN_SESSION, closeArmedOrScored: 'armed' }), true);
+});
+
+// =====================================================================
+// VARIANT EXEMPTION — the net only runs where its gates CAN work
+// =====================================================================
+// WHY THIS EXISTS: after the e2bf08a8 false positive (2026-09-03), the net's two
+// deterministic gates both read A3's ⟦n/N⟧ progress marker — gate 0a counts
+// marker-bearing turns for session depth, gate 0b vetoes a mid-course marker.
+// Three A3 variants never emit that marker at all, so on them gate 0a is pinned
+// at loopTurns=1 and the net can NEVER arm: it would classify (and bill a Haiku
+// call) on every single loop turn to no possible effect. Taylor ruled 2026-09-03
+// that the net is skipped for those variants outright, so "no safety net on this
+// surface" is an explicit decision rather than an accident of prompt wording.
+//
+// COUNTER-EXAMPLE (what makes these tests real): delete the
+// `&& closeDetector.emitsProgressMarker(turnAgent) === true` term from
+// shouldRunCloseNet and every markerless-variant test below fails.
+
+test('the net RUNS on the two A3 prompts that emit the progress marker', () => {
+  for (const turnAgent of ['agent3', 'agent3_project']) {
+    assert.equal(
+      shouldRunCloseNet({ ...OPEN_SESSION, turnAgent }), true,
+      `${turnAgent} emits ⟦n/N⟧, so the gates work and the net must run`,
+    );
+  }
+});
+
+test('the net is SKIPPED on every markerless A3 variant', () => {
+  // Verified 2026-09-03 by grepping all five A3 prompts for the marker
+  // instruction: these three carry none.
+  for (const turnAgent of [
+    'agent3_why_summit',
+    'demo/agent3_demo_standalone',
+    'agent3_single_gap',
+  ]) {
+    assert.equal(
+      shouldRunCloseNet({ ...OPEN_SESSION, turnAgent }), false,
+      `${turnAgent} emits no ⟦n/N⟧, so the net could bill but never arm`,
+    );
+  }
+});
+
+test('an unknown / missing turnAgent is SKIPPED (allowlist, not denylist)', () => {
+  // A new A3 variant defaults to "no net" until it is deliberately added to
+  // MARKER_EMITTING_A3_PROMPTS. Both directions of a mistake here only turn the
+  // net off — it can never cause a false arm — so the allowlist is chosen to make
+  // adding a variant force a look at that list.
+  for (const turnAgent of [undefined, null, '', 'agent3_some_future_variant', 'agent1']) {
+    assert.equal(
+      shouldRunCloseNet({ ...OPEN_SESSION, turnAgent }), false,
+      `turnAgent=${String(turnAgent)} must not run the net`,
+    );
+  }
 });
