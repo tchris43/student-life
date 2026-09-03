@@ -521,6 +521,20 @@
         </div>
       </div>
 
+      <!-- Subscription strip (migration 099). Taylor asked for a promo here but
+           a SUBTLE one, so this is a hairline panel with a text link, not a
+           pressable card competing with the page's real actions. Hidden until
+           the state is known — rendering "subscribe" to an existing subscriber
+           for even one frame is the failure mode. -->
+      <div class="su su-end hidden" id="home-subscription">
+        <div class="su-cell">
+          <div class="su-panel" id="home-sub-panel">
+            <span class="su-label" id="home-sub-label"></span>
+            <p id="home-sub-body" style="margin:var(--su-2) 0 0;color:var(--su-mid);"></p>
+          </div>
+        </div>
+      </div>
+
     </section>
 
     <!-- ===== MY PROJECTS ===== -->
@@ -1689,6 +1703,58 @@
       const initial = (location.hash || '').replace('#', '');
       showView(initial || 'home');
     })();
+
+    // ============================================================
+    // Subscription strip (migration 099)
+    // ============================================================
+    // Three states, in priority order:
+    //   at cap      -> "limit reached, resets <date>"  (they PAID; never sell)
+    //   subscribed  -> nothing shown at all            (don't nag a customer)
+    //   otherwise   -> the subtle promo
+    //
+    // AUDIT: fail SILENT. If the state can't be read the strip stays hidden
+    // rather than defaulting to the promo — showing "subscribe" to someone who
+    // already pays is worse than showing nothing, and this is decoration, not a
+    // gate. The real enforcement is server-side at the paywall gate.
+    async function loadSubscriptionStrip() {
+      const wrap = document.getElementById('home-subscription');
+      if (!wrap) return;
+      let data;
+      try {
+        const res = await authedFetch('/api/me/credits');
+        if (!res.ok) return;
+        data = await res.json();
+      } catch (_) {
+        return;
+      }
+      if (!data || data.isBypass) return;   // internal accounts see nothing
+
+      const sub = data.subscription;
+      const label = document.getElementById('home-sub-label');
+      const body = document.getElementById('home-sub-body');
+
+      if (sub && sub.isActive && sub.atCap) {
+        // resetAt is the billing period end. Rendered in the reader's locale;
+        // a raw ISO string here reads as an error to a student.
+        const when = sub.currentPeriodEnd
+          ? new Date(sub.currentPeriodEnd).toLocaleDateString(undefined,
+              { month: 'long', day: 'numeric' })
+          : 'your next billing date';
+        label.textContent = 'Usage limit reached';
+        body.textContent = 'You have reached this month’s usage limit. '
+          + 'Sessions open again on ' + when + '. Anything already in progress is unaffected.';
+        wrap.classList.remove('hidden');
+        return;
+      }
+
+      if (sub && sub.isActive) return;      // paying and under the cap: say nothing
+
+      label.textContent = 'Full access';
+      body.innerHTML = 'Unlimited sessions for $7.99/month. '
+        + '<a class="su-link" href="/onboarding/paywall.html?stripe=1">See what’s included</a>';
+      wrap.classList.remove('hidden');
+    }
+    loadSubscriptionStrip();
   </script>
 
 </body>

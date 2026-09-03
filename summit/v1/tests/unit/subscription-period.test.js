@@ -1,0 +1,104 @@
+// Regression test for the Stripe billing-period extraction (migration 099).
+//
+// THE BUG THIS PINS (found by intent-check 2026-09-01, before it ever shipped):
+// stripe@22.1.1 pins API version 2026-04-22.dahlia, which moved
+// current_period_start / current_period_end OFF the Subscription object and onto
+// each SUBSCRIPTION ITEM. Verified in the installed SDK:
+//   node_modules/stripe/cjs/resources/SubscriptionItems.d.ts:50,54  <- they live here
+//   node_modules/stripe/cjs/resources/Subscriptions.d.ts            <- only as
+//     list-query FILTERS ("subscriptions whose minimum ITEM current_period_end…")
+//
+// Reading them off the subscription gives undefined; `new Date(undefined * 1000)`
+// is an Invalid Date and `.toISOString()` THROWS. Inside the webhook that becomes
+// a 500 — Stripe retries, throws again, gives up — so no subscriptions row is
+// ever written WHILE THE CUSTOMER KEEPS BEING BILLED $7.99/mo and receives 402
+// no_access forever. Charged, never granted: the exact failure class migration
+// 097 was written for, arriving from the opposite direction.
+//
+// Why a unit test and not an integration test: nothing else reaches this code.
+// The webhook needs a signed Stripe payload, so the browser tier cannot see it
+// and the failure would only have appeared on the first real subscriber.
+//
+// Run: node --test tests/unit/subscription-period.test.js
+
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+process.env.SUMMIT_TEST_AUTH = '1';
+process.env.TEST_MOCK_ANTHROPIC = '1';
+
+const { extractSubscriptionPeriod } = require('../../server.js');
+
+// Unix seconds → the ISO strings the subscriptions mirror stores.
+// Derived rather than hardcoded: a hand-typed epoch is off by a year about as
+// often as not, and a wrong constant here would fail the test for a reason that
+// has nothing to do with the bug it guards.
+const START = Date.UTC(2026, 8, 1) / 1000;   // 2026-09-01T00:00:00Z
+const END = Date.UTC(2026, 9, 1) / 1000;     // 2026-10-01T00:00:00Z
+
+// ---------------------------------------------------------------
+// THE REAL SHAPE. This is what Stripe actually sends on the pinned
+// API version, and it is the case the original code got wrong.
+//
+// Counter-example: fails the moment anyone "simplifies" this back to
+// sub.current_period_start.
+// ---------------------------------------------------------------
+test('reads the period from the subscription ITEM (the real Stripe shape)', () => {
+  const sub = {
+    id: 'sub_live',
+    items: { data: [{ id: 'si_1', current_period_start: START, current_period_end: END }] },
+  };
+  const out = extractSubscriptionPeriod(sub);
+  assert.equal(out.currentPeriodStart, '2026-09-01T00:00:00.000Z');
+  assert.equal(out.currentPeriodEnd, '2026-10-01T00:00:00.000Z');
+});
+
+// Forward-compat: if a future API version moves the fields back onto the
+// subscription, we must not break.
+test('falls back to the subscription object when items lack the period', () => {
+  const sub = {
+    id: 'sub_legacy',
+    items: { data: [{ id: 'si_1' }] },
+    current_period_start: START,
+    current_period_end: END,
+  };
+  const out = extractSubscriptionPeriod(sub);
+  assert.equal(out.currentPeriodStart, '2026-09-01T00:00:00.000Z');
+  assert.equal(out.currentPeriodEnd, '2026-10-01T00:00:00.000Z');
+});
+
+// ---------------------------------------------------------------
+// THE FAILURE DIRECTION MATTERS. An unresolvable period must THROW,
+// so the webhook 500s and Stripe retries.
+//
+// It must NOT return nulls: a null currentPeriodStart makes
+// getPeriodSpendUsd return null, which resolveAccess deliberately
+// treats as fail-open — turning a data bug into permanently
+// unmetered access for that subscriber.
+// ---------------------------------------------------------------
+test('throws (never returns nulls) when no period can be resolved', () => {
+  for (const sub of [
+    { id: 'sub_a', items: { data: [{ id: 'si_1' }] } },   // the pre-fix bug shape
+    { id: 'sub_b', items: { data: [] } },
+    { id: 'sub_c' },
+    {},
+  ]) {
+    assert.throws(
+      () => extractSubscriptionPeriod(sub),
+      /no resolvable billing period/,
+      `must throw for ${JSON.stringify(sub)} rather than persist a null period`,
+    );
+  }
+});
+
+// A malformed (non-numeric) period is as dangerous as a missing one —
+// it is what produced Invalid Date in the first place.
+test('throws on a non-numeric period rather than producing Invalid Date', () => {
+  const sub = {
+    id: 'sub_bad',
+    items: { data: [{ current_period_start: 'nope', current_period_end: END }] },
+  };
+  assert.throws(() => extractSubscriptionPeriod(sub), /no resolvable billing period/);
+});

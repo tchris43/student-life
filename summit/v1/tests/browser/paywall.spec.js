@@ -99,14 +99,18 @@ test('paywall ?stripe=1 view shows Stripe Buy (not interest-capture)', async ({ 
   await page.goto('/onboarding/paywall.html?stripe=1');
 
   // Hero copy switches to "out of credits"
-  await expect(page.locator('#hero-title')).toContainText('used all your credits');
-  await expect(page.locator('#hero-subtitle')).toContainText('$1.60');
+  // Migration 099: credits are no longer sold, so "you've used all your credits"
+  // read as a dead end on what is now the subscribe page.
+  await expect(page.locator('#hero-title')).toContainText('Keep learning with Summit');
+  // Migration 099: the 5-credit pack was retired; the paid path is the
+  // $7.99/mo subscription (Taylor ruled 2026-09-01).
+  await expect(page.locator('#hero-subtitle')).toContainText('$7.99/month');
 
   // Stripe card is visible; interest card is hidden
   await expect(page.locator('#stripe-card')).toBeVisible();
   await expect(page.locator('#interest-card')).toBeHidden();
-  await expect(page.locator('#add-payment-btn')).toContainText('Buy 5 credits');
-  await expect(page.locator('#add-payment-btn')).toContainText('$1.60');
+  await expect(page.locator('#add-payment-btn')).toContainText('Subscribe');
+  await expect(page.locator('#add-payment-btn')).toContainText('$7.99/month');
 });
 
 // =====================================================
@@ -366,7 +370,18 @@ test('Stripe Buy click WITH Supabase session attaches Authorization: Bearer head
   // the click promise chain, so we need to be listening first.
   const requestPromise = page.waitForRequest('**/api/stripe/create-checkout', { timeout: 5000 });
   await page.click('#add-payment-btn');
-  await requestPromise;
+  const stripeRequest = await requestPromise;
+
+  // READ THE HEADERS OFF THE REQUEST WE AWAITED, NOT OFF THE ROUTE HANDLER'S
+  // SIDE-CHANNEL (fixed 2026-09-01). `requestSeen` is assigned inside the
+  // page.route callback, which resolves on its own timeline: waitForRequest could
+  // return while that callback had not yet run, and the very next line asserted
+  // `requestSeen` was not null. That is a race, and it stayed invisible until the
+  // browser tier joined the deploy gate -- under load the two timelines separate
+  // often enough to block roughly one push in three.
+  // The awaited request IS the request, so take the headers from it. requestSeen is
+  // kept only as a fallback for the (now impossible) case where it landed first.
+  requestSeen = requestSeen || { method: stripeRequest.method(), headers: stripeRequest.headers() };
 
   expect(requestSeen).not.toBeNull();
   expect(requestSeen.method).toBe('POST');

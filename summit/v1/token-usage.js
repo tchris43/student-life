@@ -130,6 +130,22 @@ function recordTokenUsage({
     createdAt: new Date().toISOString(),
   };
 
+  // Migration 099: what this call COST, computed here because this is the one
+  // choke point every billable call passes through (recordFromResponse builds a
+  // row then lands here too). The subscription spend cap sums this column; before
+  // it existed, "how much has this user spent this month" was unanswerable.
+  //
+  // AUDIT: null, NOT 0, when the price table is unreadable or the model is
+  // unpriced. A 0 would read as a free call and let a subscriber run past their
+  // cap invisibly — exactly the silent-money failure this whole column exists to
+  // prevent. The spend query treats NULL as "unknown" and surfaces it rather
+  // than summing it as zero.
+  const prices = cachedPrices();
+  const rawCost = prices ? calcCost(row, prices) : null;
+  row.costUsd = (typeof rawCost === 'number' && rawCost > 0)
+    ? Number(rawCost.toFixed(6))
+    : null;
+
   // AUDIT (#227): mock-mode rows NEVER reach the DB, even when Supabase is
   // configured. The deploy-gate unit tests that spawn the app in-process
   // (returning-session.test.js, paywall-gate.test.js) inherit a .env pointing at
@@ -359,6 +375,33 @@ function ratesForModel(model, prices) {
   return (
     (prices._fallback_model && prices.models[prices._fallback_model]) || null
   );
+}
+
+// Cached price table for the WRITE path (migration 099).
+//
+// loadPrices() reads and parses model-prices.json from disk on every call, which
+// is fine for the admin dashboard (once per request) but not for recordTokenUsage,
+// which fires on EVERY model call. Cached with a short TTL so a price edit still
+// takes effect without a restart — matching the "prices update without code
+// changes" promise in model-prices.json's own header comment.
+//
+// AUDIT: a null cache (unreadable/!malformed prices file) makes calcCost return 0,
+// which would silently record every call as free and let a subscriber blow past
+// the spend cap unnoticed. cachedPrices() therefore returns null on failure and
+// the caller stores NULL cost rather than 0 — "unknown", not "free".
+let _pricesCache = null;
+let _pricesCacheAt = 0;
+const PRICES_CACHE_TTL_MS = 60_000;
+
+function cachedPrices() {
+  const now = Date.now();
+  if (_pricesCache && (now - _pricesCacheAt) < PRICES_CACHE_TTL_MS) return _pricesCache;
+  const p = loadPrices();
+  if (p) {
+    _pricesCache = p;
+    _pricesCacheAt = now;
+  }
+  return p;
 }
 
 // Pure function. Given a usage row + a parsed prices object, return USD cost.
