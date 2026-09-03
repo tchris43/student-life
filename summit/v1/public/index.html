@@ -6,6 +6,7 @@
   <title>Summit — Learning Through Struggle</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
   <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="/summit-ui.css">
   <!-- Vendored Driver.js (coach-mark / modal tours) — served same-origin, no CDN. -->
   <link rel="stylesheet" href="/lib/driver.css">
   <style>
@@ -39,7 +40,7 @@
     .driver-popover.summit-popover .driver-popover-description { color: #555; }
     .driver-popover.summit-popover .driver-popover-next-btn,
     .driver-popover.summit-popover .driver-popover-prev-btn {
-      background-color: #e85d4a;
+      background-color: var(--su-accent);   /* coral retired 2026-09-01 -- logo only */
       color: #fff;
       text-shadow: none;
       border: none;
@@ -3418,7 +3419,7 @@
       wrap.style.textAlign = 'center';
       wrap.innerHTML =
         '<p style="margin:0 0 12px;font-weight:600;">That\'s the demo. Want to keep climbing?</p>' +
-        '<a href="/onboarding/signup.html?from=demo" style="display:inline-block;background:#e85d4a;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;font-weight:600;">Create your account</a>';
+        '<a href="/onboarding/signup.html?from=demo" style="display:inline-block;background:var(--su-accent);color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;font-weight:600;">Create your account</a>';
       messagesDiv.appendChild(wrap);
       scrollToBottom();
     }

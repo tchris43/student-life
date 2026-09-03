@@ -203,6 +203,12 @@
      a stack of soft-rounded cards is the second generated-look tell. CONTROLS
      round, because a 0px input next to a 0px button is the harshest thing on a
      form and the probe's 8-11px is most of why it feels approachable. */
+  /* Bubbles get their OWN radius so the squared-panel rule is bent in exactly one
+     named place -- see the transcript component below for why. */
+  --su-r-bubble: 12px;
+  /* Code is the one surface allowed a dark ground; syntax needs the contrast. */
+  --su-code-bg: #1E1E2E;
+  --su-code-ink: #E6E6F0;
   --su-radius: 2px;
   --su-r-control: 6px;
   /* Touch target floor. Below this a control is unusable on a phone, which is
@@ -452,6 +458,96 @@ a.su-row:hover { background: var(--su-bg-alt); }
 .su-meter.gap { color: var(--su-gap-fill); }
 .su-meter.shaky { color: var(--su-shaky-fill); }
 .su-meter.held { color: var(--su-held-fill); }
+
+/* ── transcript — the conversation surface ────────────────────────────────
+   WHY THIS IS IN THE SYSTEM (2026-09-01). index.html is roughly 60% transcript by
+   area and was the last in-scope page that could not adopt summit-ui.css, because
+   the system had no conversation component at all -- .su-rows is a list, not a
+   dialogue. Migrating that page meant ruling on this first.
+
+   THE ONE PLACE THE SQUARED RULE BENDS, DELIBERATELY. Everything else here is 2px
+   because squared panels are the institutional read. A chat bubble is not a panel:
+   it is a speech act, the rounding is what makes a transcript scannable as turns
+   rather than as a table, and every product a learner has ever used says so. It
+   takes --su-r-bubble, its own token, so bending the rule is a NAMED exception
+   rather than a 12px that crept in. If a future surface wants squared bubbles it
+   changes one value.
+
+   COLOUR IS STILL EARNED. The learner's own turn takes the accent because it is
+   the one thing on screen they authored; the assistant's turn is the sunk ground
+   with a hairline, so a long reply is quiet. No gradients, no shadows, no second
+   accent for "AI". */
+.su-transcript {
+  flex: 1; min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--su-5) var(--su-4);
+  display: flex; flex-direction: column; gap: var(--su-4);
+  background: var(--su-bg);
+}
+
+.su-msg {
+  max-width: min(75%, 640px);
+  padding: var(--su-3) var(--su-4);
+  border-radius: var(--su-r-bubble);
+  line-height: 1.55;
+  font-size: 15px;
+  overflow-wrap: anywhere;   /* a pasted URL must not widen the page */
+}
+/* The tail-corner flattening is what makes a turn read as pointing at its speaker. */
+.su-msg.me {
+  align-self: flex-end;
+  background: var(--su-accent); color: var(--su-on-accent);
+  border-bottom-right-radius: var(--su-2);
+}
+.su-msg.them {
+  align-self: flex-start;
+  background: var(--su-bg-alt); color: var(--su-ink);
+  border: 1px solid var(--su-hair);
+  border-bottom-left-radius: var(--su-2);
+}
+
+/* LIVENESS, and the only place --su-live is allowed (see its note above): the caret
+   says the model is still producing, which is neither an action nor a state. */
+.su-msg .su-caret {
+  display: inline-block; width: 2px; height: 1em;
+  background: var(--su-live);
+  margin-left: 2px; vertical-align: text-bottom;
+  animation: su-blink .8s step-end infinite;
+}
+@keyframes su-blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .su-msg .su-caret { animation: none; }
+}
+
+/* Code keeps its own dark ground -- syntax needs the contrast, and it is the one
+   surface where the page's near-white would hurt. It scrolls ITSELF rather than
+   widening the transcript, which is the horizontal-overflow rule. */
+.su-msg pre, .su-code {
+  margin: var(--su-2) 0 0;
+  padding: var(--su-3);
+  border-radius: var(--su-r-control);
+  background: var(--su-code-bg); color: var(--su-code-ink);
+  font-family: var(--su-mono); font-size: 13.5px; line-height: 1.5;
+  overflow-x: auto;
+}
+.su-msg :not(pre) > code {
+  font-family: var(--su-mono); font-size: .92em;
+  padding: 1px 4px; border-radius: 3px;
+  background: var(--su-bg-sunk); color: var(--su-ink);
+}
+.su-msg.me :not(pre) > code {
+  background: color-mix(in srgb, var(--su-on-accent) 18%, transparent);
+  color: var(--su-on-accent);
+}
+.su-msg p { margin: 0 0 var(--su-2); }
+.su-msg p:last-child { margin-bottom: 0; }
+
+@media (max-width: 600px) {
+  /* A 75% bubble on a phone wastes the narrow axis it cannot spare. */
+  .su-msg { max-width: 88%; font-size: 14.5px; }
+  .su-transcript { padding: var(--su-4) var(--su-3); gap: var(--su-3); }
+}
 
 /* ── empty state ───────────────────────────────────────────────────────── */
 .su-empty {

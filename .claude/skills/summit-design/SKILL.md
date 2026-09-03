@@ -65,6 +65,12 @@ rule starts fighting one in the system, the rule belongs in the system file.
 **Explicitly exempt** — internal surfaces, kept as-is on purpose:
 `public/admin.html` · `public/auth/test.html` · `public/legal/*.html`
 
+**Fully adopted as of 2026-09-01** — every in-scope page links `summit-ui.css`. The
+one page still carrying a design debt is `intro.html`: it is colour-migrated but
+keeps a centered hero and a decorative mountain above the CTA, which is the biggest
+generated-look tell in the product. Its fix is layout, not colour, and it is the
+public landing page — Drive-tier by the pitch-surface test, so Taylor owns it.
+
 Everything else in `public/` is in scope. As of 2026-09-01 only 5 pages had adopted
 it (`probe.html`, `professor.html`, `class-gap-map.html`, `probe-text-review.html`,
 `onboarding/dashboard.html`); the rest are a migration backlog, not a precedent.
@@ -91,6 +97,14 @@ held #0A5E45 / #08825E / #E0F0EA
 stack) · `--su-mono`. **Summit ships NO webfonts**, so no font license attaches —
 keep it that way unless adopting Public Sans (public domain; the CSS documents the
 exact steps).
+
+**Transcript** `--su-r-bubble` 12px · `--su-code-bg` #1E1E2E · `--su-code-ink` #E6E6F0
+— the `.su-transcript` / `.su-msg` component. **This is the ONE place the squared
+rule bends, deliberately and by name:** a bubble is a speech act, not a panel, and
+the rounding is what makes a transcript read as turns. `.su-msg.me` takes the accent
+(the learner authored it); `.su-msg.them` is the sunk ground with a hairline. Code
+keeps a dark ground and scrolls itself rather than widening the page. Live workbench:
+`public/demo/transcript-proof.html`.
 
 **Liveness** `--su-live` #D4A745 — the ONE warm colour, meaning exactly *the model
 is working right now*. Only the streaming caret and the thinking dots. Not the
@@ -139,6 +153,7 @@ likewise retired from buttons, links, taglines and bullets — it survives ONLY 
 | `.su-rows` / `.su-row` | the workhorse list (name · sub · date · end) |
 | `.su-score` / `.su-badge` | state, bordered — takes the TEXT step |
 | `.su-meter` | bar — takes the FILL step |
+| `.su-transcript` / `.su-msg.me` / `.su-msg.them` | the conversation surface; `.su-caret` for streaming |
 | `.su-empty` | this list happens to be empty |
 | `.su-firstrun` | brand-new account; the ONE decorative mountain, earned by appearing once |
 | `.su-sr` | screen-reader-only |

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Summit — transcript component proof</title>
+<!-- PROOF PAGE for the .su-transcript / .su-msg component added to summit-ui.css
+     on 2026-09-01. It exists so the component can be LOOKED AT and wheel-tested on
+     its own, before index.html (~60% transcript by area) is wired to it. Static
+     markup, no JS, no API — if this page looks wrong, the component is wrong.
+     Not linked from anywhere; it is a workbench, not a product surface. -->
+<link rel="stylesheet" href="/summit-ui.css">
+<style>
+  body { margin: 0; }
+  .wrap { display: flex; flex-direction: column; height: 100vh; }
+</style>
+</head>
+<body class="su">
+<div class="wrap">
+  <div class="su-band"><b>Summit</b><span>Transcript component</span></div>
+
+  <div class="su-transcript" id="t">
+    <div class="su-msg them">Walk me through what makes a subproblem <em>overlapping</em>, in your own words.</div>
+    <div class="su-msg me">I think it means the same subproblem shows up more than once while you&rsquo;re solving the big one.</div>
+    <div class="su-msg them">
+      <p>That&rsquo;s the shape of it. Push on it a little: <code>fib(n)</code> recomputes <code>fib(n-2)</code> many times over. Here is the naive version:</p>
+      <pre>function fib(n) {
+  if (n &lt;= 1) return n;
+  return fib(n - 1) + fib(n - 2);
+}</pre>
+      <p>Which call gets repeated the most, and why does that matter for the running time?</p>
+    </div>
+    <div class="su-msg me">Probably the small ones — <code>fib(2)</code>? Because every branch bottoms out there.</div>
+    <div class="su-msg them">
+      <p>Right. Now say what memoization changes about that tree — not what it <em>is</em>, what it <em>changes</em>.</p>
+    </div>
+    <div class="su-msg me">It stores the answer the first time so the repeats become lookups instead of whole subtrees.</div>
+    <div class="su-msg them">
+      <p>Good. One more, and this is the one people get wrong: does memoization change the number of <em>distinct</em> subproblems, or only how often each is computed?</p>
+    </div>
+    <div class="su-msg me">Only how often. The distinct set is the same.</div>
+    <div class="su-msg them">Still writing<span class="su-caret"></span></div>
+  </div>
+</div>
+</body>
+</html>
