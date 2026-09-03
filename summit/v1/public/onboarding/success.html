@@ -230,12 +230,23 @@
         const credits = await fetchCredits();
         if (credits) {
           $pendingBalance.textContent = credits.creditBalance;
-          // Ready when balance > 0 OR user is bypass (some bypass users may
-          // never have a credit_balance bump even after redemption)
-          if (credits.creditBalance > 0 || credits.isBypass) {
-            $readyBalance.textContent = credits.isBypass
-              ? '∞ (bypass)'
-              : credits.creditBalance;
+          // Migration 099: a SUBSCRIPTION grants no credits, so the old
+          // balance-based check could never go READY for a subscriber — they
+          // would watch the spinner for the full 15s and land in the "still
+          // processing" state immediately after paying. An active subscription
+          // is a complete purchase and must satisfy the check on its own.
+          const subActive = !!(credits.subscription && credits.subscription.isActive);
+          // Ready when subscribed, OR balance > 0, OR user is bypass (some
+          // bypass users may never have a credit_balance bump even after
+          // redemption)
+          if (subActive || credits.creditBalance > 0 || credits.isBypass) {
+            if (subActive) {
+              $readyBalance.textContent = 'Full access';
+            } else {
+              $readyBalance.textContent = credits.isBypass
+                ? '∞ (bypass)'
+                : credits.creditBalance;
+            }
             showState('ready');
             return;
           }
