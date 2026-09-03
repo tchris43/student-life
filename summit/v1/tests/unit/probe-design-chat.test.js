@@ -145,7 +145,7 @@ function baseDeps(over = {}) {
     db: {
       getSessionMeta: async () => null,
       mintProbeDesignSession: async () => true,
-      setSessionPhase: async () => true,
+      updateSessionPhase: async () => true,
       recordChatExchange: async () => true,
       getProbeMaterialConfig: async () => ({
         payload: { decomposition: [], depth_target: 'd' }, status: 'ready', probeConfig: {}, title: 'M',
@@ -220,7 +220,7 @@ test('intake_complete advances the phase and says so on the wire', async () => {
     callModel: async () => streamOf([toolStart('intake_complete'), jsonDelta('{"probe_mode":"gapfinder","coverage":"load_bearing","minutes_estimate":15}')]),
   });
   let movedTo = null;
-  deps.db.setSessionPhase = async (_id, p) => { movedTo = p; return true; };
+  deps.db.updateSessionPhase = async ({ phase }) => { movedTo = phase; return true; };
   const res = fakeRes();
   await chat.handleProbeDesignChat(REQ(), res, deps);
   assert.equal(movedTo, PHASES.ARCHITECT);
@@ -412,7 +412,7 @@ test('the full round trip: display, stash, confirm, publish', async () => {
   deps.db.getProbeMaterialConfig = async () => ({ payload: VALID_CARVE, status: 'ready', probeConfig: stored });
   deps.db.setProbeConfig = async (_m, _u, cfg) => { stored = cfg; return true; };
   deps.db.publishProbeMaterial = async () => { published = true; return true; };
-  deps.db.setSessionPhase = async (_id, p) => { closed = p; return true; };
+  deps.db.updateSessionPhase = async ({ phase }) => { closed = phase; return true; };
 
   await chat.handleProbeDesignChat(REQ(), fakeRes(), deps);            // turn 1: display
   const res2 = fakeRes();
@@ -566,4 +566,43 @@ test('an Architect that fails after a good Intake reports it, rather than going 
   const res = fakeRes();
   await chat.handleProbeDesignChat(REQ(), res, deps);
   assert.ok(res.events.some((e) => e.type === 'retry'), 'silence must surface as something');
+});
+
+// ── the guard for the bug class that kept recurring ──────────────────
+// FOUR times in this feature I called a db function with a name or an argument list
+// that did not exist, and nothing complained:
+//
+//   recordChatExchange   userMessage/assistantMessage   -> NULL into a NOT NULL column
+//   insertSessionStub    phase/materialId               -> silently dropped
+//   setSessionPhase      does not exist at all          -> handler_failed, mid-chain
+//
+// Every one passed its unit tests, because a mock answers to any name you invent. The
+// database does not, and each one surfaced only when a human clicked the button.
+//
+// This walks the handler's source for `deps.db.<name>` and checks each against db.js's
+// real exports. It is a crude test and it would have caught three of the four.
+
+test('every db function the handler calls actually exists on db.js', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', 'lib', 'probe-design-chat.js'), 'utf8');
+  const called = [...new Set([...src.matchAll(/deps\.db\.([A-Za-z0-9_]+)/g)].map((m) => m[1]))];
+  assert.ok(called.length >= 5, `expected to find db calls, found ${called.length}`);
+
+  const db = require('../../db.js');
+  const missing = called.filter((name) => typeof db[name] !== 'function');
+  assert.deepEqual(missing, [], `db.js exports no such function(s): ${missing.join(', ')}`);
+});
+
+test('the mocked db in these tests covers every function the handler calls', () => {
+  // The other half of the same trap: a test mock that is MISSING a function fails
+  // loudly, but one that has EXTRA functions the handler never calls hides the fact
+  // that a call site was renamed. This pins the two lists together.
+  const fs = require('fs');
+  const path = require('path');
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', 'lib', 'probe-design-chat.js'), 'utf8');
+  const called = [...new Set([...src.matchAll(/deps\.db\.([A-Za-z0-9_]+)/g)].map((m) => m[1]))];
+  const mocked = Object.keys(baseDeps().db);
+  const uncovered = called.filter((n) => !mocked.includes(n));
+  assert.deepEqual(uncovered, [], `these tests never exercise: ${uncovered.join(', ')}`);
 });

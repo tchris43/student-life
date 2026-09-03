@@ -229,7 +229,7 @@ async function handleProbeDesignChat(req, res, deps) {
       //
       // The client comment said "the Architect speaks next", which was the intent and
       // not the behaviour. Server logs were empty because nothing failed.
-      await deps.db.setSessionPhase(sessionId, PHASES.ARCHITECT);
+      await deps.db.updateSessionPhase({ sessionId, phase: PHASES.ARCHITECT });
       // Stash what Intake settled so a RESUMED session (closed tab, reload) reaches
       // the Architect with the professor's choices intact rather than an empty
       // context — the same class of gap as the pending plan.
@@ -405,7 +405,7 @@ async function publishFromSession(res, deps, { mid, userId, sessionId, material,
   delete nextConfig.pending_scan_plan;   // it is confirmed now; it is not pending
   await deps.db.setProbeConfig(mid, userId, nextConfig);
   await deps.db.publishProbeMaterial(mid, userId);
-  await deps.db.setSessionPhase(sessionId, PHASES.CLOSED);
+  await deps.db.updateSessionPhase({ sessionId, phase: PHASES.CLOSED });
   writeSse(res, { type: 'published', materialId: mid });
   writeSse(res, { type: 'done' });
   return res.end();
