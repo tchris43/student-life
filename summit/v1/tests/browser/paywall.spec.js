@@ -99,7 +99,9 @@ test('paywall ?stripe=1 view shows Stripe Buy (not interest-capture)', async ({ 
   await page.goto('/onboarding/paywall.html?stripe=1');
 
   // Hero copy switches to "out of credits"
-  await expect(page.locator('#hero-title')).toContainText('used all your credits');
+  // Migration 099: credits are no longer sold, so "you've used all your credits"
+  // read as a dead end on what is now the subscribe page.
+  await expect(page.locator('#hero-title')).toContainText('Keep learning with Summit');
   // Migration 099: the 5-credit pack was retired; the paid path is the
   // $7.99/mo subscription (Taylor ruled 2026-09-01).
   await expect(page.locator('#hero-subtitle')).toContainText('$7.99/month');
