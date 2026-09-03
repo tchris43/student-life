@@ -144,7 +144,7 @@ function baseDeps(over = {}) {
     logger: { warn() {}, error() {}, log() {} },
     db: {
       getSessionMeta: async () => null,
-      insertSessionStub: async () => true,
+      mintProbeDesignSession: async () => true,
       setSessionPhase: async () => true,
       recordChatExchange: async () => true,
       getProbeMaterialConfig: async () => ({
@@ -182,13 +182,37 @@ test('an unpublished prompt is reported plainly, not streamed as an empty turn',
   assert.equal(err.agent, 'agent_probe_intake');
 });
 
-test('the first turn mints the session in the INTAKE phase', async () => {
-  let stub = null;
+test('the first turn mints the session with a PHASE and a MATERIAL', async () => {
+  // Both fields are what make the row findable again. insertSessionStub accepts
+  // NEITHER and silently drops them, so the session landed with the table's default
+  // phase and the dispatch — which routes on phase — never recognised it. The
+  // professor's second turn fell through to a path with no project and Anthropic
+  // answered "messages: at least one message is required" from three layers away.
+  //
+  // The old version of this test asserted the same two fields on insertSessionStub
+  // and passed, because the mock accepted anything. A mock will agree with any
+  // signature you invent; that is the whole failure mode.
+  let minted = null;
   const deps = baseDeps();
-  deps.db.insertSessionStub = async (a) => { stub = a; return true; };
+  deps.db.mintProbeDesignSession = async (a) => { minted = a; return true; };
   await chat.handleProbeDesignChat(REQ(), fakeRes(), deps);
-  assert.equal(stub.phase, PHASES.INTAKE);
-  assert.equal(stub.materialId, 'm1');
+  assert.equal(minted.phase, PHASES.INTAKE);
+  assert.equal(minted.materialId, 'm1');
+});
+
+test('the mint call matches db.mintProbeDesignSession real signature', async () => {
+  // Pinned against db.js itself, not a remembered string — the same guard the persist
+  // needed after userMessage/assistantMessage silently wrote NULLs.
+  let minted = null;
+  const deps = baseDeps();
+  deps.db.mintProbeDesignSession = async (a) => { minted = a; return true; };
+  await chat.handleProbeDesignChat(REQ(), fakeRes(), deps);
+  const dbSource = require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'db.js'), 'utf8');
+  const sig = dbSource.slice(dbSource.indexOf('async function mintProbeDesignSession({'));
+  const fields = sig.slice(0, sig.indexOf('}'));
+  for (const key of Object.keys(minted)) {
+    assert.ok(fields.includes(key), `mintProbeDesignSession does not accept "${key}" — it would be dropped`);
+  }
 });
 
 test('intake_complete advances the phase and says so on the wire', async () => {
@@ -421,7 +445,7 @@ test('the handler serves a FIRST turn — there is no session to route on yet', 
   let minted = null;
   const deps = baseDeps();
   deps.db.getSessionMeta = async () => null;      // no session: this IS the first turn
-  deps.db.insertSessionStub = async (a) => { minted = a; return true; };
+  deps.db.mintProbeDesignSession = async (a) => { minted = a; return true; };
   const res = fakeRes();
   await chat.handleProbeDesignChat(REQ(), res, deps);
   assert.ok(minted, 'a first turn must mint its own session');

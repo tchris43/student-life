@@ -151,7 +151,14 @@ async function handleProbeDesignChat(req, res, deps) {
     }
 
     if (isFirstTurn) {
-      await deps.db.insertSessionStub({ sessionId, userId: req.user_id, phase: PHASES.INTAKE, materialId: mid });
+      // mintProbeDesignSession, NOT insertSessionStub. The stub accepts no `phase`
+      // and no `materialId` — it silently drops both, so the row landed with the
+      // table's default phase and the dispatch (which routes on phase) never
+      // recognised the session again. Nothing errored; the professor's next turn just
+      // fell through to a path with no project.
+      await deps.db.mintProbeDesignSession({
+        sessionId, userId: req.user_id, materialId: mid, phase: PHASES.INTAKE,
+      });
     }
 
     const systemPrompt = deps.loadPrompt(PROMPT_BY_PHASE[phase]);

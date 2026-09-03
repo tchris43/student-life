@@ -6007,6 +6007,41 @@ async function getPublishedProbeMaterialByCourse(courseId) {
 // Mint a probe-v2 session: ONE idempotent upsert creating a probe_v2_active
 // session linked to a material (so scoring can resolve the payload + /api/chat
 // routes turns to the Prober). Mirrors insertSessionStub's idempotency.
+// Mint a PROBE DESIGN session (#344 item 4). Modelled on mintProbeV2Session, NOT on
+// insertSessionStub — and that distinction is the bug this function exists to fix.
+//
+// insertSessionStub accepts no `phase` and no `materialId`. Passing them is not an
+// error: JavaScript drops the unknown keys, the row lands with the table's DEFAULT
+// phase, and the design session is invisible to a dispatch that routes on phase. The
+// professor's second turn then falls through to a path with no project, and Anthropic
+// answers "messages: at least one message is required" from three layers away.
+//
+// The phase and the material are what make this row FINDABLE, so they are written
+// here rather than patched afterwards: a mint that needs a follow-up UPDATE to be
+// correct is a mint with a window where it is not.
+async function mintProbeDesignSession({ sessionId, userId, materialId, phase }) {
+  const client = getClient();
+  if (!client) throw new Error('mintProbeDesignSession requires Supabase to be configured');
+  if (!sessionId || !userId) throw new Error('mintProbeDesignSession: sessionId and userId are required');
+  if (!materialId) throw new Error('mintProbeDesignSession: materialId is required');
+  const now = new Date().toISOString();
+  const { error } = await client.from('sessions').upsert(
+    {
+      session_id: sessionId,
+      user_id: userId,
+      is_bypass_session: false,
+      created_at: now,
+      last_activity: now,
+      message_count: 0,
+      consent: false,
+      phase,
+      material_id: materialId,
+    },
+    { onConflict: 'session_id', ignoreDuplicates: true },
+  );
+  if (error) throw new Error(`mintProbeDesignSession failed: ${error.message}`);
+}
+
 async function mintProbeV2Session({ sessionId, userId, materialId, disclosedMode, projectId = null }) {
   const client = getClient();
   if (!client) throw new Error('mintProbeV2Session requires Supabase to be configured');
@@ -7153,6 +7188,7 @@ module.exports = {
   getProbeTranscriptForOwner,
   saveProbeClassFraming,
   setProbeConfig,
+  mintProbeDesignSession,
   replaceProbePayload,
   markProbeMaterialDecomposing,
   insertGenerationFailure,
