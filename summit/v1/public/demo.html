@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Summit — Request a demo</title>
   <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/summit-ui.css">
   <style>
     /* CTA landing page — the QR/link destination from the demo video.
        Prof-facing: one-line value prop + a frictionless email drop (→ /api/interest).
@@ -13,7 +14,7 @@
     .demo-main { flex: 1; display: flex; align-items: center; justify-content: center; padding: 32px 16px; box-sizing: border-box; }
     .card { width: 100%; max-width: 480px; background: #fbfbf8; border-radius: 16px; padding: 36px 34px 30px; box-shadow: 0 4px 26px rgba(26, 26, 62, 0.10); box-sizing: border-box; }
     .card .mtn { width: 44px; height: 44px; display: block; margin-bottom: 18px; }
-    .card h1 { font-size: 25px; font-weight: 700; line-height: 1.2; letter-spacing: 0.2px; color: #1a1a3e; margin: 0 0 12px; }
+    .card h1 { font-size: 25px; font-weight: 700; line-height: 1.2; letter-spacing: 0.2px; color: var(--su-accent-deep); margin: 0 0 12px; }
     .card .sub { font-size: 15px; line-height: 1.6; color: #4a4a46; margin: 0 0 24px; }
     .card .sub strong { font-weight: 700; color: #2a2a2a; }
 
@@ -22,15 +23,15 @@
     .ipt:focus { outline: none; border-color: #8a8ab0; box-shadow: 0 0 0 3px rgba(138, 138, 176, 0.18); }
     textarea.ipt { resize: vertical; min-height: 64px; }
 
-    .btn { width: 100%; box-sizing: border-box; font-size: 15.5px; font-weight: 700; padding: 13px 20px; border-radius: 10px; border: none; cursor: pointer; background: #e85d4a; color: #fff; transition: background 0.15s; }
-    .btn:hover { background: #d04a37; }
+    .btn { width: 100%; box-sizing: border-box; font-size: 15.5px; font-weight: 700; padding: 13px 20px; border-radius: 10px; border: none; cursor: pointer; background: var(--su-accent); color: #fff; transition: background 0.15s; }
+    .btn:hover { background: var(--su-accent-deep); }
     .btn:disabled { background: #ccc; cursor: default; }
 
     .state { font-size: 14px; line-height: 1.5; margin-top: 14px; color: #6a6a62; }
     .state.err { color: #c14b3e; }
     .success { text-align: center; padding: 10px 0; }
     .success .check { font-size: 40px; line-height: 1; }
-    .success h2 { font-size: 20px; font-weight: 700; color: #1a1a3e; margin: 12px 0 6px; }
+    .success h2 { font-size: 20px; font-weight: 700; color: var(--su-accent-deep); margin: 12px 0 6px; }
     .success p { font-size: 14.5px; line-height: 1.6; color: #4a4a46; margin: 0; }
 
     .foot { text-align: center; font-size: 12.5px; color: #9a9a92; padding: 4px 0 26px; }

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Summit — What We Extracted</title>
   <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/summit-ui.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.1"></script>
   <script>
     const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
@@ -71,7 +72,7 @@
     .seed-more > summary:hover { text-decoration: underline; }
     .seed-more[open] > summary { margin-bottom: 6px; color: #8a8a82; }
 
-    .depth { background: #f1f1ec; border-left: 3px solid #1a1a3e; border-radius: 6px; padding: 16px 18px; font-size: 14.5px; line-height: 1.55; }
+    .depth { background: #f1f1ec; border-left: 3px solid var(--su-accent-deep); border-radius: 6px; padding: 16px 18px; font-size: 14.5px; line-height: 1.55; }
     .state-msg { font-size: 14.5px; line-height: 1.55; color: #6a6a62; padding: 10px 0; }
     .state-msg.err { color: #c14b3e; }
     .backlink { display: inline-block; margin-top: 6px; font-size: 13.5px; color: #3d6699; text-decoration: none; }
@@ -80,8 +81,8 @@
     /* publish bar (review → publish) */
     .pub-note { font-size: 14px; line-height: 1.55; color: #4a4a46; margin-bottom: 12px; }
     .act { display: inline-block; font-size: 14px; font-weight: 600; padding: 9px 16px; border-radius: 9px; text-decoration: none; border: none; cursor: pointer; margin-right: 8px; }
-    .act-primary { background: #1a1a3e; color: #fff; }
-    .act-primary:hover { background: #2a2a52; }
+    .act-primary { background: var(--su-accent-deep); color: #fff; }
+    .act-primary:hover { background: var(--su-accent); }
     .act-secondary { background: #ececea; color: #4a4a52; }
     .act-publish { background: #cf5b4e; color: #fff; }
     .act-publish:hover { background: #b94d41; }
