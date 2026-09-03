@@ -49,6 +49,16 @@ confirms the names and the count.**
 | **Advanced** | derives it **cold**, with no nudge |
 | **Mastery** | derives it cold **and** applies it to a transfer case |
 
+**CORRECTNESS IS A GATE (Taylor, 2026-09-01).** The tiers above describe *how* the learner
+produced the chain. Correctness sits underneath all of them: **a wrong answer caps at
+Forming, however clean the reasoning was.** Core and above require the conclusion to be
+right. This matches how Scott's Scorer already works — *"a correct answer puts the principle
+in the 60s and above; an incorrect one, 60 and below"* — so the ladder and the instrument
+agree rather than pulling against each other.
+
+Note the shape: **mechanism gates entry to the ladder, correctness gates entry to Core.**
+Two gates, then independence and transfer do the separating.
+
 **Core is the bar.** A learner should aim for at least Core to feel ready to move forward.
 Practicing is paired with encouragement to keep learning — the two lowest names are
 deliberately non-punitive.
@@ -62,10 +72,11 @@ landed in an unnamed state. Practicing and Forming give the majority case a name
 weight, and the tiers separate on independence and then transfer. It is a three-question
 decision tree; the arithmetic added nothing to argue about.
 
-**Open, with Scott (#348):** whether **correctness** gates entry to Core (a cleanly derived
-chain to a *wrong* answer currently reads as Core or Advanced), and whether **transfer** can
-promote a learner who still needs a nudge. Also unchanged: where the tiers cut against the
-Scorer's actual distribution.
+**Open, with Scott (#348):** whether **transfer** can promote a learner who still needs a
+nudge (as written it cannot — Mastery requires cold derivation *and* transfer), and where
+the tiers cut against the Scorer's actual distribution. The whole ladder goes to him as a
+**suggestion**, not a decision — he is the intent author on pedagogy and can override any
+of it.
 
 - Each tier needs a clear, explicit rubric — not just a score cutoff translated into a label. A student (and Reynolds) should be able to read the rubric and know exactly what separates "Core" from "Advanced" for a given concept.
 - **REVISED 2026-09-01 (Taylor): ONE general-purpose rubric, not one per class.** This line
