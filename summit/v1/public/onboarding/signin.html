@@ -6,46 +6,47 @@
   <title>Log in to Summit</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
   <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/summit-ui.css">
   <!-- Password login is the default (magic-link round-trips punish returning
        users + are demo-hostile). Magic link kept as an option — it also
        doubles as password recovery, so no separate reset page is needed.
        After login, routes to the role's dashboard (role is client-side for
        now; see signup.html note). 2026-06-23 rehaul. -->
   <style>
-    body { margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; color: #222; line-height: 1.5; background: white; }
+    body { margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; color: var(--su-ink); line-height: 1.5; background: white; }
     .signin-container { max-width: 520px; margin: 0 auto; padding: 60px 24px; }
     .signin-hero { text-align: center; margin-bottom: 32px; }
     .signin-hero svg { width: 56px; height: 56px; margin-bottom: 16px; }
     .signin-hero h1 { font-size: 1.6em; margin: 0 0 10px 0; font-weight: 600; }
-    .signin-hero .subtitle { color: #555; margin: 0; font-size: 1em; }
-    .card { background: white; border: 1px solid #e5e5e5; border-radius: 10px; padding: 28px 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
-    .card label { display: block; font-size: 0.95em; font-weight: 500; margin-bottom: 6px; color: #333; }
+    .signin-hero .subtitle { color: var(--su-mid); margin: 0; font-size: 1em; }
+    .card { background: white; border: 1px solid var(--su-hair); border-radius: 10px; padding: 28px 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
+    .card label { display: block; font-size: 0.95em; font-weight: 500; margin-bottom: 6px; color: var(--su-ink); }
     .field { margin-bottom: 16px; }
     .card input[type="email"], .card input[type="password"] {
-      width: 100%; padding: 12px; font-size: 16px; border: 1px solid #ccc;
+      width: 100%; padding: 12px; font-size: 16px; border: 1px solid var(--su-hair);
       border-radius: 6px; box-sizing: border-box; font-family: inherit;
     }
     .card button.submit {
       width: 100%; margin-top: 8px; padding: 14px; font-size: 1em;
-      background: #e85d4a; color: white; border: none; border-radius: 6px;
+      background: var(--su-accent); color: white; border: none; border-radius: 6px;
       cursor: pointer; font-weight: 600; min-height: 48px;
     }
-    .card button.submit:hover:not(:disabled) { background: #d04a37; }
-    .card button.submit:disabled { background: #ccc; cursor: not-allowed; }
+    .card button.submit:hover:not(:disabled) { background: var(--su-accent-deep); }
+    .card button.submit:disabled { background: var(--su-accent); opacity: .45; cursor: not-allowed; }
     .toggle-link {
       display: block; width: 100%; margin-top: 14px; text-align: center;
-      background: none; border: none; color: #3d3570; font-size: 0.9em;
+      background: none; border: none; color: var(--su-accent); font-size: 0.9em;
       font-family: inherit; cursor: pointer; font-weight: 500;
     }
     .toggle-link:hover { text-decoration: underline; }
-    .error { color: #b91c1c; font-size: 0.9em; margin-top: 10px; min-height: 1.2em; }
+    .error { color: var(--su-gap); font-size: 0.9em; margin-top: 10px; min-height: 1.2em; }
     .check-email { text-align: center; padding: 16px 0; }
     .check-email .checkmark { font-size: 2.5em; margin-bottom: 8px; }
-    .notice { background: #fff7ed; border: 1px solid #fed7aa; color: #7c2d12;
+    .notice { background: var(--su-shaky-wash); border: 1px solid var(--su-shaky); color: #7c2d12;
       border-radius: 8px; padding: 12px 14px; margin-bottom: 18px; font-size: 0.92em; line-height: 1.45; }
     .hidden { display: none; }
-    .alt-link { text-align: center; margin-top: 18px; font-size: 0.92em; color: #888; }
-    .alt-link a { color: #3d3570; font-weight: 600; text-decoration: none; }
+    .alt-link { text-align: center; margin-top: 18px; font-size: 0.92em; color: var(--su-mute); }
+    .alt-link a { color: var(--su-accent); font-weight: 600; text-decoration: none; }
     .alt-link a:hover { text-decoration: underline; }
     @media (max-width: 600px) {
       .signin-container { padding: 40px 18px; }
@@ -93,7 +94,7 @@
     <div class="card check-email hidden" id="step-sent">
       <div class="checkmark">✉️</div>
       <h2 style="margin: 0 0 8px 0; font-size: 1.2em;">Check your email</h2>
-      <p style="margin: 0; color: #555;">We sent a magic link to <strong id="sent-email"></strong>. Click it to log in.</p>
+      <p style="margin: 0; color: var(--su-mid);">We sent a magic link to <strong id="sent-email"></strong>. Click it to log in.</p>
     </div>
 
     <div class="alt-link" id="alt-signup">

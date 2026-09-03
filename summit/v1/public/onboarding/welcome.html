@@ -6,6 +6,7 @@
   <title>Welcome to Summit</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
   <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/summit-ui.css">
 
   <!-- Auth-check redirect (same sync pattern as index.html / intro.html): no
        Supabase session in localStorage → bounce to sign-in before paint. -->
@@ -22,10 +23,10 @@
     body {
       margin: 0; padding: 0;
       font-family: system-ui, -apple-system, sans-serif;
-      color: #222; line-height: 1.5;
+      color: var(--su-ink); line-height: 1.5;
       /* Branded navy gradient so the centered card reads as a deliberate
          entry screen, matching the dashboard header palette. */
-      background: linear-gradient(135deg, #1a1a3e 0%, #2a2a52 100%);
+      background: linear-gradient(135deg, var(--su-accent-deep) 0%, #2a2a52 100%);
       min-height: 100vh;
     }
     .welcome-wrap {
@@ -56,7 +57,7 @@
     }
     .card.active { display: block; }
     .card h2 { margin: 0 0 8px; font-size: 1.3em; font-weight: 600; }
-    .card .sub { color: #555; margin: 0 0 20px; font-size: 0.95em; }
+    .card .sub { color: var(--su-mid); margin: 0 0 20px; font-size: 0.95em; }
 
     .choice-row { display: flex; flex-direction: column; gap: 12px; }
     button.choice {
@@ -64,29 +65,29 @@
       text-align: left;
       padding: 16px 18px;
       font-size: 1em; font-family: inherit;
-      background: #fff; color: #1a1a3e;
+      background: #fff; color: var(--su-accent-deep);
       border: 1.5px solid #d6d6e2; border-radius: 8px;
       cursor: pointer;
     }
-    button.choice:hover { border-color: #e85d4a; background: #fff7f5; }
+    button.choice:hover { border-color: var(--su-accent); background: var(--su-gap-wash); }
     button.choice .label { font-weight: 600; display: block; }
     button.choice .hint { color: #777; font-size: 0.88em; margin-top: 2px; display: block; }
 
-    label { display: block; font-size: 0.95em; font-weight: 500; margin-bottom: 8px; color: #333; }
+    label { display: block; font-size: 0.95em; font-weight: 500; margin-bottom: 8px; color: var(--su-ink); }
     input[type="text"] {
       width: 100%; padding: 12px; font-size: 16px;
-      border: 1px solid #ccc; border-radius: 6px;
+      border: 1px solid var(--su-hair); border-radius: 6px;
       box-sizing: border-box; font-family: inherit;
     }
     button.primary {
       width: 100%; margin-top: 16px; padding: 14px;
-      font-size: 1em; background: #e85d4a; color: #fff;
+      font-size: 1em; background: var(--su-accent); color: #fff;
       border: none; border-radius: 6px; cursor: pointer;
       font-weight: 600; min-height: 48px;
     }
-    button.primary:hover:not(:disabled) { background: #d04a37; }
-    button.primary:disabled { background: #ccc; cursor: not-allowed; }
-    .row-error { color: #b91c1c; font-size: 0.9em; margin-top: 10px; min-height: 1.2em; }
+    button.primary:hover:not(:disabled) { background: var(--su-accent-deep); }
+    button.primary:disabled { background: var(--su-accent); opacity: .45; cursor: not-allowed; }
+    .row-error { color: var(--su-gap); font-size: 0.9em; margin-top: 10px; min-height: 1.2em; }
 
     .footer-link {
       display: block; text-align: center; margin-top: 18px;
@@ -96,9 +97,9 @@
     .footer-link:hover { color: #6a6a90; }
     .back-link {
       background: none; border: none; padding: 0; font-family: inherit;
-      color: #888; font-size: 0.9em; cursor: pointer; margin-bottom: 14px;
+      color: var(--su-mute); font-size: 0.9em; cursor: pointer; margin-bottom: 14px;
     }
-    .back-link:hover { color: #555; }
+    .back-link:hover { color: var(--su-mid); }
 
     @media (max-width: 600px) {
       .welcome-wrap { padding: 40px 16px; }
@@ -176,7 +177,7 @@
       <form id="create-form">
         <label for="create-title">Title</label>
         <input type="text" id="create-title" name="title" required maxlength="200" placeholder="e.g. Intro to Leadership" autocomplete="off">
-        <label for="create-desc" style="margin-top:14px;">Description <span style="color:#888;font-weight:400;">(optional)</span></label>
+        <label for="create-desc" style="margin-top:14px;">Description <span style="color:var(--su-mute);font-weight:400;">(optional)</span></label>
         <input type="text" id="create-desc" name="description" maxlength="4000" placeholder="What does this course cover?" autocomplete="off">
         <button type="submit" class="primary" id="create-submit">Create course</button>
         <div class="row-error" id="create-error"></div>
