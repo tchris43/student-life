@@ -5118,19 +5118,37 @@ app.post('/api/chat', async (req, res) => {
         const priorUserMsg = messages[messages.length - 1];
         const priorLearnerText = priorUserMsg && priorUserMsg.role === 'user'
           && typeof priorUserMsg.content === 'string' ? priorUserMsg.content : '';
+        // Session-depth gate (2026-09-03, session e2bf08a8). The net may not arm
+        // before A3 has run MIN_LOOP_TURNS_FOR_CLOSE loop turns — a close is a
+        // structural finish line and turn 2 cannot be one. Counted from A3's own
+        // ⟦n/N⟧ markers rather than from user messages, because `messages` is ONE
+        // continuous history that includes the intake turns: counting those let a
+        // full-intake session clear the floor while still on A3's second turn,
+        // which is the exact incident shape. Intake carries no marker.
+        // +1 for the turn being classified — it is A3's current turn and is not
+        // yet in `messages`.
+        // AUDIT: `messages` is CLIENT-SUPPLIED (validated for alternation at the
+        // top of this handler, not for provenance), so a crafted client could pad
+        // it with marker-bearing assistant turns to clear this gate. Accepted: the
+        // only thing that buys is ending YOUR OWN session early — no privilege,
+        // paywall, or other learner's data is reachable through it, and the learner
+        // can already end the session with the Finished button. It is not a
+        // security boundary; it is a floor under a classifier.
+        const loopTurns = closeDetector.countLoopTurns(messages) + 1;
         closeDetector.detectClose({
           callModelWithTool,
           turnText: fullResponse,
           priorLearnerText,
           sessionId, // cost attribution only (migration 066)
         }).then((verdict) => {
-          const armed = closeDetector.shouldArmClose(verdict, fullResponse);
+          const armed = closeDetector.shouldArmClose(verdict, fullResponse, { loopTurns });
           // Log EVERY decision (arm or not) so production false-positives are
           // auditable and feed back into the backtest eval set. stderr only.
           if (verdict.ran) {
             console.log(
               `[close-detector] session=${sessionId} reason=${netReason} ` +
-              `isClose=${verdict.isClose} confidence=${verdict.confidence} armed=${armed}`,
+              `isClose=${verdict.isClose} confidence=${verdict.confidence} ` +
+              `loopTurns=${loopTurns} armed=${armed}`,
             );
           }
           if (!armed) return null;

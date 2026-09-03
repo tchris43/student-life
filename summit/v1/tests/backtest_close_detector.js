@@ -124,9 +124,24 @@ async function pool(items, limit, fn) {
   return out;
 }
 
-async function classify(turnText) {
+// loopTurns is the session-depth gate's input (gate 0a, added 2026-09-03). It
+// MUST be supplied here or shouldArmClose fails closed and the whole backtest
+// reports zero arms — a green precision number that measured nothing.
+//
+// THE DERIVATION HAS TO MATCH PRODUCTION, or the eval measures a different system
+// than the one that ships (intent-check, 2026-09-03). Live, server.js counts A3's
+// marker-bearing assistant turns in the request history and adds 1 for the turn
+// being classified. Here the rows are ALREADY A3 assistant turns for one session,
+// ordered oldest-first, so the turn at 0-based index k is A3 loop turn k+1 — the
+// same number, provided the pull window did not clip that session's early turns.
+//
+// AUDIT: a session clipped by SESSION_PULL is undercounted, which biases toward
+// NOT arming — the backtest would under-report catch-rate rather than over-report
+// precision. That is the safe direction for a ship gate, but it means a low
+// catch-rate on a clipped session is not evidence the classifier missed.
+async function classify(turnText, loopTurns) {
   const verdict = await detectClose({ callModelWithTool, turnText });
-  return { verdict, armed: shouldArmClose(verdict, turnText) };
+  return { verdict, armed: shouldArmClose(verdict, turnText, { loopTurns }) };
 }
 
 function short(s, n) { return s.length > n ? s.slice(0, n) + '…' : s; }
@@ -166,11 +181,15 @@ async function main() {
   for (const [sid, turns] of bySession.entries()) {
     if (turns.length >= 2) {
       for (let k = 0; k < turns.length - 1; k++) {
-        negatives.push({ session_id: sid, content: turns[k].content });
+        negatives.push({ session_id: sid, content: turns[k].content, loopTurns: k + 1 });
       }
     }
     if (scoredSessions.has(sid)) {
-      positives.push({ session_id: sid, content: turns[turns.length - 1].content });
+      positives.push({
+        session_id: sid,
+        content: turns[turns.length - 1].content,
+        loopTurns: turns.length,
+      });
     }
   }
   const negSample = negatives.slice(0, NEG);
@@ -180,7 +199,7 @@ async function main() {
   // 4) PRECISION — false alarms on definite mid-session turns (the ship gate).
   const negResults = await pool(negSample, CONCURRENCY, async (t) => {
     try {
-      const r = await classify(t.content);
+      const r = await classify(t.content, t.loopTurns);
       return { ...r, ...t };
     } catch (e) { return { error: e.message, ...t }; }
   });
@@ -201,7 +220,7 @@ async function main() {
   //    non-transfer finishes SHOULD NOT arm — printed so you can tell which.)
   const posResults = await pool(positives, CONCURRENCY, async (t) => {
     try {
-      const r = await classify(t.content);
+      const r = await classify(t.content, t.loopTurns);
       return { ...r, ...t };
     } catch (e) { return { error: e.message, ...t }; }
   });

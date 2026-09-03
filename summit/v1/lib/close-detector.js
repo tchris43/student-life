@@ -1,5 +1,7 @@
 'use strict';
 
+const { parsePrincipleMarker } = require('./generated-count.js');
+
 // =====================================================================
 // close-detector.js — safety-net for unscored transfer-problem sessions
 // (todo #121 W6). NEW 2026-07-25.
@@ -50,6 +52,58 @@ const CLOSE_DETECTOR_MODEL = process.env.CLOSE_DETECTOR_MODEL || 'claude-haiku-4
 // Minimum length for an extracted problem to be treated as a real quote. Below
 // this a containment match is too easy to satisfy by accident (a bare "?").
 const MIN_PROBLEM_CHARS = 15;
+
+// Minimum A3 LOOP DEPTH before the net may arm a close (Taylor ruled 2026-09-03,
+// floor of 9). THE INCIDENT: session e2bf08a8 (Scott, Econ 380) was armed on A3's
+// SECOND loop turn — a mid-lesson "Apply" drill posing three broken consumers —
+// and the learner's next message was routed to A4 and scored. Seven minutes in.
+//
+// WHY A COUNT IS THE RIGHT SHAPE HERE: every classifier-side gate asks the SAME
+// model that mis-judged the turn to grade its own judgment, so none of them are
+// independent of the error (see the HONEST FRAMING note above). Session position
+// is the first signal that is not the classifier's opinion at all — a close is a
+// structural finish line, and a session cannot structurally be finished on turn
+// two no matter how test-like the prose reads.
+//
+// WHY LOOP DEPTH AND NOT USER MESSAGES (intent-check, 2026-09-03): the first cut
+// of this gate counted every user message in the request's `messages` array. That
+// array is ONE continuous history — the intake turns are in it too (index.html
+// seeds it at the design-form handoff) — and real sessions carry up to 7 intake
+// turns, so a turn-2 arm on a full-intake session would have landed at 9 and
+// cleared a floor of 10 by accident. Counting A3's own marker-bearing turns
+// measures the loop itself: intake has no marker, so it cannot inflate the count.
+//
+// THE NUMBER: across all 18 real closes in the DB carrying a marker, A3 loop depth
+// at the close ran 9 to 101. A floor of 9 blocks none of them; 10 blocked one.
+//
+// FAIL CLOSED WHEN ABSENT: an omitted/NaN depth does NOT arm. The asymmetry that
+// governs this whole file applies — a missed real close costs an unscored session
+// the Finished button can still recover, an arm on a live session cannot be undone.
+const MIN_LOOP_TURNS_FOR_CLOSE = 9;
+
+// countLoopTurns(messages) — A3 loop depth from a request's conversation array.
+// Counts assistant turns carrying the ⟦n/N⟧ principle marker, which ONLY A3 emits
+// (prompts/agent3.md: "Begin every message with the hidden marker … Every message
+// carries it, including the opener and The Close"). Intake and architect turns
+// carry no marker and so are correctly invisible here.
+//
+// The caller adds 1 for the turn being classified: it is A3's current turn and is
+// not yet in `messages`. That matches how the 9-to-101 range above was measured
+// (depth counts the closing turn itself).
+//
+// AUDIT: a turn whose marker was lost — the salvage path (server.js: "the salvaged
+// text carries no ⟦n/N⟧ progress marker") or a pre-2026-07-23 transcript — is
+// undercounted, which delays the net rather than arming it early. Fail-closed
+// direction, consistent with the asymmetry.
+function countLoopTurns(messages) {
+  if (!Array.isArray(messages)) return 0;
+  let n = 0;
+  for (const m of messages) {
+    if (m && m.role === 'assistant' && typeof m.content === 'string'
+        && parsePrincipleMarker(m.content)) n += 1;
+  }
+  return n;
+}
 
 const CLOSE_DETECTOR_TOOL = {
   name: 'report_close_detection',
@@ -197,8 +251,11 @@ async function detectClose({
   };
 }
 
-// shouldArmClose — the three-gate decision to actually arm the close. Pure +
+// shouldArmClose — the five-gate decision to actually arm the close. Pure +
 // deterministic so it is unit-testable without a model:
+//   gate 0a: the session is far enough in to HAVE a finish line
+//            (>= MIN_LOOP_TURNS_FOR_CLOSE A3 loop turns; missing count = no arm)
+//   gate 0b: A3's ⟦n/N⟧ marker is not mid-course (n < N vetoes; absent = no opinion)
 //   gate 1: classifier said yes
 //   gate 2: at HIGH confidence
 //   gate 3: the extracted problem is real (>= MIN_PROBLEM_CHARS) AND grounded in
@@ -210,7 +267,22 @@ async function detectClose({
 //           check was blocking ~4 real closes/32 in the backtest because the model
 //           reformatted its own quote).
 const CONTENT_OVERLAP_THRESHOLD = 0.8;
-function shouldArmClose(verdict, turnText) {
+function shouldArmClose(verdict, turnText, { loopTurns } = {}) {
+  // gate 0a (session depth): fail closed on a missing/short count. Checked FIRST
+  // because it costs nothing and is independent of the classifier's judgment.
+  if (!Number.isSafeInteger(loopTurns) || loopTurns < MIN_LOOP_TURNS_FOR_CLOSE) return false;
+  // gate 0b (final principle): A3 stamps ⟦n/N⟧ on every turn including The Close,
+  // so a turn on principle 1 of 6 cannot be the session's finish line. Across all
+  // 18 real closes in the DB carrying a marker, every one sits at n === N; the ONLY
+  // n < N case ever recorded is the e2bf08a8 false positive this gate exists for.
+  //
+  // FAILS OPEN when the marker is absent, unlike 0a — deliberately. 57 older /
+  // salvaged closing turns carry no marker at all, and refusing to arm on a
+  // missing marker would switch the net off for every one of them. An absent
+  // marker is "no information", not "not the final principle"; a PRESENT marker
+  // reading n < N is positive evidence and is the only thing that vetoes here.
+  const marker = parsePrincipleMarker(turnText);
+  if (marker && marker.index < marker.total) return false;
   if (!verdict || verdict.isClose !== true || verdict.confidence !== 'high') return false;
   const problem = verdict.applicationProblem;
   if (typeof problem !== 'string' || problem.trim().length < MIN_PROBLEM_CHARS) return false;
@@ -231,4 +303,6 @@ module.exports = {
   CLOSE_DETECTOR_SYSTEM,
   CLOSE_DETECTOR_MODEL,
   MIN_PROBLEM_CHARS,
+  MIN_LOOP_TURNS_FOR_CLOSE,
+  countLoopTurns,
 };
