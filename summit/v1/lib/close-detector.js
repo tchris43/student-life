@@ -127,6 +127,53 @@ function countLoopTurns(messages) {
   return n;
 }
 
+// The literal token the auto-continue seed opens with. public/auto-continue.js
+// builds the continued session's first user message as CONTINUATION_PREFIX +
+// summary, and that text reaches this server verbatim inside `messages`. Matched
+// on the bracket token alone, not the full sentence, so rewording the prose in
+// auto-continue.js cannot silently break this. If the token itself is ever
+// renamed, tests/unit/close-detector.test.js pins it.
+const CONTINUATION_TOKEN_RE = /^\s*\[CONTINUATION\b/;
+
+// isContinuationSession(messages) — is this a context-overflow continuation?
+//
+// WHY THE NET NEEDS TO KNOW: on overflow the client mints a BRAND NEW session id
+// and reseeds history with just two messages (index.html: `conversationHistory =
+// []` then the continuation seed), sending no link to the parent session. So the
+// server has nothing to count: loop depth restarts at 1 on exactly the longest
+// sessions, which is precisely where a close is most likely, and a real close in
+// the next several turns would be silently blocked by gate 0a.
+//
+// Checked at index 0 specifically, because that is where the seed puts it and a
+// tighter match is worth more here than robustness to a shape we do not emit.
+function isContinuationSession(messages) {
+  if (!Array.isArray(messages) || messages.length === 0) return false;
+  const first = messages[0];
+  return !!(first && first.role === 'user' && typeof first.content === 'string'
+    && CONTINUATION_TOKEN_RE.test(first.content));
+}
+
+// computeLoopDepth(messages) — the depth gate 0a actually reads.
+//
+// countLoopTurns + 1 for the turn being classified, which is A3's current turn and
+// is not yet in `messages`. On a continuation the count is credited up to the
+// floor, because the learner IS deep in the material even though this session id
+// is minutes old.
+//
+// WHAT THE CREDIT RESTS ON (Taylor ruled 2026-09-03, option A over carrying real
+// depth across in the schema): it hands gate 0a's job to gate 0b for that window.
+// A continuation's early turns are still mid-course, so a ⟦n/N⟧ reading n < N
+// vetoes them there. If A3 instead RESTARTS its numbering at ⟦1/N⟧ after a
+// continuation — not verified either way — the veto simply holds longer and the
+// net stays off for that stretch. Both readings fail toward not-arming, which is
+// the recoverable direction; neither can produce an early arm.
+function computeLoopDepth(messages) {
+  const counted = countLoopTurns(messages) + 1;
+  return isContinuationSession(messages)
+    ? Math.max(counted, MIN_LOOP_TURNS_FOR_CLOSE)
+    : counted;
+}
+
 const CLOSE_DETECTOR_TOOL = {
   name: 'report_close_detection',
   description:
@@ -327,6 +374,8 @@ module.exports = {
   MIN_PROBLEM_CHARS,
   MIN_LOOP_TURNS_FOR_CLOSE,
   countLoopTurns,
+  computeLoopDepth,
+  isContinuationSession,
   emitsProgressMarker,
   MARKER_EMITTING_A3_PROMPTS,
 };

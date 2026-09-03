@@ -5132,8 +5132,11 @@ app.post('/api/chat', async (req, res) => {
         // continuous history that includes the intake turns: counting those let a
         // full-intake session clear the floor while still on A3's second turn,
         // which is the exact incident shape. Intake carries no marker.
-        // +1 for the turn being classified — it is A3's current turn and is not
-        // yet in `messages`.
+        // computeLoopDepth adds the +1 for the turn being classified (A3's
+        // current turn is not yet in `messages`) and credits a context-overflow
+        // continuation up to the floor — those start a brand-new session id with a
+        // two-message history, so the raw count restarts at 1 on exactly the
+        // longest sessions.
         // AUDIT: `messages` is CLIENT-SUPPLIED (validated for alternation at the
         // top of this handler, not for provenance), so a crafted client could pad
         // it with marker-bearing assistant turns to clear this gate. Accepted: the
@@ -5141,7 +5144,7 @@ app.post('/api/chat', async (req, res) => {
         // paywall, or other learner's data is reachable through it, and the learner
         // can already end the session with the Finished button. It is not a
         // security boundary; it is a floor under a classifier.
-        const loopTurns = closeDetector.countLoopTurns(messages) + 1;
+        const loopTurns = closeDetector.computeLoopDepth(messages);
         closeDetector.detectClose({
           callModelWithTool,
           turnText: fullResponse,

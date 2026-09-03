@@ -23,6 +23,8 @@ const {
   MIN_PROBLEM_CHARS,
   MIN_LOOP_TURNS_FOR_CLOSE,
   countLoopTurns,
+  computeLoopDepth,
+  isContinuationSession,
 } = require('../../lib/close-detector.js');
 
 // Loop depth deep enough that gate 0a is satisfied — every pre-existing test
@@ -317,4 +319,129 @@ test('countLoopTurns: garbage in → 0, never throws (fail-closed direction)', (
     assert.equal(countLoopTurns(bad), 0, String(bad));
   }
   assert.equal(countLoopTurns([null, undefined, {}, { role: 'assistant' }]), 0);
+});
+
+// =====================================================================
+// computeLoopDepth — the auto-continue reset (2026-09-03)
+// =====================================================================
+// THE HOLE THIS CLOSES: on a context overflow the client mints a BRAND NEW
+// session id and reseeds conversationHistory with two messages
+// (public/index.html: `conversationHistory = []` then the continuation seed), and
+// sends the server no link to the parent session. So loop depth restarted at 1 on
+// exactly the longest sessions — the ones most likely to reach a close — and a
+// real close in the next several turns was silently blocked by gate 0a.
+//
+// Taylor ruled option A (credit the marker) over carrying real depth across in the
+// schema, accepting that this hands gate 0a's job to gate 0b for that window.
+//
+// COUNTER-EXAMPLE: make computeLoopDepth return `countLoopTurns(messages) + 1`
+// unconditionally — the pre-fix behaviour, and still what the non-continuation
+// tests expect — and the continuation tests below fail.
+
+// Byte-for-byte the token public/auto-continue.js emits (CONTINUATION_PREFIX).
+// If that string is ever renamed, this test is what catches the silent break.
+const CONTINUATION_SEED =
+  '[CONTINUATION — this session is a seamless continuation of a previous one. ' +
+  'Here is the structured context from where we left off. Resume from exactly this ' +
+  "point. Do NOT re-introduce yourself or re-ask what the learner is studying.]\n\n" +
+  'We had built the first two principles…';
+
+test('computeLoopDepth: a continuation is credited to the floor, not left at 1', () => {
+  // Exactly the two-message state index.html builds after an overflow.
+  const seeded = [
+    { role: 'user', content: CONTINUATION_SEED },
+    { role: 'assistant', content: "I'm with you — let's pick up right where we were. Go ahead." },
+  ];
+  assert.equal(countLoopTurns(seeded), 0, 'the seed carries no ⟦n/N⟧ marker at all');
+  assert.equal(
+    computeLoopDepth(seeded), MIN_LOOP_TURNS_FOR_CLOSE,
+    'without the credit this is 1, and gate 0a would block a close for 8 more turns',
+  );
+});
+
+test('computeLoopDepth: the credit is a FLOOR, never a cap', () => {
+  const deep = [{ role: 'user', content: CONTINUATION_SEED }];
+  for (let i = 0; i < 40; i++) {
+    deep.push({ role: 'assistant', content: withMarker(3, 4, 'turn ' + i) });
+    deep.push({ role: 'user', content: 'answer ' + i });
+  }
+  assert.equal(
+    computeLoopDepth(deep), 41,
+    'a long continuation keeps its real depth (40 marked turns + the current one)',
+  );
+});
+
+test('computeLoopDepth: a NORMAL session gets no credit (the incident stays blocked)', () => {
+  // The e2bf08a8 shape. If the credit leaked to ordinary sessions, this would
+  // read 9 and the original false positive would arm all over again.
+  const turn2 = [
+    { role: 'user', content: 'Begin.' },
+    { role: 'assistant', content: withMarker(1, 6, 'the opener') },
+    { role: 'user', content: 'my guess about the dials' },
+  ];
+  assert.equal(computeLoopDepth(turn2), 2);
+});
+
+test('isContinuationSession: only a leading user-role token counts', () => {
+  assert.equal(isContinuationSession([{ role: 'user', content: CONTINUATION_SEED }]), true);
+  // Not at index 0 — the seed always is, so a later one is not our shape.
+  assert.equal(isContinuationSession([
+    { role: 'user', content: 'Begin.' },
+    { role: 'assistant', content: 'hi' },
+    { role: 'user', content: CONTINUATION_SEED },
+  ]), false, 'the seed is always first');
+  // Role must be user: an assistant echoing the token must not self-credit.
+  assert.equal(isContinuationSession([{ role: 'assistant', content: CONTINUATION_SEED }]), false);
+  // Bare token is enough — the prose after it is free to change.
+  assert.equal(isContinuationSession([{ role: 'user', content: '[CONTINUATION whatever]' }]), true);
+  // A near-miss must not match.
+  assert.equal(isContinuationSession([{ role: 'user', content: '[CONTINUE] go on' }]), false);
+  assert.equal(isContinuationSession([{ role: 'user', content: 'a [CONTINUATION mid-sentence' }]), false);
+});
+
+test('isContinuationSession: garbage in → false, never throws', () => {
+  for (const bad of [undefined, null, 'nope', 42, {}, [], [null], [{ role: 'user' }]]) {
+    assert.equal(isContinuationSession(bad), false, String(bad));
+  }
+});
+
+// =====================================================================
+// CONTRACT — the continuation token is produced in one file and read in another
+// =====================================================================
+// THE COUPLING: public/auto-continue.js WRITES the seed; lib/close-detector.js
+// READS it to decide whether to credit loop depth. Nothing links them but a
+// literal string, and a rename on the writing side would silently stop the credit
+// — the net would go back to blocking real closes after an overflow, with no
+// error anywhere and every other test still green.
+//
+// So this test does not hardcode the token: it builds the seed with the REAL
+// producer and asserts the REAL consumer recognises it. Rename CONTINUATION_PREFIX
+// in auto-continue.js and this fails, which is the entire point.
+
+const { buildContinuationState } = require('../../public/auto-continue.js');
+
+test('CONTRACT: the real continuation seed is recognised by the real detector', () => {
+  const { newHistory, warning } = buildContinuationState({
+    summaryText: 'We had built the first two principles; the learner was mid-way through the third.',
+  });
+  assert.equal(warning, null, 'a non-empty summary must produce a real seed');
+  assert.equal(
+    isContinuationSession(newHistory), true,
+    'auto-continue.js and close-detector.js have drifted — the continuation credit is dead',
+  );
+  assert.equal(
+    computeLoopDepth(newHistory), MIN_LOOP_TURNS_FOR_CLOSE,
+    'a real seed must clear gate 0a',
+  );
+});
+
+test('CONTRACT: a FAILED continuation summary is not treated as a continuation', () => {
+  // buildContinuationState returns an empty history + a warning when the summary
+  // call failed. That session genuinely lost its context and is starting cold, so
+  // it must NOT inherit depth it no longer has.
+  const { newHistory, warning } = buildContinuationState({ summaryText: '   ' });
+  assert.ok(warning, 'a blank summary must warn');
+  assert.deepEqual(newHistory, []);
+  assert.equal(isContinuationSession(newHistory), false);
+  assert.equal(computeLoopDepth(newHistory), 1, 'cold start counts as turn 1');
 });
