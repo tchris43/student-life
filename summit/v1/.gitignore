@@ -27,3 +27,4 @@ scott-draft-kit.zip
 
 # Master-Decomposer diff rig — cached baseline carves (content-addressed, disposable)
 .decompose-cache/
+tests/tools/loadtest/.env.loadtest
