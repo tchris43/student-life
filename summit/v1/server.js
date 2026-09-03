@@ -11339,6 +11339,43 @@ app.post('/api/stripe/create-checkout', async (req, res) => {
   }
 });
 
+// Extract a subscription's billing period (migration 099).
+//
+// ⚠ THE PERIOD LIVES ON THE SUBSCRIPTION ITEM, NOT THE SUBSCRIPTION.
+// stripe@22.1.1 pins API version 2026-04-22.dahlia, which moved
+// current_period_start/current_period_end off the Subscription object and onto
+// each item (node_modules/stripe/cjs/resources/SubscriptionItems.d.ts:50,54 —
+// on Subscriptions.d.ts the same names survive ONLY as list-query filters).
+//
+// Reading them off `sub` yields undefined, and `new Date(undefined * 1000)` is
+// an Invalid Date whose .toISOString() THROWS. In the webhook that surfaces as a
+// 500, Stripe retries, throws again, and gives up — so no subscriptions row is
+// ever written while the customer keeps being billed $7.99/mo and gets 402
+// no_access forever. That is the charged-without-granting failure this whole
+// area exists to prevent, which is why this is a named function with its own
+// test rather than an inline expression repeated at two call sites.
+//
+// Throws a DESCRIPTIVE error rather than returning nulls: a subscription with no
+// resolvable period must fail loudly and be retried, never be persisted with a
+// null period (which resolveAccess would then treat as unmetered access).
+function extractSubscriptionPeriod(sub) {
+  const item = sub && sub.items && Array.isArray(sub.items.data) ? sub.items.data[0] : null;
+  // Fall back to the subscription itself so a future API version that moves the
+  // fields back does not break us.
+  const start = (item && item.current_period_start) ?? (sub && sub.current_period_start);
+  const end = (item && item.current_period_end) ?? (sub && sub.current_period_end);
+  if (!Number.isFinite(start) || !Number.isFinite(end)) {
+    throw new Error(
+      `subscription ${sub && sub.id} has no resolvable billing period `
+      + `(item=${!!item} start=${start} end=${end})`,
+    );
+  }
+  return {
+    currentPeriodStart: new Date(start * 1000).toISOString(),
+    currentPeriodEnd: new Date(end * 1000).toISOString(),
+  };
+}
+
 // ---------------------------------------------
 // POST /api/stripe/webhook
 // Stripe POSTs events here. Signature-verified. Idempotent. Atomic credit grant.
@@ -11415,8 +11452,7 @@ app.post('/api/stripe/webhook', async (req, res) => {
             stripeCustomerId: session.customer,
             stripeSubscriptionId: sub.id,
             status: sub.status,
-            currentPeriodStart: new Date(sub.current_period_start * 1000).toISOString(),
-            currentPeriodEnd: new Date(sub.current_period_end * 1000).toISOString(),
+            ...extractSubscriptionPeriod(sub),
             cancelAtPeriodEnd: sub.cancel_at_period_end === true,
           });
           // AUDIT: allow-list logging — ids and status only. Never the customer
@@ -11530,8 +11566,7 @@ app.post('/api/stripe/webhook', async (req, res) => {
           stripeCustomerId: sub.customer,
           stripeSubscriptionId: sub.id,
           status,
-          currentPeriodStart: new Date(sub.current_period_start * 1000).toISOString(),
-          currentPeriodEnd: new Date(sub.current_period_end * 1000).toISOString(),
+          ...extractSubscriptionPeriod(sub),
           cancelAtPeriodEnd: sub.cancel_at_period_end === true,
         });
 
@@ -11737,6 +11772,12 @@ if (require.main === module) {
 // `require('./server.js')` and pull these out for direct unit testing.
 module.exports = {
   app,
+  // Exported for unit tests (migration 099). The Stripe billing period moved
+  // onto the subscription ITEM in API 2026-04-22.dahlia; reading it off the
+  // subscription yields an Invalid Date that throws in the webhook and leaves a
+  // paying customer with no access. Tested directly because no browser or
+  // integration test reaches this code path.
+  extractSubscriptionPeriod,
   // Exported for unit tests. normalizeTesterName is what stands between a
   // learner-supplied string and a professor's roster; buildProberDeps is where the
   // name was silently dropped (testerName: null) while the UI collected it correctly
